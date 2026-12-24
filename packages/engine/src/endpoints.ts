@@ -210,6 +210,8 @@ function infoOf(row: EndpointRow, m: EndpointModel): ModelInfo {
   const output = own?.maxOutputTokens ?? plan?.maxOutputTokens;
   const maxOutputTokens = output && contextWindow ? Math.min(output, contextWindow) : output;
   const efforts = own?.efforts ?? plan?.efforts;
+  // The admin's word, else the list's (ADR 0146): tools' pictures go to a model that reads them.
+  const images = m.images ?? own?.images;
   return {
     provider: "custom",
     label: m.label ?? m.id,
@@ -220,6 +222,7 @@ function infoOf(row: EndpointRow, m: EndpointModel): ModelInfo {
     ...(maxOutputTokens ? { maxOutputTokens } : {}),
     ...(efforts ? { efforts } : {}),
     ...(own?.reasoningContent ? { reasoningContent: true } : {}),
+    ...(images !== undefined ? { images } : {}),
     ...(listed ? { endpointListed: true } : {}),
     ...(m.images !== undefined ? { images: m.images } : {}),
     serverSideFallback: false,
@@ -481,13 +484,17 @@ export const endpointPricesToUsd = (p: NonNullable<EndpointModel["prices"]>) => 
   cacheWrite: p.cacheWrite / 1000,
 });
 
-/** What the pickers add for an endpoint's model (ADR 0146): whose credential, its name, and whether it has prices. */
+/**
+ * What the pickers add for a model: the reasoning levels it takes where its row or list names them (the picker offers
+ * only those), and for an endpoint's model (ADR 0146) whose credential, its name, and whether it has prices.
+ */
 export function pickerEndpoint(id: string, info: ModelInfo) {
+  const efforts = info.efforts ? { efforts: REASONING_EFFORTS.filter((e) => info.efforts?.includes(e)) } : {};
   const credentialId = parseCustomModel(id)?.credentialId;
-  if (!credentialId) return {};
+  if (!credentialId) return efforts;
   return {
     endpoint: { credentialId, name: info.endpoint ?? "" },
-    ...(info.efforts ? { efforts: REASONING_EFFORTS.filter((e) => info.efforts?.includes(e)) } : {}),
+    ...efforts,
     ...(info.unpriced ? { unpriced: true } : {}),
   };
 }

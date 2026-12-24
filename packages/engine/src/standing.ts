@@ -351,9 +351,12 @@ export async function standingRefusal(
   agentId?: string | null,
   options: { fresh?: boolean } = {},
 ): Promise<OrgPausedError | OrgDeletingError | AgentHeldError | null> {
-  const refusal = workRefusal(await orgStanding(db, orgId, options));
+  const [standing, hold] = await Promise.all([
+    orgStanding(db, orgId, options),
+    agentId ? agentHold(db, orgId, agentId, options.fresh === true) : null,
+  ]);
+  const refusal = workRefusal(standing);
   if (refusal) return refusal;
-  const hold = agentId ? await agentHold(db, orgId, agentId, options.fresh === true) : null;
   if (!hold) return null;
   // The workspace's own hold of a personal agent says no kind: its owner reads who held it on the agent's page.
   if (hold.admin) return new AgentHeldError();

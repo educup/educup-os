@@ -17,6 +17,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { FoldedBody } from "../chat/FoldedBody";
 import { MessageText } from "../chat/MessageText";
 import { notificationHref } from "../links/logic";
 import { LoadFailed } from "../shared/FirstUse";
@@ -119,7 +120,8 @@ export function QuestionScreen({ id }: { id: string }) {
               <InboxText>{title}</InboxText>
             </Text>
           )}
-          {context ? <MessageText body={context} muted /> : null}
+          {/* What the question refers to: the message its agent wrote just before asking. */}
+          {context ? <FoldedBody body={context} muted /> : null}
         </View>
         {readOnly ? (
           <Text variant="footnote" tone="muted">

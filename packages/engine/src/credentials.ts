@@ -18,7 +18,9 @@ import {
   customModelId,
   customModelOf,
   customModelsOf,
+  disputedModels,
   type EndpointStyle,
+  endpointReadsImages,
   ensureOpenRouterModels,
   ensureVercelModels,
   estimatedModelInfo,
@@ -31,17 +33,21 @@ import {
   isVercelModel,
   LISTED_PROVIDERS,
   type ListedProvider,
+  learnedModels,
   listEndpointModels,
   listedModels,
   listProviderModels,
   type ModelInfo,
+  modelFeedsOn,
   modelInfo,
   modelProvider,
   PROVIDERS,
   ProviderError,
   type ProviderId,
   parseCustomModel,
+  readFeeds,
   setEstimatedModels,
+  setLearnedModels,
   VERCEL_MODEL_SLUG,
   VERCEL_PROVIDER_SLUG,
   type VercelRoutingPolicy,
@@ -123,13 +129,32 @@ export interface CredentialSummary {
 /** What a test call could say of a key that was kept. */
 export type KeyCheckState = "ok" | "unchecked";
 
+/**
+ * An endpoint as its form shows it: each model's "Reads images" as the admin set it, else as its list says, else on
+ * where the runtime would send it pictures anyway (`endpointReadsImages`), so a save never turns that off unasked.
+ */
+function endpointShown(options: CredentialRow["options"]): StoredEndpoint {
+  const endpoint = options.endpoint as StoredEndpoint;
+  const listed = options.listed?.models ?? [];
+  return {
+    ...endpoint,
+    models: endpoint.models.map((m) => {
+      const images =
+        m.images ??
+        listed.find((l) => l.id === m.id)?.images ??
+        (endpointReadsImages(endpoint.style, m.id) ? true : undefined);
+      return images === undefined ? m : { ...m, images };
+    }),
+  };
+}
+
 export const credentialSummary = (row: typeof providerCredentials.$inferSelect): CredentialSummary => ({
   id: row.id,
   provider: row.provider as ProviderId,
   label: row.label,
   keyHint: row.keyHint,
   workspaceIdHint: row.workspaceId ? row.workspaceId.slice(-6) : null,
-  ...(row.options?.endpoint ? { endpoint: row.options.endpoint } : {}),
+  ...(row.options?.endpoint ? { endpoint: endpointShown(row.options) } : {}),
   ...(row.provider === "vercel" ? { gateway: row.options?.gateway ?? {} } : {}),
   createdAt: row.createdAt,
   revokedAt: row.revokedAt,
@@ -265,11 +290,60 @@ const listedRows = (db: Executor, orgId: string) =>
       ),
   ) as Promise<ListedRow[]>;
 
+const LEARNED_KEY = "learned-models";
+
+/**
+ * Puts in memory the models any process learned from the public price lists (`refreshLearnedModels`), so every one
+ * runs and prices them alike, a restarted one at once. Nothing with `MODEL_FEEDS=off`.
+ */
+export async function loadLearnedModels(db: Executor) {
+  if (!modelFeedsOn()) return;
+  const rows = (await caches.credentials.getOrLoad(LEARNED_KEY, () =>
+    db.select({ model: schema.learnedModels.model, info: schema.learnedModels.info }).from(schema.learnedModels),
+  )) as { model: string; info: Record<string, unknown> }[];
+  setLearnedModels(Object.fromEntries(rows.map((r) => [r.model, r.info as unknown as ModelInfo])));
+}
+
+/**
+ * Reads the public price lists and keeps what two of them agree on for every process (`learned_models`), then loads
+ * it here: hourly on each replica and at boot. A changed price replaces the row; a row whose price a list now disputes
+ * with no two agreeing is deleted (`disputedModels`), so no new call runs at it until two lists agree again.
+ */
+export async function refreshLearnedModels(db: Database) {
+  const feeds = await readFeeds();
+  if (feeds) {
+    const kept = await db
+      .select({ model: schema.learnedModels.model, info: schema.learnedModels.info })
+      .from(schema.learnedModels);
+    const disputed = disputedModels(
+      feeds,
+      Object.fromEntries(kept.map((r) => [r.model, (r.info as unknown as ModelInfo).prices])),
+    );
+    const agreed = Object.entries(learnedModels(feeds));
+    await db.transaction(async (tx) => {
+      if (disputed.length > 0)
+        await tx.delete(schema.learnedModels).where(inArray(schema.learnedModels.model, disputed));
+      if (agreed.length > 0)
+        await tx
+          .insert(schema.learnedModels)
+          .values(agreed.map(([model, info]) => ({ model, info: info as unknown as Record<string, unknown> })))
+          .onConflictDoUpdate({
+            target: schema.learnedModels.model,
+            set: { info: sql`excluded.info`, agreedAt: sql`now()` },
+            setWhere: sql`${schema.learnedModels.info} is distinct from excluded.info`,
+          });
+    });
+    caches.credentials.delete(LEARNED_KEY);
+  }
+  await loadLearnedModels(db);
+}
+
 /**
  * Puts in memory the models an organization's keys last listed that the catalog lacks (`setEstimatedModels`), priced by
- * estimate (`estimatedModelInfo`).
+ * estimate (`estimatedModelInfo`), after the learned ones (`loadLearnedModels`), which they never shadow.
  */
 export async function loadListedModels(db: Executor, orgId: string) {
+  await loadLearnedModels(db);
   const models: Record<string, ModelInfo> = {};
   for (const r of await listedRows(db, orgId))
     for (const m of r.options.listed?.models ?? []) {

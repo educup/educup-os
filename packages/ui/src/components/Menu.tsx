@@ -16,6 +16,7 @@ import { PHONE_QUERY, useMatchMedia, useSideWithRoom } from "../hooks/useMatchMe
 import { useOpenFrom } from "../hooks/useOpenFrom";
 import { usePullToFit } from "../hooks/usePullToFit";
 import { Icon, type IconName } from "../icons/Icon";
+import { pointIn } from "../rect";
 import { Button } from "./Button";
 import { useKitWords } from "./KitWords";
 import { type Stand, StandIn, useDressed, useResting } from "./resting";
@@ -656,8 +657,13 @@ export function MenuAt({
       byHand = performance.now();
     };
     const onScroll = (e: Event) => {
-      // Scrolling a long menu itself keeps it open.
-      if (e.target instanceof Element && e.target.closest(".ac-menu--at")) return;
+      // Scrolling a long menu itself keeps it open, and so does a box scrolling elsewhere (a call's captions or a chat
+      // following its newest line): only the person moving the point it was opened at takes it away.
+      if (
+        e.target instanceof Element &&
+        (e.target.closest(".ac-menu--at") || !pointIn(e.target.getBoundingClientRect(), at.x, at.y))
+      )
+        return;
       if (performance.now() - byHand < BY_HAND_MS) onClose();
     };
     window.addEventListener("blur", close);
@@ -674,7 +680,7 @@ export function MenuAt({
       window.removeEventListener("resize", close);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [onClose, follows]);
+  }, [onClose, follows, at]);
   return (
     <DropdownMenu.Root open onOpenChange={(open) => !open && onClose()} modal={false}>
       <DropdownMenu.Trigger asChild>

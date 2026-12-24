@@ -1,5 +1,5 @@
 import { busyWidgets, useRefreshWidget, type Widget } from "@agenteschat/client";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { RefreshControl, useToast } from "@/ui";
@@ -8,7 +8,7 @@ import { useFailed } from "../routines/hooks";
 import { FirstUse } from "../shared/FirstUse";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { useBoard } from "./hooks";
+import { useBoard, useWidgetMode } from "./hooks";
 import { mosaicRuns, snapHeight } from "./kinds";
 import { HOME, widgetsInOrder } from "./logic";
 import { useBoardMenu } from "./menu";
@@ -73,9 +73,7 @@ export function BoardScreen({ id }: { id: string }) {
   const widgets = widgetsInOrder(board.widgets);
   const runs = mosaicRuns(widgets.map((w) => ({ w: w.layout.w, widget: w })));
   const cell = (w: Widget) => (
-    <MosaicCell key={w.id} widget={w}>
-      <WidgetPeek widget={w} canEdit={board.canEdit} board={{ id: home ? HOME : board.id, home }} />
-    </MosaicCell>
+    <MosaicCell key={w.id} widget={w} canEdit={board.canEdit} board={{ id: home ? HOME : board.id, home }} />
   );
   return (
     <PushedLargeTitle
@@ -134,8 +132,17 @@ const GAP = 10;
  * match end on one line (their agent's feet side by side). Measured once as it is, then held at its step; measured
  * again when what it shows changes.
  */
-function MosaicCell({ widget: w, children }: { widget: Widget; children: ReactNode }) {
-  const key = `${w.status}|${w.refreshedAt ?? ""}|${w.layout.w}|${w.layout.h}`;
+function MosaicCell({
+  widget: w,
+  board,
+  canEdit,
+}: {
+  widget: Widget;
+  board: { id: string; home: boolean };
+  canEdit: boolean;
+}) {
+  const { mode, setMode } = useWidgetMode(w.id);
+  const key = `${mode}|${w.status}|${w.refreshedAt ?? ""}|${w.layout.w}|${w.layout.h}`;
   const [snap, setSnap] = useState<{ key: string; height: number } | null>(null);
   const held = snap?.key === key ? snap.height : undefined;
   return (
@@ -147,7 +154,7 @@ function MosaicCell({ widget: w, children }: { widget: Widget; children: ReactNo
         setSnap((was) => (was?.key === key && was.height === height ? was : { key, height }));
       }}
     >
-      {children}
+      <WidgetPeek widget={w} canEdit={canEdit} board={board} boardMode={mode} onModeChange={setMode} />
     </View>
   );
 }

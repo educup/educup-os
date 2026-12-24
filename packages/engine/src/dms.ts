@@ -12,7 +12,7 @@ import { unreadInInboxSql } from "./inbox-reads";
 import { landedAfterSql } from "./message-place";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
 import { requireUnblockedPair, unsuspendedMember } from "./moderation-guards";
-import { quietNoticeSql } from "./notices";
+import { agentsTalkSql, quietNoticeSql } from "./notices";
 import { readConversationNotifications, resolveNotifications, unaskedGroup } from "./notifications";
 import { onceInRead } from "./one-read";
 import { can, getMembership, type Membership, requirePermission } from "./organizations";
@@ -452,6 +452,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
         sql`not (${messages.authorType} = 'person' and ${messages.meta}->'routine' is not null)`,
         // Nor what only its agent reads, nor a receipt like a stopped task (ADR 0128).
         sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
+        sql`not ${agentsTalkSql(sql`${messages.meta}`)}`,
         // An agent's sticker or GIF after its own reply (ADR 0091) is part of that reply: the reply is the preview.
         sql`${messages.meta}->>'mediaAfter' is null`,
       ),

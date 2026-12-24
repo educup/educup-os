@@ -342,6 +342,11 @@ export function configFacts(config: Config): Record<string, string> {
   return facts;
 }
 
+/** The largest file people and agents may add, in bytes (`MAX_FILE_MB`, ADR 0350). */
+export function maxFileBytes(config: Pick<Config, "MAX_FILE_MB">): number {
+  return (config.MAX_FILE_MB ?? 256) * 1024 * 1024;
+}
+
 /**
  * Config for tests: fixed secret, no real database. Never use outside tests.
  * Lets `bun test` run with no `.env` present.

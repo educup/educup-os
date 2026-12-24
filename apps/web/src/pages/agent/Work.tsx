@@ -22,6 +22,7 @@ import {
   allowsInApp,
   commandInReason,
   computerKind,
+  computerShape,
   computerState,
   machineReasonText,
   screensLack,
@@ -613,7 +614,7 @@ function ComputerForm({ onClose }: { onClose: () => void }) {
                 value: m.id,
                 leading: (
                   <span className="machine-row__pic">
-                    <ComputerPortrait kind={computerKind(m.os)} state={stateOf(m)} />
+                    <ComputerPortrait kind={computerShape(m)} state={stateOf(m)} />
                   </span>
                 ),
                 title: m.name,

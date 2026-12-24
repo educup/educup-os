@@ -271,6 +271,48 @@ test("who may record: in the call, and a role that holds record_calls", async ()
   );
 });
 
+test("in the call on any device records: a second device joining keeps the seat; out of it, refused", async () => {
+  const s = await start();
+  const seat = async (userId: string) =>
+    (
+      await s.server.db
+        .select({ state: schema.callParticipants.state })
+        .from(schema.callParticipants)
+        .where(and(eq(schema.callParticipants.callId, s.callId), eq(schema.callParticipants.userId, userId)))
+    )[0]?.state;
+  // The owner's phone joins the call their laptop is in: still in, and nothing let go behind their back.
+  const phone = browser(s.server);
+  await phone("/api/auth/sign-in/email", { json: { email: "owner@example.com", password: "correct horse battery" } });
+  expect(
+    (await phone(`/api/app/organizations/${s.orgId}/channels/${s.channelId}/call`, { json: { clientId: "phone" } }))
+      .status,
+  ).toBe(200);
+  expect(await seat(s.ids.owner)).toBe("in");
+  expect(s.voice.removed).toEqual([]);
+  const started = await s.api(s.owner, "/recordings", { json: {} });
+  expect(started.status).toBe(202);
+  const { id } = (await started.json()) as { id: string };
+  await s.event(id, { state: "recording", at: new Date().toISOString() });
+  await s.api(s.ana, "/leave", { json: {} });
+  const refused = await s.api(s.ana, `/recordings/${id}`, { method: "DELETE" });
+  expect(refused.status).toBe(403);
+  expect(await code(refused)).toBe("call.not_in");
+  // An agent stops it for the person it just heard in the call, though their seat reads as gone meanwhile.
+  await s.api(s.owner, "/agents", { json: { agentId: s.agentId } });
+  await s.server.db
+    .update(schema.callParticipants)
+    .set({ state: "left" })
+    .where(and(eq(schema.callParticipants.callId, s.callId), eq(schema.callParticipants.userId, s.ids.owner)));
+  const control = await s.voiceApi("/control", {
+    callId: s.callId,
+    agentId: s.agentId,
+    speaker: `u:${s.ids.owner}`,
+    action: "stop_recording",
+  });
+  expect(control.status).toBe(200);
+  expect((await s.row(id))?.state).toBe("processing");
+});
+
 test("the call's end stops it and the recap links it; a start that never films fails for its starter only", async () => {
   const s = await start();
   const rec = (await (await s.api(s.owner, "/recordings", { json: {} })).json()) as View;
@@ -420,6 +462,23 @@ test("the viewer's event stream carries this call's changes and closes at the st
   await until("event: ready");
   await s.event(rec.id, { state: "recording", at: new Date().toISOString() });
   await until("event: call");
+  // What the agents show live and the media list reach the film too: its captions, their "thinking", who shares.
+  await s.api(s.owner, "/agents", { json: { agentId: s.agentId } });
+  const from = `a:${s.agentId}`;
+  const caption = { id: "s1", speaker: from, text: "The build is green.", final: true, lang: "en" };
+  const live = [
+    { from, kind: "activity", activity: "thinking" },
+    { from, kind: "caption", caption },
+  ];
+  await s.voiceApi("/room", { callId: s.callId, events: live });
+  await until(`"kind":"caption"`);
+  expect(text).toContain(`"type":"call.room"`);
+  expect(text).toContain(`"activity":"thinking"`);
+  expect(text).toContain("The build is green.");
+  const list = { version: 2, members: [from], tracks: [] };
+  await s.voiceApi("/events", { events: [{ id: "list-2", type: "media", callId: s.callId, list }] });
+  await until(`"type":"call.media"`);
+  expect(text).toContain(`"version":2`);
   await s.api(s.owner, `/recordings/${rec.id}`, { method: "DELETE" });
   await until("event: recorder.stop");
   // Each event's data is what a person in the call gets, its type included, so the view applies it the same way.

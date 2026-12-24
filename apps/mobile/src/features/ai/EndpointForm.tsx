@@ -330,6 +330,7 @@ export function EndpointForm({
                 const problem = pricesProblem(m);
                 const badWindow = parseContextWindow(m.context) === null;
                 const assumed = assumedWindow(m);
+                const window = assumed ? formatTokensShort(t, i18n.language, assumed) : undefined;
                 return (
                   <View key={m.id} style={styles.gap}>
                     <GroupedHeader>{`${m.id} · ${t("endpoint.priceUnit")}`}</GroupedHeader>
@@ -356,7 +357,7 @@ export function EndpointForm({
                         <TextInput
                           value={m.context}
                           onChangeText={(v) => setModel(m.id, { context: v })}
-                          placeholder={assumed ? formatTokensShort(t, i18n.language, assumed) : undefined}
+                          placeholder={window}
                           placeholderTextColor={c.faint}
                           autoCapitalize="none"
                           accessibilityLabel={t("endpoint.contextFor", { model: m.id })}
@@ -365,6 +366,10 @@ export function EndpointForm({
                       </GroupedField>
                       <GroupedRow
                         label={t("endpoint.readsImages")}
+                        hint={{
+                          name: t("common.about", { label: t("endpoint.readsImages") }),
+                          text: t("endpoint.imagesHelp"),
+                        }}
                         toggle={endpointImagesOn(draft.style, m)}
                         onPress={() => setModel(m.id, { images: !endpointImagesOn(draft.style, m) })}
                       />

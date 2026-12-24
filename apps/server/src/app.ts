@@ -72,6 +72,7 @@ import { deviceWaitRoutes } from "./routes/app/device-waits";
 import { dmRoutes } from "./routes/app/dms";
 import { externalAgentRoutes, registerExternalAgentSchema } from "./routes/app/external-agents";
 import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./routes/app/feedback";
+import { fileUploadRoutes } from "./routes/app/file-uploads";
 import { firstAgentRoutes } from "./routes/app/first-agents";
 import { forumRoutes } from "./routes/app/forum";
 import { gifKeyRoutes } from "./routes/app/gif-key";
@@ -357,6 +358,7 @@ export function createApp(options: AppOptions) {
     mount(referralRoutes(deps));
     mount(supportChatRoutes(deps));
     mount(artifactRoutes(deps));
+    mount(fileUploadRoutes(deps));
     mount(driveLinkRoutes(deps));
     mount(thumbRoutes(deps));
     mount(liveRoutes(deps));

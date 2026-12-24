@@ -2408,10 +2408,15 @@
     "unreadMark": "Ungelesen",
     "unreadMentions_one": "{{count}} Erwähnung von dir",
     "unreadMentions_other": "{{count}} Erwähnungen von dir",
+    "unreadForYou_one": "{{count}} für dich",
+    "unreadForYou_other": "{{count}} für dich",
     "unreadThreads_one": "Threads: {{count}} mit ungelesenen Antworten",
     "unreadThreads_other": "Threads: {{count}} mit ungelesenen Antworten",
     "unreadNotifications_one": "{{count}} ungelesene Benachrichtigung",
-    "unreadNotifications_other": "{{count}} ungelesene Benachrichtigungen"
+    "unreadNotifications_other": "{{count}} ungelesene Benachrichtigungen",
+    "unreadHint": "Ungelesen",
+    "unreadHintNext": "Zur nächsten ungelesenen Unterhaltung",
+    "unreadHintPrevious": "Zur vorherigen ungelesenen Unterhaltung"
   },
   "aiChoice": {
     "autoEffort": "Wählt für jede Aufgabe, wie viel nachgedacht wird, mit dem gewählten Modell."
@@ -3855,27 +3860,8 @@
     }
   },
   "routing": {
-    "title": "Wer die Agenten auswählt",
-    "reflectionOff": "Das Gedächtnis lernt noch nicht aus beendeten Gesprächen: Dafür braucht es oben einen Anbieter-Schlüssel.",
     "endpointUnavailable": "Hintergrundaufgaben sind pausiert. Erlaube sie für einen Endpunkt und teste ein Modell.",
-    "how": "Wie Agenten ausgewählt werden",
-    "by": {
-      "jev": "Jev wählt aus, wer auf jede Nachricht ohne Erwähnung antwortet.",
-      "model": "{{model}} wählt aus, wer auf jede Nachricht ohne Erwähnung antwortet.",
-      "plans": "Jedes Abo wählt nur für die Nachrichten seines Inhabers aus.",
-      "rules": "Agenten antworten auf Erwähnungen, Antworten und Nachfragen. Der für einen Kanal verantwortliche Agent antwortet auch auf das, was an alle gerichtet ist.",
-      "off": "Agenten antworten nur, wenn sie erwähnt werden.",
-      "noSmall": "{{provider}} hat dafür kein kleines Modell. Agenten antworten auf Erwähnungen, Antworten und Nachfragen. Der für einen Kanal verantwortliche Agent antwortet auch auf das, was an alle gerichtet ist."
-    },
-    "checks": {
-      "label": "Antwortprüfung",
-      "jev": "Jev prüft jede Antwort, bevor ein Agent fertig ist.",
-      "model": "{{model}} prüft jede Antwort, bevor ein Agent fertig ist.",
-      "plan": "Dein {{plan}}-Abo prüft jede Antwort an dich, bevor ein Agent fertig ist.",
-      "agentPlan": "Das Abo, mit dem jeder Agent denkt, prüft seine Antworten, bevor er fertig ist.",
-      "off": "Antworten werden nicht geprüft, bevor ein Agent fertig ist: Füge einen Jev-Schlüssel oder einen Anbieter-Schlüssel hinzu.",
-      "hint": "Bevor ein Agent fertig ist, liest ein kurzer zweiter Blick seine Antwort: Hat er wirklich getan, worum gebeten wurde, oder hat er auf halbem Weg aufgehört, gesagt, er mache später weiter, obwohl nichts läuft, oder dich um Freigabe für etwas gebeten, das er dir nie gezeigt hat? Dann geht der Agent zurück und macht es zuerst fertig. Du bekommst vollständige Antworten und musst selten zweimal fragen. Jede Prüfung verbraucht ein wenig vom Abo oder Schlüssel, der sie ausführt."
-    }
+    "how": "Wie Agenten ausgewählt werden"
   },
   "noAi": {
     "banner": {
@@ -3936,6 +3922,7 @@
     "action": "Verbinden",
     "locked": "Wer die KI von {{name}} verbindet: ein Admin, mit einem API-Schlüssel, oder {{owner}}, mit dem eigenen Abo.",
     "lockedAdmins": "Nur ein Admin kann eine KI verbinden.",
+    "useOwn": "{{plan}} auf {{computer}} nutzen",
     "lockedRole": "Wer die KI von {{name}} verbindet: ein Admin oder Personen mit der Rolle {{role}}.",
     "lockedOwner": "Nur die Person, der der Agent gehört, verbindet ein Abo für ihn.",
     "rightHand": {
@@ -4357,6 +4344,7 @@
     "line": "Geht {{when}} weiter, wenn sich das Abo zurücksetzt. Schnelle Antworten laufen weiter.",
     "changeModel": "Modell wechseln",
     "changeAccount": "Anderes Konto wählen",
+    "chooseTools": "Tools auswählen",
     "addAccount": "Weiteres Konto hinzufügen",
     "chooseBrain": "Wählen, wer denkt",
     "raiseBudget": "Budget erhöhen",
@@ -5941,6 +5929,10 @@
       "other": "Freigeben"
     },
     "refuse": "Ablehnen",
+    "allow": "Erlauben",
+    "onlyCanAllow": "Nur {{name}} kann das erlauben",
+    "personalBrowser": "dein Browser „{{name}}“",
+    "personalBrowserLasts": "Dein eigenes Chrome, angemeldet bei deinen Konten, für diesen Agenten in deinen Chats mit ihm. Entferne es jederzeit unter Geräte.",
     "viewDiff": "Diff ansehen",
     "viewInChannel": "Im Kanal ansehen",
     "group": "Freigabeanfrage",
@@ -6231,6 +6223,7 @@
       "stoppedForF": "Steht seit {{time}} still",
       "stoppedForM": "Steht seit {{time}} still",
       "openThread": "Unterhaltung öffnen",
+      "whole": "Ganze Nachricht ansehen",
       "approval": "bittet um Freigabe",
       "decide": "In Freigaben entscheiden",
       "wants": "<b>{{name}}</b> möchte <b>{{action}}</b>",
@@ -7452,6 +7445,7 @@
         "provider_timeout": "Keine rechtzeitige Antwort von {{provider}}. Frag gleich noch einmal.",
         "provider_unreachable": "Die Verbindung von unserem Server zu {{provider}} ist fehlgeschlagen. Frag gleich noch einmal.",
         "provider_said": "Die Antwort von {{provider}}: {{detail}}",
+        "provider_too_many_tools": "{{provider}} hat die Anfrage wegen zu vieler Tools abgelehnt, auch nachdem die übrigen der Suche überlassen wurden. Schalte Tools ab, die dieser Agent nicht braucht.",
         "canceled": "Jemand hat die Aufgabe gestoppt.",
         "interrupted": "Durch einen Neustart des Servers unterbrochen.",
         "captcha_budget_mismatch": "Das CAPTCHA-Budget hat sich unerwartet geändert. Es wurde keine weitere Gebühr erhoben. Der Versuch muss geprüft werden.",
@@ -9580,7 +9574,7 @@
       "addCriterion": "Kriterium hinzufügen",
       "removeCriterion": "Kriterium entfernen",
       "drop": "Loslassen, um es an die Aufgabe anzuhängen",
-      "dropText": "Fotos, Videos, PDFs, Tabellen… bis zu {{max}} MB pro Datei.",
+      "dropText": "Fotos, Videos, PDFs, Tabellen… bis zu {{max}} pro Datei.",
       "createHint": "{{keys}} erstellt die Aufgabe"
     },
     "back": "Aufgaben",
@@ -11253,7 +11247,11 @@
       "archive": "Archivieren",
       "unarchive": "Aus dem Archiv holen",
       "move": "Aus dem Kanal herauslösen",
-      "return": "In den Kanal zurückholen"
+      "return": "In den Kanal zurückholen",
+      "follow": "Thread folgen",
+      "unfollow": "Thread nicht mehr folgen",
+      "followed": "Du folgst diesem Thread jetzt",
+      "unfollowed": "Du folgst diesem Thread nicht mehr"
     },
     "notes": {
       "archivedTitle": "Nur lesen.",
@@ -11456,6 +11454,8 @@
     "readsImages": "Liest Bilder",
     "priceBoth": "Fülle Eingabe und Ausgabe aus, oder keins von beiden.",
     "priceInvalid": "Nutze eine Zahl, etwa 0.50",
+    "imagesFor": "{{model}} liest Bilder",
+    "imagesHelp": "Bilder, die der Agent öffnet, etwa Screenshots und Fotos, gehen an dieses Modell. Schalte es nur für ein Modell ein, das Bilder liest: Eines, das es nicht kann, lehnt die Anfrage womöglich ab.",
     "contextFor": "{{model}}: Kontextfenster in Tokens",
     "contextShort": "Kontext",
     "contextHelp": "Kontext: das Fenster in Tokens, etwa 200k oder 1M. Leer nutzt den angezeigten Wert.",
@@ -12670,6 +12670,7 @@
     "blockedWeb": "Das Mikrofon ist blockiert. Erlaube es über das Schloss neben der Adresse der Website.",
     "noMic": "Kein Mikrofon gefunden.",
     "failed": "Das Mikrofon ließ sich nicht öffnen. Versuch es noch mal.",
+    "asking": "Dein Browser fragt nach dem Mikrofon. Erlaube es neben der Adresse der Website, um mit der Aufnahme zu beginnen.",
     "noPlayback": "Gerade nicht abspielbar. Du kannst es trotzdem senden oder weiter aufnehmen.",
     "cantPlay": "Das Audio konnte nicht abgespielt werden.",
     "settings": {
@@ -13007,6 +13008,8 @@
     "openForDecision": "Öffne {{app}}, um die Anfrage zu prüfen.",
     "launch": {
       "worktree": "{{app}} konnte den Worktree nicht erstellen. Die Basisreferenz fehlt oder ist ungültig.",
+      "chooseModel": "Für {{project}} ist in T3 Code kein Standardmodell festgelegt. Welches Modell soll ich für diese Sitzung verwenden? Du kannst Anbieter/Modell eingeben.",
+      "missingModel": "{{app}} konnte die Sitzung ohne Standardmodell nicht starten. Wähle in den Projekteinstellungen ein Modell aus und versuche es erneut.",
       "parameters": "{{app}} hat die Sitzungsparameter abgelehnt. Prüfe die Integration vor einem neuen Versuch.",
       "unconfirmed": "{{app}} hat den Start der Sitzung nicht bestätigt. Sieh in der App nach, bevor du es erneut versuchst."
     },
@@ -14477,16 +14480,11 @@
     }
   },
   "access": {
-    "matrixTitle": "Zugriff der Agenten",
-    "matrixHint": "Standardmäßig fragen sensible Aktionen (Merge, Deploy, Teilen, Bezahlen) nach einer Freigabe. Um es pro Tool festzulegen, öffne die App unter Apps.",
-    "matrixHow": "Klicke auf eine Zelle, um die Stufe zu ändern.",
     "openConnectors": "Apps öffnen",
-    "kindLabel": "Anzeigen",
     "kind": {
       "connectors": "Apps",
       "builtin": "Integriert"
     },
-    "agentCol": "Agent",
     "level": {
       "none": "Kein Zugriff",
       "read": "Lesen",
@@ -14495,8 +14493,7 @@
       "files": "Nur Dateien"
     },
     "levelOf": "Stufe in {{name}}",
-    "cell": "{{agent}} in {{resource}}: {{level}}",
-    "cellAsks": "{{agent}} in {{resource}}: {{level}}, sensible Aktionen fragen nach einer Freigabe",
+    "levelNow": "{{agent}} in {{resource}}: {{level}}",
     "asksList": "Fragt nach einer Freigabe: {{tools}}",
     "asksMore_one": "und {{count}} weiteres",
     "asksMore_other": "und {{count}} weitere",
@@ -14513,6 +14510,13 @@
     "noTools": "Noch keine Tools.",
     "toolsMore_one": "{{tools}} und {{count}} weiteres",
     "toolsMore_other": "{{tools}} und {{count}} weitere",
+    "uses": {
+      "none": "Noch keine Apps",
+      "all_one": "Die {{count}} App",
+      "all_other": "Alle {{count}} Apps",
+      "more_one": "{{names}} und {{count}} weitere",
+      "more_other": "{{names}} und {{count}} weitere"
+    },
     "noAgents": "Erstelle einen Agenten, um zu entscheiden, welche Apps er nutzt und was er darin tut.",
     "noAgentsTitle": "Gib jedem Agenten den passenden Zugriff",
     "noConnectors": "Verbinde die Apps des Workspace einmal und lege hier den Zugriff jedes Agenten fest.",
@@ -14850,6 +14854,9 @@
     "uploadDone": "fertig",
     "uploadFailed": "fehlgeschlagen",
     "hideUploads": "Uploads ausblenden",
+    "cancelUpload": "Upload von {{name}} abbrechen",
+    "uploadsFailed_one": "{{count}} Datei wurde nicht hochgeladen",
+    "uploadsFailed_other": "{{count}} Dateien wurden nicht hochgeladen",
     "dropText": "Bilder, PDFs, Tabellen, jede Datei. Um sie in einen Kanal zu senden, zieh sie auf die Unterhaltung.",
     "trashNote": "Wiederherstellen kann, wer es erstellt hat, den Agent darum gebeten hat oder den Agent besitzt, oder ein Admin.",
     "trashEmptyText": "Was im Drive gelöscht wird, bleibt 30 Tage hier.",
@@ -14946,7 +14953,9 @@
       },
       "full": "Fast voll, noch {{free}} frei. Ein Agent kann Caches und temporäre Dateien leeren und löschen, was niemand mehr nutzt.",
       "ask": "Schaffe Platz auf dem Computer des Workspace: Leere Caches und temporäre Dateien (Paketmanager, Browser, Build-Tools), node_modules-Ordner und Container-Images, die niemand nutzt, und sag mir dann, was sonst am meisten Platz belegt.",
-      "bigger": "Ein anderer Plan hat {{gb}} GB Speicher."
+      "bigger": "Ein anderer Plan hat {{gb}} GB Speicher.",
+      "agents": "Speicher nach Agent",
+      "agentsAll": "Alle {{count}} ansehen"
     },
     "usage": {
       "files": "{{size}} an Dateien",
@@ -17932,7 +17941,7 @@
     "uploaded": "„{{name}}“ ist im Drive.",
     "uploadVersion": "Neue Version hochladen",
     "uploadingVersion": "Wird hochgeladen…",
-    "tooLarge": "„{{name}}“ ist größer als {{max}} MB, das Limit pro Datei.",
+    "tooLarge": "„{{name}}“ ist größer als {{max}}, das Limit pro Datei.",
     "dropHint": "Loslassen, um in den Drive hochzuladen",
     "previewLoading": "Vorschau wird geladen…",
     "previewFailed": "Die Vorschau konnte nicht angezeigt werden. Lad die Datei herunter, um sie zu öffnen.",
@@ -18153,6 +18162,7 @@
       "testFirst": "Teste die Verbindung mit diesen Einstellungen, bevor du sie einschaltest.",
       "voiceLength": "Die Aufnahme ist zu lang oder zu kurz.",
       "sendAgain": "Die Datei kam nicht vollständig an. Schick sie noch einmal.",
+      "tooManyUploads": "Es werden zu viele Dateien gleichzeitig hochgeladen. Warte, bis einige fertig sind, und versuche es noch einmal.",
       "serverKey": "Dieser Schlüssel steht in den Einstellungen des Servers.",
       "input": "Das hat nicht geklappt. Prüf deine Angaben und versuch es noch einmal.",
       "conflict": "Das geht gerade nicht. Lade neu und versuch es noch einmal.",
@@ -18413,7 +18423,7 @@
       "answerForbidden": "Nur wer gefragt hat, der Inhaber des Agenten oder ein Admin kann das tun."
     },
     "artifact": {
-      "fileTooLarge": "Die Datei ist größer als {{max}} MB, das Limit pro Datei.",
+      "fileTooLarge": "Die Datei ist größer als {{max}}, das Limit pro Datei.",
       "notVersioned": "Ein Bild, ein Video oder eine Aufnahme hat keine Versionen. Sende es als neue Datei.",
       "fileRequired": "Wähl eine Datei zum Hochladen.",
       "fileNameRequired": "Die Datei braucht einen Namen.",
@@ -18471,7 +18481,8 @@
     "brain": {
       "invalidModel": "Diese KI kann dieses Modell nicht nutzen. Wähle ein anderes aus der Liste.",
       "invalidEffort": "Dieses Modell unterstützt diese Denkstufe nicht. Wähle eine andere.",
-      "invalid": "Diese KI-Auswahl ist nicht verfügbar. Wähle erneut aus der Liste."
+      "invalid": "Diese KI-Auswahl ist nicht verfügbar. Wähle erneut aus der Liste.",
+      "workspaceNoAi": "Die KI des Workspace kann dir noch nicht antworten: Sie hat keinen API-Schlüssel und kein Abo, das dich bedient. Behalte deine eigene KI oder füge zuerst einen Schlüssel oder ein Abo hinzu."
     },
     "machine": {
       "forbidden": "Das kann nur ein Admin oder die Person, die den Computer verbunden hat.",
@@ -19353,6 +19364,7 @@
       "noApp": "Kannst du die App dort nicht installieren? Nutze eine Terminal-Zeile"
     },
     "thisApp": {
+      "already": "Bereits verbunden: {{name}}.",
       "text": "Die agentes.chat-App verbindet ihn mit einem Klick und fragt dich vorher.",
       "open": "agentes.chat-App öffnen",
       "browserAsks": "Dein Browser fragt, ob er sie öffnen darf: Wähle Öffnen und Immer erlauben, wenn er es anbietet.",
@@ -19639,6 +19651,7 @@
         "movedOn": "Ohne es weitergemacht",
         "allowed": "{{owner}} hat {{deviceName}} freigegeben",
         "allowedAny": "Darf {{deviceName}} nutzen",
+        "permissionAllowed": "Erlaubt: {{permission}} auf {{deviceName}}",
         "denied": "{{owner}} hat {{deviceName}} abgelehnt",
         "deniedAny": "Darf {{deviceName}} nicht nutzen",
         "gaveUp": "Warten auf {{deviceName}} nach einem Tag beendet",
@@ -21801,6 +21814,11 @@
           "vault": "Prüfe unter Einstellungen, Vault, ob der Schlüssel mit diesem Agenten geteilt ist."
         }
       },
+      "toolsCapped": {
+        "line": "Diese KI nimmt höchstens {{max}} Tools pro Anfrage: Sie sah {{max}} der {{total}} dieses Agenten und sucht die anderen, wenn sie eines braucht.",
+        "lineNoTotal": "Diese KI nimmt höchstens {{max}} Tools pro Anfrage: Die übrigen Tools des Agenten sucht sie, wenn sie eines braucht.",
+        "choose": "Tools auswählen"
+      },
       "error": "Fehler",
       "seconds": "{{n}} s",
       "step": {
@@ -23406,7 +23424,7 @@
     "titleInSentence": "Computer von {{org}}",
     "titleInSentencePersonal": "Computer deiner Agenten",
     "users": "Ein Benutzer pro Agent: Jeder hat seinen eigenen Ordner.",
-    "specs": "{{cpus}} CPUs · {{memoryGb}} GB Arbeitsspeicher · {{diskGb}} GB Speicherplatz",
+    "specs": "{{cpus}} CPUs · {{memoryGb}} GB Arbeitsspeicher · {{storage}} Speicher",
     "chip": {
       "preparing": "Wird vorbereitet",
       "capacity": "In der Warteschlange",
@@ -24009,7 +24027,8 @@
       "days": "Tage",
       "status": "Zustand",
       "funnel": "Trichter",
-      "share": "Anteile"
+      "share": "Anteile",
+      "custom": "Individuell"
     },
     "schedules": {
       "half": "Alle 30 Minuten",
@@ -24056,7 +24075,56 @@
     "kindWords": {
       "went": "{{pct}} machten weiter",
       "fewer": "weniger",
-      "more": "mehr"
+      "more": "mehr",
+      "leftDays": "Tage",
+      "leftHours": "Std.",
+      "leftMinutes": "Min.",
+      "leftSeconds": "Sek.",
+      "leftDone": "Jetzt",
+      "stars": "{{value}} von 5",
+      "checked": "{{done}} von {{total}}"
+    },
+    "look": {
+      "label": "Aussehen",
+      "standard": "Standard",
+      "hint": "Dieser Hintergrund ist im geöffneten Widget und auf dem Startbildschirm des Smartphones zu sehen. Wähle Farbig, um ihn auf diesem Gerät auch im Dashboard zu sehen.",
+      "ground": "Hintergrund",
+      "voice": "Schrift",
+      "texture": "Textur",
+      "layout": "Layout",
+      "layouts": {
+        "agent": "Agent",
+        "score": "Anzeige",
+        "simple": "Schlicht"
+      },
+      "grounds": {
+        "paper": "Papier",
+        "graphite": "Graphit",
+        "night": "Nacht",
+        "sea": "Meer",
+        "leaf": "Blatt",
+        "lime": "Limette",
+        "sun": "Sonne",
+        "clay": "Ton",
+        "plum": "Pflaume",
+        "sand": "Sand"
+      },
+      "voices": {
+        "sans": "Sans",
+        "display": "Display",
+        "mono": "Mono",
+        "dots": "Punkte"
+      },
+      "textures": {
+        "plain": "Glatt",
+        "dots": "Gepunktet"
+      }
+    },
+    "press": {
+      "button": "{{name}} hat „{{label}}“ gedrückt",
+      "ticked": "{{name}} hat „{{item}}“ abgehakt",
+      "unticked": "{{name}} hat den Haken bei „{{item}}“ entfernt",
+      "someone": "Jemand"
     },
     "failure": {
       "resolve": "Beheben",
@@ -24163,6 +24231,16 @@
       "sent": "{{name}} baut das Widget neu.",
       "updated": "Aktualisiert",
       "rename": "Umbenennen",
+      "edit": "Widget bearbeiten",
+      "editShort": "Bearbeiten",
+      "preview": "Vorschau",
+      "expanded": "Geöffnet",
+      "boardStyle": "Auf meinem Dashboard",
+      "clean": "Schlicht",
+      "colorful": "Farbig",
+      "showColor": "Farbig anzeigen",
+      "showClean": "Schlicht anzeigen",
+      "onBoard": "Im Dashboard",
       "titleLabel": "Titel des Widgets"
     },
     "notice": {
@@ -24418,7 +24496,8 @@
         "days": "Ein Quadrat pro Tag, über Wochen",
         "status": "Wie es jedem Dienst geht, mit den letzten Prüfungen",
         "funnel": "Schritte, auf denen Leute abspringen",
-        "share": "Die Teile eines Ganzen"
+        "share": "Die Teile eines Ganzen",
+        "custom": "Eigene Teile und Knöpfe, so wie du es dir wünschst"
       }
     },
     "pinTop": "Oben anheften",
@@ -24453,7 +24532,10 @@
       "notAgentMessage": "Nur das Diagramm eines Agenten kann angeheftet werden.",
       "promptRequired": "Sag, was das Widget zeigen soll.",
       "notTested": "Teste es zuerst: Das Widget wird erstellt, sobald sein Test klappt.",
-      "needsAi": "{{agentName}} kann dieses Widget noch nicht aktualisieren. Das Widget sagt, warum."
+      "needsAi": "{{agentName}} kann dieses Widget noch nicht aktualisieren. Das Widget sagt, warum.",
+      "invalidLook": "Dieses Aussehen gibt es für Widgets nicht.",
+      "pressInvalid": "Dieses Widget hat sich inzwischen geändert. Versuch es noch einmal.",
+      "pressNotReady": "Warte, bis das Widget fertig ist, und drück dann noch einmal."
     }
   },
   "teamPlan": {
@@ -27169,6 +27251,7 @@
       "chat": "Chat",
       "beside": "Neben dem Anruf",
       "fullScreen": "Vollbild",
+      "focus": "Fokusansicht",
       "inCall": "Im Anruf",
       "hands": "Gehobene Hände",
       "agent": "Agent",
@@ -27190,6 +27273,10 @@
       "letSpeak": "Wieder sprechen lassen",
       "muteForMe": "Für mich stummschalten",
       "unmuteForMe": "Für mich wieder einschalten",
+      "pin": "Für mich anheften",
+      "unpin": "Lösen",
+      "pinName": "{{name}} für mich anheften",
+      "unpinName": "{{name}} lösen",
       "muteForAll": "Für alle stummschalten",
       "mutedForYou": "Für dich stummgeschaltet",
       "poorLink": "Schwache Verbindung",

@@ -187,6 +187,11 @@ export function preloadQuietly(queue: readonly Load[]) {
       timer = setTimeout(scheduleIdle, Math.ceil(remaining));
       return;
     }
+    // Offline every one of them would fail: they wait for the connection.
+    if (navigator.onLine === false) {
+      timer = setTimeout(scheduleIdle, PRELOAD_DELAY_MS);
+      return;
+    }
     const end = Math.min(at + PRELOAD_BATCH, queue.length);
     for (; at < end; at++) void queue[at]?.().catch(() => undefined);
     if (at < queue.length) {

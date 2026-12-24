@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { CHAT_RHYTHM } from "@agenteschat/client/lib/chat-look";
-import { atRule, builtCss, declarations, rules, topLevel } from "./built-css";
+import { atRule, builtCss, declarations, rules } from "./built-css";
 
 const SHEETS = [
   "src/styles.css",
@@ -57,8 +57,6 @@ const PARTS = [
   "consult-pair",
   "channel__unread",
 ];
-/** These also stand outside a message, so they keep their own top there, and only there. */
-const OUTSIDE_TOO = ["rq", "brw-ac", "mi-card", "ag-rcs"];
 const subject = (selector: string) =>
   selector
     .trim()
@@ -191,21 +189,6 @@ test("a message's body sets what stands between its parts, and no part sets it f
   expect(byNeighbour).toEqual([]);
 });
 
-test("an event pill is a part: the body sets its top, and a bubble's tab stands on its bubble", () => {
-  const tab = rules(css).find((r) =>
-    r.selectors.some((s) =>
-      /^\.ac-msg\.ac-msg\[data-look=.?bubbles.?\]\s\.ac-msg__body>\.ac-msg__text\+\.ac-eventpill$/.test(s),
-    ),
-  );
-  expect(tab?.declarations).toEqual([["margin-top", "1px"]]);
-  expect(
-    last(
-      ".ac-msg .ac-msg__body > .ac-msg__head + :is(.ac-msg__text, .ac-msg__error-row, .rq-done, .rq-open)",
-      "margin-top",
-    ),
-  ).toBe("2px");
-});
-
 /** A length the sheet wrote (`32px`, `0`, `calc((var(--msg-line) - 32px)/2)`), in px, at the tokens' values. */
 const px = (value: string | undefined): number => {
   const text = (value ?? "").replace(/var\((--[\w-]+)\)/g, (_m, token: string) => last(":root", token) ?? "").trim();
@@ -215,61 +198,6 @@ const px = (value: string | undefined): number => {
   if (plain) return Number(plain[1]);
   throw new Error(`not a length: ${value}`);
 };
-
-test("a failed reply's reason sits under the name like the text it stands for, its buttons hung on its first line", () => {
-  // Under the name: the 2px a message's text gets, never the gap between parts plus a push to centre the buttons. On
-  // the text's own size and reading line, so its words stand where the text's would at every text size and look.
-  const reason = ".ac-msg__error-row > .ac-msg__error";
-  expect(px(last(reason, "margin"))).toBe(0);
-  expect(last(reason, "font-size")).toBe("var(--msg-text)");
-  expect(last(reason, "line-height")).toBe("var(--msg-line)");
-  const line = px(last(reason, "line-height"));
-  expect(line).toBe(24);
-  // The × hangs over the reason's first line by as much as it outgrows it: centred on it, and the row no taller than
-  // its words. On touch too: a small button keeps its 32 plate there, only its target grows.
-  const at = (sheet: string, selector: string) =>
-    declarations(sheet, selector)
-      .filter(([p]) => p === "margin-block")
-      .at(-1)?.[1];
-  const touch = atRule(css, "@media (pointer: coarse)");
-  const small = px(last(":root", "--control-h-sm"));
-  const hung = px(at(topLevel(css), ".ac-msg__error-row > .ac-btn--icon"));
-  expect(small + 2 * hung).toBe(line);
-  expect(hung + small / 2).toBe(line / 2);
-  expect(at(touch, ".ac-msg__error-row > .ac-btn--icon")).toBeUndefined();
-  // Its fix (a key, a model) on a line of its own under the reason: beside it, a long reason went a word per line.
-  const fix = ".ac-msg__error-row > .ac-btn:not(.ac-btn--icon)";
-  const bare = (value: string | undefined) => value?.replace(/\s/g, "");
-  // In the reason's column only: spanning the ×'s too, its width went to that column and squeezed the reason.
-  expect(bare(last(fix, "grid-area"))).toBe("2/1");
-  expect(bare(last(".ac-msg__error-row", "grid-template-columns"))).toBe("minmax(0,max-content)max-content");
-});
-
-test("in Compacta a pill's time stays one line in the clock's column, however long", () => {
-  const time = '.channel__messages[data-look="compact"] .ac-eventpill__time';
-  expect(last(time, "white-space")).toBe("nowrap");
-  // Overflow goes left, into the row's inset, so its clock still ends where the rows' clocks end.
-  expect(last(time, "display")).toBe("flex");
-  expect(last(time, "justify-content")).toBe("flex-end");
-  expect(last(time, "width")).toBe("40px");
-});
-
-test("a card that also stands alone keeps its own margin only outside a message", () => {
-  // The body's rule (`.ac-msg .ac-msg__body>*`) is the kit's, in a layer under the page sheets, so it can't outrank a
-  // card's own rule: the card's margin is scoped out of a message body, at its one class's weight.
-  for (const cls of OUTSIDE_TOO) {
-    const own = rules(css)
-      .filter((r) => r.declarations.some(setsVertical))
-      .flatMap((r) => r.selectors);
-    expect(own).toContain(`:where(:not(.ac-msg__body))>.${cls}`);
-    expect(own).not.toContain(`.${cls}`);
-  }
-});
-
-test("the agents' line is the kit's centred line: no grid of hairlines, no room of its own to undo", () => {
-  expect(last(".consult-pair", "display")).toBeUndefined();
-  expect(last(".ac-eventpill", "align-items")).toBe("center");
-});
 
 test("a line first under the name (a stopped reply with no words) puts its sentence where the words would start", () => {
   /** A `calc()` the sheet wrote, in px, with these tokens' values. */

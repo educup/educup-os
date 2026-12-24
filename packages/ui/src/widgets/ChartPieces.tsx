@@ -28,6 +28,7 @@ import {
   smoothPath,
 } from "../sky/chart";
 import { parseColor } from "../sky/math";
+import type { WidgetColor } from "./tiles";
 
 /** Paints cells (one canvas pixel each, drawn at `CHART_CELL` points) in the color `tone(value)` gives. */
 export function paintCells(
@@ -213,8 +214,8 @@ export function DitherLine({
   className,
 }: {
   values: readonly number[];
-  /** An agent color, as `AgentAvatar` takes it. */
-  color: string;
+  /** An agent color, as `AgentAvatar` takes it, or a look's pair (ADR 0346). */
+  color: WidgetColor;
   height: number;
   bleed?: boolean;
   dot?: boolean;
@@ -264,7 +265,13 @@ export function DitherLine({
     >
       <canvas ref={area} className="ac-dline__area" style={lineAreaClip(points, width, height)} />
       {width > 10 && points.length > 1 && (
-        <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} aria-hidden="true">
+        <svg
+          className="ac-dline__svg"
+          viewBox={`0 0 ${width} ${height}`}
+          width={width}
+          height={height}
+          aria-hidden="true"
+        >
           {on && <line x1={on[0]} x2={on[0]} y1={0} y2={height} className="chart-line__cursor" />}
           <path d={smoothPath(points)} fill="none" stroke={ink} strokeWidth={1.5} strokeLinecap="round" />
           {dot && last && last !== on && <rect {...square(last, 6)} fill={ink} className="ac-dline__on" />}

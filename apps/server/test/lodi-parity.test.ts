@@ -65,6 +65,12 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /channels/:channelId/forum/posts": OWN_WORDS,
   "PATCH /channels/:channelId/forum/posts/:postId":
     "Accepting a reply or requesting a signed resolution requires the person's explicit action",
+  // A large file in parts (ADR 0350): bytes on their way from a device, never an agent's.
+  "POST /uploads": "bytes from a device, in parts",
+  "POST /uploads/:uploadId/links": "bytes from a device, in parts",
+  "PUT /uploads/:uploadId/parts/:number": "bytes from a device, in parts",
+  "POST /uploads/:uploadId/finish": "bytes from a device, in parts",
+  "DELETE /uploads/:uploadId": "bytes from a device, in parts",
   "PUT /captcha": WORKSPACE_SWITCH,
   "POST /captcha/:attemptId/cancel": WORKSPACE_SWITCH,
   "POST /api/app/account/email": PROVES_WHO,
@@ -354,6 +360,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /right-hand-decisions/:decisionId/undo": CARD_TAP,
   "POST /team-week/:messageId": CARD_TAP,
   "POST /widgets/:widgetId/confirm": CARD_TAP,
+  "POST /widgets/:widgetId/press": CARD_TAP,
   "POST /skills/:skillId/update/approve": CARD_TAP,
   "POST /skills/:skillId/update/dismiss": CARD_TAP,
   "POST /skills/:skillId/update/reopen": CARD_TAP,

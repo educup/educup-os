@@ -9,7 +9,7 @@ import { publishMessageCreated } from "./events";
 import { insertMessage, messageView } from "./messages";
 import type { Notice } from "./notices";
 import { personBehindCall } from "./requester";
-import { deliverNoticeIfHeard, deliverNoticeToRun } from "./run-resume";
+import { deliverNoticeIfHeard } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { enqueueIndex } from "./search";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";

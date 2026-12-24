@@ -2276,7 +2276,7 @@
       "toolsHowOwner": "ツールをタップしてオン・オフを切り替えます。",
       "agents": "エージェント",
       "seeScreen": "画面を見る",
-      "specs": "CPU {{cpus}}個 · {{memoryGb}} GB · ディスク {{diskGb}} GB",
+      "specs": "CPU {{cpus}}個 · {{memoryGb}} GB · ストレージ {{storage}}",
       "folders": "フォルダ",
       "toolsOn_other": "{{count}}個オン",
       "toolsNone": "オンなし",
@@ -2301,7 +2301,7 @@
       "browserOnly": "{{sites}}のみ",
       "browserHelping": "人が操作中",
       "version": "バージョン",
-      "disk": "ディスク"
+      "disk": "ストレージ"
     },
     "import": {
       "preparing": "ファイルを準備中…",
@@ -2717,7 +2717,10 @@
       "share1": "チーム",
       "share2": "個人",
       "share3": "企業",
-      "share4": "無料"
+      "share4": "無料",
+      "customUnit": "日",
+      "customCaption": "最高記録: {record}日",
+      "customButton": "リセット"
     },
     "formatAuto": "{{name}}が最適なものを選びます",
     "newWidget": {

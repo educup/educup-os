@@ -50,6 +50,7 @@ import {
   sendNeedsEdit,
 } from "@agenteschat/client/lib/errors";
 import { feedbackOfferOf } from "@agenteschat/client/lib/feedback-offer";
+import { formatPercent } from "@agenteschat/client/lib/format";
 import { githubCommentOf } from "@agenteschat/client/lib/github-comment";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { chippedTasksOf, issueWorkOf } from "@agenteschat/client/lib/issues";
@@ -128,12 +129,14 @@ import { HandoffCard } from "../browser/HandoffCard";
 import { TrailCard } from "../browser/TrailCard";
 import { CodeSuggestionCard } from "../coding/SuggestionCard";
 import { iconUri } from "../connectors/logic";
+import { ReplyWidgets } from "../dashboards/ReplyWidgets";
 import { DeviceWait } from "../devices/DeviceWait";
 import { deviceWaitOf } from "../devices/logic";
 import { WaitToolOffAction } from "../devices/ToolOneClick";
-import { localFilesOf } from "../files/local-files";
+import { type LocalFile, localFilesOf } from "../files/local-files";
 import { photoCaption } from "../files/logic";
 import { LocalFiles, MessageFiles } from "../files/MessageFiles";
+import { canCancelUpload, useUploadPercent } from "../files/upload-progress";
 import { consultationHref, routineHref } from "../links/logic";
 import { openLink } from "../links/open-link";
 import { MessageAbout, ResolvedLine } from "../live-files/talk/AboutLine";
@@ -732,6 +735,8 @@ function RowBody({
           {...(setup.reason === "branch_missing" ? { lostBranch: setup.branch ?? null } : {})}
         />
       ) : null}
+      {/* The widgets it made in this reply, as they are now (ADR 0346 §6). */}
+      {isAgent && !m.local ? <ReplyWidgets meta={meta} /> : null}
     </>
   );
   const missionDecision = decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null;
@@ -777,7 +782,13 @@ function RowBody({
       )}
       {m.local === "pending" && meta?.voiceAccepted === true ? null : m.local === "pending" ||
         (m.local === "failed" && offline) ? (
-        <Sending offline={offline} end={onRight} />
+        <Sending
+          offline={offline}
+          end={onRight}
+          files={localFiles}
+          clientId={m.clientId}
+          onCancel={() => onDiscard?.(m)}
+        />
       ) : m.local === "failed" ? (
         <View>
           <Text variant="caption" tone="danger" style={onRight ? styles.meStatus : undefined}>
@@ -1711,11 +1722,25 @@ const SLOW_SEND_MS = 2000;
 
 /**
  * My message on its way reads as sent the moment it is (its words in ink, its time): "Sending" only when the server is
- * really slow to take it (`SLOW_SEND_MS`); offline, a clock and when it will go.
+ * really slow to take it (`SLOW_SEND_MS`); offline, a clock and when it will go. With large files, how much of them went
+ * and its Cancel.
  */
-function Sending({ offline, end }: { offline: boolean; end: boolean }) {
-  const { t } = useRowEnv();
+function Sending({
+  offline,
+  end,
+  files,
+  clientId,
+  onCancel,
+}: {
+  offline: boolean;
+  end: boolean;
+  files: LocalFile[];
+  clientId: Message["clientId"];
+  onCancel: () => void;
+}) {
+  const { t, language } = useRowEnv();
   const c = useColors();
+  const percent = useUploadPercent(files);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), SLOW_SEND_MS);
@@ -1727,7 +1752,20 @@ function Sending({ offline, end }: { offline: boolean; end: boolean }) {
       {offline ? <Icon name="clock" size={12} color={c.faint} /> : <InkOrbit size={10} color={c.faint} />}
       <Text variant="caption" tone="faint">
         {offline ? t("mobile.chat.offlineWait") : t("mobile.chat.sending")}
+        {!offline && percent !== null ? ` ${formatPercent(language, percent)}` : null}
       </Text>
+      {!offline && percent !== null && canCancelUpload(clientId) ? (
+        <Pressable
+          onPress={onCancel}
+          accessibilityRole="button"
+          hitSlop={UNSENT_SLOP}
+          style={({ pressed }) => [styles.cancelSend, pressed && styles.pressedDim]}
+        >
+          <Text variant="caption" tone="ink" style={styles.retry}>
+            {t("common.cancel")}
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -2272,6 +2310,7 @@ const styles = StyleSheet.create({
   meStatus: { textAlign: "right" },
   status: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 18 },
   statusEnd: { alignSelf: "flex-end" },
+  cancelSend: { marginStart: 8 },
   // The stop's pill (or Continue alone) under the reply's words; the body sets its top.
   stopped: { alignItems: "flex-start" },
   recovery: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: SPACE[2] },

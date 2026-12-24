@@ -787,7 +787,7 @@ export interface ApiClient {
     endpointModels(
       session: string,
       input: { style: EndpointStyle; baseURL: string; apiKey?: string },
-    ): Promise<{ baseURL: string; models: { id: string; label?: string }[]; error?: string }>;
+    ): Promise<{ baseURL: string; models: { id: string; label?: string; images?: boolean }[]; error?: string }>;
     /** Uses a row of what the person already has (`ViewConnectAi.have`), and ends the page. */
     pickHave(session: string, input: ViewHaveUse): Promise<{ label: string }>;
     /** Begins a plan's sign-in on the workspace's computer. `view.no_computer` (409) where there is none. */
@@ -1235,7 +1235,7 @@ export interface ApiClient {
       input: { style: EndpointStyle; baseURL: string; apiKey?: string },
     ): Promise<{
       baseURL: string;
-      models: { id: string; label?: string; images?: true; contextWindow?: number }[];
+      models: { id: string; label?: string; images?: boolean; contextWindow?: number }[];
       error?: string;
     }>;
     /** Changes an endpoint's models and prices, then tests each again. */
@@ -2821,7 +2821,10 @@ export interface ApiClient {
       orgId: string,
       input: { title: string; channelId?: string | null; folderId?: string | null; content: ArtifactContent },
     ): Promise<ArtifactDetail>;
-    /** Uploads a file as is (multipart, ≤ 256 MB) to the Drive or to a channel; `upload` reports the share sent. */
+    /**
+     * Uploads a file as is to the Drive or to a channel, up to the server's limit (`AuthConfig.maxFileBytes`): in parts
+     * past 8 MB (ADR 0350), where the same `File` sent again goes on from what arrived. `upload` reports the share sent.
+     */
     upload(
       orgId: string,
       file: File,
@@ -2835,8 +2838,14 @@ export interface ApiClient {
       },
       upload?: UploadOptions,
     ): Promise<ArtifactDetail>;
-    /** A new version of an uploaded file (multipart, ≤ 256 MB). */
-    uploadVersion(orgId: string, id: string, file: File, options?: { note?: string }): Promise<ArtifactDetail>;
+    /** A new version of an uploaded file, sent as `upload` sends one. */
+    uploadVersion(
+      orgId: string,
+      id: string,
+      file: File,
+      options?: { note?: string },
+      upload?: UploadOptions,
+    ): Promise<ArtifactDetail>;
     /** The bytes of a file version (inline previews of images and PDFs), until `signal` gives up on them. */
     fileBlob(orgId: string, id: string, version?: number, signal?: AbortSignal): Promise<Blob>;
     /** Always a new version. `baseVersion` stale → 409. */

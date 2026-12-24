@@ -36,6 +36,7 @@ import {
   FormActions,
   FormStack,
   Icon,
+  InfoHint,
   Input,
   Locked,
   SearchField,
@@ -393,9 +394,15 @@ export function EndpointForm({
                         <Checkbox
                           id={`${ids}-img-${m.id}`}
                           checked={endpointImagesOn(draft.style, m)}
+                          aria-label={t("endpoint.imagesFor", { model: m.id })}
                           onCheckedChange={(images) => setModel(m.id, { images })}
                         />
-                        <label htmlFor={`${ids}-img-${m.id}`}>{t("endpoint.readsImages")}</label>
+                        <span className="ac-hintline">
+                          <label htmlFor={`${ids}-img-${m.id}`}>{t("endpoint.readsImages")}</label>
+                          <InfoHint name={t("common.about", { label: t("endpoint.readsImages") })}>
+                            {t("endpoint.imagesHelp")}
+                          </InfoHint>
+                        </span>
                       </span>
                     )}
                     {badWindow && (

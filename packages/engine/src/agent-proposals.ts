@@ -56,7 +56,7 @@ import { maySql, type RolePermission } from "./permissions";
 import { type RoutineAccess, type RoutineReport, routineAccessOf, routineReportOf } from "./routine-brief";
 import { checkFrequency, createRoutine, routineTimezone } from "./routines";
 import type { ScheduleRule } from "./rrule";
-import { deliverNoticeIfHeard, deliverNoticeToRun } from "./run-resume";
+import { deliverNoticeIfHeard } from "./run-resume";
 import { parseSchedule } from "./schedule";
 import { setValue, type WantedLine } from "./settings-proposals";
 import { SETUP_HELLO_MAX } from "./setup-checklist";

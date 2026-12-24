@@ -40,6 +40,7 @@ export * from "./api/snapshot";
 export { useTeamBoard } from "./api/team-board";
 export * from "./api/team-board-types";
 export * from "./api/types";
+export type { DiskFile } from "./api/upload";
 export * from "./api/upload-again";
 export {
   CAPTCHA_OPEN_MAX_MS,
@@ -302,10 +303,13 @@ export {
   type ConfirmWidgetInput,
   type CreateDashboardInput,
   type CreateWidgetInput,
+  type CustomPress,
+  type CustomWidgetSpec,
   cacheDashboard,
   cacheWidget,
   canSetDefaultDashboard,
   createDashboardsApi,
+  customWidgetWords,
   DASHBOARD_CHANGED,
   DASHBOARD_WIDGET,
   type Dashboard,
@@ -366,6 +370,7 @@ export {
   useHomeDashboard,
   usePinnableBlocks,
   usePinWidget,
+  usePressWidget,
   useRefreshWidget,
   useRemoveWidget,
   useSaveLayout,
@@ -394,6 +399,9 @@ export {
   type WidgetHeight,
   type WidgetKind,
   type WidgetLastRun,
+  type WidgetLook,
+  type WidgetLookInput,
+  type WidgetPress,
   type WidgetSchedule,
   type WidgetSize,
   type WidgetSpec,
@@ -411,7 +419,11 @@ export {
   widgetFailureCause,
   widgetFailureKey,
   widgetFailureText,
+  widgetLookWords,
   widgetNeedsAi,
+  widgetPressText,
+  widgetSettings,
+  widgetSettingsPatch,
   widgetSizeHint,
   widgetStepActivity,
   widgetStepWords,

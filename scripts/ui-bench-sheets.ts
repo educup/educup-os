@@ -66,7 +66,7 @@ const server = Bun.serve({
     return (await file.exists()) ? new Response(file) : new Response(null, { status: 404 });
   },
 });
-const browser = await launch(findChrome(), join(work, "chrome"), false, true);
+const browser = await launch(findChrome(), join(work, "chrome"), false, false);
 
 interface TraceEvent {
   name: string;

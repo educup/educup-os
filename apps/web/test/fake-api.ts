@@ -289,7 +289,7 @@ export function fakeSteps(
 export function fakeUsageOverview(money: boolean, period: UsageOverview["period"] = "month"): UsageOverview {
   const { usage, agents: _a, monthTokens: _m, equivalentUsd: _e, ...account } = fakePlanAccount(money);
   const now = Date.now();
-  // The phone pictures use this server too. Only the current month has days left to project.
+  // Only the current month has days left to project.
   const dayMs = 86_400_000;
   const date = (ms: number) => new Date(ms).toISOString().slice(0, 10);
   const at = new Date(now);
@@ -703,7 +703,7 @@ export interface FakeState {
   /** Its `params`: the provider's name and words. */
   keyRefusalParams?: Record<string, unknown>;
   /** What an endpoint lists (ADR 0146); absent: nothing. */
-  endpointList?: { baseURL: string; models: { id: string }[]; error?: string };
+  endpointList?: { baseURL: string; models: { id: string; images?: boolean }[]; error?: string };
   /** The coding plans' models as the server read them from their makers' lists; absent: an older server. */
   planModels?: Partial<Record<string, readonly PlanModel[]>>;
   /** Each model's test result when an endpoint is saved; absent: `ok`. */
@@ -970,6 +970,8 @@ export interface FakeState {
   exportLeftOut?: MigrationBundle["leftOut"] | ApiError;
   /** Make `orgs.deletionCode` and `account.deletionCode` fail with this error (`reauth.code_wait`…). */
   codeError?: ApiError;
+  /** Make `account.addPassword` fail with this error (`reauth.sign_in`…). */
+  addPasswordError?: ApiError;
   /** What `account.changeEmail` answers without a code; unset: a code goes to my address first (`code`). */
   emailChange?: EmailChange;
   /** Make `account.changeEmail` fail with this error (`email.held`, `reauth.code_wrong`…). */
@@ -2363,6 +2365,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       addPassword: async (password) => {
         log("account.addPassword", { password });
+        if (state.addPasswordError) throw state.addPasswordError;
         if (state.me) state.me.user.hasPassword = true;
       },
       signIns: async () => ({ providers: state.signIns ?? [] }),
@@ -6142,6 +6145,10 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       },
     },
     missions,
+    threadFollows: {
+      follow: (orgId, threadId) => threads.setFollowing(orgId, threadId, true),
+      unfollow: (orgId, threadId) => threads.setFollowing(orgId, threadId, false),
+    },
     skills: createFakeSkills(
       ctx,
       (method, ...args) => state.calls.push({ method, args }),

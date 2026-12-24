@@ -104,9 +104,12 @@ the whole agent, as a thread of its conversation: what it can't answer from what
 Real work asked out loud (`/handoff`: the person's words and what the voice took them to mean) wakes the agent's
 normal run in the call's conversation through a `call_ask` notice only the agent reads, on behalf of the person who
 said it (`refs.personId`), with their words, the call's last lines and how to answer. Nothing is posted in anyone's
-name, and the run has its budget, tools and approvals. Its reply's spoken part (its prose before any list, table or
-code, without bare links) is said in the call, details staying in the chat; it is told not to post in other
-conversations unless asked, and otherwise works as it would anywhere. When that run ends, fails, is stopped or stops on
+name, and the run has its budget, tools and approvals. Its reply is one or two spoken sentences, said in the call and
+kept out of its chat. What someone asked to have written there, or a link, a list or code, goes under a line of only
+`---`: the lines before it are said and what is under it is the one message posted (`callAnswer`). A reply with a list
+or a link and no such line is posted whole, its prose before them said; one the call can't say (it ended, the agent
+left or may not speak) is posted whole, so nothing is lost. It is told not to post in other conversations unless asked,
+and otherwise works as it would anywhere. When that run ends, fails, is stopped or stops on
 a person (a question, an approval, a key or a decision; not a park on its computer, its plan or an outage, where it is
 still at its work), one read of its trigger message queues `call.say` (once per pause) with the agent's voice now: an
 answer is spoken when the room is quiet, a question is said as asked with "you can answer in the chat", an approval, any
@@ -151,19 +154,29 @@ change (`POST /calls/{id}/media`, one request at a time, the newest state next),
 agent's from its seat (a `media` event). Both land in `call_participants.mic_on`, `camera_on` and `screen_on` (null:
 not said yet), cleared when the person or agent leaves, and travel in the call's view with `call.updated`.
 
+**How long an agent's screen stays.** `call_participants.screen_by` says why it shows. One someone asked for
+(`share_call_screen`, or a `media` event with `screenAsked`) stays until someone stops it, the agent does, or the call
+ends. One its own work opened (`work`) leaves a minute after that work ends (`call.screen_off`). A screen the voice
+service turned on by itself is not core's to take down.
+
+**Long work asked in a call** never moves to the background while the agent is in the live call (`workEligible`): the
+people there wait to hear it, and the move posts lines in the call's chat.
+
 **Marks.** What a tile shows beyond its tracks (a raised hand; an agent quieted, showing its computer's screen, its
 camera off or moved to another room) is one shape on every device, `CallMarks` in
 `packages/client/src/lib/call-room.ts`. The voice service keeps them in the call's media list (`marks`, by
 identity): a person's hand from their own `state` step (also the heartbeat), an agent's from its worker. A device that
 joins late or rebuilds its connection reads them with the list. Faces, reactions, captions and an agent's activity are
-moments, passed on as `call.room`.
+moments, passed on as `call.room`: to each person in the call and, while it is filmed, to the recording's viewer
+(`recorderTopic`), as the media list is, so the film has the captions and "thinking" everyone saw.
 
 **Transcript and recap.** Only calls with an agent are heard. What was said is kept in `call_utterances` (a phrase
 is keyed by its speaker and start, so a resend is a no-op), read by people through `GET /calls/{id}/transcript` and
 by agents through `read_call_transcript`, both with the reader's access to the conversation. When such a call ends
 with 40 words or more, the `call.recap` job (long lane, once per call) sums it up on the workspace's summary model
 and the right hand posts one card in the conversation (`meta.callRecap`: action items with owners first, then
-decisions and the call's parts). "Make tasks" makes one task per item in that conversation, its owner assigned,
+decisions and the call's parts). Each names the time of the line it comes from, as the transcript shows it: the server
+turns it into that line's start for the parts, and drops an item or decision whose time is no line's. "Make tasks" makes one task per item in that conversation, its owner assigned,
 decided once across devices. No audio is recorded.
 
 **The bridge.** The service reaches back through `/api/voice/v1` on the operator API's listener, behind
@@ -179,8 +192,11 @@ the newest file wins, and the agent leaving that file or the call takes it off. 
 show the real file there, read-only and following the agent's cursor with the live files' island (Stop, then Follow
 again), "Open the file" to edit it beside the conversation, and everyone in a strip of small tiles under it, on the
 web as on the phone. A person who may not open the file keeps the tiles. The talker's notes say what is on the stage,
-so the agent working in it can ask "are you seeing it?" as someone sharing a screen would. No screen is shared and
-nothing is recorded.
+so the agent working in it can ask "are you seeing it?" as someone sharing a screen would. No screen is shared.
+A recording of the call films the file too: its viewer has no person of its own, so its secret opens that one file,
+read-only and only while the stage shows it (`callViewFile`: its reads under `/api/recorder/v1/files`, its socket
+`/api/live`), and only when everyone who reads the conversation reads the file, since the video is posted there. It
+sees the agents' cursors, never the people's, and nobody sees it in the file. Any other file is tiles in the film.
 
 **Realtime.** A call's roster goes only on its conversation's topic (`call.started`, `call.updated`, `call.ended`),
 where every subscriber passed the access check; rings on the callee's own topic; and the sidebar's lists hear an

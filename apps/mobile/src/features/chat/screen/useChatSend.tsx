@@ -4,12 +4,12 @@ import {
   cachedMessage,
   keys,
   type Message,
-  type MessageMedia,
   newClientId,
   outbox,
   sendHelpers,
   type useApi,
   useCreateMission,
+  useMaxFileBytes,
   useMissionControl,
   usePostMessage,
   useSettings,
@@ -19,7 +19,7 @@ import { canTalk } from "@agenteschat/client/lib/audience";
 import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
 import { errorText, sendFailureOf, sendNeedsEdit, sendWaits } from "@agenteschat/client/lib/errors";
 import { offersEveryone } from "@agenteschat/client/lib/everyone";
-import { MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "@agenteschat/client/lib/files";
+import { formatBytes, MAX_UPLOAD_MB } from "@agenteschat/client/lib/files";
 import { useGithubComment } from "@agenteschat/client/lib/github-comment";
 import { useGithubDraft } from "@agenteschat/client/lib/github-draft";
 import { isMediaAlone, mediaTabsOf } from "@agenteschat/client/lib/media";
@@ -58,6 +58,7 @@ import { handKeyToConnectAi } from "../../ai/connect-flow";
 import { openConnectAi } from "../../ai/NoAiCard";
 import { LOCAL_FILES, type LocalFile, localFilesOf, uploadMessageFiles, withSentFiles } from "../../files/local-files";
 import { uploaded } from "../../files/upload-id";
+import { canCancelUpload, cancelUpload, uploadEnded, uploadStarts } from "../../files/upload-progress";
 import { chatHref } from "../../links/logic";
 import { LiveQuoteBar } from "../../live-files/talk/AboutLine";
 import { dropTalkAbout, useTalkAbout } from "../../live-files/talk/store";
@@ -660,6 +661,7 @@ export function useChatSend({
   // Picked, they wait in the field (`AttachmentStrip`): × takes one out, the words typed are their caption, and
   // send uploads them and sends everything as one message. A thumbnail dims while its upload runs; one that fails
   // stays, marked, and the caption comes back to the field, so nothing typed is lost.
+  const maxFileBytes = useMaxFileBytes();
   const [pending, setPending] = useState<PendingFile[]>([]);
   // The "+"'s panel (iOS, `AttachPanel`): its photos fly into the field's thumbnails.
   const attachLink = useAttachLink();
@@ -688,8 +690,10 @@ export function useChatSend({
     if (files.length > 0) setPending((now) => [...files, ...now].slice(0, MAX_PENDING));
   }, []);
   // "Apagar gravação" on a voice note that didn't go: the recording goes, what was typed and attached comes back.
+  // "Cancelar" while a message's files go up brings them back the same way (`deliverFiles`).
   const onDiscard = useCallback(
     (m: Message) => {
+      if (m.clientId && canCancelUpload(m.clientId)) return cancelUpload(m.clientId);
       const item = discardVoice(qc, m.clientId);
       if (item) voiceTakeBack({ text: item.text ?? "", artifacts: item.artifacts ?? [] });
       answerAgain(item?.replyTo);
@@ -699,9 +703,9 @@ export function useChatSend({
   /** Puts files above the field; answers the ones that went in (none past the size limit, none past `MAX_PENDING`). */
   const addPending = (all: Omit<PendingFile, "id" | "state">[]): PendingFile[] => {
     // Past the upload limit a file never goes: said as it is picked, not after a wait at send.
-    const files = all.filter((f) => f.size === undefined || f.size <= MAX_UPLOAD_BYTES);
+    const files = all.filter((f) => f.size === undefined || f.size <= maxFileBytes);
     if (files.length < all.length)
-      toast({ title: t("errors.artifact.fileTooLarge", { max: MAX_UPLOAD_MB }), icon: "x" });
+      toast({ title: t("errors.artifact.fileTooLarge", { max: formatBytes(i18n.language, maxFileBytes) }), icon: "x" });
     if (files.length === 0) return [];
     const at = Date.now();
     const picked = files.map((f, i): PendingFile => ({ ...f, id: `${at}-${i}-${f.uri}`, state: "waiting" }));
@@ -720,12 +724,12 @@ export function useChatSend({
     addPending([{ uri: file.uri, name: file.name, type: "text/plain" }]);
   };
   const uploadPlace = uploadPlaceOf(orgId, { channelId, threadId });
-  const uploadOne = (picked: LocalFile): Promise<ArtifactRef> =>
-    uploadLocalFile(api, qc, orgId, { channelId, threadId }, picked);
+  const uploadOne = (picked: LocalFile, signal?: AbortSignal): Promise<ArtifactRef> =>
+    uploadLocalFile(api, qc, orgId, { channelId, threadId }, picked, signal);
   /** Uploads what waits above the field; null when one failed (they stay, the failed ones marked). */
   const uploadPending = async (files: PendingFile[]): Promise<ArtifactRef[] | null> => {
     setPending((now) => now.map((f): PendingFile => ({ ...f, state: "sending" })));
-    const results = await Promise.allSettled(files.map(uploadOne));
+    const results = await Promise.allSettled(files.map((f) => uploadOne(f)));
     const failed = new Set(files.filter((_, i) => results[i]?.status === "rejected").map((f) => f.id));
     if (failed.size > 0) {
       // Nothing goes half sent: the ones that failed stay marked.
@@ -798,10 +802,22 @@ export function useChatSend({
    */
   const deliverFiles = async (local: Message, how?: SendHow) => {
     let refs: ArtifactRef[];
+    const signal = uploadStarts(local.clientId ?? local.id);
     try {
-      refs = await uploadMessageFiles(qc, orgId, local, uploadOne);
+      refs = await uploadMessageFiles(qc, orgId, local, (file) => uploadOne(file, signal));
     } catch (error) {
       const key = keys.messages(orgId, channelId);
+      // Canceled: what was typed and picked goes back to the field.
+      if (signal.aborted) {
+        qc.setQueryData<Message[]>(key, (list) => list?.filter((m) => m.id !== local.id));
+        const back = localFilesOf(local.meta).map((f, i): PendingFile => {
+          const { ref: _sent, ...file } = f;
+          return { ...file, id: `${Date.now()}-${i}-${f.uri}`, state: "waiting" };
+        });
+        setPending((now) => [...back, ...now].slice(0, MAX_PENDING));
+        if (local.body) setCaptionBack({ text: local.body, at: Date.now(), join: true });
+        return;
+      }
       const waits = sendWaits(error);
       // Its copy as it is now: the files that went up are on it (`uploadMessageFiles`), and never go again.
       if (waits) outbox.add(orgId, qc.getQueryData<Message[]>(key)?.find((m) => m.id === local.id) ?? local);
@@ -817,6 +833,8 @@ export function useChatSend({
       const said = errorText(t, error, i18n.language, { maxMb: MAX_UPLOAD_MB });
       toast({ title: said !== t("common.unknownError") ? said : t("mobile.chat.uploadFailed"), icon: "x" });
       return;
+    } finally {
+      uploadEnded(local.clientId ?? local.id);
     }
     uploaded(uploadPlace, localFilesOf(local.meta));
     // Awaited (its answer or its failure, which marks the row): what waits behind it goes after it (`behindFiles`).

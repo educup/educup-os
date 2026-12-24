@@ -5,6 +5,7 @@
 import {
   consultsIn,
   type LiveRun,
+  type Message as MessageType,
   runsInChannel,
   TYPING_LINGER_MS,
   typingIn,
@@ -29,6 +30,7 @@ import {
 import { returnsHere } from "@agenteschat/client/lib/agent-work";
 import { consultsForLine } from "@agenteschat/client/lib/consult-group";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { type WorkBelow, worksBelow } from "@agenteschat/client/lib/long-work";
 import type { ConversationWait } from "@agenteschat/client/lib/waiting";
 import { barApp, barStep, type ToolLine } from "@agenteschat/client/lib/work";
 import { Button, MessageLookContext, onScreenNow } from "@agenteschat/ui";
@@ -64,11 +66,15 @@ interface WorkHere {
   consultBlocks: ReadonlySet<string>;
   /** Hand-offs whose line under the reply that handed them is on screen: it says them, with its own Ver. */
   handoffsInView: ReadonlySet<string>;
+  /** The conversation's messages: the long works among them whose card is further up (`worksBelow`). */
+  messages: readonly MessageType[];
 }
 
 /** What a row may read of the conversation at work, as it is now. */
 interface WorkAt {
   runs: LiveRun[];
+  /** Long work whose card what came after pushed up (ADR 0121): the last row speaks for it too. */
+  works: WorkBelow[];
   /** The agents, in the order the working row says them (`barEntries`: one asking another first, then those at work). */
   entries: ActivityEntry[];
   /** The people typing or recording, for the line above the composer; each stays `TYPING_LINGER_MS` past their frame. */
@@ -82,7 +88,7 @@ interface WorkAt {
  * second's clock is read too, for what comes with time; with nobody at it nothing ticks.
  */
 function useWorkView<T>(
-  { channelId, threadId, visible, pendingAsks, consultBlocks, handoffsInView }: WorkHere,
+  { channelId, threadId, visible, pendingAsks, consultBlocks, handoffsInView, messages }: WorkHere,
   read: (at: WorkAt) => T,
 ): T {
   const { t } = useTranslation();
@@ -95,7 +101,9 @@ function useWorkView<T>(
   const look = () => {
     const state = store.get();
     const now = secondClock.now();
-    const runs = runsInChannel(state.streams, channelId).filter((r) => here(r) && r.status !== "failed");
+    const all = runsInChannel(state.streams, channelId).filter(here);
+    const runs = all.filter((r) => r.status !== "failed");
+    const works = worksBelow(t, messages, threadId, all, (id) => state.streams.aside?.[id]);
     // An agent asking another one: "Dev está perguntando ao Infra… 0:12" (its run pauses meanwhile).
     const heard = consultsIn(state.consults, channelId, now).filter(here);
     // A reply near the end shows its questions with where each is and its clock: the asker's own work stays here. Work
@@ -126,12 +134,14 @@ function useWorkView<T>(
     return {
       view: read({
         runs,
-        entries: barEntries(runs, [], agentName, personName, consults),
+        works,
+        entries: barEntries([...works, ...runs], [], agentName, personName, consults),
         people: barEntries([], ids, agentName, personName),
         now,
       }),
       moves:
         runs.length > 0 ||
+        works.length > 0 ||
         heard.length > 0 ||
         Object.values(typing).some((frame) => frame.until > now - TYPING_LINGER_MS),
     };
@@ -185,10 +195,12 @@ const askingAlone = (entries: ActivityEntry[]): EntryConsult | undefined => {
 const TIMED: ReadonlySet<string> = new Set(["thinking", "queued", "running"]);
 
 /** What the working row says. The time, the step and the app are one agent's: with several, it can't say whose. */
-function lineOf(t: TFunction, locale: string, { runs, entries, now }: WorkAt) {
+function lineOf(t: TFunction, locale: string, { runs, works, entries, now }: WorkAt) {
   const agents = entries.filter((e) => e.type === "agent");
   const [lead] = agents;
-  const solo = agents.length === 1 && lead && !lead.consult ? runs.find((r) => r.agentId === lead.id) : undefined;
+  const only = agents.length === 1 && lead && !lead.consult ? lead.id : null;
+  const work = works.find((r) => r.agentId === only);
+  const solo = work ?? runs.find((r) => r.agentId === only);
   const app = solo ? barApp(solo, now) : null;
   return {
     entries,
@@ -200,8 +212,10 @@ function lineOf(t: TFunction, locale: string, { runs, entries, now }: WorkAt) {
     consultTime: barConsultTime(locale, askingAlone(entries), now),
     /** The agent at work in its browser. */
     browsing: runs.find((r) => usesBrowser(r) && waitsForWords(r))?.agentId ?? null,
-    // From its first command until its reply.
-    hasCode: Boolean(solo && lastCodeCall(solo)),
+    // From its first command until its reply. Long work's is in its card.
+    hasCode: Boolean(solo && !work && lastCodeCall(solo)),
+    /** The card of the long work at work: its task, its latest steps and its Stop. */
+    workCard: work?.anchorId ?? null,
   };
 }
 
@@ -334,12 +348,12 @@ export function ActivityBar({
  * across its words. No stop (the composer's is there) and no trail of what it did: its reply's block shows that once
  * it posts. With several at work the line says them all and each face wears its own aura, all in the same tile. Only
  * agents: people typing are the line above the composer (`ActivityBar`). A question or hand-off out keeps its own
- * phrase, time and "Ver".
+ * phrase, time and "Ver". Long work whose card is further up has its "Ver" too, to that card (`worksBelow`).
  */
 export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) => void }) {
   const { t, i18n } = useTranslation();
   const look = useContext(MessageLookContext);
-  const { entries, soloId, step, elapsed, app, consultTime, browsing, hasCode } = useWorkView(here, (at) =>
+  const { entries, soloId, step, elapsed, app, consultTime, browsing, hasCode, workCard } = useWorkView(here, (at) =>
     lineOf(t, i18n.language, at),
   );
   const lead = entries.find((e) => e.type === "agent");
@@ -347,12 +361,16 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
   // which opens their talk (or, when its card waits on me, goes to the card). No stop: that is theirs.
   const consult = askingAlone(entries);
   const consultAsk = consult?.yours ? askOf(here.pendingAsks, consult.to, consult.toRun) : null;
-  const openTalk = useChannelActions()?.openConsultation;
+  const actions = useChannelActions();
+  const openTalk = actions?.openConsultation;
   const seeConsult = consultAsk
     ? () => onSeeAsk(consultAsk.ask.id)
     : consult?.id && openTalk
       ? () => openTalk(consult.id as string)
       : undefined;
+  const jumpTo = actions?.jumpTo;
+  const seeWork = workCard && step !== null && jumpTo ? () => jumpTo(workCard) : undefined;
+  const see = seeConsult ?? seeWork;
   const consultTip =
     consult?.kind === "note" && lead
       ? t("chat.consult.handedOff", { to: consult.toName, from: lead.name, context: agentGrammar(lead.name).context })
@@ -428,14 +446,14 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
             {hasCode && (
               <>
                 <span className="ac-typing__sep" aria-hidden="true" />
-                <button
-                  type="button"
+                <Button
+                  variant="bare"
                   className="ac-typing__see"
                   aria-expanded={codeOpen}
                   onClick={() => setCodeOpenFor(codeOpen ? null : soloId)}
                 >
                   {t(codeOpen ? "code.hide" : "code.see")}
-                </button>
+                </Button>
               </>
             )}
             <ConsultClock entries={entries} />
@@ -453,12 +471,12 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
               onClick={openBrowser}
             />
           )}
-          {seeConsult && (
+          {see && (
             <>
               <span className="ac-typing__sep" aria-hidden="true" />
-              <button type="button" className="ac-typing__see" onClick={seeConsult}>
+              <Button variant="bare" className="ac-typing__see" onClick={see}>
                 {t("run.strip.see")}
-              </button>
+              </Button>
             </>
           )}
         </div>

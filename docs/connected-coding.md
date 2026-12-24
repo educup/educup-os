@@ -26,7 +26,11 @@ opens a chat with the selected agent.
 3. Authorize supervised work in T3 Code. Check which agents can use the connection and the access each
    one has. The team connection can initially include every agent. Limit it to those who need it.
    Under **Review access**, verify the tools below. Start with approval for changes.
-4. Ask the agent in chat. To set a preference, open the agent's **Settings → Computer → Coding app**,
+4. Optionally set a default model in T3 Code for the project or the environment. The project's choice
+   takes precedence. If neither is set, the agent asks you in chat which model to use for this session.
+   Select an option or enter `provider/model`. Only the requester can answer. Skipping cancels the launch.
+   Your choice leaves the defaults unchanged.
+5. Ask the agent in chat. To set a preference, open the agent's **Settings → Computer → Coding app**,
    choose T3 Code, its connection and an optional default project, then save.
 
 | Tool | Access | Purpose |
@@ -36,6 +40,7 @@ opens a chat with the selected agent.
 | `t3_thread_launch` | Approval or write | Start a supervised thread in a worktree |
 | `t3_thread_send` | Approval or write | Continue in that thread |
 | `t3_thread_interrupt` | Approval or write | Request a stop |
+| `orchestrator_capabilities` | Optional read | Offer up to four available models when there is no default. Without this permission, enter `provider/model` in the answer. |
 | `t3_pending_request` | Optional write | Read and answer a single question in the thread |
 | `t3_project_create` | Optional approval or write | Register an existing folder on this computer |
 | `t3_project_clone` | Optional approval or write | Clone a GitHub repository before registration. Requires `t3_project_create` too. |
@@ -55,12 +60,13 @@ rejects the base, check that the reference resolves to a commit in the project o
    to run code. Anyone who requests work on a separate paired device
    needs ongoing access under that device's sharing settings.
 2. Open a local Git repository in Orca. Keep Orca running under the same OS account as the runner, with a default
-   coding agent installed and signed in. Check that `orca` on macOS or `orca-ide` on Linux is on the runner's PATH.
+   coding agent installed and signed in. On a Mac, the runner finds the command inside `Orca.app` in Applications,
+   registered or not. On Linux, `orca-ide` must be on the runner's PATH (in Orca, **Settings → General → Orca CLI**).
    Use a build with [Orca Orchestration](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/cli/orchestration.mdx)
    enabled. That CLI feature is experimental and may be missing in some builds.
-3. The runner checks for the CLI at startup and every six hours without opening Orca. Once it reports
-   the CLI, the agent can discover Orca automatically. **Settings → Apps** lists each computer
-   that reports the CLI and lets you run commands. To use it before the next check, ask
+3. The runner checks for the CLI every minute without opening Orca. Once it reports the CLI, the agent can
+   discover Orca automatically. **Settings → Apps** lists each computer
+   that reports the CLI and lets you run commands. To use it, ask
    “Use Orca on the Mac to add PDF receipts in Shop.” The agent can also find a computer from a previous
    Orca session or a saved preference. To set one, select **Orca** under **Coding app**, choose a computer
    and optionally a repository, then save.

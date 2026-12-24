@@ -2612,7 +2612,7 @@
       "toolsHowOwner": "Коснитесь инструмента, чтобы включить или выключить его.",
       "agents": "Агенты",
       "seeScreen": "Смотреть экран",
-      "specs": "{{cpus}} CPU · {{memoryGb}} ГБ · диск {{diskGb}} ГБ",
+      "specs": "{{cpus}} CPU · {{memoryGb}} ГБ · хранилище {{storage}}",
       "folders": "Папки",
       "toolsOn_one": "{{count}} включён",
       "toolsOn_few": "{{count}} включено",
@@ -2640,7 +2640,7 @@
       "browserOnly": "Только {{sites}}",
       "browserHelping": "Управляет человек",
       "version": "Версия",
-      "disk": "Диск"
+      "disk": "Хранилище"
     },
     "import": {
       "preparing": "Готовим файл…",
@@ -3092,7 +3092,10 @@
       "share1": "Команда",
       "share2": "Личный",
       "share3": "Компания",
-      "share4": "Бесплатный"
+      "share4": "Бесплатный",
+      "customUnit": "дней",
+      "customCaption": "Рекорд: {record} дней",
+      "customButton": "Сбросить"
     },
     "formatAuto": "{{name}} выберет лучший",
     "newWidget": {

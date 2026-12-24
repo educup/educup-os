@@ -12,7 +12,7 @@ import {
 } from "@agenteschat/client";
 import { approveAllByAgent } from "@agenteschat/client/lib/approval-card";
 import { approvalEmailExtras } from "@agenteschat/client/lib/approval-email";
-import { aheadPhase } from "@agenteschat/client/lib/approval-kind";
+import { aheadPhase, approvalAction } from "@agenteschat/client/lib/approval-kind";
 import {
   type ApprovalChangeKind,
   type ApprovalWarning,
@@ -207,6 +207,22 @@ export function useApproveAlwaysWith(onApproved?: (ids: string[]) => void) {
 }
 
 /**
+ * The words of a request's two buttons: a switch the agent asks to have turned on (`request_permission`) is Allow and
+ * Not now, as on the web.
+ */
+export function decisionLabels(t: TFunction, a: Approval, high: boolean) {
+  if (a.tool === "request_permission") return { label: t("approval.allow"), refuseLabel: t("approval.notNow") };
+  return {
+    label: high
+      ? t("mobile.approval.hold")
+      : approvalAction(a) === "draft"
+        ? t("approval.approve.draft")
+        : t("mobile.approval.approve"),
+    refuseLabel: t("mobile.approval.refuse"),
+  };
+}
+
+/**
  * "Recusar" from a card or the request's sheet: the system's alert asks once, with the reason as an optional
  * field and Recusar in red; Cancelar leaves everything as it was (no mode of the sheet). Where the platform's
  * alerts take no text (Android), the request's sheet opens on its refusing step instead. A firm tap when it goes
@@ -237,6 +253,8 @@ export function useRefuseApproval(a: Approval, onRefused?: () => void) {
       },
     );
   const refuse = () => {
+    // A switch it asked to have turned on is left off at once: Not now has nothing to explain.
+    if (a.tool === "request_permission") return send("");
     if (Platform.OS !== "ios") {
       router.push(`/approval/${a.id}?mode=refuse`);
       return;

@@ -2485,12 +2485,18 @@
     "unreadMentions_one": "{{count}} mention de vous",
     "unreadMentions_many": "{{count}} mentions de vous",
     "unreadMentions_other": "{{count}} mentions de vous",
+    "unreadForYou_one": "{{count}} pour vous",
+    "unreadForYou_many": "{{count}} pour vous",
+    "unreadForYou_other": "{{count}} pour vous",
     "unreadThreads_one": "Fils : {{count}} avec des réponses non lues",
     "unreadThreads_many": "Fils : {{count}} avec des réponses non lues",
     "unreadThreads_other": "Fils : {{count}} avec des réponses non lues",
     "unreadNotifications_one": "{{count}} notification non lue",
     "unreadNotifications_many": "{{count}} notifications non lues",
-    "unreadNotifications_other": "{{count}} notifications non lues"
+    "unreadNotifications_other": "{{count}} notifications non lues",
+    "unreadHint": "Non lus",
+    "unreadHintNext": "Aller à la conversation non lue suivante",
+    "unreadHintPrevious": "Aller à la conversation non lue précédente"
   },
   "aiChoice": {
     "autoEffort": "Choisit combien réfléchir pour chaque tâche, avec le modèle choisi."
@@ -4013,27 +4019,8 @@
     }
   },
   "routing": {
-    "title": "Qui choisit les agents",
-    "reflectionOff": "La mémoire n’apprend pas encore des conversations terminées : il faut pour cela une clé de fournisseur, ci-dessus.",
     "endpointUnavailable": "Les tâches sont en pause. Autorisez un point de terminaison, puis enregistrez et testez un modèle.",
-    "how": "Comment les agents sont choisis",
-    "by": {
-      "jev": "Jev choisit qui répond à chaque message sans mention.",
-      "model": "{{model}} choisit qui répond à chaque message sans mention.",
-      "plans": "Chaque abonnement choisit seulement pour les messages de son propriétaire.",
-      "rules": "Les agents répondent aux mentions, aux réponses et aux suites de conversation. L'agent responsable d'un canal répond aussi à ce qui est dit à tout le monde.",
-      "off": "Les agents ne répondent que lorsqu'ils sont mentionnés.",
-      "noSmall": "{{provider}} n'a pas de petit modèle pour cela. Les agents répondent aux mentions, aux réponses et aux suites de conversation. L'agent responsable d'un canal répond aussi à ce qui est dit à tout le monde."
-    },
-    "checks": {
-      "label": "Vérification des réponses",
-      "jev": "Jev vérifie chaque réponse avant qu’un agent ne termine.",
-      "model": "{{model}} vérifie chaque réponse avant qu’un agent ne termine.",
-      "plan": "Votre abonnement {{plan}} vérifie chaque réponse qui vous est adressée avant qu’un agent ne termine.",
-      "agentPlan": "L’abonnement avec lequel chaque agent réfléchit vérifie ses réponses avant qu’il ne termine.",
-      "off": "Les réponses ne sont pas vérifiées avant qu’un agent ne termine : ajoutez une clé Jev ou une clé de fournisseur.",
-      "hint": "Avant qu’un agent ne termine, un rapide second regard lit sa réponse : a-t-il vraiment fait ce qui était demandé, ou s’est-il arrêté à mi-chemin, a-t-il dit qu’il continuerait plus tard alors que rien ne tourne, ou vous a-t-il demandé d’approuver quelque chose qu’il ne vous a jamais montré ? Alors l’agent revient et termine d’abord. Vous recevez des réponses complètes et n’avez presque jamais à redemander. Chaque vérification utilise un peu de l’abonnement ou de la clé qui la fait."
-    }
+    "how": "Comment les agents sont choisis"
   },
   "noAi": {
     "banner": {
@@ -4080,6 +4067,7 @@
     "action": "Connecter",
     "locked": "Qui connecte l'IA de {{name}} : un admin, avec une clé API, ou {{owner}}, avec son propre abonnement.",
     "lockedAdmins": "Seul un admin peut connecter une IA.",
+    "useOwn": "Utiliser {{plan}} sur {{computer}}",
     "lockedRole": "Qui connecte l'IA de {{name}} : un admin ou les personnes ayant le rôle {{role}}.",
     "lockedOwner": "Seul le propriétaire de l'agent connecte un forfait pour lui.",
     "rightHand": {
@@ -4510,6 +4498,7 @@
     "line": "Reprend {{when}}, au renouvellement de l'abonnement. Les réponses rapides continuent.",
     "changeModel": "Changer de modèle",
     "changeAccount": "Choisir un autre compte",
+    "chooseTools": "Choisir les outils",
     "addAccount": "Ajouter un autre compte",
     "chooseBrain": "Choisir qui réfléchit",
     "raiseBudget": "Augmenter le budget",
@@ -6123,6 +6112,10 @@
       "other": "Approuver"
     },
     "refuse": "Refuser",
+    "allow": "Autoriser",
+    "onlyCanAllow": "{{name}} est la seule personne à pouvoir l’autoriser",
+    "personalBrowser": "ton navigateur « {{name}} »",
+    "personalBrowserLasts": "Ton propre Chrome, connecté à tes comptes, pour cet agent dans tes conversations avec lui. Retire-le quand tu veux dans Appareils.",
     "viewDiff": "Voir le diff",
     "viewInChannel": "Voir dans le canal",
     "group": "Demande d'approbation",
@@ -6439,6 +6432,7 @@
       "stoppedForF": "Bloquée depuis {{time}}",
       "stoppedForM": "Bloqué depuis {{time}}",
       "openThread": "Ouvrir la conversation",
+      "whole": "Voir le message en entier",
       "approval": "demande une approbation",
       "decide": "Décider dans Approbations",
       "wants": "<b>{{name}}</b> veut <b>{{action}}</b>",
@@ -7728,6 +7722,7 @@
         "provider_timeout": "Pas de réponse de {{provider}} à temps. Redemandez dans un moment.",
         "provider_unreachable": "La connexion de notre serveur à {{provider}} a échoué. Redemandez dans un moment.",
         "provider_said": "La réponse de {{provider}} : {{detail}}",
+        "provider_too_many_tools": "{{provider}} a refusé la requête pour trop d'outils, même avec les autres laissés à la recherche. Désactive les outils dont cet agent n'a pas besoin.",
         "canceled": "Quelqu'un a arrêté la tâche.",
         "interrupted": "Interrompue par un redémarrage du serveur.",
         "captcha_budget_mismatch": "Le plafond CAPTCHA a changé de façon inattendue. Aucun autre frais n’a été facturé. La tentative doit être examinée.",
@@ -9910,7 +9905,7 @@
       "addCriterion": "Ajouter un critère",
       "removeCriterion": "Retirer le critère",
       "drop": "Déposez pour joindre à la tâche",
-      "dropText": "Photos, vidéos, PDF, tableurs… jusqu'à {{max}} Mo chacun.",
+      "dropText": "Photos, vidéos, PDF, tableurs… jusqu'à {{max}} chacun.",
       "createHint": "{{keys}} crée la tâche"
     },
     "back": "Tâches",
@@ -11642,7 +11637,11 @@
       "archive": "Archiver",
       "unarchive": "Désarchiver",
       "move": "Sortir du canal",
-      "return": "Remettre dans le canal"
+      "return": "Remettre dans le canal",
+      "follow": "Suivre le fil",
+      "unfollow": "Ne plus suivre le fil",
+      "followed": "Vous suivez maintenant ce fil",
+      "unfollowed": "Vous ne suivez plus ce fil"
     },
     "notes": {
       "archivedTitle": "Lecture seule.",
@@ -11869,6 +11868,8 @@
     "readsImages": "Lit les images",
     "priceBoth": "Remplissez l'entrée et la sortie, ou aucune des deux.",
     "priceInvalid": "Utilisez un nombre, comme 0.50",
+    "imagesFor": "{{model}} lit les images",
+    "imagesHelp": "Les images que l'agent ouvre, comme des captures d'écran et des photos, sont envoyées à ce modèle. Active-le seulement pour un modèle qui lit les images : un modèle qui ne les lit pas peut refuser la requête.",
     "contextFor": "{{model}} : fenêtre de contexte, en tokens",
     "contextShort": "Contexte",
     "contextHelp": "Contexte : la fenêtre en tokens, comme 200k ou 1M. Vide utilise celle affichée.",
@@ -13142,6 +13143,7 @@
     "blockedWeb": "Le microphone est bloqué. Autorisez-le depuis le cadenas à côté de l'adresse du site.",
     "noMic": "Aucun microphone trouvé.",
     "failed": "Impossible d'ouvrir le microphone. Réessayez.",
+    "asking": "Votre navigateur demande l'accès au microphone. Autorisez-le à côté de l'adresse du site pour commencer l'enregistrement.",
     "noPlayback": "Lecture impossible pour le moment. Vous pouvez quand même l'envoyer ou continuer l'enregistrement.",
     "cantPlay": "Impossible de lire l'audio.",
     "settings": {
@@ -13479,6 +13481,8 @@
     "openForDecision": "Ouvrez {{app}} pour examiner la demande.",
     "launch": {
       "worktree": "{{app}} n’a pas pu créer l’arbre de travail. La référence de base est absente ou non valide.",
+      "chooseModel": "Aucun modèle par défaut n’est défini dans T3 Code pour {{project}}. Quel modèle voulez-vous utiliser pour cette session ? Vous pouvez saisir fournisseur/modèle.",
+      "missingModel": "{{app}} n’a pas pu démarrer la session sans modèle par défaut. Choisissez-en un dans les paramètres du projet et réessayez.",
       "parameters": "{{app}} a refusé les paramètres de la session. Vérifiez l’intégration avant de réessayer.",
       "unconfirmed": "{{app}} n’a pas confirmé le démarrage de la session. Vérifiez dans l’application avant de réessayer."
     },
@@ -14994,16 +14998,11 @@
     }
   },
   "access": {
-    "matrixTitle": "Accès des agents",
-    "matrixHint": "Par défaut, les actions sensibles (merge, déploiement, partage, paiement) demandent une approbation. Pour régler outil par outil, ouvrez l'app dans Applications.",
-    "matrixHow": "Cliquez sur une cellule pour changer le niveau.",
     "openConnectors": "Ouvrir Applications",
-    "kindLabel": "Afficher",
     "kind": {
       "connectors": "Applications",
       "builtin": "Intégrés"
     },
-    "agentCol": "Agent",
     "level": {
       "none": "Aucun accès",
       "read": "Lecture",
@@ -15012,8 +15011,7 @@
       "files": "Fichiers seulement"
     },
     "levelOf": "Niveau dans {{name}}",
-    "cell": "{{agent}} dans {{resource}} : {{level}}",
-    "cellAsks": "{{agent}} dans {{resource}} : {{level}}, les actions sensibles demandent une approbation",
+    "levelNow": "{{agent}} dans {{resource}} : {{level}}",
     "asksList": "Demande une approbation : {{tools}}",
     "asksMore_one": "et {{count}} autre",
     "asksMore_many": "et {{count}} autres",
@@ -15032,6 +15030,15 @@
     "toolsMore_one": "{{tools}} et {{count}} autre",
     "toolsMore_many": "{{tools}} et {{count}} autres",
     "toolsMore_other": "{{tools}} et {{count}} autres",
+    "uses": {
+      "none": "Aucune application pour l'instant",
+      "all_one": "{{count}} application",
+      "all_many": "Les {{count}} applications",
+      "all_other": "Les {{count}} applications",
+      "more_one": "{{names}} et {{count}} autre",
+      "more_many": "{{names}} et {{count}} autres",
+      "more_other": "{{names}} et {{count}} autres"
+    },
     "noAgents": "Créez un agent pour décider quelles applications il utilise et ce qu'il y fait.",
     "noAgentsTitle": "Donnez à chaque agent le bon accès",
     "noConnectors": "Connectez les applications de l'espace de travail une fois et définissez ici l'accès de chaque agent.",
@@ -15383,6 +15390,10 @@
     "uploadDone": "terminé",
     "uploadFailed": "échec",
     "hideUploads": "Masquer les importations",
+    "cancelUpload": "Annuler l'envoi de {{name}}",
+    "uploadsFailed_one": "{{count}} fichier n'a pas été envoyé",
+    "uploadsFailed_many": "{{count}} fichiers n'ont pas été envoyés",
+    "uploadsFailed_other": "{{count}} fichiers n'ont pas été envoyés",
     "dropText": "Images, PDF, feuilles de calcul, tout type de fichier. Pour l'envoyer dans un canal, déposez-le sur la conversation.",
     "trashNote": "La personne qui l'a créé, qui l'a demandé à l'agent, à qui appartient l'agent, ou un admin peut le restaurer.",
     "trashEmptyText": "Ce qui est supprimé dans le Drive reste ici pendant 30 jours.",
@@ -15487,7 +15498,9 @@
       },
       "full": "Presque plein, il reste {{free}}. Un agent peut vider les caches et les fichiers temporaires et supprimer ce que plus personne n'utilise.",
       "ask": "Libère de l'espace sur l'ordinateur de l'espace de travail : vide les caches et les fichiers temporaires (gestionnaires de paquets, navigateurs, outils de build), les dossiers node_modules et les images de conteneurs que personne n'utilise, puis dis-moi ce qui prend le plus de place à part ça.",
-      "bigger": "Une autre offre inclut {{gb}} Go de stockage."
+      "bigger": "Une autre offre inclut {{gb}} Go de stockage.",
+      "agents": "Stockage par agent",
+      "agentsAll": "Voir les {{count}}"
     },
     "usage": {
       "files": "{{size}} de fichiers",
@@ -18520,7 +18533,7 @@
     "uploaded": "« {{name}} » est dans le Drive.",
     "uploadVersion": "Importer une nouvelle version",
     "uploadingVersion": "Importation…",
-    "tooLarge": "« {{name}} » dépasse {{max}} Mo, la limite par fichier.",
+    "tooLarge": "« {{name}} » dépasse {{max}}, la limite par fichier.",
     "dropHint": "Déposez pour importer dans le Drive",
     "previewLoading": "Chargement de l'aperçu…",
     "previewFailed": "Impossible d'afficher l'aperçu. Téléchargez le fichier pour l'ouvrir.",
@@ -18746,6 +18759,7 @@
       "testFirst": "Testez la connexion avec ces réglages avant de l'activer.",
       "voiceLength": "L'enregistrement est trop long ou trop court.",
       "sendAgain": "Le fichier n'est pas arrivé entier. Renvoyez-le.",
+      "tooManyUploads": "Trop de fichiers sont envoyés en même temps. Attends que certains soient terminés, puis réessaie.",
       "serverKey": "Cette clé est définie dans les réglages du serveur.",
       "input": "Cela n'a pas abouti. Vérifiez ce que vous avez rempli et réessayez.",
       "conflict": "Ce n'est pas possible pour le moment. Actualisez et réessayez.",
@@ -19006,7 +19020,7 @@
       "answerForbidden": "Seuls la personne qui a demandé, le responsable de l'agent ou un admin peuvent faire cela."
     },
     "artifact": {
-      "fileTooLarge": "Le fichier dépasse {{max}} Mo, la limite par fichier.",
+      "fileTooLarge": "Le fichier dépasse {{max}}, la limite par fichier.",
       "notVersioned": "Une image, une vidéo ou un enregistrement n’a pas de versions. Envoie-le comme un nouveau fichier.",
       "fileRequired": "Choisissez un fichier à importer.",
       "fileNameRequired": "Le fichier doit avoir un nom.",
@@ -19064,7 +19078,8 @@
     "brain": {
       "invalidModel": "Cette IA ne peut pas utiliser ce modèle. Choisis-en un autre dans la liste.",
       "invalidEffort": "Ce modèle n'accepte pas ce niveau d'effort. Choisis-en un autre.",
-      "invalid": "Ce choix d'IA n'est pas disponible. Choisis à nouveau dans la liste."
+      "invalid": "Ce choix d'IA n'est pas disponible. Choisis à nouveau dans la liste.",
+      "workspaceNoAi": "L'IA de l'espace de travail ne peut pas encore te répondre : elle n'a ni clé d'API ni forfait qui te serve. Garde ta propre IA, ou ajoute d'abord une clé ou un forfait."
     },
     "machine": {
       "forbidden": "Seul un admin, ou la personne qui a connecté l'ordinateur, peut faire cela.",
@@ -19955,6 +19970,7 @@
       "noApp": "Impossible d'y installer l'app ? Utilisez une ligne de terminal"
     },
     "thisApp": {
+      "already": "Déjà connecté : {{name}}.",
       "text": "L'app agentes.chat le connecte en un clic, et vous demande d'abord.",
       "open": "Ouvrir l'app agentes.chat",
       "browserAsks": "Votre navigateur demande s'il peut l'ouvrir : choisissez Ouvrir, et Toujours autoriser s'il le propose.",
@@ -20241,6 +20257,7 @@
         "movedOn": "Poursuivi sans lui",
         "allowed": "{{owner}} a dit oui pour {{deviceName}}",
         "allowedAny": "Autorisé à utiliser {{deviceName}}",
+        "permissionAllowed": "Autorisé : {{permission}} sur {{deviceName}}",
         "denied": "{{owner}} a dit non pour {{deviceName}}",
         "deniedAny": "Pas autorisé à utiliser {{deviceName}}",
         "gaveUp": "Attente de {{deviceName}} arrêtée après un jour",
@@ -22463,6 +22480,11 @@
           "vault": "Vérifiez dans Paramètres, Vault que la clé est partagée avec cet agent."
         }
       },
+      "toolsCapped": {
+        "line": "Cette IA accepte au plus {{max}} outils par requête : elle a vu {{max}} des {{total}} de cet agent et cherche les autres quand elle en a besoin.",
+        "lineNoTotal": "Cette IA accepte au plus {{max}} outils par requête : elle cherche les autres outils de l'agent quand elle en a besoin.",
+        "choose": "Choisir les outils"
+      },
       "error": "erreur",
       "seconds": "{{n}} s",
       "step": {
@@ -24127,7 +24149,7 @@
     "titleInSentence": "l'ordinateur de {{org}}",
     "titleInSentencePersonal": "l'ordinateur de vos agents",
     "users": "Un utilisateur par agent : chacun a son propre dossier.",
-    "specs": "{{cpus}} CPU · {{memoryGb}} Go de mémoire · {{diskGb}} Go de disque",
+    "specs": "{{cpus}} CPU · {{memoryGb}} Go de mémoire · {{storage}} de stockage",
     "chip": {
       "preparing": "En préparation",
       "capacity": "En file d'attente",
@@ -24816,7 +24838,8 @@
       "days": "Jours",
       "status": "État",
       "funnel": "Entonnoir",
-      "share": "Parts d'un tout"
+      "share": "Parts d'un tout",
+      "custom": "Libre"
     },
     "schedules": {
       "half": "Toutes les 30 minutes",
@@ -24864,7 +24887,56 @@
     "kindWords": {
       "went": "{{pct}} ont continué",
       "fewer": "moins",
-      "more": "plus"
+      "more": "plus",
+      "leftDays": "jours",
+      "leftHours": "heures",
+      "leftMinutes": "min",
+      "leftSeconds": "s",
+      "leftDone": "Maintenant",
+      "stars": "{{value}} sur 5",
+      "checked": "{{done}} sur {{total}}"
+    },
+    "look": {
+      "label": "Apparence",
+      "standard": "Standard",
+      "hint": "Ce fond apparaît quand vous ouvrez le widget ou l’épinglez à l’écran d’accueil du téléphone. Choisissez Coloré pour le voir aussi sur votre tableau de bord sur cet appareil.",
+      "ground": "Fond",
+      "voice": "Police",
+      "texture": "Texture",
+      "layout": "Disposition",
+      "layouts": {
+        "agent": "Agent",
+        "score": "Score",
+        "simple": "Simple"
+      },
+      "grounds": {
+        "paper": "Papier",
+        "graphite": "Graphite",
+        "night": "Nuit",
+        "sea": "Mer",
+        "leaf": "Feuille",
+        "lime": "Citron vert",
+        "sun": "Soleil",
+        "clay": "Argile",
+        "plum": "Prune",
+        "sand": "Sable"
+      },
+      "voices": {
+        "sans": "Sans",
+        "display": "Display",
+        "mono": "Mono",
+        "dots": "Points"
+      },
+      "textures": {
+        "plain": "Unie",
+        "dots": "Pointillée"
+      }
+    },
+    "press": {
+      "button": "{{name}} a appuyé sur « {{label}} »",
+      "ticked": "{{name}} a coché « {{item}} »",
+      "unticked": "{{name}} a décoché « {{item}} »",
+      "someone": "Quelqu'un"
     },
     "failure": {
       "resolve": "Résoudre",
@@ -24971,6 +25043,16 @@
       "sent": "{{name}} refait le widget.",
       "updated": "Mis à jour",
       "rename": "Renommer",
+      "edit": "Modifier le widget",
+      "editShort": "Modifier",
+      "preview": "Aperçu",
+      "expanded": "Ouvert",
+      "boardStyle": "Sur mon tableau de bord",
+      "clean": "Sobre",
+      "colorful": "Coloré",
+      "showColor": "Afficher en couleur",
+      "showClean": "Revenir au style sobre",
+      "onBoard": "Sur le tableau de bord",
       "titleLabel": "Titre du widget"
     },
     "notice": {
@@ -25231,7 +25313,8 @@
         "days": "Un carré par jour, sur des semaines",
         "status": "L'état de chaque service, avec ses derniers contrôles",
         "funnel": "Des étapes qui perdent du monde en route",
-        "share": "Les parts d'un tout"
+        "share": "Les parts d'un tout",
+        "custom": "Ses propres éléments et boutons, comme vous le demandez"
       }
     },
     "pinTop": "Épingler en haut",
@@ -25266,7 +25349,10 @@
       "notAgentMessage": "Seul le graphique d'un agent peut être épinglé.",
       "promptRequired": "Dites ce que le widget doit afficher.",
       "notTested": "Testez d'abord : le widget est créé une fois le test réussi.",
-      "needsAi": "{{agentName}} ne peut pas encore mettre à jour ce widget. Le widget indique pourquoi."
+      "needsAi": "{{agentName}} ne peut pas encore mettre à jour ce widget. Le widget indique pourquoi.",
+      "invalidLook": "Cette apparence n'existe pas pour un widget.",
+      "pressInvalid": "Ce widget a changé entre-temps. Réessayez.",
+      "pressNotReady": "Attendez que le widget soit prêt, puis appuyez à nouveau."
     }
   },
   "teamPlan": {
@@ -28010,6 +28096,7 @@
       "chat": "Chat",
       "beside": "À côté de l'appel",
       "fullScreen": "Plein écran",
+      "focus": "Mode concentration",
       "inCall": "Dans l'appel",
       "hands": "Mains levées",
       "agent": "Agent",
@@ -28032,6 +28119,10 @@
       "letSpeak": "Laisser parler à nouveau",
       "muteForMe": "Couper le son pour moi",
       "unmuteForMe": "Rétablir le son pour moi",
+      "pin": "Épingler pour moi",
+      "unpin": "Désépingler",
+      "pinName": "Épingler {{name}} pour moi",
+      "unpinName": "Désépingler {{name}}",
       "muteForAll": "Couper le micro pour tous",
       "mutedForYou": "Son coupé pour vous",
       "poorLink": "Connexion instable",

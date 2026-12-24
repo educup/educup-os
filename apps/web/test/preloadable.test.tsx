@@ -68,6 +68,24 @@ test("dialogs come in quiet batches, but an explicit open does not wait", async 
   }
 });
 
+test("offline the chunks wait for the connection instead of all failing", () => {
+  jest.useFakeTimers();
+  const online = (value: boolean) => Object.defineProperty(navigator, "onLine", { configurable: true, value });
+  let imports = 0;
+  online(false);
+  const stop = preloadQuietly([async () => ++imports]);
+  try {
+    jest.advanceTimersByTime(20_000);
+    expect(imports).toBe(0);
+    online(true);
+    jest.advanceTimersByTime(9_000);
+    expect(imports).toBe(1);
+  } finally {
+    stop();
+    Reflect.deleteProperty(navigator, "onLine");
+  }
+});
+
 test("a queued idle callback respects later input and stops when the workspace closes", () => {
   jest.useFakeTimers();
   const pending: (() => void)[] = [];

@@ -23,7 +23,7 @@ import { CHANNEL_REF } from "@agenteschat/ui/channel-refs";
 import { locateQuotedPassages, plainLine, renderedMentionHandles } from "@agenteschat/ui/markdown";
 import { type AgentActionView, actionsFor } from "./agent-actions";
 import { currentHandles, HANDLE_PATTERN, unclaimedBroadcastWords } from "./agents";
-import { type ArtifactDeps, fileFacts, withDeletedArtifacts } from "./artifacts";
+import { type ArtifactDeps, fileFacts, readableFiles, withDeletedArtifacts } from "./artifacts";
 import { audienceSql, notifyBlocked, personalActivityVisibleSql } from "./audience";
 import { missionPrincipal, principalColumns, principalOfRun } from "./authority";
 import { explicitChannelAddress } from "./channel-address";
@@ -577,7 +577,7 @@ function decisionOf(strategy: string | undefined, authorUserId: string | null): 
   return decidedBy ? { decidedBy } : {};
 }
 
-/** `@handle` tokens in a message, lower-cased and de-duplicated. Emails (`a@b.c`) are not mentions. */
+/** `@handle` tokens in a message, lower-cased and de-duplicated. Emails (`a@b.c`) and quoted lines (`> …`) are not mentions. */
 export function parseMentionHandles(body: string): string[] {
   return renderedMentionHandles(body).filter((handle) => HANDLE_PATTERN.test(handle));
 }
@@ -2297,7 +2297,9 @@ export async function postPersonMessage(
   const [replyTo, quotes, files, media, addressees, everyone] = await Promise.all([
     // Quotes, files and media: checked and resolved here, so the run's context reads them from the meta (no query there).
     input.replyTo ? replyRefFor(deps.db, orgId, userId, channel, input.replyTo, input.threadId) : null,
-    input.quotes?.length ? quoteRefsFor(deps.db, orgId, channel, input.body, input.quotes, input.threadId) : null,
+    input.quotes?.length
+      ? quoteRefsFor(deps.db, userId, orgId, channel, input.body, input.quotes, input.threadId)
+      : null,
     input.attachments?.length ? attachmentRefsFor(deps.db, userId, orgId, channelId, input.attachments) : null,
     input.media ? resolveMedia(deps, orgId, input.media) : null,
     // Several agents mentioned: who is asked to act now, who is only referenced (no run for those).
@@ -3066,11 +3068,13 @@ const bareWords = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/g
 
 /**
  * The sources of the passages quoted in a message, checked: a message one may quote here (`quotableHere`) whose words
- * hold the passage, or this conversation's own file (a live file's conversation, ADR 0199). A passage whose source
- * doesn't check out stays in the words, with no source: what the person wrote goes as written.
+ * hold the passage, this conversation's own file (a live file's conversation, ADR 0199), or a file of this channel
+ * (a panel an agent drew in a message here, a document or a page it made here). A passage whose source doesn't check
+ * out stays in the words, with no source: what the person wrote goes as written.
  */
 async function quoteRefsFor(
   db: Database,
+  authorUserId: string,
   orgId: string,
   channel: { id: string; kind: string },
   body: string,
@@ -3082,11 +3086,14 @@ async function quoteRefsFor(
     .map((q) => ({ ...q, text: q.text.trim().slice(0, QUOTE_TEXT_CHARS) }))
     .filter((q) => q.text);
   const ids = [...new Set(asked.flatMap((q) => (q.messageId ? [q.messageId] : [])))];
-  const [rows, file] = await Promise.all([
+  const fileIds = [...new Set(asked.flatMap((q) => (q.artifactId ? [q.artifactId] : [])))];
+  const [rows, file, channelFiles] = await Promise.all([
     ids.length > 0 ? quotedRows(db, orgId, ids) : [],
-    channel.kind === "file" && asked.some((q) => q.artifactId) ? fileOfConversation(db, orgId, channel.id) : null,
+    channel.kind === "file" && fileIds.length > 0 ? fileOfConversation(db, orgId, channel.id) : null,
+    fileIds.length > 0 ? channelFilesOf(db, orgId, channel.id, authorUserId, fileIds) : [],
   ]);
   const byId = new Map(rows.map((r) => [r.id, r]));
+  const filesById = new Map(channelFiles.map((r) => [r.id, r]));
   const refs = asked.flatMap((q): QuoteRef[] => {
     if (q.messageId) {
       const row = byId.get(q.messageId);
@@ -3106,9 +3113,20 @@ async function quoteRefsFor(
     if (q.artifactId && file && file.id === q.artifactId) {
       return [{ text: q.text, line: q.line, source: { kind: "file", artifactId: file.id, title: file.title } }];
     }
+    const own = q.artifactId ? filesById.get(q.artifactId) : undefined;
+    if (own) return [{ text: q.text, source: { kind: "file", artifactId: own.id, title: own.title } }];
     return [];
   });
   return locateQuotedPassages(body, refs);
+}
+
+/**
+ * Of `ids`, the live files of this channel (what its messages carry: a panel, a document, a page) its author reads,
+ * with their titles: one behind a message held from them stays unnamed.
+ */
+async function channelFilesOf(db: Database, orgId: string, channelId: string, authorUserId: string, ids: string[]) {
+  const rows = await readableFiles(db, authorUserId, orgId, ids);
+  return rows.filter((a) => a.channelId === channelId).map(({ id, title }) => ({ id, title }));
 }
 
 /**

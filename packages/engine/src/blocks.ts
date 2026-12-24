@@ -26,7 +26,7 @@ import {
   getArtifactsBatch,
   updateArtifact,
 } from "./artifacts";
-import { runAuthorityById, UUID } from "./authority";
+import { type RunAuthority, runAuthorityById, UUID } from "./authority";
 import { type BlockStateView, getBlockState } from "./block-state";
 import { requireChannelAccess } from "./channels";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -690,12 +690,15 @@ export async function answerChoices(
   return { choices, message };
 }
 
-/** Choices need someone to pick: a run a person is behind, where people read (ADR 0124). */
-export async function someoneAnswers(ctx: ToolContext) {
+/**
+ * Choices need someone to pick: a run a person is behind, where people read (ADR 0124). `behind`: who is, when the
+ * caller knows.
+ */
+export async function someoneAnswers(ctx: ToolContext, behind?: Promise<RunAuthority | null>) {
   if (ctx.background || !ctx.runId) return false;
   const channel = await channelParties(ctx);
   if (!channel || isAgentOnlyDm(channel)) return false;
-  return (await runAuthorityById(ctx.db, ctx.orgId, ctx.runId)).kind === "person";
+  return (await (behind ?? runAuthorityById(ctx.db, ctx.orgId, ctx.runId)))?.kind === "person";
 }
 
 /**
@@ -906,13 +909,13 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
   return {
     name: "blocks",
     mayList: (name) => name === SHOW_BLOCK_TOOL || name === START_POLL_TOOL || name === ASK_CHOICES_TOOL,
-    tools: async (ctx) =>
+    tools: async (ctx, run) =>
       listsEveryTool(ctx)
         ? [showBlock, startPoll, choices]
         : // A block or a poll in a conversation between agents would show to nobody.
           ctx.runId && (await inAgentOnlyDm(ctx))
           ? []
-          : [showBlock, startPoll, ...((await someoneAnswers(ctx)) ? [askChoices] : [])],
+          : [showBlock, startPoll, ...((await someoneAnswers(ctx, run?.authority)) ? [askChoices] : [])],
   };
 }
 

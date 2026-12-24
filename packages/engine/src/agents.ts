@@ -491,7 +491,7 @@ export async function createAgent(
   // A personal workspace's agent starts with broad access (ADR 0159 §3a): every app connected there and its
   // calendar. Only from someone who may give access, so a family member's own agent starts as a team's does.
   // Sensitive tools still ask a person on every call; mail, databases and the computer keep their own switches.
-  const broad = !options.fromPackage && personal && !own && can(membership, "manage_agents");
+  const broad = !options.fromPackage && !own && personal && can(membership, "manage_agents");
   let agent: Agent;
   let ceded: Awaited<ReturnType<typeof cedePersonalHandles>> = [];
   try {

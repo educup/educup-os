@@ -1,5 +1,6 @@
 import {
   type Agent,
+  ApiError,
   ApiProvider,
   agentsQuery,
   applyCallEvent,
@@ -15,7 +16,7 @@ import {
   type RecorderSession,
   rolesQuery,
 } from "@agenteschat/client";
-import { RECORDER_STOP, type RecorderClient } from "@agenteschat/client/calls/recorder";
+import { RECORDER_STOP, type RecorderClient, RecorderRefused } from "@agenteschat/client/calls/recorder";
 import { applyFaceEvent, FACE_IDLE } from "@agenteschat/client/lib/call-faces";
 import { type CallMember, createCallStore, receiveCaption, useCallSnapshot } from "@agenteschat/client/lib/call-store";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
@@ -25,18 +26,23 @@ import { CallsScope, type CallsValue, useCallState } from "@/calls/CallProvider"
 import { CallClock, CallStage } from "@/calls/CallStage";
 import { type CallMedia, CallMediaContext, type CallMediaStatus, createVideoViews } from "@/calls/media";
 import { RecordingBadge } from "@/calls/recording";
+import { StageActs } from "@/calls/stage-work";
 import { OrgProvider } from "@/components/org-context";
 import { SocketFactoryContext } from "@/realtime/context";
 import { recorderHandle } from "./handle";
 import "./recording-view.css";
 
-/** Reads that never go stale and never retry: the view lives on what the session seeded and its events bring. */
+/**
+ * Reads that never go stale: the view lives on what the session seeded and its events bring. One the server had no
+ * answer for is asked again, as nobody sits there to reload: the shown file would stay out of the film. A refusal isn't.
+ */
 export function recorderQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: Number.POSITIVE_INFINITY,
-        retry: false,
+        retry: (count, error) =>
+          count < 5 && (error instanceof ApiError ? error.status >= 500 : !(error instanceof RecorderRefused)),
         refetchOnWindowFocus: false,
         refetchOnReconnect: false,
       },
@@ -155,6 +161,7 @@ function RecorderCalls({
         backgroundFailed: () => {},
         mutedSpeech: () => {},
         noiseFellBack: () => {},
+        videoEnded: () => {},
         link: () => {},
       },
     };
@@ -262,16 +269,18 @@ export function RecordingView({
   }, []);
   return (
     <OrgProvider org={org} me={me}>
-      <RecorderCalls session={session} client={client} onSession={onSession}>
-        <main className="rec-view" data-recording-view="">
-          <header className="rec-view__head">
-            <b>{session.channel.title}</b>
-            <CallClock since={session.call.startedAt} />
-            <RecordingBadge channelId={session.call.channelId} size="sm" />
-          </header>
-          <KeptStage channelId={session.call.channelId} />
-        </main>
-      </RecorderCalls>
+      <StageActs.Provider value={false}>
+        <RecorderCalls session={session} client={client} onSession={onSession}>
+          <main className="rec-view" data-recording-view="">
+            <header className="rec-view__head">
+              <b>{session.channel.title}</b>
+              <CallClock since={session.call.startedAt} />
+              <RecordingBadge channelId={session.call.channelId} size="sm" />
+            </header>
+            <KeptStage channelId={session.call.channelId} />
+          </main>
+        </RecorderCalls>
+      </StageActs.Provider>
     </OrgProvider>
   );
 }
@@ -290,7 +299,10 @@ function KeptStage({ channelId }: { channelId: string }) {
 }
 
 /** The recorder's API client: it reaches nothing but the recorder's own routes. */
-export const recorderApi = (client: RecorderClient) => createApiClient({ fetch: client.fetch });
+export function recorderApi(client: RecorderClient) {
+  const api = createApiClient({ fetch: client.fetch });
+  return { ...api, live: { ...api.live, assetUrl: client.assetUrl } };
+}
 
 /**
  * The providers the view needs, and nothing that reaches the server but the recorder's own client. Seed the session

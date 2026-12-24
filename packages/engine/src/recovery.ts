@@ -11,7 +11,7 @@ import type { Transcript } from "./executor";
 import { externalWorkingIn } from "./external-agents/working";
 import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
-import { getMessage, insertMessage, messageView } from "./messages";
+import { insertMessage, messageView } from "./messages";
 import { enqueue, jobsOfRun } from "./outbox";
 import { runMessage } from "./personal-agents/admit";
 import { closeRoutineRun } from "./routine-ledger";

@@ -360,7 +360,7 @@
    * the moment, so the probe joins its line instead of becoming an item of its own. With `end`, the line it ends on,
    * by a probe before its last letter.
    */
-  const capsAt = (text, also, end = false) => {
+  const probeAt = (text, also, end = false) => {
     const at = text.data.search(end ? /\S\s*$/ : /\S/);
     if (at < 0) return null;
     const host = layoutParent(text);
@@ -385,6 +385,32 @@
     }
     return caps;
   };
+  /** What sets where a letter's box stands on its baseline, and its capitals' height. */
+  const TYPE = ["font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-size-adjust"];
+  const capsOfType = new Map();
+  /**
+   * `probeAt`'s answer. A letter's box stands on the baseline as every letter's of its type and height does, so one
+   * probe a type tells them all by their boxes: each probe lays the whole page out again. Not while a font is loading,
+   * when the words are drawn in another's (the set's own `status` says loading for a while after it has them all).
+   */
+  const capsAt = (text, end = false) => {
+    const at = text.data.search(end ? /\S\s*$/ : /\S/);
+    if (at < 0) return null;
+    const letter = document.createRange();
+    letter.setStart(text, at);
+    letter.setEnd(text, at + 1);
+    const box = letter.getClientRects()[0];
+    if (!box || [...document.fonts].some((f) => f.status === "loading")) return probeAt(text, null, end);
+    const s = style(text.parentElement);
+    const type = [...TYPE.map((p) => s.getPropertyValue(p)), box.height.toFixed(2)].join("|");
+    let caps = capsOfType.get(type);
+    if (!caps) {
+      const { base, mid, top } = probeAt(text, null, end);
+      caps = { base: base - box.top, mid: mid - box.top, top: top - box.top };
+      capsOfType.set(type, caps);
+    }
+    return { base: box.top + caps.base, mid: box.top + caps.mid, top: box.top + caps.top };
+  };
   /** The capitals' middle of the line an inline box sits on, by a probe right after it, in its parent's type. */
   const capsAfter = (el) => {
     const probe = capProbe();
@@ -392,9 +418,9 @@
     return capsOf(probe);
   };
   /**
-   * Measures `capsAt` / `capsAfter` for many independent candidates in minimal DOM layout passes: inserts all
+   * Measures `probeAt` / `capsAfter` for many independent candidates in minimal DOM layout passes: inserts all
    * non-conflicting probes in a wave, reads every probe and `also()` in one forced layout, and removes them together.
-   * Any candidate whose `refTop` moved (a rare probe on a tight line) is re-measured alone so output matches `capsAt`.
+   * Any candidate whose `refTop` moved (a rare probe on a tight line) is re-measured alone so output matches `probeAt`.
    */
   const measureCapsBatch = (jobs) => {
     const results = new Array(jobs.length).fill(null);
@@ -482,7 +508,7 @@
       }
       for (const item of retry) {
         results[item.idx] =
-          item.job.kind === "at" ? capsAt(item.job.text, item.job.also, item.job.end) : capsAfter(item.job.el);
+          item.job.kind === "at" ? probeAt(item.job.text, item.job.also, item.job.end) : capsAfter(item.job.el);
       }
       pending.length = 0;
       pending.push(...next);
@@ -730,6 +756,67 @@
     return found;
   };
   /**
+   * How far past its box each side of `n` a ring may reach before a box cuts it for good, nearest box first. A side on
+   * the window's edge, or with more to scroll to, cuts nothing: a scroller moves the control off that edge, so no box
+   * around it cuts the ring there either (a page's column inside the window's).
+   */
+  const roomOf = (n) => {
+    const a = n.getBoundingClientRect();
+    const scrolls = { top: false, bottom: false, left: false, right: false };
+    return clipsOf(n).map(({ box, edges: e, x, y, more }) => {
+      for (const side of Object.keys(scrolls)) scrolls[side] ||= more[side];
+      const sides = [
+        ["top", y && e.top > 0.5, a.top - e.top],
+        ["bottom", y && e.bottom < innerHeight - 0.5, e.bottom - a.bottom],
+        ["left", x && e.left > 0.5, a.left - e.left],
+        ["right", x && e.right < innerWidth - 0.5, e.right - a.right],
+      ];
+      return { box, room: sides.filter(([side, clips, px]) => clips && !scrolls[side] && px >= -0.5) };
+    });
+  };
+  /** More than any ring reaches past its box (the kit's, 6px at most; `focusring` throws on a longer one). */
+  const RING_ROOM = 8;
+  /** The looks `focusring` has focused a control of in this tab, at each width (a sheet may draw another ring there). */
+  const looked = new Set();
+  /**
+   * The boxes a focus inside them can draw a ring on, read from the sheets: a rule with `:focus-within`, or with a focus
+   * in its `:has()`, that sets an outline or a shadow on the box, or on it or a box around it a custom property some ring
+   * is drawn with. Each is read as if every box had the focus, its `:not(…focus…)` as true: it takes in too much at most.
+   */
+  const focusRules = new WeakMap();
+  const NOT = /:not\((?:[^()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*\)/g;
+  const readFocusRules = (list, found) => {
+    for (const r of list) {
+      const inner = r.styleSheet ?? r;
+      if (inner.cssRules) readFocusRules(inner.cssRules, found);
+      if (!(r instanceof CSSStyleRule)) continue;
+      const sets = r.style.cssText;
+      for (const [ring] of sets.matchAll(/(?<=^|; )(outline|box-shadow|--)[^;]*/g))
+        for (const [name] of ring.matchAll(/(?<=var\()--[\w-]+/g)) found.drawnWith.add(name);
+      if (!/:focus-within|:has\(.*:focus/s.test(r.selectorText)) continue;
+      // In a rule nested in another, `&` stands for that one: read as any box.
+      const box = r.selectorText.includes("&")
+        ? "*"
+        : r.selectorText
+            .replace(NOT, (m) => (m.includes(":focus") ? ":where(*)" : m))
+            .replace(/:focus(-within|-visible)?/g, ":where(*)");
+      if (/(^|; )(outline|box-shadow|all\b)/.test(sets)) found.rings.push(box);
+      for (const [name] of sets.matchAll(/(?<=^|; )--[\w-]+/g)) found.names.push([name, box]);
+    }
+    return found;
+  };
+  const ringHosts = () => {
+    const read = [...document.styleSheets].map((sheet) => {
+      if (!focusRules.has(sheet))
+        focusRules.set(sheet, readFocusRules(sheet.cssRules, { rings: [], names: [], drawnWith: new Set() }));
+      return focusRules.get(sheet);
+    });
+    const rings = `:is(${read.flatMap((f) => f.rings).join(",")})`;
+    const names = read.flatMap((f) => f.names).filter(([name]) => read.some((f) => f.drawnWith.has(name)));
+    const around = `:is(${names.map(([, box]) => box).join(",")})`;
+    return (p) => p.matches(rings) || p.closest(around) !== null;
+  };
+  /**
    * The pointer, read from the sheets: a page can't hover or press a box itself. Each rule that holds `:hover` or
    * `:active` is copied once, right after itself, with a class in its place (a class weighs what a pseudo-class does),
    * so a box given the class, with the boxes around it, looks as under the pointer or held down.
@@ -783,124 +870,8 @@
     for (const sheet of document.styleSheets) visit(sheet);
   };
 
-  /** Cached selectors whose rule sets a negative `--card-pad` offset (`cardbleed`), scanned once per stylesheet. */
-  const cardbleedScanned = new WeakSet();
-  const cardbleedSelectors = [];
-  const getCardbleedSelectors = () => {
-    const walk = (list) => {
-      for (const r of list) {
-        if (r.cssRules && !(r instanceof CSSStyleRule)) walk(r.cssRules);
-        else if (r instanceof CSSStyleRule) {
-          const t = r.style.cssText;
-          if (/(margin|inset|left|right)[^;]*-1\s*\*\s*var\(--card-pad/.test(t))
-            cardbleedSelectors.push(r.selectorText);
-          if (r.cssRules?.length) walk(r.cssRules);
-        }
-      }
-    };
-    for (const sheet of document.styleSheets) {
-      if (cardbleedScanned.has(sheet)) continue;
-      cardbleedScanned.add(sheet);
-      try {
-        walk(sheet.cssRules);
-      } catch {}
-    }
-    return cardbleedSelectors;
-  };
-
-  /**
-   * Cached upper bound on focus-ring reach (px) and `:focus-within` host selectors from `document.styleSheets`.
-   * Falls back to `Infinity` (disabling distance pruning, keeping exact no-clip pruning) if any `:focus*` rule uses
-   * an unparseable outline or box-shadow expression.
-   */
-  const focusScanned = new WeakSet();
-  let focusMaxReach = 3;
-  const focusWithinSelectors = new Set();
-  const resolveCssVars = (raw, rootStyle) => {
-    let cur = raw;
-    for (let i = 0; i < 4 && cur.includes("var("); i++) {
-      cur = cur.replace(/var\(\s*(--[\w-]+)(?:\s*,\s*([^)]+))?\s*\)/g, (_, name, fb) => {
-        const v = rootStyle.getPropertyValue(name).trim();
-        return v || fb || "";
-      });
-    }
-    return cur;
-  };
-  const parsePxVal = (raw, rootStyle) => {
-    if (!raw || raw === "none" || raw === "initial" || raw === "inherit" || raw === "unset") return 0;
-    const resolved = resolveCssVars(raw, rootStyle);
-    if (/var\(|calc\(|min\(|max\(|clamp\(/.test(resolved)) return Infinity;
-    const m = resolved.trim().match(/^(-?[\d.]+)(px|rem|em)?$/);
-    if (!m) return Infinity;
-    const n = parseFloat(m[1]);
-    if (n === 0) return 0;
-    if (m[2] === "rem" || m[2] === "em") return n * 24;
-    if (m[2] === "px") return n;
-    return Infinity;
-  };
-  const inspectFocusSheets = () => {
-    let anyNew = false;
-    for (const sheet of document.styleSheets) {
-      if (!focusScanned.has(sheet)) {
-        anyNew = true;
-        break;
-      }
-    }
-    if (!anyNew) return;
-    const rootStyle = getComputedStyle(document.documentElement);
-    const walk = (list) => {
-      for (const r of list) {
-        if (r.cssRules && !(r instanceof CSSStyleRule)) walk(r.cssRules);
-        else if (r instanceof CSSStyleRule) {
-          const sel = r.selectorText;
-          if (sel && /:focus(?:-visible|-within)?\b/.test(sel)) {
-            if (sel.includes(":focus-within") || /:has\([^)]*:focus/.test(sel)) {
-              for (const part of sel.split(",")) {
-                if (!part.includes(":focus-within") && !/:has\([^)]*:focus/.test(part)) continue;
-                const cleaned = part
-                  .replace(/:focus-within\b/g, "")
-                  .replace(/:has\([^)]*:focus[^)]*\)/g, "")
-                  .replace(/::[\w-]+/g, "")
-                  .trim();
-                if (cleaned) focusWithinSelectors.add(cleaned);
-              }
-            }
-            const s = r.style;
-            const ow = s.outlineWidth ? parsePxVal(s.outlineWidth, rootStyle) : 0;
-            const oo = s.outlineOffset ? Math.max(0, parsePxVal(s.outlineOffset, rootStyle)) : 0;
-            if (!Number.isFinite(ow) || !Number.isFinite(oo)) {
-              focusMaxReach = Infinity;
-            } else if (ow > 0) {
-              focusMaxReach = Math.max(focusMaxReach, ow + oo);
-            }
-            const bs = s.boxShadow;
-            if (bs && bs !== "none") {
-              const resolved = resolveCssVars(bs, rootStyle);
-              if (/var\(|calc\(/.test(resolved)) {
-                focusMaxReach = Infinity;
-              } else {
-                const normalized = resolved.replace(/(^|[\s,])0(?=$|[\s,])/g, "$10px");
-                for (const l of outerShadows(normalized)) {
-                  if (!(l.spread > 0 || l.blur <= 2)) continue;
-                  const grow = l.spread + l.blur;
-                  const reach = Math.max(grow - l.y, grow + l.y, grow - l.x, grow + l.x);
-                  if (Number.isFinite(reach)) focusMaxReach = Math.max(focusMaxReach, reach);
-                }
-              }
-            }
-          }
-          if (r.cssRules?.length) walk(r.cssRules);
-        }
-      }
-    };
-    for (const sheet of document.styleSheets) {
-      if (focusScanned.has(sheet)) continue;
-      focusScanned.add(sheet);
-      try {
-        walk(sheet.cssRules);
-      } catch {}
-    }
-  };
+  /** The selectors `cardbleed` looks for, by the sheet they are in. */
+  const cardPadParts = new WeakMap();
 
   const rules = {
     edge(out) {
@@ -1842,7 +1813,7 @@
         );
         const gap = el.getBoundingClientRect().left - end;
         if (gap < -0.5 || gap > 16.5) continue;
-        const a = capsAt(before, null, true);
+        const a = capsAt(before, true);
         const b = capsAt(own);
         if (!a || !b) continue;
         const px = b.base - a.base;
@@ -1994,7 +1965,7 @@
         // and fresh coordinates, as a batch can move the reference and the text independently.
         const job = jobs[item.idx];
         const before = job.also();
-        const alone = job.kind === "after" ? capsAfter(job.el) : capsAt(job.text, job.also);
+        const alone = job.kind === "after" ? capsAfter(job.el) : probeAt(job.text, job.also);
         if (!alone || (item.checkBeside && Math.abs(alone.beside.top - before.top) > 0.5)) continue;
         const px = item.sign * (mid(item.part === "initials" ? job.also() : before) - alone.mid);
         if (Math.abs(px) > item.limit) push(item.node, item.part, px, item.row);
@@ -2253,7 +2224,6 @@
      * by its plate, as the kit puts one at a row's edge: its icon and words then stand on the side.
      */
     pagetop(out) {
-      const want = { Top: lengthOf("--page-top"), Left: lengthOf("--page-x") };
       const roots = [
         ...document.querySelectorAll(".shell__main > .page:not(.agp),.settings,.wiki__center,.cal-page__header"),
       ].map((root) => [root, ["Top", "Left"]]);
@@ -2262,6 +2232,8 @@
         if (nav && seen(nav) && body.getBoundingClientRect().top < nav.getBoundingClientRect().bottom)
           roots.push([body, ["Top"]]);
       }
+      if (!roots.length) return;
+      const want = { Top: lengthOf("--page-top"), Left: lengthOf("--page-x") };
       for (const [root, sides] of roots) {
         if (!seen(root)) continue;
         const line = firstLine(root);
@@ -3176,6 +3148,20 @@
       }
     },
     /**
+     * An ⓘ follows its label's last word (`.ac-hintline`), never a line of its own under the label: a label a page's
+     * sheet makes a block or a flex box takes the line's whole width and leaves the ⓘ alone under it.
+     */
+    hintalone(out) {
+      for (const hint of document.querySelectorAll(".ac-hintline > .ac-hint")) {
+        const line = hint.parentElement;
+        const label = line.firstElementChild;
+        if (label === hint || !seen(hint) || !seen(label)) continue;
+        const h = hint.getBoundingClientRect();
+        if ((h.top + h.bottom) / 2 > label.getBoundingClientRect().bottom)
+          out.push({ rule: "hintalone", node: hint, el: sig(label), box: sig(line), text: words(label) });
+      }
+    },
+    /**
      * The working line's own controls (the globe, Ver, the stop) end it at its end from the first frame: one beside
      * words that grow nothing would jump to the end once the time comes in before it.
      */
@@ -3330,7 +3316,7 @@
      * stops at that box's edge, which shows.
      */
     bleed(out) {
-      const room = lengthOf("--page-x");
+      let room = null;
       for (const strip of document.querySelectorAll(".shell__main *")) {
         const s = style(strip);
         if (!/^(auto|scroll)$/.test(s.overflowX) || strip.scrollWidth <= strip.clientWidth + 1) continue;
@@ -3347,6 +3333,7 @@
         const box = edges(frame);
         const r = strip.getBoundingClientRect();
         const short = { left: r.left - box.left, right: box.right - r.right };
+        room ??= lengthOf("--page-x");
         const sides = ["left", "right"].filter(
           (side) => Math.abs(box[side] - area[side]) <= 0.5 && short[side] > 0.5 && short[side] <= room + 0.5,
         );
@@ -3807,7 +3794,24 @@
      * dialog's body sets `--card-pad`: anywhere else the reach is lost and the part sits off its box's padding.
      */
     cardbleed(out) {
-      const selectors = getCardbleedSelectors();
+      const walk = (list, selectors) => {
+        for (const r of list) {
+          if (r.cssRules && !(r instanceof CSSStyleRule)) walk(r.cssRules, selectors);
+          else if (r instanceof CSSStyleRule) {
+            const t = r.style.cssText;
+            if (/(margin|inset|left|right)[^;]*-1\s*\*\s*var\(--card-pad/.test(t)) selectors.push(r.selectorText);
+            if (r.cssRules?.length) walk(r.cssRules, selectors);
+          }
+        }
+        return selectors;
+      };
+      // Each sheet read once: the app's holds thousands of rules, the same ones on every screen.
+      const selectors = [...document.styleSheets].flatMap((sheet) => {
+        try {
+          if (!cardPadParts.has(sheet)) cardPadParts.set(sheet, walk(sheet.cssRules, []));
+        } catch {}
+        return cardPadParts.get(sheet) ?? [];
+      });
       const HOST = ".ac-card,.ac-dialog__body,.ac-details__body,[style*='--card-pad']";
       for (const sel of selectors) {
         let found;
@@ -4115,59 +4119,34 @@
      * edge, or with more to scroll to, cuts nothing for good. Last: it moves the focus, and leaves none.
      */
     focusring(out) {
-      inspectFocusSheets();
       const PSEUDO = ["::before", "::after"];
       // What a person can't reach is out: a box hidden from assistive tech (a decoration, the page behind a modal).
-      const allControls = [...document.body.querySelectorAll(FOCUSABLE)].filter(
+      const reachable = [...document.body.querySelectorAll(FOCUSABLE)].filter(
         (el) =>
-          seen(el) && !el.closest("svg, [aria-hidden='true']") && el.checkVisibility({ contentVisibilityAuto: true }),
+          seen(el) &&
+          !el.matches(":disabled") &&
+          !el.closest("svg, [aria-hidden='true'], [inert]") &&
+          el.checkVisibility({ contentVisibilityAuto: true }),
       );
-      if (!allControls.length) return;
-      // Pre-filter on the clean layout before focusing: a control (and any :focus-within ancestor) with no active
-      // clipping edge within the stylesheet's maximum focus-ring reach can never have a ring cut.
-      const maxReach = Number.isFinite(focusMaxReach) ? focusMaxReach + 0.5 : Infinity;
-      const withinAncestors = new Set();
-      for (const sel of focusWithinSelectors) {
-        try {
-          for (const node of document.body.querySelectorAll(sel)) withinAncestors.add(node);
-        } catch {}
-      }
-      const clipsCache = new Map();
-      const cachedClipsOf = (n) => {
-        let c = clipsCache.get(n);
-        if (!c) {
-          c = clipsOf(n);
-          clipsCache.set(n, c);
+      // Only what a ring could reach an edge from takes the focus, each focus costing the page a style recalculation: a
+      // control near an edge itself, or in a box near one that a focus inside it can draw a ring on. And the first
+      // control of each look wherever it stands, so a ring longer than `RING_ROOM` stops the check even where no such
+      // control is near an edge. A control that reaches an edge only once focused is seen on that first one alone.
+      const near = new Map();
+      const isNear = (n) => {
+        if (!near.has(n)) {
+          const px = roomOf(n).flatMap(({ room }) => room.map(([, , left]) => left));
+          near.set(n, Math.min(...px) < RING_ROOM);
         }
-        return c;
+        return near.get(n);
       };
-      const clearanceCache = new Map();
-      const minClipClearance = (n) => {
-        if (clearanceCache.has(n)) return clearanceCache.get(n);
-        const clips = cachedClipsOf(n);
-        let best = Infinity;
-        if (clips.length) {
-          const a = n.getBoundingClientRect();
-          const scrolls = { top: false, bottom: false, left: false, right: false };
-          for (const { edges: e, x, y, more } of clips) {
-            for (const side of Object.keys(scrolls)) scrolls[side] ||= more[side];
-            if (y && e.top > 0.5 && !scrolls.top && a.top >= e.top - 0.5) best = Math.min(best, a.top - e.top);
-            if (y && e.bottom < innerHeight - 0.5 && !scrolls.bottom && a.bottom <= e.bottom + 0.5)
-              best = Math.min(best, e.bottom - a.bottom);
-            if (x && e.left > 0.5 && !scrolls.left && a.left >= e.left - 0.5) best = Math.min(best, a.left - e.left);
-            if (x && e.right < innerWidth - 0.5 && !scrolls.right && a.right <= e.right + 0.5)
-              best = Math.min(best, e.right - a.right);
-          }
-        }
-        clearanceCache.set(n, best);
-        return best;
-      };
-      const controls = allControls.filter((el) => {
-        if (minClipClearance(el) <= maxReach) return true;
-        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-          if (withinAncestors.has(p) && minClipClearance(p) <= maxReach) return true;
-        }
-        return false;
+      const isHost = ringHosts();
+      const inHost = (p) => p && p !== document.body && ((isNear(p) && isHost(p)) || inHost(p.parentElement));
+      const controls = reachable.filter((el) => {
+        const look = `${innerWidth} ${sig(el)}`;
+        const first = !looked.has(look);
+        looked.add(look);
+        return first || isNear(el) || inHost(el.parentElement);
       });
       if (!controls.length) return;
       const root = document.documentElement;
@@ -4209,27 +4188,11 @@
             if (ringLook(s) !== at) add(el, s);
           }
           for (const [n, reach] of rings) {
-            if (!Object.values(reach).some((v) => v > 0.5)) continue;
-            const a = n.getBoundingClientRect();
-            // A scroller with more to scroll to on a side moves the control off that edge, so no box around it cuts
-            // the ring there for good either (a page's column inside the window's).
-            const scrolls = { top: false, bottom: false, left: false, right: false };
-            for (const { box, edges: e, x, y, more } of clipsOf(n)) {
-              for (const side of Object.keys(scrolls)) scrolls[side] ||= more[side];
-              const cuts = [
-                ["top", y && e.top > 0.5 && !scrolls.top && a.top >= e.top - 0.5, e.top - a.top + reach.top],
-                [
-                  "bottom",
-                  y && e.bottom < innerHeight - 0.5 && !scrolls.bottom && a.bottom <= e.bottom + 0.5,
-                  a.bottom + reach.bottom - e.bottom,
-                ],
-                ["left", x && e.left > 0.5 && !scrolls.left && a.left >= e.left - 0.5, e.left - a.left + reach.left],
-                [
-                  "right",
-                  x && e.right < innerWidth - 0.5 && !scrolls.right && a.right <= e.right + 0.5,
-                  a.right + reach.right - e.right,
-                ],
-              ].filter(([, on, px]) => on && px > 0.5);
+            const longest = Math.max(...Object.values(reach));
+            if (longest > RING_ROOM) throw new Error(`${sig(n)} has a ${longest}px focus ring: raise RING_ROOM to it`);
+            if (longest <= 0.5) continue;
+            for (const { box, room } of roomOf(n)) {
+              const cuts = room.map(([side, , px]) => [side, reach[side] - px]).filter(([, px]) => px > 0.5);
               if (!cuts.length) continue;
               out.push({
                 rule: "focusring",
@@ -4237,7 +4200,7 @@
                 el: sig(n),
                 box: sig(box),
                 side: cuts.map(([side]) => side).join(" "),
-                px: +Math.max(...cuts.map(([, , px]) => px)).toFixed(1),
+                px: +Math.max(...cuts.map(([, px]) => px)).toFixed(1),
                 text: words(el),
               });
               break;
@@ -4252,17 +4215,20 @@
   };
 
   /**
-   * With everything rendered: a box skipped by `content-visibility: auto` (a conversation's rows) has its placeholder
-   * size in one layout and its own in another, which no CSS order explains.
-   */
-  /**
    * A picture's own size (an image, a video, a canvas) waits on its file decoding, so the two tabs can catch it at
    * different moments: it is never a tie between two sheets, and `cascadeorder` leaves it out.
    */
   const LOADED = "img,image,video,canvas,iframe,object,embed";
   const orderValue = (el, s, p) =>
     (p === "width" || p === "height") && el.matches(LOADED) ? "" : s.getPropertyValue(p);
+  /**
+   * With everything rendered: a box skipped by `content-visibility: auto` (a conversation's rows) has its placeholder
+   * size in one layout and its own in another, which no CSS order explains. Left as it is where nothing is skipped: the
+   * pin restyles the whole page, on and off.
+   */
   const rendered = (measure) => {
+    if ([...document.body.querySelectorAll("*")].every((el) => style(el).contentVisibility === "visible"))
+      return measure();
     const pin = document.createElement("style");
     pin.textContent = "*{content-visibility:visible!important}";
     document.head.append(pin);
@@ -4290,11 +4256,13 @@
       }
       await document.fonts.ready;
     },
-    detect() {
+    /** What the rules find, or the rules named. */
+    detect(names = Object.keys(rules)) {
       stackToolbars();
       seenOf = new Map();
       const out = [];
-      for (const [name, rule] of Object.entries(rules)) {
+      for (const name of names) {
+        const rule = rules[name];
         // A list's row that `content-visibility` skips (Members, off screen) stands at its placeholder's height, with
         // nothing of its own laid out: its room is read with everything rendered.
         if (name !== "rowpad") {

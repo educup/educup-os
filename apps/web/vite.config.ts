@@ -39,8 +39,6 @@ const SEGMENTER_DIR = `assets/segmenter-${JSON.parse(readFileSync(join(segmenter
 // including the WebSocket at /api/ws, to the server (port 3000). In
 // production the server serves the built files itself (WEB_DIR), so one
 // process serves the API, the WebSocket and the app.
-// React Compiler: components and hooks are memoized at build time (what doesn't follow the rules of
-// React is left as written; `"use no memo"` opts a file out).
 export default defineConfig({
   // The locale loader reads each JSON dictionary through its default export. Skip an extra export per section.
   json: { namedExports: false },

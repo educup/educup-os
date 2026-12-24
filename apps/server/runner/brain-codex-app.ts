@@ -1027,7 +1027,6 @@ export class CodexAppServers implements CodexAppRunner {
     exec: (threadId?: string) => Promise<void>,
   ): Promise<void> {
     const viaExec = async (threadId?: string) => {
-      opts.warm?.(false);
       this.execRuns.set(input.runId, input.account?.id ?? null);
       try {
         await exec(threadId);
@@ -1098,7 +1097,8 @@ export class CodexAppServers implements CodexAppRunner {
       this.drop(live);
       live = undefined;
     }
-    opts.warm?.(live !== undefined);
+    const warm = live !== undefined;
+    opts.warm?.(warm);
     if (!live) {
       const agent = input.agentId ?? "";
       const lru = this.alive(agent) >= this.max ? this.lruIdle(agent) : undefined;
@@ -1109,7 +1109,7 @@ export class CodexAppServers implements CodexAppRunner {
       if (!started) return {};
       live = started;
     }
-    const out = await this.onLive(live, input, opts);
+    const out = await this.onLive(live, input, opts, warm);
     if (out.died || out.needsExec) {
       const reason = out.died ? "died mid-turn" : "could not read the CLI defaults";
       this.log(`codex app-server for ${input.sessionId.slice(0, 8)} ${reason}; running it with exec`);
@@ -1246,7 +1246,12 @@ export class CodexAppServers implements CodexAppRunner {
     return live;
   }
 
-  private async onLive(live: AppLive, input: CodexTurnInput, opts: CodexTurnOptions): Promise<AppOutcome> {
+  private async onLive(
+    live: AppLive,
+    input: CodexTurnInput,
+    opts: CodexTurnOptions,
+    warm: boolean,
+  ): Promise<AppOutcome> {
     live.busy = true;
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.idleTimer = null;
@@ -1269,6 +1274,8 @@ export class CodexAppServers implements CodexAppRunner {
         live.tools = input.mcp.tools ? new Set(input.mcp.tools.split(" ")) : null;
         const opened = await this.openThread(live, input, opts);
         if (opened !== true) return opened;
+        // Not at the handshake: only its thread starts our MCP bridge and waits for it.
+        if (!warm) opts.mark?.("initMs");
       }
       return await this.runOnThread(live, input, opts);
     } finally {
@@ -1497,6 +1504,7 @@ export class CodexAppServers implements CodexAppRunner {
         client.request("turn/interrupt", { threadId, turnId: id }, STEER_RPC_MS).catch(() => undefined);
       const startTurn = (clientId: string, texts: string[]) => {
         turnId = null;
+        opts.mark?.("sentMs");
         client
           .request<TurnStartResponse>("turn/start", {
             threadId,
@@ -1617,6 +1625,8 @@ export class CodexAppServers implements CodexAppRunner {
           case "item/started":
           case "item/completed": {
             const item = isObj(params.item) ? params.item : {};
+            // The turn's own input and a compaction before it come as items too.
+            if (item.type !== "userMessage" && item.type !== "contextCompaction") opts.mark?.("firstTokenMs");
             if ((item.type === "commandExecution" || item.type === "fileChange") && str(item.id)) {
               if (method === "item/started") items.set(str(item.id), item);
               else items.delete(str(item.id));

@@ -1,5 +1,12 @@
 import { createHash, createHmac } from "node:crypto";
-import { attachmentDisposition, type BlobStore, type ByteRange } from "./blob";
+import {
+  attachmentDisposition,
+  type BlobStore,
+  type ByteRange,
+  type PartedUpload,
+  StorageError,
+  type StoredPart,
+} from "./blob";
 import { fileBehind, sha256Of } from "./file-bytes";
 
 /** A body kept in a file goes as the file, read as it is sent: given its bytes, `fetch` copies them all first. */
@@ -38,30 +45,14 @@ const ANSWER_MS = 15_000;
  * silent for while its file is stored (`start.ts`).
  */
 const LEAST_BYTES_PER_SECOND = 1_250_000;
-/** How long a streamed object may take once it is answered: the whole read, at the pace of whoever receives it. */
-const STREAM_TIMEOUT_MS = 10 * 60_000;
+/**
+ * How long a streamed object may take once it is answered: the whole read, at the pace of whoever receives it
+ * (10 GB at 3 MB/s).
+ */
+const STREAM_TIMEOUT_MS = 60 * 60_000;
 
-export type StorageErrorCode =
-  | "auth"
-  | "bucket_missing"
-  | "region"
-  | "permission"
-  | "network"
-  | "not_found"
-  | "invalid_endpoint"
-  | "other";
-
-/** A storage failure with a code the app can explain ("The key was not accepted"…). */
-export class StorageError extends Error {
-  constructor(
-    readonly code: StorageErrorCode,
-    message: string,
-    readonly status?: number,
-  ) {
-    super(message);
-    this.name = "StorageError";
-  }
-}
+/** How long a bucket may take to put an object together from its parts. */
+const COMPLETE_TIMEOUT_MS = 90_000;
 
 /** The storage didn't answer, or didn't take what was sent, in the time that deserved. */
 class TooSlow extends StorageError {
@@ -125,6 +116,8 @@ function decodeXml(s: string) {
     .replace(/&amp;/g, "&");
 }
 
+const encodeXml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
 const AUTH_CODES = ["InvalidAccessKeyId", "SignatureDoesNotMatch", "InvalidToken", "ExpiredToken"];
 const REGION_CODES = ["AuthorizationHeaderMalformed", "PermanentRedirect", "IllegalLocationConstraintException"];
 
@@ -142,8 +135,8 @@ export function s3Error(status: number, body: string): StorageError {
 }
 
 /**
- * A minimal S3 client (SigV4 over `fetch`): put, get, delete, list and
- * presigned GET. No SDK, so the transport can be swapped in tests.
+ * A minimal S3 client (SigV4 over `fetch`): put, get, delete, list,
+ * multipart uploads and presigned links. No SDK, so the transport can be swapped in tests.
  * `presign: false` hands out no links, for a bucket only the server reaches;
  * an http endpoint never does.
  */
@@ -174,6 +167,7 @@ export function createS3BlobStore(
   if (endpoint.protocol !== "https:" && endpoint.protocol !== "http:")
     throw new StorageError("invalid_endpoint", "The endpoint must be an https URL");
 
+  type Method = "GET" | "PUT" | "POST" | "DELETE" | "HEAD";
   type SendInit = {
     query?: Record<string, string>;
     body?: Uint8Array;
@@ -181,6 +175,8 @@ export function createS3BlobStore(
     range?: ByteRange;
     /** The answer is streamed, at its receiver's pace (`STREAM_TIMEOUT_MS`), not read here at once. */
     streamed?: boolean;
+    /** Longer than usual for an answer (`COMPLETE_TIMEOUT_MS`). */
+    timeoutMs?: number;
     signal?: AbortSignal;
   };
 
@@ -188,7 +184,7 @@ export function createS3BlobStore(
    * `sendOnce`, tried again after a moment while the storage fails for a moment; its last answer or error. One that ran
    * out of the time a large body had isn't: it would take as long again, to the same end.
    */
-  async function send(method: "GET" | "PUT" | "DELETE" | "HEAD", key: string, init: SendInit = {}) {
+  async function send(method: Method, key: string, init: SendInit = {}) {
     for (let attempt = 0; ; attempt++) {
       init.signal?.throwIfAborted();
       const wait = retryMs[attempt];
@@ -204,7 +200,7 @@ export function createS3BlobStore(
     }
   }
 
-  async function sendOnce(method: "GET" | "PUT" | "DELETE" | "HEAD", key: string, init: SendInit): Promise<Response> {
+  async function sendOnce(method: Method, key: string, init: SendInit): Promise<Response> {
     const { origin, host, path } = locate(settings, key);
     const query = init.query ?? {};
     const { amzDate, date } = amzDates(now());
@@ -235,7 +231,7 @@ export function createS3BlobStore(
       timer = setTimeout(() => late.abort(new DOMException("The storage took too long", "TimeoutError")), ms);
       timer.unref?.();
     };
-    within(answerMs + bytesMs(init.body?.byteLength ?? 0));
+    within((init.timeoutMs ?? answerMs) + bytesMs(init.body?.byteLength ?? 0));
     try {
       const res = await http(`${origin}${path}${qs ? `?${qs}` : ""}`, {
         method,
@@ -245,7 +241,7 @@ export function createS3BlobStore(
         signal: init.signal ? AbortSignal.any([init.signal, late.signal]) : late.signal,
       });
       const length = Number(res.headers.get("content-length") ?? 0);
-      within(init.streamed ? STREAM_TIMEOUT_MS : answerMs + bytesMs(length));
+      within(init.streamed ? STREAM_TIMEOUT_MS : (init.timeoutMs ?? answerMs) + bytesMs(length));
       return res;
     } catch (error) {
       clearTimeout(timer);
@@ -304,8 +300,72 @@ export function createS3BlobStore(
     return res;
   }
 
+  const partQuery = (upload: PartedUpload, number: number) => ({ partNumber: String(number), uploadId: upload.id });
+  const parts: BlobStore["parts"] = {
+    async start(key, { contentType }) {
+      const res = await send("POST", key, { query: { uploads: "" }, contentType });
+      if (!res.ok) throw await fail(res);
+      const id = /<UploadId>([^<]+)<\/UploadId>/.exec(await res.text())?.[1];
+      if (!id) throw new StorageError("other", "The storage started no upload");
+      return decodeXml(id);
+    },
+    async put(upload, number, body) {
+      const res = await send("PUT", upload.key, { query: partQuery(upload, number), body });
+      if (!res.ok) throw await fail(res);
+    },
+    async signedUrl(upload, number, { expiresInSeconds }) {
+      return presign("PUT", upload.key, expiresInSeconds, partQuery(upload, number));
+    },
+    async list(upload) {
+      const found: StoredPart[] = [];
+      for (let marker = "0"; ; ) {
+        const query = { uploadId: upload.id, "part-number-marker": marker };
+        const res = await send("GET", upload.key, { query });
+        if (!res.ok) throw await fail(res);
+        const xml = await res.text();
+        for (const [, part = ""] of xml.matchAll(/<Part>([\s\S]*?)<\/Part>/g)) {
+          const field = (name: string) => decodeXml(new RegExp(`<${name}>([^<]*)</${name}>`).exec(part)?.[1] ?? "");
+          found.push({ number: Number(field("PartNumber")), size: Number(field("Size")), etag: field("ETag") });
+        }
+        const next = /<NextPartNumberMarker>(\d+)</.exec(xml)?.[1];
+        if (!/<IsTruncated>true</.test(xml) || !next || next === marker) return found;
+        marker = next;
+      }
+    },
+    async complete(upload, stored) {
+      const list = stored.map(
+        (p) => `<Part><PartNumber>${p.number}</PartNumber><ETag>${encodeXml(p.etag)}</ETag></Part>`,
+      );
+      const body = new TextEncoder().encode(
+        `<CompleteMultipartUpload xmlns="http://s3.amazonaws.com/doc/2006-03-01/">${list.join("")}</CompleteMultipartUpload>`,
+      );
+      const query = { uploadId: upload.id };
+      const res = await send("POST", upload.key, {
+        query,
+        body,
+        contentType: "application/xml",
+        timeoutMs: COMPLETE_TIMEOUT_MS,
+      });
+      // The bucket may answer 200 first and say in the body that it failed.
+      const text = await res.text();
+      if (res.ok && !text.includes("<Error>")) return;
+      const error = s3Error(res.ok ? 500 : res.status, text);
+      // An earlier try made it and its answer was lost: the upload is gone and the object is there.
+      if (error.code !== "not_found") throw error;
+      const made = await send("HEAD", upload.key);
+      if (made.ok) return;
+      // Gone only when the bucket says so: one that can't answer now may well hold the object.
+      throw made.status === 404 ? error : await fail(made);
+    },
+    async abort(upload) {
+      const res = await send("DELETE", upload.key, { query: { uploadId: upload.id } });
+      if (!res.ok && res.status !== 404) throw await fail(res);
+    },
+  };
+
   return {
     kind: "s3",
+    parts,
     async put(key, body, { contentType, signal }) {
       const res = await send("PUT", key, { body, contentType, signal });
       if (!res.ok) throw await fail(res);

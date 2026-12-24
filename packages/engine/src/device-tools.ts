@@ -884,6 +884,7 @@ async function waitForDevice(deps: DeviceToolDeps, ctx: ToolContext, asked: stri
     target,
     reason,
     detail,
+    requestId: check.ok ? null : check.requestId,
     holder,
     requester: check.requester,
     note,

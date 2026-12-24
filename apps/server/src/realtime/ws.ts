@@ -433,13 +433,16 @@ export function createRealtime(deps: RealtimeDeps) {
             ? await privateCardAudience(deps.db, orgId, authorAgentId, id)
             : undefined;
         const event = { type: "channel.activity", channelId, threadId: thread, dm };
+        // A DM's row names its agent whoever wrote the line: agents talking to each other count, never show.
+        const talk = dm && (message as { agentsTalk?: unknown } | null)?.agentsTalk === true;
+        const shown = talk ? { ...message, last: undefined } : message;
         // Two frames at most, each stringified once: with the line, a socket's person is mentioned in it or not.
         const plain = deletedMessage
           ? { type: "channel.message_deleted", message: deletedMessage }
-          : message
-            ? { ...event, message, mentioned: false }
+          : shown
+            ? { ...event, message: shown, mentioned: false }
             : event;
-        const ofMentioned = message ? { ...event, message, mentioned: true } : event;
+        const ofMentioned = shown ? { ...event, message: shown, mentioned: true } : event;
         for (const ws of browsers)
           if (
             ws.readyState === 1 &&

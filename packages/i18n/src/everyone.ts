@@ -29,3 +29,6 @@ export const EVERYONE_WORDS: readonly string[] = [...LEGACY_EVERYONE_WORDS, "all
 export const everyoneWord = (locale: string): string => EVERYONE_WORD[locale as AppLocale] ?? EVERYONE_WORD.en;
 
 export const isEveryoneWord = (word: string): boolean => EVERYONE_WORDS.includes(word.toLowerCase());
+
+/** A text without its quoted lines (`> …`): what someone quotes mentions nobody, typed by hand or with Quote. */
+export const unquoted = (text: string): string => text.replace(/^[ \t]*>.*$/gm, "");

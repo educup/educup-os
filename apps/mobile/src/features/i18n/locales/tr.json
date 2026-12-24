@@ -2388,7 +2388,7 @@
       "toolsHowOwner": "Açmak ya da kapatmak için bir araca dokunun.",
       "agents": "Ajanlar",
       "seeScreen": "Ekranı gör",
-      "specs": "{{cpus}} CPU · {{memoryGb}} GB · {{diskGb}} GB disk",
+      "specs": "{{cpus}} CPU · {{memoryGb}} GB · {{storage}} depolama",
       "folders": "Klasörler",
       "toolsOn_one": "{{count}} açık",
       "toolsOn_other": "{{count}} açık",
@@ -2842,7 +2842,10 @@
       "share1": "Ekip",
       "share2": "Kişisel",
       "share3": "Şirket",
-      "share4": "Ücretsiz"
+      "share4": "Ücretsiz",
+      "customUnit": "gün",
+      "customCaption": "Rekor: {record} gün",
+      "customButton": "Sıfırla"
     },
     "formatAuto": "En iyisini {{name}} seçer",
     "newWidget": {

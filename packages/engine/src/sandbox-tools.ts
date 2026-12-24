@@ -45,9 +45,12 @@ import {
 import { recordAudit } from "./audit";
 import { fedByRoutine, runAuthorityById } from "./authority";
 import { sniffModelImage } from "./avatars";
+import { browsersForRun } from "./browser/device-link";
+import { agentBrowserStatus, browserUnavailableText } from "./browser/status";
 import { codeSessionWriter, READ_ONLY, whoWrites } from "./code-session-write";
 import { codeSessionOfChannel } from "./code-sessions";
 import { getChannelCached } from "./context";
+import { agentPersonAppsStatus } from "./desktop/person-apps";
 import { autoComputer, deviceRoster, devicesForRequester, rosterFacts, secretsMayGo } from "./device-resolve";
 import { elevationFollowsLevel } from "./elevation";
 import { ToolOffError } from "./errors";
@@ -884,6 +887,28 @@ export function createSandboxToolSource(
   };
 
   const pathProp = { type: "string", minLength: 1, maxLength: 300, description: "Path inside the workspace" };
+  /**
+   * `computer_status` on the agent's own computer: its browser, the person's own Chrome in this chat, and their apps
+   * (ADR 0258), each ready or why not, so the agent knows its ways to a page before it tries one.
+   */
+  const ownComputerCan = async (ctx: ToolContext, name: string) => {
+    const hub = deps.machines?.hub;
+    const [browser, apps, personal] = await Promise.all([
+      agentBrowserStatus(ctx.db, hub, ctx.orgId, ctx.agentId, null, ctx),
+      agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId, ctx),
+      browsersForRun(ctx.db, ctx).catch(() => []),
+    ]);
+    const away =
+      browser.available && browser.machineName !== name ? ` (this run's go to "${browser.machineName}")` : "";
+    return `${[
+      `Browser: ${browser.available ? `ready${away}.` : browserUnavailableText(browser)}`,
+      personal.length > 0 ? "The person's own Chrome: yours to use in this chat (personal_browser)." : "",
+      `Their apps (apps tools): ${apps.available ? "ready." : apps.text}`,
+    ]
+      .filter(Boolean)
+      .join(" ")} `;
+  };
+
   /** `computer` where the workspace has devices besides the agent's own (bring your own devices). */
   const computerProp = (devices: boolean) =>
     devices
@@ -1224,8 +1249,9 @@ export function createSandboxToolSource(
             const where = target.managed
               ? `You are on "${target.name}", this workspace's own computer (${os}), always on: ${target.maintenance ? `${target.online ? "answering, and " : ""}${maintenancePhrase(target.maintenance)} (tell the people so, never that it is offline)` : target.online ? "answering now" : "not answering right now (it usually comes back within minutes; tell the people)"}.`
               : `You are on the connected computer "${target.name}" (${os}), ${target.online ? "online" : "offline (ask its owner to start agentes.chat there)"}.`;
+            const can = await ownComputerCan(ctx, target.name);
             return {
-              content: `${where} Paths are relative to its workspace folder. Commands: ${target.execAllowed ? "allowed" : "turned off (files and uploads only)"}. Network: the machine's own.${more}`,
+              content: `${where} Paths are relative to its workspace folder. Commands: ${target.execAllowed ? "allowed" : "turned off (files and uploads only)"}. ${can}Network: the machine's own.${more}`,
               data: {
                 computer: {
                   kind: "machine",
@@ -1688,7 +1714,7 @@ export function createSandboxToolSource(
     },
     {
       name: "upload_file",
-      description: `Share a file from your computer in this conversation: it goes to the Drive as is and is attached to your reply, so people in the channel or chat see it. Send or attach any file this way (an image, a screenshot, a PDF, a zip, Office files, anything), up to ${ARTIFACT_LIMITS.fileBytes / 1024 / 1024} MB; a folder goes as a .zip. The bytes go straight to the Drive and never through you. With artifact_id, saves a new version of that uploaded file (not of an image, a video or a recording, which have no versions: share a new one without artifact_id). The path is relative to your workspace; a file elsewhere on the machine must be copied into the workspace first (run_code, e.g. \`cp ~/x/report.pdf .\`). An .html file up to ${ARTIFACT_LIMITS.htmlBytes / 1_000_000} MB goes as a page people open here, as export_file saves it (a new version of an uploaded .html stays a file); to turn another text file into a native document, spreadsheet or diagram, use export_file. To file it in the Drive without posting it (organizing, archiving), set folder or shared_drive: filing never attaches the file to your reply unless you also set post.`,
+      description: `Share a file from your computer in this conversation: it goes to the Drive as is and is attached to your reply, so people in the channel or chat see it. Send or attach any file this way (an image, a screenshot, a PDF, a zip, Office files, anything), up to ${formatBytes(deps.artifacts.maxFileBytes ?? ARTIFACT_LIMITS.fileBytes)}; a folder goes as a .zip, up to ${formatBytes(ARTIFACT_LIMITS.fileBytes)}. The bytes go straight to the Drive and never through you. With artifact_id, saves a new version of that uploaded file (not of an image, a video or a recording, which have no versions: share a new one without artifact_id). The path is relative to your workspace; a file elsewhere on the machine must be copied into the workspace first (run_code, e.g. \`cp ~/x/report.pdf .\`). An .html file up to ${ARTIFACT_LIMITS.htmlBytes / 1_000_000} MB goes as a page people open here, as export_file saves it (a new version of an uploaded .html stays a file); to turn another text file into a native document, spreadsheet or diagram, use export_file. To file it in the Drive without posting it (organizing, archiving), set folder or shared_drive: filing never attaches the file to your reply unless you also set post.`,
       scope: SANDBOX_SCOPE,
       inputSchema: {
         type: "object",
@@ -1755,7 +1781,7 @@ export function createSandboxToolSource(
             ctx,
             async (c) => {
               await refuseSecretPath(ctx, c, path);
-              return uploadFromComputer(deps, ctx, c, path, {
+              return uploadFromComputer({ ...deps, maxFileBytes: deps.artifacts.maxFileBytes }, ctx, c, path, {
                 title: str(input.title) || str(input.name) || null,
                 note: str(input.note) || null,
                 targetArtifactId,
@@ -2535,7 +2561,7 @@ export function createSandboxToolSource(
   return {
     name: "sandbox",
     mayList: (name) => COMPUTER_TOOLS.has(name),
-    async tools(ctx) {
+    async tools(ctx, run) {
       // Agents without the grant: the gateway hides these anyway; skip the settings lookup.
       const keys = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
       const granted =
@@ -2547,18 +2573,18 @@ export function createSandboxToolSource(
       const keep = (tools: ToolDefinition[]) =>
         secretsHere ? tools : tools.filter((t) => t.name !== REQUEST_SECRET_TOOL);
       if (!granted) return keep(build(false, 60));
-      const settings = await getSandboxSettings(ctx.db, ctx.orgId);
+      const settings = await (run?.sandbox?.() ?? getSandboxSettings(ctx.db, ctx.orgId));
       if (!settings.enabled) return [];
       // A mission's thread: its computer, and its rules (ADR 0029). A code session's (ADR 0215): its computer, where
       // each call works in the worktree (`sessionFolder`), as the agent's CLI does.
-      const mission = await missionOfRun(ctx);
+      const mission = await (run?.mission?.() ?? missionOfRun(ctx));
       const place = mission ? null : (ctx.codeSession?.place ?? null);
       const computer = await agentComputerInfo(
         deps,
         ctx.orgId,
         ctx.agentId,
         mission ? { machineId: mission.machineId } : place ? { machineId: place.machineId } : null,
-        ctx,
+        { ...ctx, computer: run?.computer },
       );
       const { others: devices } = rosterFacts(
         await deviceRoster(ctx.db, ctx.orgId),

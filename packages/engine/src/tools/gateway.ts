@@ -7,7 +7,7 @@ import {
   type PubSub,
 } from "@agenteschat/adapters";
 import { startInFlight } from "@agenteschat/adapters/in-flight";
-import { and, desc, eq, inArray, isNotNull, isNull, ne, or, schema, sql } from "@agenteschat/db";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, schema, sql } from "@agenteschat/db";
 import {
   auditsCall,
   callSubject,
@@ -33,6 +33,7 @@ import {
 } from "../approval-rules";
 import { type AgentOwnerFields, NO_OWNER, OWNER_COLUMNS } from "../audience";
 import {
+  authorityOfRun,
   fedByRoutine,
   fedByWebhook,
   MAX_AUTHORITY_CHAIN,
@@ -43,6 +44,8 @@ import {
   UUID,
 } from "../authority";
 import { type CostKind, costlyGate, costlyKind, LONG_STEPS, unrequested } from "../brakes";
+import { browserProfilesFor } from "../browser/profiles";
+import { runBrowserMachine } from "../browser/status";
 import { SEND_DM_TOOL } from "../chat-tools";
 import { CODE_SESSION_HIDDEN_TOOLS } from "../code-session-tools";
 import {
@@ -55,18 +58,20 @@ import {
 } from "../confidential";
 import { countToolCall, sharedConnectorKey } from "../connector-usage";
 import { actionLevel, nameWords, openEnded } from "../connectors/classify";
+import { COMPOSIO_EXECUTOR, isComposioSlug } from "../connectors/custom";
 import { missingConnectors, type ServerCatalog } from "../connectors/listing";
 import { answersAgentsOnly, consultationOrigin } from "../consultations";
 import { recordOutcome } from "../context/outcomes";
 import { sha256 } from "../crypto";
 import { provenReadOnly } from "../databases/guard";
-import { errorNumber, isForeignKeyViolation, isUnexpectedError, ToolOffError } from "../errors";
+import { errorNumber, failureWords, isForeignKeyViolation, isUnexpectedError, ToolOffError } from "../errors";
 import { publishChannelEvent } from "../events";
 import { CANCEL_FOLLOW_UP_TOOL, FOLLOW_UP_TOOL } from "../follow-through";
 import { cutMarked, cutText, inertJson, inertLinks, pgSafeJson, pgSafeText } from "../format";
 import { gitVerbOf } from "../git/hosts/refs";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
 import { ownTyped } from "../message-origin";
+import { missionOfRun } from "../mission-context";
 import { oneRead } from "../one-read";
 import { WITHDRAW_REQUEST_TOOL } from "../open-requests";
 import { recordRead } from "../outbound";
@@ -81,10 +86,13 @@ import { localizePlaces, namesPlace, place } from "../places";
 import { connectorToolUsed, productEventsOn } from "../product-events";
 import { lineLocale, relayedRefusal, routineCreatorOf } from "../requester";
 import { isRightHand, RIGHT_HAND_NOT_OFFERED } from "../right-hand";
+import { toolMachineId } from "../right-hand-seats";
 import { type RoutineBrief, routineBriefOf } from "../routine-brief";
 import { keysOfCall, RUN_CODE_TOOL, routineKeysAllowed, routineKeysKind } from "../routine-keys";
 import { recordToolMessageSources } from "../run-message-sources";
+import type { RunRow } from "../run-state";
 import { addRunStep } from "../runs";
+import { getSandboxSettings } from "../sandbox";
 import { describeWhen } from "../schedule";
 import { REQUEST_SECRET_TOOL } from "../secrets";
 import { surfaceRefusal } from "../surfaces/turn";
@@ -693,8 +701,10 @@ async function costOf(ctx: ToolContext, name: string, input: Record<string, unkn
 }
 
 /** Who is behind the call's run (ADR 0053). Null for a mission task's call: no run, the mission's own gates. */
-const authorityOf = (ctx: ToolContext): Promise<RunAuthority | null> =>
-  ctx.runId ? runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : Promise.resolve(null);
+const authorityOf = (ctx: ToolContext): Promise<RunAuthority | null> => {
+  if (ctx.readRun) return authorityOfRun(ctx.db, ctx.readRun);
+  return ctx.runId ? runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : Promise.resolve(null);
+};
 
 const ALLOWED: PolicyDecision = { action: "allow" };
 const policyFor = (
@@ -758,14 +768,7 @@ export type InvokeResult =
   /** `offers`: what its card offers (`cardOffers`), for an agent that reads a result while it waits. */
   | { type: "approval"; approval: Approval; offers?: string }
   /** `ask_user`: the executor posts the question and suspends the run. */
-  | {
-      type: "question";
-      text: string;
-      choices: string[] | null;
-      requestedForUserId: string | null;
-      why: string;
-      kind?: "location" | "skill";
-    }
+  | ({ type: "question"; why: string } & NonNullable<ToolOutput["waitForAnswer"]>)
   /** `request_secret`: the executor posts the card and suspends the run. */
   | { type: "secret"; requestId: string };
 
@@ -792,7 +795,7 @@ export type InvokeResult =
  */
 /** A tool's answer carries text from outside the org (ADR 0117): an external or reading tool that said something. */
 const readsOutsideText = (tool: ToolDefinition, output: ToolOutput) =>
-  Boolean(tool.external || tool.readsOutside) && output.content.trim() !== "";
+  Boolean(tool.external || tool.readsOutside || output.outside) && output.content.trim() !== "";
 
 /**
  * Whether a run may be handed a confidential answer (ADR 0190): only one that thinks through the Model Gateway, which
@@ -861,20 +864,45 @@ export function createToolGateway(deps: {
    * Every tool of every source, by name; with `name`, only of the sources it can come from, for a call that needs that
    * one (the entry under it is the same either way). What several sources ask alike is asked once (`oneRead`).
    * `authority`: who is behind the run, as this listing or call reads it anyway, handed to the sources (`ListedFor`) so
-   * none reads the run again.
+   * none reads the run again. `claimed`: the run itself, when the caller just read it.
    */
-  const allTools = (ctx: ToolContext, name?: string, authority?: Promise<RunAuthority | null>) =>
+  const allTools = (ctx: ToolContext, name?: string, authority?: Promise<RunAuthority | null>, claimed?: RunRow) =>
     oneRead(() =>
       listFrom(
         ctx,
         name === undefined ? sources : sources.filter((s) => !s.mayList || strayed.has(s) || s.mayList(name)),
         authority,
+        claimed,
       ),
     );
 
-  async function listFrom(ctx: ToolContext, from: ToolSource[], authority?: Promise<RunAuthority | null>) {
+  async function listFrom(
+    ctx: ToolContext,
+    from: ToolSource[],
+    authority?: Promise<RunAuthority | null>,
+    claimed?: RunRow,
+  ) {
     const byName = new Map<string, ToolDefinition>();
-    const run: ListedFor | undefined = authority ? { authority } : undefined;
+    let mission: ReturnType<typeof missionOfRun> | undefined;
+    let sandbox: ReturnType<typeof getSandboxSettings> | undefined;
+    let profiles: ReturnType<typeof browserProfilesFor> | undefined;
+    let computer: ReturnType<typeof toolMachineId> | undefined;
+    let browserMachine: Promise<string | null> | undefined;
+    const run: ListedFor | undefined = authority
+      ? {
+          authority,
+          claimed,
+          mission: () => (mission ??= missionOfRun(ctx)),
+          sandbox: () => (sandbox ??= getSandboxSettings(ctx.db, ctx.orgId)),
+          profiles: () => (profiles ??= browserProfilesFor(ctx.db, ctx.orgId, ctx.agentId)),
+          computer: () =>
+            (computer ??= getAgentCached(ctx.db, ctx.orgId, ctx.agentId).then((a) => toolMachineId(ctx.db, a, ctx))),
+          browserMachine: () =>
+            (browserMachine ??= claimed
+              ? Promise.resolve(claimed.browserMachineId)
+              : runBrowserMachine(ctx.db, ctx.runId)),
+        }
+      : undefined;
     // Sources are independent reads: all run at once, and the merge below keeps their order.
     const timed = async (source: ToolSource) => {
       const started = Date.now();
@@ -923,23 +951,35 @@ export function createToolGateway(deps: {
   /**
    * Every tool this agent may call now: every source, filtered by granted scopes and by the run's
    * policy (a refused tool isn't listed), by name. Tools that ask a person carry the required `why`.
-   * `heldBack` collects the names its scopes grant that the run's policy refused.
+   * `heldBack` collects the names its scopes grant that the run's policy refused. `claimed`: the run and who is
+   * behind it, from the executor that just claimed it or the bridge that just read it.
    */
-  async function granted(ctx: ToolContext, heldBack?: string[]): Promise<ToolDefinition[]> {
-    return oneRead(async () => grantedFor(ctx, await authorityOf(ctx), undefined, heldBack));
+  async function granted(
+    ctx: ToolContext,
+    heldBack?: string[],
+    claimed?: { run: RunRow; authority: Promise<RunAuthority> },
+  ): Promise<ToolDefinition[]> {
+    return oneRead(async () => {
+      const behind = claimed?.authority ?? authorityOf(ctx);
+      const all = allTools(ctx, undefined, behind, claimed?.run);
+      // Awaited below, after the authority: its failure is told there.
+      all.catch(() => {});
+      return grantedFor(ctx, await behind, all, heldBack);
+    });
   }
 
-  /** `known`: this call's `allTools`, when already read. */
+  /** `known`: this call's `allTools`. `asks`: its `levelAndWholeToolRules`, when the call read them already. */
   async function grantedFor(
     ctx: ToolContext,
     authority: RunAuthority | null,
-    known?: Map<string, ToolDefinition>,
+    known: Map<string, ToolDefinition> | Promise<Map<string, ToolDefinition>>,
     heldBack?: string[],
+    asks?: Awaited<ReturnType<typeof levelAndWholeToolRules>>,
   ): Promise<ToolDefinition[]> {
     const [keys, all, [level, rules, enrolled], decides] = await Promise.all([
       grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
-      known ?? allTools(ctx, undefined, Promise.resolve(authority)),
-      levelAndWholeToolRules(ctx, Boolean(authority)),
+      known,
+      asks ?? levelAndWholeToolRules(ctx, Boolean(authority)),
       creatorDecides(ctx, authority),
     ]);
     // Rules are kept, and read by a call, only at "Só o que é arriscado" (`rememberKinds`).
@@ -1014,8 +1054,8 @@ export function createToolGateway(deps: {
    * (`ctx.loadedGroups`, ADR 0043) the groups not loaded behind `find_tools` /
    * `use_tool` (tools/directory.ts).
    */
-  async function list(ctx: ToolContext): Promise<ToolDefinition[]> {
-    return presentTools(await granted(ctx), isSensitive, ctx.loadedGroups);
+  async function list(ctx: ToolContext, read?: Parameters<typeof granted>[2]): Promise<ToolDefinition[]> {
+    return presentTools(await granted(ctx, undefined, read), isSensitive, ctx.loadedGroups);
   }
 
   /**
@@ -1127,7 +1167,7 @@ export function createToolGateway(deps: {
       const capped = { ...output, content: text.length > cap ? `${cutText(text, cap)}\n[truncated]` : text };
       return tool.external ? { ...capped, content: wrapExternal(tool.name, capped.content, cap) } : capped;
     } catch (error) {
-      const message = pgSafeText(error instanceof Error ? error.message : String(error));
+      const message = pgSafeText(failureWords(error));
       // Our own tool breaking in a way nobody foresaw is the app's fault, not the agent's nor an outside service's.
       const hint =
         deps.faultHint && !tool.external && !tool.connectionId && isUnexpectedError(error) ? deps.faultHint : "";
@@ -1168,9 +1208,21 @@ export function createToolGateway(deps: {
     if (authority?.kind !== "person") return no("Only a person's request can have an action approved ahead.");
     // An approval asked ahead stands until its time (ADR 0250): only for a request the person typed in our apps.
     if (authority.relayed) return no(relayedRefusal().content);
-    const tool = (await allTools(ctx, request.tool.trim(), Promise.resolve(authority))).get(request.tool.trim());
-    if (!tool)
+    const name = request.tool.trim();
+    const tools = await allTools(ctx, isComposioSlug(name) ? undefined : name, Promise.resolve(authority));
+    const tool = tools.get(name);
+    if (!tool) {
+      // A Composio action is no tool of its own: it runs through the executor, which names it (`composioActions`).
+      const executors = isComposioSlug(name)
+        ? [...tools.values()].filter((t) => t.actions && t.name.endsWith(COMPOSIO_EXECUTOR)).map((t) => t.name)
+        : [];
+      if (executors.length > 0) {
+        return no(
+          `${name} is an action of a connected app, run through ${executors.join(" or ")}: call schedule_action with that tool and arguments {"tools": [{"tool_slug": "${name}", "arguments": {…}}], "sync_response_to_workbench": false}, adding "account" to the item only to pick one of several accounts.`,
+        );
+      }
       return no(`No tool named "${request.tool}": use its exact name (a big connector's find_tools gives it).`);
+    }
     if (await hubEnrolled(ctx.db, ctx)) return no("This agent needs a live request.");
     const input = takeWhy(tool.inputSchema, request.input).input;
     const refusal = aheadRefusal(tool, input);
@@ -1839,20 +1891,21 @@ export function createToolGateway(deps: {
       // Who is behind the run decides what it may do: listing already hid refused tools, this is the call. Read once,
       // for the sources too.
       let behind: ReturnType<typeof authorityOf> | undefined;
-      const [candidates, authority, level, sealed] = await oneRead(() => {
+      const [candidates, authority, asks, sealed] = await oneRead(() => {
         behind = authorityOf(ctx);
         return Promise.all([
-          allTools(ctx, requested.name, behind),
+          allTools(ctx, requested.name, behind, ctx.readRun),
           behind,
-          approvalsLevelOf(ctx.db, ctx.orgId, ctx.agentId),
+          levelAndWholeToolRules(ctx, ctx.runId !== ""),
           ctx.runId ? runConfidentiality(ctx.db, ctx.orgId, ctx.runId) : null,
         ]);
       });
+      const [level] = asks;
       let all = candidates;
       /** Every tool, for what looks past the one called: a directory, a stored action, what else would do. */
       let whole: ReturnType<typeof allTools> | undefined;
       const every = () => {
-        whole ??= allTools(ctx, undefined, behind);
+        whole ??= allTools(ctx, undefined, behind, ctx.readRun);
         return whole;
       };
       // The caller's own context hears it too: where the run posts next follows its thread (`replyThreadOf`).
@@ -1895,7 +1948,7 @@ export function createToolGateway(deps: {
       let unknownInDirectory: string | null = null;
       if (!all.has(call.name)) {
         all = await every();
-        const usable = await grantedFor(ctx, authority, all);
+        const usable = await grantedFor(ctx, authority, all, undefined, asks);
         const blocked = async () => {
           if (await hubEnrolled(ctx.db, ctx)) return { tools: [], ask: null, connectors: [] };
           const [tools, connectors] = await Promise.all([
@@ -2528,6 +2581,44 @@ export function createToolGateway(deps: {
             "refused",
           );
         const connectionId = tool.connectionId ?? null;
+        const hash = actionHash({
+          ...(hub?.stamp ? { policyStamp: hub.stamp } : {}),
+          tool: tool.name,
+          scope: tool.scope,
+          connectionId,
+          params,
+        });
+        // Another run of this agent already waits on this exact action (a routine's run and a follow-up reaching the
+        // same step): a second card could run it twice. A decision resumes only the run that asked, so this one is
+        // told to leave it to that card. Its own run's rows (a retried job, or the run asking again) are not twins, nor
+        // one other people decide (a request only its requester may approve) or another mission's, which the params
+        // don't name.
+        const deciders = canonicalJson(asked?.approvers ?? null);
+        const twin = (
+          await ctx.db
+            .select({
+              id: approvals.id,
+              runId: approvals.runId,
+              approvers: approvals.approvers,
+            })
+            .from(approvals)
+            .where(
+              and(
+                eq(approvals.orgId, ctx.orgId),
+                eq(approvals.agentId, ctx.agentId),
+                eq(approvals.status, "pending"),
+                eq(approvals.actionHash, hash),
+                tool.missionId ? eq(approvals.missionId, tool.missionId) : isNull(approvals.missionId),
+                isNull(approvals.runAt),
+                gt(approvals.expiresAt, now()),
+              ),
+            )
+        ).find((r) => r.runId !== ctx.runId && canonicalJson(r.approvers ?? null) === deciders);
+        if (twin) {
+          const message = `A card for this is already pending: ${twin.id}. Wait for it: whoever decides that card decides this action, and it is done once if approved. Don't ask again; if nothing else is left to do, end your turn.`;
+          const content = isPrompt ? JSON.stringify({ behavior: "deny", message, code: "approval_pending" }) : message;
+          return finish({ content, data: { code: "approval.already_pending", approvalId: twin.id } }, "refused");
+        }
         const [approval] = await ctx.db
           .insert(approvals)
           .values({
@@ -2542,13 +2633,7 @@ export function createToolGateway(deps: {
             scope: tool.scope,
             connectionId,
             params,
-            actionHash: actionHash({
-              ...(hub?.stamp ? { policyStamp: hub.stamp } : {}),
-              tool: tool.name,
-              scope: tool.scope,
-              connectionId,
-              params,
-            }),
+            actionHash: hash,
             title: cutMarked(onCard(described.title), 300),
             detail: cutMarked(onCard(detail), detailCap(tool)),
             why,
@@ -2594,7 +2679,8 @@ export function createToolGateway(deps: {
             : null;
         return askPerson(why, own ?? remember);
       }
-      const runCtx: ToolContext = { ...ctx, toolUseId: call.toolUseId };
+      // `readRun` ends here: a tool may work for minutes and call others, which read the run as it then is.
+      const runCtx: ToolContext = { ...ctx, toolUseId: call.toolUseId, readRun: undefined };
       // Our own tools only (`schedule_action`), never a connected server's.
       if (!tool.connectionId) runCtx.prepareAhead = (request) => prepareAhead(runCtx, authority, request);
       let output = withRepo(await run(tool, call.input, runCtx, 0, listedDefinition ?? tool));

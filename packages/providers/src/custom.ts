@@ -19,7 +19,7 @@ type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : null);
 
 /** A model an endpoint lists, with its context window and other limits when the list names them. */
-export interface EndpointListedModel extends ModelLimits {
+export interface EndpointListedModel extends Omit<ModelLimits, "images"> {
   id: string;
   label?: string;
   images?: true;
@@ -53,7 +53,7 @@ export function parseEndpointModels(body: unknown): EndpointListedModel[] {
     if (!id || !MODEL_ID.test(id) || seen.has(id)) continue;
     seen.add(id);
     const name = r.display_name ?? (id !== r.name ? r.name : undefined);
-    const { contextWindow, ...limits } = readModelLimits(r);
+    const { contextWindow, images: _listed, ...limits } = readModelLimits(r);
     const window = endpointWindowWithin(contextWindow) ?? endpointWindowWithin(obj(r.top_provider)?.context_length);
     out.push({
       id,
@@ -83,7 +83,7 @@ export function endpointOutputLimit(body: unknown, model: string): number | null
 }
 
 /** A response's body as JSON, read up to `max` bytes: a longer one fails. */
-async function cappedJson(res: Response, max: number): Promise<unknown> {
+export async function cappedJson(res: Response, max: number): Promise<unknown> {
   const reader = res.body?.getReader();
   if (!reader) return null;
   const chunks: Uint8Array[] = [];

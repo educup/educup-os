@@ -40,8 +40,6 @@ const meta = {
         "css/(min-width: 761px) html[data-desktop] .shell .sidebar[data-layout=column] > .sidebar__col",
         "css/.workspace-sky--bar",
         "css/.workspace-sky--bar.workspace-sky--rail",
-        "css/.titlebar[data-layout=column] .workspace-sky--bar",
-        "css/.titlebar[data-layout=column] .workspace-sky--bar.workspace-sky--rail",
         "css/.titlebar__nav",
         "css/html[data-desktop] .shell",
         "css/html[data-desktop] :is(.sidebar__collapse, .sidebar__head-collapse)",

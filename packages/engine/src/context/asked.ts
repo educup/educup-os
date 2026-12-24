@@ -16,7 +16,7 @@ import { insertMessage, messageView, type ReplyRef } from "../messages";
 import { BusyJobError, enqueue, type OutboxJob } from "../outbox";
 import { unaskedDestination } from "../outside";
 import { answerOnPlan } from "../router-plan";
-import { deliverNoticeIfHeard, deliverNoticeToRun } from "../run-resume";
+import { deliverNoticeIfHeard } from "../run-resume";
 import { bodyCode } from "../run-tools";
 import { agentApps, deletes, type ReceiptLine } from "../settings-proposals";
 import { keyedModel } from "../skill-library";

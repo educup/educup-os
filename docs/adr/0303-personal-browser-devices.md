@@ -46,3 +46,12 @@ The browser must be running and able to reach the server. A local install can us
 connections require HTTPS. The browser keeps the site's login. Content the person authorizes the agent to read
 may reach the workspace backend and its configured AI provider. A person who wants to keep a page private
 leaves that tab unshared.
+
+## Addendum 2026-12-22: allowed from the chat in one click
+
+- A person's paired, unpaused browser that an agent may be given but isn't is offered by `request_permission` as
+  `personal-browser:<id>`, only on that person's own request in their DM with the agent (`browsersForRun` with
+  `granted` false). Anywhere else it isn't listed.
+- Its card is theirs alone (`ownerApprovers`, `required` and `personal`): no admin, owner role or cover decides it.
+  Allow writes the grant, the same row the Devices page writes, and the run goes on with `personal_browser`; Not now
+  leaves it off with no reason asked. Who the personal browser serves is unchanged.

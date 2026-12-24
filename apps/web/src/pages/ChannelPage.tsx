@@ -76,6 +76,7 @@ import {
   useJoinChannel,
   useMarkChannelRead,
   useMarkThreadRead,
+  useMaxFileBytes,
   useMessages,
   useMissionControl,
   useModels,
@@ -155,7 +156,7 @@ import {
 } from "@agenteschat/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@agenteschat/client/lib/everyone";
 import { contactOfferFor, feedbackOfferFor } from "@agenteschat/client/lib/feedback-offer";
-import { fileIcon, fitsUpload, MAX_UPLOAD_MB, previewKind } from "@agenteschat/client/lib/files";
+import { fileIcon, fitsUpload, formatBytes, previewKind } from "@agenteschat/client/lib/files";
 import { formatClock, formatFullDate, formatTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { useHeldWhile } from "@agenteschat/client/lib/hold";
@@ -547,6 +548,7 @@ import { useVoiceSetup } from "@/components/VoiceSetupDialog";
 import { ApprovalSource } from "@/components/WaitingLine";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { renderWikiLink } from "@/components/WikiLinks";
+import { ReplyWidgets } from "@/components/widgets/ReplyWidgets";
 import { composerFileCards } from "@/hooks/composer-file-cards";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useChatPaste } from "@/hooks/useChatPaste";
@@ -2970,12 +2972,13 @@ function ChannelView({
   // The box's files a voice take carried, by their uploaded ids: "Apagar gravação" puts them back.
   const sentWithVoice = useRef(new Map<string, PendingFile>());
   const uploadFailed = useUploadFailed();
+  const maxFileBytes = useMaxFileBytes();
   // Thumbnails are object URLs: freed when a file leaves the composer (`useFileDraft`).
   const dropFiles = (keep: (f: PendingFile) => boolean) => setFiles((prev) => prev.filter(keep));
   const addFiles = (list: File[]) => {
     for (const file of list) {
-      if (!fitsUpload(file)) {
-        toast.show(t("files.tooLarge", { name: file.name, max: MAX_UPLOAD_MB }), "error");
+      if (!fitsUpload(file, maxFileBytes)) {
+        toast.show(t("files.tooLarge", { name: file.name, max: formatBytes(i18n.language, maxFileBytes) }), "error");
         continue;
       }
       const key = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -3273,6 +3276,8 @@ function ChannelView({
                   run: () => void thisMac.openMicrophoneSettings().catch(() => {}),
                 });
               else toast.show(t("voice.blockedWeb"), "error");
+            } else if (notice === "asking") {
+              toast.show(t("voice.asking"));
             } else {
               toast.show(t(`voice.${notice}`), "error");
             }
@@ -4367,6 +4372,7 @@ function ChannelView({
                                 onSeeAsk={seeAsk}
                                 consultBlocks={consultGroups.nearEnd}
                                 handoffsInView={handoffsInView}
+                                messages={consultRows}
                               />
                             )}
                           </section>
@@ -4417,6 +4423,7 @@ function ChannelView({
                             onSeeWaiting={seeWaiting}
                             consultBlocks={consultGroups.nearEnd}
                             handoffsInView={handoffsInView}
+                            messages={consultRows}
                             member={isMember}
                           />
                           {/* Requests from elsewhere have no row to leave a stub in. They share the local dock. */}
@@ -4480,7 +4487,7 @@ function ChannelView({
                               {actions.quote && (
                                 <QuoteSelection
                                   scope={scroller}
-                                  onQuote={(text, messageId) => actions.quote?.(text, { kind: "message", messageId })}
+                                  onQuote={(text, source) => actions.quote?.(text, source)}
                                 />
                               )}
                               <div data-docked-field="">
@@ -6807,6 +6814,7 @@ function MessageRow({
               {issueWork && (
                 <IssueWorkCard work={issueWork} authorId={m.author.type === "person" ? (m.author.id ?? null) : null} />
               )}
+              {m.author.type === "agent" && !m.local && <ReplyWidgets meta={m.meta} />}
               {!captioned && attachments}
               {/* What waits for a person's click comes last, after the words. */}
               {approvalId && (

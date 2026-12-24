@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -9,7 +9,7 @@ import { CALL_BACKGROUND_KEY, type CallBackground } from "@agenteschat/client/li
 import type { FaceEvent } from "@agenteschat/client/lib/call-faces";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
 import { type CallMedia, CallMediaError, type CallMediaHandlers } from "../src/calls/media";
-import { connectSfu } from "../src/calls/media-sfu";
+import { connectSfu, OPEN_LIMIT_MS } from "../src/calls/media-sfu";
 
 class FakeMediaTrack {
   enabled = true;
@@ -68,6 +68,7 @@ mock.module("../src/calls/backgrounds", () => ({
     cutouts.push(c);
     return {
       track: c.track,
+      kind: background.kind,
       switchTo: async (next: CallBackground) => void c.switched.push(next.id),
       stop: async () => {
         c.stopped = true;
@@ -169,7 +170,12 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+const realTimeout = globalThis.setTimeout;
 const settle = () => new Promise((r) => setTimeout(r, 30));
+/** Up to 3 s for `done`: a microphone that won't start is tried again after a growing wait. */
+const until = async (done: () => boolean) => {
+  for (let waited = 0; !done() && waited < 3000; waited += 50) await new Promise((r) => setTimeout(r, 50));
+};
 const ME = "u:me";
 const mic = (identity: string, gen = 1): CallTrack => ({ identity, name: "mic", gen, muted: false, layers: [] });
 
@@ -183,6 +189,7 @@ async function join(tracks: CallTrack[]) {
     backgroundFailed: 0,
     micOff: 0,
     noiseFellBack: 0,
+    videoEnded: [] as string[],
     link: [] as { poor: boolean; cameraStuck: boolean }[],
   };
   let push: (event: { type: string }) => void = () => {};
@@ -204,6 +211,7 @@ async function join(tracks: CallTrack[]) {
     noiseFellBack: () => {
       seen.noiseFellBack++;
     },
+    videoEnded: (source) => void seen.videoEnded.push(source),
     link: (l) => void seen.link.push(l),
   };
   const media: CallMedia = await connectSfu(
@@ -285,7 +293,7 @@ describe("call media through the forwarding unit (web)", () => {
     devices = [{ kind: "audioinput", deviceId: "other", groupId: "other" }];
     brokenMics = ["headset", "system"];
     for (const cb of deviceListeners) cb();
-    await settle();
+    await until(() => seen.micOff > 0);
     expect(seen.micOff).toBe(1);
     expect(peers[0]?.transceivers[0]?.sent).toBe(now);
     media.disconnect();
@@ -298,7 +306,7 @@ describe("call media through the forwarding unit (web)", () => {
     // Nothing else to move to: off.
     brokenMics = ["headset", "system"];
     sent()?.end();
-    await settle();
+    await until(() => seen.micOff > 0);
     expect(seen.micOff).toBe(1);
     // Back with the same id: turned on, a new track goes out, not the dead one.
     brokenMics = [];
@@ -309,7 +317,7 @@ describe("call media through the forwarding unit (web)", () => {
     // Lost again, then plugged back while off: it opens by itself, still muted, and turns on when asked.
     brokenMics = ["headset", "system"];
     sent()?.end();
-    await settle();
+    await until(() => seen.micOff > 1);
     expect(seen.micOff).toBe(2);
     brokenMics = [];
     devices = [{ kind: "audioinput", deviceId: "headset", groupId: "headset" }];
@@ -320,6 +328,65 @@ describe("call media through the forwarding unit (web)", () => {
     await media.setMic(true);
     expect(sent()?.enabled).toBe(true);
     media.disconnect();
+  });
+
+  test("on the system's microphone, a device unplugged opens it again, tried again while the system still switches", async () => {
+    const { seen, media } = await join([]);
+    const sent = () => peers[0]?.transceivers[0]?.sent;
+    const first = sent();
+    // The browser still names the same default device, and the first try to open it fails mid-switch.
+    devices = [{ kind: "audioinput", deviceId: "system", groupId: "system" }];
+    brokenMics = ["system"];
+    for (const cb of deviceListeners) cb();
+    await settle();
+    expect(sent()).toBe(first);
+    brokenMics = [];
+    await until(() => sent() !== first);
+    expect(sent()?.readyState).toBe("live");
+    expect(first?.stopped).toBe(true);
+    expect(seen.micOff).toBe(0);
+    // A camera plugged in leaves the microphones as they were: the one sending stays.
+    const reopened = sent();
+    const asked = micAsked.length;
+    devices = [...devices, { kind: "videoinput", deviceId: "cam", groupId: "cam" }];
+    for (const cb of deviceListeners) cb();
+    await settle();
+    expect(sent()).toBe(reopened);
+    expect(micAsked.length).toBe(asked);
+    media.disconnect();
+  });
+
+  test("devices that change while a microphone is still opening open it once more: that one may be the one unplugged", async () => {
+    const { media } = await join([]);
+    const { getUserMedia } = navigator.mediaDevices;
+    let open = () => {};
+    const slow = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      const stream = await getUserMedia(c);
+      await slow;
+      return stream;
+    };
+    try {
+      const sent = () => peers[0]?.transceivers[0]?.sent;
+      sent()?.end();
+      await settle();
+      // Asked for before the system had switched: the old default.
+      const stale = made.at(-1);
+      devices = [{ kind: "audioinput", deviceId: "built-in", groupId: "built-in" }];
+      for (const cb of deviceListeners) cb();
+      const picked = media.setDevice?.("audioinput", "built-in");
+      await settle();
+      open();
+      await picked;
+      expect(stale?.stopped).toBe(true);
+      expect(sent()?.deviceId).toBe("built-in");
+      expect(sent()?.readyState).toBe("live");
+    } finally {
+      navigator.mediaDevices.getUserMedia = getUserMedia;
+      media.disconnect();
+    }
   });
 
   test("strong suppression sends my microphone filtered; off asks for no noise filter", async () => {
@@ -445,6 +512,64 @@ describe("call media through the forwarding unit (web)", () => {
     media.disconnect();
   });
 
+  test("an owner or admin muting me for everyone turns my microphone off here, once", async () => {
+    const { server, seen, media, event } = await join([]);
+    expect(byId(seen.members)[ME]?.micOn).toBe(true);
+    const mine = server.tracks.find((t) => t.identity === ME && t.name === "mic");
+    if (!mine) throw new Error("no mic in the room");
+    mine.muted = true;
+    server.version++;
+    event({ type: "call.media", list: server.list() });
+    await settle();
+    expect(seen.micOff).toBe(1);
+    expect(made.find((t) => t.id === "my-mic")?.enabled).toBe(false);
+    expect(byId(seen.members)[ME]?.micOn).toBe(false);
+    expect(server.requests.at(-1)).toMatchObject({ op: "state", mic: false });
+    // Still muted in the next list: nothing more. Turned back on by me, it stays on.
+    server.version++;
+    event({ type: "call.media", list: server.list() });
+    await settle();
+    expect(seen.micOff).toBe(1);
+    mine.muted = false;
+    await media.setMic(true);
+    server.version++;
+    event({ type: "call.media", list: server.list() });
+    await settle();
+    expect(made.find((t) => t.id === "my-mic")?.enabled).toBe(true);
+    expect(seen.micOff).toBe(1);
+    media.disconnect();
+  });
+
+  test("my own mute and unmute a moment apart leave my microphone on: the mute's answer is no owner's mute", async () => {
+    const { server, seen, media } = await join([]);
+    server.stateMutes = true;
+    await media.setMic(false);
+    await media.setMic(true);
+    await settle();
+    expect(seen.micOff).toBe(0);
+    expect(made.find((t) => t.id === "my-mic")?.enabled).toBe(true);
+    expect(server.requests.at(-1)).toMatchObject({ op: "state", mic: true });
+    expect(byId(seen.members)[ME]?.micOn).toBe(true);
+    media.disconnect();
+  });
+
+  test("an owner's mute that lands while my raised hand is on its way still turns my microphone off", async () => {
+    const { server, seen, media, event } = await join([]);
+    server.stateMutes = true;
+    const mine = server.tracks.find((t) => t.identity === ME && t.name === "mic");
+    if (!mine) throw new Error("no mic in the room");
+    await media.setHand(true);
+    mine.muted = true;
+    server.version++;
+    event({ type: "call.media", list: server.list() });
+    await settle();
+    expect(seen.micOff).toBe(1);
+    expect(made.find((t) => t.id === "my-mic")?.enabled).toBe(false);
+    expect(server.requests.at(-1)).toMatchObject({ op: "state", mic: false });
+    expect(mine.muted).toBe(true);
+    media.disconnect();
+  });
+
   test("a shared screen is captured at 1080p and 15 frames a second at most", async () => {
     const { media } = await join([]);
     await media.setScreen(true);
@@ -454,13 +579,19 @@ describe("call media through the forwarding unit (web)", () => {
     media.disconnect();
   });
 
-  test("a screen the browser stops sharing is unpublished", async () => {
-    const { server, media } = await join([]);
+  test("a screen the browser stops sharing is unpublished, and the call hears it stopped", async () => {
+    const { server, seen, media } = await join([]);
     await media.setScreen(true);
     expect(made.find((t) => t.id === "my-screen")?.contentHint).toBe("detail");
     made.find((t) => t.id === "my-screen")?.end();
     await settle();
     expect(server.requests.at(-1)).toMatchObject({ op: "unpublish" });
+    expect(seen.videoEnded).toEqual(["screen"]);
+    expect(byId(seen.members)[ME]?.screenOn).toBe(false);
+    // Stopped from the call's own button: no "stopped by itself".
+    await media.setScreen(true);
+    await media.setScreen(false);
+    expect(seen.videoEnded).toEqual(["screen"]);
     media.disconnect();
   });
 
@@ -488,6 +619,7 @@ describe("call media through the forwarding unit (web)", () => {
       backgroundFailed() {},
       mutedSpeech() {},
       noiseFellBack() {},
+      videoEnded() {},
       link() {},
     };
     await expect(
@@ -497,6 +629,28 @@ describe("call media through the forwarding unit (web)", () => {
       ),
     ).rejects.toEqual(new CallMediaError("connect"));
     expect(made.find((t) => t.id === "my-mic")?.stopped).toBe(true);
+  });
+
+  test("a join the server never answers fails with the limit instead of connecting for good, and leaves no mic on", async () => {
+    const wait = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) =>
+      realTimeout(run, ms === OPEN_LIMIT_MS ? 0 : ms)) as typeof setTimeout);
+    try {
+      const joining = connectSfu(
+        { kind: "sfu", iceServers: [], expiresAt: "2030-01-01T00:00:00Z" },
+        {
+          on: {} as CallMediaHandlers,
+          callId: "call-1",
+          identity: ME,
+          media: () => new Promise(() => {}),
+          events: () => () => {},
+        },
+      );
+      const forGood = new Promise((resolve) => realTimeout(resolve, 1000, "still connecting"));
+      await expect(Promise.race([joining, forGood])).rejects.toEqual(new CallMediaError("connect"));
+      expect(made.find((t) => t.id === "my-mic")?.stopped).toBe(true);
+    } finally {
+      wait.mockRestore();
+    }
   });
 });
 
@@ -638,10 +792,16 @@ describe("camera backgrounds on the forwarding unit's media (web)", () => {
     await media.setCamera(true);
     expect(sending()).toBe("sky-on-my-camera-2");
 
+    // Another strength of the blur is the running cut-out's own number: no new one, which stops the page as it starts.
+    await media.setBackground({ id: "blur-light", kind: "blur", radius: 5 });
+    await media.setBackground({ id: "blur-strong", kind: "blur", radius: 16 });
+    expect(sending()).toBe("blur-light-on-my-camera-3");
+    expect(cutouts[3]).toMatchObject({ switched: ["blur-strong"], stopped: false });
+
     await media.setBackground({ id: "off", kind: "off" });
     expect(sending()).toBe("my-camera");
     expect(myTile(media)).toBe("my-camera");
-    expect(cutouts[2]?.stopped).toBe(true);
+    expect(cutouts[3]?.stopped).toBe(true);
     media.disconnect();
   });
 });

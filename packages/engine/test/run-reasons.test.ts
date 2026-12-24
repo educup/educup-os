@@ -398,3 +398,15 @@ test("a routine's run reads its CLI's failure from the run's error: whose progra
     classifyRoutineBrainFailure("brain_interrupted: Cannot fork /private/example/worker", "brain_interrupted", "codex"),
   ).toEqual({ code: "brain_interrupted" });
 });
+
+test("a provider refusing the tool count, even after the rest moved behind tool search, has a line of its own", () => {
+  const said = "Too many tools: at most 40 per request";
+  const stored = providerFailureText(
+    "provider_error",
+    failure(`provider rejected the request (400): ${said}`, 400, said),
+  );
+  expect(runErrorDetail(stored)).toEqual({
+    errorCode: "run.provider_too_many_tools",
+    errorParams: { provider: "OpenRouter", detail: said },
+  });
+});

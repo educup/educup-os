@@ -162,7 +162,7 @@ export async function openApp({
     const { token } = await owner("/api/auth/owner-key", { key, name: "Ana Souza", email: "ana@example.com" });
     await owner("/api/auth/sign-in/one-time-token", { token });
 
-    browser = await launch(findChrome(), join(work, "chrome"), false, true, [
+    browser = await launch(findChrome(), join(work, "chrome"), false, false, [
       ...(trust ? [`--ignore-certificate-errors-spki-list=${trust}`] : []),
       ...(process.env.CHROME_FLAGS?.split(" ") ?? []),
     ]);

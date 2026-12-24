@@ -3,6 +3,7 @@ import { createCallsApi } from "../calls/api";
 import { createCodeApi } from "../code/api";
 import { createDashboardsApi } from "../dashboards/api";
 import type { ChatPrefs } from "../lib/chat-look";
+import { goesInParts } from "../lib/files";
 import { isUuid } from "../lib/format";
 import { humanCheckHeaders } from "../lib/human-check";
 import { MY_VIEW } from "../lib/issue-views";
@@ -367,6 +368,7 @@ import type {
   WorkThreadResult,
   XcodeFixView,
 } from "./types";
+import { createPartUploads, formOptions } from "./upload";
 
 /** Search filters as query parameters (lists comma-separated). */
 const filterQuery = (f: SearchFilterInput | undefined) =>
@@ -443,6 +445,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       }, 50)
     : undefined;
   const files = createFileRequester(options);
+  const inParts = createPartUploads(request, files);
   // agentes.chat itself, for its public answers (the desktop app's newest build): another origin, no cookie.
   /** Prefix for URLs the platform opens itself (file links); "" on the web. */
   const base = withoutTrailingSlashes(options.baseUrl ?? "");
@@ -882,7 +885,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           ...viewSession(session),
         }),
       endpointModels: (session, input) =>
-        request<{ baseURL: string; models: { id: string; label?: string }[]; error?: string }>(
+        request<{ baseURL: string; models: { id: string; label?: string; images?: boolean }[]; error?: string }>(
           "/api/app/view/connect-ai/endpoint-models",
           { json: input, ...viewSession(session) },
         ),
@@ -1275,7 +1278,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       endpointModels: (orgId, input) =>
         request<{
           baseURL: string;
-          models: { id: string; label?: string; images?: true; contextWindow?: number }[];
+          models: { id: string; label?: string; images?: boolean; contextWindow?: number }[];
           error?: string;
         }>(`${org(orgId)}/credentials/endpoint-models`, { json: input }),
       setEndpointModels: (orgId, id, models, backgroundTasks) =>
@@ -2222,6 +2225,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       thumbUrl: (orgId, id, { version, width }) =>
         `${base}${org(orgId)}/artifacts/${enc(id)}/thumb?version=${version}&w=${width}`,
       upload: async (orgId, file, options = {}, upload) => {
+        const sent = goesInParts(file) ? await inParts(org(orgId), file, options, upload) : null;
+        if (sent) return sent;
         // Before the bytes go, so whoever is sent the video never has to read it to see it.
         const stills = file.type.startsWith("video/") ? await stillsOf?.(file).catch(() => null) : null;
         const form = new FormData();
@@ -2232,13 +2237,20 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         if (options.channelId) form.append("channelId", options.channelId);
         if (options.threadId) form.append("threadId", options.threadId);
         if (options.folderId) form.append("folderId", options.folderId);
-        return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/files`, form, upload);
+        return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/files`, form, formOptions(file, upload));
       },
-      uploadVersion: (orgId, id, file, options = {}) => {
+      uploadVersion: async (orgId, id, file, options = {}, upload) => {
+        const target = { artifactId: id, ...options };
+        const sent = goesInParts(file) ? await inParts(org(orgId), file, target, upload) : null;
+        if (sent) return sent;
         const form = new FormData();
         form.append("file", file, file.name);
         if (options.note) form.append("note", options.note);
-        return files.upload<ArtifactDetail>(`${org(orgId)}/artifacts/${enc(id)}/files`, form);
+        return files.upload<ArtifactDetail>(
+          `${org(orgId)}/artifacts/${enc(id)}/files`,
+          form,
+          formOptions(file, upload),
+        );
       },
       fileBlob: (orgId, id, version, signal) =>
         files.blob(`${org(orgId)}/artifacts/${enc(id)}/file${version ? `?version=${version}` : ""}`, signal),

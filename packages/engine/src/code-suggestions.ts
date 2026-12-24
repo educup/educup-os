@@ -7,7 +7,7 @@ import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { getMessage, type Message } from "./messages";
 import type { Notice } from "./notices";
-import { deliverNoticeIfHeard, deliverNoticeToRun } from "./run-resume";
+import { deliverNoticeIfHeard } from "./run-resume";
 
 const { agentRuns, messages, users } = schema;
 

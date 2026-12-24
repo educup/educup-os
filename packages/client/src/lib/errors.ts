@@ -1,11 +1,11 @@
 import type { TFunction } from "i18next";
 import { ApiError, EXPO_FETCH_FAILED, NetworkError } from "../api/http";
 import type { AuthConfig, OrgStanding } from "../api/types";
-import { widgetWaitOf, widgetWaitText } from "../dashboards/lib";
+import { widgetWaitOf, widgetWaitText } from "../dashboards/waits";
 import { refusalText } from "./audience";
 import { billingHoldOf } from "./billing";
 import { type OfflineRunComputer, offlineRunComputerText } from "./computer-outage";
-import { MAX_UPLOAD_MB } from "./files";
+import { formatBytes, MAX_UPLOAD_BYTES, MAX_UPLOAD_MB } from "./files";
 import { joinNames, lowerFirst } from "./format";
 import { agentGrammar } from "./grammar";
 import { limitRefusalText } from "./limits";
@@ -264,6 +264,7 @@ const KNOWN = {
   "brain.invalid_model": "errors.brain.invalidModel",
   "brain.invalid_effort": "errors.brain.invalidEffort",
   "brain.invalid": "errors.brain.invalid",
+  "brain.workspace_no_ai": "errors.brain.workspaceNoAi",
   "machine.pairing_invalid": "errors.machine.pairingInvalid",
   "machine.pairing_off": "errors.machine.pairingOff",
   "machine.target_offline": "errors.machine.targetOffline",
@@ -657,6 +658,10 @@ const KNOWN = {
   "widget.prompt_required": "dashboards.errors.promptRequired",
   "widget.not_tested": "dashboards.errors.notTested",
   "widget.needs_ai": "dashboards.errors.needsAi",
+  // Looks and a custom widget's presses (ADR 0346).
+  "widget.invalid_look": "dashboards.errors.invalidLook",
+  "widget.press_invalid": "dashboards.errors.pressInvalid",
+  "widget.press_not_ready": "dashboards.errors.pressNotReady",
   // Worded with its wait by `knownErrorText` (`widgetWaitText`); this line only names its family.
   "widget.waiting": "widgets.wait.planUnknown",
   // The Vault (ADR 0144): what a person typed, who may see or use an item, an import, a card's "Save to the Vault".
@@ -961,6 +966,12 @@ const KNOWN = {
   "feedback.files_gone": "errors.feedback.filesGone",
   "feedback.files_pending": "errors.feedback.filesPending",
   "upload.sha_mismatch": "errors.said.sendAgain",
+  "upload.closed": "errors.said.sendAgain",
+  "upload.finishing": "errors.said.sendAgain",
+  "upload.incomplete": "errors.said.sendAgain",
+  "upload.no_such_part": "errors.said.sendAgain",
+  "upload.part_size": "errors.said.sendAgain",
+  "upload.too_many": "errors.said.tooManyUploads",
   gif_key_env: "errors.said.serverKey",
   jev_key_env: "errors.said.serverKey",
   "oauth.link_expired": "oauthReturn.expired",
@@ -1327,6 +1338,12 @@ export function knownErrorText(t: TFunction, error: unknown, locale = "en"): str
     const name = typeof error.params?.agentName === "string" ? error.params.agentName : "";
     return wait ? widgetWaitText(t, locale, wait, name) : t("widgets.wait.planUnknown", { name });
   }
+  // The server's limit, in the unit it reads best in ("10 GB").
+  if (error.code === "artifact.file_too_large") {
+    const maxMb = error.params?.maxMb;
+    const max = typeof maxMb === "number" ? maxMb * 1024 * 1024 : MAX_UPLOAD_BYTES;
+    return t("errors.artifact.fileTooLarge", { max: formatBytes(locale, max) });
+  }
   // Own keys only: a code from an address (`/login?error=toString`) names no line of Object's.
   const key = Object.hasOwn(KNOWN, error.code) ? KNOWN[error.code as keyof typeof KNOWN] : undefined;
   if (key) return t(key, { max: MAX_UPLOAD_MB, ...error.params });
@@ -1668,14 +1685,16 @@ export const planLinkOf = (failure: { code?: string | null; params?: Record<stri
 
 /**
  * The one thing to do about a failed run, by its code, for someone who can: another key (`keys`: who manages them),
- * another model or another account (the agent's owner or who manages agents). Null when nothing fixes it or it's
- * someone else's to do.
+ * another model, another account or fewer tools (the agent's owner or who manages agents). Null when nothing fixes it
+ * or it's someone else's to do.
  */
 export function failedRunFix(
   code: string | null | undefined,
   who: { keys: boolean; admin: boolean; owner: boolean },
-): "useKey" | "changeModel" | "changeAccount" | null {
+): "useKey" | "changeModel" | "changeAccount" | "chooseTools" | null {
   if (CHANGE_MODEL_FAILURES.has(code ?? "")) return who.admin || who.owner ? "changeModel" : null;
+  // Its AI refused even the tools left after the rest moved behind tool search: fewer connectors or tools fix it.
+  if (code === "run.provider_too_many_tools") return who.admin || who.owner ? "chooseTools" : null;
   if (code === "run.account_missing" || code === "run.plan_not_shared" || code === PLAN_NO_ACCESS)
     return who.admin || who.owner ? "changeAccount" : null;
   return code && KEY_FAILURES.has(code) && who.keys ? "useKey" : null;

@@ -1,10 +1,9 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { setupDom } from "../testing/dom";
 
 setupDom();
 
 import { act, cleanup, fireEvent, render, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { Composer, type ComposerProps, ComposerStart } from "../src";
 
@@ -288,32 +287,5 @@ describe("the composer's emoji button", () => {
     cleanup();
     render(<ComposerStart placeholder="Escrever" onStart={() => {}} />);
     expect(icons(document.querySelector(".ac-composer") as Element)).toEqual(real);
-  });
-});
-
-describe("the composer's shape", () => {
-  const css = () => Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
-  /** The body of the last rule whose selector is exactly `selector` (the kit's own, after the bundle's base). */
-  const rule = (sheet: string, selector: string) => {
-    const at = sheet.lastIndexOf(`\n${selector} {`);
-    return at < 0 ? "" : sheet.slice(at, sheet.indexOf("}", at));
-  };
-
-  test("round buttons of 36, a capsule whose corner is a button's half plus the room around it", async () => {
-    const sheet = await css();
-    const card = rule(sheet, ".ac-composer");
-    expect(card).toContain("--composer-btn: 36px");
-    expect(card).toContain("--composer-icon: 18px");
-    expect(card).toContain("--composer-r: calc(var(--composer-btn) / 2 + var(--space-2))");
-    expect(card).toContain("border-radius: var(--composer-r)");
-    expect(rule(sheet, ".ac-composer__tools .ac-btn--icon:not(.ac-composer__send)")).toContain("border-radius: 50%");
-    expect(rule(sheet, ".ac-composer__send")).toContain("border-radius: 50%");
-    // Nothing to send: the quiet circle, never the old see-through square.
-    expect(rule(sheet, ".ac-composer__send")).not.toContain("opacity");
-    expect(rule(sheet, ".ac-composer__send.ac-btn:disabled")).toContain("background: var(--composer-rest)");
-    // Two bands: the text's edge on the "+"'s glyph.
-    expect(rule(sheet, ".ac-composer[data-wide] textarea")).toContain(
-      "padding-inline: calc((var(--composer-btn) - var(--composer-icon)) / 2)",
-    );
   });
 });

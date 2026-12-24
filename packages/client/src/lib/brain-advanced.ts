@@ -50,6 +50,11 @@ export function effortLevelsFor(
 ): ModelEfforts {
   const option = options.find((o) => o.kind === kind);
   const value = model ?? option?.defaultModel;
+  const found = option?.models.find((m) => m.value === value);
+  // The levels the brain's own CLI or account listed for it (Claude Code, a Devin family, ADR 0253) come first: they are
+  // what it takes today. Codex's below, after its default.
+  if (kind !== "model" && kind !== "codex" && found?.efforts?.length)
+    return EFFORT_LEVELS.filter((l) => l !== "ultra" && found.efforts?.includes(l));
   const plan = kind === "claude_code" && planOf(source?.provider);
   const listed =
     kind === "model"
@@ -58,7 +63,6 @@ export function effortLevelsFor(
         ? planModel(plan, model).efforts
         : undefined;
   if (listed) return EFFORT_LEVELS.filter((l) => listed.includes(l));
-  const found = option?.models.find((m) => m.value === value);
   // A saved Codex CLI default depends on the sign-in's own configuration. The catalog describes an explicit model.
   if (kind === "codex" && !model) return UP_TO_HIGH;
   if (kind === "codex" && found?.efforts === null) return null;

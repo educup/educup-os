@@ -3,3 +3,4 @@ export { canvasPage } from "./frames";
 export { fakeMicrophone } from "./microphone";
 export { mounted } from "./mounted";
 export { box, mouse, place, step, tick } from "./pointer";
+export { applyStyles, drawn, finger, hover, kitCss, px, seen, styleOf } from "./styles";

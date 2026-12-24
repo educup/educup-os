@@ -5,6 +5,7 @@ import {
   connectorOAuthApps,
   emailHelpOf,
   githubAppConfig,
+  maxFileBytes,
   mcpCallerIdentity,
   supportChatOf,
 } from "@agenteschat/config";
@@ -19,6 +20,7 @@ import {
   authorizeStream,
   blockSpecAt,
   type CallsEngine,
+  type CliReleaseSettings,
   CodexBrain,
   type ContextDeps,
   CursorBrain,
@@ -31,6 +33,7 @@ import {
   computerTurnPermissions,
   connectOverHttp,
   connectorMediaLinks,
+  connectorsInReview,
   createAgentGifPoster,
   createAgentStyleToolSource,
   createApprovalRequestToolSource,
@@ -269,6 +272,12 @@ export interface EngineOptions {
   externalFetch?: typeof fetch;
 }
 
+/** How this server follows the coding CLIs' vendor releases (ADR 0349), from its settings. */
+export const cliReleaseSettingsOf = (config: Config): CliReleaseSettings => ({
+  on: config.CLI_RELEASES,
+  channel: config.CLI_CHANNEL,
+});
+
 /**
  * Wires the engine the same way for the server and the tests: Model Gateway
  * (budgets, embeddings), Tool Gateway (connectors + context tools + extra
@@ -394,6 +403,11 @@ export function buildEngine(o: EngineOptions) {
     db,
     keyWrappers,
     oauthApps: connectorOAuthApps(config),
+    inReview: connectorsInReview(
+      connectorOAuthApps(config),
+      isAgentesCloud(config.PUBLIC_URL),
+      config.CONNECTOR_META_ADS_APPROVED,
+    ),
     publicUrl: config.PUBLIC_URL,
     http: o.http,
     connect: withComposio(o.mcpConnect ?? connectOverHttp, composio),
@@ -408,7 +422,14 @@ export function buildEngine(o: EngineOptions) {
     fetch: o.s3Fetch,
     resolveHost: o.resolveHost,
   };
-  const artifacts: ArtifactDeps = { db, blobs: createBlobStoreResolver(storage), pubsub: adapters.pubsub };
+  const artifacts: ArtifactDeps = {
+    db,
+    blobs: createBlobStoreResolver(storage),
+    pubsub: adapters.pubsub,
+    maxFileBytes: maxFileBytes(config),
+  };
+  // The coding CLIs follow their vendors' releases behind a canary (ADR 0349).
+  const cliReleases = cliReleaseSettingsOf(config);
   // Agents' computers (ADR 0025): connected machines, through the hub that holds their sockets.
   const machineHub = createMachineHub({
     db,
@@ -418,6 +439,7 @@ export function buildEngine(o: EngineOptions) {
     readyEmail: adapters.email.delivers ? { publicUrl: config.PUBLIC_URL, gateway } : null,
     errors: o.errors,
     keyWrappers,
+    cliReleases,
   });
   // The plans signed in on people's computers check a change where no key or judge can.
   context.plans = machineHub;
@@ -562,7 +584,7 @@ export function buildEngine(o: EngineOptions) {
       // The person shares where they are, once, from a card (ADR 0277).
       createAskLocationToolSource(),
       // Missing something a request needs: ask for it (an approval card) instead of failing.
-      createPermissionToolSource(),
+      createPermissionToolSource({ pubsub: adapters.pubsub }),
       // The agent browser asks a person for help (ADR 0040 §6).
       createBrowserHandoffToolSource({ pubsub: adapters.pubsub, machines: { hub: machineHub } }),
       // The agent takes back a request for a person it no longer needs (listed while it has one open).
@@ -648,7 +670,12 @@ export function buildEngine(o: EngineOptions) {
         pubsub: adapters.pubsub,
         ai: { gateway, machines: machineHub },
         context,
-        catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
+        catalog: {
+          oauthApps: connectorDeps.oauthApps,
+          mail: adapters.mail,
+          composio,
+          inReview: connectorDeps.inReview,
+        },
         server: { publicUrl: config.PUBLIC_URL, secret: config.AGENTES_SECRET },
         probe: (url) => probeMcpServer({ ...connectorDeps, resolveHost: o.resolveHost }, url),
         services: actionServices,
@@ -763,7 +790,7 @@ export function buildEngine(o: EngineOptions) {
         publicUrl: config.PUBLIC_URL,
       }),
       // The person's own apps on their connected computer (ADR 0258): with Run code, when its runner serves them.
-      createPersonAppsToolSource({ machines: { hub: machineHub } }),
+      createPersonAppsToolSource({ machines: { hub: machineHub }, pubsub: adapters.pubsub }),
       // Git through our proxy (ADR 0024): connected machines clone and push through the runner's `git.sync`
       // (only our credential reaches the machine; nothing global changes there).
       createGitToolSource({
@@ -778,7 +805,7 @@ export function buildEngine(o: EngineOptions) {
     ],
     // A test's injected tools: no built-in's (ADR 0283 §13), so a held run may call none of them.
     untrustedSources: o.toolSources ?? [],
-    catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
+    catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio, inReview: connectorDeps.inReview },
     pubsub: adapters.pubsub,
     // One of our own tools broke: where the server takes feedback, the agent may offer a report (ADR 0160 §12).
     ...(feedbackDestination(config) ? { faultHint: APP_FAULT_HINT } : {}),
@@ -798,6 +825,7 @@ export function buildEngine(o: EngineOptions) {
       );
     },
     phonesChanged: deviceWaits.phonesChanged,
+    callsStayHere: (orgId: string) => egressRelay.carriesReads(orgId),
   };
   machineHub.setMissionHooks(hooks);
   // The agent's Chrome started ahead of its first command (ADR 0040 §11): a head start, so a refusal costs nothing.
@@ -1103,6 +1131,7 @@ export function buildEngine(o: EngineOptions) {
     vault,
     mail: adapters.mail,
     siteIcons: o.siteIcons,
+    cliReleases: { settings: cliReleases, errors: o.errors, ...(o.log ? { log: o.log } : {}) },
     // An agent's GIF after a light reply (ADR 0091): none without the server's GIF provider.
     gifs: adapters.gifs ?? null,
     log: o.log,

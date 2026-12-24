@@ -7,10 +7,10 @@ import type { SettingsSection } from "./settings-sections";
  */
 
 export const AboutSection = lazyDialog(() => import("@/components/AboutSettings").then((m) => m.AboutSection));
-export const AccessMatrixSection = lazyDialog(() =>
-  import("@/components/AccessLevels").then((m) => m.AccessMatrixSection),
-);
 export const AccountSection = lazyDialog(() => import("@/components/AccountSettings").then((m) => m.AccountSection));
+export const AgentsAccessSection = lazyDialog(() =>
+  import("@/components/AgentsAccess").then((m) => m.AgentsAccessSection),
+);
 export const AiAppsSection = lazyDialog(() => import("@/components/AiApps").then((m) => m.AiAppsSection));
 export const AppearanceSection = lazyDialog(() =>
   import("@/components/AppearanceSettings").then((m) => m.AppearanceSection),
@@ -74,7 +74,7 @@ const CODE: Partial<Record<SettingsSection, { load: () => Promise<unknown> }>> =
   roles: RolesSection,
   vault: VaultSection,
   audit: AuditSection,
-  access: AccessMatrixSection,
+  access: AgentsAccessSection,
   connectors: ConnectorsSection,
   integrations: IntegrationAppsSection,
   external: ExternalAgentsSection,

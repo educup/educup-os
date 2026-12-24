@@ -22,8 +22,8 @@ import type { RoleTab } from "@/lib/hub-tabs";
 import { usePageTitle } from "@/lib/page-title";
 import {
   AboutSection,
-  AccessMatrixSection,
   AccountSection,
+  AgentsAccessSection,
   AiAppsSection,
   AppearanceSection,
   ApprovalsSection,
@@ -199,7 +199,7 @@ function Settings({
       {current === "audit" && <AuditSection agent={agent} />}
       {current === "media" && <MediaSettingsSection />}
       {current === "voice" && <VoiceSettingsSection />}
-      {current === "access" && <AccessMatrixSection />}
+      {current === "access" && <AgentsAccessSection agent={agent} />}
       {current === "integrations" && <IntegrationAppsSection />}
       {current === "external" && <ExternalAgentsSection />}
       {current === "channels" && (

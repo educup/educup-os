@@ -40,6 +40,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import type { LocalServerStatus, PhoneLink } from "../../control/local-server";
 import { useLocalServer, useNoPassword, usePending } from "../../hooks";
+import { useThisComputerShape } from "../../ui/bits";
 import { CopyDetails } from "../../ui/here";
 import { PageHead } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
@@ -69,6 +70,7 @@ function headKind(local: LocalServerStatus, stuck: boolean): HeadKind {
     case "restarting":
       return "busy";
     case "failing":
+    case "foreign":
       return "failing";
     default:
       return "stopped";
@@ -95,8 +97,9 @@ function headTitle(t: ReturnType<typeof useTranslation>["t"], kind: HeadKind, lo
     case "stuck":
       return t("desktop.settings.server.headStuck");
     case "busy":
+      return t(`desktop.server.${local.phase as "starting" | "updating" | "restarting"}`);
     case "failing":
-      return t(`desktop.server.${local.phase as "starting" | "updating" | "restarting" | "failing"}`);
+      return t("desktop.server.failing");
     default:
       if (!local.held) return t("desktop.server.stopped");
       return local.heldUntil
@@ -444,11 +447,11 @@ function ServerHead({
   line?: ReactNode;
   actions?: ReactNode;
 }) {
-  const host = useHost();
+  const shape = useThisComputerShape();
   return (
     <div className="dk-sx__top">
       <div className="dk-sx__head">
-        <ComputerPortrait className="dk-sx__portrait" kind={host.platform} state={screen} size={96} />
+        <ComputerPortrait className="dk-sx__portrait" kind={shape} state={screen} size={96} />
         <div className="dk-sx__headtext">
           <h2>
             <span>{title}</span>

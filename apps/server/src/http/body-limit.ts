@@ -5,7 +5,7 @@ import { SKILL_ZIP_BASE64_CHARS } from "@agenteschat/tokens/skills";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { createMiddleware } from "hono/factory";
-import { MULTIPART_PATHS } from "../routes/app/context";
+import { FILE_PART_PATH, MULTIPART_PATHS } from "../routes/app/context";
 import { apiError } from "./errors";
 import { SPOOL_FROM } from "./upload-body";
 
@@ -25,6 +25,7 @@ export const API_BODY_BYTES = 8 * MIB;
  */
 const OWN_LIMIT = [
   ...MULTIPART_PATHS,
+  FILE_PART_PATH,
   /\/organizations\/[^/]+\/imports$/,
   /\/organizations\/[^/]+\/vault\/import$/,
   /^\/api\/machines\/uploads\//,
@@ -131,9 +132,10 @@ export function uploadRoom(budget = UPLOAD_BUDGET_BYTES, waitMs = UPLOAD_WAIT_MS
   };
 }
 
-/** The bodies an upload's room counts: files, imports and another server's feedback. */
+/** The bodies an upload's room counts: files, their parts, imports and another server's feedback. */
 const UPLOADS = [
   ...MULTIPART_PATHS,
+  FILE_PART_PATH,
   /\/organizations\/[^/]+\/imports$/,
   /\/organizations\/[^/]+\/vault\/import$/,
   /\/organizations\/[^/]+\/skills\/import$/,

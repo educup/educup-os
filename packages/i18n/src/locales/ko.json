@@ -2326,8 +2326,12 @@
     "notifications": "알림",
     "unreadMark": "읽지 않음",
     "unreadMentions_other": "나를 언급한 메시지 {{count}}개",
+    "unreadForYou_other": "나에게 온 메시지 {{count}}개",
     "unreadThreads_other": "스레드: 읽지 않은 답글이 있는 스레드 {{count}}개",
-    "unreadNotifications_other": "읽지 않은 알림 {{count}}개"
+    "unreadNotifications_other": "읽지 않은 알림 {{count}}개",
+    "unreadHint": "읽지 않음",
+    "unreadHintNext": "다음 읽지 않은 대화로 이동",
+    "unreadHintPrevious": "이전 읽지 않은 대화로 이동"
   },
   "aiChoice": {
     "autoEffort": "선택한 모델로 작업마다 얼마나 생각할지 고릅니다."
@@ -3693,27 +3697,8 @@
     }
   },
   "routing": {
-    "title": "에이전트를 고르는 주체",
-    "reflectionOff": "메모리는 아직 끝난 대화에서 배우지 않습니다: 그러려면 위에서 제공업체 키를 추가하세요.",
     "endpointUnavailable": "백그라운드 작업이 일시 중지되었습니다. 엔드포인트를 허용하고 모델을 저장해 테스트하세요.",
-    "how": "에이전트를 고르는 방식",
-    "by": {
-      "jev": "멘션 없는 메시지마다 Jev가 답할 에이전트를 골라요.",
-      "model": "멘션 없는 메시지마다 {{model}}이(가) 답할 에이전트를 골라요.",
-      "plans": "각 요금제는 소유자의 메시지에 대해서만 에이전트를 골라요.",
-      "rules": "에이전트는 멘션, 답장, 이어지는 대화에 답해요. 채널 책임자는 모두에게 한 말에도 답해요.",
-      "off": "에이전트는 멘션될 때만 답해요.",
-      "noSmall": "{{provider}}에는 이 용도의 소형 모델이 없어요. 에이전트는 멘션, 답장, 이어지는 대화에 답해요. 채널 책임자는 모두에게 한 말에도 답해요."
-    },
-    "checks": {
-      "label": "답변 확인",
-      "jev": "에이전트가 마치기 전에 Jev가 각 답변을 확인해요.",
-      "model": "에이전트가 마치기 전에 {{model}}이(가) 각 답변을 확인해요.",
-      "plan": "에이전트가 마치기 전에 내 {{plan}} 요금제가 나에게 온 각 답변을 확인해요.",
-      "agentPlan": "각 에이전트가 생각할 때 쓰는 요금제가 마치기 전에 그 답변을 확인해요.",
-      "off": "에이전트가 마치기 전에 답변을 확인하지 않아요: Jev 키나 제공업체 키를 추가하세요.",
-      "hint": "에이전트가 마치기 전에 빠르게 한 번 더 답변을 읽어요. 요청한 일을 정말 했는지, 중간에 멈추지 않았는지, 아무것도 돌아가지 않는데 나중에 계속하겠다고 하지 않았는지, 보여 준 적 없는 것을 승인해 달라고 하지 않았는지요. 그렇다면 에이전트가 돌아가서 먼저 마무리해요. 완전한 답을 받고 두 번 물어볼 일이 거의 없어요. 확인할 때마다 그 일을 하는 요금제나 키를 조금 써요."
-    }
+    "how": "에이전트를 고르는 방식"
   },
   "noAi": {
     "banner": {
@@ -3758,6 +3743,7 @@
     "action": "연결",
     "locked": "{{name}}의 AI를 연결할 수 있는 사람: API 키로는 관리자, 자기 요금제로는 {{owner}} 님.",
     "lockedAdmins": "관리자만 AI를 연결할 수 있어요.",
+    "useOwn": "{{computer}}의 {{plan}} 사용",
     "lockedRole": "{{name}}의 AI를 연결할 수 있는 사람: 관리자 또는 {{role}} 역할이 있는 사람.",
     "lockedOwner": "에이전트 소유자만 플랜을 연결할 수 있어요.",
     "rightHand": {
@@ -4171,6 +4157,7 @@
     "line": "요금제가 초기화되는 {{when}}에 이어서 해요. 간단한 답변은 계속돼요.",
     "changeModel": "모델 변경",
     "changeAccount": "다른 계정 선택",
+    "chooseTools": "도구 선택",
     "addAccount": "다른 계정 추가",
     "chooseBrain": "생각할 대상 선택",
     "raiseBudget": "예산 늘리기",
@@ -5704,6 +5691,10 @@
       "other": "승인"
     },
     "refuse": "거절",
+    "allow": "허용",
+    "onlyCanAllow": "{{name}}님만 허용할 수 있어요",
+    "personalBrowser": "내 브라우저 “{{name}}”",
+    "personalBrowserLasts": "내 계정에 로그인된 내 Chrome을 이 에이전트와의 채팅에서 쓸 수 있어요. 기기에서 언제든 뺄 수 있어요.",
     "viewDiff": "diff 보기",
     "viewInChannel": "채널에서 보기",
     "group": "승인 요청",
@@ -5969,6 +5960,7 @@
       "stoppedForF": "{{time}} 동안 멈춤",
       "stoppedForM": "{{time}} 동안 멈춤",
       "openThread": "대화 열기",
+      "whole": "메시지 전체 보기",
       "approval": "승인을 요청해요",
       "decide": "승인에서 결정하기",
       "wants": "<b>{{name}}</b>이(가) <b>{{action}}</b>하려고 해요",
@@ -7147,6 +7139,7 @@
         "provider_timeout": "{{provider}}에서 제때 응답이 없었어요. 잠시 후 다시 요청해 주세요.",
         "provider_unreachable": "저희 서버와 {{provider}}의 연결이 실패했어요. 잠시 후 다시 요청해 주세요.",
         "provider_said": "{{provider}}의 응답: {{detail}}",
+        "provider_too_many_tools": "{{provider}}이(가) 도구가 너무 많다며 요청을 거부했어요. 나머지를 검색으로 넘긴 뒤에도 마찬가지였어요. 이 에이전트에 필요 없는 도구를 꺼 주세요.",
         "canceled": "누군가 작업을 중지했어요.",
         "interrupted": "서버 재시작으로 중단됐어요.",
         "captcha_budget_mismatch": "CAPTCHA 허용량이 예상치 못하게 변경되었습니다. 추가 요금은 청구되지 않았으며 이 시도는 검토가 필요합니다.",
@@ -9212,7 +9205,7 @@
       "addCriterion": "조건 추가",
       "removeCriterion": "조건 빼기",
       "drop": "놓으면 작업에 첨부돼요",
-      "dropText": "사진, 동영상, PDF, 스프레드시트 등 파일당 최대 {{max}} MB.",
+      "dropText": "사진, 동영상, PDF, 스프레드시트 등 파일당 최대 {{max}}.",
       "createHint": "{{keys}}로 작업 만들기"
     },
     "back": "작업",
@@ -10801,7 +10794,11 @@
       "archive": "보관",
       "unarchive": "보관 해제",
       "move": "채널에서 꺼내기",
-      "return": "채널로 되돌리기"
+      "return": "채널로 되돌리기",
+      "follow": "스레드 팔로우",
+      "unfollow": "스레드 팔로우 취소",
+      "followed": "이제 이 스레드를 팔로우합니다",
+      "unfollowed": "더 이상 이 스레드를 팔로우하지 않습니다"
     },
     "notes": {
       "archivedTitle": "읽기 전용이에요.",
@@ -10980,6 +10977,8 @@
     "readsImages": "이미지 읽기",
     "priceBoth": "입력과 출력을 모두 채우거나 둘 다 비워 두세요.",
     "priceInvalid": "0.50 같은 숫자를 쓰세요",
+    "imagesFor": "{{model}} 이미지 읽기",
+    "imagesHelp": "에이전트가 여는 이미지(스크린샷, 사진 등)가 이 모델로 전달돼요. 이미지를 읽는 모델에만 켜 주세요. 읽지 못하는 모델은 요청을 거부할 수 있어요.",
     "contextFor": "{{model}}: 컨텍스트 창, 토큰 단위",
     "contextShort": "컨텍스트",
     "contextHelp": "컨텍스트: 토큰 단위 창(예: 200k, 1M). 비워 두면 표시된 값을 씁니다.",
@@ -12158,6 +12157,7 @@
     "blockedWeb": "마이크가 차단되어 있어요. 사이트 주소 옆의 자물쇠에서 허용해 주세요.",
     "noMic": "마이크를 찾을 수 없어요.",
     "failed": "마이크를 열지 못했어요. 다시 시도해 주세요.",
+    "asking": "브라우저가 마이크 사용을 요청하고 있어요. 사이트 주소 옆에서 허용하면 녹음이 시작돼요.",
     "noPlayback": "지금은 재생할 수 없어요. 그래도 보내거나 계속 녹음할 수 있어요.",
     "cantPlay": "오디오를 재생하지 못했어요.",
     "settings": {
@@ -12493,6 +12493,8 @@
     "openForDecision": "{{app}}에서 요청을 검토하세요.",
     "launch": {
       "worktree": "{{app}}에서 작업 트리를 만들 수 없습니다. 기준 참조가 없거나 유효하지 않습니다.",
+      "chooseModel": "T3 Code에 {{project}}의 기본 모델이 설정되어 있지 않습니다. 이번 세션에 어떤 모델을 사용할까요? 제공업체/모델 형식으로 입력할 수 있습니다.",
+      "missingModel": "기본 모델이 없어 {{app}}에서 세션을 시작하지 못했습니다. 프로젝트 설정에서 기본 모델을 선택하고 다시 시도하세요.",
       "parameters": "{{app}}에서 세션 매개변수를 거부했습니다. 다시 시도하기 전에 연동 설정을 확인하세요.",
       "unconfirmed": "{{app}}에서 세션 시작 여부를 확인해 주지 않았습니다. 다시 시도하기 전에 앱에서 확인하세요."
     },
@@ -13893,16 +13895,11 @@
     }
   },
   "access": {
-    "matrixTitle": "에이전트 접근 권한",
-    "matrixHint": "기본적으로 민감한 작업(머지, 배포, 공유, 결제)은 승인을 요청해요. 도구별로 설정하려면 설정 › 앱에서 해당 앱을 여세요.",
-    "matrixHow": "셀을 클릭하면 수준을 바꿀 수 있어요.",
     "openConnectors": "‘앱’ 열기",
-    "kindLabel": "표시",
     "kind": {
       "connectors": "앱",
       "builtin": "기본 제공"
     },
-    "agentCol": "에이전트",
     "level": {
       "none": "접근 안 함",
       "read": "읽기",
@@ -13911,8 +13908,7 @@
       "files": "파일만"
     },
     "levelOf": "{{name}}의 수준",
-    "cell": "{{resource}}의 {{agent}}: {{level}}",
-    "cellAsks": "{{resource}}의 {{agent}}: {{level}}, 민감한 작업은 승인을 요청해요",
+    "levelNow": "{{resource}}의 {{agent}}: {{level}}",
     "asksList": "승인 요청: {{tools}}",
     "asksMore_other": "외 {{count}}개",
     "asksLegend": "승인 요청",
@@ -13927,6 +13923,11 @@
     },
     "noTools": "아직 도구가 없어요.",
     "toolsMore_other": "{{tools}} 외 {{count}}개",
+    "uses": {
+      "none": "아직 앱이 없어요",
+      "all_other": "앱 {{count}}개 전체",
+      "more_other": "{{names}} 외 {{count}}개"
+    },
     "noAgents": "에이전트를 만들면 쓸 앱과 앱별로 할 일을 정할 수 있어요.",
     "noAgentsTitle": "에이전트마다 알맞은 권한을 주세요",
     "noConnectors": "워크스페이스의 앱을 한 번 연결하고 여기서 에이전트별 접근 권한을 정하세요.",
@@ -14250,6 +14251,8 @@
     "uploadDone": "완료",
     "uploadFailed": "실패",
     "hideUploads": "업로드 숨기기",
+    "cancelUpload": "{{name}} 업로드 취소",
+    "uploadsFailed_other": "파일 {{count}}개를 업로드하지 못했어요",
     "dropText": "이미지, PDF, 스프레드시트 등 어떤 파일이든 괜찮아요. 채널에 보내려면 대화에 끌어다 놓으세요.",
     "trashNote": "만든 사람, 에이전트에게 요청한 사람, 에이전트 소유자 또는 관리자가 복원할 수 있어요.",
     "trashEmptyText": "Drive에서 삭제한 항목은 30일 동안 여기에 남아요.",
@@ -14338,7 +14341,9 @@
       },
       "full": "거의 가득 찼어요. {{free}} 남았어요. 에이전트가 캐시와 임시 파일을 비우고 아무도 쓰지 않는 것을 지울 수 있어요.",
       "ask": "워크스페이스 컴퓨터의 공간을 확보해 줘: 캐시와 임시 파일(패키지 관리자, 브라우저, 빌드 도구), 아무도 쓰지 않는 node_modules 폴더와 컨테이너 이미지를 비운 다음, 그 밖에 공간을 가장 많이 차지하는 게 무엇인지 알려 줘.",
-      "bigger": "다른 요금제에는 {{gb}}GB 저장 공간이 있어요."
+      "bigger": "다른 요금제에는 {{gb}}GB 저장 공간이 있어요.",
+      "agents": "에이전트별 저장 공간",
+      "agentsAll": "{{count}}개 모두 보기"
     },
     "usage": {
       "files": "파일 {{size}}",
@@ -17275,7 +17280,7 @@
     "uploaded": "“{{name}}”이(가) Drive에 있어요.",
     "uploadVersion": "새 버전 업로드",
     "uploadingVersion": "업로드 중…",
-    "tooLarge": "“{{name}}”이(가) 파일당 한도인 {{max}}MB를 넘어요.",
+    "tooLarge": "“{{name}}”이(가) 파일당 한도인 {{max}}를 넘어요.",
     "dropHint": "놓으면 Drive에 업로드돼요",
     "previewLoading": "미리보기를 불러오는 중…",
     "previewFailed": "미리보기를 표시하지 못했어요. 파일을 다운로드해서 여세요.",
@@ -17491,6 +17496,7 @@
       "testFirst": "켜기 전에 이 설정으로 연결을 테스트해 주세요.",
       "voiceLength": "녹음이 너무 길거나 너무 짧아요.",
       "sendAgain": "파일이 온전히 도착하지 않았어요. 다시 보내 주세요.",
+      "tooManyUploads": "한꺼번에 업로드 중인 파일이 너무 많아요. 몇 개가 끝난 뒤 다시 시도해 주세요.",
       "serverKey": "이 키는 서버 설정에 있어요.",
       "input": "잘 되지 않았어요. 입력한 내용을 확인하고 다시 시도해 주세요.",
       "conflict": "지금은 할 수 없어요. 새로고침하고 다시 시도해 주세요.",
@@ -17751,7 +17757,7 @@
       "answerForbidden": "요청한 사람, 에이전트 소유자 또는 관리자만 할 수 있어요."
     },
     "artifact": {
-      "fileTooLarge": "파일이 파일당 한도인 {{max}}MB를 넘어요.",
+      "fileTooLarge": "파일이 파일당 한도인 {{max}}를 넘어요.",
       "notVersioned": "이미지, 동영상, 녹음에는 버전이 없어요. 새 파일로 보내 주세요.",
       "fileRequired": "업로드할 파일을 고르세요.",
       "fileNameRequired": "파일에 이름이 필요해요.",
@@ -17809,7 +17815,8 @@
     "brain": {
       "invalidModel": "이 AI는 그 모델을 사용할 수 없습니다. 목록에서 다른 모델을 고르세요.",
       "invalidEffort": "이 모델은 그 노력 수준을 지원하지 않습니다. 다른 수준을 고르세요.",
-      "invalid": "그 AI 선택은 사용할 수 없습니다. 목록에서 다시 고르세요."
+      "invalid": "그 AI 선택은 사용할 수 없습니다. 목록에서 다시 고르세요.",
+      "workspaceNoAi": "워크스페이스의 AI가 아직 답할 수 없어요. API 키도, 당신이 쓸 수 있는 플랜도 없습니다. 내 AI를 그대로 두거나, 먼저 키나 플랜을 추가하세요."
     },
     "machine": {
       "forbidden": "관리자나 컴퓨터를 연결한 사람만 할 수 있어요.",
@@ -18680,6 +18687,7 @@
       "noApp": "앱을 설치할 수 없나요? 터미널 한 줄을 사용하세요"
     },
     "thisApp": {
+      "already": "이미 연결됨: {{name}}",
       "text": "agentes.chat 앱이 한 번의 클릭으로 연결하고, 먼저 물어봐요.",
       "open": "agentes.chat 앱 열기",
       "browserAsks": "브라우저가 열어도 되는지 물어봐요. ‘열기’를 고르고, 보이면 ‘항상 허용’도 고르세요.",
@@ -18966,6 +18974,7 @@
         "movedOn": "그 기기 없이 진행했어요",
         "allowed": "{{owner}} 님이 {{deviceName}} 사용을 허락했어요",
         "allowedAny": "{{deviceName}} 사용이 허락됐어요",
+        "permissionAllowed": "허용됨: {{deviceName}}의 {{permission}}",
         "denied": "{{owner}} 님이 {{deviceName}} 사용을 거절했어요",
         "deniedAny": "{{deviceName}} 사용이 허락되지 않았어요",
         "gaveUp": "하루가 지나 {{deviceName}} 기다리기를 멈췄어요",
@@ -21081,6 +21090,11 @@
           "vault": "설정의 Vault에서 키가 이 에이전트와 공유되어 있는지 확인하세요."
         }
       },
+      "toolsCapped": {
+        "line": "이 AI는 요청 한 번에 도구를 최대 {{max}}개까지 받아요. 이 에이전트의 도구 {{total}}개 중 {{max}}개를 보고, 나머지는 필요할 때 검색해요.",
+        "lineNoTotal": "이 AI는 요청 한 번에 도구를 최대 {{max}}개까지 받아요. 에이전트의 나머지 도구는 필요할 때 검색해요.",
+        "choose": "도구 선택"
+      },
       "error": "오류",
       "seconds": "{{n}}초",
       "step": {
@@ -22674,7 +22688,7 @@
     "titleInSentence": "{{org}}의 컴퓨터",
     "titleInSentencePersonal": "내 에이전트의 컴퓨터",
     "users": "에이전트마다 사용자가 하나씩 있고, 각자 자기 폴더를 써요.",
-    "specs": "CPU {{cpus}}개 · 메모리 {{memoryGb}}GB · 디스크 {{diskGb}}GB",
+    "specs": "CPU {{cpus}}개 · 메모리 {{memoryGb}}GB · 저장 공간 {{storage}}",
     "chip": {
       "preparing": "준비 중",
       "capacity": "대기 중",
@@ -23251,7 +23265,8 @@
       "days": "일별",
       "status": "상태",
       "funnel": "퍼널",
-      "share": "구성 비율"
+      "share": "구성 비율",
+      "custom": "자유 형식"
     },
     "schedules": {
       "half": "30분마다",
@@ -23297,7 +23312,56 @@
     "kindWords": {
       "went": "{{pct}} 다음 단계로",
       "fewer": "적음",
-      "more": "많음"
+      "more": "많음",
+      "leftDays": "일",
+      "leftHours": "시간",
+      "leftMinutes": "분",
+      "leftSeconds": "초",
+      "leftDone": "지금",
+      "stars": "5점 중 {{value}}점",
+      "checked": "{{total}}개 중 {{done}}개"
+    },
+    "look": {
+      "label": "모양",
+      "standard": "기본",
+      "hint": "위젯을 열거나 휴대전화 홈 화면에 고정하면 이 배경이 표시됩니다. 컬러를 선택하면 이 기기의 대시보드에서도 볼 수 있습니다.",
+      "ground": "배경",
+      "voice": "글꼴",
+      "texture": "질감",
+      "layout": "레이아웃",
+      "layouts": {
+        "agent": "에이전트",
+        "score": "점수판",
+        "simple": "심플"
+      },
+      "grounds": {
+        "paper": "종이",
+        "graphite": "흑연",
+        "night": "밤",
+        "sea": "바다",
+        "leaf": "잎",
+        "lime": "라임",
+        "sun": "해",
+        "clay": "점토",
+        "plum": "자두",
+        "sand": "모래"
+      },
+      "voices": {
+        "sans": "산세리프",
+        "display": "디스플레이",
+        "mono": "고정폭",
+        "dots": "도트"
+      },
+      "textures": {
+        "plain": "단색",
+        "dots": "도트"
+      }
+    },
+    "press": {
+      "button": "{{name}}이(가) “{{label}}”을(를) 눌렀어요",
+      "ticked": "{{name}}이(가) “{{item}}”에 체크했어요",
+      "unticked": "{{name}}이(가) “{{item}}”의 체크를 해제했어요",
+      "someone": "누군가"
     },
     "failure": {
       "resolve": "해결",
@@ -23404,6 +23468,16 @@
       "sent": "{{name}}이(가) 위젯을 다시 만들고 있어요.",
       "updated": "업데이트됨",
       "rename": "이름 변경",
+      "edit": "위젯 편집",
+      "editShort": "편집",
+      "preview": "미리보기",
+      "expanded": "열었을 때",
+      "boardStyle": "내 대시보드에서",
+      "clean": "기본",
+      "colorful": "컬러",
+      "showColor": "컬러로 표시",
+      "showClean": "기본 스타일로 돌아가기",
+      "onBoard": "대시보드에서",
       "titleLabel": "위젯 제목"
     },
     "notice": {
@@ -23654,7 +23728,8 @@
         "days": "하루 한 칸, 몇 주 동안",
         "status": "서비스별 상태와 최근 점검",
         "funnel": "중간에 사람이 빠져나가는 단계",
-        "share": "전체를 이루는 부분"
+        "share": "전체를 이루는 부분",
+        "custom": "요청한 대로 만든 부분과 버튼"
       }
     },
     "pinTop": "맨 위에 고정",
@@ -23689,7 +23764,10 @@
       "notAgentMessage": "에이전트의 차트만 고정할 수 있어요.",
       "promptRequired": "위젯에 무엇을 보여 줄지 말해 주세요.",
       "notTested": "먼저 테스트하세요. 테스트가 성공하면 위젯이 만들어져요.",
-      "needsAi": "{{agentName}}이(가) 아직 이 위젯을 업데이트할 수 없어요. 이유는 위젯에 나와 있어요."
+      "needsAi": "{{agentName}}이(가) 아직 이 위젯을 업데이트할 수 없어요. 이유는 위젯에 나와 있어요.",
+      "invalidLook": "위젯에 없는 모양이에요.",
+      "pressInvalid": "그사이에 이 위젯이 바뀌었어요. 다시 시도하세요.",
+      "pressNotReady": "위젯이 준비될 때까지 기다렸다가 다시 눌러 주세요."
     }
   },
   "teamPlan": {
@@ -26367,6 +26445,7 @@
       "chat": "채팅",
       "beside": "통화 옆",
       "fullScreen": "전체 화면",
+      "focus": "집중 보기",
       "inCall": "통화 중",
       "hands": "손 든 사람",
       "agent": "에이전트",
@@ -26387,6 +26466,10 @@
       "letSpeak": "다시 말하게 하기",
       "muteForMe": "나에게만 음소거",
       "unmuteForMe": "나에게만 음소거 해제",
+      "pin": "나에게 고정",
+      "unpin": "고정 해제",
+      "pinName": "{{name}}님을 나에게 고정",
+      "unpinName": "{{name}}님 고정 해제",
       "muteForAll": "모두에게 음소거",
       "mutedForYou": "나에게 음소거됨",
       "poorLink": "연결 불안정",

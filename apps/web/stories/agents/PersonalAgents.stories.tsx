@@ -10,7 +10,7 @@ const meta = {
   title: "Web/Agents/Personal agents",
   parameters: {
     covers: {
-      route: "/org/$orgId/agents/$agentId",
+      route: "/org/$orgId/agents/$agentId/",
       files: [
         "components/new-agent/NewPersonalAgentDialog.tsx",
         "components/new-agent/new-agent-context.tsx",

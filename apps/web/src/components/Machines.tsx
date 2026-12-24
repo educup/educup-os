@@ -21,6 +21,7 @@ import {
   canReduceAccess,
   codexSandboxNote,
   computerKind,
+  computerShape,
   computerState,
   folderName,
   hostDescKey,
@@ -159,7 +160,7 @@ function MachineRow({
   return (
     <div className="ac-list__row machine-row ac-mediarow">
       <span className="machine-row__pic ac-mediarow__face">
-        <ComputerPortrait kind={computerKind(m.os)} state={stateOf(m)} />
+        <ComputerPortrait kind={computerShape(m)} state={stateOf(m)} />
       </span>
       <span className="ac-mediarow__head">
         <span className="list-title">
@@ -983,7 +984,7 @@ export function MachinePage({ machineId }: { machineId: string }) {
       {back}
       <Card aria-labelledby="sec-machine">
         <div className="row machine-page__head">
-          <ComputerPortrait className="machine-page__icon" kind={computerKind(m.os)} state={stateOf(m)} size={96} />
+          <ComputerPortrait className="machine-page__icon" kind={computerShape(m)} state={stateOf(m)} size={96} />
           <span className="list-col machine-page__title">
             {managed ? <ComputerTitle name={title}>{heading}</ComputerTitle> : heading}
             {/* One status word: paused outranks online. */}

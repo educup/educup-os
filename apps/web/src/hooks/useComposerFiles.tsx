@@ -1,8 +1,10 @@
+import { useMaxFileBytes } from "@agenteschat/client";
 import {
+  byPercent,
   fileIcon,
   fitsUpload,
+  formatBytes,
   MAX_PREVIEW_BYTES,
-  MAX_UPLOAD_MB,
   previewKind,
   previewKindOfName,
 } from "@agenteschat/client/lib/files";
@@ -62,6 +64,7 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
   const api = useApi();
   const toast = useToast();
   const failed = useUploadFailed();
+  const maxBytes = useMaxFileBytes();
   const [files, setFiles] = useState<PendingFile[]>([]);
   const update = (key: string, patch: Partial<PendingFile>) =>
     setFiles((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
@@ -101,7 +104,7 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
   const send = (key: string, file: File) => {
     const place = channelId ? { channelId, ...(threadId ? { threadId } : {}) } : {};
     return stoppableUpload(api, org.id, file, place, {
-      progress: (progress) => update(key, { progress }),
+      progress: byPercent((progress) => update(key, { progress })),
       waiting: (waiting) => update(key, { waiting, progress: undefined }),
       done: (saved) =>
         update(key, { status: "done", ref: { id: saved.id, version: saved.version, title: saved.title } }),
@@ -123,8 +126,8 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
     const room = MAX_ATTACHMENTS - files.length;
     if (list.length > room) toast.show(t("channel.tooManyFiles", { max: MAX_ATTACHMENTS }), "error");
     for (const file of list.slice(0, Math.max(0, room))) {
-      if (!fitsUpload(file)) {
-        toast.show(t("files.tooLarge", { name: file.name, max: MAX_UPLOAD_MB }), "error");
+      if (!fitsUpload(file, maxBytes)) {
+        toast.show(t("files.tooLarge", { name: file.name, max: formatBytes(i18n.language, maxBytes) }), "error");
         continue;
       }
       const key = `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2)}`;

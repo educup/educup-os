@@ -35,10 +35,12 @@ import { useToast } from "@/lib/toast";
 import { CorrectionDialog } from "./MessageFeedback";
 import { MessageHistoryDialog, useReopensEdit } from "./MessageHistory";
 import { SafetyDialog } from "./Moderation";
+import { selectionSource } from "./QuoteSelection";
 import { DOWN, type MessageReactionState, ReactButton, ReactionPicker, reactionOf } from "./Reactions";
 import { RemindMeDialog, useKeepActions } from "./RemindMe";
 import { useReplyPrivately } from "./reply-elsewhere";
 import { SaveToWikiDialog } from "./SaveToWiki";
+import { useFollowToggle } from "./threads/ThreadBits";
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
 export const messageLink = (
@@ -173,11 +175,12 @@ function DeleteMessageDialog({ orgId, messageId, close }: { orgId: string; messa
 
 /**
  * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`more`): reactions with every
- * emoji, Responder, Responder em thread, no canal e em particular (ADR 0334), Copiar texto, Copiar link, Salvar, Lembrar, Fixar mensagem, Salvar na wiki. With text selected in it, the
- * selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a long press on
- * touch, where it stands in for the bar, so an agent's reply (`feedback`) also has the bar's Não ajudou and Corrigir
- * resposta. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that isn't
- * read only.
+ * emoji, Responder, Responder em thread, no canal e em particular (ADR 0334), Seguir thread (on a thread's root),
+ * Copiar texto, Copiar link, Salvar, Lembrar, Fixar mensagem, Salvar na wiki. With text selected in it, the
+ * selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a
+ * long press on touch, where it stands in for the bar, so an agent's reply (`feedback`) also has the bar's Não ajudou
+ * and Corrigir resposta. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that
+ * isn't read only.
  */
 export function useMessageMenu(
   message: Message,
@@ -216,6 +219,9 @@ export function useMessageMenu(
   const kept = useKeptMessage(org.id, message.id);
   const keep = useKeepActions();
   const [reminding, setReminding] = useState(false);
+  // A thread's root in the channel: whether I follow its thread (undefined: no thread under it).
+  const following = useChannelThread((view) => view?.byId.get(message.id)?.following);
+  const setFollowing = useFollowToggle();
   // An agent's chart can go on a board as a widget (ADR 0135): the first one the message has that reads as one.
   // Fast guard: skip markdown fence scanning on the ~99% of messages that contain no fenced code block.
   const chart = useMemo(
@@ -287,6 +293,18 @@ export function useMessageMenu(
           ]
         : []),
     ];
+    const follow: MenuEntry[] =
+      following === undefined
+        ? []
+        : [
+            {
+              kind: "item",
+              id: "follow",
+              label: t(following ? "threads.actions.unfollow" : "threads.actions.follow"),
+              icon: "bell",
+              run: () => setFollowing(message.id, !following),
+            },
+          ];
     const copyLink: MenuEntry = {
       kind: "item",
       id: "copy-link",
@@ -304,6 +322,7 @@ export function useMessageMenu(
     });
     if (selected) {
       // "Citar": the selected words into the composer, as a quote (the Q key does the same).
+      const source = selectionSource(message.id);
       const quote: MenuEntry[] = actions?.quote
         ? [
             {
@@ -311,7 +330,7 @@ export function useMessageMenu(
               id: "quote",
               label: t("contextMenu.quote"),
               icon: "quote",
-              run: () => actions.quote?.(selected, { kind: "message", messageId: message.id }),
+              run: () => actions.quote?.(selected, source),
             },
           ]
         : [];
@@ -367,6 +386,7 @@ export function useMessageMenu(
         more: { label: t("reactions.add"), run: () => setPicking(true) },
       },
       ...reply,
+      ...follow,
       ...(!message.local && !message.deletedAt
         ? [
             {

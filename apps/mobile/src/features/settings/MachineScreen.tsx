@@ -20,7 +20,7 @@ import {
   useReduceMachineAccess,
   useRunnerUpdates,
 } from "@agenteschat/client";
-import { computerName, setupView } from "@agenteschat/client/lib/computer";
+import { computerName, setupView, specsValues, storageText } from "@agenteschat/client/lib/computer";
 import { maintenanceDetails, maintenanceOf, maintenanceShort } from "@agenteschat/client/lib/computer-maintenance";
 import {
   computerLine,
@@ -44,6 +44,7 @@ import {
   codexSandboxNote,
   commandInReason,
   computerKind,
+  computerShape,
   computerState,
   egressOfflineText,
   egressViaText,
@@ -273,7 +274,7 @@ function MachinePage({ machineId }: { machineId: string }) {
   // What it is, in one line: the workspace's computer its size; another its system, processor count and memory.
   const what = managed
     ? setup?.specs
-      ? t("mobile.settings.machine.specs", setup.specs)
+      ? t("mobile.settings.machine.specs", specsValues(i18n.language, setup.specs))
       : null
     : device
       ? computerLine(t, device)
@@ -328,7 +329,7 @@ function MachinePage({ machineId }: { machineId: string }) {
     <SettingsPage title={title} largeTitle>
       <GroupedList>
         <GroupedRow
-          leading={<ComputerPortrait kind={computerKind(m.os)} state={computerState(m)} size={48} />}
+          leading={<ComputerPortrait kind={computerShape(m)} state={computerState(m)} size={48} />}
           label={state.label}
           labelTone={state.tone}
           {...(what ? { sub: what } : {})}
@@ -626,7 +627,7 @@ export function MachineDetailsScreen({ machineId }: { machineId: string }) {
               ? { label: t("devices.facts.memory"), value: t("devices.memory", { gb: device.memoryGb }) }
               : null,
           managed && setup?.specs
-            ? { label: t("mobile.settings.machine.disk"), value: t("devices.memory", { gb: setup.specs.diskGb }) }
+            ? { label: t("mobile.settings.machine.disk"), value: storageText(i18n.language, setup.specs.diskGb) }
             : null,
           !managed && m.runnerVersion ? { label: t("mobile.settings.machine.version"), value: m.runnerVersion } : null,
         ].filter((x) => x !== null);

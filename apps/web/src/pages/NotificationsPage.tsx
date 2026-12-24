@@ -1202,6 +1202,8 @@ function InboxRead({
     const suggestions = l.suggestions ?? [];
     const waitedMs = now - new Date(n.createdAt).getTime();
     const g = agentGrammar(name);
+    // ponytail: guessed from its size (the preview's ~7 lines), as the open item isn't measured; a short one reads whole.
+    const longContext = Boolean(l.context && (l.context.length > 360 || l.context.split("\n").length > 7));
     body = (
       <RequestCard
         id={n.id}
@@ -1212,6 +1214,10 @@ function InboxRead({
         mine
         source={source?.[1]}
         lead={title}
+        // What the question refers to: the message its agent wrote just before asking.
+        preview={l.context && <MessageBody body={l.context} resolveMention={dir.mentionName} className="rq-said" />}
+        details={longContext && <MessageBody body={l.context ?? ""} resolveMention={dir.mentionName} />}
+        more={longContext ? t("notifications.wait.whole") : undefined}
         body={
           <>
             {l.title && l.text && (
@@ -1256,10 +1262,17 @@ function InboxRead({
           </>
         }
         actions={
-          resolving || s.replying || suggestions.length > 0 ? undefined : (
-            <Button variant="primary" size="sm" icon="reply" onClick={() => h.onReply(n)}>
-              {t("notifications.reply")}
-            </Button>
+          resolving || s.replying ? undefined : (
+            <>
+              {suggestions.length === 0 && (
+                <Button variant="primary" size="sm" icon="reply" onClick={() => h.onReply(n)}>
+                  {t("notifications.reply")}
+                </Button>
+              )}
+              <Button size="sm" onClick={() => h.onOpen(n)}>
+                {t("notifications.wait.openThread")}
+              </Button>
+            </>
           )
         }
         end={

@@ -57,7 +57,7 @@ import { useTranslation } from "react-i18next";
 import { AutoModelsRow } from "@/components/AutoModels";
 import { AiAccountsActions, AiAccountsTab } from "@/components/ai/AiHub";
 import { EndpointForm } from "@/components/ai/EndpointForm";
-import { WhoPicksSection } from "@/components/ai/Jev";
+import { JevSection } from "@/components/ai/Jev";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { BillingMeters } from "@/components/Limits";
@@ -589,7 +589,7 @@ export function UsageTabsSection({ person, opens }: { person?: string; opens?: "
                 </>
               }
             />
-            <WhoPicksSection />
+            <JevSection />
           </>
         }
         {...(summary ? { summary: <UsageSection /> } : {})}

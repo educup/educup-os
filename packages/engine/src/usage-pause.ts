@@ -37,7 +37,7 @@ export const RESUME_AFTER_MS = 30_000;
 export const RESUME_GAP_MS = 60_000;
 /**
  * A wait parked again this soon after its last park was woken into the same limit (`steady`): no wake for this long
- * after that park, only its own timer.
+ * after that park, only its own timer. It stays so each time a wake finds the limit still there.
  */
 export const REPARK_STEADY_MS = 10 * 60_000;
 /** A plan still silent about its reset after this long: the agent's owner hears it once. */
@@ -1446,14 +1446,15 @@ export async function wakeAgentUsageWaits(
  * of sleeping until that one resets: each claim moves to the account with room (`nextAccountPlan`), and one with
  * nothing to go on with parks again. Not the right hand (its plans are each person's), an agent pinned to its account
  * (it waits for that one), one model's limit, nor a wait that parked again right after a wake (`steady`).
- * `conversations`: only people's conversations (the readings say nothing about long work's pause line).
+ * `skipWork`: not a work's runs (ADR 0121). Routines' long work is woken too: its claim moves only under the pause line
+ * and answers the routine's creator only on a plan that answers them, else it parks again (`steady`).
  */
 export async function wakeLimitWaitsElsewhere(
   db: Executor,
   orgId: string,
   agentId: string,
   room: string,
-  options: { now?: number; conversations?: boolean } = {},
+  options: { now?: number; skipWork?: boolean } = {},
 ): Promise<string[]> {
   const { agentRuns, agents } = schema;
   const now = options.now ?? Date.now();
@@ -1481,7 +1482,7 @@ export async function wakeLimitWaitsElsewhere(
           or coalesce((${runState}->'usageWait'->>'parkedAt')::bigint, 0) < ${now - REPARK_STEADY_MS})`,
         eq(agents.brainAccountPinned, false),
         sql`${agents.builtin} is distinct from ${RIGHT_HAND}`,
-        ...(options.conversations ? [eq(agentRuns.background, false), sql`${agentRuns.workId} is null`] : []),
+        ...(options.skipWork ? [sql`${agentRuns.workId} is null`] : []),
       ),
     )
     .limit(100);

@@ -9,7 +9,7 @@ import {
   useSetChatPrefs,
 } from "@agenteschat/client";
 import { channelActivity, dockRequestsOf, mentionQueue } from "@agenteschat/client/lib/chat-look";
-import { questionWorkTitle, workIsOver } from "@agenteschat/client/lib/long-work";
+import { questionWorkTitle, workIsOver, worksBelow } from "@agenteschat/client/lib/long-work";
 import { pinsIn } from "@agenteschat/client/lib/pins";
 import { CodeConversation } from "@agenteschat/client/lib/work-context";
 import type { LegendListRef } from "@legendapp/list/react-native";
@@ -791,11 +791,18 @@ function Chat({
     () => [{ paddingTop: rhythm.turn, marginBottom: -(LIST_END_AIR + DOCK_TOP) }, lineRest],
     [rhythm.turn, lineRest],
   );
+  // Long work whose card what came after pushed up (ADR 0121): the last line speaks for it, its "Ver" going there.
+  const works = useMemo(
+    () => worksBelow(t, shownMessages, threadId, runs, (id) => live.working[id]),
+    [t, shownMessages, threadId, runs, live.working],
+  );
   const workLine = useMemo<WorkLine | null>(
     () =>
       member && showList
         ? {
             runs,
+            works,
+            onSeeWork: jumpToMessage,
             consults: lineBase,
             consultData,
             onSeeConsult: seeConsult,
@@ -806,7 +813,20 @@ function Chat({
             style: lineDocked,
           }
         : null,
-    [member, showList, runs, lineBase, consultData, seeConsult, openBrowserLine, lineStop, listReturns, lineDocked],
+    [
+      member,
+      showList,
+      runs,
+      works,
+      jumpToMessage,
+      lineBase,
+      consultData,
+      seeConsult,
+      openBrowserLine,
+      lineStop,
+      listReturns,
+      lineDocked,
+    ],
   );
   // The conversation starts below the clear bar by our own padding, on both platforms (the pinned card, when there
   // is one, already holds that room). iOS's automatic inset made keyboard moves land short at the end.
@@ -1045,7 +1065,7 @@ function Chat({
                           <ScrollView
                             horizontal
                             showsHorizontalScrollIndicator={false}
-                            style={{ flexGrow: 0 }}
+                            style={styles.sideways}
                             contentContainerStyle={{ paddingHorizontal: SCREEN_X, paddingVertical: 8, gap: 8 }}
                           >
                             {mention ? (
@@ -1483,6 +1503,7 @@ function Chat({
 }
 
 const styles = StyleSheet.create({
+  sideways: { flexGrow: 0 },
   topFade: { position: "absolute", top: 0, left: 0, right: 0 },
   screen: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },

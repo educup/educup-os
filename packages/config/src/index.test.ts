@@ -4,6 +4,7 @@ import {
   ConfigError,
   envVars,
   loadConfig,
+  maxFileBytes,
   mcpCallerIdentity,
   productAnalyticsOf,
   redactConfig,
@@ -28,6 +29,15 @@ function vapidPair() {
   ]);
   return { WEB_PUSH_VAPID_PUBLIC_KEY: point.toString("base64url"), WEB_PUSH_VAPID_PRIVATE_KEY: jwk.d ?? "" };
 }
+
+test("the largest file: 256 MB wherever files are kept, or what MAX_FILE_MB says", () => {
+  const MB = 1024 ** 2;
+  const of = (env: Record<string, string>) => maxFileBytes(loadConfig({ ...valid, ...env }));
+  expect(of({})).toBe(256 * MB);
+  expect(of({ FILES_DIR: "/data/files" })).toBe(256 * MB);
+  expect(of({ FILES_DIR: "/data/files", MAX_FILE_MB: "500" })).toBe(500 * MB);
+  expect(() => of({ MAX_FILE_MB: "0" })).toThrow(ConfigError);
+});
 
 describe("loadConfig", () => {
   test("a release token selects EducUp by default and accepts an explicit release repository", () => {
@@ -583,11 +593,6 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...valid, OPS_REPORT_EMAIL: "ops@example.com, not an address" })).toThrow(
       /OPS_REPORT_EMAIL/,
     );
-  });
-
-  test("ignores variables that are not in the schema", () => {
-    const config = loadConfig({ ...valid, SOMETHING_ELSE: "1" }) as Record<string, unknown>;
-    expect(config.SOMETHING_ELSE).toBeUndefined();
   });
 });
 

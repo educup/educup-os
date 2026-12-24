@@ -156,3 +156,14 @@ With nobody using it, a server ran 171 statements a minute and spent some 500 ms
 They now rest once nothing was asked for 30 seconds and no job runs (`watchActivity`, `apps/server/src/activity.ts`). The next request wakes them before it is answered, and a running job within 5 seconds; the database is asked again at once, as nothing was known of it meanwhile. Their precision is the same as before: a slower timer would have changed what counts as overloaded. A health check asks for nothing. What stays awake: the outbox's look every second, which jobs due later and other processes' jobs count on, and the freeze watch.
 
 Measured in 45 seconds each: with nobody, 546 to 197 ms of processor a minute and 7,800 to 1,060 wake-ups of all threads; with 20 people connected and quiet, 453 to 227 ms, and 6,850 to 350 wake-ups of the main thread.
+
+## Addendum (2026-12-21): a workspace's own burst is no slow worker
+
+`GET /vitals`' `runClaims` says how long runs wait for a worker, and an operator's alarm reads it. It counted the runs
+a workspace's cap held back, so one workspace's burst read as every worker being slow. Those runs are now apart, in
+`runClaims.held` (`runClaimWaits`): the workspace had a run at work, and another workspace's later run was claimed
+within 10 s of its creation, in the last 5 minutes of the wait. What the workers did is read, not the cap: each process
+has its own, and it moves with the slots. When the workers stall nothing is claimed at once: runs created since count
+right away, and the held ones after those 5 minutes.
+
+Tests: engine `process-vitals.test.ts`.

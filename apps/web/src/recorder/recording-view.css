@@ -1,21 +1,16 @@
 /* The recording view: the call alone on a 1280 by 720 page, as the recorder films it at 1.5x. */
-html[data-recording],
-html[data-recording] body,
-html[data-recording] #root {
-  height: 100%;
-  margin: 0;
-  overflow: hidden;
-  background: var(--bg);
-}
-
 .rec-view {
+  /* The window itself, with no rule on `html` or `body` for it: one through `:has()` restyles the page on every change. */
+  position: fixed;
+  inset: var(--window-top) 0 0;
+  overflow: hidden;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  height: 100%;
   padding: var(--space-6);
   color: var(--ink);
+  background: var(--bg);
 }
 
 .rec-view__head {
@@ -42,4 +37,9 @@ html[data-recording] #root {
   max-height: none;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   overflow: hidden;
+}
+
+/* A document's "who made it, when": the view's directory holds only who was in the call, so a maker outside it has no name. */
+.rec-view .lf-meta {
+  display: none;
 }
