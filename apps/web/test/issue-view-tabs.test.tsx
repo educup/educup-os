@@ -199,6 +199,30 @@ describe("the tabs of the tasks' views", () => {
     expect(chosen()).toBe("Minha exibição");
   });
 
+  test("many of them, the longest name open with something unsaved: all in the one row, reached with the arrows", async () => {
+    const long = "Tudo o que espera resposta de um cliente antes de sexta-feira".slice(0, 60);
+    const many = Array.from({ length: 12 }, (_, i) =>
+      named(
+        `0198a000-0000-7000-8000-0000000001${String(i).padStart(2, "0")}`,
+        `Quadro ${i + 1}`,
+        {},
+        { private: i % 3 === 0 },
+      ),
+    );
+    const { app } = await go(
+      [named(A, long, { layout: "list" }, { mine: look({ layout: "list", sort: "due" }) }), ...many],
+      `?view=${A}`,
+    );
+    expect(tabs()).toHaveLength(14);
+    expect(screen().getByRole("button", { name: "Salvar alterações" })).toBeTruthy();
+    const open = screen().getByRole("tab", { selected: true });
+    open.focus();
+    await act(async () => void fireEvent.keyDown(open, { key: "ArrowRight" }));
+    await settle(8);
+    expect(document.activeElement?.textContent).toContain("Quadro 1");
+    expect(search(app).view).toBe(many[0]?.id);
+  });
+
   test("each project's board has its own tabs, and the tasks with no project have none", async () => {
     const state = seedState();
     const api = createFakeApi(state);

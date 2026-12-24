@@ -31,6 +31,7 @@ import {
   MenuRadioGroup,
   MenuSeparator,
   MoreMenu,
+  Row,
   Tabs,
 } from "@agenteschat/ui";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
@@ -126,7 +127,7 @@ type Naming = { type: "new" } | { type: "rename"; view: NamedIssuesView };
 
 /**
  * The tabs over the tasks, one per view: the person's own first, then the named ones, "+" for a new one from what is on
- * screen, and the open one's ⋯. With something changed on a named view, "Save changes" and "Discard" at the row's end.
+ * screen, and the open one's ⋯. With something changed on a named view, "Save changes" and "Discard" after them.
  */
 export function IssueViewTabs({ at }: { at: TaskViewState }) {
   const { t } = useTranslation();
@@ -351,9 +352,11 @@ function NameDialog({
               />
             </Field>
             {!view && (
-              <CheckboxPill id="issue-view-own" checked={own} disabled={!shares} onCheckedChange={setOwn}>
-                {t("agentHubWeb.onlyYou")}
-              </CheckboxPill>
+              <Row>
+                <CheckboxPill id="issue-view-own" checked={own} disabled={!shares} onCheckedChange={setOwn}>
+                  {t("agentHubWeb.onlyYou")}
+                </CheckboxPill>
+              </Row>
             )}
           </DialogBody>
         </Locked>
