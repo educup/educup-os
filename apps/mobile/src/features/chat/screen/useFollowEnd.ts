@@ -161,6 +161,10 @@ export function useFollowEnd({
   // The person's first touch here, anywhere (a scroll, the box, a message): the day's greeting closes a while after.
   // Outside the screen's state (`ValueStore`): that touch, often the first scroll's, redraws the greeting alone.
   const [touched] = useState(() => createValueStore(false));
+  // Opened at a message (`focusId`): whether the list is there yet, or it can't be (gone, not read). Until then the
+  // list stays hidden under the skeleton (`useListPlacement`), which says when it is laid out (`laidOut`).
+  const [arrived] = useState(() => createValueStore(focusId === null));
+  const [laidOut] = useState(() => createValueStore(false));
   const markTouched = useCallback(() => touched.set(true), [touched]);
   // The messages "Ver mais" opened in place: they stay open while the screen lives (rows unmount off screen), and while
   // the app runs (`shownWhole`), so a screen opened again starts with them.
@@ -305,6 +309,7 @@ export function useFollowEnd({
   return {
     aimAt,
     aimed,
+    arrived,
     atEnd,
     atEndRef,
     band,
@@ -315,6 +320,7 @@ export function useFollowEnd({
     gliding,
     holding,
     isFresh,
+    laidOut,
     letGo,
     listRef,
     movement,

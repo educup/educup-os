@@ -123,7 +123,7 @@ describe("the rows follow the same choice as the web", () => {
     // never held behind those two reads.
     expect(chat).toContain("onReady={onListReady}");
     expect(chat).toMatch(
-      /if \(\s*listReady\.current &&\s*atReadDone\.current &&\s*!goingToLine\.current &&\s*\(rowsCompleteRef\.current \|\| rowsWaitOver\.current\)\s*\)\s*revealList\(\);/,
+      /if \(\s*listReady\.current &&\s*arrived\.get\(\) &&\s*atReadDone\.current &&\s*!goingToLine\.current &&\s*\(rowsCompleteRef\.current \|\| rowsWaitOver\.current\)\s*\)\s*revealList\(\);/,
     );
     expect(chat).toContain("const ROWS_WAIT_MS = 200;");
     expect(chat).toMatch(
@@ -132,7 +132,9 @@ describe("the rows follow the same choice as the web", () => {
     expect(chat).toMatch(
       /const rowsComplete =\s*openedOnPhone \|\| \(\(isThread \|\| !readable \|\| channelThreads\.isFetched\) && consultations\.isFetched\);/,
     );
-    expect(chat).toContain("const timer = setTimeout(revealLate, SHOW_LIST_MS);");
+    // One opened at a message waits longer: its page may come from the server first, and until then the skeleton stands.
+    expect(chat).toContain("setTimeout(revealLate, focusId ? SHOW_LIST_AT_MESSAGE_MS : SHOW_LIST_MS);");
+    expect(chat).toContain("useEffect(() => arrived.subscribe(revealOpened), [arrived, revealOpened]);");
     expect(chat).toMatch(/const revealLate = useCallback\(\(\) => \{[^}]*revealList\(\);\s*\}, \[revealList\]\);/);
     // Never over a message the screen was asked to open at, nor when asked for its end (`unreadOnOpening`).
     expect(chat).toContain("readFrom.current = opensAtLastRead(org?.chatPrefs, unreadAtOpening)");

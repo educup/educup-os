@@ -70,10 +70,14 @@ describe("the conversation screen hands its place over (ADR 0212)", () => {
     expect(actions).toContain("const quietSeek = useRef(quietFocus ? focusId : null);");
     // At once, at the top of the view as it was read, and never lit; given up without a word when it can't be reached.
     expect(actions).toMatch(
-      /if \(quietSeek\.current === seek\) \{\s*quietSeek\.current = null;\s*void listRef\.current\?\.scrollToIndex\(\{ index, animated: false, \.\.\.aimAt\(index, 0, "start"\) \}\);\s*return;/,
+      /if \(!arrived\.get\(\)\) \{\s*const quiet = quietSeek\.current === seek;\s*quietSeek\.current = null;/,
     );
     expect(actions).toMatch(
-      /setSeek\(null\);\s*if \(quietSeek\.current === seek\) \{\s*quietSeek\.current = null;\s*return;\s*\}/,
+      /scrollToIndex\(\{\s*index: at,\s*animated: false,\s*\.\.\.aimAt\(at, quiet \? 0 : 0\.4, "start"\),?\s*\}\)/,
+    );
+    expect(actions).toContain("if (!quiet) setFlashId(seek);");
+    expect(actions).toMatch(
+      /setSeek\(null\);\s*arrived\.set\(true\);\s*if \(quietSeek\.current === seek\) \{\s*quietSeek\.current = null;\s*return;\s*\}/,
     );
   });
 
