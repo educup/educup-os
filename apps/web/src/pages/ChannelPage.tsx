@@ -2803,6 +2803,9 @@ function ChannelView({
   const messagesKey = thread ? keys.thread(org.id, channel.id, thread.id) : keys.messages(org.id, channel.id);
   const readingNow = (key: QueryKey) => isFetchingKey(qc, key);
   const reading = useFetchingWhile(messagesKey, !focusDone);
+  // Opened at a message with a list started live (its root alone): the read every opening makes has not begun yet on the
+  // first pass, and the message isn't gone before it lands.
+  const openingRead = Boolean(thread && !focusDone && !messages.isFetchedAfterMount && !messages.isPaused);
   // Before paint: the rows show at the message in the frame they first draw.
   // biome-ignore lint/correctness/useExhaustiveDependencies: steps while the timeline grows
   useLayoutEffect(() => {
@@ -2857,7 +2860,7 @@ function ChannelView({
     // A thread view holds all of its thread: a message of the conversation outside it (a long work's report, posted
     // where it was asked) opens in the conversation, at it, and only one there is nowhere says it is gone.
     if (thread) {
-      if (readingNow(messagesKey)) return;
+      if (openingRead || readingNow(messagesKey)) return;
       setAround({ id: focusTarget, done: false });
       api.chat
         .messages(org.id, channel.id, { around: focusTarget, limit: 1 })
@@ -2886,7 +2889,7 @@ function ChannelView({
         setAround({ id: focusTarget, done: true });
       })
       .catch(missing);
-  }, [found, focusDone, focusTarget, serverRead, introPending, around, reading, drawAll]);
+  }, [found, focusDone, focusTarget, serverRead, introPending, around, reading, openingRead, drawAll]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string, quiet = false) => {
     quietJump.current = quiet;

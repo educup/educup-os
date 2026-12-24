@@ -53,6 +53,18 @@ function delayedReads() {
   };
 }
 
+/** The read of a channel's threads: its own route, or the joined one that carries it (ADR 0330). */
+const threadLines = (channel: string) => (url: URL) =>
+  url.pathname.endsWith(`/channels/${channel}/threads`) ||
+  (url.pathname.endsWith("/boot") &&
+    url.searchParams.get("channelId") === channel &&
+    Boolean(
+      url.searchParams
+        .get("parts")
+        ?.split(",")
+        .some((part) => part.startsWith("threadLines")),
+    ));
+
 async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<typeof delayedReads>) {
   const { script, rows, jobs, drain, dm, channelId, orgId, agentId } = f;
   const root = `${origin}/org/${orgId}`;
@@ -215,7 +227,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
       await shot("15-moved");
       // The channel's thread index may arrive after the messages. The old link must go as soon
       // as the only request is back, on both screens, even before that read finishes.
-      delay.pause((url) => url.pathname.endsWith(`/channels/${dm}/threads`));
+      delay.pause(threadLines(dm));
       try {
         await press(`.thread-panel ${controls}`, "Continuar en el chat principal");
         await wait(
@@ -386,7 +398,7 @@ async function exercise(f: Fixture, tab: Tab, size: string, delay: ReturnType<ty
     const newCard = `[data-message-id="${paper.id}"]`;
     // Keep the stale list in flight. The old answer is still there, but its thread must no
     // longer claim that the second question needs an answer there too.
-    delay.pause((url) => url.pathname.endsWith(`/channels/${channelId}/threads`));
+    delay.pause(threadLines(channelId));
     try {
       await press(`.thread-panel ${printButton}`, "Continuar en el chat principal");
       await wait(
