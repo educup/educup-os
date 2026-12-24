@@ -7,7 +7,7 @@ import type {
   Edition,
   Machine,
 } from "../api/types";
-import { isWaitingHandoff } from "../browser";
+import { isWaitingHandoff } from "../browser/handoffs";
 import { drivesOnDesktop } from "../desktop";
 import {
   type EtaView,

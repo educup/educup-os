@@ -18,7 +18,7 @@ import type {
   PhoneDevice,
   WifiPairing,
 } from "../api/types";
-import { DESKTOP_CLOSE, type DesktopMode, type DesktopRetry } from "../desktop";
+import { DESKTOP_CLOSE, type DesktopMode, type DesktopRetry } from "./desktop-screen";
 import { type SocketBase, socketUrl } from "../realtime/connection";
 import { selfHosted } from "./about";
 import { computerNameOf } from "./computer";

@@ -4,7 +4,7 @@ import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
 import type { AgentHolds, BrowserHandoff, DesktopPictureView, DesktopStatus } from "../api/types";
-import { handoffScreen } from "../browser";
+import { handoffScreen } from "../browser/handoffs";
 import { DESKTOP_CLOSE, type DesktopMode, type DesktopViewState } from "../lib/desktop-screen";
 import { edit, optimistic } from "../lib/optimistic";
 import { type Seat, screenId } from "../lib/seat";
