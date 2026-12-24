@@ -126,6 +126,7 @@ import {
   turnAsks,
   withHiddenTools,
 } from "./mcp";
+import { NATIVE_SEARCH_TOOLS, OWN_WEB_SEARCH } from "./own-search";
 import { isInside, resolveForAgent, runTmpEnv } from "./paths";
 import { resetIso } from "./plan-usage";
 import { claudeAtLeast, REPO_PLUGIN_MIN_CLAUDE, repoPlugin, repoPluginPrint } from "./repo-plugin";
@@ -134,6 +135,8 @@ import { applySharedBin } from "./shared-folder";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
 import { turnZoneEnv } from "./turn-zone";
 import { runnerVault } from "./vault";
+
+export { NATIVE_SEARCH_TOOLS } from "./own-search";
 
 /**
  * Brain turns (protocol 8, ADR 0032): Claude Code thinks for an agent on
@@ -1147,13 +1150,20 @@ export interface ClaudeLaunch {
 }
 
 /**
- * Claude Code's own tools a brain keeps: reading, searching, editing and running code in its folder, and ToolSearch,
- * which loads our MCP tools that aren't always listed (`ALWAYS_LOADED` in mcp.ts; without it in `--tools` Claude Code
- * lists them all, measured on 2.1.316). Ours come through MCP, the web included: our `web_search` and `web_fetch` mark
- * what they read as outside content (ADR 0117), so Claude Code's WebFetch and WebSearch are left out
- * (`WEB_BUILTIN_TOOLS`). Names Claude Code doesn't know are ignored by it.
+ * Claude Code's own tools a brain keeps: reading, searching, editing and running code in its folder, its web search,
+ * and ToolSearch, which loads our MCP tools that aren't always listed (`ALWAYS_LOADED` in mcp.ts; without it in
+ * `--tools` Claude Code lists them all, measured on 2.1.316). Names Claude Code doesn't know are ignored by it.
  */
-export const BRAIN_BUILTIN_TOOLS = ["Bash", "Read", "Edit", "Write", "Glob", "Grep", "ToolSearch"] as const;
+export const BRAIN_BUILTIN_TOOLS = [
+  "Bash",
+  "Read",
+  "Edit",
+  "Write",
+  "Glob",
+  "Grep",
+  "ToolSearch",
+  ...NATIVE_SEARCH_TOOLS,
+] as const;
 /**
  * A code session's turn (ADR 0215) also starts Claude Code's own subagents (`Agent`, `Task` before 2.1.63), which get
  * the turn's tools and permission mode, uses skills (`Skill`: the worktree's own, loaded as a plugin) and runs
@@ -1163,14 +1173,15 @@ export const CODE_SESSION_TOOLS = ["Agent", "Task", "Skill", "Workflow"] as cons
 /** Of those, what the CLI would ask our prompt tool about: nothing in a workflow's call for our rules to check. */
 export const CODE_SESSION_ALLOWED = ["Workflow"] as const;
 /** A plan turn's own tools (ADR 0053 §3, 0109): reading, a shell our prompt tool keeps read-only, ToolSearch; no edits. */
-export const PLAN_BUILTIN_TOOLS = ["Bash", "Read", "Glob", "Grep", "ToolSearch"] as const;
-/** Claude Code's web tools, which ours replace on a brain turn. */
-export const WEB_BUILTIN_TOOLS = ["WebFetch", "WebSearch"] as const;
+export const PLAN_BUILTIN_TOOLS = ["Bash", "Read", "Glob", "Grep", "ToolSearch", ...NATIVE_SEARCH_TOOLS] as const;
+/** Claude Code's web tools that ours replace on a brain turn. */
+export const WEB_BUILTIN_TOOLS: readonly string[] = OWN_WEB_SEARCH ? ["WebFetch"] : ["WebFetch", "WebSearch"];
 /**
  * A CLI on a sign-in several agents share: `--tools` is an allowlist, so what a later version adds stays off. Whatever
- * touches files or runs code comes from the agent's worker, as the agent's user.
+ * touches files or runs code comes from the agent's worker, as the agent's user; its web search touches neither.
+ * Mirrors `delegatedToolsBreach` (mcp.ts).
  */
-export const DELEGATED_BUILTIN_TOOLS = ["ToolSearch"] as const;
+export const DELEGATED_BUILTIN_TOOLS = ["ToolSearch", ...NATIVE_SEARCH_TOOLS] as const;
 
 /** Most of a checkout's CLAUDE.md and AGENTS.md a turn reads: room for real instructions, not for a dump. */
 export const REPO_INSTRUCTIONS_MAX = 20_000;
@@ -1265,6 +1276,7 @@ export function brainProfileLaunch(
       permissionMode: mode === "plan" || asksFirst ? "default" : "acceptEdits",
       settingSources: "",
       builtinTools: DELEGATED_BUILTIN_TOOLS,
+      allowedTools: NATIVE_SEARCH_TOOLS,
       noSlashCommands: true,
     };
   }
@@ -1275,20 +1287,21 @@ export function brainProfileLaunch(
       permissionMode: "default",
       settingSources: "",
       builtinTools: PLAN_BUILTIN_TOOLS,
+      allowedTools: NATIVE_SEARCH_TOOLS,
     };
   }
   return {
     strictMcp: !personalMcp,
     promptTool: true,
     permissionMode: asksFirst ? "default" : "acceptEdits",
-    // With the owner's own MCP servers their user settings load too, and every tool of Claude Code but the web. Only
+    // With the owner's own MCP servers their user settings load too, and every tool of Claude Code but WebFetch. Only
     // "user": the folder's `.claude/settings*.json` and `.mcp.json` stay off (ADR 0117), as the agent can write them.
     ...(personalMcp
-      ? { settingSources: "user", disallowedTools: WEB_BUILTIN_TOOLS }
+      ? { settingSources: "user", disallowedTools: WEB_BUILTIN_TOOLS, allowedTools: NATIVE_SEARCH_TOOLS }
       : {
           settingSources: "",
           builtinTools: code ? [...BRAIN_BUILTIN_TOOLS, ...CODE_SESSION_TOOLS] : BRAIN_BUILTIN_TOOLS,
-          ...(code ? { allowedTools: CODE_SESSION_ALLOWED } : {}),
+          allowedTools: code ? [...CODE_SESSION_ALLOWED, ...NATIVE_SEARCH_TOOLS] : NATIVE_SEARCH_TOOLS,
         }),
   };
 }

@@ -21,20 +21,19 @@ import {
   useApi,
   useCloseMission,
   useFollowThread,
-  useKeepMessage,
+  type useKeepMessage,
   useKeptMessage,
   useMissionControl,
-  usePinMessage,
+  type usePinMessage,
   usePins,
-  useResolveComment,
+  type useResolveComment,
   useSidebarView,
   useThreadInfo,
   useThreadMutation,
-  useToggleReaction,
+  type useToggleReaction,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatInt } from "@agenteschat/client/lib/format";
-import { textOrMedia } from "@agenteschat/client/lib/media";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { summaryParts } from "@agenteschat/client/lib/missions";
 import { threadReplyTarget } from "@agenteschat/client/lib/reply";
@@ -73,20 +72,16 @@ import { askThreadWork } from "../chats/thread-work";
 import { setPinDraft } from "../dashboards/logic";
 import { chatHref } from "../links/logic";
 import { messageTalkFile } from "../live-files/talk/hooks";
-import { reportTarget } from "../moderation/logic";
-import { ReportSheet } from "../moderation/ReportSheet";
-import { AgentFace, Face } from "../shared/Face";
+import { type ReportTarget, reportTarget } from "../moderation/logic";
+import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { type Directory, useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { genderOf, previewOf } from "../shared/logic";
 import { SheetTitle } from "../shared/PromptForm";
-import { type ActionItem, ActionList, copyText, successHaptic, Tile, tapHaptic, useSurface } from "../shared/parts";
+import { type ActionItem, ActionList, copyText, successHaptic, Tile, tapHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { useWallpaperName } from "./ChatWallpaper";
-import { QUICK_REACTIONS, reactionName, reactionPills } from "./logic";
-import { HistorySheet } from "./MessageHistory";
-import { useReplyPrivately } from "./reply-elsewhere";
-import { useRowDirectory, useRowMeId } from "./row-data";
+import { reactionName, reactionPills } from "./logic";
 import { wallpaperHrefs } from "./wallpaper-logic";
 
 // ── Long press on a message ──────────────────────────────────────────────────
@@ -104,10 +99,23 @@ export interface MessageActionsContext {
   onRemind: (m: Message) => void;
   /** "Responder": the next message answers this one, in the conversation (a quote). Absent where nothing can be written. */
   onReply?: ((m: Message) => void) | undefined;
-  /** "Select text": its words open in place, to copy or quote a passage. Absent where nothing can be written. */
+  /**
+   * "Select text": its words in a sheet of their own, to copy a passage, or quote it where I can write
+   * (`SelectTextSheet`).
+   */
   onSelectText?: ((m: Message) => void) | undefined;
+  /** "+" beside the quick reactions: every other emoji, to react with (`ReactionPicker`). */
+  onMoreReactions?: ((m: Message) => void) | undefined;
   /** "Reply in channel" on a message of a thread (ADR 0334): what does it, null where it isn't offered. */
   inChannel?: ((m: Message) => (() => void) | null) | undefined;
+  /** "Reply privately" (ADR 0334, `useReplyPrivately`): what does it, null where it isn't offered. */
+  privately?: ((m: Message) => (() => void) | null) | undefined;
+  /** "Report message": the report's own sheet. */
+  onReport?: ((target: ReportTarget, name: string) => void) | undefined;
+  /** "Message info", and "Edit" on my own: its history's sheet (`HistorySheet`), open to edit or not. */
+  onHistory?: ((m: Message, editing: boolean) => void) | undefined;
+  /** "Delete message": what asks and deletes it, null where I may not (`mayDeleteMessage`). */
+  deletes?: ((m: Message) => (() => void) | null) | undefined;
 }
 
 /** One action of a message's menu: the sheet's row, with the system's symbol for the native menu. */
@@ -133,11 +141,6 @@ export interface MessageActionHands {
   kept: KeptMessage | undefined;
   /** Saves it or lets it go (`useKeepMessage`). */
   keep: ReturnType<typeof useKeepMessage>["mutate"];
-  /** "Reply privately" (`useReplyPrivately`): null where it isn't offered. */
-  privately?: (() => void) | null;
-  report: (target: NonNullable<ReturnType<typeof reportTarget>>, name: string) => void;
-  history?: (editing: boolean) => void;
-  confirmDelete?: (message: Message) => void;
 }
 
 export function confirmMessageDeletion(
@@ -162,54 +165,11 @@ export function confirmMessageDeletion(
 }
 
 /**
- * A message's actions, one list for the system's menu (iOS, on hold) and the app's sheet (Android): the quick
- * reactions, then the actions in groups, as the hand expects them: answer (here, in a thread), keep (copy, pin,
- * resolve a comment on a file, remind, a mission), and the rest (its link, a chart to a dashboard, the agent who wrote
- * it). `close` runs before an action that opens something else (the sheet closes; the system's menu closes itself),
- * and runs its `then` once what was open is gone.
- */
-export function useMessageActions(context: MessageActionsContext, close: (then?: () => void) => void) {
-  const { t } = useTranslation();
-  const orgId = useOrgId();
-  const meId = useRowMeId();
-  const dir = useRowDirectory();
-  const toast = useToast();
-  const qc = useQueryClient();
-  const api = useApi();
-  const { org } = useOrg();
-  const toggle = useToggleReaction(orgId, context.message.id).mutate;
-  const pin = usePinMessage(orgId).mutate;
-  const resolve = useResolveComment(orgId).mutate;
-  const kept = useKeptMessage(orgId, context.message.id);
-  const keep = useKeepMessage(orgId).mutate;
-  const privately = useReplyPrivately(context.message);
-  const host = useSheet();
-  return messageActionsOf(context, close, {
-    report: (target, name) => close(() => host.open(<ReportSheet orgId={orgId} name={name} target={target} />)),
-    history: (editing) => close(() => host.open(<HistorySheet message={context.message} editing={editing} />)),
-    t,
-    orgId,
-    meId,
-    dir,
-    toast,
-    qc,
-    toggle,
-    pin,
-    resolve,
-    kept,
-    keep,
-    privately,
-    ...(mayDeleteMessage(qc, org, meId, context.message)
-      ? {
-          confirmDelete: (message) => close(() => confirmMessageDeletion({ t, toast, qc, orgId }, api, message)),
-        }
-      : {}),
-  });
-}
-
-/**
- * `useMessageActions` without its hooks, for the system's menu, which builds its actions only once a finger is on the
- * row (`MessageMenuFor`). A reaction reads the message's reactions as they are when it is picked.
+ * A message's actions, as the menu of a held message lists them (`HoldMenu`, ADR 0339): the quick reactions, then the
+ * actions in groups, as the hand expects them: answer (here, in a thread), keep (copy, pin, resolve a comment on a
+ * file, remind, a mission), and the rest (its link, a chart to a dashboard, the agent who wrote it). `close` runs
+ * before an action that opens something else, and runs its `then` once the menu is gone. A reaction reads the
+ * message's reactions as they are when it is picked.
  */
 export function messageActionsOf(
   context: MessageActionsContext,
@@ -272,10 +232,7 @@ export function messageActionsOf(
   };
   const react = (emoji: string) => {
     tapHaptic();
-    const reaction = reactionName(emoji);
-    const now = qc.getQueryData<ReactionCount[]>(keys.reactions(orgId, m.id)) ?? m.reactions;
-    const mine = reactionPills(now, meId).find((p) => p.reaction === reaction)?.mine ?? false;
-    toggle({ reaction, on: !mine });
+    toggle(reactionToggleOf(qc, orgId, m, meId, emoji));
     close();
   };
   // Copied: said by the app only where the system doesn't say it itself (`copyText`); a refusal, always.
@@ -284,7 +241,9 @@ export function messageActionsOf(
       (ok) => ok || toast({ title: t("mobile.app.failed"), icon: "x" }),
     );
   const inChannel = context.inChannel?.(m);
-  const { privately } = hands;
+  const privately = context.privately?.(m);
+  const { onReport, onHistory } = context;
+  const deletes = context.deletes?.(m);
   const answer: MessageAction[] = [
     ...(!m.local && onReply
       ? [
@@ -343,16 +302,23 @@ export function messageActionsOf(
       : []),
   ];
   const keep: MessageAction[] = [
-    ...(!m.local && !m.deletedAt && hands.history
-      ? [{ key: "info", icon: "info" as const, label: t("messageHistory.info"), onPress: () => hands.history?.(false) }]
+    ...(!m.local && !m.deletedAt && onHistory
+      ? [
+          {
+            key: "info",
+            icon: "info" as const,
+            label: t("messageHistory.info"),
+            onPress: () => close(() => onHistory(m, false)),
+          },
+        ]
       : []),
-    ...(hands.history && mayReviseMessage(m, meId)
+    ...(onHistory && mayReviseMessage(m, meId)
       ? [
           {
             key: "edit",
             icon: "pen" as const,
             label: t("messageHistory.edit"),
-            onPress: () => hands.history?.(true),
+            onPress: () => close(() => onHistory(m, true)),
           },
         ]
       : []),
@@ -377,7 +343,7 @@ export function messageActionsOf(
             icon: "quote" as const,
             symbol: "text.quote" as const,
             label: t("channel.selectText"),
-            // Its words open in place once the sheet is gone (the system's menu: once it closed, `MessageMenuFor`).
+            // Its sheet opens once the menu is gone.
             onPress: () => close(() => onSelectText(m)),
           },
         ]
@@ -403,7 +369,8 @@ export function messageActionsOf(
               ]
             : []),
           {
-            key: "save",
+            // Not "save": an album's "Save photos" is that one (`albumActionsOf`).
+            key: "keep",
             icon: "bookmark" as const,
             symbol: (kept?.saved ? "bookmark.slash" : "bookmark") as MenuSymbol,
             label: t(kept?.saved ? "savedMessages.unsave" : "savedMessages.save"),
@@ -472,7 +439,7 @@ export function messageActionsOf(
         ]
       : []),
   ];
-  const remove: MessageAction[] = hands.confirmDelete
+  const remove: MessageAction[] = deletes
     ? [
         {
           key: "delete",
@@ -480,69 +447,29 @@ export function messageActionsOf(
           symbol: "trash",
           danger: true,
           label: t("channel.deleteMessage"),
-          onPress: () => hands.confirmDelete?.(m),
+          onPress: () => close(deletes),
         },
       ]
     : [];
   const target = reportTarget(m, meId);
-  if (target)
+  if (target && onReport)
     remove.unshift({
       key: "report",
       icon: "flag",
       symbol: "flag",
       label: t("moderation.reportMessage"),
-      onPress: () => hands.report(target, dir.nameOf(m.author)),
+      onPress: () => close(() => onReport(target, dir.nameOf(m.author))),
     });
   const groups = [answer, keep, rest, remove].filter((g) => g.length > 0);
   return { text, react, groups };
 }
 
-/**
- * Holding a message where the platform has no menu of its own (Android): the app's sheet, in the menu's order. The
- * reactions first (the hand already knows), the message under them, then the actions in their groups.
- */
-export function MessageActions(props: MessageActionsContext) {
-  const { message: m } = props;
-  const { t } = useTranslation();
-  const surface = useSurface();
-  const sheet = useSheet();
-  const { text, react, groups } = useMessageActions(props, sheet.close);
-  return (
-    <>
-      {m.local ? null : (
-        <View style={[styles.emorow, surface]}>
-          {QUICK_REACTIONS.map((e) => (
-            // The kit's press (the reaction's own tap is its haptic).
-            <PressScale
-              key={e}
-              to={0.9}
-              haptic={false}
-              onPress={() => react(e)}
-              accessibilityRole="button"
-              accessibilityLabel={t("mobile.chat.reactWith", { emoji: e })}
-              style={styles.emo}
-              contentStyle={styles.emoIn}
-            >
-              <Text maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.emoText}>
-                {e}
-              </Text>
-            </PressScale>
-          ))}
-        </View>
-      )}
-      <View style={[styles.preview, surface]}>
-        <Face who={m.author} size={24} live={false} />
-        <Text variant="small" tone="ink2" numberOfLines={3} style={styles.grow}>
-          {text || previewOf(textOrMedia(t, m.body, m.meta)) || t("mobile.chat.approvalPreview")}
-        </Text>
-      </View>
-      <View style={styles.groups}>
-        {groups.map((g) => (
-          <ActionList key={g[0]?.key ?? ""} items={g} />
-        ))}
-      </View>
-    </>
-  );
+/** A reaction picked for a message: added, or taken back when it is already mine (as its pills show it now). */
+export function reactionToggleOf(qc: QueryClient, orgId: string, m: Message, meId: string | null, emoji: string) {
+  const reaction = reactionName(emoji);
+  const now = qc.getQueryData<ReactionCount[]>(keys.reactions(orgId, m.id)) ?? m.reactions;
+  const mine = reactionPills(now, meId).find((p) => p.reaction === reaction)?.mine ?? false;
+  return { reaction, on: !mine };
 }
 
 // ── "+" in the composer ──────────────────────────────────────────────────────
@@ -1139,20 +1066,6 @@ export function MissionSummaryView({ missionId }: { missionId: string }) {
 }
 
 const styles = StyleSheet.create({
-  grow: { flex: 1 },
-  preview: { flexDirection: "row", gap: 10, padding: 12, borderRadius: 14 },
-  emorow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 999,
-  },
-  emo: { width: 44, height: 44, borderRadius: 22 },
-  emoIn: { alignItems: "center", justifyContent: "center" },
-  emoText: { fontSize: 26, lineHeight: 34 },
-  // The action groups, divided as the menu divides them.
-  groups: { gap: 12 },
   tiles: { flexDirection: "row", gap: 8 },
   tileBtn: { flex: 1 },
   // The four share the list's width and edges (its sides are theirs), each a flat raised square as the list is.

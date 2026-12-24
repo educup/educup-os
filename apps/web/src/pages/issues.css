@@ -1957,9 +1957,6 @@ html .issue-ask__other:focus-visible:not([data-pointed]) {
   padding: 0;
   outline: none;
 }
-.issue-new__files.ac-composer__attachments {
-  padding: 4px 0;
-}
 .issue-new__hint {
   display: flex;
   align-items: center;

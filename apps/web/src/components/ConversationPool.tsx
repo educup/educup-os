@@ -78,6 +78,13 @@ interface RouteMatch {
   evictKey: string | null;
 }
 
+/**
+ * Marks a conversation's address that says more than which conversation it is (a thread, an agent's page or a file
+ * in its panel): the conversation it leaves still reads the address while it is on screen, so a switch to or from one
+ * is drawn at once (`ConversationOutlet`).
+ */
+const WITH_SEARCH = "~";
+
 function selectConversationKey(
   orgId: string,
   leaf: { routeId?: string; params?: unknown; search?: unknown } | undefined,
@@ -90,20 +97,22 @@ function selectConversationKey(
     (typeof search.m === "string" && search.m.length > 0) ||
     (typeof search.adjust === "string" && search.adjust.length > 0);
   const prefix = hasJump ? "evict:" : "";
+  const mark = Object.keys(search).length > 0 ? WITH_SEARCH : "";
 
   if (leaf.routeId === "/org/$orgId/c/$channelId" && typeof params.channelId === "string" && params.channelId) {
-    return `${prefix}c:${params.channelId}`;
+    return `${prefix}c:${params.channelId}${mark}`;
   }
   if (leaf.routeId === "/org/$orgId/dm/agent/$agentId" && typeof params.agentId === "string" && params.agentId) {
-    return `${prefix}dm-agent:${params.agentId}`;
+    return `${prefix}dm-agent:${params.agentId}${mark}`;
   }
   if (leaf.routeId === "/org/$orgId/dm/person/$userId" && typeof params.userId === "string" && params.userId) {
-    return `${prefix}dm-person:${params.userId}`;
+    return `${prefix}dm-person:${params.userId}${mark}`;
   }
   return "";
 }
 
-function parseConversationKey(routeKey: string): RouteMatch {
+function parseConversationKey(withMark: string): RouteMatch {
+  const routeKey = withMark.endsWith(WITH_SEARCH) ? withMark.slice(0, -WITH_SEARCH.length) : withMark;
   if (!routeKey) return { entry: null, evictKey: null };
   if (routeKey.startsWith("evict:")) return { entry: null, evictKey: routeKey.slice("evict:".length) };
   if (routeKey.startsWith("c:")) {

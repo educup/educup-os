@@ -8,16 +8,9 @@ import { LoadFailed } from "../shared/FirstUse";
 import { useMeId } from "../shared/hooks";
 import { PromptForm } from "../shared/PromptForm";
 import { useSheet } from "../shared/SheetHost";
+import type { ReportTarget } from "./logic";
 
-export function ReportSheet({
-  orgId,
-  target,
-  name,
-}: {
-  orgId: string;
-  target: { messageId: string; personId: string | null } | { userId: string };
-  name: string;
-}) {
+export function ReportSheet({ orgId, target, name }: { orgId: string; target: ReportTarget; name: string }) {
   const api = useApi();
   const { t } = useTranslation();
   const toast = useToast();

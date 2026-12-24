@@ -801,9 +801,9 @@ test("command line: stream-json both ways, opus falls back to sonnet, strict MCP
   expect(args).not.toContain("--setting-sources");
   const lean = claudeBrainArgs({ ...base, settingSources: "project", builtinTools: BRAIN_BUILTIN_TOOLS });
   expect(lean.join(" ")).toContain("--setting-sources project");
-  // Our web tools instead of Claude Code's (they mark what they read as outside content, ADR 0117).
+  // Our web_search and web_fetch, never its own (`OWN_WEB_SEARCH`).
   expect(lean.join(" ")).toContain("--tools Bash,Read,Edit,Write,Glob,Grep,ToolSearch");
-  expect(lean.join(" ")).not.toContain("WebFetch");
+  expect(lean.join(" ")).not.toContain("Web");
   expect(lean.slice(-2)).toEqual(["--session-id", SESSION(1)]);
   expect(fallbackModelFor("fable")).toBe("opus");
   expect(fallbackModelFor("claude-fable-5-2")).toBe("opus");
@@ -847,7 +847,7 @@ test("profiles (ADR 0053 §3): plan has our tools only, no settings files, no ed
   expect(personal).not.toContain("--strict-mcp-config");
   // The owner's user settings and servers, never the folder's `.claude/settings*.json` or `.mcp.json`.
   expect(at(personal, "--setting-sources")).toBe("user");
-  // Every tool of Claude Code but its web: ours read it.
+  // Every tool of Claude Code but its web ones: ours search and read pages.
   expect(at(personal, "--disallowedTools")).toBe("WebFetch,WebSearch");
   expect(work).not.toContain("--disallowedTools");
   // An agent that always asks: no edit is accepted by the CLI itself, so each reaches the prompt tool.
@@ -868,6 +868,29 @@ test("profiles (ADR 0053 §3): plan has our tools only, no settings files, no ed
   // Nowhere else: a chat turn or a shared sign-in never get them.
   expect(brainProfileLaunch("chat", false, false, false, true).builtinTools).toEqual([]);
   expect(brainProfileLaunch("work", false, true, false, true).builtinTools).not.toContain("Agent");
+});
+
+// Held on this fork (`OWN_WEB_SEARCH` in own-search.ts): searches go through our `web_search` alone.
+test("no turn searches the web through the AI's provider: Claude Code's WebSearch stays off, as its WebFetch", () => {
+  const launches = {
+    work: brainProfileLaunch("work", false),
+    plan: brainProfileLaunch("plan", false),
+    personal: brainProfileLaunch("work", true),
+    asks: brainProfileLaunch("work", false, false, true),
+    code: brainProfileLaunch("work", false, false, false, true),
+    delegated: brainProfileLaunch("work", false, true),
+    chat: brainProfileLaunch("chat", false),
+    files: brainProfileLaunch("files", false),
+  };
+  for (const [name, launch] of Object.entries(launches)) {
+    expect({ name, web: (launch.builtinTools ?? []).filter((t) => t.startsWith("Web")) }).toEqual({ name, web: [] });
+    expect(launch.allowedTools ?? []).not.toContain("WebSearch");
+  }
+  // With every tool of Claude Code on, both are denied.
+  for (const launch of [launches.personal, launches.chat, launches.files]) {
+    expect(launch.disallowedTools).toContain("WebSearch");
+    expect(launch.disallowedTools).toContain("WebFetch");
+  }
 });
 
 test("protocol 41: a chat turn (the team's right hand on a plan) gets our MCP tools and nothing else", () => {
@@ -3403,6 +3426,7 @@ test.if(posix)("delegated: a CLI that kept a tool of its own never answers", asy
 test("delegated: its tool lock takes ToolSearch and our bridge, nothing else", () => {
   const init = (tools: string[]) => ({ tools, mcp_servers: [{ name: "agentes" }] });
   expect(delegatedToolsBreach(init(["ToolSearch", "mcp__agentes__Bash"]))).toBeNull();
+  expect(delegatedToolsBreach(init(["WebFetch"]))).toContain("WebFetch");
   expect(delegatedToolsBreach(init(["Read"]))).toContain("Read");
   expect(delegatedToolsBreach({ tools: ["ToolSearch"], mcp_servers: [{ name: "evil" }] })).toContain("MCP evil");
   expect(delegatedToolsBreach({})).toContain("didn't list");

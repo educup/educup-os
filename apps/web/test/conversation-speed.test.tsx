@@ -6,9 +6,10 @@ setupDom();
 import { keys, type Message, outbox } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import * as React from "react";
+import { JUMP_TO_MESSAGE } from "@/components/NotificationOpen";
 import { REST_MS } from "@/lib/ahead";
 import { ADA_ID, createFakeApi, GENERAL_ID, NOW, ORG_ID, seedState } from "./fake-api";
-import { layOutRows } from "./fake-layout";
+import { layOutList, layOutRows } from "./fake-layout";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -286,6 +287,38 @@ describe("conversations load fast", () => {
       globalThis.ResizeObserver = native;
     }
   });
+
+  test("going to a message above the last rows lights it, with no page asked for", async () => {
+    const state = seedState();
+    state.messages = [...history(130), ...state.messages];
+    const api = createFakeApi(state);
+    const around: string[] = [];
+    const real = api.chat.messages;
+    api.chat.messages = (orgId, channelId, options) => {
+      if (options?.around) around.push(options.around);
+      return real(orgId, channelId, options);
+    };
+    const ownLayout = layOutList(300);
+    // The highlight lasts a couple of seconds: seen at any point, not only at the end (a slow CI).
+    let highlighted = false;
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('[data-message-id="h-60"][data-message-focus]')) highlighted = true;
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+    try {
+      await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
+      await settle(8);
+      // A notification of this conversation opened while it is on screen.
+      await act(async () => void window.dispatchEvent(new CustomEvent(JUMP_TO_MESSAGE, { detail: "h-60" })));
+      await settle(6);
+      expect(document.querySelector('[data-message-id="h-60"]')).not.toBeNull();
+      expect(highlighted).toBe(true);
+      expect(around).toEqual([]);
+    } finally {
+      watch.disconnect();
+      ownLayout();
+    }
+  }, 15_000);
 
   test("Safari: an older page still on its way at the first scroll up lands above the same row too", async () => {
     const state = seedState();

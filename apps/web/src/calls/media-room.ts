@@ -11,6 +11,7 @@ import {
 import type { CallAgentActivity, CallMember } from "@agenteschat/client/lib/call-store";
 import { followLevel } from "@agenteschat/ui/agent/engine";
 import {
+  DisconnectReason,
   type LocalTrack,
   type Participant,
   type RemoteParticipant,
@@ -19,7 +20,7 @@ import {
   RoomEvent,
   Track,
 } from "livekit-client";
-import { type CallMedia, CallMediaError, type CallMediaHandlers, isMicBlocked } from "./media";
+import { type CallMedia, CallMediaError, type CallMediaHandlers, type CallMediaStatus, isMicBlocked } from "./media";
 
 /** How often voices' levels are measured (ms). */
 const LEVEL_EVERY_MS = 20;
@@ -49,6 +50,13 @@ interface VideoView {
   source: "camera" | "screen";
   el: HTMLVideoElement;
   track: Track | undefined;
+}
+
+/** Why the room let go of me, for what comes next: final, the room gone, or a connection worth rejoining. */
+function closedBy(reason: DisconnectReason | undefined): CallMediaStatus {
+  if (reason === DisconnectReason.PARTICIPANT_REMOVED || reason === DisconnectReason.DUPLICATE_IDENTITY) return "ended";
+  if (reason === DisconnectReason.ROOM_DELETED || reason === DisconnectReason.ROOM_CLOSED) return "gone";
+  return "lost";
 }
 
 /** Joins the call's room on the media server: everyone's audio plays, my mic publishes, faces and captions arrive. */
@@ -189,8 +197,8 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
       on.status("connected");
       changed();
     })
-    .on(RoomEvent.Disconnected, () => {
-      if (!leaving) on.status("ended");
+    .on(RoomEvent.Disconnected, (reason) => {
+      if (!leaving) on.status(closedBy(reason));
     });
 
   const cleanup = () => {

@@ -49,6 +49,7 @@
     "./chip-tones": "./src/chip-tones.ts",
     "./diff": "./src/diff.ts",
     "./emoji-data": "./src/emoji-data.ts",
+    "./file-name": "./src/file-name.ts",
     "./format": "./src/format.ts",
     "./image-size": "./src/image-size.ts",
     "./markdown": "./src/markdown.ts",

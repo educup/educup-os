@@ -40,6 +40,7 @@ import { brand } from "@agenteschat/i18n/brand";
 import { commandApproval, lonePush, pushesOwnBranches, pushThroughProxy } from "./command-gate";
 import { RUNNER_VERSION } from "./errors";
 import { type LocalSpawn, serveLocal, toolPrefixOf } from "./local-mcp";
+import { NATIVE_SEARCH_TOOLS } from "./own-search";
 
 /**
  * The local `agentes` MCP server of a mission task (protocol 5, ADR 0029).
@@ -1626,8 +1627,12 @@ export const chatToolsBreach = (init: Record<string, unknown>, servers: readonly
 export const filesToolsBreach = (init: Record<string, unknown>, servers: readonly string[] = []) =>
   toolsBreach(init, FILES_TOOLS, servers);
 
-/** The same for a delegated CLI, which keeps ToolSearch to load our tools and nothing else of its own. */
-export const delegatedToolsBreach = (init: Record<string, unknown>) => toolsBreach(init, ["ToolSearch"]);
+/**
+ * The same for a delegated CLI, which keeps ToolSearch to load our tools and its web search, nothing else of its own
+ * (`DELEGATED_BUILTIN_TOOLS` in brain.ts).
+ */
+export const delegatedToolsBreach = (init: Record<string, unknown>) =>
+  toolsBreach(init, ["ToolSearch", ...NATIVE_SEARCH_TOOLS]);
 
 function toolsBreach(
   init: Record<string, unknown>,

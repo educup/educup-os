@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { en as enStrings, ptBR, resources } from "@agenteschat/i18n";
+import { brand } from "@agenteschat/i18n/brand";
 import i18next, { type TFunction } from "i18next";
 import { ApiError, createFileRequester, createRequester, invitationQuery, NetworkError } from "../src/index";
 import {
@@ -129,6 +130,28 @@ describe("a failed request in the person's words (errorText)", () => {
       expect(offline(() => errorText(t, network))).toBe("common.offline");
       expect(offline(() => errorText(t, proxy))).toBe("common.offline");
     }
+  });
+
+  test("a host the server couldn't resolve says the server couldn't, and names both allow-lists", () => {
+    const lang = (lng: string) => {
+      const instance = i18next.createInstance();
+      void instance.init({ lng, fallbackLng: "en", resources, initAsync: false });
+      return instance.t;
+    };
+    const unresolved = new ApiError(400, "url.not_found", "Couldn't find git.corp.example", {
+      host: "git.corp.example",
+    });
+    expect(errorText(lang("en"), unresolved)).toBe(
+      enStrings.errors.said.hostNotFound.replace("{{brandName}}", brand.name),
+    );
+    expect(errorText(lang("pt-BR"), unresolved)).toBe(
+      ptBR.errors.said.hostNotFound.replace("{{brandName}}", brand.name),
+    );
+    const internal = new ApiError(400, "url.internal", "This address points to an internal network", {
+      host: "git.corp.example",
+    });
+    expect(errorText(lang("en"), internal)).toBe(enStrings.errors.said.privateNetwork);
+    expect(errorText(lang("pt-BR"), internal)).toBe(ptBR.errors.said.privateNetwork);
   });
 
   test("a 500 says it failed on our side in both languages, never the server's own line", () => {
@@ -646,6 +669,10 @@ const PLAIN_LINE = new Set([
   "action_card.not_requester",
   "action_card.unknown",
   "action_card.yours",
+  // A plugin an .agentes package asked for (ADR 0301, addendum of 2026-12-15): Lodi's card offers Install only once the
+  // package is in, and only on the rows the package asked for (`packagePluginRows`).
+  "agent_package.not_installed",
+  "agent_package.plugin",
   // Every "Responde a" picker and drag offers only what `mayReportTo` allows, the server's own rules.
   "agent.reports_to",
   "agent_proposal.yours",

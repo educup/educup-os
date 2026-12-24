@@ -244,6 +244,11 @@ const PLUS_SLIDE = 12;
  * takes a button to the capsule's height under the finger, up to its own edges.
  */
 const INSET = (FIELD - SEND) / 2;
+/**
+ * The corner of a card in the field's row of files (`attachments`): it sits `INSET` from the field's top and side, so
+ * its corner is concentric with the field's.
+ */
+export const COMPOSER_FILE_RADIUS = FIELD / 2 - INSET;
 /** Between the capsule's parts: the "+", the words, the emojis' button and the one at its end. */
 const FIELD_GAP = 8;
 /**
@@ -1228,9 +1233,8 @@ const styles = StyleSheet.create({
   inputBox: { width: 0, flexGrow: 1, minWidth: 0 },
   wideInput: { width: "100%", paddingHorizontal: FIELD_GAP },
   spacer: { flex: 1 },
-  // The field's whole width; its thumbnails sit as far from the field's rounded corner as their own corner is round
-  // (12, the field's own padding over them included).
-  attachRow: { width: "100%", paddingTop: 12 - INSET },
+  // The field's whole width, its cards as far from its top as from its side (`COMPOSER_FILE_RADIUS`).
+  attachRow: { width: "100%" },
   inputFill: { flex: 0, width: "100%" },
   // Over the empty field's one line, centered on it.
   placeholder: { ...StyleSheet.absoluteFill, justifyContent: "center" },

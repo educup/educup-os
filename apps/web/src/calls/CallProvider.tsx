@@ -1,6 +1,7 @@
 import {
   ApiError,
   applyCallEvent,
+  type CallJoin,
   type CallRinging,
   callKeys,
   callRingEndedOf,
@@ -18,6 +19,8 @@ import {
   callIdleStage,
   callIdleStart,
 } from "@agenteschat/client/lib/call-idle";
+import { type Rejoiner, rejoinIsOver, startReconnectSounds, startRejoin } from "@agenteschat/client/lib/call-reconnect";
+import { callMediaReporter } from "@agenteschat/client/lib/call-roster";
 import {
   callSoundsBetween,
   RING_BACK_FIRST_MS,
@@ -39,13 +42,23 @@ import {
 import { playSound } from "@agenteschat/client/lib/sounds";
 import { stopVoicePlayback } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useOrg } from "@/components/org-context";
 import { holdReload } from "@/lib/app-version";
 import { useStorePart, useValueStore, type ValueStore } from "@/lib/value-store";
 import { useWhileShown } from "@/lib/visit";
 import { useRealtimeConnection } from "@/realtime/context";
-import { type CallMedia, CallMediaContext, CallMediaError, voiceLevels } from "./media";
+import { type CallMedia, CallMediaContext, CallMediaError, type CallMediaStatus, voiceLevels } from "./media";
 import "./calls.css";
 
 export interface CallsValue {
@@ -63,6 +76,8 @@ export interface CallsValue {
   /** "Stay" on Still here?, or any tap in the call: it isn't idle. */
   stay(): void;
   retryMic(): void;
+  /** Try again after Couldn't reconnect: another round of rejoins, as long as the first. */
+  reconnect(): void;
   clearEnded(): void;
   /** A call ringing me now, if any. */
   ringing: CallRinging | null;
@@ -71,10 +86,43 @@ export interface CallsValue {
   /** Keeps a participant's camera or screen in a `<video>`, from when there is a room; the same function for good. */
   attachVideo(identity: string, source: "camera" | "screen", el: HTMLVideoElement): () => void;
   level(identity: string): { current: number };
-  /** Conversations on screen now that show their call (the small window shows only away from them). */
-  shown: string[];
+  /** Conversations on screen now that show their call (the small window shows only away from them): `useCallShown`. */
+  shown: ShownCalls;
   /** A conversation's call is on screen until the returned cleanup. */
   markShown(channelId: string): () => void;
+}
+
+/**
+ * The conversations on screen that show their call, a store of its own and not state in the context's value: one comes
+ * into view or leaves with every switch between conversations, and a new value there would have every reader of the
+ * calls drawn again, the whole workspace's tree walked to find them.
+ */
+interface ShownCalls {
+  has(channelId: string): boolean;
+  subscribe(listener: () => void): () => void;
+}
+
+function createShownCalls(): ShownCalls & { mark(channelId: string): () => void } {
+  let list: string[] = [];
+  const listeners = new Set<() => void>();
+  const changed = (next: string[]) => {
+    list = next;
+    for (const listener of listeners) listener();
+  };
+  return {
+    has: (channelId) => list.includes(channelId),
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    mark: (channelId) => {
+      changed([...list, channelId]);
+      return () => {
+        const i = list.indexOf(channelId);
+        if (i >= 0) changed([...list.slice(0, i), ...list.slice(i + 1)]);
+      };
+    },
+  };
 }
 
 const NO_CALLS: ValueStore<CallsValue | null> = { get: () => null, subscribe: () => () => {} };
@@ -97,6 +145,14 @@ export function useCallState<T>(select: (s: CallSnapshot) => T): T {
 
 /** Whether this tab is in a call: the voice-note recorder steps aside meanwhile (one owner of the mic). */
 export const useInCall = () => useCallState((s) => s.callId !== null);
+
+const NONE_SHOWN: ShownCalls = { has: () => false, subscribe: () => () => {} };
+
+/** Whether a conversation on screen shows the call of `channelId` now (`markShown`). */
+export function useCallShown(channelId: string | null): boolean {
+  const shown = useCalls()?.shown ?? NONE_SHOWN;
+  return useSyncExternalStore(shown.subscribe, () => channelId !== null && shown.has(channelId));
+}
 
 const problemOf = (error: unknown): CallProblem =>
   error instanceof CallMediaError
@@ -151,20 +207,18 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     };
   }, []);
   const level = useMemo(() => voiceLevels(() => media.current), []);
+  /** Our own rejoin while it runs (`call-reconnect.ts`). */
+  const rejoiner = useRef<Rejoiner | null>(null);
+  /** Each room this tab connects gets the next number: a room let go of can't move the call any more. */
+  const generation = useRef(0);
+  const onMediaStatus = useRef<(status: CallMediaStatus) => void>(() => {});
   const idle = useRef<CallIdleState>(callIdleStart(Date.now()));
   const lastPosted = useRef(0);
   const clientId = useMemo(tabId, []);
   const me = `u:${useOrg().me.user.id}`;
   const [ringing, setRinging] = useState<CallRinging | null>(null);
-  const [shown, setShown] = useState<string[]>([]);
-  const markShown = useCallback((channelId: string) => {
-    setShown((list) => [...list, channelId]);
-    return () =>
-      setShown((list) => {
-        const i = list.indexOf(channelId);
-        return i < 0 ? list : [...list.slice(0, i), ...list.slice(i + 1)];
-      });
-  }, []);
+  const shown = useMemo(createShownCalls, []);
+  const markShown = shown.mark;
 
   const postActivity = useCallback(
     (force = false) => {
@@ -177,8 +231,45 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     [api, orgId, store],
   );
 
+  /** The room for this call's join, its events feeding the store until another room takes over. */
+  const connectMedia = useCallback(
+    (join: CallJoin) => {
+      const gen = ++generation.current;
+      const current = () => gen === generation.current;
+      return connect(join, {
+        on: {
+          members: (members) => {
+            if (current()) store.set((s) => ({ members: keepMembers(s.members, members) }));
+          },
+          face: (identity, event) => {
+            if (!current()) return;
+            store.set((s) => ({
+              faces: { ...s.faces, [identity]: applyFaceEvent(s.faces[identity] ?? FACE_IDLE, event, Date.now()) },
+            }));
+          },
+          caption: (caption) => {
+            if (current()) store.set((s) => ({ captions: withCaption(s.captions, caption) }));
+          },
+          // While a rejoin runs, a room that failed to connect is that try's failure, not a new drop.
+          status: (status) => {
+            if (current() && !rejoiner.current) onMediaStatus.current(status);
+          },
+          speaking: () => {
+            idle.current = callIdleActivity(idle.current, Date.now());
+            if (store.get().idle !== "active") store.set({ idle: "active" });
+            postActivity();
+          },
+        },
+      });
+    },
+    [connect, postActivity, store],
+  );
+
   const finish = useCallback(
     (ended: CallSnapshot["ended"]) => {
+      rejoiner.current?.stop();
+      rejoiner.current = null;
+      generation.current++;
       setRoom(null);
       const { channelId } = store.get();
       store.set({ ...CALL_IDLE_SNAPSHOT, channelId: ended ? channelId : null, ended });
@@ -217,25 +308,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         }
         store.set({ callId: call.id, kind: call.kind, startedAt: call.startedAt });
         idle.current = callIdleStart(Date.now());
-        const handle = await connect(join, {
-          on: {
-            members: (list) => store.set((s) => ({ members: keepMembers(s.members, list) })),
-            face: (identity, event) =>
-              store.set((s) => ({
-                faces: { ...s.faces, [identity]: applyFaceEvent(s.faces[identity] ?? FACE_IDLE, event, Date.now()) },
-              })),
-            caption: (caption) => store.set((s) => ({ captions: withCaption(s.captions, caption) })),
-            status: (status) => {
-              if (status === "ended") finish("ended");
-              else store.set({ status });
-            },
-            speaking: () => {
-              idle.current = callIdleActivity(idle.current, Date.now());
-              if (store.get().idle !== "active") store.set({ idle: "active" });
-              postActivity();
-            },
-          },
-        });
+        const handle = await connectMedia(join);
         if (store.get().channelId !== channelId) {
           handle.disconnect();
           return;
@@ -255,8 +328,87 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         store.set({ status: "idle", callId: null, problem: problemOf(error) });
       }
     },
-    [api, clientId, connect, finish, leave, orgId, postActivity, qc, setRoom, store],
+    [api, clientId, connect, connectMedia, leave, orgId, qc, setRoom, store],
   );
+
+  /**
+   * Back into the same call after the room was lost: a fresh join from core and a new room, with the mic and camera
+   * as they were and the captions kept, retried with a growing wait up to the limit (then Couldn't reconnect).
+   */
+  const rejoin = useCallback(
+    (since: number) => {
+      rejoiner.current?.stop();
+      const { callId, orgId: callOrg } = store.get();
+      if (!callId) return;
+      generation.current++;
+      setRoom(null);
+      store.set({ status: "reconnecting", droppedAt: since });
+      rejoiner.current = startRejoin({
+        since,
+        attempt: async () => {
+          const join = await api.calls.token(callOrg ?? orgId, callId);
+          const handle = await connectMedia(join);
+          if (store.get().callId !== callId) return handle.disconnect();
+          setRoom(handle);
+          const was = store.get();
+          if (was.micOn)
+            await handle.setMic(true).catch((error) => store.set({ micOn: false, problem: problemOf(error) }));
+          if (was.cameraOn) await handle.setCamera(true).catch(() => store.set({ cameraOn: false }));
+          // A shared screen needs the person's own press again: browsers ask for it each time.
+          if (was.screenOn) store.set({ screenOn: false });
+        },
+        onBack: () => {
+          rejoiner.current = null;
+          store.set({ status: "connected", droppedAt: null });
+        },
+        onOver: () => finish("ended"),
+        onGiveUp: () => {
+          rejoiner.current = null;
+          store.set({ status: "lost" });
+        },
+      });
+    },
+    [api, connectMedia, finish, orgId, setRoom, store],
+  );
+
+  onMediaStatus.current = (status) => {
+    const now = store.get();
+    if (status === "reconnecting") {
+      if (now.status === "connected") store.set({ status: "reconnecting", droppedAt: Date.now() });
+    } else if (status === "connected") {
+      store.set({ status: "connected", droppedAt: null });
+    } else if (status === "ended") {
+      finish("ended");
+    } else if (status === "lost") {
+      rejoin(now.droppedAt ?? Date.now());
+    } else if (now.callId) {
+      // Core deletes the room when the call ends: asked first, a normal end never shows as a drop. A room gone while
+      // the call is live (the media server restarted) is rejoined.
+      const since = now.droppedAt ?? Date.now();
+      const callId = now.callId;
+      api.calls.get(now.orgId ?? orgId, callId).then(
+        (call) => {
+          if (store.get().callId !== callId) return;
+          if (call.state === "live") rejoin(since);
+          else finish("ended");
+        },
+        (error) => {
+          if (store.get().callId !== callId) return;
+          if (rejoinIsOver(error)) finish("ended");
+          else rejoin(since);
+        },
+      );
+    }
+  };
+
+  // Back online: the next try goes at once instead of waiting out its backoff.
+  const status = useCallSnapshot(store, (s) => s.status);
+  useEffect(() => {
+    if (status !== "reconnecting") return;
+    const now = () => rejoiner.current?.now();
+    window.addEventListener("online", now);
+    return () => window.removeEventListener("online", now);
+  }, [status]);
 
   // Holds the tab on its version while in a call: an update's reload would drop it.
   const callId = useCallSnapshot(store, (s) => s.callId);
@@ -271,6 +423,19 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     },
     [store],
   );
+
+  // My microphone, camera and screen go to the server too: the sidebar shows them to people outside the call.
+  useEffect(() => {
+    const reporter = callMediaReporter((id, m) => api.calls.media(store.get().orgId ?? orgId, id, m));
+    const sync = () => {
+      const s = store.get();
+      if (s.status === "connected" && s.callId)
+        reporter.report(s.callId, { micOn: s.micOn, cameraOn: s.cameraOn, screenOn: s.screenOn });
+      else if (s.status === "idle" || s.status === "ended") reporter.reset();
+    };
+    sync();
+    return store.subscribe(sync);
+  }, [api, orgId, store]);
 
   // Idle auto-end: alone and quiet, "Still here?" at 4 minutes, leaving at 5.
   const stage = useCallSnapshot(store, (s) => s.idle);
@@ -299,14 +464,25 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
   useEffect(() => {
     let prev = store.get();
     let met = false;
-    return store.subscribe(() => {
+    let stopDropSounds: ((back: boolean) => void) | null = null;
+    const unsubscribe = store.subscribe(() => {
       const next = store.get();
       if (next.callId !== prev.callId) met = false;
       if (next.members.some((m) => m.identity !== me)) met = true;
       setRingingBack(!met && ringsBack(next.kind, next, me));
       for (const sound of callSoundsBetween(prev, next, me)) playSound(sound);
+      if (next.status === "reconnecting" && prev.status !== "reconnecting")
+        stopDropSounds = startReconnectSounds(playSound, { heard: prev.status === "lost" });
+      else if (prev.status === "reconnecting" && next.status !== "reconnecting") {
+        stopDropSounds?.(next.status === "connected");
+        stopDropSounds = null;
+      }
       prev = next;
     });
+    return () => {
+      unsubscribe();
+      stopDropSounds?.(false);
+    };
   }, [me, store]);
   useEffect(() => {
     if (!ringingBack) return;
@@ -353,8 +529,13 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
   const toggle = useCallback(
     (key: "micOn" | "cameraOn" | "screenOn", run: (m: CallMedia, on: boolean) => Promise<void>) => {
       const m = media.current;
-      if (!m) return;
       const next = !store.get()[key];
+      if (!m) {
+        // Reconnecting: the rejoin turns the mic and camera back as the person last left them.
+        const dropped = store.get().status === "reconnecting" || store.get().status === "lost";
+        if (dropped && key !== "screenOn") store.set({ [key]: next });
+        return;
+      }
       store.set({ [key]: next });
       run(m, next).catch((error) => {
         const problem = problemOf(error);
@@ -371,7 +552,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       start,
       leave,
       toggleMic: () => {
-        if (media.current) playSound(store.get().micOn ? "mute" : "unmute");
+        if (media.current || store.get().droppedAt !== null) playSound(store.get().micOn ? "mute" : "unmute");
         toggle("micOn", (m, on) => m.setMic(on));
       },
       toggleCamera: () => toggle("cameraOn", (m, on) => m.setCamera(on)),
@@ -387,6 +568,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
           .then(() => store.set({ micOn: true }))
           .catch((error) => store.set({ micOn: false, problem: problemOf(error) }));
       },
+      reconnect: () => rejoin(Date.now()),
       clearEnded: () => store.set({ ended: null, problem: null, ...(store.get().callId ? {} : { channelId: null }) }),
       ringing,
       decline: () => {
@@ -404,7 +586,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       shown,
       markShown,
     }),
-    [api, attachVideo, available, leave, level, markShown, orgId, ringing, shown, start, stay, store, toggle],
+    [api, attachVideo, available, leave, level, markShown, orgId, rejoin, ringing, shown, start, stay, store, toggle],
   );
 
   const calls = useValueStore<CallsValue | null>(value);

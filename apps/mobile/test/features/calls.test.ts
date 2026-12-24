@@ -3,6 +3,8 @@ import {
   activityDue,
   CAPTION_LINES,
   callClock,
+  callDropOf,
+  callDropWords,
   callerOf,
   callRecapOf,
   captionOf,
@@ -22,6 +24,7 @@ import {
   ringEventOf,
   ringsHere,
   rippleModeOf,
+  stripFaces,
   tilesOf,
   transcriptParagraphs,
   voiceBackOn,
@@ -331,5 +334,34 @@ describe("words and places", () => {
     expect(liveCallIn([view], "dm-1")?.id).toBe("call-1");
     expect(liveCallIn([{ ...view, state: "ended" }], "dm-1")).toBeNull();
     expect(liveCallIn(undefined, "dm-1")).toBeNull();
+  });
+
+  test("the strip over the composer: who is in, each with what their device told the server", () => {
+    const view = call([
+      { kind: "person", id: "u-joao", state: "in", voice: null, micOn: false, cameraOn: true, screenOn: true },
+      { kind: "agent", id: "a-1", state: "in", voice: "capped" },
+      { kind: "person", id: "u-bia", state: "ringing", voice: null },
+      { kind: "person", id: "u-lia", state: "joining", voice: null, micOn: true, cameraOn: false, screenOn: false },
+    ]);
+    expect(stripFaces(view)).toEqual([
+      { kind: "person", id: "u-joao", marks: ["screen", "camera", "micOff"] },
+      { kind: "agent", id: "a-1", marks: ["capped"] },
+      { kind: "person", id: "u-lia", marks: [] },
+    ]);
+  });
+});
+
+describe("a dropped call", () => {
+  test("its tiles: the loader while it reconnects, a mark once it gave up, nothing in a call going on", () => {
+    expect(callDropOf("reconnecting")).toBe("trying");
+    expect(callDropOf("lost")).toBe("lost");
+    expect(callDropOf("connected")).toBeUndefined();
+    expect(callDropOf("connecting")).toBeUndefined();
+  });
+
+  test("the line over the tabs says Reconnecting or Couldn't reconnect in place of the clock", () => {
+    expect(callDropWords("reconnecting")).toBe("call.drop.title");
+    expect(callDropWords("lost")).toBe("call.drop.lost");
+    expect(callDropWords("connected")).toBeNull();
   });
 });

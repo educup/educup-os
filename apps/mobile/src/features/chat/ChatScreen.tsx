@@ -94,7 +94,6 @@ import { useKeepPlace } from "./screen/useKeepPlace";
 import { headerFade, LIST_TOP_GAP, nameDropOf } from "./screen/who-logic";
 import { HereReturns, type WorkLine } from "./screen/work-line";
 import { afterLayout } from "./scroll";
-import { createSelecting } from "./selecting";
 import { ThreadLanding, useMarkThreadOpen } from "./thread-open";
 import { withOpacity } from "./turn";
 
@@ -467,8 +466,6 @@ function Chat({
     dir,
     data,
   });
-  // "Select text": the one message whose words are open to select, in place (`SelectingWords`, `SelectingBar`).
-  const [selecting] = useState(createSelecting);
   const {
     canMission,
     canReply,
@@ -476,12 +473,16 @@ function Chat({
     goToPin,
     jumpToMessage,
     onHoldPill,
-    onLongPress,
     onMission,
     onPassage,
+    onMoreReactions,
+    onReport,
+    onHistory,
     onQuote,
     onRemind,
     inChannel,
+    privately,
+    deletes,
     onSelectText,
     openBrowserLine,
     openMembers,
@@ -494,6 +495,7 @@ function Chat({
     rowsRef,
     searchPlace,
     seeConsult,
+    seekQuietly,
     setAround,
     setSeek,
   } = useConversationActions({
@@ -512,8 +514,7 @@ function Chat({
     subtitle,
     personDm,
     leavePlace,
-    onReply,
-    selecting,
+    quoteText,
     openNewMission,
     openRemind,
     follow,
@@ -610,21 +611,27 @@ function Chat({
       onSelectText,
       onMission,
       onRemind,
-      onLongPress,
+      onMoreReactions,
       onRetry,
       onDiscard,
       onPassage,
       onQuote,
       onResend,
       onOfferDone,
+      onReport,
+      onHistory,
       inChannel,
+      privately,
+      deletes,
     }),
     [
       onReply,
       onSelectText,
       onMission,
       onRemind,
-      onLongPress,
+      onMoreReactions,
+      onReport,
+      onHistory,
       onRetry,
       onDiscard,
       onPassage,
@@ -632,6 +639,8 @@ function Chat({
       onResend,
       onOfferDone,
       inChannel,
+      privately,
+      deletes,
     ],
   );
 
@@ -645,8 +654,13 @@ function Chat({
   // "Falar com o Theo" from two agents' conversation: "@theo " in this field, once this screen is in view again.
   const composerRequest = useComposerRequest(channelId, isThread);
   const prefill = focused ? composerRequest : null;
+  // Reply from an album or the picture viewer: its quote over the field, as the message's own Responder.
+  const replyRef = useRef(onReply);
+  replyRef.current = onReply;
   useEffect(() => {
-    if (prefill) takeComposerRequest(prefill.at);
+    if (!prefill) return;
+    takeComposerRequest(prefill.at);
+    if (prefill.reply) replyRef.current(prefill.reply);
   }, [prefill]);
 
   // The composer floats over the list's bottom and rides the keyboard (KeyboardStickyView, on the keyboard library's
@@ -852,8 +866,7 @@ function Chat({
     lift,
     showList: listShows,
     rowsRef,
-    setAround,
-    setSeek,
+    seekQuietly,
     rowData,
     follow,
     data,
@@ -1204,7 +1217,6 @@ function Chat({
                           stoppedRuns={stoppedRuns}
                           stopsMoved={stopsMoved}
                           openedMessages={openedMessages}
-                          selecting={selecting}
                           workLine={workLine}
                           timePull={timePull}
                           timePan={timePan}
@@ -1329,8 +1341,6 @@ function Chat({
                       toEnd={toEnd}
                       floatRest={floatRest}
                       composerFloat={composerFloat}
-                      selecting={selecting}
-                      onQuoteText={quoteText}
                       composerRef={composerRef}
                       onComposerBoxLayout={onComposerBoxLayout}
                       bottomPad={bottomPad}

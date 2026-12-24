@@ -23,7 +23,7 @@ test("a time made after the device changes time zone is in the new zone", () => 
     process.env.TZ = "Asia/Tokyo";
     expect(formatTime("en-GB", AT)).toBe("08:43");
   } finally {
-    process.env.TZ = was;
+    process.env.TZ = was ?? "Etc/UTC";
   }
 });
 

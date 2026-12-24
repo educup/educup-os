@@ -413,7 +413,7 @@ describe("a routine's background run never posts by itself", () => {
     expect(await routineRunById(routineRun.id)).toMatchObject({ status: "failed", code: "interrupted" });
   });
 
-  test("an executor failure after a tool ran keeps its own diagnosis without posting", async () => {
+  test("an executor failure after a tool ran, twice: retried once in its session, it keeps its own diagnosis without posting", async () => {
     let checks = 0;
     const env: ToolSource = {
       name: "env",
@@ -447,7 +447,8 @@ describe("a routine's background run never posts by itself", () => {
     const { run, routine, routineRun } = await backgroundRun();
     await drainOutbox(f.db, handlers);
 
-    expect(checks).toBe(1);
+    // The fake brain calls its tool on every turn; a real CLI is told what already ran and not to repeat it.
+    expect(checks).toBe(2);
     expect((await runById(run.id))?.status).toBe("failed");
     expect(await agentMessages()).toEqual([]);
     expect(f.provider.calls).toHaveLength(0);

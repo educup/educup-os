@@ -21,6 +21,9 @@ export type ChatListStyle = (typeof CHAT_LIST_STYLES)[number];
 /** Where the sidebar lists agents: with the people in Mensagens diretas, or in a part of their own by sector. */
 export const CHAT_AGENT_LISTS = ["dms", "sections"] as const;
 export type ChatAgentList = (typeof CHAT_AGENT_LISTS)[number];
+/** How the wiki's map draws: brain, town, metro lines, bookshelves or the plain graph. Mirrored in packages/client/src/lib/wiki-scene.ts. */
+export const WIKI_VIEWS = ["brain", "town", "lines", "shelves", "graph"] as const;
+export type WikiView = (typeof WIKI_VIEWS)[number];
 
 /** Only what the person chose: a key not here keeps the app's default. */
 export interface ChatPrefs {
@@ -71,6 +74,8 @@ export interface ChatPrefs {
   wallpaper?: Wallpaper;
   /** A conversation's own background, by channel id (`saveConversationWallpaper`); absent: as the others. */
   wallpapers?: Record<string, Wallpaper>;
+  /** The wiki map's last view (`WIKI_VIEWS`); absent: the brain. */
+  wikiView?: WikiView;
 }
 
 /**
@@ -225,6 +230,7 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     hideAdminChannels: typeof o.hideAdminChannels === "boolean" ? o.hideAdminChannels : undefined,
     wallpaper: wallpaperOf(o.wallpaper),
     wallpapers: wallpapersOf(o.wallpapers),
+    wikiView: oneOf(WIKI_VIEWS, o.wikiView),
   };
   return Object.fromEntries(Object.entries(picks).filter(([, v]) => v !== undefined));
 }

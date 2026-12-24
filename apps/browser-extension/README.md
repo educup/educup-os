@@ -105,6 +105,11 @@ To rebuild just the extension, run `bun run --cwd apps/browser-extension build`.
 download and writes `apps/browser-extension/.data/agentes-chat-chromium.zip`. You can also load
 `apps/browser-extension/dist/` directly.
 
+## Release
+
+EducUp OS serves the ZIP from its own server and publishes it nowhere else. Upstream's workflow that tags, releases and
+submits it to the Chrome Web Store isn't in this fork.
+
 ## Run the end-to-end check
 
 Use Linux, a separate X11 display, `xvfb-run`, `xdotool`, `scrot` and a Chromium binary that permits loading

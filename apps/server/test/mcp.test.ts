@@ -138,9 +138,10 @@ describe("protocol", () => {
     const res = await mcp(t, app.access, { jsonrpc: "2.0", id: 1, method: "tools/list" });
     expect(Number(res.headers.get("content-length"))).toBeGreaterThan(0);
     const raw = await res.text();
-    // EducUp fork: 60,100, with the routines' chat.message and chat.reaction events (ADR 0284; DIVERGENCE.md). Upstream:
-    // 60,000, raised only by what chat_actions' mark_unread adds (27 characters).
-    expect(raw.length).toBeLessThan(60_100);
+    // EducUp fork: 60,159, with the routines' chat.message and chat.reaction events (ADR 0284; DIVERGENCE.md). Upstream:
+    // 60,000, raised only by what chat_actions' mark_unread (27 characters) and agent_lifecycle's department_merge (59)
+    // add.
+    expect(raw.length).toBeLessThan(60_159);
     expect(raw).not.toContain("$schema");
     const tools = (JSON.parse(raw) as { result: { tools: Awaited<ReturnType<typeof listTools>> } }).result.tools;
     for (const x of tools) {

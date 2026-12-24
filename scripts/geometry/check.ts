@@ -414,6 +414,7 @@ export const SELF_TESTED = [
   "barend",
   "countfill",
   "iconmark",
+  "treetrunk",
   "calstack",
   "bleed",
   "stampout",

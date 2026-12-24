@@ -5,9 +5,11 @@ import {
   applyVoiceEvents,
   type CallRecapCard,
   type CallsEngine,
+  callMedia,
   callPresence,
   callRecapOf,
   callsAvailable,
+  callToken,
   claimJobs,
   createAgent,
   createChannel,
@@ -16,6 +18,7 @@ import {
   endpointPricesFromUsd,
   failCallRecap,
   forgetVoiceConfig,
+  getCall,
   IDLE_END_MS,
   insertMessage,
   inviteAgent,
@@ -23,9 +26,11 @@ import {
   makeRecapTasks,
   openDm,
   postCallRecap,
+  REJOIN_GRACE_MS,
   RING_MS,
   ringTimedOut,
   STALE_END_MS,
+  setCallMedia,
   spokenRunEnded,
   startOrJoinCall,
   sweepCalls,
@@ -103,6 +108,52 @@ test("a call starts once per conversation: the next person joins it, and it ends
   const [ended] = await f.db.select().from(schema.calls).where(eq(schema.calls.id, first.call.id));
   expect([ended?.state, ended?.endReason]).toEqual(["ended", "empty"]);
   expect(voice.rooms.has(first.call.id)).toBe(false);
+});
+
+test("each one's microphone, camera and screen reach the call's view for the sidebar, and go when they leave", async () => {
+  const room = await channel("standup-media");
+  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, agentId: f.agent.id });
+  const bia = await addMember(f.db, f.org.id, "member", "bia-media");
+  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, userId: bia.id });
+  const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+  await startOrJoinCall(calls, bia.id, f.org.id, room.id);
+  voice.setAgentAnswer({ state: "joined" });
+  await inviteAgent(calls, f.owner.id, f.org.id, call.id, f.agent.id);
+  const seen = async (id: string) =>
+    (await getCall(calls, bia.id, f.org.id, call.id)).participants.find((p) => p.id === id);
+  expect(await seen(f.owner.id)).toMatchObject({ micOn: null, cameraOn: null, screenOn: null });
+
+  await callMedia(calls, f.owner.id, f.org.id, call.id, { micOn: false, cameraOn: true, screenOn: true });
+  expect(await seen(f.owner.id)).toMatchObject({ micOn: false, cameraOn: true, screenOn: true });
+  // The voice service says an agent's, from its seat.
+  await applyVoiceEvents(calls, [
+    {
+      id: "m1",
+      type: "media",
+      callId: call.id,
+      identity: `a:${f.agent.id}`,
+      micOn: true,
+      cameraOn: true,
+      screenOn: false,
+    },
+  ]);
+  expect(await seen(f.agent.id)).toMatchObject({ micOn: true, cameraOn: true, screenOn: false });
+  // The same again changes nothing.
+  expect(
+    await setCallMedia(
+      f.db,
+      call.id,
+      { kind: "person", id: f.owner.id },
+      { micOn: false, cameraOn: true, screenOn: true },
+    ),
+  ).toBe(false);
+
+  await leaveCall(calls, f.owner.id, f.org.id, call.id);
+  expect(await seen(f.owner.id)).toMatchObject({ state: "left", micOn: null, cameraOn: null, screenOn: null });
+  // Out of the call, nothing a device says sticks.
+  await callMedia(calls, f.owner.id, f.org.id, call.id, { micOn: true, cameraOn: true, screenOn: true });
+  expect(await seen(f.owner.id)).toMatchObject({ micOn: null });
+  await endCall(calls, call.id, "empty");
 });
 
 test("no calls where the voice service doesn't serve the workspace, or the workspace is held", async () => {
@@ -249,6 +300,38 @@ test("a personal agent never joins a call, not even its owner's (EducUp fork, AD
   });
   expect((await participants(call.id)).some((p) => p.agentId === dot.id)).toBe(false);
   await endCall(calls, call.id, "empty");
+});
+
+test("a call whose last person dropped stays live for their rejoin, and ends once the rejoin window passes", async () => {
+  const room = await channel("dropped-a");
+  const state = async (id: string) =>
+    (await f.db.select().from(schema.calls).where(eq(schema.calls.id, id)))[0]?.endReason ?? "live";
+  const dropped = (id: string) =>
+    applyVoiceEvents(calls, [
+      {
+        id: `left-${clock.getTime()}`,
+        type: "participant",
+        callId: id,
+        identity: `u:${f.owner.id}`,
+        joined: false,
+        at: clock.toISOString(),
+      },
+    ]);
+  const call = (await startOrJoinCall(calls, f.owner.id, f.org.id, room.id)).call;
+  later(1000);
+  await dropped(call.id);
+  expect(await state(call.id)).toBe("live");
+  later(REJOIN_GRACE_MS - 1000);
+  await sweepCalls(calls);
+  expect(await state(call.id)).toBe("live");
+  const back = await callToken(calls, f.owner.id, f.org.id, call.id);
+  expect(back.token).toContain(call.id);
+  expect((await participants(call.id)).find((p) => p.userId === f.owner.id)?.state).toBe("in");
+  later(1000);
+  await dropped(call.id);
+  later(REJOIN_GRACE_MS + 1000);
+  await sweepCalls(calls);
+  expect(await state(call.id)).toBe("empty");
 });
 
 test("the sweep ends empty calls, a lone silent person's at five minutes, and stale ones the service lost", async () => {

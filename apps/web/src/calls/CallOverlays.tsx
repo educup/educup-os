@@ -7,8 +7,8 @@ import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
-import { useCallState, useCalls } from "./CallProvider";
-import { CallControls } from "./CallStage";
+import { useCallShown, useCallState, useCalls } from "./CallProvider";
+import { CallControls, CallDrop } from "./CallStage";
 import { CallTile, useCallName } from "./CallTile";
 import { CallClock } from "./ConversationCall";
 import { useConversationName, useIsDm, useOpenConversation } from "./conversation";
@@ -27,7 +27,9 @@ function MiniCall() {
   });
   const open = useOpenConversation();
   const place = useConversationName()(channelId);
-  if (!calls || !callId || !channelId || calls.shown.includes(channelId)) return null;
+  const shownHere = useCallShown(channelId);
+  const dropped = useCallState((s) => s.status === "reconnecting" || s.status === "lost");
+  if (!calls || !callId || !channelId || shownHere) return null;
   return (
     <aside className="call-mini" aria-label={t("call.withName", { name: place })}>
       {other && (
@@ -40,7 +42,7 @@ function MiniCall() {
         start={
           <span className="call-mini__who">
             <b>{place}</b>
-            <CallClock since={startedAt} />
+            {dropped ? <CallDrop inline /> : <CallClock since={startedAt} />}
           </span>
         }
         end={

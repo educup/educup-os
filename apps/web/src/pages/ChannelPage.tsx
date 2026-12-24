@@ -147,7 +147,7 @@ import {
 } from "@agenteschat/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@agenteschat/client/lib/everyone";
 import { feedbackOfferFor } from "@agenteschat/client/lib/feedback-offer";
-import { fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@agenteschat/client/lib/files";
+import { fileIcon, fitsUpload, MAX_UPLOAD_MB, previewKind } from "@agenteschat/client/lib/files";
 import { formatClock, formatFullDate, formatTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { useHeldWhile } from "@agenteschat/client/lib/hold";
@@ -230,7 +230,6 @@ import {
   CloseButton,
   Composer,
   type ComposerCommand,
-  ComposerFile,
   type ComposerFormatLabels,
   type ComposerProps,
   type ComposerVoice,
@@ -516,6 +515,7 @@ import { UsageWaitCancel, UsageWaitClosed } from "@/components/UsagePauseCard";
 import { useVoiceSetup } from "@/components/VoiceSetupDialog";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { renderWikiLink } from "@/components/WikiLinks";
+import { composerFileCards } from "@/hooks/composer-file-cards";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { useChatPaste } from "@/hooks/useChatPaste";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
@@ -2695,6 +2695,9 @@ function ChannelView({
   // The target whose page was asked for, and whether it came.
   const [around, setAround] = useState<{ id: string; done: boolean } | null>(null);
   const jumping = useRef(false);
+  // A jump the app made on its own (to an unread thread's root): its target may be a row the conversation never draws
+  // (an agent-only notice is a thread's root), so not finding it is no news to the person.
+  const quietJump = useRef(false);
   const found = focusTarget ? timeline.some((i) => i.kind === "message" && i.message.id === focusTarget) : false;
   // Opened at a message the rows don't hold yet (a saved copy's newest 50, a latest page short of it): they wait as the
   // skeleton, then show landed at it, never first somewhere else to jump from. A jump from here keeps them.
@@ -2728,16 +2731,20 @@ function ChannelView({
       setFocusDone(true);
       const absent = error === undefined || (error instanceof ApiError && error.status === 404);
       // Gone to from a quoted passage: the quote stops leading there, and nothing is said.
-      const quiet = absent && losePassage(focusTarget);
+      const own = jumping.current && quietJump.current;
+      const pressed = jumping.current && !quietJump.current;
+      const quiet = (absent && losePassage(focusTarget)) || own;
+      jumping.current = false;
+      quietJump.current = false;
       const say = () => {
         if (!quiet) toast.show(absent ? t("channel.jumpMissing") : errorText(t, error), "error");
       };
       // Pressed from here: the person stays where they were.
-      if (jumping.current) {
-        jumping.current = false;
+      if (pressed) {
         say();
         return;
       }
+      // Opened at it, or the app's own landing: back at the end, out of the page read around it.
       stick.current = true;
       toBottom();
       say();
@@ -2783,7 +2790,8 @@ function ChannelView({
       .catch(missing);
   }, [found, focusDone, focusTarget, serverRead, introPending, around, reading, drawAll]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
-  const jumpTo = (messageId: string) => {
+  const jumpTo = (messageId: string, quiet = false) => {
+    quietJump.current = quiet;
     if (highlightMessage(scroller.current, messageId)) {
       stick.current = false;
       if (!panel) setSearchOpen(false);
@@ -2831,7 +2839,7 @@ function ChannelView({
     // A thread made from a range has no root in the conversation (its marker stands there).
     const threads = (openThreads.data?.threads ?? []).filter((x) => !x.context);
     const root = unreadThreadRootId(channelList.visible, threads, openedUnread.at, me.user.id);
-    if (root) jumpTo(root);
+    if (root) jumpTo(root, true);
   }, [serverRead, openThreads.isSuccess, readingThreads, channelList]);
   // A message link to this same conversation (a pill) changes only `?m=`: the page stays, so jump to it.
   const linked = useRef(focusMessageId);
@@ -2901,26 +2909,32 @@ function ChannelView({
         void draftThumbnail(file, gone.signal).then((preview) => {
           if (preview && !update({ preview })) objectUrls.revoke(preview);
         });
-      going = stoppableUpload(
-        api,
-        org.id,
-        file,
-        { channelId: channel.id },
-        {
-          progress: (progress) => update({ progress }),
-          waiting: (waiting) => update({ waiting, progress: undefined }),
-          done: (saved) =>
-            update({
-              status: "done",
-              waiting: undefined,
-              upload: undefined,
-              ref: { id: saved.id, version: saved.version, title: saved.title },
-            }),
-          failed: (error) => {
-            if (update({ status: "failed", upload: undefined })) uploadFailed(error);
+      const send = () => {
+        going = stoppableUpload(
+          api,
+          org.id,
+          file,
+          { channelId: channel.id },
+          {
+            progress: (progress) => update({ progress }),
+            waiting: (waiting) => update({ waiting, progress: undefined }),
+            done: (saved) =>
+              update({
+                status: "done",
+                waiting: undefined,
+                upload: undefined,
+                ref: { id: saved.id, version: saved.version, title: saved.title },
+              }),
+            failed: (error) => {
+              const again = () => {
+                if (update({ status: "uploading", progress: undefined, again: undefined, upload })) send();
+              };
+              if (update({ status: "failed", upload: undefined, again })) uploadFailed(error);
+            },
           },
-        },
-      );
+        );
+      };
+      send();
     }
     composer.current?.focus();
   };
@@ -4352,30 +4366,11 @@ function ChannelView({
                                       aboutBar
                                     )
                                   }
-                                  attachments={
-                                    files.length > 0
-                                      ? files.map((f) => (
-                                          <ComposerFile
-                                            key={f.key}
-                                            name={f.name}
-                                            icon={f.icon}
-                                            preview={f.preview}
-                                            detail={formatBytes(i18n.language, f.size)}
-                                            status={f.status}
-                                            progress={f.progress}
-                                            statusLabel={
-                                              f.status === "uploading"
-                                                ? t(f.waiting ? "channel.sendingOffline" : "channel.uploading")
-                                                : f.status === "failed"
-                                                  ? t("channel.uploadFailed")
-                                                  : undefined
-                                            }
-                                            removeLabel={t("channel.removeFile", { name: f.name })}
-                                            onRemove={() => dropFiles((x) => x.key !== f.key)}
-                                          />
-                                        ))
-                                      : undefined
-                                  }
+                                  attachments={composerFileCards(files, {
+                                    t,
+                                    locale: i18n.language,
+                                    remove: (key) => dropFiles((x) => x.key !== key),
+                                  })}
                                   onFiles={canAttach ? addFiles : undefined}
                                   onPasteMissingFiles={pasteMissing}
                                   canSendEmpty={attached.length > 0 || quoteCards.length > 0}
@@ -6575,7 +6570,13 @@ function MessageRow({
               ) : (
                 usageWait && !usageWait.canceled && !usageWait.ended && <UsageWaitCancel message={m} wait={usageWait} />
               )}
-              {question && <QuestionCard question={question} asker={helping ? name : undefined} />}
+              {question && (
+                <QuestionCard
+                  question={question}
+                  asker={helping ? name : undefined}
+                  why={typeof meta.why === "string" ? meta.why : undefined}
+                />
+              )}
               {secretRequest &&
                 (secretRequest.items ? (
                   <SecretItemsCard request={secretRequest} runId={m.agentRunId} />

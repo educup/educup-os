@@ -40,8 +40,8 @@ export interface NativeFile {
   name: string;
   contentType: string;
   bytes: Uint8Array;
-  /** The version read (a media link names exactly it). */
-  version: number;
+  /** The version read (a media link names exactly it); null: a voice recording, which has none. */
+  version: number | null;
 }
 
 export interface NativeConnection {

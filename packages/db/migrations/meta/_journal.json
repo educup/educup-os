@@ -3536,6 +3536,41 @@
       "when": 1798107749121,
       "tag": "0509_agent_voice_source",
       "breakpoints": true
+    },
+    {
+      "idx": 510,
+      "version": "7",
+      "when": 1798107750121,
+      "tag": "0510_brain_model_not_image",
+      "breakpoints": true
+    },
+    {
+      "idx": 511,
+      "version": "7",
+      "when": 1798107751121,
+      "tag": "0511_call_participant_media",
+      "breakpoints": true
+    },
+    {
+      "idx": 512,
+      "version": "7",
+      "when": 1798107752121,
+      "tag": "0512_oauth_client_retired",
+      "breakpoints": true
+    },
+    {
+      "idx": 513,
+      "version": "7",
+      "when": 1798107753121,
+      "tag": "0513_approvals_always_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 514,
+      "version": "7",
+      "when": 1798107754121,
+      "tag": "0514_routing_dropped",
+      "breakpoints": true
     }
   ]
 }

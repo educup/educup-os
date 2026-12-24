@@ -1004,8 +1004,12 @@ export async function routeMessage(
           }
         : { agentId: r.agentId, handle: r.handle, name: r.name, role: r.role, about: cutText(r.instructions, 300) },
     );
+  // The agents a person's message names, by name or handle anywhere in it: the step weighs whether it speaks to them.
+  const named = byAgent ? [] : namesIn(message.body, candidates.map(agentNameable), null);
   // Out of office (ADR 0084 §12): with nothing to think with until a reset, an agent doesn't answer a message nobody
-  // mentioned it in (the others do); a mention still reaches it.
+  // mentioned it in (the others do); a mention still reaches it, and so does its name. A plan reading can be stale
+  // (another replica's, or a window that just reset): one the step hears spoken to runs and waits rather than nobody.
+  const dropped: { agentId: string; why: "out_of_office" }[] = [];
   if (deps.outOfOffice && candidates.length > 0) {
     const out = await deps
       .outOfOffice(
@@ -1013,8 +1017,10 @@ export async function routeMessage(
         candidates.map((c) => c.agentId),
       )
       .catch(() => new Set<string>());
-    candidates = candidates.filter((c) => !out.has(c.agentId));
+    for (const id of out) if (!named.some((n) => n.id === id)) dropped.push({ agentId: id, why: "out_of_office" });
+    candidates = candidates.filter((c) => !dropped.some((d) => d.agentId === c.agentId));
   }
+  const droppedColumn = dropped.length > 0 ? dropped : null;
   // A channel with no agent of its own is people talking: the right hand answers there only when named.
   if (candidates.every((c) => c.rightHand)) candidates = [];
   if (candidates.length === 0) return waitsForPlan ? paused : { runs: [], skipped: "no_candidates" };
@@ -1031,6 +1037,7 @@ export async function routeMessage(
         messageId: message.id,
         strategy,
         candidates: [],
+        dropped: droppedColumn,
         error: reason,
       })
       .onConflictDoNothing()
@@ -1675,6 +1682,7 @@ export async function routeMessage(
         selectedAgentIds: [],
         // The rules' default pick (a failed step's, or the lead's) was past the hour's cap: what `why_no_answer` reads.
         reason: capped ? DEFAULT_CAP : null,
+        dropped: droppedColumn,
         error,
       })
       .onConflictDoNothing()
@@ -1949,6 +1957,7 @@ export async function routeMessage(
             .join("; ")
             .slice(0, 1000) || null,
         usageRecordId: decided.usageRecordId ?? null,
+        dropped: droppedColumn,
         error,
       })
       .onConflictDoNothing()

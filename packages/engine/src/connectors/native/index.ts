@@ -343,7 +343,7 @@ export function nativeFiles(
     runId: ctx.runId,
   };
   /** The files read for the vendor, by id: the version each admitted read read. */
-  const readVersions = new Map<string, number>();
+  const readVersions = new Map<string, number | null>();
   const out: Pick<NativeCall, "file" | "mediaLink"> & { dispatch: (http: typeof fetch) => typeof fetch } = {
     // A file goes to the app only if reading it leaves the run as the gateway judged it (ADR 0283 R3/R5, sixteenth
     // round): one that would hold the run is refused, and its read marks nothing.
@@ -383,7 +383,7 @@ export function nativeFiles(
     // The link names exactly the version the admitted read read (seventeenth round), never one written since.
     mediaLink: async (id) => {
       const read = await out.file(id);
-      return deps.media ? deps.media(ctx.orgId, id, read.version) : null;
+      return deps.media && read.version !== null ? deps.media(ctx.orgId, id, read.version) : null;
     },
   };
   return out;

@@ -3,6 +3,8 @@ import { serviceKey } from "./activity";
 import { escapeRegExp } from "./format";
 import type { Words } from "./routine-view";
 
+export { alwaysOffAtLevel } from "./approval-always";
+
 /**
  * What an approval would do, the same on the web and the phone: its verb (the
  * primary button, "Aprovar merge"), how risky it is (high risk takes a hold,
@@ -125,10 +127,11 @@ export function sqlReadsTarget(action: string | undefined): string | null {
  * "Aprovar sempre" shows on the card: the server offers it on this request and the person may decide it. The server
  * says where (ADR 0173): on every request of an agent that asks only for what is risky, a merge, a deploy and a send
  * too. "Sempre nesta rotina" reaches a routine's own job: the server left merges, deploys, payments and deletions
- * out of that one.
+ * out of that one. Not where it says why it's off for this person (`approveAlwaysOff`): the card shows it faint.
  */
-export const approveAlwaysOffered = (a: Pick<Approval, "status" | "canDecide" | "approveAlways">) =>
-  a.status === "pending" && a.canDecide && Boolean(a.approveAlways);
+export const approveAlwaysOffered = (
+  a: Pick<Approval, "status" | "canDecide" | "approveAlways" | "approveAlwaysOff">,
+) => a.status === "pending" && a.canDecide && Boolean(a.approveAlways) && !a.approveAlwaysOff;
 
 /**
  * Where an action prepared ahead (`runAt`, `schedule_action`) stands: waiting for a person (`asking`), approved and
