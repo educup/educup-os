@@ -19689,6 +19689,7 @@ export const en = {
     said: {
       gone: "This isn't here anymore. Refresh the page and try again.",
       alreadyDone: "This was already answered or finished. Refresh to see how it stands.",
+      alreadySo: "It's already like that. Nothing changed.",
       changed: "This changed in the meantime. Refresh and try again.",
       tooLateUndo: "This can't be undone anymore. Change it by hand.",
       futureTime: "Pick a time in the future.",

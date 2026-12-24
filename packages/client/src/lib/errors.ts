@@ -692,6 +692,8 @@ const KNOWN = {
   "wiki.page_not_found": "errors.said.gone",
   "wiki.version_not_found": "errors.said.gone",
   "action.already_undone": "errors.said.alreadyDone",
+  // A card that asks for what already is: nobody filled anything in, and nothing is wrong.
+  "action.already": "errors.said.alreadySo",
   "device.request_not_found": "errors.said.alreadyDone",
   "action.not_undone": "errors.said.alreadyDone",
   "action_card.asked": "errors.said.alreadyDone",
@@ -728,6 +730,7 @@ const KNOWN = {
   "upload.not_pending": "errors.said.alreadyDone",
   // What an invite card names (a role) moved since: the server rewrote the card, so a refresh shows it as it is.
   "action_card.changed": "errors.said.changed",
+  "proposal.stale": "errors.said.changed",
   "agent.mail_loss_changed": "errors.said.changed",
   // A card for several items, sent as one by an app that predates them.
   "secret.several": "errors.said.changed",

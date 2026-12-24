@@ -95,6 +95,15 @@ export function validationHook<E extends Env>(): Hook<unknown, E, string, unknow
 }
 
 /**
+ * Text with a NUL character (pasted from a terminal or a PDF), which Postgres keeps in no text (22021) nor JSON
+ * (22P05): what the person sent, never a fault of ours, whatever field it came in.
+ */
+function hasNulText(error: unknown): boolean {
+  const cause = error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
+  return cause?.code === "22021" || cause?.code === "22P05";
+}
+
+/**
  * The HTTP answer of a domain error from `@agenteschat/engine`, or of a request Hono refused: [status, code, message,
  * params], or null for another.
  */
@@ -136,6 +145,14 @@ function domainError(error: unknown): [ContentfulStatusCode, string, string, Rec
   // The calls' voice service (ADR 0298) didn't answer: its message names our own paths, never shown.
   if (error instanceof VoiceServiceError) {
     return [503, "call.service_down", "Calls aren't answering right now, try again in a minute"];
+  }
+  if (hasNulText(error)) {
+    return [
+      400,
+      "invalid_request",
+      "The text has a character that can't be saved",
+      { field: "body", issue: "invalid" },
+    ];
   }
   // Hono's own refusals: a body that isn't the JSON or form it claims to be (a dropped upload too).
   if (error instanceof HTTPException && error.status < 500) return [error.status, "invalid_request", error.message];

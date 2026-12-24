@@ -1,4 +1,5 @@
 import { eq, schema } from "@agenteschat/db";
+import { UUID } from "../authority";
 import { listChannels, namesChannel, typedChannelName } from "../channels";
 import { findMember } from "../chat-tools";
 import { ValidationError } from "../errors";
@@ -27,6 +28,8 @@ export const pickOf = (now: Record<string, unknown>, from: Record<string, unknow
 
 export const agentRef = { type: "string", minLength: 1, maxLength: 64, description: "Its @handle." } as const;
 export const idRef = (what: string) => ({ type: "string", minLength: 36, maxLength: 36, description: what }) as const;
+/** The id an `idRef` field holds, or null: 36 characters that are no id name nothing, and the database refuses them. */
+export const idOf = (v: unknown) => (UUID.test(str(v)) ? str(v) : null);
 
 const EVERYONE_NAMES = new Set(["everyone", "todos", "@everyone", "@todos"]);
 

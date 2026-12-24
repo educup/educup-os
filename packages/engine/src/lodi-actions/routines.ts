@@ -12,17 +12,19 @@ import {
 } from "../routines";
 import type { ToolContext } from "../tools/types";
 import type { ActionDeps, WorkspaceAction } from "../workspace-actions";
-import { idRef, obj, serviceOf, str, words } from "./shared";
+import { idOf, idRef, obj, serviceOf, str, words } from "./shared";
 
 const { routines } = schema;
 
 const ROUTINE = idRef("Its id, from list_routines.");
 
 async function routineOf(ctx: Pick<ToolContext, "db" | "orgId">, id: string) {
-  const [row] = await ctx.db
-    .select({ id: routines.id, name: routines.name })
-    .from(routines)
-    .where(and(eq(routines.orgId, ctx.orgId), eq(routines.id, id), isNull(routines.deletedAt)));
+  const [row] = idOf(id)
+    ? await ctx.db
+        .select({ id: routines.id, name: routines.name })
+        .from(routines)
+        .where(and(eq(routines.orgId, ctx.orgId), eq(routines.id, id), isNull(routines.deletedAt)))
+    : [];
   return row ?? `No routine ${id}: list_routines gives their ids.`;
 }
 

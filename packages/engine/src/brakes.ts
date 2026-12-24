@@ -401,7 +401,7 @@ export async function decideCostlyProposal(
       );
     return { updated, delivered };
   });
-  if (!out) throw new ConflictError("This proposal was already decided");
+  if (!out) throw new ConflictError("This proposal was already decided", "proposal.decided");
   if (out.updated && deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(out.updated));
   if (out.delivered) await publishDelivery(deps.pubsub, out.delivered);
   return { state: decision };

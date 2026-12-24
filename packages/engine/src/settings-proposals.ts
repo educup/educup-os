@@ -1,4 +1,4 @@
-import type { PubSub } from "@agenteschat/adapters";
+import { holdEvents, type PubSub } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, isNull, schema } from "@agenteschat/db";
 import { accessInputOf, replaceableGrants, setAgentAccess } from "./access";
 import { moveAgentToGroup } from "./agent-groups";
@@ -907,7 +907,15 @@ export async function revertSettings(
   for (const l of steps)
     if (!same(held(l.field, await valueNow(deps.db, agent, l)), held(l.field, direction === "undo" ? l.to : l.from)))
       throw changedSince();
-  for (const l of steps) await setValue(deps, userId, a.orgId, agent.id, l, direction === "undo" ? l.from : l.to);
+  // All of the lines or none, as when they were applied.
+  const events = holdEvents(deps.pubsub);
+  await deps.db.transaction(async (tx) => {
+    const on = { db: tx as unknown as Database, pubsub: events.pubsub };
+    for (const l of steps) await setValue(on, userId, a.orgId, agent.id, l, direction === "undo" ? l.from : l.to);
+  });
+  // The editors cleared these inside the transaction: a run reading in between may have cached the agent as it was.
+  invalidateOrg(a.orgId);
+  await events.flush();
   // Who it answers and its AI have no event of their own.
   await publishAgentsChanged(deps.pubsub, a.orgId, agent);
 }

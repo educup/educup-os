@@ -19,6 +19,7 @@ import {
   openPersonAgentDm,
   postPersonMessage,
   RIGHT_HAND,
+  removeMember,
   saveSkill,
   type ToolContext,
   undoAgentAction,
@@ -170,6 +171,32 @@ test("a channel moved to a department and nothing else is applied from its card"
   await decideWorkspaceAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, posted?.id ?? "", "apply");
   const [now] = await f.db.select().from(schema.channels).where(eq(schema.channels.id, f.general.id));
   expect(now).toMatchObject({ name: "general", groupId: support?.id });
+});
+
+describe("Undo of a change of several steps", () => {
+  test("puts back all of it or nothing, and can be tried again", async () => {
+    f = await setup({ rightHand: true });
+    const lia = await addMember(f.db, f.org.id, "member", "Lia Teste");
+    const nina = await addMember(f.db, f.org.id, "member", "Nina Teste");
+    const room = await createChannel(f.db, f.owner.id, f.org.id, { name: "help-desk", visibility: "private" });
+    await addChannelMember(f.db, f.owner.id, f.org.id, room.id, { userId: nina.id });
+    const ctx = await lodiRun(f, f.owner.id, "troca a Nina pela Lia no help-desk");
+    await act(f, ctx, {
+      action: "channel_people",
+      input: { channel: "help-desk", add: ["Lia Teste"], remove: ["Nina Teste"] },
+    });
+    const messageId = await reply(f, ctx);
+    // Nina left the workspace: she can't come back to the channel, so Lia stays too.
+    await removeMember(f.db, f.owner.id, f.org.id, nina.id);
+    const undone = await undoMessageActions({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, messageId);
+    expect(undone.failed).toHaveLength(1);
+    expect(undone.actions[0]?.undoneAt ?? null).toBeNull();
+    const seated = await f.db
+      .select({ userId: schema.channelMembers.userId })
+      .from(schema.channelMembers)
+      .where(eq(schema.channelMembers.channelId, room.id));
+    expect(seated.map((s) => s.userId)).toContain(lia.id);
+  });
 });
 
 describe("channels for the person themselves", () => {

@@ -19130,6 +19130,7 @@
     "said": {
       "gone": "Esto ya no está aquí. Actualiza la página e inténtalo de nuevo.",
       "alreadyDone": "Esto ya se respondió o terminó. Actualiza para ver cómo quedó.",
+      "alreadySo": "Ya está así. No cambió nada.",
       "changed": "Esto cambió mientras tanto. Actualiza e inténtalo de nuevo.",
       "tooLateUndo": "Esto ya no se puede deshacer. Cámbialo a mano.",
       "futureTime": "Elige una hora en el futuro.",

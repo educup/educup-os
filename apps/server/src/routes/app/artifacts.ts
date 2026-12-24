@@ -77,6 +77,8 @@ import { exportLive, exportsLive } from "./live-engine";
 import { smallAhead } from "./thumbs";
 
 const tags = ["Drive"];
+/** The largest version number the database keeps. */
+const INT_MAX = 2_147_483_647;
 const Kind = z.enum([
   "document",
   "table",
@@ -1038,7 +1040,7 @@ export function artifactRoutes(deps: AppDeps) {
       summary: "Keep an audio file's wave and length, measured by the first app that played it (kept once)",
       request: {
         params: ArtifactParams,
-        query: z.object({ version: z.coerce.number().int().min(1) }),
+        query: z.object({ version: z.coerce.number().int().min(1).max(INT_MAX) }),
         body: body(
           z.object({
             peaks: z.array(z.number().min(0).max(1)).max(200),
@@ -1075,7 +1077,7 @@ export function artifactRoutes(deps: AppDeps) {
       summary: "Keep a video's stills and length, drawn by the first app that showed it (each kept once)",
       request: {
         params: ArtifactParams,
-        query: z.object({ version: z.coerce.number().int().min(1) }),
+        query: z.object({ version: z.coerce.number().int().min(1).max(INT_MAX) }),
         body: body(VideoStillsInput),
       },
       responses: { 200: json(VideoFacts), 429: errorResponse("Too many stills (`rate_limited`)"), ...errors },
@@ -1098,7 +1100,7 @@ export function artifactRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "What a live block shows, the same for everyone in its conversation (ADR 0113)",
-      request: { params: ArtifactParams, query: z.object({ version: z.coerce.number().int().min(1) }) },
+      request: { params: ArtifactParams, query: z.object({ version: z.coerce.number().int().min(1).max(INT_MAX) }) },
       responses: { 200: json(BlockState), ...errors },
     }),
     async (c) => {
@@ -1120,7 +1122,7 @@ export function artifactRoutes(deps: AppDeps) {
         params: ArtifactParams,
         body: body(
           z.object({
-            version: z.number().int().min(1),
+            version: z.number().int().min(1).max(INT_MAX),
             values: z.record(z.string().max(64), z.unknown()).refine((v) => Object.keys(v).length <= BLOCK_STATE_KEYS),
           }),
         ),

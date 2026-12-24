@@ -45462,6 +45462,9 @@
   "errors.said.alreadyDone": {
     "value": "This was already answered or finished. Refresh to see how it stands."
   },
+  "errors.said.alreadySo": {
+    "value": "It's already like that. Nothing changed."
+  },
   "errors.said.changed": {
     "value": "This changed in the meantime. Refresh and try again."
   },
