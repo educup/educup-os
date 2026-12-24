@@ -1,8 +1,8 @@
 import { parseChart } from "@agenteschat/client/lib/chart";
 import { loneEmojis } from "@agenteschat/client/lib/emoji-text";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
-import { memo, useMemo, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Fragment, memo, type RefObject, useContext, useMemo, useState } from "react";
+import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
 import { Icon, Text } from "@/ui";
 import { RADIUS } from "@/ui/radius";
 import { useColors } from "../shared/hooks";
@@ -13,6 +13,7 @@ import { keepOpen, keptOpen } from "./kept-sizes";
 import { blockGap, blocksOf, CHAT_TEXT_MAX_SCALE, type ChatText, type Inline, loneEmojiText } from "./logic";
 import { useRowLook, WordsSurfaceContext } from "./look";
 import { Spans } from "./MessageSpans";
+import { LitPassageContext, litBlocks } from "./passage-lit";
 import { TableCard } from "./TableCard";
 
 /**
@@ -80,7 +81,27 @@ export const MessageText = memo(function MessageText({
         ? loneEmojiText(sized, lone)
         : (sized ?? styles.line);
   const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
-  const spans = (inline: Inline[]) => (
+  // A passage quoted elsewhere and gone to from there: its words on a plate for a moment.
+  const passage = useContext(LitPassageContext);
+  const passageText = passage?.text;
+  const lit = useMemo(() => (passageText ? litBlocks(blocks, passageText) : null), [blocks, passageText]);
+  /** The first block of it, which the row measures. */
+  const litRef = <T,>(i: number) => (lit?.first === i ? (passage?.block as unknown as RefObject<T | null>) : undefined);
+  const spans = (inline: Inline[], i: number) => {
+    const runs = lit?.runs.get(i);
+    if (!runs) return words(inline);
+    return runs.map((run, n) => {
+      const key = `run${n}`;
+      return run.lit ? (
+        <RNText key={key} style={{ backgroundColor: `${c.amber}${passage?.alpha}` }}>
+          {words(run.inline)}
+        </RNText>
+      ) : (
+        <Fragment key={key}>{words(run.inline)}</Fragment>
+      );
+    });
+  };
+  const words = (inline: Inline[]) => (
     <Spans
       inline={inline}
       channelRefs={channelRefs}
@@ -133,14 +154,14 @@ export const MessageText = memo(function MessageText({
           case "heading":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone="ink" style={[line, headed, inked, above]} {...fit}>
-                {spans(b.inline)}
+              <Text key={i} ref={litRef(i)} variant={variant} tone="ink" style={[line, headed, inked, above]} {...fit}>
+                {spans(b.inline, i)}
               </Text>
             );
           case "bullet":
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[styles.bullet, above]}>
+              <View key={i} ref={litRef(i)} style={[styles.bullet, above]}>
                 {b.ordinal ? (
                   <Text variant={variant} tone="faint" style={[line, styles.ordinal, inked]} {...fit}>
                     {`${b.ordinal}.`}
@@ -152,7 +173,7 @@ export const MessageText = memo(function MessageText({
                   </View>
                 )}
                 <Text variant={variant} tone={tone} style={[line, styles.item, inked]} {...fit}>
-                  {spans(b.inline)}
+                  {spans(b.inline, i)}
                 </Text>
               </View>
             );
@@ -168,17 +189,29 @@ export const MessageText = memo(function MessageText({
               // A quote reads on a plate a step off what is around it (on my solid bubble, its ink's), never a colored
               // bar at its left edge.
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <View key={i} style={[styles.quote, { backgroundColor: ink ? `${ink}26` : c.plate }, above]}>
+              <View
+                key={i}
+                ref={litRef(i)}
+                style={[styles.quote, { backgroundColor: ink ? `${ink}26` : c.plate }, above]}
+              >
                 <Text variant={variant} tone="muted" style={[line, inked]} {...fit}>
-                  {spans(b.inline)}
+                  {spans(b.inline, i)}
                 </Text>
               </View>
             );
           default:
             return (
-              // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
-              <Text key={i} variant={variant} tone={tone} style={[line, inked, above]} selectable={selectable} {...fit}>
-                {spans(b.inline)}
+              <Text
+                // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
+                key={i}
+                ref={litRef(i)}
+                variant={variant}
+                tone={tone}
+                style={[line, inked, above]}
+                selectable={selectable}
+                {...fit}
+              >
+                {spans(b.inline, i)}
               </Text>
             );
         }
@@ -273,12 +306,15 @@ function Details({
         </View>
       </Pressable>
       {open ? (
-        <MessageText
-          body={body}
-          muted={muted}
-          {...(accent ? { accent } : {})}
-          {...(channelRefs ? { channelRefs } : {})}
-        />
+        // The message's own words are where a passage is looked for, never what a block of it hides.
+        <LitPassageContext.Provider value={null}>
+          <MessageText
+            body={body}
+            muted={muted}
+            {...(accent ? { accent } : {})}
+            {...(channelRefs ? { channelRefs } : {})}
+          />
+        </LitPassageContext.Provider>
       ) : null}
     </View>
   );

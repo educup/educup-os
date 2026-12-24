@@ -1,0 +1,53 @@
+/* The passages the next message quotes (`QuoteCards`), over the composer's text: three to be seen, the rest scrolled. */
+.quote-cards {
+  --quote-card-h: calc(2lh + 2 * var(--space-1));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-height: calc(3 * var(--quote-card-h) + 2 * var(--space-1));
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+.composer-quote + .quote-cards {
+  margin-top: var(--space-1);
+}
+.quote-card {
+  --passage-tone: var(--passage-light, var(--line-strong));
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--quote-card-h);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-item);
+  background: var(--tray, var(--sunken));
+  box-shadow: inset 3px 0 0 var(--passage-tone);
+  color: var(--muted);
+}
+.quote-card > .ac-icon {
+  flex: none;
+}
+.quote-card__said {
+  flex: 1;
+  min-width: 0;
+}
+.quote-card__who,
+.quote-card__words {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+.quote-card__who {
+  font-weight: 600;
+  color: var(--ink2);
+}
+.quote-card:only-child .quote-card__words {
+  -webkit-line-clamp: 2;
+}

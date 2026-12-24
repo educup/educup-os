@@ -6,7 +6,7 @@ import { renderIdRef } from "@/chat/IdRef";
 import { isLanding } from "@/chat/landing";
 import { WordsRoot } from "@/chat/words-root";
 import { ChartAccent, ChartMessage } from "@/components/ChartBlock";
-import { type ChannelRenderer, Markdown, type WikiLinkRenderer } from "@/lib/markdown";
+import { type ChannelRenderer, Markdown, type PassageRenderer, type WikiLinkRenderer } from "@/lib/markdown";
 
 /**
  * Renders a message body as safe Markdown (bold, italic, `code`, ```blocks```,
@@ -23,6 +23,7 @@ export function MessageBody({
   channelRefs,
   accent = "sky",
   pinFrom = null,
+  passage,
   className,
 }: {
   body: string;
@@ -40,6 +41,8 @@ export function MessageBody({
   accent?: AgentColor;
   /** An agent's saved message: its charts can be pinned to a board (ADR 0135). */
   pinFrom?: { messageId: string; agentId: string } | null;
+  /** Its quoted passages (`usePassages`). */
+  passage?: PassageRenderer | undefined;
   /** On the words' root, beside the Markdown's own. */
   className?: string;
 }) {
@@ -72,6 +75,7 @@ export function MessageBody({
           channel={channel}
           wikiLink={wikiLink}
           idRef={renderIdRef}
+          passage={passage}
           inParts={landing}
           className={className}
           root={root}

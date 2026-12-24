@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Platform, Text as RNText, type TextProps as RNTextProps, StyleSheet, type TextStyle } from "react-native";
 import { useTextScale } from "./text-scale";
 import { useTheme } from "./theme";
@@ -23,6 +23,8 @@ export type TextTone = "ink" | "ink2" | "muted" | "faint" | "danger" | "ok";
 export interface TextProps extends RNTextProps {
   variant?: TextVariant;
   tone?: TextTone;
+  /** The system's text itself, to measure it. */
+  ref?: Ref<RNText> | undefined;
   children?: ReactNode;
 }
 

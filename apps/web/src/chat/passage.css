@@ -1,0 +1,90 @@
+/* A quoted passage in a message (`PassageQuote`): a blockquote's plate with a bar in its author's tone at its side, their
+   name over the words and a quote mark in its corner. All of it is the press that goes to the original. */
+.md--message .passage {
+  --passage-tone: var(--passage-light, var(--line-strong));
+  position: relative;
+  padding-inline-end: var(--space-8);
+  border-radius: var(--radius-md);
+  box-shadow: inset 3px 0 0 var(--passage-tone);
+}
+html[data-theme="dark"] .md--message .passage,
+html[data-theme="dark"] .quote-card {
+  --passage-tone: var(--passage-dark, var(--line-strong));
+}
+.passage__who {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink2);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  /* A selection of the message takes its words, never the name over them. */
+  user-select: none;
+}
+/* The whole block is its press: its links stay over it. */
+.passage__go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+.passage__go:hover::after {
+  background: var(--plate-soft);
+}
+html .passage__go:focus-visible:not([data-pointed]) {
+  outline: none;
+}
+html .passage__go:focus-visible:not([data-pointed])::after {
+  box-shadow: var(--focus-ring);
+}
+.passage :is(a, button):not(.passage__go) {
+  position: relative;
+  z-index: 1;
+}
+.passage__mark {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  color: var(--muted);
+}
+
+/* The passage gone to, lit where it stands and out in steps (`lightRange`): painted, so nothing moves. */
+::highlight(passage-lit) {
+  background-color: color-mix(in srgb, var(--warn) 38%, transparent);
+}
+::highlight(passage-lit-2) {
+  background-color: color-mix(in srgb, var(--warn) 28%, transparent);
+}
+::highlight(passage-lit-3) {
+  background-color: color-mix(in srgb, var(--warn) 18%, transparent);
+}
+::highlight(passage-lit-4) {
+  background-color: color-mix(in srgb, var(--warn) 9%, transparent);
+}
+@media (forced-colors: active) {
+  ::highlight(passage-lit) {
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}
+/* The same where the engine has no custom highlights. */
+.passage-boxes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.passage-boxes > span {
+  position: absolute;
+  border-radius: var(--radius-xs, 4px);
+  background: color-mix(in srgb, var(--warn) 38%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .passage-boxes {
+    animation: passage-out 0.45s 1.5s linear forwards;
+  }
+}
+@keyframes passage-out {
+  to {
+    opacity: 0;
+  }
+}

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
-import { createChannel, openFileConversation, postPersonMessage, quotesLine } from "../src";
+import { createChannel, openFileConversation, postPersonMessage, quotesLine, reviseMessage } from "../src";
 import { type Fixture, setup } from "./fixtures";
 import { makeLiveFile } from "./live-fixtures";
 
@@ -107,4 +107,32 @@ test("the agent reads where each quoted passage came from, in order", () => {
   expect(line).toContain("from Atlas's message (id m1)");
   expect(line).toContain('[2] "o e-mail sai às 10h" from the file "Plano 2.4" (artifact f1))');
   expect(quotesLine({})).toBe("");
+});
+
+test("an edit keeps each quoted passage at the line it has now", async () => {
+  f = await setup();
+  const plan = await post("Rodar na sexta. Mandar o e-mail às 10h.");
+  const sent = await post("> Rodar na sexta\nNa quinta.\n\n> às 10h\nSegunda.", {
+    quotes: [
+      { text: "Rodar na sexta", messageId: plan.id },
+      { text: "às 10h", messageId: plan.id },
+    ],
+  });
+  const edit = (from: typeof sent, body: string) =>
+    reviseMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, sent.id, {
+      version: new Date(from.editedAt ?? from.createdAt).toISOString(),
+      body,
+      attachments: [],
+      notify: false,
+    });
+  const moved = await edit(sent, "Sobre o plano:\n\n> Rodar na sexta\nNa quinta.\n\n> às 10h\nSegunda.");
+  expect(moved.meta.quotes).toMatchObject([
+    { text: "Rodar na sexta", line: 2, source: { messageId: plan.id } },
+    { text: "às 10h", line: 5, source: { messageId: plan.id } },
+  ]);
+  const cut = await edit(moved as typeof sent, "Sobre o plano:\n\n> às 10h\nSegunda.");
+  const quotes = cut.meta.quotes as { line?: number; source: { messageId: string } }[];
+  expect(quotes.map((q) => q.line)).toEqual([undefined, 2]);
+  // The one taken out keeps its source: deleting it still clears the versions that quoted it.
+  expect(quotes[0]?.source.messageId).toBe(plan.id);
 });

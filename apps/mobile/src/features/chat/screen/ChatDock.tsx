@@ -1,5 +1,7 @@
 import { canTalk, planKeepsOut, writesDm } from "@agenteschat/client/lib/audience";
 import { hiddenAsAdmin } from "@agenteschat/client/lib/channel-access";
+import { useQuoteCards } from "@agenteschat/client/lib/quotes";
+import { replyDraftKey } from "@agenteschat/client/lib/reply-draft";
 import type { Wallpaper } from "@agenteschat/client/lib/wallpaper";
 import { actionTone } from "@agenteschat/ui/agent/engine";
 import { LinearGradient } from "expo-linear-gradient";
@@ -204,7 +206,7 @@ export function ChatDock({
     composerFloat: ComposerFloatSlot;
     /** A message's words open to select ("Select text"): the bar that copies or quotes them, over the box. */
     selecting: SelectingStore;
-    /** "Quote" on the selected passage: into the field as a quote (`useChatSend`'s `quoteText`). */
+    /** "Quote" on the selected passage: over the field as a card (`useChatSend`'s `quoteText`). */
     onQuoteText: (text: string, messageId: string) => void;
     composerRef: RefObject<ComponentRef<typeof View> | null>;
     onComposerBoxLayout: (e: LayoutChangeEvent) => void;
@@ -222,6 +224,8 @@ export function ChatDock({
   }) {
   // Measuring builds only: where the dock's part of the screen's first render starts (`perf-bench`).
   if (PERF_BENCH) markChatOpening("dock");
+  // A message may go with nothing but what it quotes.
+  const quoting = useQuoteCards(replyDraftKey(meId ?? "", channelId, threadId)).length > 0;
   const { t } = useTranslation();
   const hiddenHere = Boolean(channel && hiddenAsAdmin(channel, org?.chatPrefs));
   const room = useFoldRoom();
@@ -353,7 +357,7 @@ export function ChatDock({
               focusAt={replyAt}
               banner={composerBanner}
               attachments={composerAttachments}
-              sendEmpty={pending.length > 0}
+              sendEmpty={pending.length > 0 || quoting}
               {...(canAttach ? { onLongAsFile: longFromField } : {})}
               mention={mentionCard}
               onType={onType}

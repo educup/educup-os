@@ -8,6 +8,7 @@ import {
   type useApi,
 } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
+import { losePassage } from "@agenteschat/client/lib/passage-aim";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
@@ -26,6 +27,7 @@ import { ConversationSwitcher } from "../ConversationSwitcher";
 import { pinTarget } from "../logic";
 import { channelMembersHrefs } from "../members";
 import { PinsSheet } from "../PinsSheet";
+import { passageAim } from "../passage-lit";
 import { ReturnsSheet } from "../Returns";
 import type { SelectingStore } from "../selecting";
 import { ChannelOptions, type ChannelOptionsOf, MessageActions, ThreadOptions, type ThreadOptionsOf } from "../sheets";
@@ -93,7 +95,7 @@ export function useConversationActions({
   selecting: SelectingStore;
   openNewMission: (goal?: string, homeThreadId?: string | null) => void;
   openRemind: (input?: { text?: string; message?: Message }) => void;
-  follow: Pick<FollowEnd, "aimAt" | "letGo" | "listRef" | "movement" | "shownRows" | "toEnd">;
+  follow: Pick<FollowEnd, "aimAt" | "letGo" | "listRef" | "movement" | "roomNow" | "shownRows" | "toEnd">;
   data: Pick<
     ChatData,
     | "channel"
@@ -113,7 +115,7 @@ export function useConversationActions({
   >;
 }) {
   const qc = useQueryClient();
-  const { aimAt, letGo, listRef, movement, shownRows, toEnd } = follow;
+  const { aimAt, letGo, listRef, movement, roomNow, shownRows, toEnd } = follow;
   const {
     channel,
     dm,
@@ -201,6 +203,8 @@ export function useConversationActions({
       }
       // A page that didn't come says so: the message may well be there.
       const gone = error === undefined || (error instanceof ApiError && error.status === 404);
+      // Gone to from a quoted passage: the quote stops leading there, and nothing is said.
+      if (gone && losePassage(seek)) return;
       toast({ title: gone ? t("channel.jumpMissing") : t("common.loadFailed"), icon: "x" });
     };
     // A page read around it that still doesn't show it: deleted or not visible.
@@ -272,6 +276,13 @@ export function useConversationActions({
     },
     [isThread, channelId],
   );
+  // A message taller than the screen shows its start: the quoted passage gone to, further down, comes to the middle.
+  const onPassage = useLatest((messageId: string, y: number, height: number) => {
+    const room = roomNow();
+    const aim = room && passageAim({ y, height, band: room.height, top: room.top });
+    const index = shownRows.findIndex((r) => r.kind === "message" && r.message.id === messageId);
+    if (aim && index >= 0) void listRef.current?.scrollToIndex({ index, ...movement, ...aim });
+  });
   const goToPin = (pin: MessagePin) => {
     sheet.close();
     const target = pinTarget(pin, threadId);
@@ -421,6 +432,7 @@ export function useConversationActions({
     onHoldPill,
     onLongPress,
     onMission,
+    onPassage,
     onQuote,
     onRemind,
     onSelectText,
