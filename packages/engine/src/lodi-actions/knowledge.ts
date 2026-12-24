@@ -16,7 +16,7 @@ import { setSkillAutoUpdate } from "../skill-updates";
 import { deleteSkill, restoreSkill, setSkillLocked } from "../skills";
 import { deleteWikiPages, moveWikiPage, renameWikiPage, restoreWikiPages } from "../wiki";
 import type { ActionDeps, ActionDone, WorkspaceAction } from "../workspace-actions";
-import { fromTo, idRef, obj, oneNamed, pickOf, same, serviceOf, str, words } from "./shared";
+import { fromTo, idOf, idRef, obj, oneNamed, pickOf, same, serviceOf, str, words } from "./shared";
 
 const { artifacts, calendarEvents, dashboardWidgets, dashboards, issues, skills, wikiPages } = schema;
 
@@ -275,7 +275,7 @@ const skillAdminAction: WorkspaceAction = {
     const op = SKILL_OPS.find((o) => o === input.op) ?? "lock";
     const [s] = await deps.db.select().from(skills).where(eq(skills.id, id));
     if (!s) throw new NotFoundError("The skill is gone", "action.target_gone");
-    if (skillState(s, op)) throw new ValidationError(`${s.name} already is like that`);
+    if (skillState(s, op)) throw new ValidationError(`${s.name} already is like that`, "action.already");
     await skillOp(deps, actorId, orgId, id, op);
     return { target: { type: "skill", id, title: s.name }, words: { name: s.name, variant: op }, after: { op } };
   },
@@ -348,7 +348,7 @@ const deleteIssueAction: WorkspaceAction = {
   does: "Delete a task for good, with its steps and its conversation (its number is never given again). Closing it is update_issue.",
   input: {
     type: "object",
-    properties: { number: { type: "integer", minimum: 1, description: "Its number (#12)." } },
+    properties: { number: { type: "integer", minimum: 1, maximum: 2_147_483_647, description: "Its number (#12)." } },
     required: ["number"],
     additionalProperties: false,
   },
@@ -439,7 +439,8 @@ const calendarEventAction: WorkspaceAction = {
       return { input: { op, ...rest, participants }, words: { title: str(input.title), variant: op } };
     }
     // Only one of theirs (as it says): someone else's event, and its title, never reach the card.
-    const event = await eventRow(ctx, ctx.orgId, str(input.event));
+    const id = idOf(input.event);
+    const event = id ? await eventRow(ctx, ctx.orgId, id) : null;
     const theirs = event?.createdByType === "person" && event.createdById === person;
     if (!event || event.deletedAt || !theirs)
       return `No event of theirs ${str(input.event)}: list_events gives their ids.`;
@@ -472,7 +473,7 @@ const calendarEventAction: WorkspaceAction = {
     await updateCalendarEvent(calendarDeps(deps), actorId, orgId, event.id, patch as CalendarEventPatch);
     const now = await eventRow(deps, orgId, event.id);
     const after = now ? pickOf(eventSnapshot(now), patch) : patch;
-    if (same(before, after)) throw new ValidationError(`${event.title} already is like that`);
+    if (same(before, after)) throw new ValidationError(`${event.title} already is like that`, "action.already");
     return { target, words: words({ title: event.title, variant: op }), before, after };
   },
   async revert(deps, actorId, a, direction, changedSince) {

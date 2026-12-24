@@ -19318,6 +19318,7 @@ export const ptBR = {
     said: {
       gone: "Isso não está mais aqui. Atualize a página e tente de novo.",
       alreadyDone: "Isso já foi respondido ou encerrado. Atualize para ver como ficou.",
+      alreadySo: "Já está assim. Nada mudou.",
       changed: "Isso mudou nesse meio-tempo. Atualize e tente de novo.",
       tooLateUndo: "Não dá mais para desfazer. Mude à mão.",
       futureTime: "Escolha um horário no futuro.",

@@ -1,4 +1,4 @@
-import { isAccountKind, type PubSub } from "@agenteschat/adapters";
+import { holdEvents, isAccountKind, type PubSub } from "@agenteschat/adapters";
 import {
   and,
   asc,
@@ -31,6 +31,7 @@ import { type AiStatusDeps, agentAiState } from "./ai-status";
 import { type AgentAppearance, setAgentAppearance, validateAppearance } from "./appearance";
 import { type AudienceInput, reachesAgent } from "./audience";
 import { setAgentBrain } from "./brain-settings";
+import { invalidateOrg } from "./cache";
 import { namesChannel, requireChannelAccess, typedChannelName } from "./channels";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { prefixService, toolPrefixOf, toolPrefixOfConnection } from "./connectors/connections";
@@ -952,6 +953,7 @@ export async function createProposedAgent(
   // How much it asks is for who manages agents: anyone else's click leaves it for one (`giveLines` says so).
   const approvals = draft.approvals && can(found.membership, "manage_agents") ? draft.approvals : null;
   let agent: Agent;
+  const events = holdEvents(deps.pubsub);
   try {
     // Made under the audience lock, its card's words checked again there (thirty-third round, M5, R6).
     agent = await deps.db.transaction(async (raw) => {
@@ -959,7 +961,7 @@ export async function createProposedAgent(
       const { lockAudience } = await import("./personal-agents/reach");
       await lockAudience(tx, orgId);
       await requireCardWords(tx, orgId, found.message);
-      return createAgent(
+      const made = await createAgent(
         tx,
         userId,
         orgId,
@@ -976,10 +978,14 @@ export async function createProposedAgent(
           setup: { role: null, hello: draft.hello ?? null, apps: laterApps(draft) },
         },
         NEW_AGENT_DEFAULTS,
-        { via: found.proposedBy, pubsub: deps.pubsub },
+        { via: found.proposedBy, pubsub: events.pubsub },
       );
+      // With it: failing apart, the card would open again with the agent already there, its handle taken for good.
+      return draft.appearance ? setAgentAppearance(tx, userId, orgId, made.id, draft.appearance, events) : made;
     });
-    if (draft.appearance) agent = await setAgentAppearance(deps.db, userId, orgId, agent.id, draft.appearance, deps);
+    // Cleared inside the transaction too: a run reading in between may have cached the team as it was.
+    invalidateOrg(orgId);
+    await events.flush();
   } catch (error) {
     await setCard(deps.db, found.message, found.before, "creating");
     throw error;

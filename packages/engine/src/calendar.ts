@@ -1209,7 +1209,7 @@ async function decideProposalRow(db: Database, userId: string, orgId: string, id
   if (p.requesterUserId !== userId && !can(membership, "configure")) {
     throw new ForbiddenError("Only the person who asked can confirm this");
   }
-  if (p.status !== "pending") throw new ValidationError("This proposal was already decided");
+  if (p.status !== "pending") throw new ValidationError("This proposal was already decided", "proposal.decided");
   return p;
 }
 
@@ -1277,7 +1277,7 @@ async function claimProposal(db: Database, id: string, status: "confirmed" | "di
     .set({ status })
     .where(and(eq(calendarProposals.id, id), eq(calendarProposals.status, "pending")))
     .returning();
-  if (!row) throw new ValidationError("This proposal was already decided");
+  if (!row) throw new ValidationError("This proposal was already decided", "proposal.decided");
   return row;
 }
 

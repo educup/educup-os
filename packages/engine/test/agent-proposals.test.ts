@@ -538,6 +538,27 @@ describe("deciding", () => {
     });
   });
 
+  test("made whole or not at all: a look that fails leaves no agent behind, and the card can be tried again", async () => {
+    f = await setup();
+    const id = await proposed(f);
+    const look = (appearance: unknown) =>
+      f.db
+        .update(schema.messages)
+        .set({
+          meta: sql`jsonb_set(${schema.messages.meta}, '{actionCard,params,draft,appearance}', ${JSON.stringify(appearance)}::jsonb)`,
+        })
+        .where(eq(schema.messages.id, id));
+    const { appearance } = (await cardOf(f, id)).params.draft;
+    const before = await agentCount(f);
+    await look({ ...appearance, color: "no such color" });
+    await expect(createProposedAgent(deps(f), f.owner.id, f.org.id, id)).rejects.toThrow();
+    expect(await agentCount(f)).toBe(before);
+    expect((await cardOf(f, id)).state).toBe("pending");
+    await look(appearance);
+    await createProposedAgent(deps(f), f.owner.id, f.org.id, id);
+    expect(await agentCount(f)).toBe(before + 1);
+  });
+
   test("saying no: the card stays, marked denied, nothing is made and the agent is told", async () => {
     f = await setup();
     const id = await proposed(f);
