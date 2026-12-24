@@ -267,6 +267,9 @@ describe("the tabs of the tasks' views", () => {
     );
     expect(tabs()).toHaveLength(14);
     expect(screen().getByRole("button", { name: "Salvar alterações" })).toBeTruthy();
+    // With tasks picked too, the bar that changes them stands with the tabs and the list's cells.
+    await click(screen().getAllByRole("checkbox", { name: /^Selecionar #/ })[0] as Element);
+    expect(screen().getByRole("toolbar", { name: "Itens selecionados" })).toBeTruthy();
     const open = screen().getByRole("tab", { selected: true });
     open.focus();
     await act(async () => void fireEvent.keyDown(open, { key: "ArrowRight" }));

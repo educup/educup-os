@@ -24,11 +24,13 @@ stage to a list by sprint lost the first one, and nobody could show a colleague 
    and a change taken back by hand is no change. Folded groups and column widths are always each person's: they are never
    a change to a view and never saved in it.
 4. **The configuration is opaque here.** `issuesViewOf` and the schema of `me/issues-view` are the only ones who know its
-   parts. A part added there is carried, compared and saved with no change to the views.
+   parts. A part added there is carried, compared and saved with no change to the views. The order is the one exception:
+   it is written twice, as `sorts` and as the word older apps read (`sort`, ADR 0326), so a change to it keeps both. With
+   one of them alone, what a colleague saves next could undo it.
 5. **The unnamed view stays**, first among the tabs and exactly as it was, and is what opens for who never made one.
 6. **The open view is in the address** (`?view=<id>`, `mine` for the unnamed one), and the last one opened in each place
    opens there next time, on any device. An address that names a view that is gone, or was never the reader's, opens
-   their own, with no error.
+   their own, with no error. Opening another view ends a selection of several tasks.
 7. **`issue.views` says only that something changed**, on the workspace's topic for a shared view and on its owner's for a
    private one. Each app reads again what its person may see.
 

@@ -30,7 +30,13 @@ import {
 } from "@agenteschat/client/lib/issue-sorts";
 import { hasViews } from "@agenteschat/client/lib/issue-views";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
-import { issueInView, issueSliceKeys, SPRINT_FILTERS, sliceCounts } from "@agenteschat/client/lib/issues-view";
+import {
+  ISSUES_VIEW_DEFAULT,
+  issueInView,
+  issueSliceKeys,
+  SPRINT_FILTERS,
+  sliceCounts,
+} from "@agenteschat/client/lib/issues-view";
 import { can } from "@agenteschat/client/lib/permissions";
 import { type SprintMark, sprintDates, sprintMarks } from "@agenteschat/client/lib/sprints";
 import { STAGE_COLOR, taskColors } from "@agenteschat/client/lib/task-colors";
