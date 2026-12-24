@@ -12,11 +12,10 @@ import {
   type Member,
   membersQuery,
   type OrgSummary,
-  RECORDER_STOP,
-  type RecorderClient,
   type RecorderSession,
   rolesQuery,
 } from "@agenteschat/client";
+import { RECORDER_STOP, type RecorderClient } from "@agenteschat/client/calls/recorder";
 import { applyFaceEvent, FACE_IDLE } from "@agenteschat/client/lib/call-faces";
 import { type CallMember, createCallStore, useCallSnapshot, withCaption } from "@agenteschat/client/lib/call-store";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";

@@ -1,4 +1,4 @@
-import type { RecorderHandle } from "@agenteschat/client";
+import type { RecorderHandle } from "@agenteschat/client/calls/recorder";
 
 declare global {
   interface Window {

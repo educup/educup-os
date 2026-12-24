@@ -16,7 +16,7 @@ import type { CallMember } from "@agenteschat/client/lib/call-store";
 import { nearBottom } from "@agenteschat/client/lib/chat";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { dateFormat } from "@agenteschat/client/lib/format";
-import { taskClock } from "@agenteschat/client/lib/task-manager";
+import { taskClock } from "@agenteschat/client/lib/task-clock";
 import {
   AvatarStack,
   Button,

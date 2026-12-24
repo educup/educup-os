@@ -1,6 +1,6 @@
 import { type CallRecordingCard, type Message, useApi } from "@agenteschat/client";
 import { recordingDurationOf, recordingFileName, recordingStateOf } from "@agenteschat/client/lib/call-card";
-import { taskClock } from "@agenteschat/client/lib/task-manager";
+import { taskClock } from "@agenteschat/client/lib/task-clock";
 import { Button, Card, CardHeader, Notice, PixelSpinner, VideoPlayer } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { useArtifactDownload } from "@/components/artifacts/ArtifactActions";

@@ -1,6 +1,6 @@
 import type { AgentAudience, BrainKind, Run } from "../api/types";
 import type { EditorsValue } from "./audience";
-import { readBudget } from "./new-agent";
+import { readBudget } from "./new-agent-basics";
 
 /*
  * The agent page: one draft over

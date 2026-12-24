@@ -4,7 +4,8 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { type CallView, createRecorderClient, type RecorderSession } from "@agenteschat/client";
+import type { CallView, RecorderSession } from "@agenteschat/client";
+import { createRecorderClient } from "@agenteschat/client/calls/recorder";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
 // @ts-expect-error @babel/core ships no types
 import { transformSync } from "@babel/core";

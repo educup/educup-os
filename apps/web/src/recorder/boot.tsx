@@ -1,4 +1,5 @@
-import { createRecorderClient, type RecorderSession } from "@agenteschat/client";
+import type { RecorderSession } from "@agenteschat/client";
+import { createRecorderClient } from "@agenteschat/client/calls/recorder";
 import { isAppLocale } from "@agenteschat/i18n/locale";
 import { switchTheme } from "@agenteschat/ui";
 import { StrictMode } from "react";

@@ -1,16 +1,12 @@
+import { type CallJoinSfu, type CallMediaList, callMediaOf, callRoomOf, type TrackName } from "@agenteschat/client";
 import {
   bestLayer,
-  type CallJoinSfu,
-  type CallMediaList,
-  callMediaOf,
-  callRoomOf,
   type LayerSpec,
   openSfu,
   type SfuPeer,
   type SfuSession,
   type SfuState,
-  type TrackName,
-} from "@agenteschat/client";
+} from "@agenteschat/client/calls/sfu";
 import { rttOfStats } from "@agenteschat/client/lib/call-audio";
 import { parseCallIdentity } from "@agenteschat/client/lib/call-card";
 import { parseCaption, parseFaceEvent, rmsOfBytes } from "@agenteschat/client/lib/call-faces";

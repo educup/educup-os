@@ -10,7 +10,7 @@ import {
   transcriptTurns,
 } from "@agenteschat/client/lib/call-card";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { taskClock } from "@agenteschat/client/lib/task-manager";
+import { taskClock } from "@agenteschat/client/lib/task-clock";
 import {
   AvatarStack,
   Button,

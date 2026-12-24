@@ -1,4 +1,4 @@
-import { BLANK_LOOK } from "@agenteschat/client/lib/new-agent";
+import { BLANK_LOOK } from "@agenteschat/client/lib/new-agent-basics";
 import { type AgentAppearance, accessoryTop, type DrawnLook, normalizeAppearance } from "@agenteschat/ui";
 import type { CSSProperties } from "react";
 

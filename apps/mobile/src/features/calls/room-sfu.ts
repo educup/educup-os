@@ -1,4 +1,4 @@
-import { bestLayer, type SfuPeer } from "@agenteschat/client";
+import { bestLayer, type SfuPeer } from "@agenteschat/client/calls/sfu";
 import { MediaStream, mediaDevices, RTCPeerConnection, registerGlobals } from "@livekit/react-native-webrtc";
 import { routeToSpeaker, startCallAudioSession, stopCallAudioSession } from "./audio-route";
 import {

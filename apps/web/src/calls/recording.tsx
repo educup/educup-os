@@ -12,7 +12,7 @@ import {
 import { type CallStore, RECORD_CONFIRMED_KEY, useCallSnapshot } from "@agenteschat/client/lib/call-store";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { playSound } from "@agenteschat/client/lib/sounds";
-import { taskClock } from "@agenteschat/client/lib/task-manager";
+import { taskClock } from "@agenteschat/client/lib/task-clock";
 import { Button, Dialog, DialogBody, DialogFooter, RecordingMark, useNow } from "@agenteschat/ui";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";

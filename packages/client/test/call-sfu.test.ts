@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { bestLayer, type CallTrack, openSfu, type SfuDeps } from "../src/calls";
+import type { CallTrack } from "../src/calls";
+import { bestLayer, openSfu, type SfuDeps } from "../src/calls/sfu";
 import { FakePeer, fakeSfuServer, type FakeTrack as Track } from "../src/calls/testing";
 
 const settle = () => new Promise((r) => setTimeout(r, 30));

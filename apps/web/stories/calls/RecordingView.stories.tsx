@@ -1,4 +1,5 @@
-import { type CallView, createRecorderClient, type RecorderSession } from "@agenteschat/client";
+import type { CallView, RecorderSession } from "@agenteschat/client";
+import { createRecorderClient } from "@agenteschat/client/calls/recorder";
 import type { Caption } from "@agenteschat/client/lib/call-faces";
 import type { CallMember } from "@agenteschat/client/lib/call-store";
 import type { Meta, StoryObj } from "@storybook/react-vite";

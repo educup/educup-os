@@ -15,6 +15,7 @@ import { durationText } from "./format";
 import { agentGrammar } from "./grammar";
 import { stopperOf } from "./notices";
 import { usageWhenShort } from "./plan-usage";
+import { taskClock } from "./task-clock";
 import { usageWindowText } from "./usage-pause";
 
 /**
@@ -308,15 +309,6 @@ export function causeWords(
 
 /** Since when it counts (a long work's start, else the run's), in ms. */
 export const taskSince = (t: Pick<ManagedTask, "startedAt" | "createdAt">) => Date.parse(t.startedAt ?? t.createdAt);
-
-/** "6:12", "1:02:10": the clock of a task, like a process's time. */
-export function taskClock(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = String(s % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
-}
 
 /**
  * A task's "Tempo": its clock while it works or waits its turn ("6:12", "1:02:10"); waiting, how long it has waited
