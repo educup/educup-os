@@ -34,7 +34,6 @@
     },
     "flow": {
       "email": "¿Cuál es tu correo?",
-      "emailLead": "Para iniciar sesión o crear tu cuenta.",
       "ownerElsewhere": "¿Instalaste este servidor en tu computadora? Abre agentes.chat allí, ve a Tu cuenta › Abrir en otro dispositivo › Teléfono y escanea el código.",
       "noPasswordScan": "En un dispositivo donde ya iniciaste sesión, abre Tu cuenta › Abrir en otro dispositivo › Teléfono y escanea el código.",
       "emailUp": "Crea tu cuenta",
@@ -134,7 +133,6 @@
     },
     "ask": {
       "title": "No te pierdas lo que es para ti",
-      "text": "Te avisamos cuando alguien te escriba, te mencione o te llame, y cuando un agente necesite tu aprobación o termine.",
       "on": "Activar notificaciones",
       "later": "Ahora no",
       "done": "Notificaciones activadas",

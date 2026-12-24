@@ -27,6 +27,8 @@ import {
   HintLine,
   Icon,
   Kbd,
+  MenuItem,
+  MoreMenu,
   PageHeader,
   Refreshing,
   SearchField,
@@ -421,7 +423,6 @@ export function DrivePage({
   const onToggle = useRowAction(toggle);
   const onOpen = useRowAction(openViewer);
   const onDelete = useRowAction((a: Artifact) => remover.ask(a));
-  const onShare = useRowAction(entries.share);
   const onRename = useRowAction((a: Artifact) => arrange.renameFile(a));
   const onMove = useRowAction((a: Artifact) => arrange.askMove(dragOf("file", a.id), a.folderId ?? null));
   const dragging = useRowAction((a: Artifact) => dragOf("file", a.id));
@@ -438,7 +439,6 @@ export function DrivePage({
     onToggle,
     onOpen,
     onDelete,
-    onShare,
     entries: itemEntries,
     selectionMenu: itemSelectionMenu,
     ...(uploads ? { onRename, onMove, dragging } : {}),
@@ -531,9 +531,7 @@ export function DrivePage({
               >
                 {t("artifacts.trashHint")}
               </HintLine>
-            ) : here ? undefined : (
-              t("drive.subtitle")
-            )
+            ) : undefined
           }
           lead={
             trashOpen ? (
@@ -561,29 +559,6 @@ export function DrivePage({
           actions={
             !trashOpen && (
               <>
-                {can(org, "administrator") && (!folder || here) && (
-                  <Button
-                    variant="ghost"
-                    icon="globe"
-                    iconOnly={phone}
-                    aria-label={t("share.button")}
-                    title={t("share.button")}
-                    onClick={() => setSharingDrive(true)}
-                  >
-                    {t("share.button")}
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  icon="trash"
-                  className="drive-trashbtn"
-                  onClick={() => {
-                    setTrashOpen(true);
-                    clearSelection();
-                  }}
-                >
-                  {t("artifacts.trash")}
-                </Button>
                 {uploads && !(list.isSuccess && rows.length === 0 && subfolders.length === 0 && !filtered) && (
                   <>
                     {/* A folder or a live file (ADR 0196 §9); Upload stays the one primary. */}
@@ -598,6 +573,23 @@ export function DrivePage({
                     />
                   </>
                 )}
+                {/* Sharing the Drive and its trash: what nobody needs at a glance. */}
+                <MoreMenu plain>
+                  {can(org, "administrator") && (!folder || here) && (
+                    <MenuItem icon="globe" onSelect={() => setSharingDrive(true)}>
+                      {t("share.button")}
+                    </MenuItem>
+                  )}
+                  <MenuItem
+                    icon="trash"
+                    onSelect={() => {
+                      setTrashOpen(true);
+                      clearSelection();
+                    }}
+                  >
+                    {t("artifacts.trash")}
+                  </MenuItem>
+                </MoreMenu>
               </>
             )
           }

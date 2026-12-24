@@ -1,6 +1,5 @@
-import { useAuthConfig, useComputerSetup, useJoinRequests } from "@agenteschat/client";
+import { useAuthConfig, useJoinRequests } from "@agenteschat/client";
 import { selfHosted, showsAbout } from "@agenteschat/client/lib/about";
-import { computerEdition } from "@agenteschat/client/lib/computer";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { settingsSectionNameKey, settingsSectionTextKey } from "@agenteschat/client/lib/personal-view";
 import { settingsTabs } from "@agenteschat/client/lib/settings-nav";
@@ -10,7 +9,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
-import { LoadingLine, LoadingList } from "@/components/Loading";
+import { LoadingList } from "@/components/Loading";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { PagePart } from "@/components/PagePart";
@@ -125,8 +124,6 @@ function Settings({
     (section === "about" && !showsAbout(server)) ||
     (section === "voice" && !selfHosted(server));
   const refused = section && current !== section && !serverLacks ? section : null;
-  const setup = useComputerSetup(org.id);
-  const edition = computerEdition(setup.data);
   // One short list of entries, each a page whose tabs are the sections it holds, every other section under Advanced
   // (a personal workspace's own short list, ADR 0159 §3). A section's own address marks its entry.
   const personal = isPersonal(org);
@@ -176,16 +173,6 @@ function Settings({
   // Plan and billing stands on AI and usage's page: its own address opens that page at it, so the entry the list marks
   // is the page shown.
   const page = current === "billing" ? "usage" : current;
-  // An entry without tabs keeps its one line under its title; one with tabs has none, so a tab never moves them.
-  const lead =
-    page !== "devices" ? (
-      t(settingsSectionTextKey(org, page))
-    ) : edition ? (
-      t(edition === "cloud" ? "devices.leadCloud" : "devices.lead")
-    ) : setup.isError ? null : (
-      // Never one edition's words before the server says which this is (the section says if it couldn't).
-      <LoadingLine width={320} />
-    );
   const sections = (
     <>
       {current === "account" && <AccountSection />}
@@ -216,7 +203,7 @@ function Settings({
       {current === "personal_agents" && (
         <>
           <div className="muted">
-            {tabs.length > 0 && t(settingsSectionTextKey(org, "personal_agents"))}{" "}
+            {t(settingsSectionTextKey(org, "personal_agents"))}{" "}
             <Link className="ac-link" to="/org/$orgId/agents" params={{ orgId: org.id }}>
               {t("agentHubWeb.browse")}
             </Link>
@@ -315,7 +302,6 @@ function Settings({
         <PageHeader
           level={2}
           title={entryName(marked)}
-          meta={tabs.length > 0 ? undefined : lead}
           actions={<span ref={setHeadActs} className="settings__head-acts ac-acts" />}
         />
         <SettingsHeadSlot.Provider value={headActs}>

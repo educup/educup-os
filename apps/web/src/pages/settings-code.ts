@@ -58,7 +58,7 @@ export const VoiceSettingsSection = lazyDialog(() =>
   import("@/components/VoiceSettings").then((m) => m.VoiceSettingsSection),
 );
 
-const CODE: Partial<Record<SettingsSection, { preload: () => Promise<unknown> }>> = {
+const CODE: Partial<Record<SettingsSection, { load: () => Promise<unknown> }>> = {
   account: AccountSection,
   appearance: AppearanceSection,
   notifications: NoticePrefsSection,
@@ -88,6 +88,6 @@ const CODE: Partial<Record<SettingsSection, { preload: () => Promise<unknown> }>
 };
 
 /** Asks for a section's code ahead of its page. A failure is nobody's news: the page asks again and says it. */
-export const preloadSettingsSection = (section: SettingsSection) => Promise.allSettled([CODE[section]?.preload()]);
+export const preloadSettingsSection = (section: SettingsSection) => Promise.allSettled([CODE[section]?.load()]);
 /** The same for one device's page, under Devices. */
-export const preloadDevicePage = () => Promise.allSettled([DevicePage.preload()]);
+export const preloadDevicePage = () => Promise.allSettled([DevicePage.load()]);

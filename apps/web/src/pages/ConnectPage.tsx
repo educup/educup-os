@@ -26,7 +26,6 @@ import { CenteredLayout } from "@/components/AuthLayout";
 import { useDevices, useUpdateComputer } from "@/components/devices/queries";
 import { LoadingLine } from "@/components/Loading";
 import { osOf } from "@/components/machine-bits";
-import { useAgo } from "@/hooks/useAgo";
 
 /** A code the server no longer knows: expired, used, denied or never made. */
 export const isGoneCode = (error: unknown) =>
@@ -48,7 +47,6 @@ type Outcome =
  */
 export function ConnectPage({ code }: { code: string }) {
   const { t, i18n } = useTranslation();
-  const ago = useAgo();
   const me = useMe();
   const auth = useAuthConfig();
   const device = useMachineDevice(code);
@@ -279,11 +277,6 @@ export function ConnectPage({ code }: { code: string }) {
                     text: `${t(`machines.os.${osOf(request.os)}`)} · ${request.hostname}`,
                   },
                   ...(place ? [{ key: "place", icon: "pin", text: t("connect.near", { place }) }] : []),
-                  {
-                    key: "asked",
-                    icon: "clock",
-                    text: t("connect.asked", { when: ago(request.createdAt) }),
-                  },
                 ]}
               />
             </span>
@@ -296,22 +289,17 @@ export function ConnectPage({ code }: { code: string }) {
           )}
           {!reconnect && (
             <Locked when={busy}>
-              <Field
-                label={t("connect.org")}
-                id="connect-org"
-                hint={{ name: t("common.about", { label: t("connect.org") }), text: t("connect.orgHelp") }}
-              >
-                <Select
-                  value={orgId}
-                  onValueChange={setOrgId}
-                  options={orgs.map((o) => ({ value: o.id, label: workspaceLabel(o.name, notes.get(o.id)) }))}
-                />
-              </Field>
-              <Field
-                label={t("machines.name")}
-                id="connect-name"
-                hint={{ name: t("common.about", { label: t("machines.name") }), text: t("machines.nameHelp") }}
-              >
+              {/* One workspace is no choice: the title already names where it goes. */}
+              {orgs.length > 1 && (
+                <Field label={t("connect.org")} id="connect-org">
+                  <Select
+                    value={orgId}
+                    onValueChange={setOrgId}
+                    options={orgs.map((o) => ({ value: o.id, label: workspaceLabel(o.name, notes.get(o.id)) }))}
+                  />
+                </Field>
+              )}
+              <Field label={t("machines.name")} id="connect-name">
                 <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
               </Field>
               <SettingRow id="connect-spill" title={t("devices.spillOwn")} hint={t("devices.spillOwnHint")}>

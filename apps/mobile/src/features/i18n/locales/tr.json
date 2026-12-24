@@ -251,10 +251,8 @@
     "unreadLabel_one": "{{count}} okunmamış",
     "unreadLabel_other": "{{count}} okunmamış",
     "newChannel": "Yeni kanal",
-    "newChannelHint": "Bir ekip ya da konu için",
     "channelPlaceholder": "Kanal adı, ör. pazarlama",
     "createChannel": "Kanal oluştur",
-    "newChannelHintPersonal": "Tek bir konu için, birkaç ajanla",
     "channelPlaceholderPersonal": "Ad, ör. tatil",
     "createChannelPersonal": "Grup sohbeti oluştur",
     "waitIn": "yer: {{where}}",
@@ -295,13 +293,9 @@
     "to": "Kime:",
     "people": "Kişiler",
     "search": "Kişi veya ajan",
-    "agentHint": "Adı ve ne yaptığı",
     "create": "Oluştur",
-    "taskHint": "Sorumlu kişi ve son tarihle",
     "routineHint": "Bir ajan bunu kendi başına, planlanan saatte yapar",
     "wikiPage": "Wiki sayfası",
-    "wikiHint": "Ekibin ve ajanların okuması için",
-    "wikiHintPersonal": "Ajanlarınızın okuması için",
     "inviteHint": "E-posta veya bağlantıyla",
     "agent": {
       "question": "Bu ajan ne yapacak?"
@@ -365,7 +359,6 @@
     "repliesWord_other": "yanıt",
     "dayAt": "{{day}} {{time}}",
     "thread": "İleti dizisi",
-    "closed": "kapalı",
     "options": "Seçenekler",
     "profile": "Profil",
     "here_one": "burada {{count}} kişi",
@@ -812,7 +805,6 @@
     "thinksWith": "{{label}} ile düşünür"
   },
   "team": {
-    "entry": "Organizasyon şeması ve kanallar",
     "sectorLead": "{{name}} yönetiyor",
     "sectorBackup": "{{name}} yedekte"
   },
@@ -1115,9 +1107,6 @@
     "field": "{{name}} alanı",
     "fieldHint": "Başlığın altından {{name}} ile konuşmak için",
     "parts": "Görünenler",
-    "widgetsHint": "Ajanlarınızın widget'ları",
-    "always": "Her zaman",
-    "hint": "Sırayı değiştirmek için bir tutamacı sürükleyin. Bu telefon için geçerlidir.",
     "reset": "Varsayılana dön",
     "move": "{{name}} öğesini taşı",
     "hide": "Sohbetlerde gizle",
@@ -1247,10 +1236,6 @@
   },
   "delete": {
     "introGrace": "Fikrinizi değiştirmek için 7 gününüz var.",
-    "goes": {
-      "account": "Hesabınız, erişimleriniz ve oturumlarınız silinir.",
-      "phones": "Bu telefon ve diğerleri artık uyarı almaz."
-    },
     "addPasswordFirst": "Önce web sitesinden hesabınıza bir şifre ekleyin, sonra buraya yazın.",
     "addPasswordWeb": "Web sitesinde şifre ekle",
     "onThisComputer": "Bu sunucuyu çalıştıran bilgisayardaki agentes.chat uygulamasından silin.",
@@ -1390,7 +1375,6 @@
       "description": "Açıklama (isteğe bağlı)",
       "who": "Kim yapacak",
       "agentStarts": "Görevi oluşturduğunuz anda ajan başlar.",
-      "details": "Ayrıntılar",
       "due": "Son tarih",
       "dueChoice": {
         "none": "Yok",
@@ -1441,16 +1425,11 @@
     "title": "Bellek",
     "search": "Bellekte ara",
     "all": "Tümü",
-    "sky": "Takımyıldız",
     "recent": "Yeni öğrenilenler",
     "mostUsed": "En çok kullanılanlar",
     "noMatch": "Bununla ilgili bellek kaydı yok.",
     "gone": "Bu bellek kaydı artık yok.",
     "of": "{{name}} adlı ajanın bellek kaydı",
-    "line_one": "{{name}} · {{count}} kez kullanıldı",
-    "line_other": "{{name}} · {{count}} kez kullanıldı",
-    "agentLine_one": "{{count}} bellek kaydı",
-    "agentLine_other": "{{count}} bellek kaydı",
     "uses_one": "{{count}} kez kullanıldı",
     "uses_other": "{{count}} kez kullanıldı",
     "confirmed": "Bir kişi tarafından onaylandı",
@@ -1476,7 +1455,6 @@
     "undoneByYou": "Sizin tarafınızdan geri alındı"
   },
   "wiki": {
-    "map": "Sayfa haritası",
     "graph": "Bağlantılar",
     "links_one": "{{count}} bağlantı",
     "links_other": "{{count}} bağlantı",
@@ -1736,10 +1714,6 @@
         "setup": "Çalışma alanı kurulumu",
         "desktop": "Bilgisayar ekranı"
       },
-      "asksYou": "Birleştirme ve yayınlama, ajan hiç sormayacak şekilde ayarlanmadıkça onayınızı ister.",
-      "asksOwner": "Birleştirme ve yayınlama, ajan hiç sormayacak şekilde ayarlanmadıkça {{name}} kişisinin onayını ister.",
-      "asksOwnerRole": "Ajan hiç sormayacak şekilde ayarlanmadıysa birleştirme ve yayınlama, {{role}} rolüne sahip birinin onayını ister.",
-      "asksAdmins": "Birleştirme ve yayınlama, ajan hiç sormayacak şekilde ayarlanmadıkça bir yöneticinin onayını ister.",
       "empty": "Şimdilik yalnızca sohbet."
     }
   },
@@ -1749,8 +1723,6 @@
     "back": "{{computer}} geri geldi",
     "whoOne": "{{name}} onu bekliyor",
     "whoMany": "{{names}} onu bekliyor",
-    "tasks_one": "{{count}} görev",
-    "tasks_other": "{{count}} görev",
     "switch": "Bilgisayarı değiştir",
     "dismiss": "Uyarıyı kapat",
     "rowWaiting": "{{computer}} bekleniyor",
@@ -1766,8 +1738,6 @@
     },
     "sheet": {
       "title": "Bilgisayarı değiştirin",
-      "descOne": "{{names}} bundan sonra nerede çalışsın, seçin.",
-      "descMany": "{{names}} bundan sonra nerede çalışsın, seçin.",
       "where": "Nereye",
       "who": "Kimler geçsin",
       "hint": "{{computer}} üzerinde dosya değiştirmiş görevler onu bekler.",
@@ -1904,7 +1874,6 @@
   },
   "computer": {
     "pick": "Bilgisayar seç",
-    "pickHelp": "Açık bilgisayarlardan birini seçin.",
     "noScreenHelp": "Ekranına veya tarayıcısına Erişim'den izin verin.",
     "openAccess": "Erişim'i aç"
   },
@@ -1973,12 +1942,6 @@
         "ownerOf": "Yalnızca {{name}}",
         "everyone": "Çalışma alanındaki herkes",
         "people": "Yalnızca bazı kişiler ya da roller"
-      },
-      "modeText": {
-        "owner": "Siz ve sizin için çalışan ajanlar.",
-        "ownerOf": "{{name}} ve onun için çalışan ajanlar.",
-        "everyone": "Çalışma alanındaki herkesin ajanları kullanabilir.",
-        "people": "Ajanları bunu kullanabilecek kişileri ve rolleri seçin."
       },
       "people": "Kişiler ve roller",
       "pickSomeone": "En az bir kişi ya da rol seçin.",
@@ -2104,7 +2067,6 @@
       "step5Hint": "Ajanların bu iPhone'da dokunup yazabilmesi için {{host}} bilgisayarının yüklediği uygulama. Yüklendiğinde bu listede görünür.",
       "step5Text": "Ayarlar › Genel › VPN ve Aygıt Yönetimi. Geliştiricinin adına, ardından Güven'e dokunun.",
       "waiting": "{{host}} bilgisayarının onu görmesi bekleniyor",
-      "footer": "Gerisini Mac'iniz yapar ve açık olduğu sürece test yardımcısını her 7 günde bir yeniler.",
       "tooOld": "Bu iPhone iOS {{version}} kullanıyor ve ajanlar iOS 17 veya daha yenisini gerektirir. Mümkünse güncelleyin ya da daha yeni bir iPhone kullanın.",
       "xcodeOld": "Bu iPhone iOS {{version}} kullanıyor, bu {{host}} üzerindeki Xcode'un bildiğinden yeni. Oraya Xcode {{major}} yükleyin, ardından Terminal'de xcrun devicectl manage ddis update komutunu çalıştırın.",
       "teamMissing": "Xcode'da oturum açık ama henüz bir ekip görünmüyor. Xcode'da herhangi bir iOS uygulaması oluşturun, Signing & Capabilities altında ekibinizi seçin ve uygulamayı bu iPhone'da bir kez çalıştırın.",
@@ -2180,7 +2142,6 @@
     "asks": "{{text}} · onayınızı ister",
     "connect": "Bağlan",
     "keyLabel": "{{name}} anahtarı",
-    "keyHelp": "Şifrelenmiş olarak saklanır. Ne siz ne de ajanlar onu bir daha görür.",
     "keyShort": "Anahtar çok kısa görünüyor.",
     "paste": "Yapıştır",
     "addressLabel": "Adres",
@@ -2214,27 +2175,8 @@
       "missing": "Bu hizmet artık katalogda değil.",
       "connected": "Bağlandı",
       "open": "Bağlantıyı aç",
-      "category": "Kategori",
-      "tools": "Araçlar",
-      "toolsAsk_one": "{{count}} onay gerektiriyor",
-      "toolsAsk_other": "{{count}} onay gerektiriyor",
-      "toolsAskNone": "hiçbiri onay gerektirmiyor",
-      "toolsLater": "Bağlandıktan sonra görünür",
-      "who": "Kim bağlar",
-      "whoAdmins": "{{org}} yöneticileri",
-      "whoRuns": "Workspace'i yöneten kişi",
-      "whoYou": "Sen, kendin için",
-      "signIn": "Giriş yöntemi",
-      "how": {
-        "signIn": "Hesabın",
-        "key": "Bir anahtar",
-        "either": "Hesap veya anahtar"
-      },
       "canTitle": "Ajanlar bununla ne yapar",
-      "address": "Adres",
-      "addressNote": "Ajanlar bu adresi bağlı hesapla kullanır. Her biri yalnızca senin izin verdiğini alır.",
-      "host": "Bağlandığı adres",
-      "more": "{{category}} kategorisinde daha fazlası"
+      "address": "Adres"
     },
     "fromAgent": "Bir uygulama bağla",
     "githubApp": {
@@ -2264,7 +2206,6 @@
     "ask": {
       "called": "{{name}} sizi {{org}} çalışma alanına çağırdı.",
       "calledNoName": "Bu, {{org}} çalışma alanının daveti.",
-      "approves": "{{org}} çalışma alanından biri katılımınızı onaylar.",
       "youTitle": "Bir tek siz eksiksiniz.",
       "emailConfirmed": "E-posta doğrulandı",
       "haveAccount": "Hesabım var",
@@ -2326,8 +2267,6 @@
     "shareMessage": "agentes.chat üzerinde {{org}} çalışma alanına katılın: {{url}}",
     "failed": "Kaydedilemedi. Tekrar deneyin.",
     "purposeLead": "Merhaba {{first}}. Bunu daha sonra değiştirebilirsiniz.",
-    "nameFrom": "Ad, e-posta adresinizden alındı: {{domain}}.",
-    "nameSeen": "Adı ve logoyu tüm ekip görür.",
     "logoFailed": "Logo yüklenemedi. Ayarlar'dan değiştirebilirsiniz.",
     "orPick": "Ya da bir iş seçin",
     "askTitle": "{{app}} uygulamasına sor",
@@ -2368,10 +2307,6 @@
     "keyRow": "Bir anahtar",
     "keyRowSub": "Kullandıkça doğrudan sağlayıcıya ödersiniz",
     "stepOf": "{{step}} / {{total}}",
-    "forAgent": "{{name}} için. Hesap {{computer}} üzerinde kalır.",
-    "forAgent_female": "{{name}} için. Hesap {{computer}} üzerinde kalır.",
-    "forAgentKey": "{{name}} bununla düşünecek. Kullandıkça doğrudan sağlayıcıya ödersiniz.",
-    "forAgentKey_female": "{{name}} bununla düşünecek. Kullandıkça doğrudan sağlayıcıya ödersiniz.",
     "useOn": "{{name}} için kullan",
     "useOn_female": "{{name}} için kullan"
   },
@@ -2386,7 +2321,6 @@
   },
   "settings": {
     "edit": "Çalışma alanını düzenle",
-    "editSub": "Ad, logo, saat dilimi ve ajanların bildikleri",
     "group": {
       "org": "Çalışma alanı",
       "people": "Kişiler"
@@ -2542,7 +2476,6 @@
     "whoCan": "Kim yapabilir",
     "someRoles": "Yalnızca bazı roller",
     "losing": "Kaybedenler: {{names}}.",
-    "nobodyLoses": "Kimse bir şey kaybetmez.",
     "everyoneGets": "Herkes bunu alır.",
     "ownersAlways": "Sahipler her zaman yapabilir.",
     "noOtherRoles": "Henüz başka rol yok.",
@@ -2569,9 +2502,7 @@
       "noMatch": "“{{q}}” ile eşleşen kanal yok.",
       "ungrouped": "Kanallar",
       "whoSees": "Kim görür",
-      "allSub": "Çalışma alanındaki herkes görür ve katılabilir.",
       "invited": "Yalnızca eklenenler",
-      "invitedSub": "Yalnızca eklediğiniz kişiler görür. İçeride olan kalır.",
       "unsee": "İçeride olan kalır. Artık göremeyenler: {{names}}."
     },
     "agents": {
@@ -2608,14 +2539,10 @@
     "newItem": "Yeni öğe",
     "search": "Vault'ta ara",
     "noResults": "“{{q}}” ile eşleşen bir şey yok.",
-    "personalText": "Bunları yalnızca siz görürsünüz. Ajanlarınız bunları yalnızca siz istediğinizde kullanır.",
-    "teamText": "Ekibin giriş bilgileri, anahtarları ve iletişim bilgileri. Her birini kimin göreceğini ve hangi ajanların kullanacağını siz seçersiniz.",
-    "teamReadText": "Çalışma alanının anahtarlarını yönetenler tarafından sizinle paylaşıldı.",
     "missing": "Kayıp",
     "usedAt": "{{when}} kullanıldı",
     "neverUsed": "henüz kullanılmadı",
     "kindTitle": "Ne kaydedilecek",
-    "teamAudience": "Çalışma alanındaki herkes görür. Kaydettikten sonra daraltabilirsiniz.",
     "savedToVault": "Vault'a kaydedildi",
     "tab": {
       "team": "Ekip",
@@ -2639,11 +2566,9 @@
       "contact": "Ajanların formlara doldurduğu ad, şirket, e-posta, telefon ve adres."
     },
     "import": {
-      "title": "Bir bilgisayardan içe aktar",
-      "text": "Bir tarayıcıdan ya da şifre yöneticisinden, web'de."
+      "title": "Bir bilgisayardan içe aktar"
     },
     "connections": {
-      "text": "Bir şifre yöneticisi bağlayın, ajanlarınız orada saklanan giriş bilgilerini kullansın. Hiçbir şey kopyalanmaz: şifre yalnızca kullanıldığı anda okunur.",
       "connected": "Bağlı olanlar",
       "add": "Bağla",
       "none": "Burada hiçbir şifre yöneticisi bağlanamıyor.",
@@ -2653,13 +2578,9 @@
       "title": "{{name}} bağlantısı kur",
       "reconnectTitle": "{{name}} bağlantısını yenile",
       "action": "Bağla",
-      "text": "Ajanlarınız, {{name}} içinde onlar için saklanan giriş bilgilerini şifreleri görmeden kullanır.",
       "steps": "Nasıl bağlanır",
       "guide": "{{name}} rehberini aç",
       "fields": "Bilgiler",
-      "private": "Bu bilgiler şifrelenmiş olarak saklanır ve bir daha gösterilmez.",
-      "teamHelp": "Öğelerini çalışma alanındaki herkes görür ve tüm ajanlar kullanabilir. Bunu sonra ayarlayabilirsiniz.",
-      "personalHelp": "Öğelerini yalnızca siz görürsünüz, ajanlarınız da siz istediğinizde kullanır.",
       "checking": "{{name}} ile kontrol ediliyor…",
       "connected": "{{name}} bağlandı",
       "reconnected": "{{name}} yeniden bağlandı",
@@ -2677,7 +2598,6 @@
       "syncDone": "Eşitlendi",
       "reconnect": "Yeniden bağla",
       "change": "Giriş bilgilerini değiştir",
-      "readOnly": "{{name}} giriş bilgileri {{name}} içinde değiştirilir. Burada kimin kullanacağını seçersiniz.",
       "disconnect": "Bağlantıyı kes",
       "disconnectTitle": "{{name}} bağlantısı kesilsin mi?",
       "disconnectText_one": "Öğesi Vault'tan çıkar ve ajanlar onu kullanmayı bırakır. {{name}} içinde hiçbir şey değişmez.",
@@ -2691,10 +2611,8 @@
       "unreadable": "Bu kişinin bilgileri burada okunamıyor. Onu yöneten kişi bilgileri yeniden girip kaydedebilir.",
       "externalText": "{{name}} kaynağından geliyor. Adını, adresini, kullanıcı adını ya da şifresini orada değiştirin.",
       "noValue": "Henüz kayıtlı bir değer yok.",
-      "sealedHelp": "Güvenlik için burada kaydedilenler bir daha gösterilmez.",
       "changePassword": "Şifreyi değiştir",
       "changeValue": "Değeri değiştir",
-      "changeHelp": "Kaydettikten sonra ajanlar yenisini kullanır.",
       "hidden": "Gizli",
       "saved": "Kaydedildi",
       "delete": "Sil",
@@ -2764,8 +2682,6 @@
     "access": {
       "title": "Kimin erişimi var",
       "defaultTitle": "Varsayılan erişim",
-      "defaultText": "Biri bir öğenin erişimini değiştirene kadar öğeler buna uyar.",
-      "teamText": "Kimin göreceğini ve onlar için hangi ajanların kullanacağını seçin.",
       "people": "Kişiler",
       "persons": "Belirli kişiler",
       "roles": "Roller",
@@ -2779,7 +2695,6 @@
       "everyoneOut": "Hayır",
       "levelIn": "Erişimi var",
       "levelOut": "Erişim yok",
-      "everyoneHelp": "Bunun yerine rol ve kişi seçmek için Çalışma alanındaki herkes'e dokunun.",
       "managersHelp": "Çalışma alanının anahtarlarını yönetenler ekip öğelerini her zaman görür.",
       "managersOnly": "Yalnızca anahtarları yönetenler",
       "inRole": "{{role}} rolündeki kişiler",
@@ -2814,8 +2729,7 @@
       "routine": "rutin: {{name}}"
     },
     "uses": {
-      "title": "Son kullanımlar",
-      "none": "Henüz kullanılmadı."
+      "title": "Son kullanımlar"
     },
     "card": {
       "save": "Vault'a kaydet",
@@ -2836,14 +2750,12 @@
     "bySelfUntil": "Yazan: {{name}} · {{when}}"
   },
   "dashboards": {
-    "homeRow": "Yalnızca siz",
     "create": "Oluştur",
     "routineTarget": "widget'ı",
     "pin": {
       "which": "Hangi grafik"
     },
     "organize": {
-      "hint": "Sürüklemek için bir widget'a basılı tutun ya da okları kullanın. Bitti sırayı kaydeder.",
       "holdHint": "Taşımak için basılı tutup sürükleyin.",
       "up": "Yukarı taşı",
       "down": "Aşağı taşı",
@@ -2856,13 +2768,11 @@
     "pinned": "En üste sabitlendi",
     "unpinned": "Sabitleme kaldırıldı",
     "widget": {
-      "caresFor": "Onunla {{name}} ilgileniyor",
       "refreshing": "{{name}} onu güncelliyor.",
       "scheduleSaved": "Artık {{schedule}} güncelleniyor",
       "alertSaved": "Uyarı kaydedildi",
       "removed": "Widget kaldırıldı. Rutini durdu.",
       "routine": "Rutini",
-      "onBoard": "Bulunduğu yer",
       "title": "Başlık",
       "titlePlaceholder": "Widget için kısa bir ad",
       "titleSaved": "Başlık kaydedildi"
@@ -3425,9 +3335,7 @@
     "you": "Sen",
     "speaking": "{{name}} konuşuyor",
     "chip": {
-      "listening": "Dinliyor",
       "thinking": "Düşünüyor",
-      "speaking": "Konuşuyor",
       "ringing": "Çalıyor",
       "joining": "{{name}} birazdan katılacak"
     },

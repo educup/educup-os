@@ -80,7 +80,9 @@ export const SETTINGS_SECTIONS: {
   { id: "usage", icon: "wallet", allowed: () => true },
   // Only where a billing service runs (ADR 0079), for who may open it.
   { id: "billing", icon: "coin", allowed: (o, server) => !!server?.billingUrl && can(o, "manage_billing") },
-  { id: "connectors", icon: "plug", allowed: () => true },
+  // Apps, what is connected: the app store's icon, as the sidebar draws the store, one icon for apps (ADR 0016 addendum
+  // of 2026-12-13).
+  { id: "connectors", icon: "apps", allowed: () => true },
   // Integration apps (ADR 0251): a tab of Connectors, for who manages connectors.
   { id: "integrations", icon: "bolt", allowed: (o) => can(o, "manage_connectors") },
   // External agents (ADR 0281): a tab of Connectors. Every member's, for their own personal ones (ADR 0283 §10); who

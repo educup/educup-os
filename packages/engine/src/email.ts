@@ -440,8 +440,6 @@ export type EmailTemplate =
       kind: "computer_ready";
       locale?: EmailLocale;
       orgName: string;
-      /** Its size, when the provisioner said it. */
-      specs: { cpus: number; memoryGb: number; diskGb: number } | null;
       /** No agent has an AI to think with yet: connecting one is a step. */
       needsAi: boolean;
       hasAgents: boolean;
@@ -914,24 +912,12 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
       const url = { ai: `${t.keptUrl ?? home}?connect=ai`, task: t.keptUrl ?? home, create: `${home}/agents/new` }[
         first
       ];
-      const num = (v: number) => v.toLocaleString(lang, { maximumFractionDigits: 1 });
       return doc(
         c.subject,
         c.preheader[first],
         c.headline,
         [
           { p: c.body(org) },
-          ...(t.specs
-            ? [
-                {
-                  facts: [
-                    [c.facts.cpus, num(t.specs.cpus)],
-                    [c.facts.memory, `${num(t.specs.memoryGb)} GB`],
-                    [c.facts.disk, `${num(t.specs.diskGb)} GB`],
-                  ] as [string, string][],
-                },
-              ]
-            : []),
           // One step is the button's own: it needs no list.
           ...(order.length > 1 ? [{ h2: c.next }, { steps: order.map((s) => c.steps[s]) }] : []),
           { button: c.button[first], url },
@@ -1157,7 +1143,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
         w.joinCode.subject(t.code),
         c.preheader,
         w.joinCode.headline,
-        [{ p: c.body(t.surface, inertSender(t.display)) }, { code: t.code }, { note: c.onlyYou }, { small: c.small }],
+        [{ p: c.body(t.surface, inertSender(t.display)) }, { code: t.code }, { small: c.small }],
         c.why(t.surface),
       );
     }

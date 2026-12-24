@@ -247,11 +247,13 @@ function JevForm({ view, close }: { view: JevKey; close: () => void }) {
         </GroupedList>
         {gateway && catalog.isPending && <SkeletonList rows={1} />}
         {gateway && catalog.isError && !catalog.data && <LoadFailed onRetry={() => void catalog.refetch()} />}
-        <GroupedFooter>
-          <Text variant="footnote" tone={error ? "danger" : "muted"} accessibilityLiveRegion="polite">
-            {error ?? t("jev.steps.sealed")}
-          </Text>
-        </GroupedFooter>
+        {error ? (
+          <GroupedFooter>
+            <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          </GroupedFooter>
+        ) : null}
       </Locked>
       <Button
         variant="primary"

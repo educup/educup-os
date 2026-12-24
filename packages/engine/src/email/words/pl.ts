@@ -232,7 +232,6 @@ export const words: EmailWords = {
       { b: org },
       " jest włączony i skonfigurowany, z osobnym użytkownikiem dla każdego agenta.",
     ],
-    facts: { cpus: "CPU", memory: "Pamięć", disk: "Dysk" },
     next: "Następne kroki",
     steps: {
       ai: [
@@ -758,8 +757,7 @@ export const words: EmailWords = {
         { b: display },
         ` w ${surface} prosi o utworzenie konta ${brand.name} z tym adresem. Jeśli to Ty, wpisz ten kod w tamtym czacie.`,
       ],
-      onlyYou: "To nie Ty? Nie podawaj nikomu tego kodu. Kto go wpisze, dostanie konto z Twoim adresem.",
-      small: "Działa przez 10 minut. Jeśli to nie Ty, zignoruj tego e-maila.",
+      small: "Działa przez 10 minut. Nie podawaj go nikomu. Jeśli to nie Ty, zignoruj tego e-maila.",
       why: (surface) =>
         `Ten e-mail trafił do Ciebie, bo ktoś w ${surface} wpisał ten adres, aby utworzyć konto ${brand.name}.`,
     },
@@ -767,10 +765,9 @@ export const words: EmailWords = {
       preheader: "Wpisz go na czacie, aby połączyć konto. Działa przez 10 minut.",
       body: (surface, display) => [
         { b: display },
-        ` w ${surface} prosi o rozmowę z Twoim asystentem w Twoim imieniu. Jeśli to Ty, wpisz ten kod w tamtym czacie. Powstanie Twoja przestrzeń robocza, a czat zostanie z nią połączony.`,
+        ` w ${surface} prosi o rozmowę z Twoim asystentem w Twoim imieniu. Jeśli to Ty, wpisz ten kod w tamtym czacie.`,
       ],
-      onlyYou: "To nie Ty? Nie podawaj nikomu tego kodu. Kto go wpisze, rozmawia z Twoim asystentem w Twoim imieniu.",
-      small: "Działa przez 10 minut. Jeśli to nie Ty, zignoruj tego e-maila.",
+      small: "Działa przez 10 minut. Nie podawaj go nikomu. Jeśli to nie Ty, zignoruj tego e-maila.",
       why: (surface) =>
         `Ten e-mail trafił do Ciebie, bo ktoś w ${surface} poprosił o połączenie Twojego konta ${brand.name}.`,
     },

@@ -500,7 +500,7 @@ function toBody(
   vercel?: VercelWireOptions,
   answerTool?: Record<string, unknown>,
 ) {
-  const claude = !compatible && isClaude(request.model);
+  const caching = !compatible && isClaude(request.model) && request.promptCache !== false;
   const reasoning = compatible ? undefined : reasoningFor(request.effort, modelInfo(request.model));
   // A workspace endpoint (#432): Chat Completions' own `reasoning_effort`, which OpenAI, vLLM, LiteLLM and most gateways
   // take. `none` is left out, since not every model can turn thinking off, and so is a request with no effort.
@@ -526,7 +526,7 @@ function toBody(
   }
   return {
     model: request.model,
-    messages: toMessages(request, claude, pictures, vercel !== undefined),
+    messages: toMessages(request, caching, pictures, vercel !== undefined),
     max_tokens: request.maxTokens,
     stream: true as const,
     ...(tools.length > 0 ? { tools } : {}),
@@ -547,7 +547,7 @@ function toBody(
     // Plain Chat Completions sends usage only when asked.
     ...(compatible ? { stream_options: { include_usage: true } } : {}),
     // Claude's automatic caching also covers the growing conversation of a tool loop.
-    ...(claude ? { cache_control: { type: "ephemeral" as const } } : {}),
+    ...(caching ? { cache_control: { type: "ephemeral" as const } } : {}),
   };
 }
 

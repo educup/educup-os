@@ -72,6 +72,7 @@ import { useMovesChannel } from "../channel-sectors/menus";
 import { askThreadWork } from "../chats/thread-work";
 import { setPinDraft } from "../dashboards/logic";
 import { chatHref } from "../links/logic";
+import { messageTalkFile } from "../live-files/talk/hooks";
 import { reportTarget } from "../moderation/logic";
 import { ReportSheet } from "../moderation/ReportSheet";
 import { AgentFace, Face } from "../shared/Face";
@@ -299,7 +300,9 @@ export function messageActionsOf(
           },
         ]
       : []),
-    ...(!inThread && !m.local
+    // A message whose talk is its file's comments starts no thread: "Responder" opens them (ADR 0199). One it
+    // started earlier stays open from here, the phone's only way back to it.
+    ...(!inThread && !m.local && (thread || !messageTalkFile(qc, orgId, m))
       ? [
           {
             key: "thread",

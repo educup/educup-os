@@ -588,8 +588,8 @@ describe("the agent's AI", () => {
       new URL("../../src/features/ai/ConnectAiSteps.tsx", import.meta.url).pathname,
     ).text();
     const home = connect.slice(connect.indexOf("function Home("));
-    expect(home.indexOf('t("connectAi.have.pickLine"')).toBeGreaterThan(-1);
-    expect(home.indexOf('t("connectAi.have.pickLine"')).toBeLessThan(home.indexOf('t("mobile.ai.planRow")'));
+    expect(home.indexOf("layout.best.map(row)")).toBeGreaterThan(-1);
+    expect(home.indexOf("layout.best.map(row)")).toBeLessThan(home.indexOf('t("mobile.ai.planRow")'));
     expect(home).toContain("<AiRow");
     // "Ver as N contas" opens every row, not the three, and the line over the list only when there is one to pick.
     expect(connect).toContain("haveLayout(have, haveNotes, true)");
@@ -604,7 +604,6 @@ describe("the agent's AI", () => {
     const pick = await Bun.file(new URL("../../src/features/shared/PickList.tsx", import.meta.url).pathname).text();
     expect(pick).toContain("{...(o.below ? { belowText: o.below } : {})}");
     expect(pick).toContain("<GroupedFooter key={n.key}>{n.text}</GroupedFooter>");
-    expect(home).toContain("agentName && have.length > 0 ?");
     // A plan or a key, one row each; whose is one searched list, the plan's page and the key's steps as before.
     expect(home).toContain('onView({ page: "plans" })');
     expect(home).toContain('onView({ page: "key" })');
@@ -1029,7 +1028,7 @@ describe("the agent's AI", () => {
     // The screens are components the tests can't render: what they wire in, as text.
     const screen = await Bun.file(new URL("../../src/features/ai/AgentAiScreen.tsx", import.meta.url).pathname).text();
     // Conta, Modelo and Esforço as the one choice every picker shares.
-    const accountAt = screen.indexOf('<GroupedHeader>{t("agentPage.work.brain.account")}</GroupedHeader>');
+    const accountAt = screen.indexOf('{t("agentPage.work.brain.account")}\n            </GroupedHeader>');
     expect(accountAt).toBeGreaterThan(0);
     expect(screen.indexOf('target={{ kind: "agent", agentId, personal: isPersonalAgent(agent) }}')).toBeGreaterThan(
       accountAt,
@@ -1199,10 +1198,10 @@ describe("the agent's AI", () => {
       "Não pergunta, como neste agente. Desligado, cada um fica com a sua.",
     );
     const screen = await Bun.file(new URL("../../src/features/ai/AgentAiScreen.tsx", import.meta.url).pathname).text();
-    // In "More options", as on the web, with the accounts' own screen.
+    // In "More options", as on the web; the accounts' own screen is in its bar's "…".
     expect(advanced).toContain("onPress={() => router.push(`/agent-setup/${agentId}` as never)}");
     expect(advanced).toContain('label={t("agentPage.work.brain.copy.row")}');
-    expect(advanced).toContain('label={t("aiHub.choice.manage")}');
+    expect(advanced).toContain('label: t("aiHub.choice.manage"),');
     // Read for whether the plan's paid usage is its to spend, never a switch.
     expect(screen.match(/extraUsage/g)).toEqual(["extraUsage"]);
     const route = await Bun.file(
@@ -1714,7 +1713,9 @@ describe("the order of use at a limit (ADR 0041 §6)", () => {
     expect(ai).not.toContain("offers.map(");
     expect(ai).toContain("const offers = waits && kind && view ?");
     expect(ai).toContain('t("agentPage.work.brain.limit.now", { account: accountInLine(t, chain.goesOnWith) })');
-    expect(ai).toContain("{[accountNote, limitLine]");
+    // Where it goes at its limit is behind the Account header's ⓘ, not a line under the list.
+    expect(ai).toContain("text: limitLine } }");
+    expect(ai).not.toContain("{[accountNote, limitLine]");
     // One more account: at the limit for this agent now, on its own sign-in as "Add account"'s, before it next in its
     // order on the agent's computer (the web's two ways in). Its computer's own sign-in first comes before it where
     // that thinks for it.

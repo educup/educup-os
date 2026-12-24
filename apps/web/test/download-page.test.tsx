@@ -111,3 +111,14 @@ test("GitHub notes retain structure with compact links and inert untrusted conte
     ["Details", "https://example.com/news"],
   ]);
 });
+
+test("no build for the system picked: the hero says so, and no install steps for a file that isn't there", async () => {
+  const api = createFakeApi(seedState({ me: null }));
+  fakeMachinesOf.get(api)?.setRelease(null);
+  await renderApp("/download?system=linux", { api });
+  await settle(6);
+  expect(document.querySelector(".dlp__get-note")?.textContent).toContain("Ainda não há versão para Linux");
+  expect(screen().queryByRole("heading", { name: /^Instalar no Linux/ })).toBeNull();
+  expect(screen().getByRole("radiogroup", { name: "Sistema" })).toBeTruthy();
+  expect(document.querySelector(".ist")).toBeNull();
+});

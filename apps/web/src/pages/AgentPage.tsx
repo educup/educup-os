@@ -129,7 +129,7 @@ const sortIds = (ids: string[]) => [...ids].sort();
  * the bar. A personal workspace's bar (ADR 0159 §3) is `PERSONAL_AGENT_TABS`, with Advanced instead of "More".
  */
 const EXTERNAL_TABS: AgentTab[] = ["overview", "access", "tools", "activity", "settings"];
-const MAIN_TABS: AgentTab[] = ["overview", "instructions", "skills", "memory", "activity"];
+const MAIN_TABS: AgentTab[] = ["overview", "access", "instructions", "skills", "memory", "activity"];
 const MORE_TABS = AGENT_TABS.filter((id) => !MAIN_TABS.includes(id) && id !== "advanced");
 const PERSONAL_TABS: readonly AgentTab[] = PERSONAL_AGENT_TABS;
 const RIGHT_HAND_TABS: readonly AgentTab[] = ["settings", "instructions", "access", "skills", "memory"];

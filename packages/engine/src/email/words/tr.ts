@@ -210,7 +210,6 @@ export const words: EmailWords = {
       { b: org },
       " çalışma alanının bilgisayarı açık ve kurulu, her ajan için ayrı bir kullanıcısı var.",
     ],
-    facts: { cpus: "CPU", memory: "Bellek", disk: "Disk" },
     next: "Sonraki adımlar",
     steps: {
       ai: [
@@ -677,8 +676,7 @@ export const words: EmailWords = {
         { b: display },
         ` (${surface}) bu adresle bir ${brand.name} hesabı oluşturmak istedi. Bu sensen kodu oradaki sohbete yaz.`,
       ],
-      onlyYou: "Sen değil misin? Bu kodu kimseye verme. Kodu yazan kişi senin adresinle bir hesap alır.",
-      small: "10 dakika geçerli. Sen değilsen bu e-postayı yok say.",
+      small: "10 dakika geçerli. Kimseyle paylaşma. Sen değilsen bu e-postayı yok say.",
       why: (surface) =>
         `Bu e-postayı, biri ${surface} üzerinden ${brand.name} hesabı oluşturmak için bu adresi yazdığı için aldın.`,
     },
@@ -686,10 +684,9 @@ export const words: EmailWords = {
       preheader: "Hesabını bağlamak için sohbete yaz. 10 dakika geçerli.",
       body: (surface, display) => [
         { b: display },
-        ` (${surface}) senin adına asistanınla konuşmak istedi. Bu sensen kodu oradaki sohbete yaz. Çalışma alanın oluşturulur ve sohbet ona bağlanır.`,
+        ` (${surface}) senin adına asistanınla konuşmak istedi. Bu sensen kodu oradaki sohbete yaz.`,
       ],
-      onlyYou: "Sen değil misin? Bu kodu kimseye verme. Kodu yazan kişi senin adına asistanınla konuşur.",
-      small: "10 dakika geçerli. Sen değilsen bu e-postayı yok say.",
+      small: "10 dakika geçerli. Kimseyle paylaşma. Sen değilsen bu e-postayı yok say.",
       why: (surface) => `Bu e-postayı, biri ${surface} üzerinden ${brand.name} hesabını bağlamak istediği için aldın.`,
     },
     unavailable: {

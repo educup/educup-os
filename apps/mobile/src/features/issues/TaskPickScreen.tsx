@@ -429,7 +429,6 @@ function SeesPick({ pick }: { pick: Extract<TaskPick, { what: "sees" }> }) {
       <View style={styles.sees}>
         <WhoSeesRows draft={draft} />
       </View>
-      <GroupedFooter>{t("whoSees.admins")}</GroupedFooter>
     </SettingsPage>
   );
 }

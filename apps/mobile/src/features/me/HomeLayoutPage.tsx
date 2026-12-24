@@ -86,11 +86,10 @@ export function HomeLayoutPage() {
           handleLabel={(item) => t("mobile.homeLayout.move", { name: labelOf(item) })}
           renderItem={(item) =>
             item === "recent" ? (
-              <GroupedRow label={labelOf(item)} value={t("mobile.homeLayout.always")} />
+              <GroupedRow label={labelOf(item)} />
             ) : (
               <GroupedRow
                 label={labelOf(item)}
-                {...(item === "widgets" ? { sub: t("mobile.homeLayout.widgetsHint") } : {})}
                 toggle={shows(layout, item)}
                 onPress={() => setHomeLayout(setShown(layout, item, !shows(layout, item)))}
               />
@@ -98,7 +97,6 @@ export function HomeLayoutPage() {
           }
         />
       </GroupedList>
-      <GroupedFooter>{t("mobile.homeLayout.hint")}</GroupedFooter>
       {others || hideAdmin ? (
         <>
           <View style={styles.reset} />

@@ -191,7 +191,6 @@ describe("desktop strings", () => {
       "tray.label",
       "tray.waiting_one",
       "tray.waiting_other",
-      "tray.nothingWaiting",
       "tray.unreachable",
       "cover.offline",
       "cover.unreachable",

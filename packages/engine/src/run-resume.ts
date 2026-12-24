@@ -12,6 +12,7 @@ import { enqueue } from "./outbox";
 import { missStaleRoutineRun } from "./routine-firing";
 import { holdsMessages } from "./run-hold";
 import { runState } from "./run-state";
+import type { ArtifactLink } from "./run-tools";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { runStretchOf } from "./stretch";
 
@@ -259,6 +260,8 @@ export async function deliverNoticeToRun(
     joinRun?: boolean;
     home?: { channelId: string; threadId: string | null };
     readOutside?: boolean;
+    /** Files colleagues saved for what came back (`meta.handOffFiles`). */
+    files?: ArtifactLink[];
     audience?: readonly string[] | null;
     origins?: readonly ConsultationOrigin[] | null;
   } = {},
@@ -266,15 +269,27 @@ export async function deliverNoticeToRun(
   // Written for the run (`forRunId`), so held to its audience by the gate: the audience lock before its row (R9).
   const { audienceFirst } = await import("./personal-agents/gate");
   await audienceFirst(tx, run.id);
-  const { active, report } = await noticeDestination(tx, run, options);
+  const { active, report, channelId } = await noticeDestination(tx, run, options);
   const wake = options.wake !== false;
   // What the run it is for carried goes with it (ADR 0283 §13): a run it starts or joins goes on with that run's work,
   // and keeps where its words came from, as well as the sources of what it relays (`options.origins`).
   const origins = mergeOrigins(options.origins, await originsOfRuns(tx, run.orgId, [run.id]));
+  // Checked for the asker's conversation (`handOffFiles`): landing elsewhere, only what everyone there sees goes along.
+  // Imported on use: `artifacts.ts` imports through `consultations.ts`, which imports this file.
+  let files = options.files;
+  if (files?.length && channelId !== run.channelId) {
+    const { readersSee } = await import("./artifacts");
+    const seen = await readersSee(
+      tx,
+      files.map((f) => f.id),
+      channelId,
+    );
+    files = files.filter((f) => seen.has(f.id));
+  }
   const into = {
     orgId: run.orgId,
     agentId: run.agentId,
-    channelId: report?.channelId ?? run.channelId,
+    channelId,
     threadId: report ? report.threadId : replyThreadOf(run),
     hop: run.hop,
     stretchId: runStretchOf(run),
@@ -285,6 +300,7 @@ export async function deliverNoticeToRun(
     // consultation's notice keeps its own rule (`run_provenance_of`: what the asker had reached when it asked, L1).
     notice: notice.refs?.consultationId ? notice : { ...notice, refs: { ...notice.refs, heldFrom: run.id } },
     ...(options.readOutside ? { readOutside: true } : {}),
+    ...(files?.length ? { files } : {}),
     // Where the run answered, the agent goes on where it did (ADR 0214); elsewhere, as a request made there.
     ...(report ? {} : { after: run }),
     ...(options.audience ? { audience: options.audience } : {}),

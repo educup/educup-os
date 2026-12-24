@@ -47,7 +47,6 @@ export const mobilePtBR = {
     flow: {
       /** The first question, alone: the keyboard is open under it from the start. */
       email: "Qual é o seu e-mail?",
-      emailLead: "Para entrar ou criar sua conta.",
       ownerElsewhere:
         "Instalou este servidor no seu computador? Abra o agentes.chat lá, vá em Sua conta\u00a0›\u00a0Abrir em outro dispositivo\u00a0›\u00a0Celular e escaneie o código.",
       noPasswordScan:
@@ -163,7 +162,6 @@ export const mobilePtBR = {
     },
     ask: {
       title: "Não perca o que é para você",
-      text: "Avisamos quando alguém escreve, menciona ou liga para você, e quando um agente pede seu ok ou termina.",
       on: "Ativar avisos",
       later: "Agora não",
       done: "Avisos ativados",

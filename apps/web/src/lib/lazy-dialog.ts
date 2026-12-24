@@ -131,8 +131,9 @@ export function lazyDialog<T extends ComponentType<any>>(
       shown,
     );
   }
-  // Its code alone, ahead of its first render (a page's section, asked for with the page).
-  return Object.assign(Dialog, { preload: get });
+  // Its code alone, ahead of its first render: a page's section asked for with the page, or what must draw it in the
+  // very frame it opens (a view transition's last picture), which waits for it.
+  return Object.assign(Dialog, { load: get });
 }
 
 /** How long after the workspace's first page dialog chunks begin preloading while idle. */

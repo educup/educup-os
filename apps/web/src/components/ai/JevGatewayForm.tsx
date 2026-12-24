@@ -67,7 +67,6 @@ export function JevGatewayForm({
             label={t("jev.gateway.key")}
             id={`${id}-key`}
             labelAside={<OpenPage href={JEV_GATEWAY_KEYS_URL}>{t("jev.steps.openKeys")}</OpenPage>}
-            example={t("jev.steps.sealed")}
           >
             <Input
               type="password"

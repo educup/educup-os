@@ -238,6 +238,7 @@ export function AgentSetupIntro({ agent }: { agent: Agent }) {
   return (
     <Message
       agent
+      className="dm-intro"
       avatar={<AgentAvatar agentId={agent.id} name={agent.name} />}
       author={agent.name}
       time={<time dateTime={agent.createdAt}>{formatTime(i18n.language, agent.createdAt)}</time>}
@@ -517,7 +518,7 @@ export function SetupCardView({
   const box = useRef<HTMLElement>(null);
   useMorph(box);
   return (
-    <section ref={box} className="setup-cl" aria-label={title} data-place={place}>
+    <section ref={box} className="setup-cl ac-msgcard" aria-label={title} data-place={place}>
       <canvas ref={burstRef} className="setup-cl__burst" aria-hidden="true" tabIndex={-1} />
       {band}
       <div className="setup-cl__head">

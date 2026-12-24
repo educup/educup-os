@@ -410,11 +410,9 @@ export const featureKeysEn = {
     unreadLabel_one: "{{count}} unread",
     unreadLabel_other: "{{count}} unread",
     newChannel: "New channel",
-    newChannelHint: "For a team or a topic",
     channelPlaceholder: "Channel name, e.g. marketing",
     createChannel: "Create channel",
     /** A personal workspace's channels are its group conversations (ADR 0159). */
-    newChannelHintPersonal: "For one subject, with several agents",
     channelPlaceholderPersonal: "Name, e.g. travel",
     createChannelPersonal: "Create group conversation",
     waitIn: "in {{where}}",
@@ -455,13 +453,9 @@ export const featureKeysEn = {
     to: "To:",
     people: "People",
     search: "Person or agent",
-    agentHint: "A name and what it does",
     create: "Create",
-    taskHint: "With an assignee and a due date",
     routineHint: "An agent does it on its own, on schedule",
     wikiPage: "Wiki page",
-    wikiHint: "For the team and the agents to read",
-    wikiHintPersonal: "For your agents to read",
     inviteHint: "By email or link",
     agent: {
       question: "What will it do?",
@@ -542,7 +536,6 @@ export const featureKeysEn = {
     /** A conversation of bubbles says when it picks up again: "Today 15:35". */
     dayAt: "{{day}} {{time}}",
     thread: "Thread",
-    closed: "closed",
     options: "Options",
     profile: "Profile",
     here_one: "{{count}} here",
@@ -1020,7 +1013,6 @@ export const featureKeysEn = {
   },
   /** Equipe (ADR 0148): its row on Agentes and the map's line. */
   team: {
-    entry: "Org chart and channels",
     /** A department's row: who leads it and who stands in. */
     sectorLead: "{{name}} leads",
     sectorBackup: "{{name}} stands in",
@@ -1352,9 +1344,6 @@ export const featureKeysEn = {
     field: "{{name}}'s field",
     fieldHint: "To talk to {{name}} under the title",
     parts: "What shows",
-    widgetsHint: "Your agents' widgets",
-    always: "Always",
-    hint: "Drag a handle to change the order. Applies to this phone.",
     reset: "Back to default",
     /** What VoiceOver says a row's handle does. */
     move: "Move {{name}}",
@@ -1508,10 +1497,6 @@ export const featureKeysEn = {
   },
   delete: {
     introGrace: "You have 7 days to change your mind.",
-    goes: {
-      account: "Your account, your access and your sessions are gone.",
-      phones: "This phone and the others stop getting alerts.",
-    },
     /** No password, and no way to sign in again here: the website adds one. */
     addPasswordFirst: "Add a password to your account on the website first, then type it here.",
     addPasswordWeb: "Add a password on the website",
@@ -1700,7 +1685,6 @@ export const featureKeysEn = {
       description: "Description (optional)",
       who: "Who does it",
       agentStarts: "The agent starts as soon as you create the task.",
-      details: "Details",
       due: "Due",
       dueChoice: { none: "None", today: "Today", tomorrow: "Tomorrow", friday: "Friday", nextWeek: "In a week" },
       created: "Task #{{number}} created",
@@ -1743,16 +1727,11 @@ export const featureKeysEn = {
     title: "Memory",
     search: "Search memories",
     all: "All",
-    sky: "Constellation",
     recent: "Just learned",
     mostUsed: "Most used",
     noMatch: "No memory with that.",
     gone: "This memory no longer exists.",
     of: "{{name}}'s memory",
-    line_one: "{{name}} · used {{count}} time",
-    line_other: "{{name}} · used {{count}} times",
-    agentLine_one: "{{count}} memory",
-    agentLine_other: "{{count}} memories",
     uses_one: "Used {{count}} time",
     uses_other: "Used {{count}} times",
     confirmed: "Confirmed by a person",
@@ -1785,8 +1764,7 @@ export const featureKeysEn = {
     undoneByYou: "Undone by you",
   },
   wiki: {
-    map: "Page map",
-    /** The wiki's links as a sky: the home's header, a page's section over its neighbours. */
+    /** The wiki's links as a sky: a page's section over its neighbours. */
     graph: "Connections",
     /** Under a page's title in the graph: how many links touch it. */
     links_one: "{{count}} link",
@@ -2106,11 +2084,6 @@ export const featureKeysEn = {
         setup: "Workspace setup",
         desktop: "Computer screen",
       },
-      asksYou: "Merging and publishing ask for your approval, unless the agent never asks.",
-      asksOwner: "Merging and publishing ask for {{name}}'s approval, unless the agent never asks.",
-      asksOwnerRole:
-        "Merging and publishing ask for approval from whoever holds {{role}}, unless the agent never asks.",
-      asksAdmins: "Merging and publishing ask for an admin's approval, unless the agent never asks.",
       empty: "For now, only conversation.",
     },
   },
@@ -2120,8 +2093,6 @@ export const featureKeysEn = {
     back: "{{computer}} is back",
     whoOne: "{{name}} is waiting for it",
     whoMany: "{{names}} are waiting for it",
-    tasks_one: "{{count}} task",
-    tasks_other: "{{count}} tasks",
     switch: "Switch computer",
     dismiss: "Close notice",
     rowWaiting: "Waiting for {{computer}}",
@@ -2137,8 +2108,6 @@ export const featureKeysEn = {
     },
     sheet: {
       title: "Switch the computer",
-      descOne: "Choose where {{names}} works from now on.",
-      descMany: "Choose where {{names}} work from now on.",
       where: "Where to",
       who: "Who switches",
       hint: "Tasks that already changed files on {{computer}} wait for it.",
@@ -2278,7 +2247,6 @@ export const featureKeysEn = {
   computer: {
     /** The capsule's word on an agent's screen with no computer: the system's list of computers opens. */
     pick: "Choose a computer",
-    pickHelp: "Pick one of the computers that are on.",
     /** An agent with no screen, for who manages it: where its screen or browser is allowed, and the way there. */
     noScreenHelp: "Allow its screen or browser in Access.",
     openAccess: "Open Access",
@@ -2344,12 +2312,6 @@ export const featureKeysEn = {
         ownerOf: "Only {{name}}",
         everyone: "Everyone in the workspace",
         people: "Only some people or roles",
-      },
-      modeText: {
-        owner: "You, and agents working for you.",
-        ownerOf: "{{name}}, and agents working for them.",
-        everyone: "Anyone's agents in the workspace can use it.",
-        people: "Pick the people and roles whose agents can use it.",
       },
       people: "People and roles",
       pickSomeone: "Pick at least one person or role.",
@@ -2480,7 +2442,6 @@ export const featureKeysEn = {
       step5Text:
         "Settings\u00a0›\u00a0General\u00a0›\u00a0VPN & Device Management. Tap the developer's name, then Trust.",
       waiting: "Waiting for {{host}} to see it",
-      footer: "Your Mac does the rest, and renews the test helper every 7 days while it's on.",
       /** An iPhone below iOS 17: the guide ends here. */
       tooOld:
         "This iPhone runs iOS {{version}}, and agents need iOS 17 or newer. Update it if it can, or use a newer iPhone.",
@@ -2584,7 +2545,6 @@ export const featureKeysEn = {
     asks: "{{text}} · asks for your approval",
     connect: "Connect",
     keyLabel: "{{name}} key",
-    keyHelp: "Stored encrypted. Neither you nor the agents see it again.",
     keyShort: "The key looks too short.",
     paste: "Paste",
     addressLabel: "Address",
@@ -2615,37 +2575,14 @@ export const featureKeysEn = {
     usedBy_zero: "No agent uses it",
     usedBy_one: "{{names}} uses it",
     usedBy_other: "{{names}} use it",
-    /**
-     * A catalog service's own page: connected, the way to its connection; its facts (category, how many tools and
-     * how many ask for approval, or that they show once connected; who connects it; how one signs in), what agents do
-     * with it, the same facts as a list, and the others of its category.
-     */
+    /** A catalog service's own page: connected, the way to its connection; what agents do with it; its address. */
     page: {
       missing: "This service isn't in the catalog anymore.",
       connected: "Connected",
       open: "Open the connection",
-      category: "Category",
-      tools: "Tools",
-      toolsAsk_one: "{{count}} needs approval",
-      toolsAsk_other: "{{count}} need approval",
-      toolsAskNone: "none needs approval",
-      toolsLater: "Shown once connected",
-      who: "Who connects",
-      whoAdmins: "{{org}} admins",
-      whoRuns: "Who runs the workspace",
-      whoYou: "You, for yourself",
-      signIn: "Signs in with",
-      how: {
-        signIn: "Your account",
-        key: "A key",
-        either: "Account or key",
-      },
       canTitle: "What agents do with it",
-      /** Where the service connects, the one fact the page's strip doesn't say, and the note under it. */
+      /** Where the service connects. */
       address: "Address",
-      addressNote: "Agents use this address with the connected account. Each one gets only what you allow.",
-      host: "Connects to",
-      more: "More in {{category}}",
     },
     fromAgent: "Connect an app",
     /** GitHub with the agentes.chat app (ADR 0156): the app first, an account as the other way. */
@@ -2683,7 +2620,6 @@ export const featureKeysEn = {
     ask: {
       called: "{{name}} called you to {{org}}.",
       calledNoName: "This is {{org}}'s invitation.",
-      approves: "Someone at {{org}} approves your joining.",
       youTitle: "Only you are missing.",
       emailConfirmed: "Email confirmed",
       haveAccount: "I have an account",
@@ -2756,8 +2692,6 @@ export const featureKeysEn = {
     /** The phone's first question (ADR 0159): the person by name, and that it can change. */
     purposeLead: "Hi, {{first}}. You can change it later.",
     /** On the name's step: where the suggested name came from, and who sees it. */
-    nameFrom: "The name came from your email, {{domain}}.",
-    nameSeen: "The whole team sees the name and the logo.",
     logoFailed: "The logo didn't go through. You can change it in Settings.",
     /** On the work step, over the list of jobs (after "Ask your AI"). */
     orPick: "Or pick a job",
@@ -2805,12 +2739,6 @@ export const featureKeysEn = {
     keyRow: "A key",
     keyRowSub: "You pay per use, straight to the maker",
     stepOf: "{{step}} of {{total}}",
-    /** Under an agent's own sign-in's title: for whom, and where the account stays. */
-    forAgent: "For {{name}}. The account stays on {{computer}}.",
-    forAgent_female: "For {{name}}. The account stays on {{computer}}.",
-    /** Under an agent's API key's title. */
-    forAgentKey: "{{name}} will think with it. You pay for use, straight to the provider.",
-    forAgentKey_female: "{{name}} will think with it. You pay for use, straight to the provider.",
     /** The key screen's one button: saves the key and puts the agent on it. */
     useOn: "Use on {{name}}",
     useOn_female: "Use on {{name}}",
@@ -2826,8 +2754,6 @@ export const featureKeysEn = {
   },
   settings: {
     edit: "Edit workspace",
-    /** Under the workspace's name on its page: what Geral holds. */
-    editSub: "Name, logo, time zone and what the agents know",
     /** The page's four groups. */
     group: {
       org: "Workspace",
@@ -3020,7 +2946,6 @@ export const featureKeysEn = {
     whoCan: "Who can",
     someRoles: "Only some roles",
     losing: "Losing it: {{names}}.",
-    nobodyLoses: "Nobody loses it.",
     everyoneGets: "Everyone gets it.",
     ownersAlways: "Owners always can.",
     noOtherRoles: "There are no other roles yet.",
@@ -3051,9 +2976,7 @@ export const featureKeysEn = {
       ungrouped: "Channels",
       /** "Who sees #channel": everyone, some roles, or only who is added. */
       whoSees: "Who sees",
-      allSub: "Anyone in the workspace sees it and can join.",
       invited: "Only who is added",
-      invitedSub: "Only people you add see it. Those in it stay.",
       unsee: "Those in it stay. No longer see it: {{names}}.",
     },
     agents: {
@@ -3093,14 +3016,10 @@ export const featureKeysEn = {
     newItem: "New item",
     search: "Search the Vault",
     noResults: "Nothing matches “{{q}}”.",
-    personalText: "Only you see these. Your agents use them only when you ask.",
-    teamText: "The team's logins, keys and contacts. You choose who sees each one and which agents use it.",
-    teamReadText: "Shared with you by the people who manage the workspace's keys.",
     missing: "Missing",
     usedAt: "used {{when}}",
     neverUsed: "not used yet",
     kindTitle: "What to save",
-    teamAudience: "Everyone in the workspace sees it. You can narrow it after saving.",
     savedToVault: "Saved to the Vault",
     tab: {
       team: "Team",
@@ -3125,10 +3044,8 @@ export const featureKeysEn = {
     },
     import: {
       title: "Import from a computer",
-      text: "From a browser or a password manager, on\u00a0the\u00a0web.",
     },
     connections: {
-      text: "Connect a password manager and your agents use the logins kept there. Nothing is copied: a password is read only when it's used.",
       connected: "Connected",
       add: "Connect",
       none: "No password manager can be connected here.",
@@ -3138,13 +3055,9 @@ export const featureKeysEn = {
       title: "Connect {{name}}",
       reconnectTitle: "Reconnect {{name}}",
       action: "Connect",
-      text: "Your agents will use the logins {{name}} keeps for them, without seeing the passwords.",
       steps: "How to connect",
       guide: "Open the {{name}} guide",
       fields: "Details",
-      private: "These details are kept encrypted and never shown again.",
-      teamHelp: "Everyone in the workspace sees its items and every agent can use them. You can adjust it next.",
-      personalHelp: "Only you see its items, and your agents use them when you ask.",
       checking: "Checking with {{name}}…",
       connected: "{{name}} connected",
       reconnected: "{{name}} reconnected",
@@ -3162,7 +3075,6 @@ export const featureKeysEn = {
       syncDone: "Synced",
       reconnect: "Reconnect",
       change: "Change sign-in details",
-      readOnly: "Logins from {{name}} change in {{name}}. Here you choose who uses them.",
       disconnect: "Disconnect",
       disconnectTitle: "Disconnect {{name}}?",
       disconnectText_one: "Its item leaves the Vault and agents stop using it. Nothing changes in {{name}}.",
@@ -3178,10 +3090,8 @@ export const featureKeysEn = {
       unreadable: "This contact's details can't be read here. Whoever manages it can type them again and save.",
       externalText: "It comes from {{name}}. Change its name, address, username or password there.",
       noValue: "No value is saved yet.",
-      sealedHelp: "For safety, what's saved here never shows again.",
       changePassword: "Change password",
       changeValue: "Change value",
-      changeHelp: "Agents use the new one after you save.",
       hidden: "Hidden",
       saved: "Saved",
       delete: "Delete",
@@ -3251,8 +3161,6 @@ export const featureKeysEn = {
     access: {
       title: "Who has access",
       defaultTitle: "Default access",
-      defaultText: "Its items follow this until someone changes theirs.",
-      teamText: "Choose who sees it and which agents use it for them.",
       people: "People",
       persons: "Specific people",
       roles: "Roles",
@@ -3266,7 +3174,6 @@ export const featureKeysEn = {
       everyoneOut: "No",
       levelIn: "Has access",
       levelOut: "No access",
-      everyoneHelp: "Tap Everyone in the workspace to choose roles and people instead.",
       managersHelp: "People who manage the workspace's keys always see team items.",
       managersOnly: "Only who manages keys",
       inRole: "people in {{role}}",
@@ -3303,7 +3210,6 @@ export const featureKeysEn = {
     },
     uses: {
       title: "Recent uses",
-      none: "Not used yet.",
     },
     card: {
       save: "Save to the Vault",
@@ -3325,14 +3231,12 @@ export const featureKeysEn = {
   },
   // Dashboards on the phone (ADR 0135); the rest of their words are the web's, `dashboards.*` and `widgets.*`.
   dashboards: {
-    homeRow: "Only you",
     create: "Create",
     routineTarget: "its widget",
     pin: {
       which: "Which chart",
     },
     organize: {
-      hint: "Hold a widget to drag it, or use the arrows. Done saves the order.",
       holdHint: "Hold and drag to move it.",
       up: "Move up",
       down: "Move down",
@@ -3345,13 +3249,11 @@ export const featureKeysEn = {
     pinned: "Pinned to the top",
     unpinned: "Unpinned",
     widget: {
-      caresFor: "{{name}} looks after it",
       refreshing: "{{name}} is updating it.",
       scheduleSaved: "It updates {{schedule}} now",
       alertSaved: "Alert saved",
       removed: "Widget removed. Its routine stopped.",
       routine: "Its routine",
-      onBoard: "Where it is",
       title: "Title",
       titlePlaceholder: "A short name for the widget",
       titleSaved: "Title saved",
@@ -3969,9 +3871,7 @@ export const featureKeysEn = {
     you: "You",
     speaking: "{{name}} is speaking",
     chip: {
-      listening: "Listening",
       thinking: "Thinking",
-      speaking: "Speaking",
       ringing: "Ringing",
       joining: "{{name}} will join in a moment",
     },

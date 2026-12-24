@@ -10,8 +10,8 @@ import type { Wallpaper } from "./wallpaper";
  */
 export const CHAT_STYLES = ["comfortable", "left", "bubbles", "compact"] as const;
 export type ChatStyle = (typeof CHAT_STYLES)[number];
-/** My bubbles in `bubbles`: a light tint of the color, or the solid color. */
-export const CHAT_TONES = ["light", "strong"] as const;
+/** My bubbles: the theme’s ink or a light or strong shade of the conversation’s color. */
+export const CHAT_TONES = ["ink", "light", "strong"] as const;
 export type ChatTone = (typeof CHAT_TONES)[number];
 export const CHAT_OPEN_AT = ["latest", "read"] as const;
 export type ChatOpenAt = (typeof CHAT_OPEN_AT)[number];
@@ -111,7 +111,7 @@ export const openAtOf = (prefs: ChatPrefs | undefined): ChatOpenAt => prefs?.ope
 export const CHAT_RHYTHM: Record<ChatStyle, { part: number; turn: number; card: number; block: number }> = {
   left: { part: 8, turn: 20, card: 8, block: 4 },
   comfortable: { part: 8, turn: 20, card: 8, block: 4 },
-  bubbles: { part: 8, turn: 20, card: 8, block: 1 },
+  bubbles: { part: 4, turn: 16, card: 8, block: 1 },
   compact: { part: 4, turn: 8, card: 8, block: 1 },
 };
 

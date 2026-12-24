@@ -42,7 +42,6 @@ export const mobileEn = {
     flow: {
       /** The first question, alone: the keyboard is open under it from the start. */
       email: "What's your email?",
-      emailLead: "To sign in or create your account.",
       /** Under "What's your email?" on a server the app runs (owner key): its owner's way in, the QR its computer shows. */
       ownerElsewhere:
         "Set up this server on your computer? Open agentes.chat there, go to Your account\u00a0›\u00a0Open on another device\u00a0›\u00a0Phone, and scan the code.",
@@ -160,7 +159,6 @@ export const mobileEn = {
     },
     ask: {
       title: "Don't miss what's for you",
-      text: "We'll tell you when someone writes to you, mentions you or calls, and when an agent needs your ok or finishes.",
       on: "Turn on notifications",
       later: "Not now",
       done: "Notifications on",

@@ -61,6 +61,7 @@ import {
   useAiStatus,
   useApproval,
   useApprovals,
+  useArtifact,
   useCachedMessages,
   useCardApprovals,
   useChannelMembers,
@@ -99,7 +100,7 @@ import { runElapsed, waitsForWords } from "@agenteschat/client/lib/activity";
 import { foldTalk, TALK_LINE_CHARS, talksToAgent } from "@agenteschat/client/lib/agent-talk";
 import { type FoundKey, looksLikeApiKey } from "@agenteschat/client/lib/api-key-text";
 import { approvalCardItems, asOfNow, cardDeadline } from "@agenteschat/client/lib/approval-card";
-import { artifactRefs } from "@agenteschat/client/lib/artifacts";
+import { artifactRefs, fileTalk, talkFileOf } from "@agenteschat/client/lib/artifacts";
 import { canTalk, planKeepsOut, unavailableNotice } from "@agenteschat/client/lib/audience";
 import { callRecapOf } from "@agenteschat/client/lib/call-card";
 import {
@@ -343,6 +344,7 @@ import { AgentSidebar } from "@/components/agents/AgentSidebar";
 import { ModelStandInLine } from "@/components/ai/ModelPicker";
 import { ImageMaking } from "@/components/artifacts/ImageMaking";
 import { MessageFileCards } from "@/components/artifacts/MessageFileCards";
+import { useMaybeArtifactViewer } from "@/components/artifacts/viewer-context";
 import { HandedWorkLines, MessageWorkLine, RoutineRunLines } from "@/components/BackgroundWork";
 import { usePlanToast } from "@/components/BillingLinkButton";
 import { HeldBrowserCard, RunBrowserCard, useHeldTakeover } from "@/components/browser/BrowserCard";
@@ -718,11 +720,13 @@ export function highlightMessage(scroller: HTMLElement | null, messageId: string
   requestAnimationFrame(() => setTimeout(center, 0));
   // A soft plate that fades (CSS; static with reduced motion), one at a time: a thread's root the conversation opened
   // at loses it when the thread sends the person on to a message of the conversation.
-  for (const lit of scroller?.querySelectorAll(".ac-msg--focus") ?? []) lit.classList.remove("ac-msg--focus");
-  el.classList.add("ac-msg--focus");
+  // The unread divider can regroup a row after it lands. React replaces its class list then, so the
+  // temporary highlight lives on a separate attribute, independent of the layout.
+  for (const lit of scroller?.querySelectorAll("[data-message-focus]") ?? []) lit.removeAttribute("data-message-focus");
+  el.setAttribute("data-message-focus", "");
   // Its time counts from the first frame that draws it, where its fade starts: counted from here, it also took what runs
   // before that frame (a page of rows just landed), and a tab in the background lost it before it was ever seen.
-  requestAnimationFrame(() => setTimeout(() => el.classList.remove("ac-msg--focus"), HIGHLIGHT_MS));
+  requestAnimationFrame(() => setTimeout(() => el.removeAttribute("data-message-focus"), HIGHLIGHT_MS));
   // Gone to from a quoted passage: its words light up too.
   landPassage(scroller, messageId, () => rememberPlace(scroller));
   return true;
@@ -1573,6 +1577,7 @@ function ChannelView({
   const toast = useToast();
   const planToast = usePlanToast();
   const qc = useQueryClient();
+  const viewer = useMaybeArtifactViewer();
   const post = usePostMessage(org.id, channel.id, {
     me: { id: me.user.id },
     mentioned,
@@ -3459,6 +3464,13 @@ function ChannelView({
     replyInThread: (message) => {
       if (profileKeeps()) return;
       setSearchOpen(false);
+      const file = message.threadId
+        ? null
+        : talkFileOf(artifactRefs(message.meta), (id) => qc.getQueryData(keys.artifact(org.id, id)));
+      if (file && viewer) {
+        viewer.open(file, undefined, undefined, {});
+        return;
+      }
       const target = canAttach ? threadReplyTarget(message, (id) => dir.agentById.get(id)) : null;
       setPanelTarget(target && { ...target });
       setPanel({ id: message.threadId ?? message.id, reply: canAttach });
@@ -3612,6 +3624,13 @@ function ChannelView({
   const columnDocked = !filePlace && (dmDocked || membersDocked);
   // The work's sheet the page stands on, where the docked column goes beside it.
   const pages = page?.parentElement?.classList.contains("shell__pages") ? page.parentElement : null;
+  // The column needs `page`, so it comes one commit after the mount: re-pin in the commit that narrows the list, not a
+  // resize later.
+  const columnShown = columnDocked && Boolean(page);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-pins when the column beside the list comes or goes
+  useLayoutEffect(() => {
+    if (stick.current && Date.now() >= autoScrollUntil.current) follow();
+  }, [columnShown]);
   const sideColumn =
     dmDocked && dmAgent ? (
       <PageAgent agent={dmAgent} channelId={channel.id} onClose={steadySide} />
@@ -3809,9 +3828,6 @@ function ChannelView({
                         onSayHi={() => composer.current?.focus()}
                         onClose={arrival.close}
                       />
-                    )}
-                    {!forum && !chrome && isMember && !arriving && (
-                      <ChannelWelcome channelId={channel.id} messages={messages.data} agents={channelAgents} />
                     )}
 
                     {conversations ? (
@@ -4146,26 +4162,33 @@ function ChannelView({
                             )}
                           </section>
                         </RowsProvider>
-                        <ToLatest
-                          shown={!adjustThreadId && (far || pillOn || gap)}
-                          count={unseenSummary.count}
-                          mentionsMe={unseenSummary.mentionsMe}
-                          label={
-                            pillText.length > 0
-                              ? t("channel.newPill.label", { text: pillText.join(" · ") })
-                              : t("channel.toLatest")
-                          }
-                          onClick={() => toBottom(true)}
-                        />
-                        {holding && (
-                          <div className="channel__pill">
-                            <Button size="sm" className="ac-new-messages" onClick={() => toBottom(true)}>
-                              <Icon name="chevronDown" size={16} />
-                              {t("channel.endOfReply")}
-                            </Button>
-                          </div>
-                        )}
                         <div className="channel__composer">
+                          {/* Over its top edge, stacked up from there and taking no room in the conversation: the
+                              day's greeting stands on it, the ways down to the latest messages float over that. */}
+                          <div className="channel__floor">
+                            <ToLatest
+                              shown={!adjustThreadId && (far || pillOn || gap)}
+                              count={unseenSummary.count}
+                              mentionsMe={unseenSummary.mentionsMe}
+                              label={
+                                pillText.length > 0
+                                  ? t("channel.newPill.label", { text: pillText.join(" · ") })
+                                  : t("channel.toLatest")
+                              }
+                              onClick={() => toBottom(true)}
+                            />
+                            {holding && (
+                              <div className="channel__pill">
+                                <Button size="sm" className="ac-new-messages" onClick={() => toBottom(true)}>
+                                  <Icon name="chevronDown" size={16} />
+                                  {t("channel.endOfReply")}
+                                </Button>
+                              </div>
+                            )}
+                            {!chrome && isMember && !arriving && (
+                              <ChannelWelcome channelId={channel.id} messages={messages.data} onRead={jumpTo} />
+                            )}
+                          </div>
                           {chrome?.composerSky}
                           {!chrome?.intro && !org.deletion && (
                             <PageNoAi agentIds={agentIds} dmAgentId={chrome?.dmAgentId} />
@@ -4331,12 +4354,11 @@ function ChannelView({
                                     : t("channel.composerLabel", { channel: channel.name }))
                                 }
                                 placeholder={
-                                  // DMs and a personal workspace's group conversations name who or what ("Mensagem para
-                                  // Theo"); channels keep "#nome".
+                                  // Who or where, alone: the @ menu teaches itself when the person types @.
                                   chrome?.composerLabel ??
                                   (composerTarget
                                     ? t("channel.composerDm", { name: composerTarget })
-                                    : t("channel.composerPlaceholder", { channel: channel.name }))
+                                    : t("channel.composerLabel", { channel: channel.name }))
                                 }
                                 sendLabel={t("channel.send")}
                                 sendText={t("channel.send")}
@@ -4451,7 +4473,6 @@ function ChannelView({
                       agentId={tasksAgentId}
                       channelId={channel.id}
                       tasks={agentTasks}
-                      ended={taskView.data?.ended ?? []}
                       hidden={hiddenCount(taskView.data?.hidden, tasksAgentId)}
                       onClose={() => setTasksOpen(false)}
                     />
@@ -4954,13 +4975,24 @@ const Timeline = memo(function Timeline({
       afterRelayed = true;
       continue;
     }
-    const grouped = item.kind === "message" && item.grouped && !afterUnshown() && !afterRelayed && !blocks;
+    const grouped =
+      item.kind === "message" &&
+      item.grouped &&
+      divider?.key !== item.key &&
+      !afterUnshown() &&
+      !afterRelayed &&
+      !blocks;
     afterRelayed = false;
     const after = items[at + 1];
-    // Where it sits in its author's run: my own rows' bubbles square the corners they share.
+    // A divider, a live block or a quoted reply in place of a message ends both halves of a join.
     const run = runPosition(
       grouped,
-      after?.kind === "message" && after.grouped && !unshown.has(item.key) && !blocksBefore.has(at + 1),
+      after?.kind === "message" &&
+        after.grouped &&
+        divider?.key !== after.key &&
+        !consultGroups.relayed.has(after.message.id) &&
+        !unshown.has(item.key) &&
+        !blocksBefore.has(at + 1),
     );
     if (divider?.key === item.key) {
       rows.push(
@@ -5700,7 +5732,7 @@ function MessageRow({
   helping?: RunConsultation;
   /** Shown where the person can't act on it (a question opened in the panel): no feedback, reactions or menu. */
   readOnly?: boolean;
-  /** Its place in its author's run (`runPosition`): on my own rows, which bubble corners square off. */
+  /** Its place in its author’s run (`runPosition`), for the corners on the speaker’s side. */
   run?: RunPosition;
   /** The newest message, or one after my latest (`answerIds`): it shows whole however long. */
   answer?: boolean;
@@ -5827,6 +5859,10 @@ function MessageRow({
   // In a code session a phone's recording or screenshot is a line that opens its tab (ADR 0215 §18), not a card.
   const captures = screenPanel ? artifacts.filter(isPhoneCapture) : [];
   const fileCards = captures.length > 0 ? artifacts.filter((r) => !isPhoneCapture(r)) : artifacts;
+  // One picture, video, PDF or page: its comments are the message's talk, the only line under it.
+  const one = fileTalk.takesReplies && fileCards.length === 1 && !fileCards[0]?.deleted ? fileCards[0] : undefined;
+  const oneFile = useArtifact(org.id, one?.id ?? null).data;
+  const talkFile = talkFileOf(fileCards, () => oneFile);
   // A GIF or a sticker (ADR 0091); with no words, the message is the picture alone.
   // A voice message is its recording: the player, under the text typed beside it if any (ADR 0100).
   const { media, voice, callRecap } = carried;
@@ -5935,13 +5971,14 @@ function MessageRow({
     keptAll && onCards.length > 0
       ? keptAll.filter((w) => !(w.kind === "call" && onCards.some((s) => isScreenTool(w.tool, s))))
       : keptAll;
-  // What's in a `MessageText`, for the bubbles: the name opens the first, the time ends the last (a row with none keeps
-  // them above its cards). At work, nothing: its words show whole once posted.
+  // A bubble needs words. A reply in progress shows them all at once when it lands.
   const bodyShown = live
     ? false
     : !missionCard &&
       // A request says its action itself ("Pedido de aprovação: …" would repeat it).
       !approvalId &&
+      // A call's recap card is titled with the call: "Call recap: Standup" above it would say it twice.
+      !callRecap &&
       // A secret request's card names the key itself: its fallback text ("Theo asked for a key") is for pushes.
       !secretRequest &&
       !issueWork &&
@@ -6009,12 +6046,21 @@ function MessageRow({
         <ProfileTrigger
           actor={{ type: m.author.type, id: m.author.id }}
           label={t("profile.of", { name })}
-          className="profile-trigger--name"
+          className="profile-trigger--name ac-msg__name"
         >
           {name}
         </ProfileTrigger>
         {/* The author's written status: its emoji, its words on hover (ADR 0084). */}
         <AuthorStatus actor={{ type: m.author.type, id: m.author.id }} />
+      </>
+    ) : (
+      name
+    );
+  const authorTags =
+    m.author.type !== "app" &&
+    m.author.id &&
+    (((reminder || routine) && !headed) || via || asker || talker || helping) ? (
+      <>
         {reminder && !headed && (
           <span className="msg-reminder">
             <Icon name="bell" size={14} />
@@ -6038,9 +6084,7 @@ function MessageRow({
         )}
         {helping && <ConsultHelpingTag consultation={helping} />}
       </>
-    ) : (
-      name
-    );
+    ) : null;
   // A message that is only a request (an approval, a question, a secret) says one time at most, never two (ADR 0273,
   // addendum of 2026-12-03). In bubbles it is a bubble of its own: its name leads the card's first line, which says no
   // time while it waits. In the other looks its name line keeps the asked time until the card ends with its own
@@ -6056,7 +6100,17 @@ function MessageRow({
     !voice &&
     [approvalId, question, secretRequest].filter(Boolean).length === 1;
   const bubbled = rowLook?.style === "bubbles";
-  const requestHead = askOnly ? { who: bubbled && rowLook?.names !== false ? authorNode : null } : null;
+  const requestHead = askOnly
+    ? {
+        who:
+          bubbled && rowLook?.names !== false ? (
+            <>
+              {authorNode}
+              {authorTags}
+            </>
+          ) : null,
+      }
+    : null;
   if (m.deletedAt) {
     return (
       <Message data-message-id={m.id} author={null} time={null} grouped>
@@ -6066,15 +6120,41 @@ function MessageRow({
             {formatTime(i18n.language, m.createdAt)}
           </time>
         </MessageText>
-        {threadLine &&
-          (closedByItself(threadLine.thread) ? (
-            <ClosedThreadLine thread={threadLine.thread} under />
-          ) : (
-            <ThreadReplyLine thread={threadLine.thread} count={threadLine.count} />
-          ))}
+        {threadLine && <ThreadReplyLine thread={threadLine.thread} count={threadLine.count} />}
       </Message>
     );
   }
+  // What became of the message in words of ours: edited, sent, delivered, read.
+  const sentWords =
+    seenSlot || m.editedAt || m.delivery?.readCount ? (
+      <>
+        {m.editedAt && <span className="small muted ac-receipt__words">{t("messageHistory.edited")}</span>}
+        {seenSlot && !m.local && !m.delivery?.readAt && (
+          <span
+            className="small muted ac-receipt__words"
+            role="img"
+            aria-label={t(m.delivery?.deliveredAt ? "messageHistory.delivered" : "messageHistory.sent")}
+          >
+            {m.delivery?.deliveredAt ? "✓✓" : "✓"}
+          </span>
+        )}
+        {!seenSlot && !!m.delivery?.readCount && (
+          <span
+            className="channel-read-count ac-receipt__words"
+            role="img"
+            title={t("messageHistory.read")}
+            aria-label={`${t("messageHistory.read")} ${m.delivery.readCount}`}
+          >
+            ✓ {m.delivery.readCount}
+          </span>
+        )}
+        {seenSlot && <SeenMark personId={m.delivery?.readAt ? dmPersonId : undefined} />}
+      </>
+    ) : null;
+  // In bubbles a receipt waits for the pointer. These stay in sight under an edited bubble and under the last of a run
+  // of mine: they are the answer to "did it arrive".
+  const wordsStay =
+    bubbled && !m.local && sentWords !== null && (Boolean(m.editedAt) || (own && (run === "end" || run === "solo")));
   const row = (
     <>
       {pair}
@@ -6111,7 +6191,8 @@ function MessageRow({
         // A face's button is as wide as its column, and nearly every row's receipt has no words to show under it: no
         // element for either. One that may stand over an ask to talk keeps the row's own line.
         selfPlaced={{
-          avatar: m.author.type !== "app" && Boolean(m.author.id),
+          // In bubbles the row places the face itself, over the run's last bubble.
+          avatar: !bubbled && m.author.type !== "app" && Boolean(m.author.id),
           foot: !(m.author.type === "person" && m.mentionedAgentIds.length > 0),
         }}
         waiting={waiting}
@@ -6133,7 +6214,7 @@ function MessageRow({
             <ProfileTrigger
               actor={{ type: m.author.type, id: m.author.id }}
               label={t("profile.of", { name })}
-              className="ac-msg__avatar"
+              className={bubbled ? undefined : "ac-msg__avatar"}
               decorative
             >
               {m.author.type === "agent" ? (
@@ -6160,6 +6241,8 @@ function MessageRow({
           )
         }
         author={authorNode}
+        authorLabel={name}
+        tags={authorTags}
         time={
           live ? <RunClock run={live} /> : <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time>
         }
@@ -6167,10 +6250,15 @@ function MessageRow({
         meta={m.local || live ? undefined : details}
         note={joinedTip ? { label: t("chat.joined.label"), tip: joinedTip } : undefined}
         mark={
-          viaSurface ? (
-            <SurfaceViaMark via={viaSurface} person={name} />
-          ) : onGithub ? (
-            <GithubCommentTag mark={onGithub} />
+          viaSurface || onGithub || wordsStay ? (
+            <>
+              {viaSurface ? (
+                <SurfaceViaMark via={viaSurface} person={name} />
+              ) : onGithub ? (
+                <GithubCommentTag mark={onGithub} />
+              ) : null}
+              {wordsStay && sentWords}
+            </>
           ) : undefined
         }
         // Its words arriving: its time and its stop after the time it started (the bar no longer says them).
@@ -6198,30 +6286,10 @@ function MessageRow({
                   : undefined
         }
         aside={
-          receipted || seenSlot || m.editedAt || m.delivery?.readCount ? (
+          receipted || (sentWords && !wordsStay) ? (
             <>
               {receiptKnown && <MessageReceipts message={m} part="check" />}
-              {m.editedAt && <span className="small muted">{t("messageHistory.edited")}</span>}
-              {seenSlot && !m.local && !m.delivery?.readAt && (
-                <span
-                  className="small muted"
-                  role="img"
-                  aria-label={t(m.delivery?.deliveredAt ? "messageHistory.delivered" : "messageHistory.sent")}
-                >
-                  {m.delivery?.deliveredAt ? "✓✓" : "✓"}
-                </span>
-              )}
-              {!seenSlot && !!m.delivery?.readCount && (
-                <span
-                  className="channel-read-count"
-                  role="img"
-                  title={t("messageHistory.read")}
-                  aria-label={`${t("messageHistory.read")} ${m.delivery.readCount}`}
-                >
-                  ✓ {m.delivery.readCount}
-                </span>
-              )}
-              {seenSlot && <SeenMark personId={m.delivery?.readAt ? dmPersonId : undefined} />}
+              {wordsStay ? null : sentWords}
             </>
           ) : undefined
         }
@@ -6481,14 +6549,9 @@ function MessageRow({
               {/* A routine the agent started from here (`meta.routineRuns`): it works in its own room, its card here. */}
               {m.author.type === "agent" && !m.local && m.meta?.routineRuns ? <RoutineRunLines message={m} /> : null}
               {/* A "Responder" thread went on from here: its line (opens the panel). */}
-              {threadLine &&
-                (closedByItself(threadLine.thread) ? (
-                  <ClosedThreadLine thread={threadLine.thread} under />
-                ) : (
-                  <ThreadReplyLine thread={threadLine.thread} count={threadLine.count} />
-                ))}
+              {threadLine && !talkFile && <ThreadReplyLine thread={threadLine.thread} count={threadLine.count} />}
               {/* Its agents answer in its thread (ADR 0214) and no reply is there yet: who is replying. */}
-              {thread === "none" && !m.threadId && !m.local && (
+              {thread === "none" && !talkFile && !m.threadId && !m.local && (
                 <ThreadReplyingLine messageId={m.id} channelId={m.channelId} />
               )}
               {/* A comment on a picture, a video or a PDF that was resolved (ADR 0208): by whom, when. */}

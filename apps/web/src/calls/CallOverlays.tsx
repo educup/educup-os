@@ -1,5 +1,6 @@
 import { useDms } from "@agenteschat/client";
 import { Button, Dialog, DialogBody, DialogFooter } from "@agenteschat/ui";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
@@ -73,15 +74,25 @@ function RingDialog() {
   useEffect(() => {
     if (ring && !known) void refetchDms();
   }, [ring, known, refetchDms]);
+  const navigate = useNavigate();
   if (!calls || !ring) return null;
   const who = name(ring.from.kind, ring.from.id);
   const isDm = isDmOf(ring.channelId) || !known;
+  // A ring is a DM's call: its DM opens by who calls, even one with no message yet, which no list has.
+  const openRing = () =>
+    known
+      ? open(ring.channelId)
+      : void navigate(
+          ring.from.kind === "agent"
+            ? { to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: ring.from.id } }
+            : { to: "/org/$orgId/dm/person/$userId", params: { orgId: org.id, userId: ring.from.id } },
+        );
   return (
     <Dialog
       open
       onOpenChange={(o) => !o && calls.decline()}
       title={t("call.ring.title", { name: who })}
-      description={isDm ? t("call.ring.placeDm") : t("call.ring.place", { place: place(ring.channelId) })}
+      description={isDm ? undefined : t("call.ring.place", { place: place(ring.channelId) })}
       size="sm"
     >
       <DialogBody>
@@ -92,10 +103,11 @@ function RingDialog() {
       <DialogFooter>
         <Button onClick={calls.decline}>{t("call.ring.decline")}</Button>
         <Button
+          variant="ghost"
           icon="comment"
           onClick={() => {
             calls.decline();
-            open(ring.channelId);
+            openRing();
           }}
         >
           {t("call.ring.reply")}
@@ -104,7 +116,7 @@ function RingDialog() {
           variant="primary"
           icon={"call"}
           onClick={() => {
-            open(ring.channelId);
+            openRing();
             void calls.answer();
           }}
         >

@@ -44,6 +44,7 @@ export const light: ThemeColors = {
   attentionSoft: "#fbeed5",
   success: "#151514",
   focusColor: "#82827d",
+  msgCardFace: "#ffffff",
 };
 
 export const dark: ThemeColors = {
@@ -89,6 +90,7 @@ export const dark: ThemeColors = {
   attentionSoft: "#33260e",
   success: "#efefec",
   focusColor: "#7a7a74",
+  msgCardFace: "#242423",
 };
 
 export const shadows: Record<ThemeName, Record<ShadowName, ShadowLayer[]>> = {

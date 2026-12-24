@@ -2,7 +2,7 @@ import { busyWidgets, useRefreshWidget, type Widget } from "@agenteschat/client"
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { RefreshControl } from "@/ui";
+import { RefreshControl, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFailed } from "../routines/hooks";
 import { FirstUse } from "../shared/FirstUse";
@@ -12,7 +12,7 @@ import { useBoard } from "./hooks";
 import { mosaicRuns, snapHeight } from "./kinds";
 import { HOME, widgetsInOrder } from "./logic";
 import { useBoardMenu } from "./menu";
-import { AudienceLine, MissingScreen, ProposalBanner, useBoardByline } from "./parts";
+import { MissingScreen, ProposalBanner, useBoardAudience } from "./parts";
 import { refreshIds } from "./placements";
 import { WidgetPeek } from "./WidgetPeek";
 
@@ -24,10 +24,9 @@ export const newWidgetHref = (dashboardId: string) => `/widget-new?dashboardId=$
 
 /**
  * A dashboard, pushed (ADR 0135), with a large title as Routines (the system's on iOS, folding into the bar as it
- * scrolls; drawn on Android, the bar's title fading in). Under the name, who made it, who sees it and how many widgets; an agent's
- * request to publish it; then its widgets on two columns (a 2-wide one takes the whole row, a 2-high one draws its
- * data big), or "Add widget" when empty. Share (the globe or the lock), "+" and "…" (Organize, Rename, Pin, Delete)
- * in the bar. `id` is `home` for My Home,
+ * scrolls; drawn on Android, the bar's title fading in). Under the name an agent's request to publish it; then its widgets on two columns (a 2-wide one takes the whole row, a 2-high one draws its
+ * data big), or "Add widget" when empty. Who sees it is the bar's globe or lock (Share for who may change it, else a
+ * tap says it), then "+" and "…" (Organize, Rename, Pin, Delete). `id` is `home` for My Home,
  * made the first time it is opened.
  */
 export function BoardScreen({ id }: { id: string }) {
@@ -49,7 +48,8 @@ export function BoardScreen({ id }: { id: string }) {
       refreshing.current = false;
     }
   });
-  const byline = useBoardByline();
+  const audience = useBoardAudience();
+  const toast = useToast();
   const busy = board ? busyWidgets(board.widgets).length > 0 : false;
   useEffect(() => {
     if (!busy) return;
@@ -84,28 +84,26 @@ export function BoardScreen({ id }: { id: string }) {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       // The system's own bar buttons: who sees it, a new widget and the "…" (the system's menu on iOS).
       actions={[
-        ...(board.canManage && !home
-          ? [
+        ...(home
+          ? []
+          : [
               {
                 icon: board.audience === "workspace" ? ("globe" as const) : ("lock" as const),
                 sf: board.audience === "workspace" ? ("globe" as const) : ("lock" as const),
-                label: t("dashboards.share.action"),
-                onPress: share,
+                label: board.canManage ? t("dashboards.share.action") : audience(board).title,
+                onPress: board.canManage
+                  ? share
+                  : () => toast({ ...audience(board), icon: board.audience === "workspace" ? "globe" : "lock" }),
               },
-            ]
-          : []),
-        ...(board.canEdit
+            ]),
+        // Empty, the page's own "Add widget" is the one way in.
+        ...(board.canEdit && widgets.length > 0
           ? [{ icon: "plus" as const, sf: "plus" as const, label: t("widgets.add.label"), onPress: add }]
           : []),
         ...(menu ? [menu] : []),
       ]}
     >
       <View style={styles.in}>
-        {home ? null : (
-          <View style={styles.meta}>
-            <AudienceLine board={board} after={byline(board) || undefined} />
-          </View>
-        )}
         <ProposalBanner board={board} />
         {widgets.length === 0 ? (
           <FirstUse place="board" size="panel" acts={board.canEdit} label={t("widgets.add.label")} onPress={add} />
@@ -156,7 +154,6 @@ function MosaicCell({ widget: w, children }: { widget: Widget; children: ReactNo
 
 const styles = StyleSheet.create({
   in: { paddingHorizontal: 16, gap: 10 },
-  meta: { paddingHorizontal: 4 },
   grid: { gap: GAP },
   // Two columns of half widgets, each as tall as its own widgets: a mosaic, never a row stretched to its tallest.
   row: { flexDirection: "row", alignItems: "flex-start", gap: GAP },

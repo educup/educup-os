@@ -189,7 +189,7 @@ export function JevSteps({
               // Settings opens the steps in place of the button pressed: the field takes the focus.
               autoFocus={focus ?? Boolean(onCancel)}
               invalid={Boolean(error)}
-              aria-describedby={below}
+              aria-describedby={error ? below : undefined}
               onChange={(e) => onChange(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || !onSave) return;
@@ -209,9 +209,11 @@ export function JevSteps({
             </Button>
           )}
         </span>
-        <p id={below} className={error ? "jev-steps__below ac-field__error" : "jev-steps__below ac-field__example"}>
-          {error ?? t("jev.steps.sealed")}
-        </p>
+        {error && (
+          <p id={below} className="jev-steps__below ac-field__error">
+            {error}
+          </p>
+        )}
         {saved && (
           <SettingNote icon="check" live>
             {saved}
@@ -252,7 +254,7 @@ export function WhoPicksSection() {
       {!endpointUnavailable && line && status.data?.reflection === false && cloud === false && (
         <p className="who-line">{t("routing.reflectionOff")}</p>
       )}
-      {jev.data && <JevCard routing={status.data?.routing?.by} />}
+      {jev.data && <JevCard />}
     </Card>
   );
 }
@@ -268,11 +270,11 @@ const CHIP: Record<
 };
 
 /**
- * Jev's key: why it helps and the steps while there's none; the key's last 4, this month's use and its state once set.
+ * Jev's key: Set up Jev and its steps while there's none; the key's last 4, this month's use and its state once set.
  * Setting it up (or replacing it) asks where Jev is paid: TypeSafe, or OpenRouter, where an OpenRouter key the
  * workspace already has turns it on with one press.
  */
-function JevCard({ routing }: { routing?: AiRouting["by"] }) {
+function JevCard() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   // Read here rather than handed down: a save or a removal shows its key at once, so focus lands on what stays.
@@ -524,11 +526,9 @@ function JevCard({ routing }: { routing?: AiRouting["by"] }) {
               {t(`jev.state.${chip.word}`)}
             </Chip>
           </span>
-          <span className="ac-mediarow__body small muted">{t("jev.lead")}</span>
         </div>
         {view.source === null ? (
           <div className="ac-list__row jev__body">
-            <JevWhy routing={routing} />
             {steps ? (
               chooser(false)
             ) : (

@@ -66,7 +66,6 @@ import {
 import { can } from "@agenteschat/client/lib/permissions";
 import { geminiPersonal, isPlanId, planOf, providerFitsChoice, signInProviderOf } from "@agenteschat/client/lib/plans";
 import {
-  canBeWorkspaceDefault,
   keyLooksValid,
   keyName,
   keyStepHint,
@@ -104,7 +103,7 @@ import { goBack, router } from "@/ui/navigation";
 import { SetupWait } from "../computer/SetupWait";
 import { closeAgentPick, openAgentPick } from "../dashboards/agent-pick";
 import { ToolOffWayOut } from "../devices/ToolOneClick";
-import { CommandBlock } from "../settings/parts";
+import { CommandBlock, Gap } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useMeId } from "../shared/hooks";
 import { PickList } from "../shared/PickList";
@@ -292,8 +291,6 @@ export interface ConnectAiFlowProps {
   onSaveKey?: () => void;
   /** An endpoint ("Outro provedor") was saved on the key page, with its models' tests. */
   onEndpointSaved?: (key: Credential) => Promise<void>;
-  /** Before saving, whom the key will think for, in place of the usual line. */
-  keyForLine?: string;
   /** The person came because the computer just got ready: said first, once it is. */
   justReady?: boolean;
   /** Self-host with no computer for the agent: where one is connected. */
@@ -504,7 +501,6 @@ export function ConnectAiPage(props: ConnectAiFlowProps) {
         }}
         have={have}
         haveNotes={haveNotes}
-        agentName={forAgent?.name ?? ""}
         busy={busy}
         onHave={pickHave}
       />
@@ -555,7 +551,6 @@ function Home({
   dimmedOut,
   have,
   haveNotes,
-  agentName,
   busy,
   onHave,
   keyRow,
@@ -570,7 +565,6 @@ function Home({
   have: ReturnType<typeof existingRows>;
   /** Someone else's accounts the person can't pick, a line per person (`existingNotes`). */
   haveNotes: readonly { key: string; text: string }[];
-  agentName: string;
   busy: boolean;
   onHave: (row: ExistingAi) => void;
   /** For a personal agent (ADR 0283 §8): no key row at all, not even the one that says only admins add keys. */
@@ -602,9 +596,6 @@ function Home({
     <View>
       {have.length > 0 || haveNotes.length > 0 ? (
         <>
-          {agentName && have.length > 0 ? (
-            <GroupedFooter>{t("connectAi.have.pickLine", agentGrammar(agentName))}</GroupedFooter>
-          ) : null}
           {layout.best ? (
             <>
               <GroupedHeader>{t("connectAi.chat.best")}</GroupedHeader>
@@ -1702,7 +1693,6 @@ function KeyPage({
   keySaved,
   onSaveKey,
   onEndpointSaved,
-  keyForLine,
   onMakers,
 }: ConnectAiFlowProps & { onMakers: () => void }) {
   const { t } = useTranslation();
@@ -1741,7 +1731,8 @@ function KeyPage({
   const site = maker ? new URL(`https://${maker.site}`) : null;
   return (
     <View>
-      <GroupedHeader>{t("mobile.ai.whose")}</GroupedHeader>
+      {/* The provider's own row, its logo and name, is the way to another provider's key: no heading over it. */}
+      <Gap />
       <Locked when={form.saving}>
         <GroupedList>
           <GroupedRow
@@ -1752,7 +1743,6 @@ function KeyPage({
           />
         </GroupedList>
       </Locked>
-      <GroupedFooter>{t("connectAi.key.sub")}</GroupedFooter>
       {custom ? (
         <View style={styles.keySteps}>
           <EndpointForm
@@ -1828,10 +1818,6 @@ function KeyPage({
           {form.failed ? (
             <Note icon="x" live inset>
               {t("mobile.ai.failed")}
-            </Note>
-          ) : keyForLine || canBeWorkspaceDefault(form.provider) ? (
-            <Note icon="info" inset>
-              {keyForLine ?? t("connectAi.key.forAll")}
             </Note>
           ) : null}
           <View style={styles.save}>

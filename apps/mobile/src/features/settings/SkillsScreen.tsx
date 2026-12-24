@@ -206,8 +206,6 @@ export function SkillsScreen() {
           />
         </View>
       ) : null}
-      {/* An empty list's own words say what a skill is; a list that failed shows only why. */}
-      {none || failedToLoad ? null : <GroupedFooter>{t("settings.sectionText.skills")}</GroupedFooter>}
       {/* Why there is nothing to do here, in the footer's column under it (an icon's note started elsewhere). */}
       {!mayInstall && none ? (
         <GroupedFooter>{t("settings.readOnly")}</GroupedFooter>
@@ -725,9 +723,7 @@ function AskLodi({
         <View style={styles.error}>
           <Note icon="x">{error}</Note>
         </View>
-      ) : (
-        <GroupedFooter>{t("skills.one.askHelp")}</GroupedFooter>
-      )}
+      ) : null}
     </>
   );
 }

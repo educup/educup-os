@@ -2,13 +2,13 @@ import type { Artifact } from "@agenteschat/client";
 import { isLiveFileKind } from "@agenteschat/client";
 import type { DriveDrag } from "@agenteschat/client/lib/drive";
 import { keepWhole } from "@agenteschat/client/lib/format";
-import { Button, Checkbox, cx, Icon, MoreMenu } from "@agenteschat/ui";
+import { Checkbox, cx, Icon, MoreMenu } from "@agenteschat/ui";
 import { type MouseEvent, memo } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import type { ArtifactMenuOptions } from "@/components/artifacts/ArtifactActions";
 import { itemIcon } from "@/components/artifacts/kind-mark";
-import { useAuthorName, useWhoSees } from "@/components/artifacts/viewer-context";
+import { FileLock, useAuthorName, useWhoSees } from "@/components/artifacts/viewer-context";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { useAgo } from "@/hooks/useAgo";
 import { useNearRow } from "@/hooks/useNearRow";
@@ -37,9 +37,8 @@ export interface ItemProps {
   /** The viewer, from the menu's "Abrir". */
   onOpen: (a: Artifact) => void;
   onDelete: (a: Artifact) => void;
-  /** A file's actions and its share dialog, the page's own: one of each for every item. */
+  /** A file's actions, the page's own: one of them for every item. */
   entries: (a: Artifact, options: ArtifactMenuOptions) => MenuEntry[];
-  onShare: (a: Artifact) => void;
   /** "Renomear" and "Mover para", and dragging it into a folder: absent for who can't arrange the Drive. */
   onRename?: (a: Artifact) => void;
   onMove?: (a: Artifact) => void;
@@ -50,23 +49,19 @@ export interface ItemProps {
 }
 
 /**
- * A grid card: the real preview, the kind (and version, but for a live file, whose versions are checkpoints behind it:
- * ADR 0196 §7) on glass, the title,
- * who made it, where and when; a private file, who sees it under them. The title's button stretches over the card;
- * the checkbox and who sees it sit above it. Far from the screen it waits for its picture, its maker's face and its
- * kind's icon.
+ * A grid card: the real preview (it shows the kind), the title, who made it and when; a private file, a lock whose
+ * hint says who sees it. The title's button stretches over the card; the checkbox and the lock sit above it. Far from
+ * the screen it waits for its picture.
  */
 export const DriveCard = memo(function DriveCard({
   artifact: a,
   selected,
-  where,
   first,
   onPick,
   onToggle,
   onOpen,
   onDelete,
   entries,
-  onShare,
   onRename,
   onMove,
   dragging,
@@ -75,7 +70,6 @@ export const DriveCard = memo(function DriveCard({
   const { t } = useTranslation();
   const authorName = useAuthorName();
   const name = authorName(a.createdBy);
-  const who = useWhoSees()(a);
   const when = useAgo()(a.updatedAt);
   const { ref, near } = useNearRow(first);
   const menu = itemMenu(a, entries, { onOpen, onDelete, onRename, onMove }, selectionMenu);
@@ -92,13 +86,6 @@ export const DriveCard = memo(function DriveCard({
       ) : (
         <div className="drive-pv drive-pv--md drive-pv--loading" data-kind={a.kind} aria-hidden="true" />
       )}
-      <span className="drive-card__kind">
-        {near && <Icon name={itemIcon(a)} size={14} />}
-        <span>
-          {t(`artifacts.kind.${a.kind}`)}
-          {a.version > 1 && !isLiveFileKind(a.kind) && ` · ${t("artifacts.version", { version: a.version })}`}
-        </span>
-      </span>
       <div className="drive-card__body">
         <button
           type="button"
@@ -110,15 +97,12 @@ export const DriveCard = memo(function DriveCard({
           {a.title}
         </button>
         <span className="drive-card__meta">
-          {near && <ActorAvatar size="xs" actor={a.createdBy} name={name} />}
           <span className="drive-card__name">{name}</span>
-          {!who && <span className="drive-card__where">{where}</span>}
+          <FileLock artifact={a} centred className="drive-who" />
           <time className="drive-card__when tabular" dateTime={a.updatedAt}>
             {when}
           </time>
         </span>
-        {/* A private file: who sees it, on a line of its own so it stays whole, in its where's place. */}
-        {who && <WhoSees who={who} className="drive-card__who" onShare={() => onShare(a)} />}
       </div>
       <Checkbox
         className="drive-check"
@@ -151,24 +135,6 @@ function LateEntries({ build }: { build: () => MenuEntry[] }) {
   return <MenuEntries entries={build()} />;
 }
 
-/** Who sees a private file, after a lock (`whoSees`): a press opens Compartilhar, where that changes. */
-function WhoSees({ who, className, onShare }: { who: string; className: string; onShare: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <Button
-      variant="link"
-      icon="lock"
-      wrap
-      className={cx("ac-link--muted ac-iconline drive-who", className)}
-      aria-haspopup="dialog"
-      title={t("share.button")}
-      onClick={onShare}
-    >
-      <span className="drive-who__words">{who}</span>
-    </Button>
-  );
-}
-
 /** The item's handlers as the file menu takes them. */
 const menuOptions = (a: Artifact, h: Pick<ItemProps, "onOpen" | "onRename" | "onMove" | "onDelete">) => ({
   onOpen: () => h.onOpen(a),
@@ -189,7 +155,6 @@ export const DriveRow = memo(function DriveRow({
   onOpen,
   onDelete,
   entries,
-  onShare,
   onRename,
   onMove,
   dragging,
@@ -236,16 +201,13 @@ export const DriveRow = memo(function DriveRow({
               {a.version > 1 &&
                 !isLiveFileKind(a.kind) &&
                 ` · ${keepWhole(t("artifacts.version", { version: a.version }))}`}
-              {/* Where the Where column folds away, who sees a private file stays on this line. */}
+              <span className="drive-row__mobile">{[name, when].map((fact) => ` · ${keepWhole(fact)}`).join("")}</span>
+              {/* Where the Where column folds away, the lock stays on this line. */}
               {who && (
                 <span className="drive-row__seen">
-                  {" · "}
-                  <span>{who}</span>
+                  <FileLock artifact={a} className="drive-who" />
                 </span>
               )}
-              <span className="drive-row__mobile">
-                {(who ? [when] : [name, when]).map((fact) => ` · ${keepWhole(fact)}`).join("")}
-              </span>
             </span>
           </span>
         </span>
@@ -254,15 +216,15 @@ export const DriveRow = memo(function DriveRow({
         {near && <ActorAvatar size="xs" actor={a.createdBy} name={name} />}
         <span>{name}</span>
       </span>
-      {who ? (
-        <WhoSees who={who} className="drive-row__where" onShare={() => onShare(a)} />
-      ) : (
-        <span className="drive-row__where">
+      <span className="drive-row__where">
+        {who ? (
+          <FileLock artifact={a} className="drive-who" />
+        ) : (
           <span className="drive-row__clamp" title={where}>
             {where}
           </span>
-        </span>
-      )}
+        )}
+      </span>
       <time className="drive-row__when tabular" dateTime={a.updatedAt}>
         {when}
       </time>

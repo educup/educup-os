@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { ApiError } from "../src/api/http";
 import {
   answeredFirst,
+  choiceDetail,
   choiceLetter,
   choiceOfKey,
   choiceReplyLine,
@@ -107,4 +108,13 @@ test("forms support replacing, clearing, and combining selections with text", ()
     others: ["note", null],
   });
   expect(formAnswer(questions, [{ ...blank, text: "another" }, blank])?.others).toEqual(["another", null]);
+});
+
+test("the agent's mark leads its recommended option's line, before its description; other options keep theirs", () => {
+  expect(choiceDetail({ label: "Clara", recommended: true }, "Recommended")).toBe("Recommended");
+  expect(choiceDetail({ label: "Clara", description: "Fundo branco", recommended: true }, "Going with this")).toBe(
+    "Going with this · Fundo branco",
+  );
+  expect(choiceDetail({ label: "Escura", description: "Fundo preto" }, "Recommended")).toBe("Fundo preto");
+  expect(choiceDetail({ label: "Escura" }, "Recommended")).toBeUndefined();
 });

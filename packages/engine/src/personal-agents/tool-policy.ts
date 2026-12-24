@@ -55,6 +55,8 @@ const READ = [
   "product_help",
   "read_agent",
   "read_artifact",
+  // A widget as the person the run works for sees it: a held run makes and changes none, so none holds its words.
+  "read_widget",
   // A file's pinned comments (eighteenth round): only the ones the run may read, numbered among themselves, and only
   // when it may read the file; nothing is written.
   "look_at_comment",
@@ -197,6 +199,8 @@ const REFUSED = [
   "create_routine",
   "create_skill",
   "create_widget",
+  "edit_widget",
+  "refresh_widget",
   "delete_routine",
   "follow_up",
   "ignore_usage_limit",

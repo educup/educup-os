@@ -60,12 +60,15 @@ import { type EveryoneAnswer, everyoneShape, type Judge, personMentionAddressees
 import { PLATFORM_CAP } from "./limits";
 import {
   admitFileAgents,
+  ensureFileConversation,
   fileOfConversation,
   type LiveAskSelection,
   type LiveRef,
   liveRefFor,
   liveRefOf,
+  talkFileOfRoot,
 } from "./live/conversation";
+import { fileTalk } from "./live/media";
 import { wakeForRuns } from "./machine-wake";
 import { isMediaAfterReply, isStickerMood, type MessageMedia, mediaOf, mediaSettings, type StickerMood } from "./media";
 import { type MessageMemory, memoriesFor } from "./message-memories";
@@ -1825,7 +1828,7 @@ export async function insertMessageWithRuns(
           stretch_id, reply_in_thread)
         select gen_random_uuid(), ${input.orgId}::uuid, an.agent_id, ${input.channelId}::uuid,
           coalesce(${threadId}::uuid, ${id}::uuid), ${id}::uuid, an.trig::agent_run_trigger, ${hop} + 1, ${id}::uuid,
-          ${repliesInThreadSql(input.channelId, threadId)}
+          ${repliesInThreadSql(input.channelId, threadId, input.meta)}
         from (select agent_id, trig from answering
           union select agent_id, 'mention' from held where agent_id not in (select agent_id from answering)) an
         where exists (select 1 from m)
@@ -2114,6 +2117,8 @@ export async function postPersonMessage(
      * `confirmPublic`: the person was told that anyone can read it.
      */
     github?: { confirmPublic?: boolean };
+    /** On record only: it starts no run, reaches none at work and goes to no router (it asks nothing new). */
+    quiet?: boolean;
   },
 ): Promise<MessageView> {
   // One access check (membership + channel) instead of two round trips. It reads a workspace being deleted; posting
@@ -2126,6 +2131,26 @@ export async function postPersonMessage(
   // An alerts channel (ADR 0308): its top level holds the integrations' alerts; people comment in an alert's thread.
   if (channel.layout === "alerts" && !input.threadId)
     throw new ValidationError("Comment in an alert's thread: an alerts channel has no top-level posts");
+  // A reply that would start a thread under a message of one picture, video, PDF or page goes to the file's comments
+  // instead, so its talk lives in one place, and the agents it wakes answer there (ADR 0199, addendum of 2026-12-14).
+  // Never from a forum's post or an alert, whose thread is its page, nor words held to an audience (ADR 0283 §13).
+  if (
+    fileTalk.takesReplies &&
+    input.threadId &&
+    !input.audience &&
+    (channel.kind === "dm" || (channel.kind === "channel" && channel.layout === "chat"))
+  ) {
+    const fileId = await talkFileOfRoot(deps.db, userId, orgId, channelId, input.threadId);
+    if (fileId) {
+      const at = await ensureFileConversation(deps.db, fileId);
+      return postPersonMessage(deps, userId, orgId, at.channelId, {
+        ...input,
+        threadId: at.rootId,
+        replyTo: null,
+        openThread: false,
+      });
+    }
+  }
   const mentions = await resolveActiveMentions(
     deps.db,
     orgId,
@@ -2274,25 +2299,36 @@ export async function postPersonMessage(
         );
         return { ...post, card: answer.message };
       })
-    : channel.layout === "forum" &&
-        replyRoot &&
-        !input.meta?.forumAutomation &&
-        !input.audience &&
-        (!input.origin || input.origin === "app")
-      ? await deps.db.transaction(async (tx) => {
-          const { forumReply } = await import("./forum");
-          const change = await forumReply(tx, { orgId, channelId }, replyRoot);
-          const saved = await save(tx, change?.ai);
-          if (change && !saved.duplicate) updatedRoot = await change.commit();
-          return { ...saved, card: null };
-        })
-      : comment
+    : input.quiet
+      ? {
+          ...(await insertMessageWithRuns(deps.db, sent, {
+            startRuns: false,
+            deliver: false,
+            handled: true,
+            mentions,
+            channelKind: channel.kind,
+          })),
+          card: null,
+        }
+      : channel.layout === "forum" &&
+          replyRoot &&
+          !input.meta?.forumAutomation &&
+          !input.audience &&
+          (!input.origin || input.origin === "app")
         ? await deps.db.transaction(async (tx) => {
-            const saved = await save(tx);
-            if (!saved.duplicate) await queueComment(tx, orgId, comment, saved.message.id);
+            const { forumReply } = await import("./forum");
+            const change = await forumReply(tx, { orgId, channelId }, replyRoot);
+            const saved = await save(tx, change?.ai);
+            if (change && !saved.duplicate) updatedRoot = await change.commit();
             return { ...saved, card: null };
           })
-        : { ...(await save(deps.db)), card: null };
+        : comment
+          ? await deps.db.transaction(async (tx) => {
+              const saved = await save(tx);
+              if (!saved.duplicate) await queueComment(tx, orgId, comment, saved.message.id);
+              return { ...saved, card: null };
+            })
+          : { ...(await save(deps.db)), card: null };
   if (updatedRoot) await publishMessageCreated(deps.pubsub, updatedRoot, { activity: false });
   const { message, runs, blocked, steered, answered, reopened, duplicate } = posted;
   if (duplicate) return resendView(deps, orgId, message);

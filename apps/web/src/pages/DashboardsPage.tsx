@@ -98,7 +98,6 @@ function Directory() {
     <div className="page page--list dashboards">
       <PageHeader
         title={t("dashboards.title")}
-        meta={t("dashboards.subtitle")}
         actions={
           !(list.data && onlyHome) && (
             <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
@@ -241,7 +240,7 @@ function BoardGroup({
   if (boards.length === 0) return null;
   return (
     <section className="db-group" aria-label={title}>
-      <GroupHeading title={title} count={boards.length} note={hint} />
+      <GroupHeading title={title} hint={hint ? { name: hint, text: hint, icon: "person" } : undefined} />
       <div className="db-list">
         {boards.map((b) => (
           <div className="db-entry" key={b.id}>
@@ -285,7 +284,13 @@ function BoardCard({ board: b, onHome = false }: { board: DashboardSummary; onHo
             {t("dashboards.onHome")}
           </span>
         )}
-        <BoardFacts owner={b.owner} mine={b.mine} widgets={b.widgetCount} updatedAt={b.updatedAt} />
+        {/* Only yours: who made it goes without saying. */}
+        <BoardFacts
+          owner={b.audience === "private" ? null : b.owner}
+          mine={b.mine}
+          widgets={b.widgetCount}
+          updatedAt={b.updatedAt}
+        />
       </span>
     </Link>
   );

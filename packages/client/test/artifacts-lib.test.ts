@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { artifactRefs, documentStart, parseDelimited } from "../src/lib/artifacts";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { artifactRefs, documentStart, fileTalk, parseDelimited, talkFileOf } from "../src/lib/artifacts";
 
 describe("a message's files (`meta.artifacts`)", () => {
   test("a file listed twice shows once, at its newest version", () => {
@@ -23,6 +23,38 @@ describe("a message's files (`meta.artifacts`)", () => {
     ]);
     expect(artifactRefs(undefined)).toEqual([]);
   });
+});
+
+describe("talkFileOf (a message whose talk is its file's comments)", () => {
+  const none = () => undefined;
+  // Off in the apps until the owner decides who may read a reply (DIVERGENCE.md): what it does once on.
+  beforeAll(() => {
+    fileTalk.takesReplies = true;
+  });
+  afterAll(() => {
+    fileTalk.takesReplies = false;
+  });
+  test("one picture, video, PDF or page: its comments", () => {
+    expect(talkFileOf([{ id: "p", version: 1, contentType: "image/png" }], none)).toBe("p");
+    expect(talkFileOf([{ id: "d", version: 1, contentType: "application/pdf" }], none)).toBe("d");
+    // An agent's page is told by the file the app holds.
+    expect(talkFileOf([{ id: "h", version: 3 }], () => ({ kind: "html" }))).toBe("h");
+  });
+
+  test("two files, another kind, a removed file or nothing known: the message's own thread", () => {
+    const png = { id: "p", version: 1, contentType: "image/png" };
+    expect(talkFileOf([png, { ...png, id: "q" }], none)).toBeNull();
+    expect(talkFileOf([{ id: "z", version: 1, contentType: "application/zip" }], none)).toBeNull();
+    expect(talkFileOf([{ id: "x", deleted: true, contentType: "image/png" }], none)).toBeNull();
+    expect(talkFileOf([{ id: "h", version: 1 }], none)).toBeNull();
+    expect(talkFileOf([{ id: "s", version: 1 }], () => ({ kind: "spreadsheet" }))).toBeNull();
+    expect(talkFileOf([], none)).toBeNull();
+  });
+});
+
+test("off, every message keeps its own thread, one picture or not", () => {
+  expect(fileTalk.takesReplies).toBe(false);
+  expect(talkFileOf([{ id: "p", version: 1, contentType: "image/png" }], () => undefined)).toBeNull();
 });
 
 describe("parseDelimited (a CSV's tile cover)", () => {

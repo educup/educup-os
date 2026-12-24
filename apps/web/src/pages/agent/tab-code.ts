@@ -23,7 +23,7 @@ export const ExternalAgentsSection = lazyDialog(() =>
   import("@/components/ExternalAgents").then((m) => m.ExternalAgentsSection),
 );
 
-const CODE: Record<AgentTab, { preload: () => Promise<unknown> }[]> = {
+const CODE: Record<AgentTab, { load: () => Promise<unknown> }[]> = {
   overview: [OverviewTab],
   instructions: [InstructionsTab],
   access: [AccessTab, Hub],
@@ -39,7 +39,7 @@ const CODE: Record<AgentTab, { preload: () => Promise<unknown> }[]> = {
 
 /** Asks for a tab's code ahead of its page. A failure is nobody's news: the page asks again and says it. */
 export const preloadAgentTab = (tab: AgentTab, external = false) =>
-  Promise.allSettled((external ? [...CODE[tab], ExternalAgentsSection] : CODE[tab]).map((part) => part.preload()));
+  Promise.allSettled((external ? [...CODE[tab], ExternalAgentsSection] : CODE[tab]).map((part) => part.load()));
 
 /** How long after the page is up the other tabs' code is asked for: its own lists come first. */
 const AFTER_MS = 1500;

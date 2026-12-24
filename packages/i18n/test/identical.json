@@ -373,6 +373,7 @@
       "plugins.telegram.name",
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
+      "plugins.heygen.name",
       "plugins.kind.plugin",
       "plugins.settings.title",
       "codeSessions.summary.offline",
@@ -705,6 +706,7 @@
       "plugins.telegram.name",
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
+      "plugins.heygen.name",
       "plugins.kind.plugin",
       "plugins.settings.title",
       "externalAgents.webhook",
@@ -829,7 +831,6 @@
       "channel.visibilityPublic",
       "channelMembers.agents",
       "channelRefs.agents",
-      "chat.consultPanel.messages",
       "chat.work.seconds",
       "composer.pc",
       "composer.routine",
@@ -1273,6 +1274,7 @@
       "plugins.telegram.name",
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
+      "plugins.heygen.name",
       "plugins.kind.plugin",
       "plugins.settings.title",
       "plugins.agentLabel",
@@ -1776,6 +1778,7 @@
       "onboarding.import.choose.routine",
       "onboarding.import.choose.skill",
       "onboarding.import.choose.step.video",
+      "settings.account.chat.toneInk",
       "settings.account.chat.wallpaper.neutral.sand",
       "newAgentCard.proposal.routine.label",
       "newAgentCard.proposal.routine.lead",
@@ -1824,6 +1827,7 @@
       "plugins.telegram.name",
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
+      "plugins.heygen.name",
       "plugins.kind.plugin",
       "plugins.settings.title",
       "plugins.agentLabel",
@@ -1840,7 +1844,10 @@
       "settings.kinds.video",
       "access.kind.connectors",
       "connectors.title",
-      "settings.section.connectors"
+      "settings.section.connectors",
+      "agentPage.tabs.access",
+      "newAgent.steps.tools.name",
+      "newAgent.steps.tools.title"
     ],
     "it": [
       "agentPage.work.brain.efforts.ultra",
@@ -2275,6 +2282,7 @@
       "plugins.telegram.name",
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
+      "plugins.heygen.name",
       "plugins.kind.plugin",
       "plugins.settings.computerLabel",
       "codeSessions.summary.offline",
@@ -2282,7 +2290,8 @@
       "externalAgents.handle",
       "externalAgents.webhook",
       "usageOverview.chart.budget",
-      "usageOverview.chart.budgetMoney"
+      "usageOverview.chart.budgetMoney",
+      "usageOverview.pick.label"
     ],
     "nl": [
       "agentPage.work.brain.efforts.ultra",
@@ -2997,6 +3006,7 @@
       "plugins.telegram.name",
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
+      "plugins.heygen.name",
       "plugins.kind.plugin",
       "plugins.settings.title",
       "plugins.agentLabel",
@@ -3010,7 +3020,11 @@
       "usageOverview.chart.budget",
       "usageOverview.chart.budgetMoney",
       "usageOverview.total.month",
-      "usageOverview.total.lastMonth"
+      "usageOverview.total.lastMonth",
+      "usageOverview.pick.label",
+      "agentPage.tabs.access",
+      "newAgent.steps.tools.name",
+      "newAgent.steps.tools.title"
     ],
     "ja": [
       "artifacts.versionShort",
@@ -3207,6 +3221,7 @@
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
       "externalAgents.webhook",
+      "plugins.heygen.name",
       "format.tokensBillions"
     ],
     "ko": [
@@ -3398,6 +3413,7 @@
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
       "externalAgents.webhook",
+      "plugins.heygen.name",
       "format.tokensBillions"
     ],
     "zh-Hans": [
@@ -3579,6 +3595,7 @@
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
       "externalAgents.webhook",
+      "plugins.heygen.name",
       "format.tokensBillions"
     ],
     "id": [
@@ -3942,6 +3959,7 @@
       "plugins.telegram.name",
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
+      "plugins.heygen.name",
       "plugins.kind.plugin",
       "codeSessions.summary.offline",
       "externalAgents.handle",
@@ -4181,7 +4199,8 @@
       "plugins.telegram.name",
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
-      "externalAgents.webhook"
+      "externalAgents.webhook",
+      "plugins.heygen.name"
     ],
     "pl": [
       "agentPage.work.brain.efforts.ultra",
@@ -4538,6 +4557,7 @@
       "plugins.telegram.name",
       "plugins.appStoreConnect.name",
       "plugins.googlePlay.name",
+      "plugins.heygen.name",
       "plugins.agentLabel",
       "codeSessions.summary.offline",
       "live.conversation.what.element",
@@ -4730,7 +4750,8 @@
       "plugins.xApi.name",
       "plugins.telegram.name",
       "plugins.appStoreConnect.name",
-      "plugins.googlePlay.name"
+      "plugins.googlePlay.name",
+      "plugins.heygen.name"
     ]
   },
   "mobile-base": {

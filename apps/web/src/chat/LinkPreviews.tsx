@@ -108,7 +108,7 @@ function LinkPreviewCard({
   const image = local !== broken ? local : null;
   return (
     <>
-      <a className="link-preview" href={href} target="_blank" rel="noopener noreferrer" title={href}>
+      <a className="link-preview ac-msgcard" href={href} target="_blank" rel="noopener noreferrer" title={href}>
         <span className="link-preview__words">
           <span className="link-preview__site ac-iconline">
             {github ? (

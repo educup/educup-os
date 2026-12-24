@@ -1,5 +1,6 @@
 import type { ArtifactContent, ArtifactKind, ArtifactRef } from "../api/types";
 import { isLiveFileKind } from "../live/types";
+import { mediaKindOfArtifact, mediaKindOfType } from "./files";
 import { nameOrder } from "./order";
 
 /**
@@ -79,6 +80,29 @@ export function artifactRefs(meta: Record<string, unknown> | undefined): Artifac
     if (!seen || (typeof r.version === "number" && r.version >= (seen.version ?? 0))) byId.set(r.id, r as ArtifactRef);
   }
   return [...byId.values()];
+}
+
+export const fileTalk = {
+  /**
+   * Off here (DIVERGENCE.md): a file's comments are read by everyone who sees the file, who can be more people than
+   * read the message, so a reply keeps its thread under the message until the owner decides. The server's twin is
+   * `fileTalk` in `packages/engine/src/live/media.ts`: both turn together.
+   */
+  takesReplies: false,
+};
+
+/**
+ * The file whose comments are a message's talk (ADR 0199, addendum of 2026-12-14): the one picture, video, PDF or page
+ * it carries, when it carries only that. Such a message shows the file's comments line and no thread line, and
+ * "Responder" opens the comments. `artifactOf` reads a file as the app holds it: a page is told only by it.
+ */
+export function talkFileOf(
+  refs: ArtifactRef[],
+  artifactOf: (id: string) => Parameters<typeof mediaKindOfArtifact>[0],
+): string | null {
+  const [one, ...rest] = refs;
+  if (!fileTalk.takesReplies || !one || rest.length > 0 || one.deleted) return null;
+  return (mediaKindOfType(one.contentType) ?? mediaKindOfArtifact(artifactOf(one.id))) ? one.id : null;
 }
 
 // ── Diffs ────────────────────────────────────────────────────────────────────

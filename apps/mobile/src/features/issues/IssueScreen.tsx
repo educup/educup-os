@@ -315,12 +315,15 @@ function Head({ issue: i }: { issue: Issue }) {
         </Text>
       ) : null}
       <View style={styles.chips}>
-        <PropChip
-          label={t("issues.projects.label")}
-          value={i.project?.name ?? t("issues.projects.none")}
-          leading={<ProjectDot color={i.project?.color} />}
-          onPress={pickers.pickProject}
-        />
+        {/* A default (no project, normal priority, no due date, everyone sees it) is no chip: the "…" sets it. */}
+        {i.project ? (
+          <PropChip
+            label={t("issues.projects.label")}
+            value={i.project.name}
+            leading={<ProjectDot color={i.project.color} />}
+            onPress={pickers.pickProject}
+          />
+        ) : null}
         {pickers.sprints.length > 0 ? (
           <PropChip
             label={t("issues.sprints.label")}
@@ -345,12 +348,16 @@ function Head({ issue: i }: { issue: Issue }) {
               : { icon: "person" as const })}
           onPress={pickers.pickAssignee}
         />
-        <PropChip
-          label={t("issues.form.priority")}
-          value={ownPriority(i)?.name ?? t(`issues.priority.${i.priority}`)}
-          {...(ownPriority(i) ? { leading: <ProjectDot color={ownPriority(i)?.color} /> } : { icon: "flag" as const })}
-          onPress={pickers.pickPriority}
-        />
+        {ownPriority(i) || i.priority !== "normal" ? (
+          <PropChip
+            label={t("issues.form.priority")}
+            value={ownPriority(i)?.name ?? t(`issues.priority.${i.priority}`)}
+            {...(ownPriority(i)
+              ? { leading: <ProjectDot color={ownPriority(i)?.color} /> }
+              : { icon: "flag" as const })}
+            onPress={pickers.pickPriority}
+          />
+        ) : null}
         {pickers.fields.map((f) => {
           const value = i.fields?.find((v) => v.id === f.id)?.value;
           return (
@@ -369,18 +376,17 @@ function Head({ issue: i }: { issue: Issue }) {
           icon="pin"
           onPress={pickers.pickLabels}
         />
-        <PropChip
-          label={t("issues.due")}
-          value={i.dueDate ? dueLabel(t, i18n.language, i.dueDate) : t("issues.noDue")}
-          icon="clock"
-          onPress={pickers.pickDue}
-        />
-        <PropChip
-          label={t("whoSees.label")}
-          value={whoSees(audience)}
-          icon={audience.mode === "people" ? "lock" : "globe"}
-          onPress={pickers.pickWhoSees}
-        />
+        {i.dueDate ? (
+          <PropChip
+            label={t("issues.due")}
+            value={dueLabel(t, i18n.language, i.dueDate)}
+            icon="clock"
+            onPress={pickers.pickDue}
+          />
+        ) : null}
+        {audience.mode === "people" ? (
+          <PropChip label={t("whoSees.label")} value={whoSees(audience)} icon="lock" onPress={pickers.pickWhoSees} />
+        ) : null}
         <PropChip
           label={t("issues.parent.label")}
           value={parent ? t("issues.parent.value", { number: parent.number }) : t("issues.parent.none")}
@@ -674,6 +680,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 
 function Description({ issue: i }: { issue: Issue }) {
   const { t } = useTranslation();
+  // A closed task with none: no empty section on a record, as the web's.
+  if (!isOpen(i) && !i.description.trim()) return null;
   return (
     <Group title={t("issues.description")}>
       <View style={styles.desc}>
@@ -1062,6 +1070,8 @@ function useIssueMenu(i: Issue): HeaderMenuItem[] {
       onPress: pickers.pickColumn,
     },
     { label: t("mobile.issues.actions.priority"), icon: "flag", sf: "flag", onPress: pickers.pickPriority },
+    { label: t("issues.projects.label"), icon: "drive", sf: "folder", onPress: pickers.pickProject },
+    { label: t("issues.due"), icon: "calendar", sf: "calendar", onPress: pickers.pickDue },
     {
       label: t("mobile.issues.actions.assignee"),
       icon: "agent",

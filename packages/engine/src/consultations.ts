@@ -34,7 +34,7 @@ import {
 import { messagePrincipal, runAuthorityById, runChain, runPrincipal } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { BRAIN_PLAN_NAMES, isComputerBrain } from "./brains/types";
-import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableText } from "./brakes";
+import { type BrakeOutcome, brakeWakes, callableAgents, endsAsking, LATER_JOB, notCallableText } from "./brakes";
 import { canceledBy, stopRun } from "./cancel";
 import { isConfidentialRun, threadIsConfidential } from "./confidential";
 import { type ConsultationOrigin, lockAudience, mergeOrigins, originsOfRuns } from "./consultation-origins";
@@ -55,7 +55,15 @@ import type { Notice } from "./notices";
 import { notifyAgentUnreached } from "./notification-producers";
 import { BusyJobError } from "./outbox";
 import { runReadOutsideById } from "./outside";
-import { admitHeld, decideHeld, heldMessageSql, markRead, runMessage, WITHHELD_TEXT } from "./personal-agents/admit";
+import {
+  admitHeld,
+  decideHeld,
+  fileProducersSql,
+  heldMessageSql,
+  markRead,
+  runMessage,
+  WITHHELD_TEXT,
+} from "./personal-agents/admit";
 import { ownersAgentByHandle } from "./personal-agents/consult";
 import { audienceFirst, audienceShared } from "./personal-agents/gate";
 import { heldFailure } from "./personal-agents/held-steps";
@@ -69,6 +77,7 @@ import { deliverNoticeIfHeard, deliverNoticeToRun, resumeRunWithResult } from ".
 import { inChannelRun } from "./run-scope";
 import { runState } from "./run-state";
 import { tellAgentStopped } from "./run-stopped";
+import { type ArtifactLink, REPLY_FILES_MAX } from "./run-tools";
 import {
   type AgentRun,
   continuableEnd,
@@ -2387,21 +2396,30 @@ async function settleOwed(
       if (c) closed.push(c);
       continue;
     }
-    // With no judge, or when it fails, a reply counts as one the sender needs. A held run's reply reaches no shared
-    // judge (ADR 0283 §13): it counts as needed too.
+    // A question from a run nobody reads (`asksThroughAsker`) is for the sender to take to the person, unless its work
+    // already posted it where the person is (`handedHome`): the sender asking too would ask twice. Otherwise, with no
+    // judge or when it fails, a reply counts as one the sender needs. A held run's reply reaches no shared judge
+    // (ADR 0283 §13): it counts as needed too.
+    const relayedAsk =
+      row.kind === "note" &&
+      reply !== null &&
+      endsAsking(reply) &&
+      Boolean(await asksThroughAsker(deps.db, { id: run.id, orgId: run.orgId, channelId: row.channelId }));
     const told =
       row.kind === "note" &&
       !row.answer &&
       reply !== null &&
-      Boolean(deps.judge) &&
-      !(await runHeld(deps.db, run)) &&
-      !(await noteReplyMatters(deps.judge as Judge, {
-        orgId: run.orgId,
-        agentId: row.targetAgentId,
-        runId: run.id,
-        note: row.question,
-        reply,
-      }).catch(() => true));
+      (relayedAsk
+        ? (await handedHomeOf(deps.db, run.orgId, [row.id], false)).size > 0
+        : Boolean(deps.judge) &&
+          !(await runHeld(deps.db, run)) &&
+          !(await noteReplyMatters(deps.judge as Judge, {
+            orgId: run.orgId,
+            agentId: row.targetAgentId,
+            runId: run.id,
+            note: row.question,
+            reply,
+          }).catch(() => true)));
     const c = await closeConsultation(deps, row, "answered", text, { told, owedBy: run.id });
     if (c) closed.push(c);
   }
@@ -2446,6 +2464,8 @@ export async function reportHandOffs(deps: Deps, asker: AgentRun) {
   // them, it isn't asked, and the sender is woken as when no judge could answer.
   const heldInput = (await runHeld(deps.db, asker)) || kept.some(Boolean);
   const goesOn = heldInput ? unsure : await senderGoesOn(deps, asker, candidates).catch(() => unsure);
+  const since = candidates.reduce<Date | null>((a, c) => (a && a <= c.createdAt ? a : c.createdAt), null);
+  const files = since ? await handOffFiles(deps.db, asker, since).catch(() => []) : [];
   const judged = new Set(candidates.map((c) => c.id));
   const delivered = await deps.db.transaction(async (tx) => {
     // The audience lock before any row (ADR 0283 §13): one order with a close's, decided here.
@@ -2496,7 +2516,16 @@ export async function reportHandOffs(deps: Deps, asker: AgentRun) {
       // A routine's run never reads them itself: all of them land where it reports, so none is lost when it ends unread.
       const origins = await takeAnswerOrigins(tx, row, asker.id);
       await takeExternalReach(tx, row, asker.id);
-      out.push(await deliverNoticeToRun(tx, asker, notice, { wake, joinRun: !asker.background, audience, origins }));
+      const last = i === claimed.length - 1;
+      out.push(
+        await deliverNoticeToRun(tx, asker, notice, {
+          wake,
+          joinRun: !asker.background,
+          audience,
+          origins,
+          ...(last ? { files } : {}),
+        }),
+      );
     }
     const last = out.at(-1)?.message.id;
     const earlier = out.slice(0, -1).map((d) => sql`${d.message.id}::uuid`);
@@ -2520,6 +2549,63 @@ export async function reportHandOffs(deps: Deps, asker: AgentRun) {
   });
   for (const d of delivered) await publishDelivery(deps.pubsub, d).catch(() => {});
   return delivered;
+}
+
+/**
+ * The files colleagues saved while on what `asker` handed off: a version written since `since` by another agent's run
+ * of the same stretch (ADR 0089), that everyone reading the asker's conversation sees and no message of it there
+ * carries yet. They go back with the results (`meta.handOffFiles`) and on the reply that reads them, so the person gets
+ * the file itself: one filed quietly in a Drive folder otherwise reaches them only as a path in words. A file that a run
+ * holding a personal agent's words wrote never goes along, not even its title (ADR 0283 §13).
+ */
+export async function handOffFiles(db: Executor, asker: AgentRun, since: Date): Promise<ArtifactLink[]> {
+  const at = since.toISOString();
+  const rows = rowsOf<{ id: string; version: number | string; title: string }>(
+    await db.execute(sql`select a.id, a.current_version as version, a.title from artifacts a
+      where a.org_id = ${asker.orgId}::uuid and a.updated_at >= ${at}::timestamptz and a.deleted_at is null and a.in_drive
+        and exists (select 1 from artifact_versions v join ${agentRuns} r on r.id = v.run_id
+          where v.artifact_id = a.id and v.created_at >= ${at}::timestamptz and r.org_id = a.org_id
+            and r.agent_id <> ${asker.agentId}::uuid
+            and coalesce(r.stretch_id, r.trigger_message_id) = ${runStretchOf(asker)}::uuid)
+        and not exists (select 1 from ${agentRuns} hr
+          where hr.personal_reached and hr.id in ${fileProducersSql(sql`a.id`)})
+        and not exists (select 1 from ${messages} m where m.org_id = a.org_id and m.channel_id = ${asker.channelId}::uuid
+          and m.created_at >= ${at}::timestamptz
+          and m.meta -> 'artifacts' @> jsonb_build_array(jsonb_build_object('id', a.id::text)))
+      order by a.updated_at
+      limit ${REPLY_FILES_MAX}`),
+  );
+  if (rows.length === 0) return [];
+  // Imported on use: `artifacts.ts` imports this file.
+  const { readersSee } = await import("./artifacts");
+  const seen = await readersSee(
+    db,
+    rows.map((r) => r.id),
+    asker.channelId,
+  );
+  return rows.filter((r) => seen.has(r.id)).map((r) => ({ id: r.id, version: Number(r.version), title: r.title }));
+}
+
+/**
+ * The files the results this run read brought back (`handOffFiles`): on the notice that started it and on those it
+ * took while at work (`read`), wherever they were addressed: a result joins whichever turn of its agent is open there.
+ */
+export async function filesHandedTo(
+  db: Executor,
+  orgId: string,
+  trigger: Pick<Message, "meta"> | null | undefined,
+  read: string[],
+): Promise<ArtifactLink[]> {
+  const taken = read.length
+    ? await db
+        .select({ meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), inArray(messages.id, read), sql`${messages.meta} ? 'handOffFiles'`))
+    : [];
+  const all = [trigger?.meta, ...taken.map((m) => m.meta)].flatMap((meta) =>
+    Array.isArray(meta?.handOffFiles) ? (meta.handOffFiles as ArtifactLink[]) : [],
+  );
+  return all.filter((f, i) => all.findIndex((o) => o.id === f.id) === i);
 }
 
 /**
@@ -4434,8 +4520,45 @@ export const NO_PERSON_READS =
   "No person reads this conversation: you are answering another agent. Answer with what you know and say in your answer what is missing.";
 
 /**
+ * The handle of the agent that handed this run its task (`askAgentToImplement` with `by`, ADR 0137 §13) when the run
+ * works in that task's conversation and the person it works for isn't in it: nobody there reads what it asks, as in an
+ * agents' DM, so its question goes back in its answer to that agent, which talks with the person where they are (the
+ * app, or the outside chat only the right hand writes in). Null for any other run.
+ */
+export async function asksThroughAsker(
+  db: Executor,
+  run: Pick<AgentRun, "id" | "orgId" | "channelId">,
+): Promise<string | null> {
+  const [row] = await db
+    .select({ handle: agents.handle })
+    .from(agentConsultations)
+    .innerJoin(channels, eq(channels.id, agentConsultations.channelId))
+    .innerJoin(agents, eq(agents.id, agentConsultations.askerAgentId))
+    .where(
+      and(
+        eq(agentConsultations.orgId, run.orgId),
+        eq(agentConsultations.targetRunId, run.id),
+        eq(agentConsultations.channelId, run.channelId),
+        eq(agentConsultations.status, "open"),
+        eq(channels.kind, "task"),
+        isNotNull(agentConsultations.forUserId),
+        sql`not exists (select 1 from ${channelMembers} m where m.channel_id = ${agentConsultations.channelId}
+          and m.user_id = ${agentConsultations.forUserId})`,
+      ),
+    )
+    .orderBy(desc(agentConsultations.createdAt))
+    .limit(1);
+  return row?.handle ?? null;
+}
+
+/** What `ask_user` says from a run whose questions go back through the agent that handed it the work. */
+export const askThrough = (handle: string) =>
+  `Not asked: no person reads this task's conversation. @${handle} handed you this work and talks with the person. If it is a choice of taste or approach and you can recommend one, don't ask: go on with it, and say in your answer which you chose and that they can ask for another. If you really need their answer, end your turn now with your question in your answer, addressed to the person, with the choices: it goes back to @${handle}, which asks them where they are and hands you their answer.`;
+
+/**
  * Where a run's card for a person goes (a Connect card, an invite, a proposal): where it replies, or, from an agents'
- * DM, which no person reads, the conversation where the person behind the chain asked (`consultationOrigin`, as
+ * DM or a handed task's conversation the person isn't in (`asksThroughAsker`), which no person reads, the conversation
+ * where the person behind the chain asked (`consultationOrigin`, as
  * `postPauseCards` places questions). Null when no person would see it there.
  */
 export async function cardPlace(
@@ -4447,7 +4570,8 @@ export async function cardPlace(
     .select({ kind: channels.kind, dmKey: channels.dmKey })
     .from(channels)
     .where(and(eq(channels.orgId, ctx.orgId), eq(channels.id, ctx.channelId)));
-  if (!here || !isAgentOnlyDm(here))
+  const relayed = here?.kind === "task" && ctx.runId && (await asksThroughAsker(ctx.db, { ...ctx, id: ctx.runId }));
+  if (!here || (!isAgentOnlyDm(here) && !relayed))
     return { channelId: ctx.channelId, threadId: replyThreadOf({ ...ctx, replyInThread: ctx.replyInThread === true }) };
   const origin = ctx.runId ? await consultationOrigin(ctx.db, ctx.orgId, ctx.runId) : null;
   return origin ? { channelId: origin.channelId, threadId: origin.threadId } : null;

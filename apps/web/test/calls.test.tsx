@@ -67,7 +67,7 @@ describe("calls in a conversation", () => {
     expect(screen().queryByRole("button", { name: "Entrar" })).toBeNull();
   });
 
-  test("someone's call: Join; in it, the tiles with Ada listening, captions, and leaving says so", async () => {
+  test("someone's call: Join; in it, the tiles (Ada listening, with no chip for it), captions, and leaving says so", async () => {
     const state = withCall(seedState(), {
       captions: [
         { id: "k1", speaker: `a:${ADA_ID}`, text: "O deploy das 10h falhou na migração.", final: true, lang: "pt" },
@@ -77,7 +77,7 @@ describe("calls in a conversation", () => {
     await click(screen().getByRole("button", { name: "Entrar" }));
     const room = stage();
     expect(room.textContent).toContain("Ada");
-    expect(room.textContent).toContain("Ouvindo");
+    expect(room.textContent).not.toContain("Ouvindo");
     expect(room.textContent).toContain("Você");
     expect(within(room).getByRole("region", { name: "Legendas" }).textContent).toContain("falhou na migração");
     await click(within(room).getByRole("button", { name: "Sair" }));
@@ -259,7 +259,7 @@ describe("a call ringing me", () => {
 });
 
 describe("a call ringing me from a DM I don't have yet", () => {
-  test("the ring says a voice call, never a place with no name", async () => {
+  test("the ring says who calls alone, never a place with no name", async () => {
     const state = withCall(seedState());
     const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(6);
@@ -274,8 +274,28 @@ describe("a call ringing me from a DM I don't have yet", () => {
     await act(async () => socket.push({ type: "event", scope: "user", event: ring }));
     await settle(6);
     const dialog = screen().getByRole("dialog", { name: "Atlas está ligando" });
-    expect(dialog.textContent).toContain("Chamada de voz");
-    expect(dialog.textContent).not.toContain("Chamada de voz em");
+    expect(dialog.textContent).not.toContain("Chamada de voz");
+  });
+});
+
+describe("answering a call from a DM with no message yet", () => {
+  test("Answer opens that DM at its own address, not a channel that doesn't exist", async () => {
+    const state = withCall(seedState());
+    const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(6);
+    const ring = {
+      type: "call.ringing",
+      callId: "call-dm",
+      channelId: "dm-u-joao",
+      from: { kind: "person", id: "u-joao" },
+    };
+    const socket = r.sockets.sockets.find((s) => s.url.includes("/api/ws")) ?? r.sockets.last();
+    await act(async () => socket.open());
+    await act(async () => socket.push({ type: "event", scope: "user", event: ring }));
+    await settle(6);
+    await click(within(screen().getByRole("dialog")).getByRole("button", { name: "Atender" }));
+    await settle(6);
+    expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/person/u-joao`);
   });
 });
 

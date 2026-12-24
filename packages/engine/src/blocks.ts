@@ -387,6 +387,7 @@ async function replyAsPerson(
   text: string,
   meta: Record<string, unknown>,
   clientId?: string | null,
+  quiet?: boolean,
 ): Promise<MessageView> {
   if (!a.channelId) throw new NotFoundError("Not in a conversation");
   // Its title, questions and labels are the card's words: a card a reached run made is held to the people its runs kept
@@ -409,6 +410,7 @@ async function replyAsPerson(
   const heldTo = {
     ...(audience ? { audience } : {}),
     ...((audience || meta.choiceReply) && where?.handle ? { onlyAgent: where.handle } : {}),
+    ...(quiet ? { quiet } : {}),
   };
   try {
     return await postPersonMessage(postDeps, userId, orgId, a.channelId, {
@@ -609,6 +611,9 @@ export async function answerChoices(
   )
     throw new ValidationError("Pick an option or write an answer for each question");
   const wrote = others.some((o) => o !== null);
+  // On a card the agent already went on with, its own recommendation picked asks for nothing to redo: no new run.
+  const confirms =
+    a.content.goOn === true && !wrote && questions.every((q, i) => q.options[picks[i] as number]?.recommended);
   await deps.db.delete(choiceAnswers).where(unposted(artifactId));
   const [claimed] = await deps.db
     .insert(choiceAnswers)
@@ -632,6 +637,7 @@ export async function answerChoices(
       ...(input.via ? { via: input.via } : {}),
     },
     input.clientId,
+    confirms,
   ).catch(async (error: unknown) => {
     // Not sent: the card stays open for another try.
     await deps.db.delete(choiceAnswers).where(eq(choiceAnswers.artifactId, artifactId));
@@ -769,7 +775,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
   const askChoices: ToolDefinition = {
     name: ASK_CHOICES_TOOL,
     description:
-      'Ask up to 5 related questions in one card. Give 2-6 options (single by default, multiple:true for checkboxes) or [] for text alone. Each accepts text too, so omit "Other". Use optional:true to allow skipping. Never collect secrets (request_secret) or approvals. To pause mid-work use ask_user. Otherwise end with at most one short line. Their answers arrive as their next message.',
+      'Ask up to 5 related questions in one card. Give 2-6 options (single by default, multiple:true for checkboxes) or [] for text alone. Each accepts text too, so omit "Other". Use optional:true to allow skipping. Never collect secrets (request_secret) or approvals. To pause mid-work use ask_user. Otherwise end with at most one short line (go_on: go on instead). Their answers arrive as their next message.',
     scope: "",
     inputSchema: {
       type: "object",
@@ -794,6 +800,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
                   properties: {
                     label: { type: "string", minLength: 1, maxLength: 120 },
                     description: { type: "string", maxLength: 200, description: "One short line, when it helps" },
+                    recommended: { type: "boolean", description: "Your pick, one per question at most" },
                   },
                   required: ["label"],
                   additionalProperties: false,
@@ -803,6 +810,10 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
             required: ["question", "options"],
             additionalProperties: false,
           },
+        },
+        go_on: {
+          type: "boolean",
+          description: "Build the recommended now; another pick redoes it",
         },
       },
       required: ["title", "questions"],
@@ -818,10 +829,14 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
             questions: Array.isArray(input.questions)
               ? input.questions.map((q: ChoiceQuestion) => ({ ...q, multiple: q?.multiple ?? false }))
               : [],
+            ...(input.go_on === true ? { goOn: true } : {}),
           },
         });
         return {
-          content: "The card is in your reply. Their pick reaches you as their next message: end your turn now.",
+          content:
+            a.content.kind === "choices" && a.content.goOn
+              ? "The card is in your reply, your recommendation marked as what you went with. Go on with it now, in this turn, and say in one line that another pick redoes it. A different pick reaches you as their next message: redo the work from there."
+              : "The card is in your reply. Their pick reaches you as their next message: end your turn now.",
           data: { artifact: { id: a.id, version: a.version, title: a.title } },
         };
       } catch (error) {

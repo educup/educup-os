@@ -72,6 +72,11 @@ test("channels and DMs each keep their own choice", () => {
   expect(chatLookOf(prefs, true)).toEqual({ style: "comfortable", tone: "light" });
 });
 
+test("the ink is one more color to choose, never the one a person who hasn't chosen gets", () => {
+  expect(chatLookOf({ dmTone: "ink" }, true)).toEqual({ style: "bubbles", tone: "ink" });
+  expect(chatLookOf({ dmTone: "ink" }, false)).toEqual({ style: "left", tone: "light" });
+});
+
 test("my rows stand apart only in the styles that keep the right side", () => {
   expect(["comfortable", "left", "bubbles", "compact"].map((s) => mineOnRight(s as never))).toEqual([
     true,

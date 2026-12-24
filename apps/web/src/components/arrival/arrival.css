@@ -895,11 +895,6 @@ html .arrival-have__link:focus-visible:not([data-pointed]) {
 .arrival-chat .ai-panel > .ac-card__foot {
   padding-block: 12px 0;
 }
-/* With no card's padding round it, a note keeps its own line: trimmed to its capitals (layout.css) it would stand past
-   the panel, and the dialog's body would scroll by that much. */
-.arrival-chat .ai-panel--plan > .ac-setnote {
-  margin-block: 0;
-}
 .arrival-chat .ai-panel .setup-line.ac-iconline > .ac-icon:first-child {
   display: none;
 }
@@ -1254,14 +1249,15 @@ html .arrival-have__link:focus-visible:not([data-pointed]) {
   position: relative;
   height: 112px;
 }
-.paid-card__band .team-scene__row {
+/* The team on a card's 112 band, here and on the consent page (`.consent__band`). */
+:is(.paid-card__band, .consent__band) .team-scene__row {
   bottom: var(--space-3);
 }
-.paid-card__band .team-scene__agent .ac-avatar {
+:is(.paid-card__band, .consent__band) .team-scene__agent .ac-avatar {
   width: 36px;
   height: 36px;
 }
-.paid-card__band .team-scene__agent[data-lead] .ac-avatar {
+:is(.paid-card__band, .consent__band) .team-scene__agent[data-lead] .ac-avatar {
   width: 44px;
   height: 44px;
 }

@@ -415,6 +415,7 @@ export const SELF_TESTED = [
   "calstack",
   "bleed",
   "stampout",
+  "msgcard",
   "stampover",
   "msgaside",
   "plateover",

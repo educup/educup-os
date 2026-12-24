@@ -134,7 +134,7 @@ function Form({ board }: { board: Dashboard }) {
         ) : (
           <>
             <Locked when={share.isPending}>
-              <AudienceFields draft={draft} onChange={setDraft} members={members.data?.length ?? 0} />
+              <AudienceFields draft={draft} onChange={setDraft} />
               {draft.audience === "roles" ? (
                 <GroupedList>
                   {people

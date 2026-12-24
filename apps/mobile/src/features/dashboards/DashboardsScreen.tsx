@@ -25,7 +25,7 @@ import { LoadFailed, useEmptyLook } from "../shared/FirstUse";
 import { useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { HOME } from "./logic";
-import { BoardRow, useBoardByline } from "./parts";
+import { BoardRow } from "./parts";
 import { filteredBoards } from "./placements";
 
 /** Opens "New dashboard". */
@@ -34,7 +34,7 @@ export const openNewBoard = () => router.push("/board-new");
 /**
  * Dashboards, pushed from "See all" over the home's widgets (ADR 0135; the tab bar stays as it is): My Home on top (the
  * person's own widgets), then the boards of the whole workspace, of the person's roles and only theirs, each with a
- * thumbnail of its widgets (the one on Início says "On Home"). A row pushes the board; "+" in the bar (the system's
+ * thumbnail of its widgets and its name (the one on Início says "On Home"). A row pushes the board; "+" in the bar (the system's
  * own bar button) makes a new one.
  * With only My Home, the right hand under it says what a dashboard is, with Novo painel and an ask to it, as the
  * web's: the bar's "+" steps aside, one way in.
@@ -44,7 +44,6 @@ export function DashboardsScreen() {
   const orgId = useOrgId();
   const list = useDashboards(orgId);
   const pull = usePullRefresh(list.refetch);
-  const byline = useBoardByline();
   const [filter, setFilter] = useState("all");
   const [query, search] = useState("");
   const scope = `${orgId}.${useMeId()}`;
@@ -77,9 +76,7 @@ export function DashboardsScreen() {
         <BoardRow
           board={board}
           title={(stars.includes(board.id) ? "★ " : "") + board.title}
-          sub={
-            board.id === onHome ? [t("dashboards.onHome"), byline(board)].filter(Boolean).join(" · ") : byline(board)
-          }
+          sub={board.id === onHome ? t("dashboards.onHome") : undefined}
           onPress={() => router.push(boardHref(board.id))}
         />
       </View>
@@ -121,7 +118,6 @@ export function DashboardsScreen() {
           <BoardRow
             board={{ thumbs: list.data?.home?.thumbs ?? [] }}
             title={t("dashboards.home")}
-            sub={t("mobile.dashboards.homeRow")}
             onPress={() => router.push(boardHref(HOME))}
           />
         </GroupedList>
