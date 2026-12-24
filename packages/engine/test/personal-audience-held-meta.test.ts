@@ -108,6 +108,7 @@ const JS_READERS: Record<string, string> = {
   // An .agentes package card (ADR 0301): Lodi's answer to the sender's own upload, written without a run.
   "agent-packages.ts": NEVER,
   "agent-proposals.ts": CARD,
+  "apps/tools.ts": KIND,
   "authority.ts": KIND,
   "brakes.ts": CARD,
   "browser/handoff.ts": OWN,
@@ -120,6 +121,7 @@ const JS_READERS: Record<string, string> = {
   "context.ts": KIND,
   "context/proposals.ts": NEVER,
   "context/tools.ts": WRITE,
+  "continuation.ts": KIND,
   "delivery.ts": WRITE,
   "device-waits.ts": OWN,
   "events.ts": WRITE,
