@@ -83,6 +83,10 @@ const UNNAMED: Record<string, Record<string, number>> = {
     "apps/web/src/pages/ChannelPage.tsx MessageApproval asOfNow": 2,
     "apps/web/src/pages/agent/ComputerNow.tsx ComputerNow isWaitingHandoff": 1,
     "packages/client/src/lib/message-approval.ts useMessageApproval Date.now()": 1,
+    // Each sets a timer for the moment what it shows ends.
+    "packages/client/src/browser/captcha-view.ts useCaptchaFor captchaShownFor": 1,
+    "packages/client/src/browser/captcha-view.ts useCaptchaPlaces captchaShownFor": 1,
+    "packages/client/src/lib/conversation-waits.ts useConversationWaits Date.now()": 1,
   },
   // A date days away, or words the time only gives a year, a zone or a rule's start.
   far: {

@@ -675,7 +675,7 @@ describe("Preparing the agents' programs", () => {
         expect(screen.title()).toBe("Setup didn't finish");
         const failed = stepOf(screen.el, "Connecting this Mac to your agents");
         expect(failed?.dataset.state).toBe("failed");
-        expect(failed?.textContent).toContain("This Mac couldn't connect to agentes.chat.");
+        expect(failed?.textContent).toContain("This Mac couldn't connect to EducUp OS.");
       },
       { here: { fail: "computer", pace: 1 } },
     ));
@@ -688,7 +688,7 @@ describe("Local setup", () => {
       await until(() => step() === "owner");
       expect(el.querySelector(".dk-first__card .dk-first__art .ac-place")?.getAttribute("data-place")).toBe("here");
       expect(counter()).toBe("Local setup");
-      expect(title()).toBe("Install agentes.chat on this Mac");
+      expect(title()).toBe("Install EducUp OS on this Mac");
       expect(lead()).toBe("You'll own the server. Your data stays in ~/.agentes.");
       const name = el.querySelector<HTMLInputElement>('input[autocomplete="name"]');
       const email = el.querySelector<HTMLInputElement>('input[type="email"]');
@@ -1332,7 +1332,7 @@ describe("Done, take it to your phone", () => {
         await until(() => el.querySelector(".dk-first__problem"));
         expect(el.querySelector(".dk-first__problem")?.textContent).toBe("The code didn't load.");
         expect(el.querySelector(".dk-first__qr, .dk-first__numbered")).toBeNull();
-        expect(screen.foot()).toEqual(["Try again", "Open agentes.chat"]);
+        expect(screen.foot()).toEqual(["Try again", "Open EducUp OS"]);
         expect(el.querySelector(".dk-first__addr")).toBeNull();
         await press("Try again");
         await until(() => el.querySelector('.dk-first__qr svg[role="img"]'));
@@ -1419,11 +1419,11 @@ describe("Run here as it already is", () => {
         await until(() => step() === "net");
         await press("Start and enable access");
         await until(() => foot().includes("Try again"));
-        expect(title()).toBe("agentes.chat already runs on this Mac");
-        expect(foot()).toEqual(["Open agentes.chat", "Change the address", "Try again"]);
+        expect(title()).toBe("EducUp OS already runs on this Mac");
+        expect(foot()).toEqual(["Open EducUp OS", "Change the address", "Try again"]);
         await press("Change the address");
         await until(() => step() === "net");
-        expect(foot()).toEqual(["Open agentes.chat", "Enable access"]);
+        expect(foot()).toEqual(["Open EducUp OS", "Enable access"]);
       },
       { here: { run: false, reach: true, way: "address", addr: "unreachable", pace: 10 } },
     ));
@@ -1469,11 +1469,11 @@ describe("Run here as it already is", () => {
       { realChecks: true },
     ));
 
-  test("running here already: one sentence, never its address, and Open agentes.chat", () =>
+  test("running here already: one sentence, never its address, and Open EducUp OS", () =>
     firstRun("here", async ({ press, title, lead, button }) => {
       await press("Run free on this Mac");
       await until(() => title() === "EducUp OS already runs on this Mac");
       expect(lead()).toBe("This app runs it. Open it to sign in.");
-      expect(button("Open agentes.chat")).toBeTruthy();
+      expect(button("Open EducUp OS")).toBeTruthy();
     }));
 });

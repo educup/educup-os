@@ -27,15 +27,13 @@ async function showCode(api = codeApi()) {
   return page;
 }
 
-test("with no sessions the original composer loads and the retirement hint links to the selected agent", async () => {
+test("with no sessions the original composer loads and nothing says Code is being retired (`CODE_RETIRING`)", async () => {
   const {
     services: { i18n },
   } = await showCode();
   expect(screen().getByText(i18n.t("codeSessions.list.empty"))).toBeTruthy();
   expect(screen().getByRole("textbox", { name: "O que fazer" })).toBeTruthy();
-  expect(screen().getByText(i18n.t("coding.retiring"))).toBeTruthy();
-  const chat = screen().getByRole("link", { name: i18n.t("coding.chat") });
-  expect(chat.getAttribute("href")).toBe(`/org/${ORG_ID}/dm/agent/${ADA_ID}`);
+  expect(screen().queryByText(i18n.t("coding.retiring"), { exact: false })).toBeNull();
   expect(screen().queryByRole("dialog")).toBeNull();
 });
 

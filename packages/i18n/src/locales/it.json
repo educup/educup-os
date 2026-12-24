@@ -25907,7 +25907,7 @@
         "left_one": "Manca solo una cosa.",
         "left_other": "Mancano {{count}} cose.",
         "noAi": "{{name}} non ha ancora un'IA per pensare. Collegane una perché la prima consegna cominci.",
-        "feedback": "Dicci cosa manca in {{where}}, nel menu Aiuto (?) in basso a sinistra.",
+        "feedback": "Dicci cosa manca in {{where}}, nel menu che si apre dal tuo nome.",
         "delivery": {
           "done": "La prima consegna di {{name}} è pronta",
           "working": "{{name}} sta ancora lavorando",

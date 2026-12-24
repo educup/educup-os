@@ -19,7 +19,7 @@ describe("a routine's message says itself on its name's line", () => {
 
   test("in every look: a DM's bubbles, which name nobody, show the name's line for it", () => {
     const row = src("features/chat/MessageRow.tsx");
-    expect(row).toMatch(/const tagged = Boolean\([^;]*\breminder \|\| routine\b/);
+    expect(row).toMatch(/const tagged = Boolean\([^;]*\breminder \|\|\s+routine\b/);
     expect(row).toContain("const nameLine = !grouped && !(bubbled && !look.names && !tagged);");
     // Every note on that line is quiet: faint, regular words and no plate, the words on the name's baseline and the
     // icon on their line's middle.

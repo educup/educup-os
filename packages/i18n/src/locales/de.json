@@ -25072,7 +25072,7 @@
         "left_one": "Nur noch eine Sache.",
         "left_other": "Noch {{count}} Sachen.",
         "noAi": "{{name}} hat noch keine KI zum Denken. Verbinde eine, damit die erste Lieferung beginnt.",
-        "feedback": "Sag uns unter {{where}}, im Hilfe-Menü (?) unten links, was fehlt.",
+        "feedback": "Sag uns unter {{where}}, im Menü hinter deinem Namen, was fehlt.",
         "delivery": {
           "done": "Die erste Lieferung von {{name}} ist fertig",
           "working": "{{name}} arbeitet noch",

@@ -234,8 +234,8 @@ describe("calls in a conversation", () => {
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
     await click(within(nav).getByRole("link", { name: /general/ }));
     const card = within(nav).getByRole("region", { name: "Na chamada" });
-    // The last thing in the list's column, under the list.
-    expect(card.closest(".sidebar__main")?.lastElementChild).toBe(card);
+    // Under the list, over my own card (this fork's one panel, ADR 0310).
+    expect(card.closest(".sidebar__foot")).not.toBeNull();
     expect(within(card).getByRole("status").textContent).toBe("Conectado");
     expect(within(card).getByRole("button", { name: "Sair" })).toBeTruthy();
     expect(document.querySelector(".call-mini")).toBeTruthy();

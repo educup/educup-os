@@ -28368,8 +28368,8 @@ export const en = {
         left_other: "{{count}} things left.",
         /** Someone who doesn't own the workspace, their own first agent with no AI yet. `{{name}}`: the agent's name. */
         noAi: "{{name}} has no AI to think with yet. Connect one so its first delivery can start.",
-        /** `{{where}}`: the Help menu item's own words (`feedback.open`). Only where the server takes feedback. */
-        feedback: "Tell us what's missing in {{where}}, in the Help menu (?) at the bottom left.",
+        /** `{{where}}`: the person's menu item's own words (`feedback.open`). Only where the server takes feedback. */
+        feedback: "Tell us what's missing in {{where}}, in the menu that opens from your name.",
         /** The first agent's first delivery, the list's first row (`useFirstDelivery`). */
         delivery: {
           done: "{{name}}'s first delivery is ready",

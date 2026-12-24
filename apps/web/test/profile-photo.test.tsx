@@ -43,8 +43,7 @@ describe("profile photo", () => {
     const state = seedState();
     await renderApp(`/org/${ORG_ID}/issues`, { api: createFakeApi(state) });
     await settle(6);
-    // My own row, the menu's first, opens my profile.
-    await click(within(await openAccountMenu()).getAllByRole("menuitem")[0] as HTMLElement);
+    await click(within(await openAccountMenu()).getByRole("menuitem", { name: "Editar perfil" }));
     await settle(2);
     const profile = screen().getByRole("dialog", { name: "Seu perfil neste workspace" });
     // Photo and @ need no line; the time zone's use is its ⓘ, which also describes the picker.

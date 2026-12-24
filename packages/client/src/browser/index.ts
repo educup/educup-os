@@ -12,7 +12,15 @@ import { isBlankPage } from "../lib/sites";
 import type { LiveWork } from "../realtime/streams";
 import { noteHandoffPlace } from "./held";
 
-export * from "./captcha";
+// Without what only `captcha-view.ts` reads of it.
+export {
+  CAPTCHA_OPEN_MAX_MS,
+  CAPTCHA_OUTCOME_MS,
+  type CaptchaPlace,
+  noteCaptchaAttempt,
+  noteCaptchaRunFinished,
+  resetCaptchaAttempts,
+} from "./captcha";
 export * from "./captcha-view";
 export * from "./cursor";
 export * from "./frame-bytes";

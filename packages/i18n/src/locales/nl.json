@@ -25251,7 +25251,7 @@
         "left_one": "Nog maar één ding.",
         "left_other": "Nog {{count}} dingen.",
         "noAi": "{{name}} heeft nog geen AI om mee te denken. Koppel er een, dan begint de eerste levering.",
-        "feedback": "Vertel ons wat er mist via {{where}}, in het Hulp-menu (?) linksonder.",
+        "feedback": "Vertel ons wat er mist via {{where}}, in het menu onder je naam.",
         "delivery": {
           "done": "De eerste levering van {{name}} is klaar",
           "working": "{{name}} is nog bezig",

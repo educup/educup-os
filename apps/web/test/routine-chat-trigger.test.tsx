@@ -32,7 +32,7 @@ async function newRoutineForm(api: ApiClient) {
   await click(screen().getAllByRole("button", { name: "Nova rotina" })[0] as HTMLElement);
   await settle(4);
   const form = screen().getByRole("dialog", { name: "Nova rotina" });
-  await click(within(form).getByRole("radio", { name: "Evento" }));
+  await pick(within(form).getByRole("combobox", { name: "Quando" }), /^Quando um evento acontecer/);
   await settle(6);
   return form;
 }

@@ -29,7 +29,7 @@ test("a message's time follows the reader's language: its day period in 12-hour 
     expect(formatTime("zh-Hans", AT)).toBe("23:43");
     expect(formatTime("es-MX", AT)).toMatch(/^11:43\s?p\.?\s?m\.?$/u);
   } finally {
-    process.env.TZ = was;
+    process.env.TZ = was ?? "Etc/UTC";
   }
 });
 

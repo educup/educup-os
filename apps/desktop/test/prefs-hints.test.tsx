@@ -413,7 +413,8 @@ describe("Settings › This computer › Overview", () => {
       (el) => el.textContent?.includes("No workspaces connected."),
       (el) => {
         expect(navItems(el)).toEqual(["Overview", "Folders and tools", "App settings"]);
-        expect(rowEl(el, "Updates by itself at night")?.closest("details")).toBeNull();
+        // This build updates from EducUp's own releases (ADR 0312): no switch of upstream's here.
+        expect(rowEl(el, "Updates by itself at night")).toBeUndefined();
         expect(primaries(el)).toEqual(["Add a workspace"]);
       },
     ));

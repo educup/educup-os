@@ -24,13 +24,13 @@ const open = async (state = seedState({ authConfig: { supportChat: CHAT } }), se
   await settle(6);
   return { ...r, state };
 };
-/** Contact us in the Help menu, or null where there is none (Radix menus open from the keyboard here). */
+/** Contact us in the person's menu, or null where there is none (Radix menus open from the keyboard here). */
 const chatItem = async () => {
-  const help = screen().getByRole("button", { name: "Ajuda" });
-  help.focus();
+  const account = screen().getByRole("button", { name: /^Conta: / });
+  account.focus();
   await act(async () => {
-    fireEvent.keyDown(help, { key: "Enter" });
-    fireEvent.keyUp(help, { key: "Enter" });
+    fireEvent.keyDown(account, { key: "Enter" });
+    fireEvent.keyUp(account, { key: "Enter" });
   });
   await settle(2);
   const item = screen().queryByRole("menuitem", { name: ROW });
@@ -60,25 +60,16 @@ const fromPage = (data: object, origin = CHAT.url) =>
   });
 
 describe("Contact us", () => {
-  test("with no support chat here, or a desktop app that frames none, Contact us says who to ask and opens no panel", async () => {
-    for (const desktop of [false, true]) {
-      if (desktop) (window as { __agentesDesktop?: unknown }).__agentesDesktop = {};
-      const { router } = await open(desktop ? undefined : seedState());
-      const item = (await chatItem()) as HTMLElement;
-      item.focus();
-      await act(async () => {
-        fireEvent.keyDown(item, { key: "Enter" });
-        fireEvent.keyUp(item, { key: "Enter" });
-      });
-      await settle(6);
-      expect(router.state.location.search).not.toHaveProperty("support");
-      expect(screen().queryByRole("complementary", { name: ROW })).toBeNull();
-      expect(screen().getByText("Precisa de ajuda? Fale com quem cuida deste servidor.")).toBeTruthy();
-      cleanup();
-    }
+  test("not in the person's menu where the server has no support chat, nor in a desktop app that frames none", async () => {
+    await open(seedState());
+    expect(await chatItem()).toBeNull();
+    cleanup();
+    (window as { __agentesDesktop?: unknown }).__agentesDesktop = {};
+    await open();
+    expect(await chatItem()).toBeNull();
   });
 
-  test("the Help menu's Contact us opens the chat's page in a panel, told who I am once it loads; its token is kept for next time", async () => {
+  test("the person's menu's Contact us opens the chat's page in a panel, told who I am once it loads; its token is kept for next time", async () => {
     const { router, state } = await open();
     await openChat();
     expect(router.state.location.search).toMatchObject({ support: "chat" });
@@ -172,7 +163,7 @@ describe("Contact us", () => {
     expect(setUser.user).not.toHaveProperty("email");
   });
 
-  test("on the rail, the Help menu has Contact us, and it opens the panel", async () => {
+  test("on the rail, the person's menu has Contact us, and it opens the panel", async () => {
     const { router } = await open();
     const nav = document.getElementById("app-nav") as HTMLElement;
     const toggle = () => within(nav).getByRole("button", { name: /barra lateral$/ });
@@ -181,11 +172,11 @@ describe("Contact us", () => {
     try {
       expect(nav.getAttribute("data-rail")).toBe("true");
       expect(screen().queryByRole("link", { name: ROW })).toBeNull();
-      const help = screen().getByRole("button", { name: "Ajuda" });
-      help.focus();
+      const account = screen().getByRole("button", { name: /^Conta: / });
+      account.focus();
       await act(async () => {
-        fireEvent.keyDown(help, { key: "Enter" });
-        fireEvent.keyUp(help, { key: "Enter" });
+        fireEvent.keyDown(account, { key: "Enter" });
+        fireEvent.keyUp(account, { key: "Enter" });
       });
       await settle(2);
       const menu = screen().getAllByRole("menu")[0] as HTMLElement;

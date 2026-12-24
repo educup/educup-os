@@ -26,7 +26,9 @@ describe('the composer\'s "+"', () => {
     expect(chat).toContain('label: t(canSendMedia ? "media.picker.button" : "channel.emoji"), onPress: mediaFromField');
     expect(chat).toContain("media={composerMedia}");
     const field = src("ui/Composer.tsx");
-    const at = field.indexOf("{media ? <MediaButton label={media.label} onPress={media.onPress} /> : null}");
+    const at = field.indexOf(
+      "{media ? <MediaButton label={media.label} onPress={media.onPress} glass={glass} /> : null}",
+    );
     expect(at).toBeGreaterThan(0);
     expect(field.indexOf("{button ? (")).toBeGreaterThan(at);
     expect(field.indexOf("{mic ? (")).toBeGreaterThan(at);

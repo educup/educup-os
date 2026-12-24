@@ -16117,10 +16117,12 @@ html .ac-setrow--open:focus-visible:not([data-pointed]) {
   .ac-section--aligned > .ac-setrow > .ac-setrow__end > :not(.ac-more, .ac-switch, .ac-setrow__value) {
     grid-column: 1 / value;
   }
-  .ac-section--aligned:not(:has(> .ac-setrow > .ac-setrow__end > :is(.ac-switch, .ac-setrow__value)))
+  .ac-section--aligned:not(:has(> .ac-setrow > .ac-setrow__end > .ac-switch)):not(
+      :has(> .ac-setrow > .ac-setrow__end > .ac-setrow__value)
+    )
     > .ac-setrow
     > .ac-setrow__end
-    > :not(.ac-more) {
+    > [class]:not(.ac-more) {
     grid-column: 1 / -1;
   }
 }

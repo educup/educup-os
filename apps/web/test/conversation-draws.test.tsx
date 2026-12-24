@@ -260,7 +260,7 @@ describe("a call and the conversations around it", () => {
     expect(draws.of("ChannelView")).toBe(0);
   });
 
-  test("left from the small window while its conversation is off screen: back there, it says so", async () => {
+  test("left from the small window while its conversation is off screen: back there, the call that goes on is there to join", async () => {
     const state = seedState();
     state.voiceCalls = fakeVoiceCalls({ room: {}, live: [call] });
     const { go } = await bothKept(state);
@@ -268,7 +268,7 @@ describe("a call and the conversations around it", () => {
     await go(GENERAL_ID);
     await click(screen().getAllByRole("button", { name: "Sair" })[0] as HTMLElement);
     await go(ENG_ID);
-    expect(within(screen().getByRole("main")).getByText("Você saiu da chamada.")).toBeTruthy();
+    expect(within(screen().getByRole("main")).getByRole("button", { name: "Entrar" })).toBeTruthy();
     expect(within(screen().getByRole("main")).queryByRole("button", { name: "Sair" })).toBeNull();
   });
 });

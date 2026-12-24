@@ -115,8 +115,8 @@ test("in a call: the connection over the person, Connected with its round trip; 
   expect(within(conn).getByRole("status").textContent).toBe("Conectado");
   expect(within(conn).getByRole("img").getAttribute("aria-label")).toBe("Conexão boa, 42 ms de ida e volta");
   expect(conn.getAttribute("data-state")).toBe("connected");
-  // Your face's tip says where you are while it lasts.
-  expect(document.querySelector(".sidebar__me-tile")?.getAttribute("title")).toBe("Walter · Em chamada");
+  // Under your name it says where you are while it lasts.
+  expect(document.querySelector(".sidebar__user-line")?.textContent).toBe("Em chamada");
   await click(within(conn).getByRole("button", { name: "eng" }));
   expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/call/${ENG_ID}`);
   await click(within(conn).getByRole("button", { name: "Sair" }));

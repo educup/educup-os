@@ -31,7 +31,7 @@ describe("what the list may anchor on (layout.css)", () => {
     document.head.innerHTML = `<style>${giveUp}${keep}</style>`;
     document.body.innerHTML =
       '<div class="channel__messages" data-anchor-drawn><div class="ac-msg" data-message-id="old"></div>' +
-      '<div class="ac-msg" data-message-id="new" data-newest></div></div>';
+      '<div class="ac-msg" data-message-id="new" data-latest></div></div>';
     const anchor = (id: string) =>
       getComputedStyle(document.querySelector(`[data-message-id="${id}"]`) as Element).getPropertyValue(
         "overflow-anchor",

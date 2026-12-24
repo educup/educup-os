@@ -76,7 +76,7 @@ describe("the outside chat app's row in Contas vinculadas", () => {
     const active = link({ status: "active", expiresAt: null, confirmedAt: new Date().toISOString() });
     await linkedAccounts({ name: "Example Social", reply: "app", links: [active] });
     expect(document.getElementById("notice-surface-example-social-help")?.textContent).toBe(
-      "Seu braço direito recebe aqui os posts que mencionam nossa conta no Example Social. As respostas ficam no agentes.chat.",
+      "Seu braço direito recebe aqui os posts que mencionam nossa conta no Example Social. As respostas ficam no EducUp OS.",
     );
     expect(document.getElementById("notice-surface-nudge-help")).toBeNull();
   });
@@ -107,24 +107,25 @@ describe("the outside chat app's row in Contas vinculadas", () => {
       cleanup();
     }
 
-    // Waiting on the confirm: the account with its picture, loaded with no referrer.
+    // Waiting on the confirm: the account by its initials. Its picture is on another site's server, and this fork loads
+    // faces from its own alone (`localAvatar`).
     const state = seedState();
     const avatarUrl = "https://images.example.com/ana_400x400.jpg";
     state.surface = { ...surface, links: [link({ display: "@ana_example", profileName: "Ana Example", avatarUrl })] };
     await renderApp("/surface-link?surface=social&result=pending", { api: createFakeApi(state) });
     await settle(6);
     const confirm = dialogOf(`Este é o seu ${X}?`);
-    const img = confirm.querySelector(".surface-sender .ac-mediarow__face img");
-    expect(img?.getAttribute("src")).toBe(avatarUrl);
-    expect(img?.getAttribute("referrerpolicy")).toBe("no-referrer");
+    expect(confirm.querySelector(".surface-sender .ac-mediarow__face .ac-avatar")).not.toBeNull();
+    expect(confirm.querySelector(".surface-sender .ac-mediarow__face img")).toBeNull();
     // The kit's face line: the name and the handle on one line beside it.
     expect(confirm.querySelector(".surface-sender .ac-mediarow__head")?.textContent).toBe("Ana Example@ana_example");
     await click(within(confirm).getByRole("button", { name: "Sim, vincular" }));
     await click(within(dialogOf(`${X} vinculado`)).getByRole("button", { name: "Pronto" }));
-    // Linked: the picture beside the handle on the row, the surface's mark leading it.
+    // Linked: the face beside the handle on the row, the surface's mark leading it.
     const help = document.getElementById("notice-surface-social-help");
     const status = document.getElementById("notice-surface-social-status");
-    expect(status?.querySelector("img")?.getAttribute("src")).toBe(avatarUrl);
+    expect(status?.querySelector(".ac-avatar")).not.toBeNull();
+    expect(status?.querySelector("img")).toBeNull();
     expect(status?.textContent).toBe("@ana_example · Ana Example");
     expect(help?.closest(".ac-setrow")?.querySelector(".ac-setrow__title")?.textContent).toBe(X);
   });
@@ -680,7 +681,7 @@ describe("the outside chat app's row in Contas vinculadas", () => {
     await showIn(pictured.app.services, "de");
     await click(pictured.row() as HTMLElement);
     const withFace = screen().getByRole("dialog");
-    expect(withFace.querySelector(".ac-mediarow__face img")?.getAttribute("src")).toBe(face);
+    expect(withFace.querySelector(".ac-mediarow__face .ac-avatar")).not.toBeNull();
     expect(withFace.querySelectorAll(".surface-sender bdi")).toHaveLength(2);
     cleanup();
     await linkedAccounts({
@@ -689,7 +690,7 @@ describe("the outside chat app's row in Contas vinculadas", () => {
         link({ status: "active", display: LONG_HANDLE, profileName: LONG_PROFILE, expiresAt: null, avatarUrl: face }),
       ],
     });
-    expect(document.querySelector("#notice-surface-status img")?.getAttribute("src")).toBe(face);
+    expect(document.querySelector("#notice-surface-status .ac-avatar")).not.toBeNull();
     cleanup();
 
     const spaced = await linkedAccounts({
