@@ -14,6 +14,7 @@ import {
   useNotifications,
   useProposals,
   useRoutines,
+  useSavedMessages,
   useSetChatPrefs,
   useWorkingRuns,
 } from "@agenteschat/client";
@@ -100,6 +101,7 @@ import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
 import { useTabHeader } from "../shared/tabHeader";
 import { UsageLimitActions } from "../usage/people";
 import { InboxImprovements } from "./InboxImprovements";
+import { InboxSaved } from "./InboxSaved";
 import { InboxText } from "./InboxText";
 import { hasInboxFormatting } from "./inbox-reply";
 import { indexWaiting } from "./indexWaiting";
@@ -178,6 +180,7 @@ export function ActivityScreen() {
   };
   const list = useNotifications(orgId, listFilter, historyView ? "" : scope);
   const proposals = useProposals(orgId, filter === "proposals");
+  const saved = useSavedMessages(orgId, filter === "saved");
   const approvals = useApprovals(orgId);
   const liveDir = useDirectory();
   const focused = useIsFocused();
@@ -209,7 +212,13 @@ export function ActivityScreen() {
   const toast = useToast();
   const waitingCount = scope ? waiting.length : Math.max(waiting.length, counts?.waiting ?? waiting.length);
   const pull = usePullRefresh(
-    filter === "proposals" ? proposals.refetch : filter === "requests" ? approvals.refetch : list.refetch,
+    filter === "proposals"
+      ? proposals.refetch
+      : filter === "saved"
+        ? saved.refetch
+        : filter === "requests"
+          ? approvals.refetch
+          : list.refetch,
   );
   const tabHeader = useTabHeader();
   // What every row reads alike, read once here and handed down as plain values: a row's read, done and their undo
@@ -351,6 +360,8 @@ export function ActivityScreen() {
         <SectionHeader title={t(inboxFilterKey(filter))} />
         {filter === "proposals" ? (
           <InboxImprovements proposals={proposals} onClear={() => setFilter("all")} />
+        ) : filter === "saved" ? (
+          <InboxSaved saved={saved} onClear={() => setFilter("all")} />
         ) : (
           <DecidedRequests approvals={approvals} onClear={() => setFilter("all")} />
         )}
@@ -581,6 +592,7 @@ const FILTER_ICON: Record<ActivityFilter, { icon: IconName; sf: HeaderMenuItem["
   mentions: { icon: "message", sf: "at" },
   updates: { icon: "bell", sf: "bell" },
   unread: { icon: "bell", sf: "circle.fill" },
+  saved: { icon: "bookmark", sf: "bookmark" },
   requests: { icon: "shield", sf: "checkmark.shield" },
   proposals: { icon: "bulb", sf: "lightbulb" },
   done: { icon: "archive", sf: "archivebox" },

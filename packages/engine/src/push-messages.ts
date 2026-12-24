@@ -123,6 +123,12 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
       return out(s.callIncomingTitle(actor), s.callIncomingBody);
     case "call_missed":
       return out(s.callMissedTitle(actor), s.callMissedBody);
+    case "message_reminder":
+      // Their own message has no one to name.
+      return out(
+        s.messageReminderTitle,
+        input.actorName?.trim() ? `${actor}: ${text || s.openBody}` : text || s.openBody,
+      );
     case "agent_reply":
       // What it answered, from its first words: the person asked and closed the tab.
       return out(s.replyTitle(actor), text || s.openBody);

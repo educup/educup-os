@@ -102,6 +102,8 @@ export function noticeOn(
   waiting: boolean,
   latest?: Record<string, unknown>,
 ): boolean {
+  // They chose the time themselves: it is told whatever they turned off.
+  if (kind === "message_reminder") return true;
   // An alert a channel's rule sends to the person by name or role (ADR 0308) is addressed to them, like a mention: it
   // still reaches them in this mode, unless they turned Alerts off.
   if (prefs.mentionsAndRequestsOnly)

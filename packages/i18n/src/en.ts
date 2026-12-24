@@ -2872,6 +2872,24 @@ export const en = {
       undoSettings: "Undo puts the settings back. It lasts until {{until}}.",
     },
   },
+  /** What a person keeps for themselves (ADR 0332): any message saved, or to be reminded of. */
+  savedMessages: {
+    save: "Save",
+    unsave: "Remove from saved",
+    saved: "Saved. Find it in your inbox, under Saved.",
+    unsaved: "Removed from saved.",
+    remind: "Remind me",
+    changeReminder: "Change reminder",
+    removeReminder: "Remove reminder",
+    remindTitle: "Remind me of this message",
+    onlyYou: "Only you see it: a notice that opens the message.",
+    reminderAt: "You'll be reminded {{when}}.",
+    reminderSet: "Reminder set: {{when}}",
+    reminderGone: "Reminder removed.",
+    emptyTitle: "Nothing saved yet",
+    empty: "Save any message from its menu, or ask to be reminded of it. Only you see what's here.",
+    noWords: "A message with no text",
+  },
   inboxOptions: {
     mine: "My computers and shared infrastructure",
     all: "All computers",
@@ -7572,6 +7590,7 @@ export const en = {
       forYou: "For you",
       following: "Following",
       snoozed: "Snoozed",
+      saved: "Saved",
       needsAction: "Needs action",
       waiting: "Waiting on you",
       unread: "Unread",
@@ -7660,6 +7679,8 @@ export const en = {
       callIncoming: "<b>{{name}}</b> is calling you",
       /** A call that rang the person and stopped unanswered (`call_missed`). */
       callMissed: "You missed a call from <b>{{name}}</b>",
+      messageReminder: "Reminder: a message from <b>{{name}}</b>",
+      messageReminderMine: "Reminder: your message",
       question: "<b>{{name}}</b> asked a question",
       issueAssigned: "<b>{{name}}</b> assigned you a task",
       issueComment_one: "<b>{{names}}</b> commented on a task you follow",
@@ -10762,6 +10783,7 @@ export const en = {
     table: {
       task: "Task",
       github: "GitHub",
+      change: "Change {{column}} of #{{number}}",
       sortBy: "Sort by {{column}}",
       /** The name of the handle at a column's end in the task list: dragging it changes that column's width. */
       resize: "Resize column {{column}}",
@@ -10911,7 +10933,7 @@ export const en = {
     },
     drag: {
       role: "draggable task",
-      help: "Space picks the task up, the arrows move it, Space drops it and Esc cancels.",
+      help: "Space picks the task up, the arrows move it, Space drops it and Esc cancels. The right arrow goes to its fields.",
       picked: "You picked up #{{number}}. The arrows move it, Space drops it, Esc cancels.",
       moved: "#{{number}}: {{group}}, position {{position}} of {{total}}.",
       dropped: "You dropped #{{number}} in {{group}}.",

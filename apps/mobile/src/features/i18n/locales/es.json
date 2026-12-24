@@ -745,7 +745,6 @@
     "sub": "Un agente de aquí te lo recuerda en este chat",
     "what": "¿Qué te recordamos?",
     "placeholder": "¿Qué te recordamos? P. ej. revisar la página de precios",
-    "aboutThis": "Recordarme esto",
     "preset": {
       "inHour": "En 1 hora",
       "tonight": "Esta noche",
@@ -1052,6 +1051,8 @@
       "older": "Anteriores"
     },
     "kind": {
+      "message_reminder": "Recordatorio: un mensaje de {{names}}",
+      "message_reminder_mine": "Recordatorio: tu mensaje",
       "proposal_waiting_one": "{{names}} propone una mejora",
       "proposal_waiting_many": "{{names}} proponen mejoras",
       "proposal_waiting_other": "{{names}} proponen mejoras",

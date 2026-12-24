@@ -33,6 +33,7 @@ export * from "./api/message-history";
 export * from "./api/missions";
 export * from "./api/outbox";
 export * from "./api/queries";
+export * from "./api/saved-messages";
 export * from "./api/snapshot";
 export { useTeamBoard } from "./api/team-board";
 export * from "./api/team-board-types";

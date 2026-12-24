@@ -278,6 +278,8 @@ export const ICONS = {
   triangle: [p("M12 4.6 20.4 19H3.6Z")],
   star: [p("m12 3.8 2.45 5.1 5.55.75-4.05 3.85 1 5.5L12 16.3 7.05 19l1-5.5L4 9.65l5.55-.75Z")],
   line: [p("M5 19 19 5")],
+  // A message kept for later (ADR 0332).
+  bookmark: [p("M6.8 4.2h10.4v15.6L12 16l-5.2 3.8Z")],
   comment: [p("M12 4.2a7.2 7.2 0 0 1 0 14.4H5.4V12A7.8 7.8 0 0 1 12 4.2Z")],
   crop: [p("M7.2 3.3v13.5h13.5M3.3 7.2h13.5v13.5")],
   // The pen's highlighter, and an arrow's routes: a curve, right angles.

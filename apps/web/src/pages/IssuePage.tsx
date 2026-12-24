@@ -993,8 +993,8 @@ function History({ activity, loaded }: { activity: IssueActivity[]; loaded: bool
   );
 }
 
-/** What a task's fields offer and how each changes it, for the strip at its top. */
-function useIssueFields(i: Issue) {
+/** What a task's fields offer and how each changes it, for the strip at its top and its cells in the list. */
+export function useIssueFields(i: Issue) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const action = useIssueAction(org.id);

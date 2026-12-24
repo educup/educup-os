@@ -40,6 +40,7 @@ export const ACTIVITY_FILTERS = [
   "mentions",
   "updates",
   "unread",
+  "saved",
   "requests",
   "proposals",
   "done",

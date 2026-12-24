@@ -115,6 +115,10 @@ describe("push payloads", () => {
     expect(hrefForPush({ ...at, kind: "dm", channelId: "d1", dmId: "d1", messageId: "m3" })).toBe("/chat/d1?end=1");
     expect(hrefForPush({ ...at, kind: "agent_question", channelId: "c1", messageId: "q1" })).toBe("/chat/c1?end=1");
     expect(hrefForPush({ ...at, kind: "reaction", channelId: "c1", messageId: "m4" })).toBe("/chat/c1?end=1");
+    // One the person asked to be reminded of (ADR 0332) opens at that very message, however much was said since.
+    expect(hrefForPush({ ...at, kind: "message_reminder", channelId: "c1", threadId: "t1", messageId: "m5" })).toBe(
+      "/chat/c1?thread=t1&m=m5",
+    );
     // Its row in Atividade still opens at the message itself.
     expect(notificationHref(pushAsNotification({ ...at, kind: "mention", channelId: "c1", messageId: "m1" }))).toBe(
       "/chat/c1?m=m1",
