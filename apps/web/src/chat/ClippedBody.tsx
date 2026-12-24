@@ -2,6 +2,7 @@ import { LONG_MESSAGE, shownWhole } from "@agenteschat/client/lib/message-length
 import { Icon } from "@agenteschat/ui";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useOpensForPassage } from "@/chat/passage-light";
 import { WordsRoot } from "@/chat/words-root";
 import { useChannelActions } from "@/components/channel-actions";
 import { useOrg } from "@/components/org-context";
@@ -48,6 +49,10 @@ function MeasuredBody({ id, addressed = false, lead, children }: ClippedProps) {
   const expanded = open || fullMessages || (lead === undefined && shownWhole.has(id));
   const cut = useOverflows(words, !expanded, LONG_MESSAGE.over, LONG_MESSAGE.shows) && !expanded;
   const reveal = useReveal(words, open);
+  useOpensForPassage(id, () => {
+    actions?.letGo?.();
+    setOpen(true);
+  });
   const folded = !expanded && (cut || lead !== undefined);
   return (
     <>

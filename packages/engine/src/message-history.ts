@@ -1,5 +1,6 @@
 import type { PubSub } from "@agenteschat/adapters";
 import { and, type Database, eq, inArray, isNull, rowsOf, schema, sql } from "@agenteschat/db";
+import { rebaseQuotedPassages } from "@agenteschat/ui/markdown";
 import { recordAudit } from "./audit";
 import { cancelRun } from "./cancel";
 import { postRefusal, requireChannelAccess } from "./channels";
@@ -16,6 +17,7 @@ import {
   MAX_MESSAGE_LENGTH,
   messageView,
   parseMentionHandles,
+  type QuoteRef,
   replyExcerpt,
 } from "./messages";
 import { notificationSnippet } from "./notifications";
@@ -204,6 +206,8 @@ export async function reviseMessage(
     }
     if (files.length) meta.artifacts = files;
     else delete meta.artifacts;
+    // Its quoted passages are where the edit left them: a stale line would lose their way back to what they quote.
+    if (Array.isArray(meta.quotes)) meta.quotes = rebaseQuotedPassages(prior, body, meta.quotes as QuoteRef[]);
     const handles = parseMentionHandles(body);
     const people = handles.length
       ? await tx

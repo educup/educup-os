@@ -57,8 +57,8 @@ export interface ChannelActions {
   /** A quote was clicked: scroll to the original and highlight it (paging back if needed). */
   jumpTo?: (messageId: string) => void;
   /**
-   * "Citar" on selected words: they go into this conversation's composer as a quote at its caret, the caret on the line
-   * under it (`insertQuote`). Absent where nothing can be written.
+   * "Citar" on selected words: they wait over this conversation's composer as a card (`QuoteCards`), the draft as it
+   * was. Absent where nothing can be written.
    */
   quote?: (text: string, source: QuoteSource) => void;
   /** "Mudar algo" on a mission's plan: the next message goes to its executor ("Respondendo: Plano"). */

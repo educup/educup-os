@@ -9,6 +9,7 @@ import { afterLaunch } from "@/lib/after-launch";
 import { Icon, motion, Text, useTheme } from "@/ui";
 import { keepSize, keptHeightAfter, keptSize, keptWordHeights, PAST_RULE, restoreWordHeights } from "./kept-sizes";
 import { useLayoutKey } from "./look";
+import { LitPassageContext, measureIn } from "./passage-lit";
 import { useRowFullMessages } from "./row-data";
 import { useRowEnv } from "./row-env";
 import { useSelectingThis } from "./selecting";
@@ -184,6 +185,26 @@ export function ClippedMessage({
     focusOnOpen = null;
     AccessibilityInfo.sendAccessibilityEvent(words.current, "focus");
   }, [open, id]);
+  // A quoted passage gone to under the fold opens the words, as "See more" does. Folded to a start that doesn't say it,
+  // it is looked for in the whole.
+  const passage = useContext(LitPassageContext);
+  const passageText = passage?.text;
+  const passageBlock = passage?.block;
+  const hidden = open ? null : lead != null ? 0 : cut === null ? null : cut - FADE;
+  useEffect(() => {
+    if (!passageText || hidden === null) return;
+    const unfold = () => {
+      setTapped(true);
+      screen?.open(id);
+    };
+    const drawn = requestAnimationFrame(() => {
+      const found = measureIn(passageBlock?.current ?? null, words.current, (y, tall) => {
+        if (hidden > 0 && y + tall > hidden) unfold();
+      });
+      if (!found && hidden === 0) unfold();
+    });
+    return () => cancelAnimationFrame(drawn);
+  }, [passageText, passageBlock, hidden, id, screen]);
   return (
     // One tree whether it clips or not: the words never remount when their height is first known.
     <View onLayout={onEnd ? (e) => onEnd(e.nativeEvent.layout.y + e.nativeEvent.layout.height) : undefined}>

@@ -33,7 +33,7 @@ export interface FileTalk {
   prefill: { text: string; key: number } | null;
   /** The composer took `prefill`. */
   tookPrefill(): void;
-  /** "Citar" in the file (a document's words): to quote in the composer (`insertQuote`), a new `key` for each. */
+  /** "Citar" in the file (a document's words): to quote over the composer (`QuoteCards`), a new `key` for each. */
   quoted?: { text: string; key: number } | null;
   /** The composer took `quoted`. */
   tookQuote?(): void;

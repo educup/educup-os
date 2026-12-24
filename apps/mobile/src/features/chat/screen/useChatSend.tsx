@@ -25,11 +25,15 @@ import { useGithubDraft } from "@agenteschat/client/lib/github-draft";
 import { isMediaAlone, mediaTabsOf } from "@agenteschat/client/lib/media";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
+  addQuoteCards,
   type DraftQuote,
-  draftQuotes,
   forgetQuotes,
-  insertRememberedQuote,
   MAX_QUOTES,
+  quoteCards,
+  quotedMessage,
+  removeQuoteCard,
+  unquotedMessage,
+  useQuoteCards,
 } from "@agenteschat/client/lib/quotes";
 import { localMeta, replyOf } from "@agenteschat/client/lib/reply";
 import { replyDraftKey, useReplyDraft } from "@agenteschat/client/lib/reply-draft";
@@ -81,6 +85,7 @@ import { parseSlash, runInConversation } from "../logic";
 import { MediaPickerSheet } from "../MediaPickerSheet";
 import { MentionPicker } from "../MentionPicker";
 import { newMissionHref } from "../new-mission";
+import { QuoteCards } from "../QuoteCards";
 import { QuoteBar } from "../QuoteLine";
 import { usePlaceName } from "../reply-elsewhere";
 import { datedBehind } from "../send-order";
@@ -257,8 +262,7 @@ export function useChatSend({
       : undefined;
     if (original && !original.deletedAt) setQuote(original);
   });
-  // "Citar" on a passage of a message (its "Selecionar texto"): a quote at the field's caret, its source kept beside the
-  // draft (`rememberQuote`) and sent with the words that still hold it (`takeQuotes`). The field's draft key.
+  // The field's draft key.
   const quoteKey = draftKeyOf(channelId, threadId);
   const {
     visible,
@@ -269,29 +273,26 @@ export function useChatSend({
   // A task's conversation: whether the next message goes to its GitHub issue too (ADR 0328).
   const githubComment = useGithubComment(channelId, thread.data?.github);
   const [fieldInsert, setFieldInsert] = useState<ComposerProps["insert"]>(null);
-  const quoteText = useCallback(
-    (passage: string, messageId: string) => {
-      // Once: a field mounted again (its conversation's rights changed) gets the same request and must not quote twice.
-      let done = false;
-      setFieldInsert({
-        at: Date.now(),
-        apply: (draft: string, caret: number) => {
-          if (done) return null;
-          done = true;
-          if (draftQuotes(quoteKey, draft).length >= MAX_QUOTES) {
-            toast({ title: t("channel.quoteFull", { max: MAX_QUOTES }), icon: "x" });
-            return null;
-          }
-          return insertRememberedQuote(quoteKey, draft, caret, passage, { kind: "message", messageId });
-        },
-      });
-    },
-    [quoteKey, toast, t],
-  );
-  const takeQuotes = (text: string): { quotes?: DraftQuote[] } => {
-    const quotes = draftQuotes(quoteKey, text);
-    forgetQuotes(quoteKey);
-    return quotes.length > 0 ? { quotes } : {};
+  // "Citar" on a passage of a message (its "Selecionar texto"): a card over the field with where it came from, kept
+  // beside the draft, whose words stay as they were. Sent, the cards go before the words (`quotedMessage`).
+  const cardsKey = replyDraftKey(meId ?? "", channelId, threadId);
+  const cards = useQuoteCards(cardsKey);
+  const quoteText = useLatest((passage: string, messageId: string) => {
+    const said = list.find((m) => m.id === messageId);
+    const source = {
+      kind: "message" as const,
+      messageId,
+      ...(said ? { threadId: said.threadId, author: said.author, authorName: dir.nameOf(said.author) } : {}),
+    };
+    if (addQuoteCards(cardsKey, [{ text: passage, source }]) === "full")
+      toast({ title: t("channel.quoteFull", { max: MAX_QUOTES }), icon: "x" });
+    setReplyAt(Date.now());
+  });
+  /** The words with their quotes before them, as they go; the cards go with them. */
+  const takeQuotes = (text: string): { body: string; quotes?: DraftQuote[] } => {
+    const { body, quotes } = quotedMessage(quoteCards(cardsKey), text);
+    forgetQuotes(cardsKey);
+    return { body, ...(quotes.length > 0 ? { quotes } : {}) };
   };
   // In a live file's conversation (ADR 0199), what the person had selected in the file (the quote over the field)
   // rides on the next message as `meta.liveRef`, once.
@@ -326,11 +327,13 @@ export function useChatSend({
       // Only a change to its text can make it go: it leaves the list and the text returns to the field.
       else if (sendNeedsEdit(m.sendFailure)) {
         qc.setQueryData<Message[]>(keys.messages(orgId, channelId), (list) => list?.filter((x) => x.id !== m.id));
-        setCaptionBack({ text: m.body, at: Date.now(), join: true });
+        const { quotes, words } = unquotedMessage(m.body, m.meta);
+        addQuoteCards(cardsKey, quotes);
+        if (words) setCaptionBack({ text: words, at: Date.now(), join: true });
         answerAgain(replyOf(m.meta)?.messageId, replyOf(m.meta)?.channelId);
       } else retryRef.current(m);
     },
-    [qc, voiceRefused, orgId, channelId, behindFiles, answerAgain],
+    [qc, voiceRefused, orgId, channelId, cardsKey, behindFiles, answerAgain],
   );
   // "Try again" under a message no agent could answer: the agent answers that same message again; only when it
   // can't, the same words go again, here (the web's `resend`).
@@ -466,12 +469,12 @@ export function useChatSend({
       sendWithFiles(text, how);
       return;
     }
-    if (!text) return;
+    if (!text && cards.length === 0) return;
     const cmd = parseSlash(text);
     if (!cmd) {
-      const quoted = takeQuotes(text);
+      const { body, ...quoted } = takeQuotes(text);
       const meta = { ...takeQuote(), ...quoted, ...takePreviews(text), ...githubComment.take() };
-      sendText(text, how === "now" ? { ...meta, steer: "now" } : meta);
+      sendText(body, how === "now" ? { ...meta, steer: "now" } : meta);
       toEnd();
       return;
     }
@@ -554,7 +557,6 @@ export function useChatSend({
     // A key typed beside the take: the take goes without the words, which wait on the key guard. Asked only once the
     // take goes: when the files can't upload, the composer keeps the words, key and all, and nothing was sent.
     const found = looksLikeApiKey(typed);
-    const text = found ? "" : typed;
     let artifacts: ArtifactRef[] = [];
     if (pending.length > 0) {
       const uploaded = await uploadPending(pending);
@@ -570,6 +572,8 @@ export function useChatSend({
     // What was selected in the file goes with the take, as with text, and the quote over the field goes.
     const liveRef = about ?? undefined;
     if (about) dropTalkAbout(channelId);
+    // The quoted passages go with what was typed, and wait with it on the key guard.
+    const text = found ? "" : takeQuotes(typed).body;
     return { text, artifacts, ...(liveRef ? { liveRef } : {}) };
   };
   const onRecording = useCallback(() => sendTyping(threadId, undefined, "voice"), [sendTyping, threadId]);
@@ -761,19 +765,20 @@ export function useChatSend({
     const replyTo = quote;
     if (replyTo) setQuote(null);
     const liveRef = takeAbout();
+    const { body, ...quoted } = takeQuotes(text);
     const clientId = newClientId();
     const local: Message = {
       id: `local-${clientId}`,
       channelId,
       threadId: threadId ?? null,
       author: { type: "person", id: meId ?? "" },
-      body: text,
+      body,
       mentionedAgentIds: [],
       agentRunId: null,
       meta: {
         ...localMeta(replyTo, replyTo ? dir.nameOf(replyTo.author) : "", [], channelId),
         ...liveRef,
-        ...takeQuotes(text),
+        ...quoted,
         ...takePreviews(text),
         ...githubComment.take(),
         [LOCAL_FILES]: files.map(
@@ -1018,13 +1023,14 @@ export function useChatSend({
   );
   const composerBanner = useMemo(
     () =>
-      quoteName !== null || about || locked.length > 0 || visible.length ? (
+      quoteName !== null || about || cards.length > 0 || locked.length > 0 || visible.length ? (
         <>
           {quoteName !== null ? (
             <QuoteBar name={quoteName} onCancel={cancelQuote} />
           ) : about ? (
             <LiveQuoteBar liveRef={about} onDrop={dropAbout} />
           ) : null}
+          <QuoteCards cards={cards} onRemove={(id) => removeQuoteCard(cardsKey, id)} />
           <TalkComposerHint agents={locked} />
           {visible.map((ref) => (
             <Button
@@ -1036,7 +1042,7 @@ export function useChatSend({
           ))}
         </>
       ) : undefined,
-    [quoteName, cancelQuote, about, dropAbout, locked, visible, t, removePreview],
+    [quoteName, cancelQuote, about, dropAbout, cards, cardsKey, locked, visible, t, removePreview],
   );
   // Photos and files waiting to go, inside the field over their caption.
   const composerAttachments = useMemo(

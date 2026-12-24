@@ -291,3 +291,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0329](0329-kept-plans.md) | The plans of repeated reads are kept |
 | [0330](0330-whole-first-screen.md) | The whole first screen in one read |
 | [0331](0331-statements-in-one-pass.md) | A statement's text is written in one pass |
+| [0335](0335-quoted-passages.md) | Quoted passages: cards over the composer, sent as the same quote lines, drawn as a block that leads to the exact words in the original |

@@ -89,9 +89,11 @@ describe("long messages on the phone", () => {
     expect(row).toContain('t(sendNeedsEdit(m.sendFailure) ? "channel.editSend" : "channel.retrySend")');
     const screen = chatScreenSource();
     expect(screen).toContain('if (!waits) toast({ title: errorText(t, error, i18n.language), icon: "x" });');
-    expect(screen).toMatch(/else if \(sendNeedsEdit\(m\.sendFailure\)\) \{[\s\S]*?setCaptionBack\(\{ text: m\.body/);
+    expect(screen).toMatch(
+      /else if \(sendNeedsEdit\(m\.sendFailure\)\) \{[\s\S]*?unquotedMessage\(m\.body, m\.meta\);/,
+    );
     // The row leaves the list, so its text must reach the field even when something is being typed there.
-    expect(screen).toContain("setCaptionBack({ text: m.body, at: Date.now(), join: true });");
+    expect(screen).toContain("if (words) setCaptionBack({ text: words, at: Date.now(), join: true });");
     expect(src("ui/Composer.tsx")).toContain("prefill.join ? joinDrafts(handed, current)");
   });
 

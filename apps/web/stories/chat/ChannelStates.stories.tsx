@@ -265,3 +265,43 @@ export const MemberWaitingForPlan: StoryObj = screen(ENG, {
     await expect(await onPage(".members-side__line .status-line__icon")).toBeVisible();
   },
 });
+
+/** Passages quoted with their source: a person's and an agent's, a quote typed by hand under them, and two over the composer. */
+export const QuotedPassages: StoryObj = screen(ENG, {
+  state: (state) => {
+    const source = (messageId: string, author: Message["author"], authorName: string) => ({
+      kind: "message",
+      messageId,
+      threadId: null,
+      author,
+      authorName,
+    });
+    state.messages.push(
+      said("msg-plan", { type: "agent", id: ADA_ID }, "Run the **price migration** on Friday morning.", 6),
+      said(
+        "msg-quoting",
+        { type: "person", id: state.me?.user.id ?? "" },
+        "> price migration on Friday\n\n> the backup is ready\nThursday is better.\n\n> typed by hand",
+        3,
+        {
+          meta: {
+            quotes: [
+              {
+                text: "price migration on Friday",
+                line: 0,
+                source: source("msg-plan", { type: "agent", id: ADA_ID }, "Ada"),
+              },
+              { text: "the backup is ready", line: 2, source: source("m-1", { type: "person", id: "u-joao" }, "João") },
+            ],
+          },
+        } as never,
+      ),
+    );
+    return state;
+  },
+  play: async () => {
+    const block = await page().findByRole("button", { name: /price migration on Friday/ }, { timeout: 5000 });
+    expect(block.closest(".passage")).toBeTruthy();
+    await listStill();
+  },
+});

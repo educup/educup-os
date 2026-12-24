@@ -50,6 +50,8 @@ export type EmbedRenderer = (target: string, key: string, block: boolean) => Rea
  * `text` as written (`shown`, the code span, when it was one).
  */
 export type IdRenderer = (id: string, text: string, key: string, shown?: ReactNode) => ReactNode;
+/** A blockquote by its block's place in the text, `words` as they read; null leaves it a plain one. */
+export type PassageRenderer = (block: number, key: string, words: ReactNode) => ReactNode;
 
 /**
  * Quotes first (`splitQuoted`: in italics between typographic marks, their words read as the rest), then internal ids
@@ -319,6 +321,8 @@ export interface MarkdownProps {
   embed?: EmbedRenderer;
   /** Internal ids in the words (what agents write: chat, tasks, the wiki); without it they stay text. */
   idRef?: IdRenderer;
+  /** A message's blockquotes that quote a passage with a known source. */
+  passage?: PassageRenderer | undefined;
   /** Skip a leading `# Title` equal to this (the page shows the title itself). */
   title?: string;
   /** The first lines of a page (a link's hover card): its ```mermaid blocks stay code, the cut may have split one. */
@@ -367,7 +371,7 @@ const calloutKind = (kind: string) =>
 
 type Blocks = ReturnType<typeof parseMarkdown>;
 /** What the blocks of a text are drawn with: the same for each of its parts. */
-type BlockLook = Pick<MarkdownProps, "mention" | "channel" | "wikiLink" | "embed" | "idRef" | "excerpt"> & {
+type BlockLook = Pick<MarkdownProps, "mention" | "channel" | "wikiLink" | "embed" | "idRef" | "passage" | "excerpt"> & {
   variant: "document" | "message";
 };
 
@@ -381,6 +385,7 @@ const BlockRun = memo(function BlockRun({
   wikiLink,
   embed,
   idRef,
+  passage,
   excerpt,
 }: { blocks: Blocks; from: number } & BlockLook): ReactNode {
   const message = variant === "message";
@@ -459,7 +464,8 @@ const BlockRun = memo(function BlockRun({
             </aside>
           );
         }
-        return <blockquote key={k}>{quoteInline(b.text, k)}</blockquote>;
+        const words = quoteInline(b.text, k);
+        return passage?.(from + i, k, words) ?? <blockquote key={k}>{words}</blockquote>;
       }
       case "embed":
         return embed ? embed(b.target, k, true) : <p key={k}>{inline(`[[${b.target}]]`, k)}</p>;
@@ -560,6 +566,7 @@ export function Markdown({
   wikiLink,
   embed,
   idRef,
+  passage,
   title,
   excerpt,
   className,
@@ -578,7 +585,7 @@ export function Markdown({
     const body = titled ? all.slice(1) : all;
     return only === undefined ? body : body.slice(0, only);
   }, [all, titled, only]);
-  const look: BlockLook = { variant, mention: activeMention, channel, wikiLink, embed, idRef, excerpt };
+  const look: BlockLook = { variant, mention: activeMention, channel, wikiLink, embed, idRef, passage, excerpt };
   // Its first part taller than any screen and than a message cut at "Ver mais" (`LONG_MESSAGE.over`): what decides how
   // it lands reads the same as with all of it.
   const [firstPx] = useState(() => (inParts ? Math.max(1300, window.innerHeight * 1.5) : Number.POSITIVE_INFINITY));

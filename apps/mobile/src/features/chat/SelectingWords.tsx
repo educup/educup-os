@@ -55,8 +55,8 @@ export function SelectingWords({ id, body, ink }: { id: string; body: string; in
 }
 
 /**
- * Over the field while a message's words are open to select: "Copy" and "Quote" what is selected (a quote at the
- * field's caret, `useChatSend`'s `quoteText`), and "Done". Each puts the message back as it reads.
+ * Over the field while a message's words are open to select: "Copy" and "Quote" what is selected (a card over
+ * the field, `useChatSend`'s `quoteText`), and "Done". Each puts the message back as it reads.
  */
 export function SelectingBar({
   store,

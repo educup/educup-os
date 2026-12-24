@@ -1,3 +1,4 @@
+import { forgetAllQuotes } from "@agenteschat/client/lib/quotes";
 import { forgetReplyDrafts } from "@agenteschat/client/lib/reply-draft";
 import type { QueryClient } from "@tanstack/react-query";
 import type { RegisteredRouter } from "@tanstack/react-router";
@@ -9,6 +10,7 @@ import type { ToastStore } from "@/lib/toast";
 export function signedOutLocation(href?: string) {
   forgetFileDrafts();
   forgetReplyDrafts();
+  forgetAllQuotes();
   return { to: "/login" as const, ...(href ? { search: { redirect: href } } : {}) };
 }
 

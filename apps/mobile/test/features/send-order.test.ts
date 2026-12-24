@@ -58,7 +58,7 @@ describe("what I send while my files go up", () => {
     expect(chat).toContain("return deliverFiles(local, how);");
     expect(chat).toContain("behindFiles(() => deliverFilesRef.current(m));");
     // Words, GIFs and stickers, the summary and what another app shared all go the same way.
-    expect(chat).toContain('sendText(text, how === "now" ? { ...meta, steer: "now" } : meta);');
+    expect(chat).toContain('sendText(body, how === "now" ? { ...meta, steer: "now" } : meta);');
     expect(chat).toContain('sendText("", { ...takeQuote(), media });');
     expect(chat).toContain("sendText(shareIn.text);");
     expect(chat).toContain('sendText(t("mobile.chat.summaryMessage"));');

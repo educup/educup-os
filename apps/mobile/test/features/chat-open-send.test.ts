@@ -98,7 +98,7 @@ test("a message sent slides up into view in one motion and is there at once, who
   );
   // My own words never fade in; someone else's still rise in, but in a file's sheet, which stays still over the file.
   expect(chat).toContain("const [risesIn] = useState(() => fresh && m.author.id !== meId);");
-  expect(chat).toContain("<Animated.View entering={ENTER} style={litStyle}>");
+  expect(chat).toContain("<Animated.View ref={box} entering={ENTER} style={litStyle}>");
   // The rows a scroll mounts (not fresh) are plain views, the same kind for the row's whole life.
-  expect(chat).toContain("<View style={litStyle}>{parts}</View>");
+  expect(chat).toMatch(/<View ref=\{box\} style=\{litStyle\}>\s*\{parts\}\s*<\/View>/);
 });
