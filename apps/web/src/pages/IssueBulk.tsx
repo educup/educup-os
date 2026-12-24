@@ -237,12 +237,13 @@ export function IssueBulkProvider({ children }: { children: ReactNode }) {
   const chosen = useMemo(() => shown.issues.filter((i) => picked.has(i.id)), [shown.issues, picked]);
   return (
     <BulkContext.Provider value={bulk}>
-      {children}
+      {/* Before the board, which is the page's last box: it scrolls to its end (over-pages.css). */}
       {bulk && (
         <span className="ac-visually-hidden" aria-live="polite">
           {count > 0 && t("wiki.bulk.selected", { count })}
         </span>
       )}
+      {children}
       {bulk && count > 0 && (
         <BulkBar
           label={t("vault.bulk.selection")}
