@@ -67,6 +67,8 @@ export function useTaskRepository(
   return {
     /** The project is shared from GitHub: the task is its people's, never the form's audience. */
     shared: !!board,
+    /** Who sees its tasks then, besides administrators. */
+    audience: board?.audience ?? null,
     repositories,
     chosen,
     choose: (id: string) => {

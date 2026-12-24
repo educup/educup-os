@@ -3,6 +3,8 @@ import {
   type Issue,
   type IssuePriority,
   type IssueStatus,
+  type Member,
+  type OrgRole,
   type ProjectField,
   useIssueAction,
   useIssueColumns,
@@ -20,8 +22,9 @@ import { useOrg } from "@/providers/org";
 import { type IconName, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chooseAction, confirmAction } from "../settings/parts";
-import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
+import { useDirectory, useMeId, useOrgId, useOwnerRoles } from "../shared/hooks";
 import { copyText } from "../shared/parts";
+import { mayHaveTask, type TaskReaders, type WhoRow, whoOffered } from "./assignable";
 import { columnOfIssue, DUE_CHOICES, dueDateOf, type QuickField } from "./logic";
 import { useColumnLabel } from "./parts";
 import { firstAgentAdded, openTaskPick, type TaskPick } from "./pick";
@@ -148,7 +151,13 @@ export function useIssuePickers(i: Issue, show: (pick: TaskPick) => void = pushT
             },
           })
         : chooseStage(t, i.status, (status) => update({ type: "update", id: i.id, patch: { status } })),
-    pickAssignee: () => show({ what: "who", value: i.assignees, apply: assign }),
+    pickAssignee: () =>
+      show({
+        what: "who",
+        value: i.assignees,
+        ...(i.audience ? { readers: i.audience } : {}),
+        apply: assign,
+      }),
     pickProject: () =>
       show({
         what: "project",
@@ -196,6 +205,40 @@ export function useIssuePickers(i: Issue, show: (pick: TaskPick) => void = pushT
   };
   return { ...pickers, open };
 }
+
+/** Who can be given tasks (`whoOffered`): `rows` for one's readers, `sees` whether someone sees a task. */
+export function useWhoOffered() {
+  const { i18n } = useTranslation();
+  const dir = useDirectory();
+  const meId = useMeId();
+  // Until the roles load, an administrator shows only where the task names them, or as an owner.
+  const roles = useOwnerRoles() ?? NO_ROLES;
+  const sees = (person: Pick<Member, "userId" | "role" | "roleIds">, readers: TaskReaders | undefined) =>
+    mayHaveTask(person, readers, roles);
+  return {
+    sees: (userId: string, readers: TaskReaders | undefined) => {
+      const member = dir.memberById.get(userId);
+      return member !== undefined && sees(member, readers);
+    },
+    /** `readers`: of one task, or of several, where someone who sees any of them is offered. */
+    rows: (had: readonly Actor[], readers: readonly (TaskReaders | undefined)[], query = "") =>
+      whoOffered({
+        members: dir.memberById.values(),
+        agents: dir.agents,
+        had,
+        meId,
+        sees: (person) => readers.some((r) => sees(person, r)),
+        nameOf: dir.nameOf,
+        query,
+        locale: i18n.language,
+      }),
+  };
+}
+const NO_ROLES: OrgRole[] = [];
+
+/** How a row of `whoOffered` names them: "You" for me, and words for someone who left. */
+export const whoRowLabel = (t: TFunction, { who, name }: Pick<WhoRow, "who" | "name">, meId: string | null) =>
+  who.type === "person" && who.id === meId ? t("mobile.issues.you") : name || t("threads.someone");
 
 /** Deleting a task, for who may: asked first, with what goes with it. `onDone`: once it is gone. */
 export function useDeleteTask() {

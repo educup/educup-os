@@ -24,7 +24,8 @@ export type BulkChange =
   /** One of a project's own fields, its scale included: only that project's tasks have it. */
   | { type: "field"; field: Pick<ProjectField, "id">; option: string | null }
   | { type: "sprint"; sprintId: string | null }
-  | { type: "assignee"; who: Actor; add: boolean }
+  /** `may`: whether they may have a task, as the server refuses someone who can't see it. Asked only to add. */
+  | { type: "assignee"; who: Actor; add: boolean; may?: (issue: Issue) => boolean }
   | { type: "label"; label: string; add: boolean }
   | { type: "due"; dueDate: string | null }
   | { type: "project"; projectId: string | null };
@@ -69,6 +70,7 @@ export function bulkPatch(
     case "assignee": {
       const on = issue.assignees.some((a) => same(a, change.who));
       if (on === change.add) return "same";
+      if (change.add && change.may?.(issue) === false) return null;
       return {
         assignees: change.add ? [...issue.assignees, change.who] : issue.assignees.filter((a) => !same(a, change.who)),
       };
@@ -92,7 +94,7 @@ export interface BulkResult<T> {
   sent: T[];
   /** Like that already: nothing to save. */
   same: T[];
-  /** The change is of something they don't have (another project's sprint). */
+  /** They can't take it (another project's sprint, someone who doesn't see them). */
   skipped: T[];
   failed: { item: T; error: unknown }[];
 }

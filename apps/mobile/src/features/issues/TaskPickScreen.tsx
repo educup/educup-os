@@ -20,7 +20,7 @@ import {
 } from "@agenteschat/client/lib/issue-projects";
 import { can } from "@agenteschat/client/lib/permissions";
 import { audienceOfKind } from "@agenteschat/client/lib/who-sees";
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -35,17 +35,19 @@ import {
   SearchField,
   SHEET_GAP,
 } from "@/ui";
-import { AGENT_SEARCH_FROM, agentsMatching } from "../dashboards/logic";
+import { AGENT_SEARCH_FROM } from "../dashboards/logic";
 import { Gap, SettingsPage } from "../settings/parts";
 import { Face } from "../shared/Face";
-import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
+import { useColors, useMeId, useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { goBack } from "../shared/parts";
 import { useWhoSeesDraft, WhoSeesRows } from "../shared/WhoSees";
+import type { WhoRow } from "./assignable";
 import { columnChoices, stageCustomized } from "./logic";
 import { ProjectTitles } from "./ProjectTitles";
 import { ProjectDot, useColumnLabel } from "./parts";
 import { closeTaskPick, sameActor, type TaskPick, taskPickNow, toggleActor } from "./pick";
+import { useWhoOffered, whoRowLabel } from "./pickers";
 
 /** A face filling the rows' leading column (36 on iOS, Android's 40), as the "Nobody" tile beside it does. */
 const FACE = GROUPED_ROW.lead;
@@ -137,32 +139,30 @@ function PickPage({
 }
 
 /**
- * Who does it, several at once (ADR 0188): the agents the person can talk to (a search past a handful), then me and
- * whoever had the task already, then nobody, with a check on each one that has it. A tap adds one or takes one off and
- * is written back at once; the screen stays open for the next, and the bar's back (or "Pronto") goes back with it.
+ * Who does it, several at once (ADR 0188): the people who can have the task, me first, then the agents I can talk to,
+ * each in their section with a search past a handful, then nobody, with a check on each one that has it. A tap adds one
+ * or takes one off and is written back at once; the screen stays open for the next, and the bar's back (or "Pronto")
+ * goes back with it.
  */
 function WhoPick({ pick }: { pick: Extract<TaskPick, { what: "who" }> }) {
   const { t } = useTranslation();
   const goBack = useGoBack();
-  const dir = useDirectory();
   const meId = useMeId();
   const [query, setQuery] = useState("");
   // What the rows show is what was tapped: a task itself comes back with it a moment later.
   const [list, setList] = useState<Actor[]>(() => [...pick.value]);
-  const agents = useMemo(() => dir.agents.filter((a) => a.canTalk !== false), [dir.agents]);
-  const shown = useMemo(() => agentsMatching(agents, query), [agents, query]);
-  // Whoever had it and isn't offered above (someone else, an agent I can't talk to) stays listed, to take off or back.
-  const others = useMemo(
-    () => pick.value.filter((a) => (a.type === "agent" ? !agents.some((g) => g.id === a.id) : a.id !== meId)),
-    [pick.value, agents, meId],
-  );
+  const offered = useWhoOffered();
+  // Whoever had it and can't be given it now (they left, or an agent I can't talk to) stays, to take off or back.
+  const all = offered.rows(pick.value, [pick.readers]);
+  const shown = query ? offered.rows(pick.value, [pick.readers], query) : all;
+  const search = all.people.length + all.agents.length >= AGENT_SEARCH_FROM;
   const set = (next: Actor[]) => {
     const was = list;
     setList(next);
     // A save that failed takes its tap back, unless another one came since.
     Promise.resolve(pick.apply(next, was)).catch(() => setList((now) => (now === next ? was : now)));
   };
-  const row = (who: Actor | null, label: string, sub?: string | null) => (
+  const row = (who: Actor | null, label: string, sub?: string) => (
     <GroupedRow
       key={who ? `${who.type}:${who.id}` : "nobody"}
       {...(who ? { leading: <Face who={who} size={FACE} live={false} /> } : { icon: "circle" as const })}
@@ -176,39 +176,40 @@ function WhoPick({ pick }: { pick: Extract<TaskPick, { what: "who" }> }) {
       }}
     />
   );
+  const section = (title: string, rows: readonly WhoRow[]) =>
+    rows.length > 0 ? (
+      <>
+        <GroupedHeader>{title}</GroupedHeader>
+        <GroupedList>
+          {rows.map(({ who, name, sub }) => row(who, whoRowLabel(t, { who, name }, meId), sub))}
+        </GroupedList>
+      </>
+    ) : null;
   return (
     <PickPage
       title={t("mobile.issues.form.who")}
       action={{ label: t("mobile.common.done"), onPress: () => goBack() }}
-      search={agents.length >= AGENT_SEARCH_FROM}
+      search={search}
     >
-      {agents.length >= AGENT_SEARCH_FROM ? (
+      {search ? (
         <View style={styles.search}>
           <SearchField
             value={query}
             onChangeText={setQuery}
-            placeholder={t("mobile.dashboards.agentPick.search")}
-            accessibilityLabel={t("mobile.dashboards.agentPick.search")}
+            placeholder={t("newChannel.membersSearch")}
+            accessibilityLabel={t("newChannel.membersSearch")}
           />
         </View>
-      ) : (
-        <Gap />
-      )}
-      {shown.length > 0 ? (
-        <GroupedList>{shown.map((a) => row({ type: "agent", id: a.id }, a.name, a.role))}</GroupedList>
-      ) : query ? (
-        <GroupedFooter>{t("mobile.dashboards.agentPick.noMatch")}</GroupedFooter>
+      ) : null}
+      {section(t("channelMembers.people"), shown.people)}
+      {section(t("channelMembers.agents"), shown.agents)}
+      {query && shown.people.length + shown.agents.length === 0 ? (
+        <GroupedFooter>{t("newChannel.membersEmpty", { q: query })}</GroupedFooter>
       ) : null}
       {query ? null : (
         <>
           <Gap />
-          <GroupedList>
-            {meId ? row({ type: "person", id: meId }, t("mobile.issues.you")) : null}
-            {others.map((who) =>
-              row(who, dir.nameOf(who), who.type === "agent" ? dir.agentById.get(who.id)?.role : null),
-            )}
-            {row(null, t("mobile.issues.nobody"))}
-          </GroupedList>
+          <GroupedList>{row(null, t("mobile.issues.nobody"))}</GroupedList>
         </>
       )}
     </PickPage>

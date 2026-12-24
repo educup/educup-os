@@ -1,11 +1,4 @@
-import {
-  type Actor,
-  type Issue,
-  type ProjectSprints,
-  useIssueAction,
-  useIssueColumns,
-  useIssueSprints,
-} from "@agenteschat/client";
+import { type Issue, type ProjectSprints, useIssueAction, useIssueColumns, useIssueSprints } from "@agenteschat/client";
 import {
   assigneeCounts,
   type BulkChange,
@@ -31,11 +24,19 @@ import { chooseAction, confirmAction } from "../settings/parts";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { type PickOption, pickOne } from "../shared/PickerSheet";
 import { BottomBar, errorHaptic, successHaptic } from "../shared/parts";
+import type { WhoRow } from "./assignable";
 import { columnOfIssue } from "./logic";
-import { sameActor } from "./pick";
 import { fieldOptions, pickFieldOf } from "./pick-fields";
 import { pickSprintOf } from "./pick-sprint";
-import { chooseDue, chooseLevel, chooseStage, pushTaskPick, useDeleteTask } from "./pickers";
+import {
+  chooseDue,
+  chooseLevel,
+  chooseStage,
+  pushTaskPick,
+  useDeleteTask,
+  useWhoOffered,
+  whoRowLabel,
+} from "./pickers";
 
 const NO_PLANS: ProjectSprints[] = [];
 
@@ -105,6 +106,7 @@ export function TaskBulkBar({
   const meId = useMeId();
   const board = useIssueColumns(useOrgId()).data ?? [];
   const mayDelete = useDeleteTask().may;
+  const offered = useWhoOffered();
   const { plans } = bulk;
   const run = useCallback((what: BulkChange) => void bulk.change(tasks, what), [bulk, tasks]);
 
@@ -126,31 +128,44 @@ export function TaskBulkBar({
           (status) => run({ type: "status", status }),
         );
 
-  const person = (who: Actor, sub?: string | null, count?: number): PickOption => ({
-    key: `${who.type}:${who.id}`,
-    label: who.type === "person" && who.id === meId ? t("mobile.issues.you") : dir.nameOf(who),
-    sub: sub ?? undefined,
-    leading: who.type === "agent" ? { kind: "agent", agentId: who.id } : { kind: "person", userId: who.id },
-    value: count === undefined ? undefined : String(count),
-  });
   const pickWho = async (add: boolean) => {
-    // The ones the open task's picker offers: the agents the person can talk to, them, and who has any of these.
-    const known: Actor[] = [
-      ...dir.agents.filter((a) => a.canTalk !== false).map((a) => ({ type: "agent" as const, id: a.id })),
-      ...(meId ? [{ type: "person" as const, id: meId }] : []),
-    ];
-    const list = add
-      ? [...known, ...people.map((p) => p.who).filter((who) => !known.some((k) => sameActor(k, who)))]
-      : people.map((p) => p.who);
-    const role = (who: Actor) => (who.type === "agent" ? dir.agentById.get(who.id)?.role : null);
+    // To add, who the open task's picker offers, as someone who sees any of these; to take off, who has any of them.
+    const had = people.map((p) => p.who);
+    const rows = add
+      ? offered.rows(
+          had,
+          tasks.map((i) => i.audience),
+        )
+      : null;
+    const option = (row: Pick<WhoRow, "who" | "name" | "sub">, section?: string, count?: number): PickOption => ({
+      key: `${row.who.type}:${row.who.id}`,
+      label: whoRowLabel(t, row, meId),
+      sub: row.sub,
+      // Mine reads "You": found by my name too.
+      keywords: row.name,
+      leading:
+        row.who.type === "agent" ? { kind: "agent", agentId: row.who.id } : { kind: "person", userId: row.who.id },
+      section,
+      value: count === undefined ? undefined : String(count),
+    });
     const picked = await pickOne({
       title: t(add ? "mobile.issues.bulk.addWho" : "mobile.issues.bulk.takeOffWho"),
-      options: list.map((who) =>
-        person(who, role(who), add ? undefined : people.find((p) => sameActor(p.who, who))?.count),
-      ),
+      options: rows
+        ? [
+            ...rows.people.map((r) => option(r, t("channelMembers.people"))),
+            ...rows.agents.map((r) => option(r, t("channelMembers.agents"))),
+          ]
+        : people.map((p) => option({ who: p.who, name: dir.nameOf(p.who) }, undefined, p.count)),
     });
+    const list = rows ? [...rows.people, ...rows.agents].map((r) => r.who) : had;
     const who = list.find((a) => `${a.type}:${a.id}` === picked);
-    if (who) run({ type: "assignee", who, add });
+    if (!who) return;
+    run({
+      type: "assignee",
+      who,
+      add,
+      ...(who.type === "person" ? { may: (i: Issue) => offered.sees(who.id, i.audience) } : {}),
+    });
   };
   const takeOffLabel = async () => {
     const label = await pickOne({

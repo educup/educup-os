@@ -1674,9 +1674,9 @@ export const featureKeysEn = {
       takeOffLabel: "Take a label off",
       changed_one: "{{count}} task updated",
       changed_other: "{{count}} tasks updated",
-      /** Some of them don't have the field changed (a sprint of another project). */
-      partly_one: "Done in {{count}} of {{total}} tasks. The others don't have this.",
-      partly_other: "Done in {{count}} of {{total}} tasks. The others don't have this.",
+      /** Some of them can't take it (a sprint of another project, someone who doesn't see them). */
+      partly_one: "Done in {{count}} of {{total}} tasks. It doesn't apply to the others.",
+      partly_other: "Done in {{count}} of {{total}} tasks. It doesn't apply to the others.",
       nothing: "They were already like that",
       /** The ones that failed stay selected. */
       failed_one: "{{count}} task didn't change and is still selected",

@@ -1,5 +1,6 @@
 import type { Actor, IssueColumn, IssueProjectRef, TeamRepository } from "@agenteschat/client";
 import { type AudienceChoice, EVERYONE } from "@agenteschat/client/lib/who-sees";
+import type { TaskReaders } from "./assignable";
 
 /**
  * A task's field picked on its own pushed screen (ADR 0135: screens, never a list opened in place in the form): what is
@@ -11,9 +12,10 @@ export type TaskPick =
   /**
    * Who does it, several at once (ADR 0188): each tap adds one or takes one off and is written back at once, with the
    * list before it (`was`); the picker stays open until the bar's back. A save returns its promise: when it rejects,
-   * the tap is taken back on screen.
+   * the tap is taken back on screen. `readers`: who sees the task, the only people it can be given to; left out,
+   * everyone (a new task's list of people takes in whoever it is given to).
    */
-  | { what: "who"; value: readonly Actor[]; apply: (who: Actor[], was: Actor[]) => unknown }
+  | { what: "who"; value: readonly Actor[]; readers?: TaskReaders; apply: (who: Actor[], was: Actor[]) => unknown }
   /** A task's project (its own stays listed when archived), or none; undefined: several tasks that differ. */
   | { what: "project"; value: IssueProjectRef | null | undefined; apply: (projectId: string | null) => void }
   /** Tarefas' filter: every task (""), a project's id, or the tasks with none (`NO_PROJECT`). */

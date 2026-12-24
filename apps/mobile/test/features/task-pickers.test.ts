@@ -80,10 +80,12 @@ describe("a task's fields picked on their own screen", () => {
     expect(who).not.toContain("chose(");
     expect(who).toContain('action={{ label: t("mobile.common.done"), onPress: () => goBack() }}');
     // Nova tarefa follows each tap; a task saves it and asks the first agent it gets.
-    expect(src("issues/NewIssueForm.tsx")).toContain('pickOn({ what: "who", value: who, apply: setWho })');
+    expect(src("issues/NewIssueForm.tsx")).toMatch(/pickOn\(\{\s*what: "who",\s*value: who,[^;]*apply: setWho,/);
     const task = src("issues/IssueScreen.tsx");
     const pickers = src("issues/pickers.ts");
-    expect(pickers).toContain('pickAssignee: () => show({ what: "who", value: i.assignees, apply: assign }),');
+    expect(pickers).toMatch(
+      /pickAssignee: \(\) =>\s*show\(\{\s*what: "who",\s*value: i\.assignees,\s*\.\.\.\(i\.audience \? \{ readers: i\.audience \} : \{\}\),\s*apply: assign,/,
+    );
     expect(pickers).toContain('.mutateAsync({ type: "update", id: i.id, patch: { assignees: next } })');
     for (const gone of ["AssigneePicker", 'toggle("who")', 'open === "who"'])
       expect([gone, task.includes(gone) || src("issues/NewIssueForm.tsx").includes(gone)]).toEqual([gone, false]);
@@ -93,7 +95,7 @@ describe("a task's fields picked on their own screen", () => {
     const form = src("issues/NewIssueForm.tsx");
     for (const gone of ["setOpen(", 'open === "', "<Filters", "<WhoSeesRows"])
       expect([gone, form.includes(gone)]).toEqual([gone, false]);
-    for (const what of ["who", "project", "sees"]) expect(form).toContain(`pickOn({ what: "${what}"`);
+    for (const what of ["who", "project", "sees"]) expect(form).toMatch(new RegExp(`pickOn\\(\\{\\s*what: "${what}"`));
     expect(form.match(/chooseAction\(/g)).toHaveLength(2);
     // The rows say how they open: a chevron for a screen, the menu's mark for the app's menu.
     expect(form.match(/\bmenu\b\n/g)).toHaveLength(2);

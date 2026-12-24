@@ -63,6 +63,18 @@ describe("what one change saves on each task", () => {
     expect(bulkPatch(i, { type: "assignee", who: { type: "person", id: "ada" }, add: false }, plans)).toBe("same");
   });
 
+  test("someone who can't see a task isn't added to it, and can always be taken off", () => {
+    const may = (i: Issue) => i.number === 1;
+    const add = (i: Issue) => bulkPatch(i, { type: "assignee", who: me, add: true, may }, plans);
+    expect([add(issue(1)), add(issue(2)), add(issue(3, { assignees: [me] }))]).toEqual([
+      { assignees: [me] },
+      null,
+      "same",
+    ]);
+    const off = bulkPatch(issue(2, { assignees: [me, ada] }), { type: "assignee", who: me, add: false, may }, plans);
+    expect(off).toEqual({ assignees: [ada] });
+  });
+
   test("a label added or taken off keeps the others; a task with no room for one more can't take it", () => {
     const i = issue(1, { labels: ["bug", "Web"] });
     expect(bulkPatch(i, { type: "label", label: "api", add: true }, plans)).toEqual({ labels: ["bug", "Web", "api"] });

@@ -100,7 +100,7 @@ describe("picking several tasks", () => {
     const pt = await translator("pt-BR");
     expect(pt("mobile.issues.bulk.changed", { count: 1 })).toBe("1 tarefa atualizada");
     expect(pt("mobile.issues.bulk.partly", { count: 3, total: 5 })).toBe(
-      "Feito em 3 de 5 tarefas. As outras não têm isso.",
+      "Feito em 3 de 5 tarefas. Não se aplica às outras.",
     );
     expect(pt("mobile.issues.bulk.deleteTitle", { count: 4 })).toBe("Excluir 4 tarefas?");
     expect(pt("mobile.issues.bulk.failed", { count: 2 })).toBe("2 tarefas não mudaram e continuam selecionadas");
