@@ -4847,17 +4847,19 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           };
         }
         // Like the server: each quoted passage with whose it is.
-        const quotes = (input.quotes ?? []).flatMap(({ text, line, messageId, artifactId }) => {
-          if (artifactId) return [{ text, line, source: { kind: "file", artifactId, title: "Plano" } }];
-          const said = state.messages.find((m) => m.id === messageId && m.channelId === channelId);
-          if (!said) return [];
-          const { author, threadId } = said;
-          const authorName =
-            state.agents.find((a) => a.id === author.id)?.name ??
-            state.members.find((m) => m.userId === author.id)?.name ??
-            "";
-          return [{ text, line, source: { kind: "message", messageId: said.id, threadId, author, authorName } }];
-        });
+        const quotes = (input.quotes ?? []).flatMap(
+          ({ text, line, messageId, artifactId }): Record<string, unknown>[] => {
+            if (artifactId) return [{ text, line, source: { kind: "file", artifactId, title: "Plano" } }];
+            const said = state.messages.find((m) => m.id === messageId && m.channelId === channelId);
+            if (!said) return [];
+            const { author, threadId } = said;
+            const authorName =
+              state.agents.find((a) => a.id === author.id)?.name ??
+              state.members.find((m) => m.userId === author.id)?.name ??
+              "";
+            return [{ text, line, source: { kind: "message", messageId: said.id, threadId, author, authorName } }];
+          },
+        );
         if (quotes.length > 0) meta.quotes = quotes;
         if (input.attachments?.length) meta.artifacts = input.attachments.map((a) => ({ id: a, version: 1 }));
         // Like the server (ADR 0091): a GIF looked up again (its size and title are the provider's), a sticker as sent.

@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from "react";
+import type { ComponentRef, ReactNode, Ref } from "react";
 import { Platform, Text as RNText, type TextProps as RNTextProps, StyleSheet, type TextStyle } from "react-native";
 import { useTextScale } from "./text-scale";
 import { useTheme } from "./theme";
@@ -24,7 +24,7 @@ export interface TextProps extends RNTextProps {
   variant?: TextVariant;
   tone?: TextTone;
   /** The system's text itself, to measure it. */
-  ref?: Ref<RNText> | undefined;
+  ref?: Ref<ComponentRef<typeof RNText>> | undefined;
   children?: ReactNode;
 }
 

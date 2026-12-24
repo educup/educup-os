@@ -1,6 +1,6 @@
 import { findPassage } from "@agenteschat/client/lib/passage";
 import { takeAim } from "@agenteschat/client/lib/passage-aim";
-import { createContext, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, createContext, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Text as RNText, View } from "react-native";
 import type { Block, Inline } from "./logic";
 
@@ -16,7 +16,8 @@ const STEP_MS = 150;
 /** The words are drawn, and a fold they were under is open, by then: their place in the row is measured. */
 const PLACE_MS = 160;
 
-type Measured = View | RNText;
+type Box = ComponentRef<typeof View>;
+type Measured = Box | ComponentRef<typeof RNText>;
 export interface LitPassage {
   text: string;
   /** The plate's alpha now. */
@@ -27,13 +28,9 @@ export interface LitPassage {
 export const LitPassageContext = createContext<LitPassage | null>(null);
 
 /** Where a block stands inside `box` (a row, a message's words); nothing when it isn't drawn. */
-export function measureIn(
-  block: Measured | null,
-  box: View | null,
-  then: (y: number, height: number) => void,
-): boolean {
+export function measureIn(block: Measured | null, box: Box | null, then: (y: number, height: number) => void): boolean {
   if (!block || !box) return false;
-  block.measureLayout(box as never, (_x, y, _width, height) => then(y, height));
+  block.measureLayout(box, (_x, y, _width, height) => then(y, height));
   return true;
 }
 
@@ -45,7 +42,7 @@ export function useLitPassage(
   id: string,
   lit: boolean,
   calm: boolean,
-  row: RefObject<View | null>,
+  row: RefObject<Box | null>,
   placed: (id: string, y: number, height: number) => void,
 ): LitPassage | null {
   const [now, setNow] = useState<{ text: string; step: number } | null>(null);

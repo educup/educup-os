@@ -1,9 +1,10 @@
 import type { QuoteCard } from "@agenteschat/client/lib/quotes";
 import { quoteExcerpt } from "@agenteschat/client/lib/reply";
-import { useRef } from "react";
+import { type ComponentRef, useRef } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { Icon, IconButton, SPACE, Text, TOUCH, useTheme } from "@/ui";
+import { Icon, IconButton, Text, TOUCH, useTheme } from "@/ui";
 import { RADIUS } from "@/ui/radius";
+import { SPACE } from "@/ui/rhythm";
 import { useColors } from "../shared/hooks";
 import { quoteSourceOf } from "./PassageQuote";
 import { useRowDirectory } from "./row-data";
@@ -19,7 +20,7 @@ export function QuoteCards({ cards, onRemove }: { cards: readonly QuoteCard[]; o
   const c = useColors();
   const { scheme } = useTheme();
   const dir = useRowDirectory();
-  const strip = useRef<ScrollView>(null);
+  const strip = useRef<ComponentRef<typeof ScrollView>>(null);
   if (cards.length === 0) return null;
   return (
     <ScrollView

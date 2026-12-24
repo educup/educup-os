@@ -1,6 +1,6 @@
 import type { Message, MessageReceipt, ReplyRef, ThreadInfo } from "@agenteschat/client";
 import { runPosition } from "@agenteschat/client/lib/chat";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { type ComponentRef, memo, useCallback, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
@@ -144,7 +144,7 @@ export const ChatMessage = memo(function ChatMessage({
       showDelivery={Boolean(seenBy)}
     />
   );
-  const box = useRef<View>(null);
+  const box = useRef<ComponentRef<typeof View>>(null);
   const passage = useLitPassage(m.id, lit, useTheme().reducedMotion, box, hands.onPassage);
   const parts = (
     <LitPassageContext.Provider value={passage}>
