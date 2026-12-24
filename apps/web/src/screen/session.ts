@@ -1,11 +1,11 @@
-import type { DesktopMode, DesktopOpenWhy, DesktopViewState } from "@agenteschat/client";
+import type { DesktopMode, DesktopOpenWhy, DesktopViewState } from "@agenteschat/client/lib/desktop-screen";
 import {
   DESKTOP_CLOSE,
   desktopCloseState,
   desktopOpenFailed,
   desktopRetryMs,
   desktopSocketUrl,
-} from "@agenteschat/client";
+} from "@agenteschat/client/lib/desktop-screen";
 import type RFB from "@novnc/novnc";
 import type { RfbChannel } from "@novnc/novnc";
 import { type DesktopChannel, DesktopLink } from "../components/desktop/link";
