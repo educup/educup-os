@@ -23591,6 +23591,9 @@
   "issues.table.github": {
     "value": "GitHub"
   },
+  "issues.table.change": {
+    "value": "Change {{column}} of #{{number}}"
+  },
   "issues.table.sortBy": {
     "value": "Sort by {{column}}"
   },
@@ -23964,7 +23967,7 @@
     "value": "draggable task"
   },
   "issues.drag.help": {
-    "value": "Space picks the task up, the arrows move it, Space drops it and Esc cancels."
+    "value": "Space picks the task up, the arrows move it, Space drops it and Esc cancels. The right arrow goes to its fields."
   },
   "issues.drag.picked": {
     "value": "You picked up #{{number}}. The arrows move it, Space drops it, Esc cancels."

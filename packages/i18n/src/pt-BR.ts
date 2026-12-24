@@ -10496,6 +10496,7 @@ export const ptBR = {
     table: {
       task: "Tarefa",
       github: "GitHub",
+      change: "Mudar {{column}} da #{{number}}",
       sortBy: "Ordenar por {{column}}",
       resize: "Redimensionar a coluna {{column}}",
     },
@@ -10629,7 +10630,7 @@ export const ptBR = {
     },
     drag: {
       role: "tarefa arrastável",
-      help: "Espaço pega a tarefa, as setas movem, Espaço solta e Esc cancela.",
+      help: "Espaço pega a tarefa, as setas movem, Espaço solta e Esc cancela. A seta para a direita vai para os campos dela.",
       picked: "Você pegou a #{{number}}. As setas movem, Espaço solta, Esc cancela.",
       moved: "#{{number}}: {{group}}, posição {{position}} de {{total}}.",
       dropped: "Você soltou a #{{number}} em {{group}}.",

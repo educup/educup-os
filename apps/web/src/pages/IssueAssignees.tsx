@@ -60,6 +60,21 @@ export function AssigneeFaces({
   );
 }
 
+/** The people and agents of the workspace with a box each, the picked ones on top. Every change is told at once. */
+export function AssigneesPicker({ value, onChange }: { value: Actor[]; onChange: (next: Actor[]) => void }) {
+  const { t } = useTranslation();
+  return (
+    <PeoplePicker
+      label={t("issues.assignees.people")}
+      searchLabel={t("newChannel.membersSearch")}
+      emptyText={(q) => t("newChannel.membersEmpty", { q })}
+      selected={new Set(value.map(actorKey)) as Set<PickKey>}
+      onChange={(next) => onChange([...next].flatMap((k) => actorFromKey(k) ?? []))}
+      me
+    />
+  );
+}
+
 /**
  * "Assignee" as a dialog: the people and agents of the workspace with a box each, the picked ones on top. Every change
  * is told at once (`onChange`, the whole list in the order they were picked), so its one button only closes.
@@ -74,7 +89,6 @@ export function AssigneesDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const selected = new Set(value.map(actorKey)) as Set<PickKey>;
   return (
     <Dialog
       open
@@ -84,14 +98,7 @@ export function AssigneesDialog({
       size="sm"
     >
       <DialogBody>
-        <PeoplePicker
-          label={t("issues.assignees.people")}
-          searchLabel={t("newChannel.membersSearch")}
-          emptyText={(q) => t("newChannel.membersEmpty", { q })}
-          selected={selected}
-          onChange={(next) => onChange([...next].flatMap((k) => actorFromKey(k) ?? []))}
-          me
-        />
+        <AssigneesPicker value={value} onChange={onChange} />
       </DialogBody>
       <DialogFooter bar note={t("newChannel.selected", { count: value.length })}>
         <Button variant="primary" onClick={onClose}>

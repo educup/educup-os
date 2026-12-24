@@ -2156,7 +2156,7 @@ export function NotificationsPage({
         <PageHeader
           className="ib-head"
           title={title}
-          meta={empty && !meta ? undefined : meta}
+          meta={meta}
           titleAction={
             <Link
               className="ib-threads"
@@ -2168,25 +2168,23 @@ export function NotificationsPage({
               {t("threads.title")}
             </Link>
           }
-          actions={
-            !historyView &&
-            !doneView &&
-            !scope &&
-            !needle &&
-            filter !== "snoozed" &&
-            Boolean(counts?.unread) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                iconOnly
-                icon="checks"
-                className="ib-readall"
-                aria-label={t("notifications.readAll")}
-                title={t("notifications.readAll")}
-                disabled={action.isPending || bulk}
-                onClick={readAll}
-              />
-            )
+          // Beside the counts, in a line that is there on every tab: coming and going, it never moves the tabs under it.
+          metaActions={
+            <span className="ib-head__acts">
+              {!historyView && !doneView && !scope && !needle && filter !== "snoozed" && Boolean(counts?.unread) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  iconOnly
+                  icon="checks"
+                  className="ib-readall"
+                  aria-label={t("notifications.readAll")}
+                  title={t("notifications.readAll")}
+                  disabled={action.isPending || bulk}
+                  onClick={readAll}
+                />
+              )}
+            </span>
           }
         >
           <fieldset className="ib-filters" aria-label={t("notifications.filters")}>
