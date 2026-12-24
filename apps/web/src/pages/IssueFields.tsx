@@ -2,7 +2,6 @@ import type { Issue, IssuePatch, IssuePriority, IssueStatus, ProjectField } from
 import { useIssue, useIssueAction, useIssues } from "@agenteschat/client";
 import {
   byUrgency,
-  LABELS_MAX,
   labelChoices,
   labelOf,
   optionOfLevel,
@@ -182,6 +181,9 @@ export function LabelsField({
     </>
   );
 }
+
+/** As many as a task holds (mirror of `cleanLabels`, packages/engine/src/issues.ts). */
+const LABELS_MAX = 20;
 
 function LabelsDialog({ onClose, ...picker }: Parameters<typeof LabelsPicker>[0] & { onClose: () => void }) {
   const { t } = useTranslation();

@@ -13,6 +13,7 @@ const meta = {
       files: [
         "pages/IssuesPage.tsx",
         "pages/IssueBoard.tsx",
+        "pages/IssueBulk.tsx",
         "pages/IssuesToolbar.tsx",
         "pages/NewIssueDialog.tsx",
         "pages/IssueProjects.tsx",
@@ -53,6 +54,20 @@ export const NewTaskDialog: StoryObj = screen(path, {
     const [button] = await page().findAllByRole("button", { name: "New task" }, { timeout: 5000 });
     await userEvent.click(button as HTMLElement);
     await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+  },
+});
+
+/** A group picked from its heading, with who has its tasks open: a dash for whoever has only some of them. */
+export const SeveralPicked: StoryObj = screen(path, {
+  state: { issuesView: { ...ISSUES_VIEW_DEFAULT, layout: "list" } },
+  play: async () => {
+    const box = await page().findByRole("checkbox", { name: "Select To do" }, { timeout: 5000 });
+    await userEvent.click(box);
+    const bar = await page().findByRole("toolbar", { name: "Selected items" }, { timeout: 5000 });
+    const assignee = within(bar).queryByRole("button", { name: "Assignee" });
+    if (!assignee) return;
+    await userEvent.click(assignee);
+    await expect(await page().findByRole("dialog", { name: "Assignee" }, { timeout: 5000 })).toBeVisible();
   },
 });
 

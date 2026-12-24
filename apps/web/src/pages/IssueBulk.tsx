@@ -454,7 +454,14 @@ function BulkActions({ issues, onFailed }: { issues: Issue[]; onFailed: (ids: st
     "project",
     ...(mine.length > 0 ? (["delete"] as const) : []),
   ];
-  const nameOf = (act: Act) => (act === "delete" ? t("issues.delete.confirm") : t(`issues.display.field.${act}`));
+  // A project's one field goes by its own name.
+  const [field, ...more] = selectFields(fields?.plan.fields);
+  const nameOf = (act: Act) =>
+    act === "delete"
+      ? t("issues.delete.confirm")
+      : act === "fields" && field && more.length === 0
+        ? field.name
+        : t(`issues.display.field.${act}`);
   const on = open?.act === "sprint" ? sprint?.issues : open?.act === "fields" ? fields?.issues : issues;
   return (
     <>
@@ -598,7 +605,6 @@ function BulkEditor({
 type Place = ReturnType<typeof useBesideCell>;
 
 function DueChoice({ issues, onChange, place, onClose }: EditorProps & { place: Place; onClose: () => void }) {
-  const { t } = useTranslation();
   const { due } = useIssueFields(issues[0] as Issue);
   const value = commonOf(issues, (i) => i.dueDate) ?? null;
   const clear = () => onChange({ kind: "due", dueDate: null });
@@ -770,6 +776,12 @@ function AssigneeMarks({ issues, onChange, ...rest }: MarksProps) {
   );
 }
 
+const LabelDot = ({ color }: { color?: string }) => (
+  <span className="issue-markdot">
+    <ColorDot color={color} />
+  </span>
+);
+
 function LabelMarks({ issues, onChange, ...rest }: MarksProps) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -782,7 +794,7 @@ function LabelMarks({ issues, onChange, ...rest }: MarksProps) {
   const choices = labelChoices(fields, [...tasks, ...issues, { labels: made }]);
   const rows: MarkRow[] = choices
     .filter((c) => c.name.toLowerCase().includes(typed))
-    .map((c) => ({ key: c.id, name: c.name, leading: <ColorDot color={c.color} /> }));
+    .map((c) => ({ key: c.id, name: c.name, leading: <LabelDot color={c.color} /> }));
   const isNew = typed !== "" && !choices.some((c) => c.id === typed);
   if (isNew)
     rows.push({

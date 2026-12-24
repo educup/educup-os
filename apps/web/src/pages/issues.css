@@ -917,6 +917,8 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
   /* No named areas here: a cell's column is the table's line of its name. The row's start room stands in the
      number's column; a cell keeps its own room from its column's hairlines. */
   .issue-table .issue-list__row {
+    /* On the line its cells and its box are on, under them. */
+    grid-row: 1;
     grid-template-areas: none;
     gap: 0;
     padding: 10px 0 10px 14px;
@@ -1900,7 +1902,7 @@ html .issue-ask__other:focus-visible:not([data-pointed]) {
   .issue-list > li[data-slot] {
     position: relative;
   }
-  .issue-list .issue-pick {
+  .issues-body .issue-list .issue-pick {
     position: absolute;
     inset: var(--space-3) auto auto var(--space-3);
   }
