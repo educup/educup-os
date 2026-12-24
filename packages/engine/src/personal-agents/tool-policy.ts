@@ -71,6 +71,8 @@ const READ = [
   "search_context",
   "search_wiki",
   "task_status",
+  // A coding task's state, asked by its own id: nothing of the run goes with it.
+  "coding_task_status",
   "team_status",
   "wait_for_device",
   "web_fetch",
@@ -167,6 +169,17 @@ const REFUSED = [
   "set_call_voice",
   // A call's shared screen is everyone's there: no record says whose it was, so a held run doesn't take it in.
   "look_at_shared_screen",
+  // Sharing its own screen shows it to everyone in the call.
+  "share_call_screen",
+  // A skill moved between its person and the team is read by whoever it goes to.
+  "change_skill_scope",
+  // A CAPTCHA goes to an outside provider with the page's address, and its form is sent.
+  "browser_solve",
+  // Work in a connected coding app (ADR 0342): its words go there, and its thread is read by the conversation.
+  "send_coding_message",
+  "stop_coding_task",
+  // A button on a reply everyone here reads.
+  "offer_contact_us",
   // Not available after reading restricted content (ADR 0283 §13, ninth round's cut): a reminder's and a background
   // work's words reach routines, the calendar, the Tasks board and audits.
   "post_update",
