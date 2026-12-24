@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, eq, inArray, isNotNull, isNull, rowsOf, schema, sql } from "@agenteschat/db";
 import { resolveLocale } from "@agenteschat/i18n/locale";
 import type { PlanModel } from "@agenteschat/providers/plans";
 import { renderedMentionHandles } from "@agenteschat/ui/markdown";
@@ -172,6 +172,34 @@ export const quietForPeople = (meta: Record<string, unknown>) =>
 export const waitsOnPerson = (meta: Record<string, unknown>) =>
   Boolean(meta.questionId || meta.approvalId || meta.secretRequestId);
 
+/** Where a message's notice says it is and what it opens; null for a live file's conversation whose file is gone. */
+async function placeOfMessage(
+  db: Database,
+  orgId: string,
+  message: typeof messages.$inferSelect,
+  channel: { kind: string; name: string | null },
+) {
+  // A live file's conversation (ADR 0199): named by its file, and the apps open the file with it at this message.
+  const file = channel.kind === "file" ? await fileOfConversation(db, orgId, message.channelId) : null;
+  if (channel.kind === "file" && !file) return null;
+  // A code session's conversation (ADR 0215): named by the session, and the apps open it on the Code page.
+  const codeSession = channel.kind === "code" ? await codeSessionOfChannel(db, orgId, message.channelId) : null;
+  const label = (channel.kind === "channel" ? channel.name : (file?.title ?? codeSession?.title)) ?? undefined;
+  const where: NotificationSource = {
+    ...(channel.kind === "channel" && channel.name && !isConfidential(message.meta)
+      ? { channelName: channel.name }
+      : {}),
+    channelId: message.channelId,
+    ...(message.threadId ? { threadId: message.threadId } : {}),
+    messageId: message.id,
+    messageEditedAt: message.editedAt?.toISOString() ?? null,
+    ...(channel.kind === "dm" ? { dmId: message.channelId } : {}),
+    ...(file ? { artifactId: file.id } : {}),
+    ...(codeSession ? { codeSessionId: codeSession.id } : {}),
+  };
+  return { file, label, where };
+}
+
 /**
  * Job `notifications.message` (enqueued in the message's own statement):
  * people mentioned (`mention`), the other person of a DM (`dm`), the person
@@ -215,22 +243,9 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
   // inbox and the push quote it as it is.
   const unasked = message.authorType === "agent" && !message.agentRunId && typeof meta.forUserId === "string";
   const latest = { text, ...(media ? { media } : {}), ...(written && !unasked ? { meta: written } : {}) };
-  // A live file's conversation (ADR 0199): named by its file, and the apps open the file with it at this message.
-  const file = channel.kind === "file" ? await fileOfConversation(db, orgId, message.channelId) : null;
-  if (channel.kind === "file" && !file) return;
-  // A code session's conversation (ADR 0215): named by the session, and the apps open it on the Code page.
-  const codeSession = channel.kind === "code" ? await codeSessionOfChannel(db, orgId, message.channelId) : null;
-  const label = channel.kind === "channel" ? channel.name : (file?.title ?? codeSession?.title);
-  const where: NotificationSource = {
-    ...(channel.kind === "channel" && !isConfidential(meta) ? { channelName: channel.name } : {}),
-    channelId: message.channelId,
-    ...(message.threadId ? { threadId: message.threadId } : {}),
-    messageId: message.id,
-    messageEditedAt: message.editedAt?.toISOString() ?? null,
-    ...(channel.kind === "dm" ? { dmId: message.channelId } : {}),
-    ...(file ? { artifactId: file.id } : {}),
-    ...(codeSession ? { codeSessionId: codeSession.id } : {}),
-  };
+  const place = await placeOfMessage(db, orgId, message, channel);
+  if (!place) return;
+  const { file, label, where } = place;
   // A message held to an audience (`messages.audience`: a personal agent's, a relayed answer or notice, `say_now`)
   // tells only the people it was checked for (ADR 0283 §5): nobody who joined after it was written hears it, nor gets
   // its preview in a push.
@@ -442,11 +457,50 @@ export async function notifyMessage(deps: NotificationDeps, orgId: string, messa
 }
 
 /**
+ * The reminder a person asked for of `message` (ADR 0332): them alone, whoever wrote it, as they read it now (the
+ * caller checked they may). `at` is the time they chose: the same reminder told twice is one notice.
+ */
+export async function notifyMessageReminder(
+  deps: NotificationDeps,
+  orgId: string,
+  userId: string,
+  message: typeof messages.$inferSelect,
+  channel: { kind: string; name: string | null },
+  at: Date,
+) {
+  const place = await placeOfMessage(deps.db, orgId, message, channel);
+  if (!place) return;
+  const sealed = isConfidential(message.meta);
+  const media = previewMediaKind(message.body, message.meta);
+  const written = sealed ? null : previewMeta(message.meta);
+  const mine = message.authorType === "person" && message.authorUserId === userId;
+  const author = message.authorType === "person" ? person(message.authorUserId) : agent(message.authorAgentId);
+  await notify(deps, {
+    orgId,
+    userIds: [userId],
+    kind: "message_reminder",
+    groupKey: `message_reminder:${message.id}:${at.getTime()}`,
+    // Nobody is told of what they did themselves, but they asked for this one.
+    actor: mine ? null : author,
+    source: { ...place.where, label: place.label },
+    latest: {
+      text: sealed ? "" : notificationSnippet(readableBody(await quotedBody(deps, orgId, message), message.meta)),
+      ...(media ? { media } : {}),
+      ...(written ? { meta: written } : {}),
+    },
+  });
+}
+
+/**
  * What a notification quotes of a message: its body, but a task's end (`meta.machineTask`) names its computer only
  * where the workspace has more than one, the apps' rule (`namesComputers`), in the body's language. The agent still
  * reads where it ran.
  */
-async function quotedBody(deps: NotificationDeps, orgId: string, message: typeof messages.$inferSelect) {
+export async function quotedBody(
+  deps: Pick<NotificationDeps, "db">,
+  orgId: string,
+  message: typeof messages.$inferSelect,
+) {
   const task = message.meta.machineTask as (TaskEnd & { computer?: string; locale?: string }) | undefined;
   if (typeof task?.title !== "string") return message.body;
   const computers = await deps.db
