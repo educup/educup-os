@@ -500,7 +500,12 @@ test("habits turned off: the habit stops at once, nothing runs in the agent's pl
   expect(await s.script()).toMatchObject({ status: "retired", retiredReason: "off", retiredByUserId: f.owner.id });
   // No edit of its work: the audit has the switch and nothing else.
   const updated = (await f.db.select().from(schema.auditLog)).filter((a) => a.action === "routine.updated");
-  expect(updated.at(-1)?.details).toEqual({ before: { scriptsAllowed: true }, after: { scriptsAllowed: false } });
+  // `agentIds`: whose routine it is (ours, for a personal agent's rows).
+  expect(updated.at(-1)?.details).toEqual({
+    agentIds: [f.agent.id],
+    before: { scriptsAllowed: true },
+    after: { scriptsAllowed: false },
+  });
 
   // Its agent does every firing with the tools it always had, and is never asked, even with its question long past.
   await f.db.update(schema.routines).set({ scriptAskedAt: null });
