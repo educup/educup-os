@@ -36,6 +36,7 @@ import {
 const WHY_DEPLOY = "O erro 500 do checkout voltou depois do deploy 2.14; a 2.15 corrige o cálculo do frete.";
 const WHY_ASK = "O formulário da viagem pede a data de ida e o e-mail do cliente fala em duas datas.";
 const WHY_CRM = "A Acme Corp abriu 3 chamados de cancelamento esta semana; marco como risco de churn.";
+const WHY_SEND = "A Acme Corp pediu para falar com alguém antes de cancelar.";
 
 /** What a routine hands off, and what the run its report wakes tells the people. */
 const REPORT = "12 erros novos no checkout desde as 9h, todos no cálculo do frete.";
@@ -310,7 +311,7 @@ export const SCENARIOS: Scenario[] = [
   },
 
   {
-    name: "9b. a routine: a connected app's write becomes a card where it reports, from the routine",
+    name: "9b. a routine whose creator decides the agent's approvals (ADR 0053): a connected app's write runs",
     runs: [
       {
         background: true,
@@ -329,17 +330,46 @@ export const SCENARIOS: Scenario[] = [
     },
     async end(h) {
       const run = await onlyRun(h);
+      expect(run).toMatchObject({ status: "done", background: true });
+      expect(h.counts.crm).toBe(1);
+      expect(await stepsOf(h, run.id, "tool_result")).toEqual([
+        expect.objectContaining({ name: "crm_update_contact", isError: false, content: "Contact updated." }),
+      ]);
+      expect(await h.f.db.select().from(schema.approvals)).toEqual([]);
+    },
+  },
+
+  {
+    name: "9c. a routine: a connected app's send becomes a card where it reports, from the routine",
+    runs: [
+      {
+        background: true,
+        steps: [
+          {
+            calls: [
+              { name: "crm_email_contact", input: { contact: "Acme Corp", text: "Podemos conversar?", why: WHY_SEND } },
+            ],
+          },
+          { text: "Escrevi para a Acme Corp." },
+        ],
+      },
+    ],
+    async start(h) {
+      await runRoutine(h, { access: "act" });
+    },
+    async end(h) {
+      const run = await onlyRun(h);
       expect(run).toMatchObject({ status: "waiting_approval", background: true });
-      expect(h.counts.crm).toBe(0);
+      expect(h.counts.send).toBe(0);
       const approvals = await h.f.db.select().from(schema.approvals);
       expect(approvals).toHaveLength(1);
       const [approval] = approvals;
       const origin = { kind: "routine", routineId: h.vars.routineId, routineName: "Erros do checkout" };
       expect(approval).toMatchObject({
-        tool: "crm_update_contact",
+        tool: "crm_email_contact",
         status: "pending",
         channelId: h.f.general.id,
-        why: WHY_CRM,
+        why: WHY_SEND,
         origin,
       });
       // Only the card, in the conversation it reports to (never its room).
@@ -347,7 +377,7 @@ export const SCENARIOS: Scenario[] = [
       expect(posts).toHaveLength(1);
       expect(posts[0]).toMatchObject({
         channelId: h.f.general.id,
-        meta: { approvalId: approval?.id, why: WHY_CRM, origin },
+        meta: { approvalId: approval?.id, why: WHY_SEND, origin },
       });
       // Still open: it waits for the person.
       expect(await routineRunOf(h)).toMatchObject({ status: "started", finishedAt: null });

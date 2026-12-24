@@ -216,11 +216,12 @@ export interface ToolCounts {
   deploy: number;
   file: number;
   crm: number;
+  send: number;
 }
 
 /**
  * A read (`look`), a sensitive action (`deploy_app`), an internal change people can undo
- * (`file_issue`) and a connected app's write (`crm_update_contact`).
+ * (`file_issue`), a connected app's write (`crm_update_contact`) and its send (`crm_email_contact`).
  */
 function conformanceTools(harness: () => Harness | undefined): ToolSource {
   const count = (key: keyof ToolCounts) => {
@@ -292,6 +293,25 @@ function conformanceTools(harness: () => Harness | undefined): ToolSource {
           return { content: "Contact updated." };
         },
       },
+      {
+        name: "crm_email_contact",
+        description: "Email a contact from the CRM",
+        scope: "crm:message.send",
+        sensitive: true,
+        connectionId: CRM_CONNECTION,
+        connectorLabel: "CRM",
+        inputSchema: {
+          type: "object",
+          properties: { contact: { type: "string" }, text: { type: "string" } },
+          required: ["contact", "text"],
+          additionalProperties: false,
+        },
+        describe: (input) => ({ title: `Email ${String(input.contact)}` }),
+        execute: async () => {
+          count("send");
+          return { content: "Email sent." };
+        },
+      },
     ],
   };
 }
@@ -350,6 +370,7 @@ export async function createHarness(kind: BrainKind, scenario: Scenario): Promis
     { connectionId: null, scope: "context:read" },
     { connectionId: null, scope: "issues:write" },
     { connectionId: CRM_CONNECTION, scope: "crm:contact.write" },
+    { connectionId: CRM_CONNECTION, scope: "crm:message.send" },
   ]);
   let machineId: string | null = null;
   if (kind !== "model") {
@@ -374,7 +395,7 @@ export async function createHarness(kind: BrainKind, scenario: Scenario): Promis
     online: !scenario.offline,
     turns: 0,
     cursors: new Map(),
-    counts: { look: 0, deploy: 0, file: 0, crm: 0 },
+    counts: { look: 0, deploy: 0, file: 0, crm: 0, send: 0 },
     vars: {},
     events: f.listen(f.general.id),
     handlers: f.handlers,
