@@ -4073,9 +4073,11 @@ function ChannelView({
                                 markUpGesture();
                                 letGo();
                                 // A list that can't scroll further up sends no scroll: too short to scroll, or already
-                                // where the wheel takes it. The wheel asks for the page before itself.
+                                // where the wheel takes it. The wheel asks for the page before itself, once the rows of
+                                // this one are all drawn (`letGo` draws them): they are what it scrolls to first.
                                 const el = e.currentTarget;
-                                if (el.scrollTop <= el.clientHeight * PAGE_AHEAD_SCREENS) loadOlder();
+                                if ((!progressive || drawAll) && el.scrollTop <= el.clientHeight * PAGE_AHEAD_SCREENS)
+                                  loadOlder();
                               } else markGesture();
                             }}
                             onTouchMove={() => {

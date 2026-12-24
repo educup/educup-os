@@ -54,19 +54,18 @@ const open = async (state: State) => {
 };
 
 const foot = () => {
-  const el = document.querySelector<HTMLElement>("nav.sidebar > .sidebar__foot");
+  const el = document.querySelector<HTMLElement>("nav.sidebar .sidebar__foot");
   if (!el) throw new Error("no sidebar foot");
   return within(el);
 };
 const mic = () => foot().getByRole("button", { name: "Silenciar" });
 const hearing = () => foot().getByRole("button", { name: "Silenciar o que você ouve" });
 
-test("out of a call: the microphone and the sound beside the name, and Settings; the next call starts as they were left", async () => {
+test("out of a call: the microphone and the sound beside the name; the next call starts as they were left", async () => {
   const room: FakeRoom = {};
   await open(withCall(room));
-  // The foot spans the whole sidebar, its gear in place of the column's.
-  expect(document.querySelector(".sidebar__col .sidebar__settings")).toBeNull();
-  expect(foot().getByRole("link", { name: "Configurações" })).toBeTruthy();
+  // Settings stays on top, beside Agora (ADR 0310).
+  expect(foot().queryByRole("link", { name: "Configurações" })).toBeNull();
   expect(mic().getAttribute("aria-pressed")).toBe("false");
   await click(mic());
   expect(mic().getAttribute("aria-pressed")).toBe("true");
@@ -120,10 +119,9 @@ test("deafened: every voice silent here and the microphone off; back, the voices
   expect(fakeVolumes.get(api)?.[`a:${ADA_ID}`]).toBe(1);
 });
 
-test("a workspace without calls: no microphone or sound at the foot, its Settings still there", async () => {
+test("a workspace without calls: no microphone or sound at the foot", async () => {
   await open(withCall({}, false));
   expect(foot().queryByRole("button", { name: "Silenciar" })).toBeNull();
-  expect(foot().getByRole("link", { name: "Configurações" })).toBeTruthy();
 });
 
 test("the microphone's chevron lists the devices, the system's first; one picked moves the call to it and is kept", async () => {

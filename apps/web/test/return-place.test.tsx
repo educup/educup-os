@@ -90,7 +90,8 @@ describe("back in a conversation kept open", () => {
   test("opened with nothing unread: at its end", async () => {
     const app = await open();
     const el = layout();
-    // happy-dom lays nothing out: a page read again makes the list follow its end with the sizes above.
+    // happy-dom lays nothing out: a message more makes the list follow its end with the sizes above.
+    app.state.messages.push(line(GENERAL_ID, 60));
     await act(() => app.services.queryClient.invalidateQueries({ queryKey: keys.messages(ORG_ID, GENERAL_ID) }));
     await settle(10);
     expect(atEnd(el)).toBe(true);
