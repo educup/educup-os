@@ -15359,9 +15359,11 @@ html .sidebar__section-name:focus-visible:not([data-pointed]),
     padding: 0;
   }
 }
-/* The narrowest phones: three buttons share the header, so the name takes the room of its chevron. */
+/* The narrowest phones: three buttons share the header, so the name takes the room of its chevron; and the names of a
+   forum's settings take the room of their counts, none of them broken inside a word. */
 @media (max-width: 360px) {
-  .sidebar__org .sidebar__menu-name > svg {
+  .sidebar__org .sidebar__menu-name > svg,
+  .forum-settings > .ac-seg .ac-seg__count {
     display: none;
   }
 }
