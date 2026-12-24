@@ -1,6 +1,7 @@
 import { and, type Executor, eq, inArray, or, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import { TtlCache } from "./cache";
 import { enqueue } from "./outbox";
+import { dmParty, mayQuoteSql } from "./quotes-elsewhere";
 
 const {
   agentPictures,
@@ -169,6 +170,45 @@ async function sealMessages(tx: Executor, which: SQL): Promise<string[]> {
 }
 
 /**
+ * The excerpts quoted out of a thread before its mark, in its channel's timeline and in private replies (ADR 0334): the
+ * quotes stay, with no words.
+ */
+async function blankQuotesOf(tx: Executor, thread: { orgId: string; channelId: string; rootId: string }) {
+  const quoted = await tx
+    .select({
+      id: messages.id,
+      authorUserId: messages.authorUserId,
+      authorAgentId: messages.authorAgentId,
+      createdAt: messages.createdAt,
+    })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, thread.orgId),
+        eq(messages.channelId, thread.channelId),
+        or(eq(messages.id, thread.rootId), eq(messages.threadId, thread.rootId)),
+      ),
+    );
+  if (quoted.length === 0) return;
+  const since = new Date(Math.min(...quoted.map((m) => m.createdAt.getTime())));
+  await tx
+    .update(messages)
+    .set({ meta: sql`jsonb_set(${messages.meta}, '{replyTo,excerpt}', '""'::jsonb)` })
+    .where(
+      and(
+        eq(messages.orgId, thread.orgId),
+        mayQuoteSql({
+          orgId: thread.orgId,
+          channelId: thread.channelId,
+          parties: quoted.flatMap(dmParty),
+          since,
+        }),
+        sql`${messages.meta}->'replyTo'->>'messageId' = any(${sql.param(quoted.map((m) => m.id))}::text[])`,
+      ),
+    );
+}
+
+/**
  * Makes a thread confidential, in the caller's transaction (with the step that carries the mark): its row, with the
  * connection that marked it and what thought for the run that read it (the first mark's stays), and on the first mark
  * every message already there is sealed, the root included (it may hold what a person pasted before any mark), and
@@ -207,6 +247,7 @@ export async function markThreadConfidential(
     ),
   );
   await sealMessages(tx, sql`ct.org_id = ${thread.orgId}::uuid and ct.root_message_id = ${thread.rootId}::uuid`);
+  await blankQuotesOf(tx, thread);
   await tx.delete(searchDocuments).where(
     and(
       eq(searchDocuments.orgId, thread.orgId),

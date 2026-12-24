@@ -3711,6 +3711,8 @@
     "linkCopied": "Enlace copiado.",
     "reply": "Responder",
     "replyInThread": "Responder en el hilo",
+    "replyPrivately": "Responder en privado",
+    "replyToChannel": "Responder en el canal",
     "quoteOf": "Respuesta a {{name}}: {{excerpt}}. Ver el mensaje",
     "quoteGone": "Mensaje original eliminado",
     "quoteNoWords": "Mensaje sin texto",

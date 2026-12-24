@@ -11,8 +11,8 @@ export interface ConversationPlace {
 }
 
 /**
- * Opens a place in a conversation the reader reads: its thread, else the person's DM with an agent at its own address,
- * else the channel, at the message when one is named.
+ * Opens a place in a conversation the reader reads: its thread, else a DM at its own address, else the
+ * channel, at the message when one is named.
  */
 export function useOpenConversation() {
   const { org } = useOrg();
@@ -25,7 +25,11 @@ export function useOpenConversation() {
         void navigate({ to: "/org/$orgId/threads/$threadId", params: { orgId: org.id, threadId }, search });
         return;
       }
-      const dm = dms?.find((d) => d.channelId === channelId && d.with.type === "agent");
+      const dm = dms?.find((d) => d.channelId === channelId);
+      if (dm?.with.type === "person") {
+        void navigate({ to: "/org/$orgId/dm/person/$userId", params: { orgId: org.id, userId: dm.with.id }, search });
+        return;
+      }
       if (dm) {
         void navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: org.id, agentId: dm.with.id }, search });
         return;

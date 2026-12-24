@@ -3079,7 +3079,12 @@ function messageEdit(orgId: string, channelId: string, messageId: string, patch:
 }
 
 /** A message as this client holds it, from any loaded list of its conversation or its threads. */
-function cachedMessage(qc: QueryClient, orgId: string, channelId: string, messageId: string): Message | undefined {
+export function cachedMessage(
+  qc: QueryClient,
+  orgId: string,
+  channelId: string,
+  messageId: string,
+): Message | undefined {
   for (const [, data] of qc.getQueriesData<Message[]>({
     queryKey: ["org", orgId, "channel", channelId],
     predicate: (q) => isMessageList(q.queryKey),

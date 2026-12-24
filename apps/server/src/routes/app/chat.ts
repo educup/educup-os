@@ -830,7 +830,7 @@ export function chatRoutes(deps: AppDeps) {
             threadId: z.uuid().nullable().optional(),
             replyTo: z.uuid().nullable().optional().openapi({
               description:
-                "Quote reply: a message of this channel and, from a thread, of that thread. Stored as `meta.replyTo` ({ messageId, threadId, author, authorName, excerpt, mediaKind?, deleted? }), `deleted` once the original is gone; `mediaKind` (`gif` or `sticker`) when the quoted message has one (ADR 0091), so a quote of a GIF or sticker with no text still says what it was.",
+                "Quote reply: a message of this channel and, from a thread, of that thread, or, in the main timeline of a DM, one its other side wrote in a conversation you read (a private reply, ADR 0334). 400 `message.reply_not_found` for one that is gone or that you can't read, `message.reply_elsewhere` for one that can't be quoted here (another pair of conversations, a confidential message, one held to an audience). Stored as `meta.replyTo` ({ messageId, threadId, channelId? (the original's conversation, when it isn't this one), author, authorName, excerpt, mediaKind?, deleted? }), `deleted` once the original is gone; `mediaKind` (`gif` or `sticker`) when the quoted message has one (ADR 0091), so a quote of a GIF or sticker with no text still says what it was.",
             }),
             media: z
               .discriminatedUnion("kind", [
