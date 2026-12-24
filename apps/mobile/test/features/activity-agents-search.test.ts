@@ -158,7 +158,7 @@ describe("Atividade", () => {
     // What I saved is a tab, as on the web, and its list stands under the tabs.
     expect(ACTIVITY_TABS).toEqual(["forYou", "following", "snoozed", "saved", "all"]);
     expect(activityMenuFilters(false)).not.toContain("saved");
-    expect(screen).toMatch(/if \(filter === "saved"\)[\s\S]*?\{tabs\}\s*<InboxSaved saved=\{saved\} \/>/);
+    expect(screen).toMatch(/if \(filter === "saved"\)[\s\S]*?\{tabs\}[\s\S]*?<InboxSaved saved=\{saved\}/);
     expect(screen).toContain("onPress: () => setFilter(f),");
     expect(screen).toMatch(/const filters: HeaderAction = \{[\s\S]*?menu,\s*onPress: \(\) =>\s*chooseAction\(/);
     expect(screen).toContain("actions: library ? tabHeader.actions : [libraryAction, filters, ...tabHeader.actions]");

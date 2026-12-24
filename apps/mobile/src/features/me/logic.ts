@@ -12,6 +12,7 @@ import { tooLongToSend } from "@agenteschat/client/lib/message-length";
  */
 const TEAM_WORK = [
   "issues",
+  "missions",
   "routines",
   "calendar",
   "members",
@@ -29,6 +30,7 @@ const PERSONAL_WORK = [
   "routines",
   "calendar",
   "issues",
+  "missions",
   "code",
   "store",
   "skills",

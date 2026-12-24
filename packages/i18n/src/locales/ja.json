@@ -8974,7 +8974,6 @@
     "showCanceled": "キャンセル済みを表示",
     "filterButton": "フィルター",
     "filterValue": "{{filter}}：{{value}}",
-    "me": "自分",
     "display": {
       "title": "表示設定",
       "label": "表示設定：{{layout}} · {{group}}",

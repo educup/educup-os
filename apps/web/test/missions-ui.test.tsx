@@ -14,10 +14,10 @@ afterEach(() => {
 });
 
 describe("Missões", () => {
-  test("the legacy link opens the Threads page on the Missões tab; empty: a designed state", async () => {
+  test("a page of its own, where a link to its old tab in Threads goes; empty: a designed state", async () => {
     const { router } = await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api: createFakeApi() });
     await settle();
-    expect(router.state.location.search).toEqual({ tab: "missions" });
+    expect(router.state.location.href).toBe(`/org/${ORG_ID}/missions`);
     expect(screen().getByRole("heading", { level: 1, name: "Missões" })).toBeTruthy();
     expect(document.querySelector(".ac-pagehead__meta")?.textContent).toBe(
       "Trabalho longo de um agente no computador dele, numa thread.",
@@ -27,9 +27,9 @@ describe("Missões", () => {
       "Uma missão é uma thread com plano, decisões e o trabalho de um agente no computador dele.",
     );
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    // Missões is a tab of Threads: one sidebar item.
-    expect(within(nav).getByRole("link", { name: /Caixa de entrada/ })).toBeTruthy();
-    expect(within(nav).queryByRole("link", { name: /^Missões/ })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Missões de agentes" }).getAttribute("href")).toBe(
+      `/org/${ORG_ID}/missions`,
+    );
   });
 
   test("a mission's card: title, agent, state, the plan as items, the computer, Abrir thread", async () => {
@@ -37,7 +37,7 @@ describe("Missões", () => {
       const api = createFakeApi(seedState());
       for (const name of computers) fakeMachinesOf.get(api)?.pair({ name });
       await api.missions.create(ORG_ID, { agentId: ADA_ID, goal: "Construir o app mobile", channelId: ENG_ID });
-      const view = await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api });
+      const view = await renderApp(`/org/${ORG_ID}/missions`, { api });
       await settle(6);
       const card = screen().getByRole("article", { name: /Missão Construir o app mobile/ });
       expect(within(card).getByText("Plano proposto")).toBeTruthy();
@@ -171,7 +171,7 @@ describe("Missões", () => {
     const api = createFakeApi(seedState());
     for (const name of ["mac", "mini"]) fakeMachinesOf.get(api)?.pair({ name });
     api.missions.eligibleAgents = async () => [pick(ADA_ID, "Ada"), pick(ATLAS_ID, "Atlas")];
-    await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api });
+    await renderApp(`/org/${ORG_ID}/missions`, { api });
     await settle(6);
     const { dialog, trigger } = await openAgents();
     expect(trigger.textContent).toContain("Ada");
@@ -192,7 +192,7 @@ describe("Missões", () => {
       pick(ADA_ID, "Ada", { machine: acme }),
       pick(ATLAS_ID, "Atlas", { machine: { ...acme, online: false } }),
     ];
-    await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api });
+    await renderApp(`/org/${ORG_ID}/missions`, { api });
     await settle(6);
     const { dialog } = await openAgents();
     const ada = screen().getByRole("option", { name: /^Ada/ });
@@ -207,7 +207,7 @@ describe("Missões", () => {
   test("Nova missão: Autonomia starts at 'Só o que é arriscado' (low-risk ones allowed automatically)", async () => {
     const api = createFakeApi(seedState());
     api.missions.eligibleAgents = async () => [pick(ADA_ID, "Ada")];
-    await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api });
+    await renderApp(`/org/${ORG_ID}/missions`, { api });
     await settle(6);
     await act(async () => fireEvent.click(screen().getAllByRole("button", { name: /Nova missão/ })[0] as HTMLElement));
     await settle(4);
@@ -220,7 +220,7 @@ describe("Missões", () => {
     const state = seedState();
     const api = createFakeApi(state);
     api.missions.eligibleAgents = async () => [{ ...pick(ADA_ID, "Ada"), commandApproval: "always" }];
-    await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api });
+    await renderApp(`/org/${ORG_ID}/missions`, { api });
     await settle(6);
     await act(async () => fireEvent.click(screen().getAllByRole("button", { name: /Nova missão/ })[0] as HTMLElement));
     await settle(4);
@@ -241,7 +241,7 @@ describe("Missões", () => {
         defaultExecutor: null,
       }),
     ];
-    await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api });
+    await renderApp(`/org/${ORG_ID}/missions`, { api });
     await settle(6);
     const { dialog } = await openAgents();
     const atlas = screen().getByRole("option", { name: /^Atlas/ });
@@ -262,7 +262,7 @@ describe("Missões", () => {
   test("Nova missão: nobody can run one yet, said with its icon on the title's line", async () => {
     const api = createFakeApi(seedState());
     api.missions.eligibleAgents = async () => [];
-    await renderApp(`/org/${ORG_ID}/threads?tab=missions`, { api });
+    await renderApp(`/org/${ORG_ID}/missions`, { api });
     await settle(6);
     await act(async () => fireEvent.click(screen().getAllByRole("button", { name: /Nova missão/ })[0] as HTMLElement));
     await settle(4);

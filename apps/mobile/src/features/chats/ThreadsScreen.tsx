@@ -66,7 +66,10 @@ const LIVE_ROWS = 8;
  */
 export function ThreadsScreen({
   inbox,
+  missions = false,
 }: {
+  /** The agents' missions alone, a screen of their own: no tabs of threads over them. */
+  missions?: boolean;
   inbox?: Pick<LargeTitleScreenProps, "left" | "actions"> & { tabs: ReactNode };
 } = {}) {
   const { t, i18n } = useTranslation();
@@ -74,9 +77,9 @@ export function ThreadsScreen({
   const orgId = useOrgId();
   const markAllRead = useMarkAllThreadsRead(orgId);
   // Rows kept while nothing in them changes, their words worked out once here: a row redraws only when its own did.
-  const params = useLocalSearchParams<{ tab?: string; channel?: string }>();
+  const params = useLocalSearchParams<{ channel?: string }>();
   const [tab, setTab] = useState<NonNullable<ThreadFilters["tab"]>>(
-    params.tab === "missions" ? "missions" : params.channel ? "all" : "following",
+    missions ? "missions" : params.channel ? "all" : "following",
   );
   const [query, search] = useState("");
   const [channelId, setChannel] = useState(params.channel ?? "");
@@ -255,16 +258,18 @@ export function ThreadsScreen({
             placeholder={t("mobile.tabs.search")}
             accessibilityLabel={t("mobile.tabs.search")}
           />
-          <Segmented
-            size="page"
-            value={tab}
-            wide
-            items={["following", "all", "closed", "archived"].map((key) => ({
-              key,
-              label: t(`mobile.workspace.${key}`),
-            }))}
-            onChange={(key) => setTab(key as typeof tab)}
-          />
+          {!missions && (
+            <Segmented
+              size="page"
+              value={tab}
+              wide
+              items={["following", "all", "closed", "archived"].map((key) => ({
+                key,
+                label: t(`mobile.workspace.${key}`),
+              }))}
+              onChange={(key) => setTab(key as typeof tab)}
+            />
+          )}
           <View style={styles.controlsRow}>
             <Button
               size="sm"
@@ -365,7 +370,7 @@ export function ThreadsScreen({
   return (
     <PushedLargeTitle
       rows={cells}
-      title={t("mobile.threads.title")}
+      title={t(missions ? "shell.missions" : "mobile.threads.title")}
       {...(actions.length > 0 ? { actions } : {})}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >

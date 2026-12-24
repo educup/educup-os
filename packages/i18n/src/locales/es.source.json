@@ -6930,6 +6930,9 @@
   "shell.skills": {
     "value": "Skills"
   },
+  "shell.missions": {
+    "value": "Agent missions"
+  },
   "shell.taskManager": {
     "value": "Task manager"
   },
@@ -24023,20 +24026,14 @@
   "scopes.tiktok_videos_write.description": {
     "value": "Send a Drive video to the creator's TikTok drafts, where they finish the post. Each upload asks for approval."
   },
-  "issues.views.mine": {
-    "value": "My tasks"
-  },
-  "issues.views.team": {
-    "value": "Team tasks"
-  },
-  "issues.views.missions": {
-    "value": "Agent missions"
-  },
   "issues.views.own": {
     "value": "My view"
   },
   "issues.views.new": {
     "value": "New view"
+  },
+  "issues.assignedToMe": {
+    "value": "Assigned to me"
   },
   "issues.handedBy": {
     "value": "handed by <0/>{{name}}"
@@ -24172,9 +24169,6 @@
   },
   "issues.filterValue": {
     "value": "{{filter}}: {{value}}"
-  },
-  "issues.me": {
-    "value": "Me"
   },
   "issues.display.title": {
     "value": "Display"

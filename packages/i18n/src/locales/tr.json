@@ -9280,7 +9280,6 @@
     "showCanceled": "İptal edilenleri göster",
     "filterButton": "Filtre",
     "filterValue": "{{filter}}: {{value}}",
-    "me": "Ben",
     "display": {
       "title": "Görünüm",
       "label": "Görünüm: {{layout}} · {{group}}",
