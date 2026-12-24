@@ -31,6 +31,7 @@ export const APP_LINK_PATHS = [
   "/org/*/proposals",
   "/org/*/task-manager",
   "/org/*/notifications",
+  "/org/*/missions",
   "/org/*/issues",
   "/org/*/issues/*",
   "/org/*/routines",

@@ -8790,7 +8790,6 @@
     "showCanceled": "취소된 작업 보기",
     "filterButton": "필터",
     "filterValue": "{{filter}}: {{value}}",
-    "me": "나",
     "display": {
       "title": "표시",
       "label": "표시: {{layout}} · {{group}}",

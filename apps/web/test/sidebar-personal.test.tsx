@@ -151,6 +151,7 @@ describe("a personal workspace's sidebar", () => {
       "Drive",
       "Calendário",
       "Tarefas",
+      "Missões de agentes",
       "Equipe",
       "Skills",
       "Wiki",

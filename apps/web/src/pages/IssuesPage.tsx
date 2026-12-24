@@ -42,7 +42,9 @@ import {
   issueInView,
   issueSliceKeys,
   PRIORITY_ORDER,
+  viewFor,
   withColumnWidth,
+  withMine,
 } from "@agenteschat/client/lib/issues-view";
 import { nameOrder } from "@agenteschat/client/lib/order";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -153,7 +155,6 @@ import { NewIssueDialog } from "./NewIssueDialog";
 import { PrivateIssue } from "./PrivateIssue";
 import { ProjectGitHub } from "./ProjectGitHub";
 import { Colors, StageIcon, useTaskColors } from "./TaskColors";
-import { TaskViews } from "./TaskViews";
 import "./issues.css";
 
 export { BOARD, PRIORITIES, STATUSES, splitCriteria } from "@/lib/issues";
@@ -175,7 +176,7 @@ export function IssuesPage() {
 
 function TasksPage() {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const [q, setQ] = useState("");
   // The open issue lives in the URL (`?open=131`): a reload or a shared link reopens it.
   const [openParam, setOpenParam] = useOpenParam();
@@ -201,19 +202,28 @@ function TasksPage() {
   useEffect(() => {
     if (!projectId) setProjectDialog((now) => (now === "new" ? now : null));
   }, [projectId]);
+  // A link of Home's to my tasks alone (`?scope=mine`), over whatever view opens: the address's, never the view's.
   const mine = useRouterState({ select: (s) => (s.location.search as { scope?: string }).scope === "mine" });
   const provider = view.github;
   const query = [provider, search].filter(Boolean).join(" ");
   // Which tasks is the view's to say.
   const issues = useIssues(org.id, query, projectParam, { mine, enabled: !taskView.loading });
-  const githubOptions = useMemo(() => githubFilters(issues.data ?? [], provider, t), [issues.data, provider, t]);
+  // With "Assigned to me", mine are read apart too: the whole list stops at the latest ones, and the menu keeps everyone.
+  const toMe = view.assignedToMe && !mine;
+  const own = useIssues(org.id, query, projectParam, { mine: true, enabled: toMe && !taskView.loading });
+  const found = useMemo(
+    () => (toMe ? withMine(issues.data ?? [], own.data ?? []) : (issues.data ?? [])),
+    [toMe, issues.data, own.data],
+  );
+  const githubOptions = useMemo(() => githubFilters(found, provider, t), [found, provider, t]);
   const columnsQuery = useIssueColumns(org.id);
   const columns = columnsQuery.data;
   const todayOnly = useRouterState({ select: (s) => (s.location.search as { due?: string }).due === "today" }) && mine;
   const day = useDay();
-  const all = todayOnly ? dueToday(issues.data ?? [], day) : (issues.data ?? []);
+  const all = todayOnly ? dueToday(found, day) : found;
   const sprints = useSprints(org.id);
-  const filtered = all.filter((i) => issueInView(i, issueAssigneeKeys(i), view, undefined, sprints.marks));
+  const shown = viewFor(view, me.user.id);
+  const filtered = all.filter((i) => issueInView(i, issueAssigneeKeys(i), shown, undefined, sprints.marks));
   // The fields GitHub projects bring: the board's own project's, or every one's.
   const ownFields = useMemo(
     () => sprints.projects.filter((p) => !project || p.projectId === project.id).flatMap((p) => selectFields(p.fields)),
@@ -225,8 +235,8 @@ function TasksPage() {
     picked === null
       ? filtered
       : filtered.filter((i) => issueSliceKeys(i, view.slice, sliceScale(sprints, project?.id)).includes(picked));
-  const noIssues = issues.isSuccess && all.length === 0 && !query && !projectParam;
-  const emptyProject = issues.isSuccess && all.length === 0 && !query && Boolean(projectParam);
+  const noIssues = issues.isSuccess && all.length === 0 && !query && !projectParam && !mine;
+  const emptyProject = issues.isSuccess && all.length === 0 && !query && Boolean(projectParam) && !mine;
   // A new task on a project's board starts in it. An archived project takes none, so its board offers none.
   const privateDrag = useRef<string | null>(null);
   const privateBoard = usePrivateBoard(org.id, project?.id, (key) => t(key as "githubApp.pickTask"));
@@ -247,10 +257,19 @@ function TasksPage() {
     Boolean(projectParam) && openNumber !== null && issues.isSuccess && !listed,
   );
   const opened = listed ?? (projectParam && outside.data?.number === openNumber ? outside.data : null);
+  const navigate = useNavigate();
+  const showEveryone = () =>
+    void navigate({
+      to: ".",
+      search: ((prev: Record<string, unknown>) => {
+        const { scope: _scope, due: _due, ...rest } = prev;
+        return rest;
+      }) as never,
+    });
   const toggle = (n: number) => setOpenParam(openNumber === n ? null : n);
   // The saved view decides the layout: until it comes, the skeleton (not the default board, then the list).
   const viewLoading = taskView.loading;
-  const loading = issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading);
+  const loading = issues.isLoading || own.isLoading || viewLoading || (!columns && columnsQuery.isLoading);
   const tasksShown = !viewLoading && filtered.length > 0 && columns !== undefined;
   // What holds the board or the table (`.page-split`) hands the window's height down to it (over-pages.css).
   const tasksSplit = tasksShown && sliced.length > 0 && "holds-split";
@@ -319,9 +338,6 @@ function TasksPage() {
               )
             }
           />
-          <div>
-            <TaskViews value={mine ? "mine" : "team"} />
-          </div>
           <IssueViewTabs at={taskView} />
           <Toolbar
             label={t("issues.filters")}
@@ -402,7 +418,13 @@ function TasksPage() {
                 valueText={(o) => o.label}
               />
             )}
-            <IssueFilters view={view} issues={all} sprints={sprints.planned} onChange={changeView} />
+            <IssueFilters
+              view={view}
+              issues={all}
+              sprints={sprints.planned}
+              onChange={changeView}
+              onlyMine={mine ? { clear: showEveryone } : undefined}
+            />
           </Toolbar>
           {privateBoard && (
             <section>
@@ -544,7 +566,7 @@ function TasksPage() {
             )}
             {issues.isSuccess &&
               sliced.length === 0 &&
-              (all.length > 0 || query) &&
+              (all.length > 0 || query || mine) &&
               (view.slice === "none" || filtered.length === 0) && (
                 <EmptyState
                   size="panel"
@@ -553,7 +575,16 @@ function TasksPage() {
                       onClick={() => {
                         setQ("");
                         setPicked(null);
-                        changeView({ github: "", assignees: [], priorities: [], labels: [], sprints: [], done: "all" });
+                        if (mine) showEveryone();
+                        changeView({
+                          github: "",
+                          assignees: [],
+                          assignedToMe: false,
+                          priorities: [],
+                          labels: [],
+                          sprints: [],
+                          done: "all",
+                        });
                       }}
                     >
                       {copy.clearAll}
@@ -594,7 +625,7 @@ function TasksPage() {
                 ) : (
                   <IssuesBody
                     // A project's own board doesn't say its name again on every card.
-                    view={projectParam ? { ...view, fields: { ...view.fields, project: false } } : view}
+                    view={projectParam ? { ...shown, fields: { ...view.fields, project: false } } : shown}
                     columns={columns}
                     sprints={sprints}
                     projectId={project?.id}

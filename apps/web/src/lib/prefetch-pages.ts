@@ -91,11 +91,13 @@ function opening<Code>(
 
 export const prefetchThreads = (route: Ask, search: { tab?: ThreadsTab; channel?: string }) =>
   opening(route, (qc, api, orgId) => {
-    const opens = threadsOpenOn(search);
-    if (opens.tab === "missions") {
-      void qc.prefetchQuery(ahead(missionListQuery(api, orgId, { status: "open" })));
-      void qc.prefetchQuery(ahead(missionListQuery(api, orgId, { status: "closed" })));
-    } else void qc.prefetchInfiniteQuery(ahead(threadListQuery(api, orgId, opens)));
+    void qc.prefetchInfiniteQuery(ahead(threadListQuery(api, orgId, threadsOpenOn(search))));
+  });
+
+export const prefetchMissions = (route: Ask) =>
+  opening(route, (qc, api, orgId) => {
+    void qc.prefetchQuery(ahead(missionListQuery(api, orgId, { status: "open" })));
+    void qc.prefetchQuery(ahead(missionListQuery(api, orgId, { status: "closed" })));
   });
 
 export const prefetchTasks = (route: Ask, search: { project?: string; view?: string; scope?: "mine" }) =>
@@ -103,8 +105,11 @@ export const prefetchTasks = (route: Ask, search: { project?: string; view?: str
     // The view that opens says which tasks: known at once where this device has the views, else once they are read.
     const views = issueViewsQuery(api, orgId);
     const tasks = () => {
-      const { project, github } = tasksOpenOn(qc.getQueryData(views.queryKey) ?? [], search);
-      void qc.prefetchQuery(ahead(issueListQuery(api, orgId, github, project, search.scope === "mine")));
+      const { project, github, assignedToMe } = tasksOpenOn(qc.getQueryData(views.queryKey) ?? [], search);
+      // The same lists the page reads: everyone's, unless a link asks for mine alone, and mine where the view does.
+      const mine = search.scope === "mine";
+      if (!mine) void qc.prefetchQuery(ahead(issueListQuery(api, orgId, github, project)));
+      if (mine || assignedToMe) void qc.prefetchQuery(ahead(issueListQuery(api, orgId, github, project, true)));
     };
     const known = qc.getQueryData(views.queryKey) !== undefined;
     if (known) tasks();

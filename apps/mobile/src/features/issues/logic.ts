@@ -189,9 +189,9 @@ export interface OwnLook {
   bySprint: boolean;
   /** Where the sprint they look at is from today; "" for every one. */
   sprint: string;
-  /** Whose tasks: `person:<id>`, `agent:<id>`, `none`; "" for everyone's. */
-  who: string;
-  /** The order, the project and the GitHub filter are the view's own, on every device. */
+  /** Whose tasks, the order, the project and the GitHub filter are the view's own, on every device. */
+  assignees: string[];
+  assignedToMe: boolean;
   sorts: IssueSort[];
   project: string;
   github: string;
@@ -204,7 +204,8 @@ export function lookOf(named: IssuesView | null, own: OwnLook): IssuesView {
     layout: own.board ? "board" : "list",
     group: own.bySprint ? "sprint" : "stage",
     sprints: own.sprint ? [own.sprint] : [],
-    assignees: own.who ? [own.who] : [],
+    assignees: own.assignees,
+    assignedToMe: own.assignedToMe,
     sorts: own.sorts,
     project: own.project,
     github: own.github,
@@ -215,6 +216,7 @@ export function lookOf(named: IssuesView | null, own: OwnLook): IssuesView {
 export const NO_FILTERS = {
   github: "",
   assignees: [],
+  assignedToMe: false,
   priorities: [],
   labels: [],
   sprints: [],
@@ -225,6 +227,7 @@ export const NO_FILTERS = {
 export const isFiltered = (look: IssuesView) =>
   look.done !== "all" ||
   look.github !== "" ||
+  look.assignedToMe ||
   [look.assignees, look.priorities, look.labels, look.sprints].some((picked) => picked.length > 0);
 
 /**

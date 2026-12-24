@@ -64,6 +64,7 @@ describe("You in a personal workspace", () => {
       "routines",
       "calendar",
       "issues",
+      "missions",
       "code",
       "store",
       "skills",
@@ -75,6 +76,7 @@ describe("You in a personal workspace", () => {
     ]);
     expect(list("TEAM_WORK")).toEqual([
       "issues",
+      "missions",
       "routines",
       "calendar",
       "members",

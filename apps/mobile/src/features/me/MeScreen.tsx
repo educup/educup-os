@@ -67,6 +67,7 @@ import { useWorkspacesAcross, WorkspaceMark } from "./WorkspacesPages";
 /** The rows of Você's Work group. */
 type WorkRow =
   | "issues"
+  | "missions"
   | "routines"
   | "calendar"
   | "members"
@@ -87,6 +88,7 @@ type WorkRow =
  */
 const TEAM_WORK: WorkRow[] = [
   "issues",
+  "missions",
   "routines",
   "calendar",
   "members",
@@ -106,6 +108,7 @@ const PERSONAL_WORK: WorkRow[] = [
   "routines",
   "calendar",
   "issues",
+  "missions",
   "code",
   "store",
   "skills",
@@ -284,6 +287,15 @@ function MePage() {
         {...(tasksUnread.mentions > 0 ? { valueLeading: <MentionCount count={tasksUnread.mentions} /> } : {})}
         chevron
         onPress={() => open("/issues")}
+      />
+    ),
+    missions: (
+      <GroupedRow
+        key="missions"
+        icon="flag"
+        label={t("shell.missions")}
+        chevron
+        onPress={() => open("/conversations/missions")}
       />
     ),
     routines: (

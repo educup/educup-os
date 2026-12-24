@@ -160,7 +160,7 @@ A mission has no budget. What runs on a connected machine (Claude Code, Codex) u
 - **Close and archive.** A person's reply in a closed thread reopens it inside the message insert statement (one conditional update by root id). Posting by a person in an archived thread is refused with `thread.archived` (409); an agent's run already going still posts its reply. Unarchiving returns to closed or open.
 - **Who sees** a thread in lists: the people who read its channel. In this codebase reading a channel needs membership (public channels too, like search for people), so the Threads page lists threads of the channels and DMs the person is in.
 - **Context:** a run in a thread with a range reads the range (minus exclusions, oldest first) instead of the channel before the root; moved messages are read once, as replies. A range longer than the window loses its oldest messages (the thread summary covers the thread, not the range), and the prompt says the thread came from that part of the conversation.
-- **Not yet:** per-thread unread counts (reads are per channel) and the close-with-work-running choices (the web asks; the server closes). The "Missões" tab is `tab=missions` (see "Missions as built").
+- **Not yet:** per-thread unread counts (reads are per channel) and the close-with-work-running choices (the web asks; the server closes). The "Missões" tab was `tab=missions`; since 2026-12-24 the missions have a page of their own, `/missions` (ADR 0333).
 
 ### Background tasks as built (sections 1, 4 and 5)
 
