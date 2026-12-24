@@ -914,6 +914,8 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
   /* No named areas here: a cell's column is the table's line of its name. The row's start room stands in the
      number's column; a cell keeps its own room from its column's hairlines. */
   .issue-table .issue-list__row {
+    /* With its cells over it, all in one line: placed by itself it would go under them. */
+    grid-row: 1;
     grid-template-areas: none;
     gap: 0;
     padding: 10px 0 10px 14px;
@@ -946,6 +948,8 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
   }
   /* A cell to change, over what the row says in its column: the whole cell, from hairline to hairline. */
   .issue-table .issue-cell {
+    /* Over the row's link, which is positioned too and comes before it. */
+    position: relative;
     display: block;
     grid-row: 1;
     align-self: stretch;
