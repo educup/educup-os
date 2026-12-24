@@ -8,10 +8,8 @@ import {
   useIssueProjects,
   useIssueSprints,
   useIssues,
-  useIssuesView,
   usePrivateBoard,
   useProjectIndicator,
-  useSetIssuesView,
   useUnreadTasks,
 } from "@agenteschat/client";
 import { dueLabel } from "@agenteschat/client/lib/format";
@@ -28,16 +26,10 @@ import {
   sortReads,
   withFirstSort,
 } from "@agenteschat/client/lib/issue-sorts";
-import { hasViews } from "@agenteschat/client/lib/issue-views";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
-import {
-  ISSUES_VIEW_DEFAULT,
-  issueInView,
-  issueSliceKeys,
-  SPRINT_FILTERS,
-  sliceCounts,
-} from "@agenteschat/client/lib/issues-view";
+import { issueInView, issueSliceKeys, SPRINT_FILTERS, sliceCounts } from "@agenteschat/client/lib/issues-view";
 import { can } from "@agenteschat/client/lib/permissions";
+import { projectSync } from "@agenteschat/client/lib/project-sync";
 import { type SprintMark, sprintDates, sprintMarks } from "@agenteschat/client/lib/sprints";
 import { STAGE_COLOR, taskColors } from "@agenteschat/client/lib/task-colors";
 import { bodyTones } from "@agenteschat/ui/agent/engine";
@@ -101,6 +93,7 @@ import {
   togglePicked,
 } from "./logic";
 import { PrivateIssue } from "./PrivateIssue";
+import { ProjectGitHub } from "./ProjectGitHub";
 import {
   AssigneeFace,
   BoardCard,
@@ -146,9 +139,10 @@ const NO_SPRINTS: ProjectSprints[] = [];
  * bar: one header and one pull to refresh in both views (a column scrolling on its own would leave the large title
  * standing over it, and a second scroll under the page's). Switching views is a choice made often: it doesn't animate
  * beyond the control's own slide. The project chip opens its pushed picker; both views then show only that project's
- * tasks (or those with none), which the server filters, and a new task starts in it. Beside it, whose tasks to look at,
+ * tasks (or those with none), which the server filters, and a new task starts in it. Beside it, GitHub's mark with how
+ * that project syncs, then whose tasks to look at,
  * one person or agent at a time with how many each has (the web's "Slice by"), and in a workspace with sprints which
- * ones, and Lista by sprint; then the order inside each group, the one saved for the person on every device. Columns and
+ * ones, and Lista by sprint; then the order inside each group. Columns and
  * a project's own sprints are edited on the web. A named view (ADR 0333) sets all of that at once, and what is picked then
  * is a change to it, the person's own until they save it.
  *
@@ -167,21 +161,21 @@ function Tasks() {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const all = useIssues(orgId);
-  const projects = useIssueProjects(orgId).data?.projects ?? [];
+  const known = useIssueProjects(orgId).data?.projects;
+  const projects = known ?? [];
   const [ownView, setView] = useState<TaskView>("list");
-  // "": every task. A project's id, or `none`.
-  const [filter, setFilter] = useState("");
-  // A project deleted while it was picked: every task again.
-  const shown = liveProjectFilter(projects, filter);
-  const views = useTaskViews(shown);
-  const named = views.current?.mine ?? null;
+  const views = useTaskViews();
+  const { named, own } = views;
+  // The open view's: "" for every task, a project's id, or `none`. One deleted while it was picked: every task again.
+  const shown = known ? liveProjectFilter(known, own.project) : own.project;
+  const setFilter = (project: string) => views.change({ project });
   const privateBoard = usePrivateBoard(orgId, projects.find((p) => p.id === shown)?.id, (key) =>
     t(key as "githubApp.pickTask"),
   );
   const project = projects.find((p) => p.id === shown);
   const [scope, setScope] = useState("mine");
-  const [provider, setProvider] = useState("");
-  const issues = useIssues(orgId, provider, shown, { mine: scope === "mine" });
+  const provider = own.github;
+  const issues = useIssues(orgId, provider, shown, { mine: scope === "mine", enabled: !views.loading });
   const githubOptions = useMemo(() => githubFilters(all.data ?? [], provider, t), [all.data, provider, t]);
   const pickGithub = async () => {
     const value = await pickOne({
@@ -193,7 +187,7 @@ function Tasks() {
         ...githubOptions.map((o) => ({ key: o.value, label: o.label })),
       ],
     });
-    if (value) setProvider(value === "all" ? "" : value);
+    if (value) views.change({ github: value === "all" ? "" : value });
   };
   const columns = useIssueColumns(orgId);
   const pull = usePullRefresh(() => Promise.all([issues.refetch(), columns.refetch()]));
@@ -201,22 +195,7 @@ function Tasks() {
   const mayNew = mayCreate(org, "task");
   const manager = can(org, "manage_connectors") && can(org, "post") && !project?.archived;
   const indicator = useProjectIndicator(orgId, project?.id, manager);
-  const repositories = privateBoard
-    ? privateBoard.repositories?.length
-      ? privateBoard.repositories
-      : Array.from(new Set(privateBoard.items.map((i) => i.repository)))
-    : indicator?.repositories;
-  const mode = indicator?.mode ?? privateBoard?.mode;
-  const summary = mode
-    ? [
-        "GitHub",
-        indicator?.failed
-          ? t("githubApp.syncTitles.failed")
-          : t(("githubApp.state_" + (indicator?.state ?? privateBoard?.state ?? "active")) as "githubApp.state_active"),
-        t(("githubApp.syncTitles." + mode) as "githubApp.syncTitles.once"),
-        ...(repositories ?? []),
-      ].join(" · ")
-    : undefined;
+  const sync = project ? projectSync(manager, indicator, privateBoard) : null;
 
   const openNew = () =>
     project && !project.archived
@@ -240,9 +219,6 @@ function Tasks() {
   // Whose tasks: `person:<id>`, `agent:<id>`, `none`, or "" for everyone's. Mine are already one person's.
   const [picked, setPicked] = useState("");
   const ownWho = scope === "team" ? picked : "";
-  // The order chosen with no view open, on the web or here.
-  const { sorts: ownSorts } = useIssuesView(orgId).data ?? ISSUES_VIEW_DEFAULT;
-  const changeOwn = useSetIssuesView(orgId);
   const look = useMemo(
     () =>
       lookOf(named, {
@@ -250,9 +226,11 @@ function Tasks() {
         bySprint: ownBySprint,
         sprint: planned ? ownSprint : "",
         who: ownWho,
-        sorts: ownSorts,
+        sorts: own.sorts,
+        project: own.project,
+        github: own.github,
       }),
-    [named, ownView, ownBySprint, planned, ownSprint, ownWho, ownSorts],
+    [named, ownView, ownBySprint, planned, ownSprint, ownWho, own],
   );
   const view: TaskView = look.layout;
   const bySprint = look.group === "sprint";
@@ -361,9 +339,9 @@ function Tasks() {
     if (named) views.change({ sprints: sprint ? [sprint] : [] });
     else setSprint(sprint);
   };
-  // Every rule of the order, of which this screen changes the first: in the open view, or the person's own.
+  // Every rule of the order, of which this screen changes the first.
   const { sorts } = look;
-  const setSorts = (next: IssueSort[]) => (named ? views.change({ sorts: next }) : changeOwn({ sorts: next }));
+  const setSorts = (next: IssueSort[]) => views.change({ sorts: next });
   const [rule] = sorts;
   const ownFields = useMemo(
     () => projectSprints.filter((p) => !project || p.projectId === project.id).flatMap((p) => selectFields(p.fields)),
@@ -460,7 +438,7 @@ function Tasks() {
               onChange={(k) => (named ? views.change({ layout: k as TaskView }) : setView(k as TaskView))}
             />
             {/* One row of chips, wrapping: the view first, then what it holds. */}
-            <TaskViewRow at={hasViews(shown) ? views : null} look={look}>
+            <TaskViewRow at={views} look={look}>
               {projects.length > 0 || can(org, "post") ? (
                 <PropChip
                   label={t("issues.projects.label")}
@@ -469,6 +447,7 @@ function Tasks() {
                   onPress={pickProject}
                 />
               ) : null}
+              {sync ? <ProjectGitHub sync={sync} onSettings={manager ? pickProject : undefined} /> : null}
               {scope === "team" || whose.length > 0 ? (
                 <PropChip
                   label={t("issues.form.assignee")}
@@ -519,25 +498,6 @@ function Tasks() {
               ) : null}
             </TaskViewRow>
           </View>
-          {project && (manager || summary) && (
-            <GroupedRow
-              label={summary ?? t("githubApp.setup.settings")}
-              labelLines={0}
-              sub={
-                summary
-                  ? manager
-                    ? t("githubApp.setup.settings")
-                    : undefined
-                  : // GitHub answers in seconds: until then the project isn't "not connected".
-                    t(
-                      indicator === undefined || privateBoard === undefined
-                        ? "common.loading"
-                        : "githubApp.notConnected",
-                    )
-              }
-              {...(manager ? { onPress: pickProject } : {})}
-            />
-          )}
           {privateBoard?.actions.canCreate && !privateBoard.actions.active && (
             <GroupedRow label={t("githubApp.private_create")} onPress={() => privateBoard.actions.open()} />
           )}
@@ -603,7 +563,7 @@ function Tasks() {
                         narrowed={Boolean(shown) || isFiltered(look)}
                         onAll={() => {
                           if (named && isFiltered(look)) return views.change(NO_FILTERS);
-                          setFilter("");
+                          views.change({ project: "", github: "" });
                           setPicked("");
                           setSprint("");
                         }}

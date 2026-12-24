@@ -26,6 +26,7 @@ const named = (id: string, name: string, over: Partial<IssuesView> = {}, rest: P
   view: look(over),
   mine: look(over),
   open: false,
+  last: false,
   ...rest,
 });
 
@@ -88,7 +89,7 @@ describe("the tabs of the tasks' views", () => {
     expect(chosen()).toBe("Lista");
     expect(isList()).toBe(true);
     expect(search(app).view).toBe(A);
-    expect(calls(state, "openView")).toEqual([[null, A]]);
+    expect(calls(state, "openView")).toEqual([[A]]);
     // Pressed and focused, it is still one page to go back from.
     await act(async () => app.router.history.back());
     await settle(6);
@@ -104,7 +105,7 @@ describe("the tabs of the tasks' views", () => {
     cleanup();
     const other = await go(views(), `?view=${B}`);
     expect(chosen()).toBe("Quadro");
-    expect(calls(other.state, "openView")).toEqual([[null, B]]);
+    expect(calls(other.state, "openView")).toEqual([[B]]);
   });
 
   test("a view that is gone, or was never theirs, opens their own without an error", async () => {
@@ -115,9 +116,7 @@ describe("the tabs of the tasks' views", () => {
     // Someone else deletes the one that is open.
     await openTab("Lista");
     state.issueViews = [];
-    await act(
-      async () => void app.services.queryClient.invalidateQueries({ queryKey: ["org", ORG_ID, "issue-views"] }),
-    );
+    await act(async () => void app.services.queryClient.invalidateQueries({ queryKey: ["org", ORG_ID, "task-views"] }));
     await settle(8);
     expect(tabs()).toEqual(["Minha exibição"]);
     expect(isList()).toBe(false);
@@ -137,7 +136,7 @@ describe("the tabs of the tasks' views", () => {
     await click(save);
     await settle(6);
     expect(calls(state, "createView")).toEqual([
-      [{ name: "Por pessoa", projectId: null, private: true, view: look({ layout: "list", group: "assignee" }) }],
+      [{ name: "Por pessoa", private: true, view: look({ layout: "list", group: "assignee" }) }],
     ]);
     expect(screen().queryByRole("dialog")).toBeNull();
     expect(chosen()).toContain("Por pessoa");
@@ -169,7 +168,7 @@ describe("the tabs of the tasks' views", () => {
     expect(state.issueViews?.[0]?.view.sort).toBe("priority");
     expect(saves()).toBeNull();
     // The person's own view heard nothing of it.
-    expect(state.calls.some((c) => c.method === "orgs.setIssuesView")).toBe(false);
+    expect(calls(state, "keepView").every(([id]) => id === A)).toBe(true);
   });
 
   test("the order alone changes a view: one more field after the same first one, saved or discarded whole", async () => {
@@ -218,12 +217,7 @@ describe("the tabs of the tasks' views", () => {
 
   test("a tab's menu: another name, a copy, its place, who sees it, and deleting asks first", async () => {
     const { state } = await go([named(A, "Lista", { layout: "list" }), named(B, "Quadro")], `?view=${A}`);
-    expect(
-      within(await menu("Lista"))
-        .getByRole("menuitem", { name: "Mover para a esquerda" })
-        .getAttribute("aria-disabled"),
-    ).toBe("true");
-    await click(screen().getByRole("menuitem", { name: "Mover para a direita" }));
+    await click(within(await menu("Lista")).getByRole("menuitem", { name: "Mover para a direita" }));
     expect(tabs()).toEqual(["Minha exibição", "Quadro", "Lista"]);
     await click(within(await menu("Lista")).getByRole("menuitemradio", { name: "Só você" }));
     expect(calls(state, "updateView").at(-1)).toEqual([A, { private: true }]);
@@ -278,21 +272,6 @@ describe("the tabs of the tasks' views", () => {
     expect(search(app).view).toBe(many[0]?.id);
   });
 
-  test("each project's board has its own tabs, and the tasks with no project have none", async () => {
-    const state = seedState();
-    const api = createFakeApi(state);
-    const project = await api.issues.createProject(ORG_ID, { name: "Site", color: "teal" });
-    state.issueViews = [named(A, "De todas"), named(B, "Do site", {}, { projectId: project.id })];
-    const app = await renderApp(`/org/${ORG_ID}/issues?project=${project.id}`, { api });
-    await settle(6);
-    expect(tabs()).toEqual(["Minha exibição", "Do site"]);
-    await openTab("Do site");
-    expect(search(app)).toMatchObject({ project: project.id, view: B });
-    await act(async () => void app.router.navigate({ to: ".", search: { project: "none" } as never }));
-    await settle(6);
-    expect(screen().queryAllByRole("tab")).toHaveLength(0);
-  });
-
   test("who only reads tasks changes no shared view, but keeps their own", async () => {
     const { state } = await go([named(A, "Lista", { layout: "list" })], `?view=${A}`, (s) => {
       for (const o of s.me?.organizations ?? []) o.permissions = ["read"];
@@ -309,5 +288,234 @@ describe("the tabs of the tasks' views", () => {
     expect(own.getAttribute("aria-checked")).toBe("true");
     expect(own).toHaveProperty("disabled", true);
     expect(state.calls.some((c) => c.method === "issues.createView")).toBe(false);
+  });
+});
+
+const cards = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-card]")].map((c) => Number(c.dataset.card)).sort();
+const title = () => screen().getByRole("heading", { level: 1 }).textContent;
+const saves = () => screen().queryByRole("button", { name: "Salvar alterações" });
+const back = async (app: Services) => {
+  await act(async () => app.router.history.back());
+  await settle(8);
+};
+
+describe("a view holds its project", () => {
+  /** Two projects with a task each, and one view over the first. */
+  async function shop(search: (ids: { site: string; shop: string }) => string, over: Partial<NamedIssuesView> = {}) {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const site = await api.issues.createProject(ORG_ID, { name: "Site", color: "teal" });
+    const store = await api.issues.createProject(ORG_ID, { name: "Loja", color: "amber" });
+    const tasks = await api.issues.list(ORG_ID, {});
+    for (const [number, projectId] of [
+      [131, site.id],
+      [132, store.id],
+    ] as const)
+      await api.issues.update(ORG_ID, tasks.find((i) => i.number === number)?.id ?? "", { projectId });
+    state.issueViews = [
+      named(A, "De todas"),
+      // As a server of before the project was in the view still has it: only its place says it.
+      named(B, "Do site", { project: site.id }, { projectId: site.id, ...over }),
+    ];
+    const app = await renderApp(`/org/${ORG_ID}/issues${search({ site: site.id, shop: store.id })}`, { api });
+    await settle(8);
+    return { state, api, app, site: site.id, store: store.id, view: () => state.issueViews?.find((v) => v.id === B) };
+  }
+  const all = ["Minha exibição", "De todas", "Do site"];
+  const pickProject = async (name: RegExp) => {
+    await click(document.querySelector(".issues-project-filter .ac-filter__trigger") as HTMLElement);
+    await click(screen().getByRole("option", { name }));
+    await settle(8);
+  };
+
+  test("the tabs are the same over any project, and opening a view chooses its own", async () => {
+    const { app, site } = await shop(() => "");
+    expect(tabs()).toEqual(all);
+    await openTab("Do site");
+    expect(title()).toBe("Site");
+    expect(cards()).toEqual([131]);
+    expect(search(app)).toMatchObject({ view: B, project: site });
+    expect(saves()).toBeNull();
+    await openTab("De todas");
+    expect(title()).toBe("Tarefas");
+    expect(search(app).project).toBeUndefined();
+    await back(app);
+    expect(chosen()).toBe("Do site");
+    expect(title()).toBe("Site");
+    cleanup();
+    await shop(() => "?project=none");
+    expect(tabs()).toEqual(all);
+    expect(title()).toBe("Sem projeto");
+  });
+
+  test("choosing a project is a change to the open view, which Back takes back, Discard too, and Save keeps", async () => {
+    const { app, state, store, site, view } = await shop(() => `?view=${B}`);
+    expect(title()).toBe("Site");
+    await pickProject(/^Loja/);
+    expect(tabs()).toHaveLength(3);
+    expect(chosen()).toContain("Do site");
+    expect(title()).toBe("Loja");
+    expect(cards()).toEqual([132]);
+    expect(search(app)).toMatchObject({ view: B, project: store });
+    expect(view()?.mine.project).toBe(store);
+    expect(view()?.view.project).toBe(site);
+    expect(saves()).toBeTruthy();
+    await back(app);
+    expect(title()).toBe("Site");
+    expect(view()?.mine.project).toBe(site);
+    expect(saves()).toBeNull();
+    // Every task is a choice too.
+    await click(screen().getByRole("button", { name: "Limpar Projeto" }));
+    await settle(8);
+    expect(title()).toBe("Tarefas");
+    expect(search(app).project).toBe("all");
+    expect(saves()).toBeTruthy();
+    await click(screen().getByRole("button", { name: "Descartar" }));
+    await settle(8);
+    expect(title()).toBe("Site");
+    expect(view()?.mine.project).toBe(site);
+    expect(saves()).toBeNull();
+    await pickProject(/^Loja/);
+    await click(saves() as HTMLElement);
+    await settle(8);
+    expect(view()).toMatchObject({ projectId: store, view: { project: store }, mine: { project: store } });
+    expect(title()).toBe("Loja");
+    expect(saves()).toBeNull();
+    // My own view heard nothing of it.
+    expect(state.issuesView).toBeUndefined();
+  });
+
+  test("a link shows the project it names, and changes nothing the person keeps", async () => {
+    const { app, store, state, view, site } = await shop(({ shop }) => `?view=${B}&project=${shop}`);
+    expect(chosen()).toContain("Do site");
+    expect(title()).toBe("Loja");
+    expect(search(app).project).toBe(store);
+    expect(saves()).toBeTruthy();
+    expect(calls(state, "keepView")).toEqual([]);
+    // Another change of theirs doesn't take the link's project along.
+    await click(screen().getByRole("button", { name: "Descartar" }));
+    await settle(8);
+    expect(title()).toBe("Site");
+    expect(view()?.mine.project).toBe(site);
+  });
+
+  test("a link to a project's board alone opens the view of it opened last, or the person's own over it", async () => {
+    await shop(({ site }) => `?project=${site}`, { open: true });
+    expect(chosen()).toBe("Do site");
+    expect(title()).toBe("Site");
+    cleanup();
+    const { state } = await shop(({ shop }) => `?project=${shop}`);
+    expect(chosen()).toContain("Minha exibição");
+    expect(title()).toBe("Loja");
+    expect(calls(state, "keepView")).toEqual([]);
+  });
+
+  test("someone else saves another project in it: the screen follows, unless the person had chosen one", async () => {
+    const { app, view, store, site } = await shop(() => `?view=${B}`);
+    const again = async () => {
+      await act(
+        async () => void app.services.queryClient.invalidateQueries({ queryKey: ["org", ORG_ID, "task-views"] }),
+      );
+      await settle(8);
+    };
+    const save = (project: string, mine: string) => {
+      const now = view();
+      if (now) Object.assign(now, { projectId: project, view: look({ project }), mine: look({ project: mine }) });
+    };
+    save(store, store);
+    await again();
+    expect(title()).toBe("Loja");
+    expect(search(app).project).toBe(store);
+    expect(saves()).toBeNull();
+    await click(screen().getByRole("button", { name: "Limpar Projeto" }));
+    await settle(8);
+    save(site, "");
+    await again();
+    expect(title()).toBe("Tarefas");
+    expect(saves()).toBeTruthy();
+  });
+
+  test("a project deleted: the view over it stays, over every task", async () => {
+    const { app, api, site } = await shop(() => `?view=${B}`);
+    await act(async () => {
+      await api.issues.deleteProject(ORG_ID, site);
+      void app.services.queryClient.invalidateQueries({ queryKey: ["org", ORG_ID, "issues", "projects"] });
+    });
+    await settle(10);
+    expect(tabs()).toEqual(all);
+    expect(chosen()).toBe("Do site");
+    expect(title()).toBe("Tarefas");
+    expect(search(app).project).toBeUndefined();
+    expect(saves()).toBeNull();
+  });
+
+  test("the GitHub filter is the view's, and the words searched for are not", async () => {
+    const { state, api, app } = await shop(() => `?view=${B}`);
+    const task = (await api.issues.list(ORG_ID, {})).find((i) => i.number === 131);
+    await api.issues.update(ORG_ID, task?.id ?? "", { githubUrl: "https://github.com/example/site/issues/1" });
+    await act(async () => void app.services.queryClient.invalidateQueries({ queryKey: ["org", ORG_ID, "issues"] }));
+    await settle(8);
+    await click(document.querySelector(".issues-github-filter .ac-filter__trigger") as HTMLElement);
+    await click(screen().getByRole("option", { name: "example/site" }));
+    await settle(6);
+    expect(state.issueViews?.[1]?.mine.github).toBe("repo:example/site");
+    expect(saves()).toBeTruthy();
+    await click(screen().getByRole("button", { name: "Descartar" }));
+    await settle(6);
+    await act(async () =>
+      fireEvent.change(screen().getByRole("searchbox", { name: "Buscar tarefas" }), { target: { value: "x" } }),
+    );
+    await settle(6);
+    expect(saves()).toBeNull();
+  });
+});
+
+describe("my own view is one like the others", () => {
+  test("renamed, copied and moved among the tabs, never deleted nor shared", async () => {
+    const { state } = await go([named(A, "Lista", { layout: "list" }), named(B, "Quadro")]);
+    const items = within(await menu("Minha exibição"));
+    expect(items.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Renomear",
+      "Duplicar",
+      "Mover para a esquerda",
+      "Mover para a direita",
+    ]);
+    expect(items.queryAllByRole("menuitemradio")).toEqual([]);
+    expect(items.getByRole("menuitem", { name: "Mover para a esquerda" }).getAttribute("aria-disabled")).toBe("true");
+    await click(items.getByRole("menuitem", { name: "Mover para a direita" }));
+    expect(tabs()).toEqual(["Lista", "Minha exibição", "Quadro"]);
+    await click(within(await menu("Minha exibição")).getByRole("menuitem", { name: "Renomear" }));
+    const dialog = screen().getByRole("dialog", { name: "Renomear" });
+    const name = within(dialog).getByLabelText("Nome") as HTMLInputElement;
+    expect(name.value).toBe("Minha exibição");
+    fireEvent.change(name, { target: { value: "Meu dia" } });
+    await click(within(dialog).getByRole("button", { name: "Salvar" }));
+    expect(chosen()).toBe("Meu dia");
+    expect(calls(state, "updateView").at(-1)).toEqual(["mine", { name: "Meu dia" }]);
+    await click(within(await menu("Meu dia")).getByRole("menuitem", { name: "Duplicar" }));
+    await settle(6);
+    expect(chosen()).toContain("Meu dia (cópia)");
+    expect(state.issueViews?.at(-1)).toMatchObject({ private: true });
+  });
+
+  test("as it was the day this came, then a change waits to be saved or discarded", async () => {
+    const { state } = await go([], "", (s) => {
+      s.issuesView = look({ layout: "list", collapsed: ["x"] });
+    });
+    expect(isList()).toBe(true);
+    expect(saves()).toBeNull();
+    const byPriority = () => click(screen().getByRole("button", { name: "Prioridade", pressed: false }));
+    await byPriority();
+    expect(tab(/Alterações não salvas/)).toBeTruthy();
+    await click(screen().getByRole("button", { name: "Descartar" }));
+    await settle(4);
+    expect(state.issuesView).toMatchObject({ sort: "manual", collapsed: ["x"], layout: "list" });
+    expect(saves()).toBeNull();
+    await byPriority();
+    await click(saves() as HTMLElement);
+    expect(calls(state, "updateView").at(-1)?.[0]).toBe("mine");
+    expect(state.issuesView?.sort).toBe("priority");
+    expect(saves()).toBeNull();
   });
 });

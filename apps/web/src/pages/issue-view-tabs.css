@@ -1,23 +1,31 @@
 /* The tabs of the tasks' views (ADR 0333): one row that slides sideways, "+" and ⋯ always in reach after it. */
 .issue-views {
+  --views-save: 16rem;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
-/* As wide as its tabs, down to what "+" and ⋯ leave it: past that it slides. */
+/* As wide as its tabs, down to what "+", ⋯ and the open one's Discard and Save leave it: past that it slides. Their room
+   is kept with nothing to save too, so a change moves nothing. */
 .issue-views__strip {
   flex: 0 1 auto;
   min-width: 0;
-  max-width: calc(100% - 2 * (var(--control-h-sm) + var(--space-2)));
+  max-width: calc(100% - 2 * (var(--control-h-sm) + var(--space-2)) - var(--views-save));
 }
 .issue-views__tab {
   display: inline-flex;
+  vertical-align: top;
   align-items: center;
   gap: var(--space-1);
 }
-/* After the ⋯, or whole under the tabs where they don't fit beside them. */
+/* After the ⋯, as icons where its words don't fit. */
 .issue-views__save {
   display: inline-flex;
+  flex: none;
   gap: var(--space-2);
+}
+@media (max-width: 1199px) {
+  .issue-views {
+    --views-save: calc(2 * (var(--control-h-sm) + var(--space-2)));
+  }
 }

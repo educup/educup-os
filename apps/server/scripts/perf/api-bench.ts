@@ -330,7 +330,7 @@ async function webReads(ask: <T>(path: string) => Promise<T>, org: string, busie
       ...["missions?status=waiting_you&limit=50", "notifications?filter=all&limit=50", "recents", "routines"],
       calendar(0, 14),
     ]),
-    ...at("Tasks", ["issues", "issue-columns", "issue-projects", "issue-sprints", "issue-views", "me/issues-view"]),
+    ...at("Tasks", ["issues", "issue-columns", "issue-projects", "issue-sprints", "issue-views"]),
     ...at("Threads", ["threads?tab=following"]),
     ...at("Inbox", ["notifications?filter=forYou&limit=50", "data-sharing/pending"]),
     ...at("Drive", [

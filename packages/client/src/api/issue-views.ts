@@ -1,20 +1,20 @@
 import { type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { isUuid } from "../lib/format";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { keys } from "./keys";
 import type { IssuesView, NamedIssuesView, NamedIssuesViewInput, NamedIssuesViewPatch } from "./types";
 
-/** Whole even from a server, or a snapshot on this device, of before a part of a view. */
-const whole = (v: NamedIssuesView): NamedIssuesView => ({
-  ...v,
-  view: withIssuesView(v.view, {}),
-  mine: withIssuesView(v.mine, {}),
-});
+/** Whole even from a server, or a snapshot on this device, of before a part of a view: its project was its place. */
+const whole = (v: NamedIssuesView): NamedIssuesView => {
+  const filled = (view: Partial<IssuesView>) => withIssuesView({ project: v.projectId ?? "", ...view }, {});
+  return { ...v, view: filled(v.view), mine: filled(v.mine) };
+};
 
 const allWhole = (views: NamedIssuesView[]) => views.map(whole);
 
-/** Tasks' named views (ADR 0333), of every place at once: going from one board to another waits for nothing. */
+/** Tasks' views (ADR 0333), mine among the named ones, in the tabs' order. */
 export const issueViewsQuery = (api: ApiClient, orgId: string) =>
   queryOptions({
     queryKey: keys.issueViews(orgId),
@@ -30,7 +30,7 @@ export type IssueViewAction =
   | ({ type: "create" } & NamedIssuesViewInput)
   | ({ type: "update"; viewId: string } & NamedIssuesViewPatch)
   | { type: "keep"; viewId: string; view: IssuesView }
-  | { type: "open"; projectId: string | null; viewId: string | null }
+  | { type: "open"; view: Pick<NamedIssuesView, "id" | "projectId"> }
   | { type: "delete"; viewId: string };
 
 /** The list as it will be once the server has done it. */
@@ -40,8 +40,10 @@ function after(views: NamedIssuesView[], action: IssueViewAction): NamedIssuesVi
       return views;
     case "keep":
       return views.map((v) => (v.id === action.viewId ? { ...v, mine: action.view } : v));
-    case "open":
-      return views.map((v) => (v.projectId === action.projectId ? { ...v, open: v.id === action.viewId } : v));
+    case "open": {
+      const { id, projectId } = action.view;
+      return views.map((v) => ({ ...v, last: v.id === id, open: v.projectId === projectId ? v.id === id : v.open }));
+    }
     case "delete":
       return views.filter((v) => v.id !== action.viewId);
     case "update": {
@@ -52,19 +54,15 @@ function after(views: NamedIssuesView[], action: IssueViewAction): NamedIssuesVi
               ...v,
               ...(name === undefined ? {} : { name }),
               ...(own === undefined ? {} : { private: own }),
-              ...(view ? { view, mine: view } : {}),
+              ...(view ? { view, mine: view, projectId: isUuid(view.project) ? view.project : null } : {}),
             }
           : v,
       );
       const from = next.findIndex((v) => v.id === action.viewId);
+      const to = move === "left" ? from - 1 : from + 1;
       const tab = next[from];
-      if (!move || !tab) return next;
-      // Its neighbour in the same place: the list holds every place's.
-      const step = move === "left" ? -1 : 1;
-      let to = from + step;
-      while (next[to] && next[to]?.projectId !== tab.projectId) to += step;
       const other = next[to];
-      if (other) {
+      if (move && tab && other) {
         next[to] = tab;
         next[from] = other;
       }
@@ -98,7 +96,7 @@ export function useIssueViewAction(orgId: string) {
           return whole(await api.issues.keepView(orgId, action.viewId, action.view));
         case "open":
           // Only remembered for next time: one deleted meanwhile is nothing to tell.
-          await api.issues.openView(orgId, action.projectId, action.viewId).catch(() => undefined);
+          await api.issues.openView(orgId, action.view).catch(() => undefined);
           return;
         case "delete":
           await api.issues.deleteView(orgId, action.viewId);
@@ -123,14 +121,17 @@ export function useIssueViewAction(orgId: string) {
   });
 }
 
-/** Changes how I look at a view (`null`: back to the default), for me alone until I save it. */
+/** Changes how I look at a view (`null`: back to the default look, over the same tasks), for me alone until I save it. */
 export function useKeepIssueView(orgId: string) {
   const qc = useQueryClient();
   const { mutate } = useIssueViewAction(orgId);
   return (viewId: string, change: IssuesViewChange | null) => {
     // From the latest on screen, so two quick changes never undo each other.
-    const now = qc.getQueryData<NamedIssuesView[]>(keys.issueViews(orgId))?.find((v) => v.id === viewId)?.mine;
-    mutate({ type: "keep", viewId, view: withIssuesView((change && now) || ISSUES_VIEW_DEFAULT, change ?? {}) });
+    const found = qc.getQueryData<NamedIssuesView[]>(keys.issueViews(orgId))?.find((v) => v.id === viewId);
+    if (!found) return;
+    const now = whole(found).mine;
+    const { project, github } = now;
+    mutate({ type: "keep", viewId, view: withIssuesView(now, change ?? { ...ISSUES_VIEW_DEFAULT, project, github }) });
   };
 }
 

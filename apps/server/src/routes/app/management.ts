@@ -33,6 +33,7 @@ import {
   ISSUES_SORTS,
   ISSUES_VIEW_ASSIGNEE,
   ISSUES_VIEW_FIELD,
+  ISSUES_VIEW_GITHUB,
   ISSUES_VIEW_GROUP,
   ISSUES_VIEW_LABEL_MAX,
   ISSUES_VIEW_MAX_ASSIGNEES,
@@ -41,6 +42,7 @@ import {
   ISSUES_VIEW_MAX_SORTS,
   ISSUES_VIEW_MAX_SPRINTS,
   ISSUES_VIEW_PRIORITIES,
+  ISSUES_VIEW_PROJECT,
   ISSUES_VIEW_SPRINT,
   inviteMany,
   isAgentesCloud,
@@ -215,6 +217,9 @@ export const IssuesView = z
       .max(ISSUES_VIEW_MAX_SORTS)
       .optional(),
     fields: IssueCardFields,
+    // Absent from an app of before them: they stay as they are.
+    project: z.string().regex(ISSUES_VIEW_PROJECT).optional(),
+    github: z.string().regex(ISSUES_VIEW_GITHUB).optional(),
     assignees: z.array(z.string().regex(ISSUES_VIEW_ASSIGNEE)).max(ISSUES_VIEW_MAX_ASSIGNEES),
     priorities: z.array(z.enum(ISSUES_VIEW_PRIORITIES)).max(ISSUES_VIEW_PRIORITIES.length),
     // Absent from an app of before them: each at its default.
@@ -229,7 +234,7 @@ export const IssuesView = z
   })
   .openapi("IssuesView", {
     description:
-      "How you look at Tarefas in one workspace: `board` or `list`, grouped by `stage`, `assignee`, `priority`, `sprint` or a project's own field (`field:<id>`), the field the panel beside them splits them by (`slice`), in `manual` order (the board's), by `stage` (then the most urgent), by `priority`, by `due` date or by the last change (`updated`), or by several fields (`sorts`: each breaks the ties of the one before, `desc` for its largest first, a task with nothing in it last; `sort` then says the first one's name, or `manual`, and a `sort` that differs from it replaces them), what the cards show (`fields`), the assignee filter (`agent:<id>`, `person:<id>`, `none`), the priority filter, the label filter and the sprint filter (`previous`, `current`, `next`, `none` or a sprint's id) (empty: every task), which finished tasks show (`all`, `recent`: changed in the last 7 days, `hidden`), whether canceled tasks show, whether groups with no task show (`hideEmpty`), the groups folded shut (`collapsed`: column ids, assignee keys, priorities or sprint ids), and the widths given to the list's columns in pixels (`widths`: `title` and the card fields; only the ones changed, each between its column's least and most).",
+      "How you look at Tarefas in one workspace: `board` or `list`, grouped by `stage`, `assignee`, `priority`, `sprint` or a project's own field (`field:<id>`), the field the panel beside them splits them by (`slice`), in `manual` order (the board's), by `stage` (then the most urgent), by `priority`, by `due` date or by the last change (`updated`), or by several fields (`sorts`: each breaks the ties of the one before, `desc` for its largest first, a task with nothing in it last; `sort` then says the first one's name, or `manual`, and a `sort` that differs from it replaces them), what the cards show (`fields`), the tasks it is over (`project`: empty for every one, `none` for the ones in no project, or a project's id), the GitHub filter (`github`: `provider:github`, `has:pr`, `sync:<state>`, `repo:<owner/name>`), the assignee filter (`agent:<id>`, `person:<id>`, `none`), the priority filter, the label filter and the sprint filter (`previous`, `current`, `next`, `none` or a sprint's id) (empty: every task), which finished tasks show (`all`, `recent`: changed in the last 7 days, `hidden`), whether canceled tasks show, whether groups with no task show (`hideEmpty`), the groups folded shut (`collapsed`: column ids, assignee keys, priorities or sprint ids), and the widths given to the list's columns in pixels (`widths`: `title` and the card fields; only the ones changed, each between its column's least and most).",
   });
 
 const Settings = z
@@ -1212,7 +1217,7 @@ export function managementRoutes(deps: AppDeps) {
       security,
       summary: "Keep how you look at Tarefas in this workspace",
       description:
-        "Replaces your view with this one. Answers with what was kept: an assignee filter repeated is kept once.",
+        "Replaces your view with this one, saved at once. For apps of before it could be saved: `PUT …/issue-views/mine/mine` keeps a change unsaved. Answers with what was kept: an assignee filter repeated is kept once.",
       request: { params: OrgParams, body: body(z.object({ view: IssuesView })) },
       responses: { 200: json(z.object({ view: IssuesView })), ...errors },
     }),
