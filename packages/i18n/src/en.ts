@@ -10783,6 +10783,7 @@ export const en = {
     table: {
       task: "Task",
       github: "GitHub",
+      change: "Change {{column}} of #{{number}}",
       sortBy: "Sort by {{column}}",
       /** The name of the handle at a column's end in the task list: dragging it changes that column's width. */
       resize: "Resize column {{column}}",
@@ -10922,7 +10923,7 @@ export const en = {
     },
     drag: {
       role: "draggable task",
-      help: "Space picks the task up, the arrows move it, Space drops it and Esc cancels.",
+      help: "Space picks the task up, the arrows move it, Space drops it and Esc cancels. The right arrow goes to its fields.",
       picked: "You picked up #{{number}}. The arrows move it, Space drops it, Esc cancels.",
       moved: "#{{number}}: {{group}}, position {{position}} of {{total}}.",
       dropped: "You dropped #{{number}} in {{group}}.",

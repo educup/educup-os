@@ -10030,6 +10030,7 @@
     "table": {
       "task": "Tarea",
       "github": "GitHub",
+      "change": "Cambiar {{column}} de #{{number}}",
       "sortBy": "Ordenar por {{column}}",
       "resize": "Cambiar el ancho de la columna {{column}}"
     },
@@ -10186,7 +10187,7 @@
     },
     "drag": {
       "role": "tarea que se puede arrastrar",
-      "help": "Espacio toma la tarea, las flechas la mueven, Espacio la suelta y Esc cancela.",
+      "help": "Espacio toma la tarea, las flechas la mueven, Espacio la suelta y Esc cancela. La flecha derecha va a sus campos.",
       "picked": "Tomaste la #{{number}}. Las flechas la mueven, Espacio la suelta, Esc cancela.",
       "moved": "#{{number}}: {{group}}, posición {{position}} de {{total}}.",
       "dropped": "Soltaste la #{{number}} en {{group}}.",
