@@ -29,11 +29,11 @@
   display: inline-flex;
   align-items: center;
   vertical-align: top;
+  height: 1lh;
   gap: var(--space-2);
 }
-/* On the words' middle, and no taller than their line. */
 .issue-grouppick > .issue-pick {
-  margin-block: calc(-1 * var(--space-1));
+  margin: 0;
 }
 /* No pointer to rest on it: a group's box is always there, and picking with it shows the rows'. */
 @media (hover: none) {

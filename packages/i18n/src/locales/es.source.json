@@ -24176,6 +24176,12 @@
       "other": "{{count}} tasks went to {{name}}"
     }
   },
+  "issues.bulkChanged": {
+    "value": {
+      "one": "{{count}} task changed",
+      "other": "{{count}} tasks changed"
+    }
+  },
   "issues.undo": {
     "value": "Undo"
   },
