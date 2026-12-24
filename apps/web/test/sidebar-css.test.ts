@@ -169,13 +169,13 @@ test("a channel: gray when read, full ink and bold with the edge pill when unrea
   ]);
 });
 
-test("your face, a tile at the tool column's foot: its presence ring on the tile's plate while hovered or open", async () => {
+test("the account card at the sidebar's foot is raised, and its face's presence ring with it, but not on the rail", async () => {
   // The rail's counts sit on their tile's corner.
   const corner = ["position", "top", "right"];
   expect(corner.map((p) => value('.sidebar[data-rail="true"] .sidebar__unread', p))).toEqual(["absolute", "2px", "0"]);
   const presence = await Bun.file(join(import.meta.dir, "../src/components/presence.css")).text();
-  expect(declarations(presence, '.sidebar__me-tile:is(:hover, [data-state="open"])')).toEqual([
-    ["--presence-ring", "var(--side-hover)"],
+  expect(declarations(presence, '.sidebar:not([data-rail="true"]) .sidebar__me')).toEqual([
+    ["--presence-ring", "var(--raised)"],
   ]);
 });
 

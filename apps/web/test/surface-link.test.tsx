@@ -126,7 +126,8 @@ describe("the outside chat app's row in Contas vinculadas", () => {
     const status = document.getElementById("notice-surface-social-status");
     expect(status?.querySelector(".ac-avatar")).not.toBeNull();
     expect(status?.querySelector("img")).toBeNull();
-    expect(status?.textContent).toBe("@ana_example · Ana Example");
+    // Initials stand for the picture, which never loads from the other service.
+    expect(status?.textContent).toEndWith("@ana_example · Ana Example");
     expect(help?.closest(".ac-setrow")?.querySelector(".ac-setrow__title")?.textContent).toBe(X);
   });
 
