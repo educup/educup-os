@@ -75,13 +75,33 @@ export function SprintMarkChip({ mark }: { mark: SprintMark | undefined }) {
 const NO_SPRINT = "none";
 
 /** A task's sprint, on its page: none, and its project's around today. Nothing for a project with no sprints. */
-export function SprintSelect({ issue, onChange }: { issue: Issue; onChange: (sprintId: string | null) => void }) {
+/** The sprints a task may be in, "No sprint" first; none for a project without them. */
+export function useSprintOptions(issue: Issue) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const today = useToday();
   const { of, marks } = useSprints(org.id);
   const sprints = pickableSprints(of(issue.project?.id)?.sprints ?? [], issue.sprint, today);
-  if (sprints.length === 0) return null;
+  if (sprints.length === 0) return [];
+  return [
+    { id: null, label: t("issues.sprints.none"), description: undefined },
+    ...sprints.map((s) => {
+      const mark = marks.get(s.id);
+      return {
+        id: s.id,
+        label: s.name,
+        description: [mark && t(`issues.sprints.${mark}`), sprintDates(s, i18n.language, today)]
+          .filter(Boolean)
+          .join(" · "),
+      };
+    }),
+  ];
+}
+
+export function SprintSelect({ issue, onChange }: { issue: Issue; onChange: (sprintId: string | null) => void }) {
+  const { t } = useTranslation();
+  const options = useSprintOptions(issue);
+  if (options.length === 0) return null;
   return (
     <span className="issue-prop" title={t("issues.sprints.label")}>
       <Select
@@ -89,19 +109,7 @@ export function SprintSelect({ issue, onChange }: { issue: Issue; onChange: (spr
         aria-label={t("issues.sprints.label")}
         value={issue.sprint?.id ?? NO_SPRINT}
         onValueChange={(v) => onChange(v === NO_SPRINT ? null : v)}
-        options={[
-          { value: NO_SPRINT, label: t("issues.sprints.none") },
-          ...sprints.map((s) => {
-            const mark = marks.get(s.id);
-            return {
-              value: s.id,
-              label: s.name,
-              description: [mark && t(`issues.sprints.${mark}`), sprintDates(s, i18n.language, today)]
-                .filter(Boolean)
-                .join(" · "),
-            };
-          }),
-        ]}
+        options={options.map(({ id, ...o }) => ({ value: id ?? NO_SPRINT, ...o }))}
       />
     </span>
   );
