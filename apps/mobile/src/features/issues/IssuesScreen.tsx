@@ -334,15 +334,17 @@ function Tasks() {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
       {asked ? <TaskFieldPick key={asked.key} issue={asked.issue} field={asked.field} /> : null}
-      <Segmented
-        wide
-        items={["mine", "team", "missions"].map((key) => ({
-          key,
-          label: t(`mobile.workspace.${key === "mine" ? "tasks" : key}`),
-        }))}
-        value={scope}
-        onChange={(k) => (k === "missions" ? router.push("/conversations/threads?tab=missions") : setScope(k))}
-      />
+      <View style={styles.scope}>
+        <Segmented
+          wide
+          items={["mine", "team", "missions"].map((key) => ({
+            key,
+            label: t(`mobile.workspace.${key === "mine" ? "tasks" : key}`),
+          }))}
+          value={scope}
+          onChange={(k) => (k === "missions" ? router.push("/conversations/threads?tab=missions") : setScope(k))}
+        />
+      </View>
       {all.isLoading ? (
         // Loading: the rows' own shape, never a spinner.
         <SkeletonList rows={4} />
@@ -923,6 +925,7 @@ function Column({
 }
 
 const styles = StyleSheet.create({
+  scope: { paddingHorizontal: SCREEN_X },
   // The views first under the title, the project chip under them, in both views: neither moves when the view changes.
   views: { paddingHorizontal: SCREEN_X, paddingTop: 4, paddingBottom: 12, gap: 8 },
   project: { flexDirection: "row" },
