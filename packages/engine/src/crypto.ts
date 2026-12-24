@@ -133,6 +133,19 @@ export async function openSecret(wrappers: KeyWrapper[], sealed: SealedSecret, a
 }
 
 /**
+ * `openSecret`, or null for one this server can never open (`SealedValueError`, as after AGENTES_SECRET changed): what a
+ * person changing it gives again. A key service that doesn't answer still throws.
+ */
+export async function openSecretIfPossible(wrappers: KeyWrapper[], sealed: SealedSecret, aad: string) {
+  try {
+    return await openSecret(wrappers, sealed, aad);
+  } catch (error) {
+    if (error instanceof SealedValueError) return null;
+    throw error;
+  }
+}
+
+/**
  * The token of a workspace's invitation link (ADR 0068): an HMAC of the link's id, so the same link can be shown
  * again while only its hash is stored. A new `AGENTES_SECRET` gives every link a token that no longer matches.
  */

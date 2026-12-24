@@ -1,7 +1,7 @@
 # 0333. Named views of Tasks
 
 - Status: Accepted
-- Date: 2026-12-24
+- Date: 2026-12-24, addendum the same day (one list of views, the project in each)
 - Code: `packages/engine/src/issue-views.ts`, `packages/db/src/schema/work.ts`,
   `apps/server/src/routes/app/issue-views.ts`, `packages/client/src/api/issue-views.ts`,
   `packages/client/src/lib/issue-views.ts`, `apps/web/src/pages/IssueViewTabs.tsx`,
@@ -41,3 +41,39 @@ stage to a list by sprint lost the first one, and nobody could show a colleague 
 - A shared view made private leaves everyone else's tabs, with what they had changed on it.
 - A tab moves halfway between its new neighbours. Where no number is left between them, the place is numbered again.
 - Views aren't copied from GitHub Projects nor sent there, and agents have no tools for them.
+
+## Addendum, 2026-12-24: a view holds its project, and "My view" is one like the others
+
+A view belonged to one place, so choosing a project in a new view made its own tab disappear. That is no way to read
+"a view": its project is a filter as the others are. This replaces points 1, 5 and 6 and the limits above.
+
+1. **One list of tabs, the same over any project.** The project (`project`: every task, the ones in none, or one's id)
+   and the GitHub filter (`github`) are parts of the configuration: choosing one is a change to the open view, to save or
+   discard. The words searched for, and My tasks or Team tasks, are not. The project of a saved view stays in
+   `issue_views.project_id`, which decides who sees the view and is where a view of before reads its own.
+2. **"My view" has the same menu**: a name of its person's own, a copy, its place among the tabs, Save and Discard. It is
+   always private and has no Delete, since it is what opens when nothing else can. It stays in
+   `organization_members.issues_view`: the parts as the person has them now at its top, as before, and under `own` its
+   name, its place, the last view opened and, only while it differs, the saved configuration. Nobody has anything to save
+   the day this ships.
+3. **An older app writes `me/issues-view` with no way to save it after.** What it changed is saved at once. What was
+   changed elsewhere and still waits, waits. An app that sends a view with no project or GitHub filter changes neither, and
+   one that names the project beside the view (`projectId`) means the one on its screen.
+4. **The address says the view and its project** (`?view=`, `?project=`, `all` for every task where the view has another).
+   Its project wins on screen, so a link shows what it names, and it is a change the person keeps only once they choose
+   one. Each choice is a page: Back takes it back, in the view too. An address with a view alone opens it over its own
+   project. One with a project alone opens the view of that project opened last, or the person's own over it.
+5. **A project deleted leaves its views, over every task**, as it leaves its tasks. The shared views of a project only
+   some people see (ADR 0325) go with it, since staying would show them and their names to everyone. A private one stays
+   its owner's.
+6. **A shared tab moves for everyone, "My view" for its person.** A shared one that passes it on someone's screen moves
+   only that person's own.
+
+Consequences: a person sees up to 100 shared views and keeps up to 100 of their own, counted over the ones they see, so a
+refusal tells of no other. Views of before keep their numbers, which each place counted from one, so they start
+interleaved. The phone's own screen, with "My view" open, keeps its layout, its groups and its filters on the phone as it
+did, and takes the project, the GitHub filter and the order from the view.
+
+The banner that said how a project syncs with GitHub is a small button before the projects' chip: the mark with the state
+in its corner, by its shape and its color, in full in its name and its tip, and the rest behind a press. Who may connect a
+project has the button's room there with no project chosen, so choosing one moves nothing.

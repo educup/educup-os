@@ -268,9 +268,8 @@ export const keys = {
   noticePrefs: (orgId: string) => ["org", orgId, "notice-prefs"] as const,
   sidebarItems: (orgId: string) => ["org", orgId, "sidebar-items"] as const,
   sidebarOrder: (orgId: string) => ["org", orgId, "sidebar-order"] as const,
-  issuesView: (orgId: string) => ["org", orgId, "issues-view"] as const,
   /** Tasks' named views (ADR 0333), of every place. */
-  issueViews: (orgId: string) => ["org", orgId, "issue-views"] as const,
+  issueViews: (orgId: string) => ["org", orgId, "task-views"] as const,
   sidebarToolOrder: (orgId: string) => ["org", orgId, "sidebar-tool-order"] as const,
   sidebarView: (orgId: string) => ["org", orgId, "sidebar-view"] as const,
   wiki: (orgId: string) => ["org", orgId, "wiki"] as const,

@@ -4,17 +4,19 @@ import { fullWorkspace } from "./full-workspace";
 import { createTestServer, type TestServer } from "./harness";
 
 /**
- * Every PATCH and PUT of the app's API, read from its own OpenAPI, called with what its schema lets through and says
+ * Every PATCH and PUT of the app's API, and a workspace's POSTs, read from its own OpenAPI, called with what its schema lets through and says
  * little: nothing, a field nobody knows, and each field alone with the plainest values of its type. An answer may
  * refuse; a 500 is a fault. A new route is covered by itself.
  */
 
 type Json = Record<string, unknown>;
-type Route = { method: "patch" | "put"; path: string; schema: Json };
+type Route = { method: "patch" | "put" | "post"; path: string; schema: Json };
 
 let t: TestServer;
 let w: Awaited<ReturnType<typeof fullWorkspace>>;
 let routes: Route[] = [];
+/** A workspace's own POSTs with a body: an account's sign the person out, and everything after would answer 401. */
+let posts: Route[] = [];
 let components: Json = {};
 /** An id of each table, for the routes that name one. */
 const ids = new Map<string, string>();
@@ -97,11 +99,14 @@ beforeAll(async () => {
   const api = (await (await t.app.request("/api/openapi.json")).json()) as { paths: Json; components: Json };
   components = obj(api.components.schemas);
   for (const [path, at] of Object.entries(api.paths))
-    for (const method of ["patch", "put"] as const) {
+    for (const method of ["patch", "put", "post"] as const) {
       const content = obj(obj(obj(obj(at)[method]).requestBody).content);
-      if (path.startsWith("/app/") && content["application/json"])
-        routes.push({ method, path: `/api${path}`, schema: obj(obj(content["application/json"]).schema) });
+      if (!path.startsWith("/app/") || !content["application/json"]) continue;
+      const route = { method, path: `/api${path}`, schema: obj(obj(content["application/json"]).schema) };
+      if (method !== "post") routes.push(route);
+      else if (path.startsWith("/app/organizations/{orgId}/")) posts.push(route);
     }
+  posts = posts.sort((a, b) => a.path.localeCompare(b.path));
   // The plainest ones first: a field alone may take the workspace somewhere the next route refuses.
   routes = routes.sort((a, b) => a.path.localeCompare(b.path));
   const tables = rowsOf<{ name: string }>(
@@ -129,4 +134,19 @@ test("no PATCH or PUT answers a small body with a 500", async () => {
   for (const route of routes) for (const json of bodies(route.schema).slice(0, 2)) await send(route, json);
   for (const route of routes) for (const json of bodies(route.schema).slice(2)) await send(route, json);
   expect([...new Set(faults)]).toEqual([]);
+}, 60_000);
+
+test("no POST of a workspace answers an empty or nearly empty body with a 500", async () => {
+  expect(posts.length).toBeGreaterThan(100);
+  const faults: string[] = [];
+  let signedOut = 0;
+  for (const { path, schema } of posts)
+    for (const json of bodies(schema).slice(0, 3)) {
+      const res = await w.ana(fill(path), { method: "POST", json });
+      if (res.status === 500) faults.push(`POST ${path} ${JSON.stringify(json)}`);
+      if (res.status === 401) signedOut++;
+      await res.body?.cancel();
+    }
+  expect(faults).toEqual([]);
+  expect(signedOut).toBe(0);
 }, 60_000);

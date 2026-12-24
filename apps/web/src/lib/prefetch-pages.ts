@@ -21,7 +21,6 @@ import {
   issueProjectsQuery,
   issueQuery,
   issueSprintsQuery,
-  issuesViewQuery,
   issueViewsQuery,
   keys,
   type Me,
@@ -37,6 +36,7 @@ import { seesDetails } from "@agenteschat/client/lib/audience";
 import { type CalendarView, startOfDay } from "@agenteschat/client/lib/calendar";
 import { isPreviewImage, previewKind } from "@agenteschat/client/lib/files";
 import type { membershipIn } from "@agenteschat/client/lib/guards";
+import { tasksOpenOn } from "@agenteschat/client/lib/issue-views";
 import type { InboxFilter } from "@agenteschat/client/lib/notifications";
 import { readsMemoryOf } from "@agenteschat/client/lib/personal-agents";
 import { browserTimezone } from "@agenteschat/client/lib/routines";
@@ -101,12 +101,18 @@ export const prefetchThreads = (route: Ask, search: { tab?: ThreadsTab; channel?
     } else void qc.prefetchInfiniteQuery(ahead(threadListQuery(api, orgId, opens)));
   });
 
-export const prefetchTasks = (route: Ask, search: { project?: string; scope?: "mine" }) =>
+export const prefetchTasks = (route: Ask, search: { project?: string; view?: string; scope?: "mine" }) =>
   opening(route, (qc, api, orgId) => {
-    void qc.prefetchQuery(ahead(issuesViewQuery(api, orgId)));
-    void qc.prefetchQuery(ahead(issueViewsQuery(api, orgId)));
+    // The view that opens says which tasks: known at once where this device has the views, else once they are read.
+    const views = issueViewsQuery(api, orgId);
+    const tasks = () => {
+      const { project, github } = tasksOpenOn(qc.getQueryData(views.queryKey) ?? [], search);
+      void qc.prefetchQuery(ahead(issueListQuery(api, orgId, github, project, search.scope === "mine")));
+    };
+    const known = qc.getQueryData(views.queryKey) !== undefined;
+    if (known) tasks();
+    void qc.prefetchQuery(ahead(views)).then(() => known || tasks());
     void qc.prefetchQuery(ahead(issueColumnsQuery(api, orgId)));
-    void qc.prefetchQuery(ahead(issueListQuery(api, orgId, "", search.project, search.scope === "mine")));
     void qc.prefetchQuery(ahead(issueProjectsQuery(api, orgId)));
     void qc.prefetchQuery(ahead(issueSprintsQuery(api, orgId)));
   });

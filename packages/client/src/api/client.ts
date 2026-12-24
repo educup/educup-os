@@ -916,10 +916,6 @@ export interface ApiClient {
     sidebarOrder(orgId: string): Promise<SidebarSection[]>;
     /** Saves my section order here (`null`: the default). */
     setSidebarOrder(orgId: string, order: SidebarSection[] | null): Promise<SidebarSection[]>;
-    /** How I look at Tarefas here, on every device (the default until I change it). */
-    issuesView(orgId: string): Promise<IssuesView>;
-    /** Keeps how I look at Tarefas here; answers with what the server kept. */
-    setIssuesView(orgId: string, view: IssuesView): Promise<IssuesView>;
     /** The sidebar's tools in my order here (every tool; its place says list or More). */
     sidebarToolOrder(orgId: string): Promise<SidebarItem[]>;
     /** Saves my order of the tools here (`null`: the default). */
@@ -2388,15 +2384,15 @@ export interface ApiClient {
     deleteProject(orgId: string, projectId: string): Promise<void>;
     /** The sprints of each project that has them. */
     sprints(orgId: string): Promise<ProjectSprints[]>;
-    /** The named views I have, of every task and of each project (ADR 0333), in the tabs' order. */
+    /** Every view I have (ADR 0333), my own (`MY_VIEW`) among the named ones, in the tabs' order. */
     views(orgId: string): Promise<NamedIssuesView[]>;
     createView(orgId: string, input: NamedIssuesViewInput): Promise<NamedIssuesView>;
     updateView(orgId: string, viewId: string, patch: NamedIssuesViewPatch): Promise<NamedIssuesView>;
     deleteView(orgId: string, viewId: string): Promise<void>;
     /** How I look at it from now on, unsaved: for me alone. */
     keepView(orgId: string, viewId: string, view: IssuesView): Promise<NamedIssuesView>;
-    /** The one I opened last in a place; null: my own unnamed view. */
-    openView(orgId: string, projectId: string | null, viewId: string | null): Promise<void>;
+    /** The one I opened last. */
+    openView(orgId: string, view: Pick<NamedIssuesView, "id" | "projectId">): Promise<void>;
     /** A project's own sprints, the whole list: an `id` keeps one, one left out goes. */
     saveSprints(
       orgId: string,

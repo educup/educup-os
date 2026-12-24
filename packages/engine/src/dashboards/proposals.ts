@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, schema } from "@agenteschat/db";
+import { and, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { notifyDashboardProposal, resolveDashboardProposal } from "../notification-producers";
 import { requireDashboard } from "./access";
@@ -107,7 +107,7 @@ export async function decideDashboardProposal(
   if (board.ownerUserId !== actorId) {
     throw new ForbiddenError("Only the person it was made for decides", DASHBOARD_ERRORS.proposalNotYours);
   }
-  let next = board;
+  let roles: { id: string }[] = [];
   if (decision === "publish") {
     if (!viewer.mayPublish) {
       throw new ForbiddenError(
@@ -115,23 +115,27 @@ export async function decideDashboardProposal(
         DASHBOARD_ERRORS.publishForbidden,
       );
     }
-    const roles = proposal.audience === "roles" ? await liveRoles(deps, orgId, proposal.roleIds) : [];
+    roles = proposal.audience === "roles" ? await liveRoles(deps, orgId, proposal.roleIds) : [];
     if (proposal.audience === "roles" && roles.length === 0) {
       throw new ValidationError("The roles it asked for are gone", DASHBOARD_ERRORS.rolesRequired);
     }
-    next = await setDashboardAudience(
-      deps,
-      board,
-      proposal.audience,
-      roles.map((r) => r.id),
-    );
   }
-  const [cleared] = await db
+  // Claimed before anything changes: of two answers at once one goes through, and a newer request stays waiting.
+  const [claimed] = await db
     .update(dashboards)
     .set({ proposal: null, updatedAt: nowOf(deps) })
-    .where(eq(dashboards.id, board.id))
+    .where(and(eq(dashboards.id, board.id), sql`${dashboards.proposal}->>'at' = ${proposal.at}`))
     .returning();
-  next = cleared ?? next;
+  if (!claimed) throw new ConflictError("No request is waiting on this dashboard", DASHBOARD_ERRORS.proposalNone);
+  const next =
+    decision === "publish"
+      ? await setDashboardAudience(
+          deps,
+          claimed,
+          proposal.audience,
+          roles.map((r) => r.id),
+        )
+      : claimed;
   await resolveDashboardProposal(deps, orgId, board.id).catch(() => {});
   await publishDashboardChanged(deps.pubsub, next).catch(() => {});
   return dashboardView(db, next, viewer);

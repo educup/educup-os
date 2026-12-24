@@ -57,7 +57,7 @@ export function taskSearch(search: Record<string, unknown>): { open?: string | n
   return { ...openSearch(search), ...m };
 }
 
-/** `validateSearch` for the board: a task's, and `project`, the project whose board it is (`none`: tasks with none). */
+/** `validateSearch` for the board: a task's, and `project`, the project it is over (`none`: tasks with none, `all`). */
 export function boardSearch(search: Record<string, unknown>): ReturnType<typeof taskSearch> & {
   project?: string;
   view?: string;
