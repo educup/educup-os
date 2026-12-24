@@ -258,6 +258,15 @@ test("an older app says nothing of the project: it stays, and a view it makes is
   expect((await w.list(w.ana)).find((v) => v.id === id)?.projectId).toBe(w.shop);
 });
 
+test("assigned to me is kept as such, for whoever reads the view, and an older app leaves it as it is", async () => {
+  const w = await workspace();
+  const { id } = await w.make(w.ana, "Mine", { view: look({ assignedToMe: true }) });
+  for (const who of [w.ana, w.vic])
+    expect((await w.list(who)).find((v) => v.id === id)?.mine).toMatchObject({ assignedToMe: true, assignees: [] });
+  const { assignedToMe: _a, ...older } = look({ layout: "list" });
+  expect(await w.patch(w.ana, id, { view: older })).toMatchObject({ view: { assignedToMe: true, layout: "list" } });
+});
+
 test("nobody saves a view over a project they don't see, and one saved over it leaves who doesn't", async () => {
   const w = await workspace();
   await share(w, [w.vic]);

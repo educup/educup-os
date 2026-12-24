@@ -27,7 +27,14 @@ import {
   withFirstSort,
 } from "@agenteschat/client/lib/issue-sorts";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
-import { issueInView, issueSliceKeys, SPRINT_FILTERS, sliceCounts } from "@agenteschat/client/lib/issues-view";
+import {
+  issueInView,
+  issueSliceKeys,
+  SPRINT_FILTERS,
+  sliceCounts,
+  viewFor,
+  withMine,
+} from "@agenteschat/client/lib/issues-view";
 import { can } from "@agenteschat/client/lib/permissions";
 import { projectSync } from "@agenteschat/client/lib/project-sync";
 import { type SprintMark, sprintDates, sprintMarks } from "@agenteschat/client/lib/sprints";
@@ -173,9 +180,13 @@ function Tasks() {
     t(key as "githubApp.pickTask"),
   );
   const project = projects.find((p) => p.id === shown);
-  const [scope, setScope] = useState("mine");
+  // Home's "Due today" opens on my tasks alone, over whatever view is open, until someone else's are asked for.
+  const todayOnly = useLocalSearchParams<{ due?: string }>().due === "today";
   const provider = own.github;
-  const issues = useIssues(orgId, provider, shown, { mine: scope === "mine", enabled: !views.loading });
+  const issues = useIssues(orgId, provider, shown, { mine: todayOnly, enabled: !views.loading });
+  // With "Assigned to me", mine are read apart too: the whole list stops at the latest ones.
+  const toMe = own.assignedToMe && !todayOnly;
+  const myTasks = useIssues(orgId, provider, shown, { mine: true, enabled: toMe && !views.loading });
   const githubOptions = useMemo(() => githubFilters(all.data ?? [], provider, t), [all.data, provider, t]);
   const pickGithub = async () => {
     const value = await pickOne({
@@ -190,7 +201,7 @@ function Tasks() {
     if (value) views.change({ github: value === "all" ? "" : value });
   };
   const columns = useIssueColumns(orgId);
-  const pull = usePullRefresh(() => Promise.all([issues.refetch(), columns.refetch()]));
+  const pull = usePullRefresh(() => Promise.all([issues.refetch(), columns.refetch(), toMe && myTasks.refetch()]));
   const { org } = useOrg();
   const mayNew = mayCreate(org, "task");
   const manager = can(org, "manage_connectors") && can(org, "post") && !project?.archived;
@@ -207,7 +218,6 @@ function Tasks() {
   };
   // Existing projects still need the project picker for private GitHub access before the first task.
   const empty = all.isSuccess && (all.data ?? []).length === 0 && projects.length === 0;
-  const todayOnly = useLocalSearchParams<{ due?: string }>().due === "today" && scope === "mine";
   const dir = useRowDirectory();
   const projectSprints = useIssueSprints(orgId).data ?? NO_SPRINTS;
   const marks = useMemo(() => sprintMarks(projectSprints), [projectSprints]);
@@ -216,33 +226,32 @@ function Tasks() {
   const planned = projectSprints.some((p) => p.sprints.length > 0);
   const [ownSprint, setSprint] = useState<(typeof SPRINT_FILTERS)[number] | "">("");
   const [ownBySprint, setBySprint] = useState(false);
-  // Whose tasks: `person:<id>`, `agent:<id>`, `none`, or "" for everyone's. Mine are already one person's.
-  const [picked, setPicked] = useState("");
-  const ownWho = scope === "team" ? picked : "";
   const look = useMemo(
     () =>
       lookOf(named, {
         board: ownView === "board",
         bySprint: ownBySprint,
         sprint: planned ? ownSprint : "",
-        who: ownWho,
+        assignees: own.assignees,
+        assignedToMe: own.assignedToMe,
         sorts: own.sorts,
         project: own.project,
         github: own.github,
       }),
-    [named, ownView, ownBySprint, planned, ownSprint, ownWho, own],
+    [named, ownView, ownBySprint, planned, ownSprint, own],
   );
   const view: TaskView = look.layout;
   const bySprint = look.group === "sprint";
   const filtered = useMemo(() => {
-    const found = issues.data ?? [];
+    const found = toMe ? withMine(issues.data ?? [], myTasks.data ?? []) : (issues.data ?? []);
     // Before whose they are, so the picker of people counts everyone's. The phone's own lists leave canceled ones out.
-    const wanted = { ...look, assignees: [], showCanceled: named ? look.showCanceled : true };
+    const wanted = { ...look, assignees: [], assignedToMe: false, showCanceled: named ? look.showCanceled : true };
     return (todayOnly ? dueToday(found, new Date()) : found).filter((i) =>
       issueInView(i, [], wanted, undefined, marks),
     );
-  }, [issues.data, todayOnly, look, named, marks]);
-  const whose = look.assignees;
+  }, [issues.data, myTasks.data, toMe, todayOnly, look, named, marks]);
+  const meId = useMeId();
+  const whose = useMemo(() => viewFor(look, meId).assignees, [look, meId]);
   const list = useMemo(
     () =>
       whose.length > 0
@@ -251,7 +260,6 @@ function Tasks() {
     [filtered, whose],
   );
   const [q, setQ] = useState("");
-  const meId = useMeId();
   const {
     acts,
     asked,
@@ -294,17 +302,28 @@ function Tasks() {
     if (from) return t(`issues.sprints.${from}`);
     return projectSprints.flatMap((p) => p.sprints).find((s) => s.id === key)?.name ?? t("issues.sprints.label");
   };
+  const onlyMe = todayOnly || look.assignedToMe;
   const pickWho = async () => {
     const counts = sliceCounts(filtered, "assignee");
-    for (const key of whose) if (!counts.has(key)) counts.set(key, 0);
+    for (const key of look.assignees) if (!counts.has(key)) counts.set(key, 0);
     const keys = [...counts.keys()].sort(
       (a, b) => Number(a === "none") - Number(b === "none") || whoName(a).localeCompare(whoName(b), i18n.language),
     );
     const value = await pickOne({
       title: t("issues.form.assignee"),
-      value: whose[0] ?? "all",
+      value: onlyMe ? "me" : (look.assignees[0] ?? "all"),
       options: [
         { key: "all", label: t("mobile.issues.everyone"), value: String(filtered.length) },
+        ...(meId
+          ? [
+              {
+                key: "me",
+                label: t("issues.assignedToMe"),
+                value: String(counts.get(`person:${meId}`) ?? 0),
+                leading: { kind: "person", userId: meId } as const,
+              },
+            ]
+          : []),
         ...keys.map((key) => {
           const [type, id = ""] = key.split(":");
           return {
@@ -322,8 +341,8 @@ function Tasks() {
       ],
     });
     if (!value) return;
-    if (named) views.change({ assignees: value === "all" ? [] : [value] });
-    else setPicked(value === "all" ? "" : value);
+    if (todayOnly) router.setParams({ due: "" });
+    views.change({ assignees: value === "all" || value === "me" ? [] : [value], assignedToMe: value === "me" });
   };
   const pickSprint = async () => {
     const value = await pickOne({
@@ -403,17 +422,6 @@ function Tasks() {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
       {asked ? <TaskFieldPick key={asked.key} issue={asked.issue} field={asked.field} /> : null}
-      <View style={styles.scope}>
-        <Segmented
-          wide
-          items={["mine", "team", "missions"].map((key) => ({
-            key,
-            label: t(`mobile.workspace.${key === "mine" ? "tasks" : key}`),
-          }))}
-          value={scope}
-          onChange={(k) => (k === "missions" ? router.push("/conversations/threads?tab=missions") : setScope(k))}
-        />
-      </View>
       {all.isLoading || views.loading ? (
         // Loading: the rows' own shape, never a spinner.
         <SkeletonList rows={4} />
@@ -448,14 +456,15 @@ function Tasks() {
                 />
               ) : null}
               {sync ? <ProjectGitHub sync={sync} onSettings={manager ? pickProject : undefined} /> : null}
-              {scope === "team" || whose.length > 0 ? (
-                <PropChip
-                  label={t("issues.form.assignee")}
-                  value={whose.map(whoName).join(", ") || t("mobile.issues.everyone")}
-                  icon="person"
-                  onPress={() => void pickWho()}
-                />
-              ) : null}
+              <PropChip
+                label={t("issues.form.assignee")}
+                value={
+                  [...(onlyMe ? [t("issues.assignedToMe")] : []), ...look.assignees.map(whoName)].join(", ") ||
+                  t("mobile.issues.everyone")
+                }
+                icon="person"
+                onPress={() => void pickWho()}
+              />
               {planned ? (
                 <PropChip
                   label={t("issues.sprints.label")}
@@ -563,8 +572,7 @@ function Tasks() {
                         narrowed={Boolean(shown) || isFiltered(look)}
                         onAll={() => {
                           if (named && isFiltered(look)) return views.change(NO_FILTERS);
-                          views.change({ project: "", github: "" });
-                          setPicked("");
+                          views.change({ project: "", github: "", assignees: [], assignedToMe: false });
                           setSprint("");
                         }}
                       />
@@ -1007,7 +1015,6 @@ function Column({
 }
 
 const styles = StyleSheet.create({
-  scope: { paddingHorizontal: SCREEN_X },
   // The views first under the title, the project chip under them, in both views: neither moves when the view changes.
   views: { paddingHorizontal: SCREEN_X, paddingTop: 4, paddingBottom: 12, gap: 8 },
   project: { flexDirection: "row" },

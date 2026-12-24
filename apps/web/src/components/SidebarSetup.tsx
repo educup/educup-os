@@ -70,6 +70,7 @@ export const SIDEBAR_TOOLS = {
   agents: { to: "/org/$orgId/agents", icon: "agent" },
   threads: { to: "/org/$orgId/threads", icon: "thread" },
   issues: { to: "/org/$orgId/issues", icon: "issues" },
+  missions: { to: "/org/$orgId/missions", icon: "flag" },
   wiki: { to: "/org/$orgId/wiki", icon: "book" },
   drive: { to: "/org/$orgId/drive", icon: "drive" },
   routines: { to: "/org/$orgId/routines", icon: "routines" },

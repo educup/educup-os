@@ -28,7 +28,7 @@ import { type Destination, destinations, type Section } from "./layout";
 import { usePreferences } from "./preferences";
 
 const go = (d: Destination) => router.navigate(destinations[d]);
-const pages: Destination[] = ["tasks", "calendar", "drive", "wiki", "dashboards", "store", "settings"];
+const pages: Destination[] = ["tasks", "missions", "calendar", "drive", "wiki", "dashboards", "store", "settings"];
 export function MoreScreen() {
   const { t } = useTranslation();
   return (

@@ -105,7 +105,7 @@ const PAGES: [name: string, to: Go, asks: RegExp[]][] = [
   ],
   [
     "the missions",
-    { to: "/org/$orgId/threads", params, search: { tab: "missions" } } as never,
+    { to: "/org/$orgId/missions", params } as never,
     [/^missions\.list .*"open"/, /^missions\.list .*"closed"/],
   ],
   [

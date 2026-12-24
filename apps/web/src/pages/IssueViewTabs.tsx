@@ -160,7 +160,7 @@ export function useTaskView(projects: { data?: IssueProjects; isFetching: boolea
     },
     /** Until it is known which view opens, and how it looks. */
     loading: named.isLoading || looking,
-    /** Opens a view as a page of its own; what was open on this one (a task, the value picked beside them) stays there. */
+    /** Opens a view as a page of its own; what was open on this one (a task, the value picked beside them, a link's own filter) stays there. */
     go: async (id: string) => {
       // A tab says it was chosen twice, pressed and then focused: one page, not two to go back through.
       if (going.current === id) return;
@@ -170,7 +170,7 @@ export function useTaskView(projects: { data?: IssueProjects; isFetching: boolea
       await navigate({
         to: ".",
         search: ((prev: Record<string, unknown>) => {
-          const { open: _open, m: _m, slice: _slice, project: _project, ...rest } = prev;
+          const { open: _o, m: _m, slice: _s, project: _p, scope: _scope, due: _due, ...rest } = prev;
           return { ...rest, view: id };
         }) as never,
       });
