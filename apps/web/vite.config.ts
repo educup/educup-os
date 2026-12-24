@@ -8,6 +8,7 @@ import { splitCssLists } from "./vite-css-lists.ts";
 import { doorWordsPlugin } from "./vite-door-words.ts";
 import { importMapFirst } from "./vite-import-map.ts";
 import { preloadLocale } from "./vite-locale-preload.ts";
+import { localeWords } from "./vite-locale-words.ts";
 import { openingChunks, preloadOpening } from "./vite-opening-chunks.ts";
 import { quietStyles } from "./vite-quiet-styles.ts";
 import { scopedReactCompiler } from "./vite-react-compiler.ts";
@@ -26,6 +27,7 @@ export default defineConfig({
     react(),
     ...scopedReactCompiler(),
     preloadLocale(),
+    localeWords(),
     doorWordsPlugin(),
     splitCssLists(),
     preloadOpening(),
