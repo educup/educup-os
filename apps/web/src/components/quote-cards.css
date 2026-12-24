@@ -30,9 +30,7 @@
   box-shadow: inset 3px 0 0 var(--passage-tone);
   color: var(--muted);
 }
-.quote-card__mark {
-  flex: none;
-}
+.quote-card__line,
 .quote-card__said {
   flex: 1;
   min-width: 0;
