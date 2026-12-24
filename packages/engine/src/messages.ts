@@ -29,8 +29,14 @@ import { missionPrincipal, principalColumns, principalOfRun } from "./authority"
 import { explicitChannelAddress } from "./channel-address";
 import { postRefusal, requireChannelAccess } from "./channels";
 import { admitCodeMembers, codeAgentSql } from "./code-sessions";
-import { CONFIDENTIAL_STUB, confidentialThreadSql, threadIsConfidential, unsealed } from "./confidential";
-import { requireDmWriter } from "./dms";
+import {
+  CONFIDENTIAL_STUB,
+  confidentialThreadSql,
+  isConfidential,
+  threadIsConfidential,
+  unsealed,
+} from "./confidential";
+import { personAgentDmKey, personDmKey, requireDmWriter } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import {
   type DecidedBy,
@@ -254,6 +260,8 @@ export interface ReplyRef {
   messageId: string;
   /** The quoted message's thread (null = main timeline). */
   threadId: string | null;
+  /** The conversation it is in, when that isn't this one: a private reply (ADR 0334). Opening it asks for access again. */
+  channelId?: string;
   author: { type: "person" | "agent" | "app"; id: string | null };
   authorName: string;
   excerpt: string;
@@ -2070,7 +2078,10 @@ export async function postPersonMessage(
      * whose copied words may name others or everyone, reaches the agent that asked and no classifier.
      */
     onlyAgent?: string;
-    /** Quote reply: the message this one answers (same channel; in a thread, that thread). Stored as `meta.replyTo`. */
+    /**
+     * Quote reply: the message this one answers, stored as `meta.replyTo`. Of this channel (in a thread, of that
+     * thread) or, in a DM's main timeline, one its other side wrote where the sender reads it (ADR 0334).
+     */
     replyTo?: string | null;
     /** Files (artifact ids) uploaded for this message, or files of this channel. Stored as `meta.artifacts`. */
     attachments?: string[];
@@ -2150,7 +2161,7 @@ export async function postPersonMessage(
   const judged = { orgId, channelId, userId, body: input.body, threadId: input.threadId };
   const [replyTo, quotes, files, media, addressees, everyone] = await Promise.all([
     // Quotes, files and media: checked and resolved here, so the run's context reads them from the meta (no query there).
-    input.replyTo ? replyRefFor(deps.db, orgId, channelId, input.replyTo, input.threadId) : null,
+    input.replyTo ? replyRefFor(deps.db, orgId, userId, channel, input.replyTo, input.threadId) : null,
     input.quotes?.length ? quoteRefsFor(deps.db, orgId, channel, input.body, input.quotes, input.threadId) : null,
     input.attachments?.length ? attachmentRefsFor(deps.db, userId, orgId, channelId, input.attachments) : null,
     input.media ? resolveMedia(deps, orgId, input.media) : null,
@@ -2298,7 +2309,9 @@ export async function postPersonMessage(
   if (replyTo) {
     // A receipt failure must never turn a committed reply into a retry.
     await import("./notifications")
-      .then(({ readQuotedMessage }) => readQuotedMessage(deps, orgId, userId, channelId, replyTo.messageId))
+      .then(({ readQuotedMessage }) =>
+        readQuotedMessage(deps, orgId, userId, replyTo.channelId ?? channelId, replyTo.messageId),
+      )
       .catch(() => {});
   }
   // Where I wrote is my newest place (`GET …/recents`): my other devices hear it. Off the send's path.
@@ -2710,6 +2723,7 @@ async function quotedRows(db: Database, orgId: string, ids: string[]) {
       body: messages.body,
       meta: messages.meta,
       deletedAt: messages.deletedAt,
+      audience: messages.audience,
       userName: schema.users.name,
       agentName: agents.name,
     })
@@ -2740,23 +2754,93 @@ const quotedAuthor = (row: QuotedRow) => ({
         : row.agentName) ?? "",
 });
 
-/** The quoted message of a quote reply (`quotableHere`), as `meta.replyTo` keeps it. */
+const replyGone = () =>
+  new ValidationError("replyTo must be a message of this conversation", "message.reply_not_found");
+
+/**
+ * Refuses a quote that would carry a message out of where it is read (ADR 0334): one of a confidential thread (ADR
+ * 0190), one held to an audience, or a personal agent's private card, whoever asks.
+ */
+async function requireQuotableElsewhere(db: Database, orgId: string, row: QuotedRow) {
+  const [open] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, row.id), visibleMessageSql(null)));
+  if (
+    !open ||
+    row.audience ||
+    isConfidential(row.meta) ||
+    (await threadIsConfidential(db, orgId, row.threadId ?? row.id))
+  )
+    throw replyElsewhere();
+}
+
+const replyElsewhere = () =>
+  new ValidationError("This message can't be quoted in this conversation", "message.reply_elsewhere");
+
+/** Whether a thread has a view of its own, out of the channel's timeline ("Responder", `opened_by_reply_at`). */
+async function threadLeftTimeline(db: Database, orgId: string, rootId: string) {
+  const [thread] = await db
+    .select({ at: threads.openedByReplyAt })
+    .from(threads)
+    .where(and(eq(threads.orgId, orgId), eq(threads.rootMessageId, rootId)));
+  return Boolean(thread?.at);
+}
+
+/** Whether this person can open the message now, as its own conversation decides (`requireChannelAccess`). */
+async function readsMessage(db: Database, orgId: string, userId: string, row: QuotedRow) {
+  try {
+    await requireChannelAccess(db, userId, orgId, row.channelId, { fresh: true });
+  } catch (error) {
+    if (error instanceof NotFoundError || error instanceof ForbiddenError) return false;
+    throw error;
+  }
+  const [seen] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, row.id), visibleMessageSql(userId)));
+  return Boolean(seen);
+}
+
+/**
+ * The quoted message of a quote reply, as `meta.replyTo` keeps it: one of this conversation (`quotableHere`), or one
+ * from elsewhere in a private reply (ADR 0334), to the DM between the sender and who wrote it. A quote shows its words
+ * to everyone where it is posted, so no other pair of conversations passes.
+ */
 async function replyRefFor(
   db: Database,
   orgId: string,
-  channelId: string,
+  userId: string,
+  channel: { id: string; kind: string; dmKey: string | null },
   messageId: string,
   threadId?: string | null,
 ): Promise<ReplyRef> {
   const [row] = await quotedRows(db, orgId, [messageId]);
-  if (!quotableHere(row, channelId, threadId)) {
-    throw new ValidationError("replyTo must be a message of this conversation", "message.reply_not_found");
+  if (!row || row.deletedAt) throw replyGone();
+  const elsewhere = row.channelId !== channel.id;
+  if (elsewhere) {
+    // Before anything else: what they can't read is not here, whatever else would refuse it.
+    if (!(await readsMessage(db, orgId, userId, row))) throw replyGone();
+    const dmKey =
+      row.authorType === "person" && row.authorUserId
+        ? personDmKey(userId, row.authorUserId)
+        : row.authorType === "agent" && row.authorAgentId
+          ? personAgentDmKey(userId, row.authorAgentId)
+          : null;
+    if (threadId || channel.kind !== "dm" || !dmKey || channel.dmKey !== dmKey) throw replyElsewhere();
+    await requireQuotableElsewhere(db, orgId, row);
+  } else {
+    if (!quotableHere(row, channel.id, threadId)) throw replyGone();
+    // From a thread to the channel. One the timeline draws itself (agents' replies there) is quoted where it shows.
+    if (row.threadId && !threadId && (await threadLeftTimeline(db, orgId, row.threadId)))
+      await requireQuotableElsewhere(db, orgId, row);
   }
   const media = mediaOf(row.meta);
   const voice = voiceOf(row.meta);
   return {
     messageId: row.id,
     threadId: row.threadId,
+    ...(elsewhere ? { channelId: row.channelId } : {}),
     ...quotedAuthor(row),
     // A file with no words is quoted by its name, so people and agents still see what is answered.
     excerpt: replyExcerpt(readableBody(row.body, row.meta) || fileNameOf(row.meta)),

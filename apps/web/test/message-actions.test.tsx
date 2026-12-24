@@ -98,6 +98,7 @@ describe("message action bars", () => {
       "Adicionar reação",
       "Responder",
       "Responder em thread",
+      "Responder em particular",
       "Dados da mensagem",
       "Copiar texto",
       "Copiar link da mensagem",
@@ -328,6 +329,7 @@ describe("message action bars", () => {
       expect(items(menu)).toEqual([
         "Responder",
         "Responder em thread",
+        "Responder em particular",
         "Dados da mensagem",
         "Copiar texto",
         "Copiar link da mensagem",
@@ -352,6 +354,7 @@ describe("message action bars", () => {
       expect(items(screen().getByRole("menu", { name: "Ações da mensagem de João" }))).toEqual([
         "Responder",
         "Responder em thread",
+        "Responder em particular",
         "Dados da mensagem",
         "Copiar link da mensagem",
         "Salvar",
@@ -367,6 +370,7 @@ describe("message action bars", () => {
       expect(items(agent)).toEqual([
         "Responder",
         "Responder em thread",
+        "Responder em particular",
         "Dados da mensagem",
         "Não ajudou",
         "Corrigir resposta",

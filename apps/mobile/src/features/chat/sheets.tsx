@@ -84,6 +84,7 @@ import { useSheet } from "../shared/SheetHost";
 import { useWallpaperName } from "./ChatWallpaper";
 import { QUICK_REACTIONS, reactionName, reactionPills } from "./logic";
 import { HistorySheet } from "./MessageHistory";
+import { useReplyPrivately } from "./reply-elsewhere";
 import { useRowDirectory, useRowMeId } from "./row-data";
 import { wallpaperHrefs } from "./wallpaper-logic";
 
@@ -104,6 +105,8 @@ export interface MessageActionsContext {
   onReply?: ((m: Message) => void) | undefined;
   /** "Select text": its words open in place, to copy or quote a passage. Absent where nothing can be written. */
   onSelectText?: ((m: Message) => void) | undefined;
+  /** "Reply in channel" on a message of a thread (ADR 0334): what does it, null where it isn't offered. */
+  inChannel?: ((m: Message) => (() => void) | null) | undefined;
 }
 
 /** One action of a message's menu: the sheet's row, with the system's symbol for the native menu. */
@@ -129,6 +132,8 @@ export interface MessageActionHands {
   kept: KeptMessage | undefined;
   /** Saves it or lets it go (`useKeepMessage`). */
   keep: ReturnType<typeof useKeepMessage>["mutate"];
+  /** "Reply privately" (`useReplyPrivately`): null where it isn't offered. */
+  privately?: (() => void) | null;
   report: (target: NonNullable<ReturnType<typeof reportTarget>>, name: string) => void;
   history?: (editing: boolean) => void;
   confirmDelete?: (message: Message) => void;
@@ -176,6 +181,7 @@ export function useMessageActions(context: MessageActionsContext, close: (then?:
   const resolve = useResolveComment(orgId).mutate;
   const kept = useKeptMessage(orgId, context.message.id);
   const keep = useKeepMessage(orgId).mutate;
+  const privately = useReplyPrivately(context.message);
   const host = useSheet();
   return messageActionsOf(context, close, {
     report: (target, name) => close(() => host.open(<ReportSheet orgId={orgId} name={name} target={target} />)),
@@ -191,6 +197,7 @@ export function useMessageActions(context: MessageActionsContext, close: (then?:
     resolve,
     kept,
     keep,
+    privately,
     ...(mayDeleteMessage(qc, org, meId, context.message)
       ? {
           confirmDelete: (message) => close(() => confirmMessageDeletion({ t, toast, qc, orgId }, api, message)),
@@ -275,6 +282,8 @@ export function messageActionsOf(
     void copyText(text, { confirm: () => toast({ title, icon: "copy" }) }).then(
       (ok) => ok || toast({ title: t("mobile.app.failed"), icon: "x" }),
     );
+  const inChannel = context.inChannel?.(m);
+  const { privately } = hands;
   const answer: MessageAction[] = [
     ...(!m.local && onReply
       ? [
@@ -304,6 +313,28 @@ export function messageActionsOf(
               if (target && meId) setReplyDraft(replyDraftKey(meId, m.channelId, rootId), target);
               router.push(chatHref(m.channelId, rootId));
             },
+          },
+        ]
+      : []),
+    ...(inChannel
+      ? [
+          {
+            key: "in-channel",
+            icon: "hash" as const,
+            symbol: "number" as const,
+            label: t("channel.replyToChannel"),
+            onPress: () => close(inChannel),
+          },
+        ]
+      : []),
+    ...(privately
+      ? [
+          {
+            key: "privately",
+            icon: "lock" as const,
+            symbol: "lock" as const,
+            label: t("channel.replyPrivately"),
+            onPress: () => close(privately),
           },
         ]
       : []),

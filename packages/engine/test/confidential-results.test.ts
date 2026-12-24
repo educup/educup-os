@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { channelTopic } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
 import { INLINE, SAFE_URL } from "@agenteschat/ui/markdown";
 import {
   addRunStep,
   buildRunContext,
+  type ChannelEvent,
   CONFIDENTIAL_STUB,
   createConnectorToolSource,
   createRoutine,
@@ -14,6 +16,7 @@ import {
   messageLink,
   messageView,
   moveToBackground,
+  postPersonMessage,
   runRoutineNow,
   sealStragglers,
   type ToolContext,
@@ -423,6 +426,7 @@ describe("a run that does not think through the Model Gateway", () => {
   }
   const gatewayOf = (w: VaultWorld) =>
     createToolGateway({
+      pubsub: w.f.pubsub,
       sources: [
         createConnectorToolSource({
           db: w.db,
@@ -451,6 +455,25 @@ describe("a run that does not think through the Model Gateway", () => {
     }
     expect(await sealedThreads(w)).toEqual([]);
     expect(JSON.stringify(await w.stored())).not.toMatch(/"confidential"|sealedBody/);
+  });
+
+  test("a conversation that quoted the thread before its mark loses the words, and is told to read again once", async () => {
+    const w = await vaultWorld({ agents: ["kai"] });
+    const { ctx, asked } = await runOf(w, "model");
+    const quote = await postPersonMessage(w.f, w.f.owner.id, w.org.id, w.channelId, {
+      body: "about this",
+      replyTo: asked.id,
+    });
+    const told: ChannelEvent[] = [];
+    await w.f.pubsub.subscribe(channelTopic(w.channelId), (e) => void told.push(e as ChannelEvent));
+    const gateway = gatewayOf(w);
+    await gateway.invoke(ctx, { toolUseId: "t1", ...READ });
+    await gateway.invoke(ctx, { toolUseId: "t2", ...READ });
+    const kept = (await w.stored()).find((m) => m.id === quote.id);
+    expect(kept?.meta.replyTo).toMatchObject({ messageId: asked.id, excerpt: "" });
+    expect(told.filter((e) => e.type === "message.revised")).toEqual([
+      { type: "message.revised", channelId: w.channelId },
+    ]);
   });
 
   test("a run that thinks with another provider than the thread's first reader is given the stub for a result", async () => {

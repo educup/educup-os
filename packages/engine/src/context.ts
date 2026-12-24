@@ -3080,18 +3080,22 @@ export function getChannelCached(db: Database, orgId: string, channelId: string)
 
 /** `meta.replyTo` (a quote reply) as a line before the text: who and what it answers. */
 export function quotedLine(meta: Record<string, unknown> | null | undefined): string {
-  const r = meta?.replyTo as { authorName?: unknown; excerpt?: unknown; mediaKind?: unknown } | undefined;
+  const r = meta?.replyTo as
+    | { authorName?: unknown; excerpt?: unknown; mediaKind?: unknown; channelId?: unknown }
+    | undefined;
   if (!r) return "";
   const who = typeof r.authorName === "string" && r.authorName ? r.authorName : "someone";
+  // A private reply (ADR 0334): the original isn't in this conversation, and the excerpt is all there is to read of it.
+  const at = typeof r.channelId === "string" ? " in another conversation" : "";
   // A GIF or a sticker with no text (ADR 0091): what it was, never its title.
   if ((typeof r.excerpt !== "string" || !r.excerpt) && (r.mediaKind === "gif" || r.mediaKind === "sticker")) {
-    return `(replying to ${who}'s ${r.mediaKind === "gif" ? "GIF" : "sticker"})\n`;
+    return `(replying to ${who}'s ${r.mediaKind === "gif" ? "GIF" : "sticker"}${at})\n`;
   }
   if ((typeof r.excerpt !== "string" || !r.excerpt) && r.mediaKind === "voice") {
-    return `(replying to ${who}'s voice message)\n`;
+    return `(replying to ${who}'s voice message${at})\n`;
   }
-  if (typeof r.excerpt !== "string" || !r.excerpt) return `(replying to ${who})\n`;
-  return `(replying to ${who}: "${r.excerpt}")\n`;
+  if (typeof r.excerpt !== "string" || !r.excerpt) return `(replying to ${who}${at})\n`;
+  return `(replying to ${who}${at && `'s message${at}`}: "${r.excerpt}")\n`;
 }
 
 /** How much of each quoted passage the line naming its source repeats (the passage itself is in the words). */

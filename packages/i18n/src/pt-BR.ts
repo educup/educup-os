@@ -3758,6 +3758,8 @@ export const ptBR = {
     linkCopied: "Link copiado.",
     reply: "Responder",
     replyInThread: "Responder em thread",
+    replyPrivately: "Responder em particular",
+    replyToChannel: "Responder no canal",
     quoteOf: "Resposta a {{name}}: {{excerpt}}. Ver a mensagem",
     quoteGone: "Mensagem original apagada",
     quoteNoWords: "Mensagem sem texto",

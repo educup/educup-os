@@ -15,6 +15,7 @@ import { notificationSnippet, notificationView } from "./notifications";
 import { can } from "./organizations";
 import { enqueue, enqueueBatch } from "./outbox";
 import { personalAgentOwners, personalInternalCard, requirePersonalCardRead } from "./personal-agents/activity";
+import { dmParty, mayQuoteSql } from "./quotes-elsewhere";
 import { redactEndedMessageRuns } from "./run-message-sources";
 import { commentChanged } from "./task-comments";
 import { autoThreadTitle } from "./threads";
@@ -147,7 +148,7 @@ export async function eraseMessage(
     if (!deleted) {
       const current = await getMessage(tx, orgId, id);
       if (!current) throw new NotFoundError("Message not found");
-      return { message: messageView(current), files: [], users: [], rangeRoots: [], notifications: [] };
+      return { message: messageView(current), files: [], users: [], rangeRoots: [], notifications: [], quotedIn: [] };
     }
 
     if (found.meta.githubComment) await commentChanged(tx, orgId, id, "deleted");
@@ -168,7 +169,12 @@ export async function eraseMessage(
       .where(
         and(
           eq(messages.orgId, orgId),
-          eq(messages.channelId, found.channelId),
+          mayQuoteSql({
+            orgId,
+            channelId: found.channelId,
+            parties: dmParty(found),
+            since: found.createdAt,
+          }),
           isNull(messages.deletedAt),
           sql`(${messages.meta}->'replyTo'->>'messageId' = ${id} or ${messages.meta}->'quotes' @> jsonb_build_array(
           jsonb_build_object('source', jsonb_build_object('messageId', ${id}::text))))`,
@@ -400,10 +406,13 @@ export async function eraseMessage(
       ...(privateCard && found.agentRunId ? { runId: found.agentRunId } : {}),
       details: { files: files.length },
     });
-    return { message: messageView(deleted), files, users, rangeRoots, notifications };
+    const quotedIn = [...new Set(citations.map((c) => c.channelId))].filter((c) => c !== found.channelId);
+    return { message: messageView(deleted), files, users, rangeRoots, notifications, quotedIn };
   });
 
   await publishChannelEvent(pubsub, { type: "message.deleted", channelId: found.channelId, message: result.message });
+  // The private replies that quoted it (ADR 0334): their DMs read again, told nothing of where it was.
+  for (const channelId of result.quotedIn) await publishChannelEvent(pubsub, { type: "message.revised", channelId });
   for (const root of result.rangeRoots) {
     await publishChannelEvent(pubsub, {
       type: "thread.updated",

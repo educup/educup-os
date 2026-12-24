@@ -4219,6 +4219,8 @@ export interface ReplyRef {
   messageId: string;
   /** Its thread (null = the main timeline). */
   threadId: string | null;
+  /** The conversation it is in, when not the one it is quoted in: a private reply (ADR 0334). */
+  channelId?: string;
   author: { type: AuthorType | "app"; id: string | null };
   authorName: string;
   excerpt: string;

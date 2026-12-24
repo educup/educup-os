@@ -13,7 +13,7 @@ import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationE
 import { publishMessageCreated } from "../events";
 import { appAuthorOf } from "../integrations/author";
 import { wakeForRuns } from "../machine-wake";
-import { insertMessageWithRuns, messageView } from "../messages";
+import { insertMessageWithRuns, messageView, type ReplyRef, replyExcerpt } from "../messages";
 import { enqueue } from "../outbox";
 import { admitHeld } from "../personal-agents/admit";
 import { standingRefusal } from "../standing";
@@ -291,7 +291,8 @@ export async function readExternalThread(
   const [read] = await toRead(db, p, [message]);
   // Read the target under the same current visibility and audience checks as the thread. Never forward
   // a stored excerpt: it may since have been edited, removed or become inaccessible to the agent.
-  const replyId = (message.meta.replyTo as { messageId?: string } | undefined)?.messageId;
+  const reply = message.meta.replyTo as Partial<ReplyRef> | undefined;
+  const replyId = reply?.messageId;
   const [replyTo] =
     replyId && UUID.test(replyId)
       ? await db
@@ -300,12 +301,18 @@ export async function readExternalThread(
           .where(
             and(
               eq(messages.orgId, p.orgId),
-              eq(messages.channelId, channel.id),
+              // A private reply (ADR 0334) quotes one of this agent's own, written in another conversation.
+              reply?.channelId
+                ? and(eq(messages.channelId, reply.channelId), eq(messages.authorAgentId, p.agentId))
+                : eq(messages.channelId, channel.id),
               eq(messages.id, replyId),
               externalReadable(p.agentId),
             ),
           )
       : [];
+  const [answered] = replyTo ? await toRead(db, p, [replyTo]) : [];
+  // Of that one, no more than the quote shows.
+  if (answered && reply?.channelId) answered.untrusted_text = replyExcerpt(answered.untrusted_text);
   return {
     conversation: {
       id: channel.id,
@@ -313,7 +320,7 @@ export async function readExternalThread(
       name: channel.kind === "dm" ? null : channel.name,
     },
     message: read,
-    ...(replyTo ? { reply_to: (await toRead(db, p, [replyTo]))[0] } : {}),
+    ...(answered ? { reply_to: answered } : {}),
     thread_root: root ? (await toRead(db, p, [root]))[0] : null,
     replies: await toRead(db, p, replies),
     earlier_in_conversation: await toRead(db, p, before),

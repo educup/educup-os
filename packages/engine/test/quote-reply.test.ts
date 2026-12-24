@@ -57,7 +57,7 @@ test("replyTo must be a live message of the same channel (and org)", async () =>
   const elsewhere = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, other.id, {
     body: "em outro canal",
   });
-  await expect(post("oi", { replyTo: elsewhere.id })).rejects.toMatchObject({ code: "message.reply_not_found" });
+  await expect(post("oi", { replyTo: elsewhere.id })).rejects.toMatchObject({ code: "message.reply_elsewhere" });
   await expect(post("oi", { replyTo: crypto.randomUUID() })).rejects.toMatchObject({
     code: "message.reply_not_found",
   });

@@ -1,7 +1,19 @@
-import type { ArtifactRef, Message, ReplyRef } from "../api/types";
+import type {
+  Agent,
+  ArtifactRef,
+  Channel,
+  DirectMessage,
+  DmTarget,
+  Message,
+  OrgSummary,
+  ReplyRef,
+  ThreadInfo,
+} from "../api/types";
 import { artifactRefs } from "./artifacts";
+import { canTalk, planKeepsOut, startsDm } from "./audience";
 import { plainLine } from "./markdown";
 import { mediaKindOf, messageMediaOf } from "./media";
+import { can } from "./permissions";
 import { listedText, voiceOf } from "./voice";
 
 /** Same rule as the server (`replyExcerpt`): one line of plain words, ~200 characters. */
@@ -22,6 +34,7 @@ export function replyOf(meta: Record<string, unknown> | undefined): ReplyRef | n
   return {
     messageId: o.messageId,
     threadId: typeof o.threadId === "string" ? o.threadId : null,
+    ...(typeof o.channelId === "string" ? { channelId: o.channelId } : {}),
     author:
       author && (author.type === "person" || author.type === "agent" || author.type === "app")
         ? { type: author.type, id: typeof author.id === "string" ? author.id : null }
@@ -44,8 +57,66 @@ export function threadReplyTarget(
   return message.author.type === "agent" && agentOf(message.author.id ?? "")?.wakeOnReply ? message : null;
 }
 
-/** The optimistic `meta` of a message being sent (the server writes the real one). */
-export function localMeta(quote: Message | null, authorName: string, files: ArtifactRef[]): Record<string, unknown> {
+/** A message whose words leave its conversation in no quote (ADR 0334): the server refuses it too. */
+const staysPut = (m: Message) => Boolean(m.local || m.deletedAt || m.meta?.confidential === true);
+
+/**
+ * Whose DM "Reply privately" on this message opens (ADR 0334): who wrote it, when that is someone else I may write to
+ * there. Null where it isn't offered: my own words, an app's, already in our DM, someone who left, an agent that
+ * wouldn't answer me.
+ */
+export function privateReplyTo(
+  message: Message,
+  of: {
+    org: OrgSummary | null | undefined;
+    meId: string | null | undefined;
+    agentOf: (id: string) => Agent | undefined;
+    isMember: (userId: string) => boolean;
+    dms: readonly Pick<DirectMessage, "channelId" | "with">[] | undefined;
+  },
+): DmTarget | null {
+  const { type, id } = message.author;
+  if (!id || staysPut(message) || of.org?.deletion || !can(of.org, "post")) return null;
+  if (of.dms?.some((d) => d.channelId === message.channelId && d.with.type === type && d.with.id === id)) return null;
+  if (type === "person") return id !== of.meId && of.isMember(id) ? { userId: id } : null;
+  const agent = type === "agent" ? of.agentOf(id) : undefined;
+  return agent && startsDm(of.org, agent) && canTalk(agent) && !planKeepsOut(agent) ? { agentId: id } : null;
+}
+
+/**
+ * Whether a thread's message can be answered in its conversation's own timeline ("Reply in channel", ADR 0334): a
+ * channel's or a DM's thread, where I can write. `channel`: its row in my list, which a DM has none of.
+ */
+export const repliesInChannel = (
+  message: Message,
+  thread: Pick<ThreadInfo, "channelKind">,
+  of: {
+    org: OrgSummary | null | undefined;
+    channel: Pick<Channel, "isMember" | "can" | "layout"> | undefined;
+    /** The agent of its DM, which must still answer me. */
+    dmAgent?: Agent | undefined;
+  },
+) => {
+  if (staysPut(message) || of.org?.deletion || !can(of.org, "post")) return false;
+  if (thread.channelKind === "dm")
+    return !of.dmAgent || (canTalk(of.dmAgent) && !planKeepsOut(of.dmAgent) && startsDm(of.org, of.dmAgent));
+  const { channel } = of;
+  // A forum's and an alerts channel's own timeline take no plain message.
+  return (
+    thread.channelKind === "channel" &&
+    channel?.isMember === true &&
+    channel.can?.post !== false &&
+    (channel.layout ?? "chat") === "chat"
+  );
+};
+
+/** The optimistic `meta` of a message being sent to `channelId` (the server writes the real one). */
+export function localMeta(
+  quote: Message | null,
+  authorName: string,
+  files: ArtifactRef[],
+  channelId?: string,
+): Record<string, unknown> {
   const meta: Record<string, unknown> = {};
   if (quote) {
     // Quoting a GIF or a sticker: the quote names it until the server's copy comes (ADR 0091).
@@ -56,6 +127,7 @@ export function localMeta(quote: Message | null, authorName: string, files: Arti
     meta.replyTo = {
       messageId: quote.id,
       threadId: quote.threadId,
+      ...(channelId && quote.channelId !== channelId ? { channelId: quote.channelId } : {}),
       author: quote.author,
       authorName,
       // A quote of a voice message names it: its words never travel.

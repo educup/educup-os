@@ -98,14 +98,15 @@ export async function answeredProposal(
     .from(messages)
     .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
   if (!m) return { body: "", quoted: false, outside: false };
-  const quoted = (m.meta.replyTo as ReplyRef | undefined)?.messageId;
+  const reply = m.meta.replyTo as ReplyRef | undefined;
+  const quoted = reply?.messageId;
   const [answered] = await ctx.db
     .select({ body: messages.body, agentId: messages.authorAgentId, meta: messages.meta })
     .from(messages)
     .where(
       and(
         eq(messages.orgId, ctx.orgId),
-        eq(messages.channelId, m.channelId),
+        eq(messages.channelId, reply?.channelId ?? m.channelId),
         isNull(messages.deletedAt),
         quoted
           ? eq(messages.id, quoted)
@@ -121,7 +122,12 @@ export async function answeredProposal(
     .orderBy(desc(messages.createdAt))
     .limit(1);
   return answered?.agentId === ctx.agentId
-    ? { body: answered.body, quoted: Boolean(quoted), outside: answered.meta.readOutside === true }
+    ? // Of one from another conversation (a private reply, ADR 0334) only what the quote shows is read here.
+      {
+        body: reply?.channelId ? reply.excerpt : answered.body,
+        quoted: Boolean(quoted),
+        outside: answered.meta.readOutside === true,
+      }
     : { body: "", quoted: false, outside: false };
 }
 
