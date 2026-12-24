@@ -692,7 +692,8 @@ html .issue-card:focus-visible:not([data-pointed]) {
   text-decoration: none;
   transition: background 0.12s;
 }
-.issue-list__row:hover {
+.issue-list__row:hover,
+.issue-list > li:has(> .issue-cell:hover) > .issue-list__row {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 .issue-list__row.is-on {
@@ -907,11 +908,7 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
     background: color-mix(in srgb, var(--ink) 2%, var(--surface));
   }
   .issue-table .issue-list > li[data-slot],
-  .issue-table /* Narrow, a row is a card: its task opens with every field. */
-  .issue-cell {
-    display: none;
-  }
-  .issue-list__drop {
+  .issue-table .issue-list__drop {
     border-bottom: 1px solid var(--line);
   }
   /* No named areas here: a cell's column is the table's line of its name. The row's start room stands in the
@@ -1163,6 +1160,17 @@ html .issue-table__sort:focus-visible:not([data-pointed]) {
   display: none;
 }
 /* An empty group while a card moves: what a drop there does. */
+/* A cell's people or labels, with the room a dialog gives them. */
+.issue-cellpop {
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - 2 * var(--space-4));
+  padding: var(--space-3);
+}
+/* Narrow, a row is a card: its task opens with every field. */
+.issue-cell {
+  display: none;
+}
 .issue-list__drop {
   padding: 12px 14px;
   font-size: 13.5px;

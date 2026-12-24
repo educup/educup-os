@@ -31,6 +31,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { PRIORITIES } from "@/lib/issues";
@@ -229,7 +230,8 @@ function CellEditor({
       </Popover>
     );
   const { left: x, top: y, width, height } = place.current.getBoundingClientRect();
-  return (
+  // On the page's body: the tasks' area is a containing block of its own, where a fixed point lands elsewhere.
+  return createPortal(
     <MenuAt at={{ x, y, width, height }} label={label} onClose={onClose}>
       {cell === "stage" ? (
         <StageChoices field={f.column} />
@@ -240,7 +242,8 @@ function CellEditor({
       ) : (
         <FieldChoices issue={i} priority={cell === "priority"} onChange={update} />
       )}
-    </MenuAt>
+    </MenuAt>,
+    document.body,
   );
 }
 
