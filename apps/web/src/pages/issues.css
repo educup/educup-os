@@ -726,6 +726,10 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
 .issue-list__row > .issue-card__who {
   grid-area: who;
 }
+/* Narrow, a row is a card: its task opens with every field. */
+.issue-cell {
+  display: none;
+}
 .issue-sr {
   position: absolute;
   width: 1px;
@@ -907,11 +911,7 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
     background: color-mix(in srgb, var(--ink) 2%, var(--surface));
   }
   .issue-table .issue-list > li[data-slot],
-  .issue-table /* Narrow, a row is a card: its task opens with every field. */
-  .issue-cell {
-    display: none;
-  }
-  .issue-list__drop {
+  .issue-table .issue-list__drop {
     border-bottom: 1px solid var(--line);
   }
   /* No named areas here: a cell's column is the table's line of its name. The row's start room stands in the
@@ -953,7 +953,8 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
     grid-row: 1;
     align-self: stretch;
     min-width: 0;
-    margin: 2px;
+    /* Its ring stands off the hairlines. */
+    border: 2px solid transparent;
     border-radius: var(--radius-sm);
     cursor: pointer;
   }
