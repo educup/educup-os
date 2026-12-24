@@ -627,7 +627,7 @@ export const trackKpiAction: WorkspaceAction = {
     const list = snapshots(input.kpis);
     if (list.length === 0 || list.length > KPI_MAX) throw new ValidationError(`Name 1 to ${KPI_MAX} numbers`);
     const before = await listOf(deps.db, orgId, actorId);
-    if (sameList(before, list)) throw new ValidationError("Those are already their numbers");
+    if (sameList(before, list)) throw new ValidationError("Those are already their numbers", "action.already");
     await replaceList(deps.db, orgId, actorId, list);
     return {
       target: { type: "person", id: actorId },

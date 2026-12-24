@@ -22,6 +22,7 @@ import {
 } from "./approval-rules";
 import type { ArtifactDeps } from "./artifacts";
 import { recordAudit } from "./audit";
+import { invalidateOrg } from "./cache";
 import { cancelRun } from "./cancel";
 import { deleteChannel } from "./channel-deletion";
 import { setChannelOverride } from "./channel-permissions";
@@ -413,7 +414,7 @@ const updateRoleAction: WorkspaceAction = {
     const updated = await updateRole(deps.db, actorId, orgId, role.id, patch, deps);
     const before = roleSnapshot(role, fields);
     const after = roleSnapshot(updated, fields);
-    if (same(before, after)) throw new ValidationError(`${role.name} already is like that`);
+    if (same(before, after)) throw new ValidationError(`${role.name} already is like that`, "action.already");
     return { target: roleTarget(updated), words: { name: updated.name }, before, after };
   },
   async revert(deps, actorId, a, direction, changedSince) {
@@ -488,7 +489,7 @@ const moveRoleAction: WorkspaceAction = {
     const at = rest.indexOf(str(input.anchorId));
     if (at < 0) throw new NotFoundError("Role not found");
     const after = [...rest.slice(0, input.above ? at : at + 1), role.id, ...rest.slice(input.above ? at : at + 1)];
-    if (same(before, after)) throw new ValidationError(`${role.name} is already there`);
+    if (same(before, after)) throw new ValidationError(`${role.name} is already there`, "action.already");
     await reorderRoles(deps.db, actorId, orgId, after, deps);
     return { target: roleTarget(role), words: { name: role.name }, before: { order: before }, after: { order: after } };
   },
@@ -635,7 +636,7 @@ const permissionHoldersAction: WorkspaceAction = {
       { everyone: Number(input.everyone), roles: roles.map(({ id, level }) => ({ id, level })) },
       deps,
     );
-    if (same(before, after)) throw new ValidationError("It already is like that");
+    if (same(before, after)) throw new ValidationError("It already is like that", "action.already");
     return {
       target: { type: "workspace", id: orgId },
       words: rowWords(row),
@@ -686,7 +687,8 @@ const setMemberRolesAction: WorkspaceAction = {
     const take = list(input.remove);
     const before = await memberRoleIds(deps.db, orgId, userId);
     const next = [...new Set([...before, ...add])].filter((id) => !take.includes(id));
-    if (sameSet(before, next)) throw new ValidationError(`${str(input.name)} already has those roles`);
+    if (sameSet(before, next))
+      throw new ValidationError(`${str(input.name)} already has those roles`, "action.already");
     await setMemberRoles(deps.db, actorId, orgId, userId, next, deps);
     const names = await roleNames(deps.db, orgId, [...add, ...take]);
     const pick = (ids: string[]) => ids.map((id) => ({ name: names.get(id) ?? "" }));
@@ -800,7 +802,7 @@ const channelPermissionsAction: WorkspaceAction = {
     const target = obj(input.target) as { type: "role" | "person"; id: string; name: string };
     const before = await overrideNow(deps.db, channelId, target);
     const after = { allow: list(input.allow).sort(), deny: list(input.deny).sort() };
-    if (same(before, after)) throw new ValidationError("That channel already has that exception");
+    if (same(before, after)) throw new ValidationError("That channel already has that exception", "action.already");
     await setChannelOverride(deps.db, actorId, orgId, channelId, { target, ...after }, deps);
     return {
       target: { type: "channel", id: channelId, title: str(input.channel) },
@@ -923,7 +925,7 @@ const notificationsAction: WorkspaceAction = {
     const category = str(input.category) as NoticeCategory;
     const on = input.on === true;
     const before = (await noticePrefsView(deps.db, orgId, actorId)).categories.find((c) => c.id === category)?.on;
-    if (before === on) throw new ValidationError("Their notifications are already like that");
+    if (before === on) throw new ValidationError("Their notifications are already like that", "action.already");
     await setNoticePref(deps.db, orgId, actorId, category, on);
     return {
       target: { type: "person", id: actorId },
@@ -981,7 +983,7 @@ const timezoneAction: WorkspaceAction = {
   async run(deps, actorId, orgId, input) {
     const wanted = str(input.timezone) === "workspace" ? null : str(input.timezone);
     const before = await timezoneNow(deps.db, orgId, actorId);
-    if (before === wanted) throw new ValidationError("Their time zone already is that");
+    if (before === wanted) throw new ValidationError("Their time zone already is that", "action.already");
     await updateMyProfile(deps.db, actorId, orgId, { timezone: wanted });
     await announceMembers(deps.pubsub, orgId);
     return {
@@ -1128,7 +1130,7 @@ const updateChannelAction: WorkspaceAction = {
     );
     if (sector && sector.groupId !== row.groupId) await placeChannel(deps.db, actorId, orgId, row.id, sector, deps);
     const after = { ...channelSnapshot(updated), ...(sector ?? {}) };
-    if (same(before, after)) throw new ValidationError(`#${row.name} already is like that`);
+    if (same(before, after)) throw new ValidationError(`#${row.name} already is like that`, "action.already");
     return { target: channelTarget(updated), words: { channel: updated.name }, before, after };
   },
   async revert(deps, actorId, a, direction, changedSince) {
@@ -1294,7 +1296,8 @@ const channelPeopleAction: WorkspaceAction = {
     const people = (v: unknown) => (Array.isArray(v) ? (v as { userId: string; name: string }[]) : []);
     const add = people(input.add).filter((p) => !seated.has(p.userId));
     const take = people(input.remove).filter((p) => seated.has(p.userId));
-    if (add.length + take.length === 0) throw new ValidationError(`#${str(input.channel)} already has them like that`);
+    if (add.length + take.length === 0)
+      throw new ValidationError(`#${str(input.channel)} already has them like that`, "action.already");
     for (const p of add) await addChannelMember(deps.db, actorId, orgId, channelId, { userId: p.userId }, deps);
     for (const p of take) await removeChannelMember(deps.db, actorId, orgId, channelId, { userId: p.userId }, deps);
     return {
@@ -1434,7 +1437,8 @@ const invitationRolesAction: WorkspaceAction = {
     const take = list(input.remove);
     const before = await invitationRoles(deps.db, row.id);
     const next = [...new Set([...before, ...add])].filter((id) => !take.includes(id));
-    if (sameSet(before, next)) throw new ValidationError(`The invitation of ${row.email} already gives those roles`);
+    if (sameSet(before, next))
+      throw new ValidationError(`The invitation of ${row.email} already gives those roles`, "action.already");
     await updateInvitation(deps.db, actorId, orgId, row.id, { roleIds: next });
     const names = await roleNames(deps.db, orgId, [...add, ...take]);
     const pick = (ids: string[]) => ids.map((id) => ({ name: names.get(id) ?? "" }));
@@ -1968,7 +1972,7 @@ const updateWorkspaceAction: WorkspaceAction = {
     const pick = (o: Record<string, unknown>) => Object.fromEntries(fields.map((f) => [f, o[f]]));
     const before = pick(now as unknown as Record<string, unknown>);
     const after = pick(updated as unknown as Record<string, unknown>);
-    if (same(before, after)) throw new ValidationError("The workspace already is like that");
+    if (same(before, after)) throw new ValidationError("The workspace already is like that", "action.already");
     return {
       target: { type: "workspace", id: orgId, title: updated.name },
       words: { name: updated.name },
@@ -1997,7 +2001,7 @@ const actionCheckAction: WorkspaceAction = {
   },
   async run(deps, actorId, orgId, input) {
     const now = await getOrgSettings(deps.db, actorId, orgId);
-    if (now.actionCheck === (input.on === true)) throw new ValidationError("It already is like that");
+    if (now.actionCheck === (input.on === true)) throw new ValidationError("It already is like that", "action.already");
     await updateOrgSettings(deps.db, actorId, orgId, { actionCheck: input.on === true });
     return {
       target: { type: "workspace", id: orgId, title: now.name },
@@ -2083,7 +2087,7 @@ const computerHelpAction: WorkspaceAction = {
     const use = HELP_USES.find((u) => u === input.use) ?? "help";
     const now = (await ownHelpComputers(deps.db, orgId, actorId)).find((m) => m.id === machineId);
     if (!now) throw new NotFoundError("That computer isn't theirs anymore", "device.not_found");
-    if (helpUseOf(now) === use) throw new ValidationError("It already is like that");
+    if (helpUseOf(now) === use) throw new ValidationError("It already is like that", "action.already");
     await updateComputerDevice({ db: deps.db, pubsub: deps.pubsub }, actorId, orgId, machineId, {
       spill: helpSpill(use),
     });
@@ -2164,7 +2168,8 @@ const workspaceApprovalsAction: WorkspaceAction = {
     const every = input.every === true;
     const now = await workspaceApprovalsLevel(deps.db, orgId);
     const own = every ? await ownLevels(deps.db, orgId) : [];
-    if (now === level && own.length === 0) throw new ValidationError("The workspace already is like that");
+    if (now === level && own.length === 0)
+      throw new ValidationError("The workspace already is like that", "action.already");
     await setWorkspaceApprovalsLevel(deps.db, actorId, orgId, level, { everyAgent: every, pubsub: deps.pubsub });
     const [org] = await deps.db
       .select({ name: schema.organizations.name })
@@ -2235,7 +2240,7 @@ const agentApprovalsAction: WorkspaceAction = {
     if (!agent) throw new NotFoundError("The agent is gone", "action.target_gone");
     const level = APPROVALS_LEVELS.find((l) => l === input.level) ?? null;
     const before = agentLevel(agent);
-    if (before === level) throw new ValidationError(`${agent.name} already is like that`);
+    if (before === level) throw new ValidationError(`${agent.name} already is like that`, "action.already");
     await updateAgent(deps.db, actorId, orgId, agent.id, { approvalsLevel: level }, { pubsub: deps.pubsub });
     return {
       target: { type: "agent", id: agent.id, title: agent.name },
@@ -2353,7 +2358,7 @@ const approveAlwaysAction: WorkspaceAction = {
       connectionId: typeof input.connectionId === "string" ? input.connectionId : null,
     };
     if (await coveringRules(deps.db, at, kind))
-      throw new ValidationError(`${agent.name} already does this without asking`);
+      throw new ValidationError(`${agent.name} already does this without asking`, "action.already");
     const ruleIds = await addApprovalRules(deps.db, at, kind, actorId);
     return {
       target: { type: "agent", id: agent.id, title: agent.name },
@@ -2441,7 +2446,7 @@ const approveAlwaysOffAction: WorkspaceAction = {
     if (!agent) throw new NotFoundError("The agent is gone", "action.target_gone");
     const tool = str(input.tool);
     const rules = await rulesOf(deps.db, orgId, agent.id, tool);
-    if (rules.length === 0) throw new ValidationError(`${agent.name} already asks before ${tool}`);
+    if (rules.length === 0) throw new ValidationError(`${agent.name} already asks before ${tool}`, "action.already");
     for (const r of rules) await removeApprovalRule(deps.db, actorId, orgId, agent.id, r.id);
     return {
       target: { type: "agent", id: agent.id, title: agent.name },
@@ -3089,13 +3094,19 @@ export async function revertWorkspaceAction(
   const revert = workspaceAction(id)?.revert ?? (Object.hasOwn(UNDO_ONLY, id) ? UNDO_ONLY[id] : undefined);
   if (!revert) throw new ConflictError("This can't be undone", "action.not_undoable");
   const events = holdEvents(deps.pubsub);
-  const state = await revert(
-    { db: deps.db, pubsub: events.pubsub, services: deps.services },
-    userId,
-    a,
-    direction,
-    changedSince,
+  // All of it or none, as when it was applied: a step refused (someone who left, a department gone) takes back the ones
+  // before it, and the receipt can still be undone.
+  const state = await deps.db.transaction((tx) =>
+    revert(
+      { db: tx as unknown as Database, pubsub: events.pubsub, services: deps.services },
+      userId,
+      a,
+      direction,
+      changedSince,
+    ),
   );
+  // The calls cleared these inside the transaction: a read in between may have cached what it was.
+  invalidateOrg(a.orgId);
   await events.flush();
   return state;
 }

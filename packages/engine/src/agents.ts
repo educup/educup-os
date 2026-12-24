@@ -235,6 +235,10 @@ export async function validateAgentFields(
   if (input.monthlyBudgetNanoUsd != null && input.monthlyBudgetNanoUsd < 0) {
     throw new ValidationError("budget can't be negative");
   }
+  // As the workspace's default (`defaultAgentBudgetUsd`), and well inside what the column holds.
+  if (input.monthlyBudgetNanoUsd != null && input.monthlyBudgetNanoUsd > 1_000_000 * 1e9) {
+    throw new ValidationError("budget can't be more than US$ 1,000,000");
+  }
   if (input.approvalsLevel != null && !APPROVALS_LEVELS.includes(input.approvalsLevel)) {
     throw new ValidationError(`approvalsLevel must be one of: ${APPROVALS_LEVELS.join(", ")}`);
   }
@@ -262,7 +266,7 @@ export async function validateAgentFields(
       );
     }
   }
-  if (input.ownerUserId && !(await getMembership(db, input.ownerUserId, orgId))) {
+  if (input.ownerUserId != null && !(await getMembership(db, input.ownerUserId, orgId))) {
     throw new ValidationError("ownerUserId must be a member of this organization");
   }
   if (input.ownerUserId && input.ownerRoleId) {

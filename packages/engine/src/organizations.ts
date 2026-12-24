@@ -484,6 +484,8 @@ export async function updateOrganization(
   input: { name?: string; context?: string },
 ) {
   const before = await requirePermission(db, actorId, orgId, "configure");
+  // Nothing to change: an update with no values is refused by the database layer.
+  if (input.name === undefined && input.context === undefined) return;
   const [row] = await db.update(organizations).set(input).where(eq(organizations.id, orgId)).returning();
   if (row && row.name !== before.orgName) await followWorkspaceName(db, orgId, before.orgName, row.name);
   if (row) {

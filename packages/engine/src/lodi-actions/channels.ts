@@ -9,7 +9,7 @@ import { pinMessage, unpinMessage } from "../pins";
 import { setThreadFollow } from "../threads";
 import type { ToolContext } from "../tools/types";
 import type { ActionDeps, WorkspaceAction } from "../workspace-actions";
-import { channelNamed, fromTo, idRef, obj, oneNamed, personNamed, pickOf, same, str, words } from "./shared";
+import { channelNamed, fromTo, idOf, idRef, obj, oneNamed, personNamed, pickOf, same, str, words } from "./shared";
 
 const { agentGroups, agents, channelMembers, channelReads, channels, messagePins, threadFollows } = schema;
 
@@ -105,7 +105,7 @@ const departmentAction: WorkspaceAction = {
       };
     }
     const before = pickOf(groupLook(group), look);
-    if (same(before, look)) throw new ValidationError(`${group.name} already is like that`);
+    if (same(before, look)) throw new ValidationError(`${group.name} already is like that`, "action.already");
     await updateAgentGroup(deps, actorId, orgId, group.id, look as AgentGroupPatch);
     return {
       target: { type: "workspace", id: group.id, title: group.name },
@@ -277,12 +277,12 @@ const myChannelAction: WorkspaceAction = {
     const channel = await channelNamed(ctx, person, str(input.channel));
     if (typeof channel === "string") return channel;
     const op = MY_OPS.find((o) => o === input.op) ?? "join";
-    if ((op === "pin" || op === "unpin") && !str(input.message)) return "Say which message (its id).";
+    if ((op === "pin" || op === "unpin") && !idOf(input.message)) return "Say which message (its id).";
     return {
       input: {
         channelId: channel.id,
         op: op === "leave" && channel.visibility !== "public" ? "leave_private" : op,
-        ...(str(input.message) ? { message: str(input.message) } : {}),
+        ...(idOf(input.message) ? { message: str(input.message) } : {}),
       },
       words: words({ channel: channel.name, variant: op }),
     };
@@ -292,7 +292,7 @@ const myChannelAction: WorkspaceAction = {
     const op = myOpOf(input);
     const message = str(input.message);
     if (await myOpDone(deps.db, orgId, actorId, channelId, op, message))
-      throw new ValidationError("It already is like that");
+      throw new ValidationError("It already is like that", "action.already");
     const [row] = await deps.db.select({ name: channels.name }).from(channels).where(eq(channels.id, channelId));
     await doMyOp(deps, actorId, orgId, channelId, op, message);
     return {
@@ -329,6 +329,7 @@ const followThreadAction: WorkspaceAction = {
   needs: null,
   self: true,
   async resolve(_ctx, _person, input) {
+    if (!idOf(input.thread)) return "Say which thread (the id of its first message).";
     return {
       input: { thread: str(input.thread), on: input.on === true },
       words: words({ variant: input.on === true ? "on" : "off" }),
@@ -341,7 +342,7 @@ const followThreadAction: WorkspaceAction = {
       .select({ following: threadFollows.following })
       .from(threadFollows)
       .where(and(eq(threadFollows.rootMessageId, rootId), eq(threadFollows.userId, actorId)));
-    if (now && now.following === on) throw new ValidationError("It already is like that");
+    if (now && now.following === on) throw new ValidationError("It already is like that", "action.already");
     await setThreadFollow(deps, actorId, orgId, rootId, on);
     return {
       target: { type: "person", id: actorId },
