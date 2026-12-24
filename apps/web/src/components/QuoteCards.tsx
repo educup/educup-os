@@ -57,7 +57,7 @@ function Card({ card, onRemove }: { card: QuoteCard; onRemove: () => void }) {
   const { name, style } = useQuoteSource(card.source);
   return (
     <li className="quote-card" style={style}>
-      <Icon name="quote" size={16} />
+      <Icon name="quote" size={16} className="quote-card__mark" />
       <div className="quote-card__said">
         {name && <span className="quote-card__who">{name}</span>}
         <span className="quote-card__words">{card.text}</span>

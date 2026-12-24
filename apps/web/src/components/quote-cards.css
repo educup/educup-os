@@ -29,7 +29,7 @@
   box-shadow: inset 3px 0 0 var(--passage-tone);
   color: var(--muted);
 }
-.quote-card > .ac-icon {
+.quote-card__mark {
   flex: none;
 }
 .quote-card__said {
