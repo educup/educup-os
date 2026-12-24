@@ -9374,7 +9374,6 @@
     "showCanceled": "Geannuleerde tonen",
     "filterButton": "Filteren",
     "filterValue": "{{filter}}: {{value}}",
-    "me": "Ik",
     "display": {
       "title": "Weergave",
       "label": "Weergave: {{layout}} · {{group}}",

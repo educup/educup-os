@@ -9012,7 +9012,6 @@
     "showCanceled": "Tampilkan yang dibatalkan",
     "filterButton": "Saring",
     "filterValue": "{{filter}}: {{value}}",
-    "me": "Saya",
     "display": {
       "title": "Tampilan",
       "label": "Tampilan: {{layout}} · {{group}}",

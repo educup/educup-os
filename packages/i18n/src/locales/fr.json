@@ -9660,7 +9660,6 @@
     "showCanceled": "Afficher les annulées",
     "filterButton": "Filtre",
     "filterValue": "{{filter}} : {{value}}",
-    "me": "Moi",
     "display": {
       "title": "Affichage",
       "label": "Affichage : {{layout}} · {{group}}",

@@ -172,6 +172,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
       { key: "dashboards", to: "/org/$orgId/dashboards", icon: "chart", label: t("dashboards.title") },
       { key: "waiting", to: "/org/$orgId/notifications", icon: "inbox", label: t("shell.waiting") },
       { key: "issues", to: "/org/$orgId/issues", icon: "issues", label: t("shell.issues") },
+      { key: "missions", to: "/org/$orgId/missions", icon: "flag", label: t("shell.missions") },
       { key: "routines", to: "/org/$orgId/routines", icon: "routines", label: t("shell.routines") },
       { key: "task-manager", to: "/org/$orgId/task-manager", icon: "stageProgress", label: t("taskManager.title") },
       { key: "code", to: "/org/$orgId/code", icon: "code", label: t("shell.code") },
