@@ -298,6 +298,7 @@ export const RESET_ERASES = [
   "routine_runs",
   "routines",
   "routing_decisions",
+  "saved_messages",
   "run_tool_tokens",
   "search_documents",
   "secret_requests",

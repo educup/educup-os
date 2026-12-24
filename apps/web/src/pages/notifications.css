@@ -829,9 +829,15 @@ html .nt-fails .nt-rep:focus-visible:not([data-pointed]) {
   padding: var(--page-top) var(--space-3) var(--space-2);
   background: var(--pane);
 }
-/* Keep the read-all icon on the title row when space allows. */
-.ib-head .ac-pagehead__actions {
-  flex-basis: auto;
+/* As tall with its button as without: the tabs under the header stand still from one to the next. */
+.ib-head__acts {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h-sm);
+}
+/* Empty too, it stands on the counts' baseline as it does with its button. */
+.ib-head__acts::before {
+  content: "\200b";
 }
 .ib-filters .ib-filter {
   flex: none;
