@@ -567,9 +567,12 @@ test("a run's jobs are found by how their name starts, through the index of run 
 
 test("stuck jobs of every workspace are read from the open jobs alone, never by walking every job", async () => {
   // Stuck jobs are old: a walk from the newest job of all reads every finished one before the first of them. Read
-  // whole (a bitmap) or walked in order for a page, only the open jobs' rows are read.
+  // whole (a bitmap) or walked in order for a page, only the open jobs' rows are read: by their states, or by the due
+  // and the locked ones' own times, each index holding one open state alone.
   const plan = await planOfLast(t, "outbox", () => get("/jobs?stuck=true"));
-  expect(plan).toContain("Recheck Cond: (status = ANY ('{pending,processing}'::outbox_status[]))");
+  expect(plan).toMatch(
+    /Recheck Cond: (\(status = ANY \('\{pending,processing\}'::outbox_status\[\]\)\)|\(\(\(next_attempt_at < .+ AND \(status = 'pending'::outbox_status\)\) OR \(\(locked_until < .+ AND \(status = 'processing'::outbox_status\)\)\))/,
+  );
   const walked = await planOfLast(t, "outbox", () => get("/jobs?stuck=true"), ["enable_sort", "enable_bitmapscan"]);
   expect(walked).toMatch(/Index Scan Backward using outbox_open_created_idx on outbox/);
   expect(walked).not.toContain("outbox_created_idx");

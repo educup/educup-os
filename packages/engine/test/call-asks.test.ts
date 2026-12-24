@@ -353,10 +353,22 @@ test("the agent's tile shows its computer while its work for the call uses it, a
         .from(schema.outbox)
         .where(eq(schema.outbox.dedupeKey, `call.screen_off:${runId}`))
     )[0]?.kind;
-  const whole = crypto.randomUUID();
+  // Runs of its own: a call says only what a run it can check (never one held to an audience) answered.
+  const another = async () => {
+    const id = crypto.randomUUID();
+    const asked = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: room.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "again",
+    });
+    await f.db.insert(schema.agentRuns).values({ ...run, id, triggerMessageId: asked.id, status: "done" });
+    return id;
+  };
+  const whole = await another();
   await sayRunAnswer(calls, { callId: call.id, agentId: f.agent.id, runId: whole, text: "Sure." });
   expect(await offFor(whole)).toBe("call.screen_off");
-  const unsaid = crypto.randomUUID();
+  const unsaid = await another();
   voice.say = async () => {
     throw new Error("voice service down");
   };

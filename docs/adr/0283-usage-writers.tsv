@@ -127,5 +127,7 @@ usage-queue.ts#usageQueue checkedAt	e4d17ea1c73c	The date and reading clock are 
 usage-queue.ts#usageQueue resetsAt	db892cbf4d21	The date and reading clock are filtered per viewer against the source plan before output.
 usage-queue.ts#usageQueue resetsAt	fe53a46f8e88	The date and reading clock are filtered per viewer against the source plan before output.
 web-push.ts#keep checkedAt	246181ae4dc4	Push key capability cache time is unrelated to plan quota.
+works.ts#workBrief resetsAt	db892cbf4d21	The raw timestamp is passed only to workPause, whose words go through publicReset.
+works.ts#workPause resetsAt	36de2c27b9f7	The raw timestamp is passed only to publicReset for the words.
 works.ts#workViews resetsAt	36de2c27b9f7	The raw timestamp is passed only to publicReset for the work view.
 works.ts#workViews resetsAt	db892cbf4d21	The raw timestamp is passed only to publicReset for the work view.

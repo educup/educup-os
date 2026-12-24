@@ -410,12 +410,13 @@ test("a work parked on usage: the brief and steer_work say until when, never tha
   const { work } = await moved(run);
   const resetsAt = new Date(Date.now() + 90 * 60_000);
   const until = `until ${resetsAt.toISOString().slice(11, 16)} UTC`;
-  const park = (code: string) =>
+  // The workspace's own budget has a reset everyone may see; a plan's, only when its account is shared here.
+  const park = (code: string, source = "budget") =>
     f.db
       .update(schema.agentRuns)
       .set({
         status: "waiting_input",
-        transcript: { waitingForBrain: { code, waitId: "w1", machineId: "", resetsAt } },
+        transcript: { waitingForBrain: { code, source, waitId: "w1", machineId: "", resetsAt } },
       })
       .where(eq(schema.agentRuns.id, run.id));
   const steer = (other: AgentRun) =>
@@ -449,6 +450,11 @@ test("a work parked on usage: the brief and steer_work say until when, never tha
   const near = await steer(third);
   expect(near.result.content).toContain(`paused near its plan's limit ${until}`);
   expect(near.result.content).not.toContain("do it here");
+
+  // A plan nobody here may read: neither the brief nor the tool says when it resets.
+  await park("usage_pause", "plan");
+  expect(await workBrief(f.db, third)).toContain("(paused near its plan's limit (no reset time known))");
+  expect((await steer(third)).result.content).not.toContain(until);
 });
 
 test("the safety net: a slow tool past the time moves the run by itself, and the brain hears it", async () => {

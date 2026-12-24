@@ -178,9 +178,14 @@ test("offered only with browser:use (never through 'all tools') and a machine th
   expect(await agentBrowserStatus(f.db, b.hub, f.org.id, f.agent.id)).toMatchObject({ code: "no_machine" });
 });
 
+/** The workspace turned automatic verification on (`CAPTCHA_ON_BY_DEFAULT` is off in this fork). */
+const captchaOn = () =>
+  f.db.insert(schema.captchaPolicies).values({ orgId: f.org.id, enabled: true, providerConfigId: "default" });
+
 test("browser_solve comes with browser:use alone: an agent with no CAPTCHA grant row starts a verification", async () => {
   const b = await browserSetup();
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
+  await captchaOn();
   const rows = await f.db.select().from(schema.agentScopes).where(eq(schema.agentScopes.agentId, f.agent.id));
   expect(rows.map((r) => r.scope)).not.toContain("captcha:solve");
   expect(await b.names()).toContain("browser_solve");
@@ -257,6 +262,7 @@ test("browser_solve comes with browser:use alone: an agent with no CAPTCHA grant
 test("browser_solve on a form that pays with a card asks a person first, as the approvals level says", async () => {
   const b = await browserSetup();
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
+  await captchaOn();
   b.s.status = { protocol: BROWSER_CAPTCHA_SUBMIT_PROTOCOL };
   b.s.respond = (request) =>
     request.op === "browser.captcha.detect"

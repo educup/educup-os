@@ -102,8 +102,9 @@ test("detection: an install during the startup look is visible on the first chec
   let checks = 0;
   const pending = Promise.withResolvers<void>();
   const cached = cachedExecutors({
-    run: async (command) => {
-      if (command !== "codex") return { ...NOT_FOUND };
+    run: async (command, args) => {
+      // Its version alone: a codex found is also asked for its models.
+      if (command !== "codex" || !args.includes("--version")) return { ...NOT_FOUND };
       if (++checks > 1) return { status: 0, stdout: "codex-cli 0.80.0" };
       await pending.promise;
       return { ...NOT_FOUND };

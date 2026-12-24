@@ -224,7 +224,8 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
     // The right hand's requests go to the seat its run works in, as on any computer (ADR 0175).
     let scope: Reached["scope"];
     try {
-      scope = await machineScope(hub, ctx, host.id);
+      // Nothing read yet: `phoneOp` holds a personal agent's run to its owner as it reads the phone.
+      scope = await machineScope(hub, ctx, host.id, false);
     } catch (error) {
       if (error instanceof SandboxUnavailableError) return refusal(error.message, "device.unavailable");
       throw error;

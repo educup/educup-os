@@ -297,11 +297,28 @@ const PAUSED_ON = new Map([
  * A work whose run is parked on usage reads nothing new until it goes on: why and until when, in the agent's words.
  * `room`: a run of its agent thinking now can do the work instead. At a hard limit (a plan's, the budget) what that run
  * thinks with has room, or it would be parked too; near a plan's limit replies go on there, but long work pauses alike.
+ * Whichever run reads it says it in the conversation: only a reset every reader there may see (`publicReset`).
  */
-function workPause(run: { status: string; code?: string | null; resetsAt?: string | null }, now = new Date()) {
+async function workPause(
+  db: Executor,
+  orgId: string,
+  run: {
+    status: string;
+    code?: string | null;
+    source?: string | null;
+    resetsAt?: string | null;
+    resetKey?: string | null;
+  },
+  now = new Date(),
+) {
   const why = run.status === "waiting_input" ? PAUSED_ON.get(run.code ?? "") : undefined;
   if (!why) return null;
-  const reset = Date.parse(run.resetsAt ?? "");
+  const resetsAt = await publicReset(db, orgId, {
+    source: run.code === "budget" || run.source === "budget" ? "budget" : "plan",
+    resetsAt: run.resetsAt,
+    resetKey: run.resetKey,
+  });
+  const reset = Date.parse(resetsAt ?? "");
   return {
     words: `paused ${why}${Number.isFinite(reset) ? ` until ${untilClock(new Date(reset), now)} UTC` : " (no reset time known)"}`,
     room: run.code !== "usage_pause",
@@ -1853,7 +1870,9 @@ export async function workBrief(
       workId: agentRuns.workId,
       status: agentRuns.status,
       code: sql<string | null>`${runState}->'waitingForBrain'->>'code'`,
+      source: sql<string | null>`${runState}->'waitingForBrain'->>'source'`,
       resetsAt: sql<string | null>`${runState}->'waitingForBrain'->>'resetsAt'`,
+      resetKey: sql<string | null>`${runState}->'waitingForBrain'->>'resetKey'`,
     })
     .from(agentRuns)
     .where(
@@ -1866,10 +1885,12 @@ export async function workBrief(
       ),
     )
     .orderBy(desc(agentRuns.createdAt));
-  const pauses = list.map((w) => {
-    const r = current.find((c) => c.workId === w.id);
-    return r ? workPause(r, now) : null;
-  });
+  const pauses = await Promise.all(
+    list.map((w) => {
+      const r = current.find((c) => c.workId === w.id);
+      return r ? workPause(db, run.orgId, r, now) : null;
+    }),
+  );
   const lines = await Promise.all(
     list.map(async (w, i) => {
       const minutes = Math.max(0, Math.round((now.getTime() - w.startedAt.getTime()) / 60_000));
@@ -1955,7 +1976,8 @@ export async function steerWork(
   >,
   workId: string,
 ): Promise<
-  { ok: true; delivered: number; kept: string[]; paused: ReturnType<typeof workPause> } | { ok: false; reason: string }
+  | { ok: true; delivered: number; kept: string[]; paused: Awaited<ReturnType<typeof workPause>> }
+  | { ok: false; reason: string }
 > {
   const [work] = await deps.db
     .select()
@@ -2048,8 +2070,17 @@ export async function steerWork(
     if (deps.pubsub)
       await deliverLive({ db: deps.db, pubsub: deps.pubsub }, target, { messageId: m.id, urgent: false });
   }
-  const wait = (target.state as { waitingForBrain?: { code?: string; resetsAt?: string } } | null)?.waitingForBrain;
-  return { ok: true, delivered, kept: [...kept], paused: workPause({ status: target.status, ...wait }) };
+  const wait = (
+    target.state as {
+      waitingForBrain?: { code?: string; source?: string; resetsAt?: string; resetKey?: string };
+    } | null
+  )?.waitingForBrain;
+  return {
+    ok: true,
+    delivered,
+    kept: [...kept],
+    paused: await workPause(deps.db, from.orgId, { status: target.status, ...wait }),
+  };
 }
 
 /** The current run of a work, for `stop_work` (its stop goes through `cancelRun`, for whoever may). */

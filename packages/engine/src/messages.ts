@@ -1279,6 +1279,18 @@ export async function insertMessageWithRuns(
       and exists (select 1 from owner_here)
     ))`;
   };
+  /** Whether only what names an agent wakes it here (`EXPLICIT_CHANNEL_ADDRESS`, in channels); null: not known yet. */
+  const strictHere = explicitChannelAddress()
+    ? options.channelKind
+      ? options.channelKind === "channel"
+      : null
+    : false;
+  const strict =
+    strictHere === null
+      ? sql`exists (select 1 from ${channels} ca where ca.id = ${input.channelId}::uuid and ca.kind = 'channel')`
+      : strictHere
+        ? sql`true`
+        : sql`false`;
   // A dedicated coding thread belongs to one agent, even between turns. A plain follow-up
   // by the requester addresses that agent in chat. Only its tools can reach the coding app.
   // A shared discussion has no coding card as its root and keeps normal routing. DMs already
@@ -1309,7 +1321,7 @@ export async function insertMessageWithRuns(
             and cc.org_id = ${coding.orgId} and cc.kind = 'channel')
           and (exists (select 1 from ${channelMembers} cm where cm.agent_id = ca.id and cm.channel_id = ${coding.channelId})
             or ${rightHandReaches(sql`ca`, inChannel.channelId)})
-          and ${admitsPersonal("ca")}
+          and not ${strict} and ${admitsPersonal("ca")}
           and ${audienceSql("ca", sql`${userId}::text`, inChannel)}`
       : sql``;
   const threadOk = sql`(${threadId}::uuid is null or exists (
@@ -1343,18 +1355,6 @@ export async function insertMessageWithRuns(
   // ADR 0311: only the Reply action counts. A quoted passage or an ordinary post in a thread is not a
   // direct request. Resolve the original author under the live source lock, never by a displayed handle.
   const replyId = (input.meta?.replyTo as Partial<ReplyRef> | undefined)?.messageId;
-  /** Whether only what names an agent wakes it here (`EXPLICIT_CHANNEL_ADDRESS`, in channels); null: not known yet. */
-  const strictHere = explicitChannelAddress()
-    ? options.channelKind
-      ? options.channelKind === "channel"
-      : null
-    : false;
-  const strict =
-    strictHere === null
-      ? sql`exists (select 1 from ${channels} ca where ca.id = ${input.channelId}::uuid and ca.kind = 'channel')`
-      : strictHere
-        ? sql`true`
-        : sql`false`;
   const replyAddress =
     person &&
     deliver &&
@@ -1611,10 +1611,10 @@ export async function insertMessageWithRuns(
           and not ${forAnother(sql`w.agent_id`)}
           and exists (select 1 from ${channels} wc where wc.id = ${input.channelId}::uuid and wc.kind = 'channel')
           and ${admitsPersonal("wa")}
-          and ${audienceSql("wa", sql`${userId}::text`, inChannel)}`
+          and ${audienceSql("wa", sql`${userId}::text`, inChannel)}
+        ${codingRecipient}`
           : NO_ROWS.agent
       }
-        ${codingRecipient}
       ), task_agent as (${
         may.taskAgent
           ? sql`
