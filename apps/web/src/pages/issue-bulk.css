@@ -29,7 +29,6 @@
   display: inline-flex;
   align-items: center;
   vertical-align: top;
-  height: 1lh;
   gap: var(--space-2);
 }
 .issue-grouppick > .issue-pick {
@@ -67,4 +66,10 @@
 .issue-markdot {
   display: inline-flex;
   align-self: center;
+}
+/* As tall as the name's line, so the box makes no heading taller. */
+@supports (top: 1lh) {
+  .issue-grouppick {
+    height: 1lh;
+  }
 }
