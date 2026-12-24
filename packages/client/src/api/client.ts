@@ -318,6 +318,9 @@ import type {
   MoveAgentsInput,
   MoveAgentsResult,
   MySuggestion,
+  NamedIssuesView,
+  NamedIssuesViewInput,
+  NamedIssuesViewPatch,
   NewAgentSetup,
   NotebookPage,
   NoticeCategory,
@@ -2366,6 +2369,15 @@ export interface ApiClient {
     deleteProject(orgId: string, projectId: string): Promise<void>;
     /** The sprints of each project that has them. */
     sprints(orgId: string): Promise<ProjectSprints[]>;
+    /** The named views I have, of every task and of each project (ADR 0333), in the tabs' order. */
+    views(orgId: string): Promise<NamedIssuesView[]>;
+    createView(orgId: string, input: NamedIssuesViewInput): Promise<NamedIssuesView>;
+    updateView(orgId: string, viewId: string, patch: NamedIssuesViewPatch): Promise<NamedIssuesView>;
+    deleteView(orgId: string, viewId: string): Promise<void>;
+    /** How I look at it from now on, unsaved: for me alone. */
+    keepView(orgId: string, viewId: string, view: IssuesView): Promise<NamedIssuesView>;
+    /** The one I opened last in a place; null: my own unnamed view. */
+    openView(orgId: string, projectId: string | null, viewId: string | null): Promise<void>;
     /** A project's own sprints, the whole list: an `id` keeps one, one left out goes. */
     saveSprints(
       orgId: string,

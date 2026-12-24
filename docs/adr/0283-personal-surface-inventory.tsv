@@ -2975,3 +2975,12 @@ route	POST /api/app/wear/link	not-personal-reachable	source:9159531813fc	Issues 
 route	POST /api/app/wear/push	not-personal-reachable	source:cb1364ed066a	Registers a notification token for the current watch grant.
 route	POST /api/app/wear/revoke	not-personal-reachable	source:9c537cfca007	Deletes the signed-in user’s watch grants.
 route	POST /api/app/wear/unlink	not-personal-reachable	source:ac9bce7b5acb	Removes the current watch grant and its notification token.
+event-publisher	packages/engine/src/issue-views.ts#announce/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:0dec50e07cf9	Says only that the shared views of the tasks changed, with no view named. A private one is told to its owner alone.
+event-publisher	packages/engine/src/issue-views.ts#announce/publishUserEvent(issue.views):1	personal-safe	guard:publishUserEvent	Only the owner of a private view, on their own topic, and it names none (ADR 0333).
+event-type	issue.views	not-personal-reachable	source:643d54371042	Protocol name only: the event carries nothing else.
+route	GET /api/app/organizations/{orgId}/issue-views	personal-safe	guard:hiddenBoards	The shared views of the projects this person sees and their own private ones. Never another person’s, to an administrator either.
+route	POST /api/app/organizations/{orgId}/issue-views	personal-safe	guard:requirePlace	A shared view takes the right to create tasks. A project’s takes seeing that project.
+route	PUT /api/app/organizations/{orgId}/issue-views/open	personal-safe	guard:requireView	Only which view this person opened last, theirs alone, of the ones they see.
+route	PATCH /api/app/organizations/{orgId}/issue-views/{viewId}	personal-safe	guard:requireView	A shared view is changed by who may create tasks, a private one by its owner alone: to anyone else it does not exist.
+route	DELETE /api/app/organizations/{orgId}/issue-views/{viewId}	personal-safe	guard:requireView	A shared view is deleted by who may create tasks, a private one by its owner alone: to anyone else it does not exist.
+route	PUT /api/app/organizations/{orgId}/issue-views/{viewId}/mine	personal-safe	guard:requireView	This person’s own unsaved changes to a view they see. Nobody else reads them.

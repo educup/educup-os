@@ -239,6 +239,7 @@ import type {
   Model,
   MoveAgentsResult,
   MySuggestion,
+  NamedIssuesView,
   NewAgentSetup,
   NotebookPage,
   NoticePrefs,
@@ -2305,6 +2306,17 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       sprints: async (orgId) =>
         (await nullOn(404, () => request<{ projects: ProjectSprints[] }>(`${org(orgId)}/issue-sprints`)))?.projects ??
         [],
+      // Nor named views.
+      views: async (orgId) =>
+        (await nullOn(404, () => request<{ views: NamedIssuesView[] }>(`${org(orgId)}/issue-views`)))?.views ?? [],
+      createView: (orgId, input) => request<NamedIssuesView>(`${org(orgId)}/issue-views`, { json: input }),
+      updateView: (orgId, viewId, patch) =>
+        request<NamedIssuesView>(`${org(orgId)}/issue-views/${enc(viewId)}`, { method: "PATCH", json: patch }),
+      deleteView: (orgId, viewId) => request<void>(`${org(orgId)}/issue-views/${enc(viewId)}`, { method: "DELETE" }),
+      keepView: (orgId, viewId, view) =>
+        request<NamedIssuesView>(`${org(orgId)}/issue-views/${enc(viewId)}/mine`, { method: "PUT", json: { view } }),
+      openView: (orgId, projectId, viewId) =>
+        request<void>(`${org(orgId)}/issue-views/open`, { method: "PUT", json: { projectId, viewId } }),
       saveSprints: async (orgId, projectId, sprints) =>
         (
           await request<{ sprints: IssueSprintRef[] }>(`${org(orgId)}/issue-projects/${enc(projectId)}/sprints`, {

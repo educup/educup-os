@@ -466,6 +466,7 @@ const KNOWN = {
   "issue_sprint.too_many": "errors.issue.sprintsFull",
   "issue_sprint.overlap": "errors.issue.sprintsOverlap",
   "issue_sprint.github": "errors.issue.sprintsGithub",
+  "issue_view.too_many": "errors.said.tooMany",
   "issue_sprint.not_found": "errors.issue.sprintNotFound",
   "issue.delete_forbidden": "errors.issue.deleteForbidden",
   "issue.audience_empty": "errors.issue.audienceEmpty",

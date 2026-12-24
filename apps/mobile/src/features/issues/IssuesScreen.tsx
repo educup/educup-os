@@ -17,14 +17,9 @@ import { githubLinkLabel } from "@agenteschat/client/lib/github-link";
 import { dueToday } from "@agenteschat/client/lib/home";
 import { ownPriority, urgencies } from "@agenteschat/client/lib/issue-fields";
 import { liveProjectFilter, NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
+import { hasViews } from "@agenteschat/client/lib/issue-views";
 import { assigneeNames } from "@agenteschat/client/lib/issues";
-import {
-  ISSUES_VIEW_DEFAULT,
-  issueInView,
-  issueSliceKeys,
-  SPRINT_FILTERS,
-  sliceCounts,
-} from "@agenteschat/client/lib/issues-view";
+import { issueInView, issueSliceKeys, SPRINT_FILTERS, sliceCounts } from "@agenteschat/client/lib/issues-view";
 import { can } from "@agenteschat/client/lib/permissions";
 import { type SprintMark, sprintDates, sprintMarks } from "@agenteschat/client/lib/sprints";
 import { STAGE_COLOR, taskColors } from "@agenteschat/client/lib/task-colors";
@@ -65,7 +60,19 @@ import { FirstUse, LoadFailed, NoResults } from "../shared/FirstUse";
 import { useColors, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { type BoardColumn, columnOfIssue, issueBoard, sprintSections, taskListSections, taskTitleText } from "./logic";
+import { SheetHostProvider } from "../shared/SheetHost";
+import { TaskViewChip, useTaskViews } from "./IssueViews";
+import {
+  type BoardColumn,
+  columnOfIssue,
+  isFiltered,
+  issueBoard,
+  lookOf,
+  NO_FILTERS,
+  sprintSections,
+  taskListSections,
+  taskTitleText,
+} from "./logic";
 import { PrivateIssue } from "./PrivateIssue";
 import {
   AssigneeFace,
@@ -109,18 +116,29 @@ const NO_SPRINTS: ProjectSprints[] = [];
  * beyond the control's own slide. The project chip opens its pushed picker; both views then show only that project's
  * tasks (or those with none), which the server filters, and a new task starts in it. Beside it, whose tasks to look at,
  * one person or agent at a time with how many each has (the web's "Slice by"), and in a workspace with sprints which
- * ones, and Lista by sprint. Columns and a project's own sprints are edited on the web.
+ * ones, and Lista by sprint. Columns and a project's own sprints are edited on the web. A named view (ADR 0333) sets
+ * all of that at once, and what is picked then is a change to it, the person's own until they save it.
  */
 export function IssuesScreen() {
+  return (
+    <SheetHostProvider>
+      <Tasks />
+    </SheetHostProvider>
+  );
+}
+
+function Tasks() {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const all = useIssues(orgId);
   const projects = useIssueProjects(orgId).data?.projects ?? [];
-  const [view, setView] = useState<TaskView>("list");
+  const [ownView, setView] = useState<TaskView>("list");
   // "": every task. A project's id, or `none`.
   const [filter, setFilter] = useState("");
   // A project deleted while it was picked: every task again.
   const shown = liveProjectFilter(projects, filter);
+  const views = useTaskViews(shown);
+  const named = views.current?.mine ?? null;
   const privateBoard = usePrivateBoard(orgId, projects.find((p) => p.id === shown)?.id, (key) =>
     t(key as "githubApp.pickTask"),
   );
@@ -181,35 +199,57 @@ export function IssuesScreen() {
   const ranks = useMemo(() => urgencies(projectSprints), [projectSprints]);
   const colors = useMemo(() => taskColors(projectSprints), [projectSprints]);
   const planned = projectSprints.some((p) => p.sprints.length > 0);
-  const [sprint, setSprint] = useState<(typeof SPRINT_FILTERS)[number] | "">("");
-  const [bySprint, setBySprint] = useState(false);
+  const [ownSprint, setSprint] = useState<(typeof SPRINT_FILTERS)[number] | "">("");
+  const [ownBySprint, setBySprint] = useState(false);
   // Whose tasks: `person:<id>`, `agent:<id>`, `none`, or "" for everyone's. Mine are already one person's.
   const [picked, setPicked] = useState("");
-  const who = scope === "team" ? picked : "";
+  const ownWho = scope === "team" ? picked : "";
+  const look = useMemo(
+    () =>
+      lookOf(named, {
+        board: ownView === "board",
+        bySprint: ownBySprint,
+        sprint: planned ? ownSprint : "",
+        who: ownWho,
+      }),
+    [named, ownView, ownBySprint, planned, ownSprint, ownWho],
+  );
+  const view: TaskView = look.layout;
+  const bySprint = look.group === "sprint";
   const filtered = useMemo(() => {
     const found = issues.data ?? [];
-    const wanted = { ...ISSUES_VIEW_DEFAULT, showCanceled: true, sprints: sprint && planned ? [sprint] : [] };
+    // Before whose they are, so the picker of people counts everyone's. The phone's own lists leave canceled ones out.
+    const wanted = { ...look, assignees: [], showCanceled: named ? look.showCanceled : true };
     return (todayOnly ? dueToday(found, new Date()) : found).filter((i) =>
       issueInView(i, [], wanted, undefined, marks),
     );
-  }, [issues.data, todayOnly, sprint, planned, marks]);
+  }, [issues.data, todayOnly, look, named, marks]);
+  const whose = look.assignees;
   const list = useMemo(
-    () => (who ? filtered.filter((i) => issueSliceKeys(i, "assignee").includes(who)) : filtered),
-    [filtered, who],
+    () =>
+      whose.length > 0
+        ? filtered.filter((i) => issueSliceKeys(i, "assignee").some((key) => whose.includes(key)))
+        : filtered,
+    [filtered, whose],
   );
   const whoName = (key: string) => {
     const [type, id] = key.split(":");
     return id && (type === "person" || type === "agent") ? dir.nameOf({ type, id }) : t("issues.noAssignee");
   };
+  const sprintName = (key: string) => {
+    const from = SPRINT_FILTERS.find((s) => s === key);
+    if (from) return t(`issues.sprints.${from}`);
+    return projectSprints.flatMap((p) => p.sprints).find((s) => s.id === key)?.name ?? t("issues.sprints.label");
+  };
   const pickWho = async () => {
     const counts = sliceCounts(filtered, "assignee");
-    if (who && !counts.has(who)) counts.set(who, 0);
+    for (const key of whose) if (!counts.has(key)) counts.set(key, 0);
     const keys = [...counts.keys()].sort(
       (a, b) => Number(a === "none") - Number(b === "none") || whoName(a).localeCompare(whoName(b), i18n.language),
     );
     const value = await pickOne({
       title: t("issues.form.assignee"),
-      value: who || "all",
+      value: whose[0] ?? "all",
       options: [
         { key: "all", label: t("mobile.issues.everyone"), value: String(filtered.length) },
         ...keys.map((key) => {
@@ -228,18 +268,23 @@ export function IssuesScreen() {
         }),
       ],
     });
-    if (value) setPicked(value === "all" ? "" : value);
+    if (!value) return;
+    if (named) views.change({ assignees: value === "all" ? [] : [value] });
+    else setPicked(value === "all" ? "" : value);
   };
   const pickSprint = async () => {
     const value = await pickOne({
       title: t("issues.sprints.label"),
-      value: sprint || "all",
+      value: look.sprints[0] ?? "all",
       options: [
         { key: "all", label: t("mobile.issues.allSprints") },
         ...SPRINT_FILTERS.map((s) => ({ key: s, label: t(`issues.sprints.${s}`) })),
       ],
     });
-    if (value) setSprint(SPRINT_FILTERS.find((s) => s === value) ?? "");
+    if (!value) return;
+    const sprint = SPRINT_FILTERS.find((s) => s === value) ?? "";
+    if (named) views.change({ sprints: sprint ? [sprint] : [] });
+    else setSprint(sprint);
   };
   const pickGroup = async () => {
     const value = await pickOne({
@@ -247,7 +292,9 @@ export function IssuesScreen() {
       value: bySprint ? "sprint" : "stage",
       options: (["stage", "sprint"] as const).map((g) => ({ key: g, label: t(`issues.display.by.${g}`) })),
     });
-    if (value) setBySprint(value === "sprint");
+    if (!value) return;
+    if (named) views.change({ group: value === "sprint" ? "sprint" : "stage" });
+    else setBySprint(value === "sprint");
   };
   return (
     <PushedLargeTitle
@@ -264,7 +311,7 @@ export function IssuesScreen() {
         value={scope}
         onChange={(k) => (k === "missions" ? router.push("/conversations/threads?tab=missions") : setScope(k))}
       />
-      {all.isLoading ? (
+      {all.isLoading || views.loading ? (
         // Loading: the rows' own shape, never a spinner.
         <SkeletonList rows={4} />
       ) : all.isError && !all.data ? (
@@ -285,8 +332,9 @@ export function IssuesScreen() {
                 { key: "board", label: t("mobile.issues.viewBoard") },
               ]}
               value={view}
-              onChange={(k) => setView(k as TaskView)}
+              onChange={(k) => (named ? views.change({ layout: k as TaskView }) : setView(k as TaskView))}
             />
+            {hasViews(shown) ? <TaskViewChip at={views} look={look} /> : null}
             {projects.length > 0 || can(org, "post") ? (
               <View style={styles.project}>
                 <PropChip
@@ -297,12 +345,12 @@ export function IssuesScreen() {
                 />
               </View>
             ) : null}
-            {scope === "team" || planned || githubOptions.length > 0 ? (
+            {scope === "team" || whose.length > 0 || planned || githubOptions.length > 0 ? (
               <View style={styles.slices}>
-                {scope === "team" ? (
+                {scope === "team" || whose.length > 0 ? (
                   <PropChip
                     label={t("issues.form.assignee")}
-                    value={who ? whoName(who) : t("mobile.issues.everyone")}
+                    value={whose.map(whoName).join(", ") || t("mobile.issues.everyone")}
                     icon="person"
                     onPress={() => void pickWho()}
                   />
@@ -310,7 +358,7 @@ export function IssuesScreen() {
                 {planned ? (
                   <PropChip
                     label={t("issues.sprints.label")}
-                    value={sprint ? t(`issues.sprints.${sprint}`) : t("mobile.issues.allSprints")}
+                    value={look.sprints.map(sprintName).join(", ") || t("mobile.issues.allSprints")}
                     icon="calendar"
                     onPress={() => void pickSprint()}
                   />
@@ -410,8 +458,9 @@ export function IssuesScreen() {
                     columns={columns.data ?? []}
                     marks={bySprint && planned ? marks : null}
                     ranks={ranks}
-                    narrowed={Boolean(shown || who || (sprint && planned))}
+                    narrowed={Boolean(shown) || isFiltered(look)}
                     onAll={() => {
+                      if (named && isFiltered(look)) return views.change(NO_FILTERS);
                       setFilter("");
                       setPicked("");
                       setSprint("");

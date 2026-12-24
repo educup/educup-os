@@ -9455,6 +9455,34 @@ export interface IssuesView {
    */
   widths: Partial<Record<IssueListColumn, number>>;
 }
+/** A named view of Tasks as I have it (ADR 0333): a tab over every task, or over one project's board. */
+export interface NamedIssuesView {
+  id: string;
+  /** The project whose board it is on; null: over every task. */
+  projectId: string | null;
+  name: string;
+  /** Only mine: nobody else learns of it. */
+  private: boolean;
+  /** As saved. */
+  view: IssuesView;
+  /** As I have it now: with my unsaved changes, my folded groups and my column widths. */
+  mine: IssuesView;
+  /** The one I opened last there. */
+  open: boolean;
+}
+export interface NamedIssuesViewInput {
+  name: string;
+  projectId: string | null;
+  private: boolean;
+  view: IssuesView;
+}
+/** `view` saves it for whoever has the view, `move` takes its tab one place to a side. */
+export interface NamedIssuesViewPatch {
+  name?: string;
+  private?: boolean;
+  view?: IssuesView;
+  move?: "left" | "right";
+}
 export type IssueCardField =
   | "project"
   | "assignee"

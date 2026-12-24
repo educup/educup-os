@@ -9988,7 +9988,9 @@
     "views": {
       "mine": "Mis tareas",
       "team": "Tareas del equipo",
-      "missions": "Misiones de agentes"
+      "missions": "Misiones de agentes",
+      "own": "Mi vista",
+      "new": "Nueva vista"
     },
     "handedBy": "entregada por <0/>{{name}}",
     "fromDm": "de <0>tu DM con {{name}}</0>",
