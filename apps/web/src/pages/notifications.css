@@ -1208,6 +1208,12 @@ html .ib-row:focus-visible:not([data-pointed]) {
   flex: 1 0 auto;
   padding-inline: var(--space-2);
 }
+/* The five on one line of a phone. */
+@media (max-width: 640px) {
+  .ib-quick > button {
+    padding-inline: var(--space-1);
+  }
+}
 
 .ib-threads {
   display: inline-flex;
@@ -1283,6 +1289,8 @@ html .ib-saved__open:focus-visible:not([data-pointed]) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  /* The menu's button is taller than the line: the time stays on the name's. */
+  height: 22px;
 }
 .ib-bundle {
   border-radius: var(--radius-md);
