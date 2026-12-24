@@ -154,7 +154,7 @@ event-publisher	apps/server/src/realtime/ws.ts#message/send(subscribed):2	not-pe
 event-publisher	apps/server/src/realtime/ws.ts#confirm/send(subscribed):1	not-personal-reachable	source:a4d239379129	Acknowledges the channel ID supplied by this session, with at most `quiet`: whether anything this same person may read happened there in the last minute (channelQuiet: visibleMessageSql, and the active runs and questions their own reads list). No ID, words or agent.
 event-publisher	apps/server/src/realtime/ws.ts#message/send(unsubscribed):1	not-personal-reachable	source:4ccc7d4e9941	Acknowledges the channel ID supplied by this session, without conversation or agent data.
 event-publisher	apps/server/src/realtime/ws.ts#off/sendEvent(dynamic):1	personal-safe	test:live-work-details	The tested output boundary applies the owner and other-viewer privacy rules.
-event-publisher	apps/server/src/realtime/ws.ts#open/send(error):1	not-personal-reachable	source:350bb0a2e1b0	Socket-open error contains only the fixed server code.
+event-publisher	apps/server/src/realtime/ws.ts#open/send(error):1	not-personal-reachable	source:d5e86037b851	Socket-open error contains only the fixed server code.
 event-publisher	apps/server/src/realtime/ws.ts#open/send(ready):1	personal-safe	guard:liveSession	liveSession is called on this path.
 event-publisher	apps/server/src/realtime/ws.ts#open/sendEvent(dynamic):1	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
 event-publisher	apps/server/src/realtime/ws.ts#open/sendEvent(dynamic):2	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
@@ -175,7 +175,7 @@ event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/pu
 event-publisher	apps/server/src/routes/app/link-previews.ts#linkPreviewRoutes/publishUserEvent(github.access):2	not-personal-reachable	source:543c5f251a00	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/app/issues.ts#data/publishProjectTask(dynamic):1	personal-safe	guard:publishProjectTask	Checks the configuring manager, unrestricted task, confirmed title and selected destination before writing.
 event-publisher	apps/server/src/routes/app/github-comments.ts#registerGitHubComments/publishGitHubIssueComment(dynamic):1	personal-safe	guard:publishGitHubIssueComment	The configuring manager reads or explicitly posts a public issue comment. The local conversation is never copied.
-event-publisher	apps/server/src/routes/app/account.ts#accountRoutes/publishPersonEvent(github.access):1	not-personal-reachable	source:3610e3285dd2	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
+event-publisher	apps/server/src/routes/app/account.ts#accountRoutes/publishPersonEvent(github.access):1	not-personal-reachable	source:348b870c726b	GitHub authorization and resource invalidations carry only the refresh signal, without URLs, titles, identities or agent content.
 event-publisher	apps/server/src/routes/app/agents.ts#afterSetupChange/publishAgentsChanged(dynamic):1	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
 event-publisher	apps/server/src/routes/app/agents.ts#agentRoutes/publishAgentsChanged(dynamic):1	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
 event-publisher	apps/server/src/routes/app/agents.ts#agentRoutes/publishAgentsChanged(dynamic):2	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
@@ -309,6 +309,7 @@ event-publisher	packages/engine/src/browser/live.ts#syncNow/broadcastStatus(dyna
 event-publisher	packages/engine/src/browser/live.ts#told/publish(browser.opened):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/browser/profiles.ts#announceProfile/publish(dynamic):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/browser/tools.ts#announceWait/publishChannelEvent(agent.browser.waiting):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
+event-publisher	packages/engine/src/browser/tools.ts#browser_solve/publishChannelEvent(browser.captcha.updated):1	not-personal-reachable	source:a765e6b11818	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
 event-publisher	packages/engine/src/budget-pause.ts#tellBudgetPause/publishMessageCreated(dynamic):1	personal-safe	guard:notify	notify is called on this path.
 event-publisher	packages/engine/src/cache.ts#forgetOrgReads/publish(cache.invalidate):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
 event-publisher	packages/engine/src/cache.ts#shareCacheInvalidations/publish(cache.invalidate):1	personal-safe	guard:publish	Uses the named recipient or typed state notification publisher.
@@ -367,6 +368,7 @@ event-publisher	packages/engine/src/channels.ts#setChannelAgentAutoReply/publish
 event-publisher	packages/engine/src/channels.ts#unarchiveChannel/publishChannelsChanged(dynamic):1	personal-safe	guard:publishChannelsChanged	publishChannelsChanged is called on this path.
 event-publisher	packages/engine/src/chat-tools.ts#execute/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/chat-tools.ts#execute/publishMessageCreated(dynamic):2	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
+event-publisher	packages/engine/src/chat-tools.ts#execute/publishMessageCreated(dynamic):3	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
 event-publisher	packages/engine/src/cli-fetch.ts#storeCliFetch/publishChannelEvent(agent.tool):1	personal-safe	test:live-work-details	The tested output boundary applies the owner and other-viewer privacy rules.
 event-publisher	packages/engine/src/cli-fetch.ts#storeCliFetch/publishMachineUpdated(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-publisher	packages/engine/src/code-session-events.ts#announceCodeSession/publishUserEvent(code_session.updated):1	personal-safe	guard:publishUserEvent	publishUserEvent addresses the authenticated recipient's topic
@@ -397,6 +399,7 @@ event-publisher	packages/engine/src/consultations.ts#noteReply/publishDelivery(d
 event-publisher	packages/engine/src/consultations.ts#reportHandOffs/publishDelivery(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-publisher	packages/engine/src/consultations.ts#settleHandOffTrace/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/consultations.ts#reportHandOffs/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view.
+event-publisher	packages/engine/src/consultations.ts#traceMention/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
 event-publisher	packages/engine/src/context/asked.ts#postRows/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/context/asked.ts#settleAskedLater/publishDelivery(dynamic):1	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
 event-publisher	packages/engine/src/context/asked.ts#settleAskedLater/publishMessageActions(dynamic):1	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
@@ -618,6 +621,7 @@ event-publisher	packages/engine/src/issues.ts#setIssueAudience/publishOrgEvent(m
 event-publisher	packages/engine/src/issues.ts#setIssueAudience/publishOrgEvent(org.broadcast):1	personal-safe	guard:getMembership	getMembership is called on this path.
 event-publisher	packages/engine/src/issues.ts#alignTaskAudience/publishOrgEvent(membership.revoked):1	personal-safe	guard:conversationReaders	Only the ids of a conversation and of the person who just stopped reading it.
 event-publisher	packages/engine/src/issues.ts#alignTaskAudience/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:2346225179c8	Broadcasts one task id so boards read again under each reader's own access.
+event-publisher	packages/engine/src/issues.ts#askAgentToImplement/publishMessageCreated(dynamic):2	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
 event-publisher	packages/engine/src/jobs.ts#handlers/publishAgentsChanged(dynamic):1	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
 event-publisher	packages/engine/src/jobs.ts#handlers/publishListChanged(dynamic):1	personal-safe	guard:publishAgentsChanged	publishAgentsChanged is called on this path.
 event-publisher	packages/engine/src/jobs.ts#handlers/publishListChanged(dynamic):2	personal-safe	guard:publishAgentsChanged	publishAgentsChanged is called on this path.
@@ -1007,6 +1011,8 @@ event-publisher	packages/engine/src/setup-tools.ts#execute/publishMessageCreated
 event-publisher	packages/engine/src/setup-tools.ts#execute/publishMessageCreated(dynamic):4	personal-safe	guard:listApprovals	listApprovals is called on this path.
 event-publisher	packages/engine/src/setup-tools.ts#postCard/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/skill-tools.ts#postCard/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
+event-publisher	packages/engine/src/skill-tools.ts#execute/publishAgentsChanged(dynamic):1	personal-safe	test:agent-directory-socket	A person's own skill is told to that person alone (`skillReach`); a team's names no agent.
+event-publisher	packages/engine/src/skill-tools.ts#execute/publishAgentsChanged(dynamic):2	personal-safe	test:agent-directory-socket	A person's own skill is told to that person alone (`skillReach`); a team's names no agent.
 event-publisher	packages/engine/src/skills.ts#turnOnFor/publishAgentsChanged(dynamic):1	personal-safe	test:agent-directory-socket	Executed owner and other-recipient outputs are checked at this boundary.
 event-publisher	packages/engine/src/standing.ts#setUserBlocked/publishOrgEvent(membership.revoked):1	not-personal-reachable	source:4cf61023a047	Workspace routing signal or workspace configuration change; personal work is sent separately to its owner.
 event-publisher	packages/engine/src/standing.ts#standingWritten/publishOrgEvent(org.broadcast):1	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
@@ -1054,10 +1060,10 @@ event-publisher	packages/engine/src/usage-pause.ts#usageNoteHandOn/publishMessag
 event-publisher	packages/engine/src/usage-pause.ts#usageWaitCanceled/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/usage-pause.ts#usageWaitClosed/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
 event-publisher	packages/engine/src/usage-pause.ts#usageWaitNoteEnded/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers projects replies, cards and routing receipts per recipient
-event-publisher	packages/engine/src/vault/agents.ts#createContact/publishVaultChanged(dynamic):1	personal-safe	guard:policyFor	policyFor is called on this path.
-event-publisher	packages/engine/src/vault/agents.ts#createInSource/publishVaultChanged(dynamic):1	personal-safe	guard:policyFor	policyFor is called on this path.
+event-publisher	packages/engine/src/vault/agents.ts#createContact/publishVaultChanged(dynamic):1	personal-safe	guard:publishVaultChanged	publishVaultChanged names no item: each app reads again what its person may see.
+event-publisher	packages/engine/src/vault/agents.ts#createInSource/publishVaultChanged(dynamic):1	personal-safe	guard:publishVaultChanged	publishVaultChanged names no item: each app reads again what its person may see.
 event-publisher	packages/engine/src/vault/agents.ts#deleteVaultItemByAgent/publishVaultChanged(dynamic):1	personal-safe	guard:getMembership	getMembership is called on this path.
-event-publisher	packages/engine/src/vault/agents.ts#replaceValue/publishVaultChanged(dynamic):1	personal-safe	guard:policyFor	policyFor is called on this path.
+event-publisher	packages/engine/src/vault/agents.ts#replaceValue/publishVaultChanged(dynamic):1	personal-safe	guard:publishVaultChanged	publishVaultChanged names no item: each app reads again what its person may see.
 event-publisher	packages/engine/src/vault/agents.ts#saveMadePassword/publishVaultChanged(dynamic):1	personal-safe	guard:getMembership	getMembership is called on this path.
 event-publisher	packages/engine/src/vault/agents.ts#saveVaultItemByAgent/publishVaultChanged(dynamic):1	personal-safe	guard:getMembership	getMembership is called on this path.
 event-publisher	packages/engine/src/vault/agents.ts#saveVaultItemByAgent/publishVaultChanged(dynamic):2	personal-safe	guard:getMembership	getMembership is called on this path.
@@ -1118,6 +1124,11 @@ event-publisher	packages/engine/src/executor.ts#brainUnavailable/publishMessageC
 event-publisher	packages/engine/src/executor.ts#cliOutput/publishChannelEvent(agent.tool.output):1	personal-safe	test:live-work-details	The tested output boundary applies the owner and other-viewer privacy rules.
 event-publisher	packages/engine/src/executor.ts#noInternetOver/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-publisher	packages/engine/src/executor.ts#endQuietly/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view.
+event-publisher	packages/engine/src/executor.ts#askPlanOwner/publishChannelEvent(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
+event-publisher	packages/engine/src/executor.ts#askPlanOwner/publishPauseCards(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
+event-publisher	packages/engine/src/executor.ts#endRefusedFiring/publishChannelEvent(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
+event-publisher	packages/engine/src/executor.ts#endRefusedFiring/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
+event-publisher	packages/engine/src/executor.ts#executeRunInner/publishChannelEvent(dynamic):5	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner view.
 event-publisher	packages/engine/src/follow-through.ts#cancelOwn/publishLine(dynamic):1	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 event-publisher	packages/engine/src/machine-accounts.ts#setAccountCredits/publishAccountsChanged(dynamic):1	personal-safe	guard:requireActiveMembership	Only the account's owner switches its credits; the event is a bare refresh of the accounts list.
 event-publisher	packages/engine/src/machine-accounts.ts#setOwnCredits/publishAccountsChanged(dynamic):1	personal-safe	guard:requireActiveMembership	Only the computer's pairer switches its own sign-in's credits; the event is a bare refresh of the accounts list.
@@ -1450,8 +1461,8 @@ model	packages/engine/src/agent-status.ts#answers/ask:2	personal-safe	guard:stan
 model	packages/engine/src/ai-intent.ts#answers/ask:1	personal-safe	guard:standingJudge	standingJudge is called on this path.
 model	packages/engine/src/asks.ts#answers/ask:1	personal-safe	guard:standingJudge	standingJudge refuses personal or confidential run input
 model	packages/engine/src/auto-model.ts#answers/ask:1	personal-safe	guard:standingJudge	standingJudge checks the run before any shared judgment
-model	packages/engine/src/brains/model.ts#call/stream:1	personal-safe	guard:stream	The model brain dispatches through the run-aware gateway stream.
 model	packages/engine/src/brains/model.ts#prewarm/stream:1	personal-safe	guard:stream	The prewarm sends its originating run to the gateway stream.
+model	packages/engine/src/brains/model.ts#send/stream:1	personal-safe	guard:stream	The model brain dispatches through the run-aware gateway stream.
 model	packages/engine/src/brakes.ts#answers/ask:1	personal-safe	guard:standingJudge	standingJudge checks the personal agent identity before classifying
 model	packages/engine/src/browser/handoff.ts#tool/ask:1	personal-safe	test:screen-handoff-held	Asks a person for a screen hand-off: the computer is judged by machineScope, its card is a gated message, and who is asked is who may drive the computer, a personal agent's owner alone (heldReaders, ADR 0283 sixteenth round).
 model	packages/engine/src/catch-up-triage.ts#askCatchUp/ask:1	personal-safe	guard:triageState	A run-scoped catch-up sends only the projected conversation snapshot.
@@ -1570,66 +1581,66 @@ route	ALL /.well-known/openid-configuration	not-personal-reachable	source:50401f
 route	ALL /*	not-personal-reachable	source:ff37b5f8f7e0	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/*	not-personal-reachable	source:382940dcd30f	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/*	not-personal-reachable	source:fb72c50fab6d	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/account	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/account/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/agent-images/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/authorize/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/avatars/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/client-vitals	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/connector-icons/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/account	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/account/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/agent-images/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/authorize/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/avatars/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/client-vitals	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/connector-icons/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/connectors/*	not-personal-reachable	source:f6ec6a966cbc	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/feedback	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/feedback/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/feedback	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/feedback/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/feedback/files	not-personal-reachable	source:d3d6b2a89f92	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/gif-key	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/gif-key	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/github-app/*	not-personal-reachable	source:1056a143f3c1	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/invitations/{token}/accept	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/jev	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/jev/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/machines/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/me	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/me/password	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/me/product-analytics	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/me/sign-ins	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/me/sign-ins/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/me/surface-links	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/me/surface-links/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/me/unread	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/me/work-area	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/models	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/org-logos/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/invitations/{token}/accept	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/jev	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/jev/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/machines/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/me	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/me/password	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/me/product-analytics	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/me/sign-ins	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/me/sign-ins/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/me/surface-links	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/me/surface-links/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/me/unread	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/me/work-area	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/models	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/org-logos/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/*	not-personal-reachable	source:888ae66d4bdb	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/agents/{agentId}/{part}	not-personal-reachable	source:1dae5f83b058	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations/{orgId}/apps	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations/{orgId}/apps/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/{orgId}/apps	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/{orgId}/apps/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/artifacts/{artifactId}/assets	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/artifacts/{artifactId}/files	not-personal-reachable	source:a43b969d05fe	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/artifacts/{artifactId}/marks	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/artifacts/files	not-personal-reachable	source:a43b969d05fe	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations/{orgId}/boot	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/{orgId}/boot	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/channels/{channelId}/voice	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/imports	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/imports/files	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/plugins	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations/{orgId}/tokens	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations/{orgId}/tokens/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/{orgId}/tokens	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/{orgId}/tokens/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/vault/import	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/vault/keys	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/organizations/*	not-personal-reachable	source:fa1b3380c608	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/phone-sign-in	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/*	not-personal-reachable	source:c2d082826e05	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/phone-sign-in	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/plugins/x-api/callback	not-personal-reachable	source:a23778d071ee	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
-route	ALL /api/app/problem-reports/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/push/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/referrals-link	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/speech-key	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/speech-local	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/support-chat/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/telemetry	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/problem-reports/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/push/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/referrals-link	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/speech-key	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/speech-local	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/support-chat/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/telemetry	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/view/*	not-personal-reachable	source:a8dc58248c2d	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/wallpapers/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/watch	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
-route	ALL /api/app/watch/*	not-personal-reachable	source:e72a822b892f	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/wallpapers/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/watch	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/watch/*	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/desktop/latest	not-personal-reachable	source:63255ebb5867	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/instance	not-personal-reachable	source:357b195c2bd0	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/oauth/*	not-personal-reachable	source:5dc5457ee0f8	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -1737,7 +1748,7 @@ route	GET /.well-known/oauth-protected-resource/mcp	not-personal-reachable	sourc
 route	GET /.well-known/openid-configuration	not-personal-reachable	source:9d9f624d14d6	Publishes service metadata, protocol discovery or a health response.
 route	GET /api/app/account/deletion	personal-safe	guard:accountDeletionPlan	The signed-in person's deletion plan includes workspace-wide closure totals and their own transfer decisions.
 route	GET /api/app/agent-images/{orgId}/{agentId}/{file}	personal-safe	guard:getMembership	getMembership is called on this path.
-route	GET /api/app/auth-config	not-personal-reachable	source:a67a4025fcdb	account serves its own account, integration or system resource under its route permissions
+route	GET /api/app/auth-config	not-personal-reachable	source:81dac48656c2	account serves its own account, integration or system resource under its route permissions
 route	GET /api/app/authorize/{req}	personal-safe	test:personal-external-consent	Connect as lists only the person's own personal external agents and the workspace's they manage, never someone else's.
 route	GET /api/app/avatars/{userId}/{file}	not-personal-reachable	source:7351ac785d5e	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/app/connector-icons/{orgId}/{connectionId}/{file}	personal-safe	guard:getMembership	getMembership is called on this path.
@@ -2776,11 +2787,11 @@ route	POST /api/machines/runner-update	not-personal-reachable	source:22662a929cb
 route	PUT /api/machines/uploads/{uploadId}	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 route	PUT /mcp	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	PUT /mcp/	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
-route	surface ALL /api/surface/v1/*	not-personal-reachable	source:b25308f40051	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	surface ALL /api/surface/v1/*	not-personal-reachable	source:e67523239d0a	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	surface ALL /api/surface/v1/messages	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	surface GET /api/surface/v1/deliveries	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 route	surface GET /api/surface/v1/files/{artifactId}	personal-safe	guard:getMembership	getMembership is called on this path.
-route	surface GET /api/surface/v1/health	not-personal-reachable	source:c212eea10037	Publishes service metadata, protocol discovery or a health response.
+route	surface GET /api/surface/v1/health	not-personal-reachable	source:5c75a1d4d462	Publishes service metadata, protocol discovery or a health response.
 route	surface GET /api/surface/v1/openapi.json	not-personal-reachable	source:aeabc3294caf	Publishes service metadata, protocol discovery or a health response.
 route	surface GET /api/surface/v1/senders/{externalId}/workspaces	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 route	surface POST /api/surface/v1/approvals/{approvalId}/decision	personal-safe	test:owner-approvals	The tested output boundary applies the owner and other-viewer privacy rules.
@@ -2814,7 +2825,7 @@ route	POST /api/app/view/approval/decide	personal-safe	guard:personalApprovalOwn
 route	POST /api/app/view/billing-link	personal-safe	guard:requireBrowserAccess	requireBrowserAccess is called on this path.
 route	POST /api/app/view/connect-ai/endpoint-models	personal-safe	guard:requireActiveMembership	requireActiveMembership is called on this path.
 route	POST /api/app/view/connect-ai/key	personal-safe	guard:personalWorkspaceKey	personalWorkspaceKey is called on this path.
-route	POST /api/app/view/connect-ai/sign-in	personal-safe	guard:policyFor	policyFor is called on this path.
+route	POST /api/app/view/connect-ai/sign-in	personal-safe	guard:requireActiveMembership	requireActiveMembership is called on this path.
 route	POST /api/app/view/connect-ai/sign-in/code	personal-safe	guard:requireActiveMembership	requireActiveMembership is called on this path.
 route	POST /api/app/view/connect-ai/use	personal-safe	guard:canReadPlanQuota	canReadPlanQuota is called on this path.
 route	POST /api/app/view/connect/complete	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
@@ -2830,6 +2841,7 @@ websocket-upgrade	apps/server/src/realtime/machines.ts#upgrade/server.upgrade:1	
 websocket-upgrade	apps/server/src/realtime/streams.ts#upgrade/server.upgrade:1	personal-safe	guard:personUpgrade	personUpgrade is called on this path.
 websocket-upgrade	apps/server/src/realtime/streams.ts#upgrade/server.upgrade:2	personal-safe	guard:personUpgrade	personUpgrade is called on this path.
 websocket-upgrade	apps/server/src/realtime/streams.ts#upgrade/server.upgrade:3	personal-safe	guard:personUpgrade	personUpgrade is called on this path.
+websocket-upgrade	apps/server/src/realtime/streams.ts#upgrade/server.upgrade:4	not-personal-reachable	source:dd36b43eeb30	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 websocket-upgrade	apps/server/src/realtime/ws.ts#fetch/deps.live.upgrade:1	not-personal-reachable	source:311854427b77	Path dispatcher hands the request to the independently inventoried protocol upgrades.
 websocket-upgrade	apps/server/src/realtime/ws.ts#fetch/deps.machines.upgrade:1	not-personal-reachable	source:fb7b61ea3964	Path dispatcher hands the request to the independently inventoried protocol upgrades.
 websocket-upgrade	apps/server/src/realtime/ws.ts#fetch/deps.streams.upgrade:1	not-personal-reachable	source:7b948086b701	Path dispatcher hands the request to the independently inventoried protocol upgrades.
@@ -2842,10 +2854,10 @@ event-publisher	packages/engine/src/personal-agents/leave.ts#stopLeftPersonalAge
 route	PUT /api/app/organizations/{orgId}/agents/{agentId}/reach	personal-safe	test:reach-settings	setPersonalAgentReach lets only the owner set it, checks every listed conversation is the owner's, and audits modes and counts only.
 background-delivery	call.recap	not-personal-reachable	source:01bd8f00a93c	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 background-delivery	call.ring_timeout	not-personal-reachable	source:6c11d9abeac4	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-background-delivery	call.say	not-personal-reachable	source:881c5663a9d0	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+background-delivery	call.say	not-personal-reachable	source:449d71b926df	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 background-delivery	call.sweep	not-personal-reachable	source:a069505991dc	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 background-delivery	external_agent.working	personal-safe	guard:channelActivityForViewers	Ends one wake's "is answering" once its time is up; its events carry ids only and go through the channel's projection, a personal agent's to its owner.
-event-publisher	apps/server/src/engine.ts#calls/publish(wake):1	not-personal-reachable	source:e71051b9e4cb	The voice service's wake for its bridge queue: ids only.
+event-publisher	apps/server/src/engine.ts#calls/publish(wake):1	not-personal-reachable	source:fbb070bd5982	The voice service's wake for its bridge queue: ids only.
 event-publisher	packages/engine/src/agent-packages.ts#decideAgentPackage/publishChannelEvent(action_card.updated):1	not-personal-reachable	source:53e233f80133	The sender's own .agentes package card (ADR 0301), answered without a run.
 event-publisher	packages/engine/src/avatars.ts#setOrgAccent/publishMachineAgentsChanged(dynamic):1	not-personal-reachable	source:eb59e0b8b6ac	A workspace's accent: no agent content.
 event-publisher	packages/engine/src/browser/device-link.ts#signalDevice/publish(dynamic):1	not-personal-reachable	source:3f18659d79e0	The owner's own paired browser (ADR 0303): pairing, settings and signals with ids. A run reaches it only through `ownerOnlyPerson`, its owner's.
@@ -2857,6 +2869,7 @@ event-publisher	packages/engine/src/calls/bridge.ts#voiceChat/publishMessageCrea
 event-publisher	packages/engine/src/calls/bridge.ts#applyOne/publishUserEvent(dynamic):1	not-personal-reachable	source:b54edfb32246	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/bridge.ts#relayRoomEvents/publishUserEvent(dynamic):1	not-personal-reachable	source:d0e35b840e17	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/bridge.ts#voiceHandoff/publishDelivery(dynamic):1	not-personal-reachable	source:b6f0af4559de	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/bridge.ts#postUnsaid/publishMessageCreated(dynamic):1	not-personal-reachable	source:1b5afe4eadd9	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#callToken/publishCall(dynamic):1	not-personal-reachable	source:994903bc810b	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#endCall/publishCall(dynamic):1	not-personal-reachable	source:b5f00976d7ae	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/calls.ts#endIfNobodyLeftToAnswer/publishCall(dynamic):1	not-personal-reachable	source:0006d67cf8a7	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
@@ -2876,7 +2889,7 @@ event-publisher	packages/engine/src/calls/calls.ts#sweepCalls/publishCall(dynami
 event-publisher	packages/engine/src/calls/recap.ts#makeRecapTasks/publishChannelEvent(call_recap.updated):1	not-personal-reachable	source:4e168a4b13d2	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/recap.ts#postCallRecap/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies.
 event-publisher	packages/engine/src/calls/recap.ts#failCallRecap/publishChannelEvent(call_recap.updated):1	not-personal-reachable	source:40df52d05c88	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-event-publisher	packages/engine/src/calls/recap.ts#postCallRecap/publishChannelEvent(call_recap.updated):1	not-personal-reachable	source:b08cdde01ee5	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	packages/engine/src/calls/recap.ts#postCallRecap/publishChannelEvent(call_recap.updated):1	not-personal-reachable	source:c47d5eb74ee7	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/calls/recap.ts#openCallRecap/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies.
 event-publisher	packages/engine/src/connectors/connections.ts#openOnComputer/publishPersonEvent(connector.relay.open):1	not-personal-reachable	source:c73e86fe081e	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
 event-publisher	packages/engine/src/connectors/connections.ts#relayArmAgain/publishPersonEvent(connector.relay.arm):1	not-personal-reachable	source:ef57a73c47af	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
@@ -2901,10 +2914,10 @@ event-type	connector.relay.ready	not-personal-reachable	source:643d54371042	Conn
 event-type	look	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 event-type	message.receipts	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 event-type	message.revised	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
-model	packages/engine/src/calls/bridge.ts#result/complete:1	not-personal-reachable	source:3f9b2deb7d3b	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-model	packages/engine/src/calls/bridge.ts#answers/ask:1	not-personal-reachable	source:c681e581e686	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-model	packages/engine/src/calls/bridge.ts#result/complete:2	not-personal-reachable	source:48bbdde3e7de	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-model	packages/engine/src/calls/recap.ts#result/complete:1	not-personal-reachable	source:0e9e47a7a341	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+model	packages/engine/src/calls/bridge.ts#result/complete:1	not-personal-reachable	source:4250910fef88	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+model	packages/engine/src/calls/bridge.ts#answers/ask:1	not-personal-reachable	source:64b7884c0da7	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+model	packages/engine/src/calls/bridge.ts#result/complete:2	not-personal-reachable	source:7fb6120b8a00	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+model	packages/engine/src/calls/recap.ts#result/complete:1	not-personal-reachable	source:c5158be9ee70	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 model	packages/engine/src/net-guard.ts#source/stream:1	not-personal-reachable	source:526cbab5a4c4	Sends a stored file's bytes to a workspace's own bucket, not model data.
 route	ALL /api/browser-devices/*	not-personal-reachable	source:0562c6ddd3b1	The owner's own paired browser (ADR 0303): pairing, settings and signals with ids. A run reaches it only through `ownerOnlyPerson`, its owner's.
 route	ALL /oauth/connector-client	not-personal-reachable	source:50401f19db47	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
@@ -2913,7 +2926,7 @@ route	DELETE /api/app/organizations/{orgId}/devices/browsers/{browserId}	persona
 route	DELETE /api/app/organizations/{orgId}/drive/public-link/{id}	not-personal-reachable	source:f235c1b54a10	A public Drive link (ADR 0302) a person made for a file they read. A held run can't make one (`request_public_link` is refused).
 route	DELETE /api/browser-devices/disconnect	not-personal-reachable	source:a103fc1bf3eb	The owner's own paired browser (ADR 0303): pairing, settings and signals with ids. A run reaches it only through `ownerOnlyPerson`, its owner's.
 route	GET /api/app/organizations/{orgId}/agent-packages/{messageId}	not-personal-reachable	source:8076381b2944	The sender's own .agentes package card (ADR 0301), answered without a run.
-route	GET /api/app/organizations/{orgId}/calls/available	not-personal-reachable	source:e6c861945b45	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+route	GET /api/app/organizations/{orgId}/calls/available	not-personal-reachable	source:10a0eb569b9b	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	GET /api/app/organizations/{orgId}/calls/live	not-personal-reachable	source:2e9aaa6cb71e	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	GET /api/app/organizations/{orgId}/calls/{callId}	not-personal-reachable	source:ba20fd02cff2	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	GET /api/app/organizations/{orgId}/calls/{callId}/transcript	not-personal-reachable	source:dbf5586e6358	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
@@ -2939,7 +2952,7 @@ route	POST /api/app/organizations/{orgId}/calls/{callId}/agents	personal-safe	gu
 route	POST /api/app/organizations/{orgId}/calls/{callId}/decline	not-personal-reachable	source:b62bf36d9710	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	POST /api/app/organizations/{orgId}/calls/{callId}/leave	not-personal-reachable	source:ee668c905e1a	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	POST /api/app/organizations/{orgId}/calls/{callId}/recap/tasks	not-personal-reachable	source:efce10e53dcb	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
-route	POST /api/app/organizations/{orgId}/calls/{callId}/token	not-personal-reachable	source:bd2476b2d052	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+route	POST /api/app/organizations/{orgId}/calls/{callId}/token	not-personal-reachable	source:4d50028e47b1	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 route	POST /api/app/organizations/{orgId}/channels/{channelId}/call	personal-safe	guard:requireAgentCaller	requireAgentCaller refuses personal agents in calls.
 route	POST /api/app/organizations/{orgId}/connectors/oauth/relay-arm	not-personal-reachable	source:19969cd16928	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
 route	POST /api/app/organizations/{orgId}/connectors/oauth/relay-open	not-personal-reachable	source:c02604a8a2b6	Connector sign-in through the person's own computer (ADR 0299, 0297): ids and a callback, no agent content.
@@ -2956,7 +2969,7 @@ route	voice ALL /api/voice/v1/*	personal-safe	guard:safeEqual	The bridge token (
 route	voice GET /api/voice/v1/calls/{callId}/context	personal-safe	guard:heldMessageSql	The call's recent chat leaves out held words (heldMessageSql) and personal agents' owner-only cards (visibleMessageSql); a personal agent never joins a call.
 route	voice GET /api/voice/v1/openapi.json	not-personal-reachable	source:aeabc3294caf	The bridge's own OpenAPI document: no workspace data.
 route	voice POST /api/voice/v1/chat	not-personal-reachable	source:04576c0fcbaf	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
-route	voice POST /api/voice/v1/events	not-personal-reachable	source:b01bfb4a1163	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
+route	voice POST /api/voice/v1/events	not-personal-reachable	source:03ae336e20d0	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
 route	voice POST /api/voice/v1/handoff	not-personal-reachable	source:e6d686f75b78	A person's words handed to a call's agent as their own message; calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
 route	voice POST /api/voice/v1/reply	not-personal-reachable	source:6222c897a402	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
 event-publisher	packages/engine/src/alerts.ts#upsertAlert/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	An alert's in-place update uses the shared channel projection without adding unread activity.
@@ -2992,10 +3005,10 @@ route	GET /api/app/wear/review/{orgId}/{id}	personal-safe	guard:getApproval	Requ
 route	POST /api/app/wear/external/{orgId}	personal-safe	guard:decideExternalApproval	Checks the actor, channel and revision for the external decision.
 route	POST /api/app/wear/review/{orgId}/{id}	personal-safe	guard:decideApproval	Rechecks decision authority against the reviewed operation.
 route	POST /api/app/wear/exchange	not-personal-reachable	source:71ad4e996aae	Exchanges a one-time pairing code for a session-bound grant.
-route	POST /api/app/wear/link	not-personal-reachable	source:9159531813fc	Issues a short-lived pairing code for the signed-in phone.
-route	POST /api/app/wear/push	not-personal-reachable	source:cb1364ed066a	Registers a notification token for the current watch grant.
-route	POST /api/app/wear/revoke	not-personal-reachable	source:9c537cfca007	Deletes the signed-in user’s watch grants.
-route	POST /api/app/wear/unlink	not-personal-reachable	source:ac9bce7b5acb	Removes the current watch grant and its notification token.
+route	POST /api/app/wear/link	not-personal-reachable	source:fac0d8a51500	Issues a short-lived pairing code for the signed-in phone.
+route	POST /api/app/wear/push	not-personal-reachable	source:f26ebb07e122	Registers a notification token for the current watch grant.
+route	POST /api/app/wear/revoke	not-personal-reachable	source:60e1763b138b	Deletes the signed-in user’s watch grants.
+route	POST /api/app/wear/unlink	not-personal-reachable	source:900a92d97b37	Removes the current watch grant and its notification token.
 event-publisher	packages/engine/src/issue-views.ts#announce/publishOrgEvent(org.broadcast):1	not-personal-reachable	source:0dec50e07cf9	Says only that the shared views of the tasks changed, with no view named. A private one is told to its owner alone.
 event-publisher	packages/engine/src/issue-views.ts#announce/publishUserEvent(issue.views):1	personal-safe	guard:publishUserEvent	Only the owner of a private view, on their own topic, and it names none (ADR 0333).
 event-type	issue.views	not-personal-reachable	source:643d54371042	Protocol name only: the event carries nothing else.
@@ -3060,4 +3073,35 @@ route	PUT /api/app/organizations/{orgId}/wiki/git-sync	personal-safe	guard:synce
 route	voice POST /api/voice/v1/control	not-personal-reachable	source:a3669652f82a	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
 route	voice POST /api/voice/v1/recordings/{recordingId}/upload	not-personal-reachable	source:7a8ddb07d1d0	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
 route	voice POST /api/voice/v1/room	not-personal-reachable	source:4e4035b56204	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
-route	voice POST /api/voice/v1/who	not-personal-reachable	source:4e6a207bc9c0	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
+route	voice POST /api/voice/v1/who	not-personal-reachable	source:118c6cafd9b4	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so the voice service acts for no personal agent here.
+background-delivery	call.screen_off	not-personal-reachable	source:a86e71c51b3f	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+background-delivery	captcha.advance	not-personal-reachable	source:a6df1dbdaf79	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+background-delivery	captcha.poll	not-personal-reachable	source:982870e12a8c	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+background-delivery	coding.poll	not-personal-reachable	source:c5de199e3e83	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+event-publisher	apps/server/src/routes/app/captcha.ts#captchaRoutes/publishCaptchaAttempt(dynamic):1	not-personal-reachable	source:b5bb5ef007e2	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+event-publisher	packages/engine/src/browser/captcha-jobs.ts#noteCaptchaSent/publishCaptchaAttempt(dynamic):1	not-personal-reachable	source:07452d19981e	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+event-publisher	packages/engine/src/browser/captcha-jobs.ts#publishCaptchaAttempt/publishChannelEvent(browser.captcha.updated):1	not-personal-reachable	source:0056ddec3385	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+event-publisher	packages/engine/src/browser/captcha-jobs.ts#resumeCaptchaRun/publishCaptchaAttempt(dynamic):1	not-personal-reachable	source:efe7f42ca11f	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+event-publisher	packages/engine/src/browser/captcha-jobs.ts#runCaptchaJob/publishCaptchaAttempt(dynamic):1	not-personal-reachable	source:5258e18cea66	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+event-publisher	packages/engine/src/coding/tasks.ts#settle/publishChannelEvent(thread.updated):1	not-personal-reachable	source:dab6aab8a501	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+event-publisher	packages/engine/src/coding/tasks.ts#settle/publishMessageCreated(dynamic):1	not-personal-reachable	source:427c664e97ac	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+event-publisher	packages/engine/src/coding/tasks.ts#settle/publishMessageCreated(dynamic):2	not-personal-reachable	source:d683a1bfb116	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+event-publisher	packages/engine/src/coding/tasks.ts#startCodingTask/publishChannelEvent(thread.updated):1	not-personal-reachable	source:85b0e075c016	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+event-publisher	packages/engine/src/coding/tasks.ts#startCodingTask/publishMessageCreated(dynamic):1	not-personal-reachable	source:6981c9316318	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+event-type	browser.captcha.updated	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
+model	packages/engine/src/browser/captcha-decision.ts#decideCaptchaSubmit/ask:1	not-personal-reachable	source:7d4b2e135d10	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+route	GET /api/app/organizations/{orgId}/agents/{agentId}/coding	not-personal-reachable	source:dcff84b3f1bf	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+route	GET /api/app/organizations/{orgId}/captcha	not-personal-reachable	source:640bf1055c4a	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+route	GET /api/app/organizations/{orgId}/channels/{channelId}/coding-tasks	not-personal-reachable	source:4cf15b1f5852	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+route	GET /api/app/organizations/{orgId}/coding-tasks/{id}	not-personal-reachable	source:6fbb6cd8d264	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+route	GET /api/recorder/v1/desktop/{agentId}	not-personal-reachable	source:e7572104c36a	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+route	operator GET /api/operator/v1/analytics/captcha	not-personal-reachable	source:f029aaf5f0e2	The operator's counts and switch for automatic verification, which is closed to personal agents (`browser_solve`).
+route	operator GET /api/operator/v1/captcha-policy	not-personal-reachable	source:7f992df4b6e3	The operator's counts and switch for automatic verification, which is closed to personal agents (`browser_solve`).
+route	operator GET /api/operator/v1/captcha-reconciliation	not-personal-reachable	source:416f94188420	The operator's counts and switch for automatic verification, which is closed to personal agents (`browser_solve`).
+route	operator PUT /api/operator/v1/captcha-policy	not-personal-reachable	source:b1b1fec67b4b	The operator's counts and switch for automatic verification, which is closed to personal agents (`browser_solve`).
+route	operator PUT /api/operator/v1/orgs/{orgId}/captcha-policy	not-personal-reachable	source:e9f1b61cfb8f	The operator's counts and switch for automatic verification, which is closed to personal agents (`browser_solve`).
+route	POST /api/app/organizations/{orgId}/agents/{agentId}/coding/projects	not-personal-reachable	source:9385780de1f0	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+route	POST /api/app/organizations/{orgId}/captcha/{attemptId}/cancel	not-personal-reachable	source:a9c3b36c0560	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.
+route	POST /api/app/organizations/{orgId}/coding-tasks/{id}	not-personal-reachable	source:46ed65aa1639	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+route	PUT /api/app/organizations/{orgId}/agents/{agentId}/coding	not-personal-reachable	source:44cbf7928f72	Connected coding (ADR 0342) is closed to personal agents (`resolveCoding`), so no task or update is one's.
+route	PUT /api/app/organizations/{orgId}/captcha	not-personal-reachable	source:bc103311fa07	Automatic verification is closed to personal agents (`browser_solve`), so no attempt is one's.

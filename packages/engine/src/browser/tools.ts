@@ -47,6 +47,7 @@ import { missionOfRun } from "../mission-context";
 import { notifyComputerNoChrome } from "../notification-producers";
 import type { NotificationDeps } from "../notifications";
 import { fencedSend, HostRefusal } from "../personal-agents/computer";
+import { isPersonalAgentId } from "../personal-agents/reach";
 import { isRightHand } from "../right-hand";
 import { agentLang, machineScope, screenKey } from "../right-hand-seats";
 import { getSandboxSettings, SANDBOX_SCOPE, SandboxUnavailableError, withConnectedMachine } from "../sandbox";
@@ -1666,6 +1667,13 @@ export function createBrowserToolSource(
       whyAsks: true,
       execute: async (_input, ctx) => {
         if (!hub) return { content: "Automatic verification is not available on this server.", isError: true };
+        // Never a personal agent's (ADR 0283): where it stands is told to its whole conversation, and its page's address
+        // would go to the workspace's provider.
+        if (await isPersonalAgentId(ctx.db, ctx.orgId, ctx.agentId))
+          return {
+            content: "Automatic verification is not for a personal agent. Use browser_ask_person instead.",
+            isError: true,
+          };
         const linked = await linkFor(ctx);
         if (!linked.ok) return { content: linked.text, isError: true };
         // An older runner sends a form through a control nobody chose: it never gets an artifact.

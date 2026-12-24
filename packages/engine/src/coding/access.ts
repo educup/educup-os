@@ -202,6 +202,9 @@ export async function resolveCoding(deps: CodingDeps, dest: Destination, userId:
   await assertCanWork(db, orgId, agentId);
   const [agent, keys] = await Promise.all([getAgent(db, orgId, agentId), freshGrantedKeys(db, orgId, agentId)]);
   if (!agent || agent.archivedAt) throw new ForbiddenError();
+  // Not a personal agent's (ADR 0283): a task and its updates are read by the whole conversation, and its words go to a
+  // workspace's connection. Every start, message and check resolves here, so none passes.
+  if (agent.scope === "personal") throw new ForbiddenError("A personal agent doesn't delegate coding");
   if (adapter.target === "computer") {
     const grant = await codeRunning(db, orgId, agentId, keys);
     if (grant.refused || !deps.hub) throw new ForbiddenError(`${label} needs code access on the agent's computer`);

@@ -838,7 +838,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
           <ApprovalsLevelRow agent={agent} />
         </View>
       ) : null}
-      {managesAgent(agent) ? (
+      {managesAgent(agent) && !agent?.external && !isPersonalAgent(agent) ? (
         <View style={styles.apart}>
           <CodingSettings agentId={id} agentName={name} onChat={startsDm(org, agent) ? () => openDm() : undefined} />
         </View>

@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
+import { resolveCoding } from "../src/coding/access";
 import { codingComputers, orcaComputers, requireCodingComputer } from "../src/coding/computers";
 import { ForbiddenError } from "../src/errors";
 import { setAgentComputerTarget, setWorkspaceComputers } from "../src/machines";
-import { addMember, adminRoleId, type Fixture, setup } from "./fixtures";
+import { addMember, adminRoleId, type Fixture, makePersonal, setup } from "./fixtures";
 import { pairMachine, RUNNER } from "./machine-fixtures";
 
 let f: Fixture;
@@ -94,4 +95,22 @@ test("Orca rechecks the person's device audience, including revocation, without 
   expect(await list(sam.id)).toEqual([]);
   await change({ os: "darwin", deletedAt: new Date() });
   await expect(check(sam.id, machineId)).rejects.toThrow(ForbiddenError);
+});
+
+test("a personal agent delegates no coding: its tasks and their updates are read by the whole conversation (ADR 0283)", async () => {
+  f = await setup();
+  const { machineId } = await pairMachine(f, f.owner.id, f.org.id, { ...RUNNER, name: "Desk", exec: true });
+  await setAgentComputerTarget(f, f.owner.id, f.org.id, f.agent.id, machineId);
+  const deps = { db: f.db, pubsub: f.pubsub, connectors: {} as never, hub: {} as never };
+  const dest = {
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    provider: "orca",
+    targetId: machineId,
+    projectId: null,
+  } as const;
+  await makePersonal(f.db, f.agent.id, f.owner.id);
+  await expect(resolveCoding(deps, dest as never, f.owner.id)).rejects.toThrow(
+    "A personal agent doesn't delegate coding",
+  );
 });

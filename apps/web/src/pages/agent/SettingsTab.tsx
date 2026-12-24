@@ -535,7 +535,7 @@ export function SettingsTab({
                   }
                 />
               )}
-              {admin && <CodingSettings key={agent.id} />}
+              {admin && !agent.external && !isPersonalAgent(agent) && <CodingSettings key={agent.id} />}
               <AgentSecretsList agent={agent} editable={admin} />
             </Section>
           )}
