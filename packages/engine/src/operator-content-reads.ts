@@ -3,6 +3,7 @@ import { and, asc, type Database, eq, gt, inArray, isNull, type SQL, schema, sql
 import { z } from "zod";
 import { personalActivityVisibleSql } from "./audience";
 import { recordAudit } from "./audit";
+import { requireChannelAccess } from "./channels";
 import { confidentialThreadSql } from "./confidential";
 import { EXPAND_TOOL, READ_CONVERSATION_TOOL } from "./context/tools";
 import { decodeCursor, encodeCursor } from "./cursor";
@@ -14,6 +15,7 @@ import { micros } from "./operator-paging";
 import {
   checkRevealReason,
   noSuchRecord,
+  passesCheck,
   REVEAL_PER_WORKSPACE_DAY,
   revealRefused,
   revealsToday,
@@ -39,6 +41,7 @@ const {
   agents,
   approvalRules,
   auditLog,
+  channelMembers,
   channels,
   messages,
   operatorEvents,
@@ -149,6 +152,38 @@ export interface ConversationReadInput extends InvestigationInput {
   to: Date;
   limit: number;
   cursor?: string;
+  /**
+   * An account the read is held to: the conversation must be one it reads in the app and is in (403
+   * `reveal.not_readable`), never a private channel it only reads as an administrator.
+   */
+  readableBy?: string;
+}
+
+/**
+ * Whether `userId` reads a conversation in the app and is in it: the app's own check, and of a private channel its
+ * membership too, since an administrator reads one without joining it.
+ */
+async function readsAsMember(db: Database, orgId: string, userId: string, channelId: string) {
+  if (!(await passesCheck(() => requireChannelAccess(db, userId, orgId, channelId)))) return false;
+  const [joined] = await db
+    .select({ id: channels.id })
+    .from(channels)
+    .leftJoin(
+      channelMembers,
+      and(
+        eq(channelMembers.channelId, channels.id),
+        eq(channelMembers.orgId, orgId),
+        eq(channelMembers.userId, userId),
+      ),
+    )
+    .where(
+      and(
+        eq(channels.id, channelId),
+        eq(channels.orgId, orgId),
+        sql`(${channels.kind} <> 'channel' or ${channels.visibility} = 'public' or ${channelMembers.id} is not null)`,
+      ),
+    );
+  return joined !== undefined;
 }
 
 /** A page of messages ends at this key: `[createdAt with its microseconds, id]`. */
@@ -182,6 +217,10 @@ export async function operatorConversationRead(
     );
   if (!channel) throw noSuchRecord();
   const direct = channel.kind === "dm";
+  const { readableBy } = input;
+  if (readableBy && !(await readsAsMember(db, orgId, readableBy, channelId))) {
+    throw revealRefused("not_readable", "The account this read is held to doesn't read this conversation in the app");
+  }
 
   await onRecord(db, orgId, input, {
     ref: `reveal:conversation:${channelId}${threadId ? `:${threadId}` : ""}`,
@@ -189,7 +228,7 @@ export async function operatorConversationRead(
     direct,
     target: { type: "conversation", id: channelId },
     names: { channelId, ...(threadId ? { threadId } : {}), ...(after ? { after: after[1] } : {}) },
-    facts: { from: from.toISOString(), to: to.toISOString() },
+    facts: { from: from.toISOString(), to: to.toISOString(), ...(readableBy ? { readableBy } : {}) },
   });
 
   const ofPeople = sql<boolean>`${messages.authorType} = 'person' and not exists (

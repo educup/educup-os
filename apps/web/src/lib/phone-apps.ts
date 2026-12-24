@@ -1,3 +1,6 @@
+import { phoneStores } from "@agenteschat/client/lib/phone-apps";
+
+export { phoneStores };
 export type PhoneSystem = "ios" | "android";
 
 export function detectPhone(ua: string, touches: number): PhoneSystem | undefined {
@@ -11,8 +14,3 @@ export const distribution: { group: string; playReady: boolean; testFlight?: str
   group: "https://groups.google.com/g/educup-os/about",
   playReady: true,
 };
-
-export const phoneStores = [
-  { id: "ios", mark: "apple", href: "/download?system=ios" },
-  { id: "android", mark: "android", href: "/download?system=android" },
-] as const;

@@ -823,12 +823,186 @@ html .nt-fails .nt-rep:focus-visible:not([data-pointed]) {
 }
 /* The page's header (`PageHeader`), kept in sight over the list as it scrolls: the list's top room is the header's. */
 .ib-head {
+  flex: none;
   position: sticky;
   top: 0;
   z-index: var(--z-sticky);
   margin: 0 -12px;
   padding: var(--page-top) var(--space-3) var(--space-2);
   background: var(--pane);
+}
+/* The day in short at the head of the whole list. It is not part of the notification selection or bulk actions. */
+.ib-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-btn);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.ib-summary__label {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ib-summary__label strong {
+  font-weight: 650;
+  font-size: var(--text-base);
+  color: var(--ink);
+}
+.ib-summary__date {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ib .ib-summary:hover,
+.ib .ib-brief__row:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.ib .ib-summary[aria-current] {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.ib-brief {
+  container: inbox-reader / inline-size;
+}
+.ib-brief__in {
+  --brief-inset: var(--space-8);
+  max-width: 696px;
+  margin-inline: auto;
+  padding-bottom: var(--space-8);
+  overflow-wrap: anywhere;
+}
+.ib-brief__cover {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: var(--space-8) var(--brief-inset) var(--space-6);
+}
+.ib-brief__cover h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-h1);
+  font-weight: 650;
+  letter-spacing: var(--track-tight);
+  line-height: 1.2;
+  max-width: 70%;
+  text-wrap: balance;
+}
+.ib-brief__date {
+  font-size: var(--text-base);
+  color: var(--muted);
+  margin-block: var(--space-1) var(--space-4);
+  max-width: 75%;
+}
+.ib-brief__date::first-letter {
+  text-transform: uppercase;
+}
+.ib-brief__sky {
+  position: absolute;
+  inset: 0 0 auto auto;
+  overflow: hidden;
+  width: min(50%, 340px);
+  height: 100%;
+  pointer-events: none;
+  z-index: var(--z-under);
+  mask-image: linear-gradient(90deg, transparent, currentColor 40%);
+}
+.ib-brief__flight {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 90%;
+  height: 100%;
+  max-height: 150px;
+}
+.ib-brief__copy {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-6);
+  padding-inline: var(--brief-inset);
+}
+.ib-brief__copy h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-h2);
+  font-weight: 650;
+  letter-spacing: var(--track-tight);
+  color: var(--ink);
+  line-height: 1.35;
+}
+.ib-brief__copy p {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-lg);
+  line-height: 1.5;
+  color: var(--ink2);
+}
+.ib-brief__row {
+  display: grid;
+  width: calc(100% + var(--space-4));
+  margin-inline: calc(-1 * var(--space-2));
+  padding: var(--space-3) var(--space-2);
+  min-height: var(--touch-target);
+  gap: var(--space-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-radius: var(--radius-md);
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  color: var(--ink2);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.ib-brief__row > svg {
+  translate: 0 calc(-1 * var(--cap-mid));
+}
+.ib-brief__request {
+  display: grid;
+  gap: var(--space-1);
+  color: color-mix(in srgb, var(--muted) 80%, var(--ink));
+  font-size: var(--text-base);
+}
+.ib-brief__request strong {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--ink);
+}
+.ib-brief__row b {
+  font-weight: inherit;
+}
+@container inbox-reader (width < 500px) {
+  .ib-brief__in {
+    --brief-inset: var(--space-4);
+  }
+  .ib-brief__cover {
+    padding-top: var(--space-6);
+  }
+  .ib-brief__cover h2 {
+    font-size: var(--text-h2);
+  }
+  .ib-brief__sky {
+    width: 39%;
+    max-height: 120px;
+  }
+  .ib-brief__copy h3 {
+    font-size: var(--text-h3);
+  }
+  .ib-brief__copy {
+    gap: var(--space-4);
+  }
+}
+@container inbox-reader (width < 340px) {
+  .ib-brief__sky {
+    display: none;
+  }
+  .ib-brief__cover h2,
+  .ib-brief__date {
+    max-width: 100%;
+  }
 }
 /* As tall with its button as without: the tabs under the header stand still from one to the next. */
 .ib-head__acts {
@@ -971,6 +1145,12 @@ html .ib-row:focus-visible:not([data-pointed]) {
   margin-top: 5px;
   border-radius: 50%;
   background: var(--danger);
+}
+
+/* What it asks for, in a word, under what it is about. */
+.ib-row__badge {
+  display: flex;
+  margin-top: var(--space-1);
 }
 
 .ib-read {
@@ -1190,6 +1370,9 @@ html .ib-row:focus-visible:not([data-pointed]) {
   }
   .ib-read__back {
     display: inline-flex;
+  }
+  .ib-brief .ib-read__back {
+    margin: var(--space-3) var(--space-2) 0;
   }
   .ib-read__in {
     padding: 32px 16px 48px;

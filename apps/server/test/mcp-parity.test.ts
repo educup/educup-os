@@ -410,6 +410,8 @@ const PUBLIC_LINK = "a person must confirm and manage public Drive access in the
 const SCREENS = "state of the app's own screens";
 const SEALED = "the secret is sealed in the person's browser";
 const GAP_AGENT_IMAGES = "not in the MCP yet: uploading or removing an agent's own image (ADR 0282)";
+const WIKI_GIT_SYNC =
+  "a manager controls publication to the repository and reviews competing versions in the app (ADR 0340)";
 const GAP_AGENT_STEPS = "not in the MCP yet: these agent proposal, memory and run steps";
 const GAP_BROWSER = "not in the MCP yet: starting, restarting or stopping an agent's browser";
 const GAP_CALENDAR = "not in the MCP yet: calendar events";
@@ -687,6 +689,12 @@ const APP_ONLY: Record<string, string> = {
   // GAP_AGENT_IMAGES
   "PUT /agents/:agentId/image": GAP_AGENT_IMAGES,
   "DELETE /agents/:agentId/image": GAP_AGENT_IMAGES,
+  // WIKI_GIT_SYNC
+  "PUT /wiki/git-sync": WIKI_GIT_SYNC,
+  "PATCH /wiki/git-sync": WIKI_GIT_SYNC,
+  "DELETE /wiki/git-sync": WIKI_GIT_SYNC,
+  "POST /wiki/git-sync/run": WIKI_GIT_SYNC,
+  "POST /wiki/git-sync/conflicts/:conflictId": WIKI_GIT_SYNC,
   // GAP_AGENT_STEPS
   "POST /agent-proposals/:messageId/ask": GAP_AGENT_STEPS,
   "POST /agent-proposals/:messageId/routine": GAP_AGENT_STEPS,
@@ -803,16 +811,24 @@ const APP_ONLY: Record<string, string> = {
   "POST /channels/:channelId/voice": GAP_STEP,
   "POST /channels/:channelId/call": AT_THE_DEVICE,
   "POST /calls/:callId/token": AT_THE_DEVICE,
+  "POST /calls/:callId/media/steps": AT_THE_DEVICE,
   "POST /calls/:callId/leave": AT_THE_DEVICE,
   "POST /calls/:callId/decline": AT_THE_DEVICE,
   "POST /calls/:callId/activity": AT_THE_DEVICE,
   "POST /calls/:callId/media": AT_THE_DEVICE,
   "POST /calls/:callId/agents": AT_THE_DEVICE,
+  "POST /calls/:callId/people": AT_THE_DEVICE,
   "DELETE /calls/:callId/agents/:agentId": AT_THE_DEVICE,
+  "POST /calls/:callId/agents/:agentId/quiet": AT_THE_DEVICE,
+  "DELETE /calls/:callId/people/:userId": AT_THE_DEVICE,
+  "POST /calls/:callId/people/:userId/mute": AT_THE_DEVICE,
+  "POST /calls/:callId/recordings": AT_THE_DEVICE,
+  "DELETE /calls/:callId/recordings/:recordingId": AT_THE_DEVICE,
   "POST /calls/:callId/recap/tasks": GAP_STEP,
   "PUT /first-delivery": GAP_STEP,
   "POST /plugins/:pluginId/restart": GAP_STEP,
   "POST /right-hand/forget-learned": GAP_STEP,
+  "DELETE /routines/:routineId/script": GAP_STEP,
   "POST /secret-requests/:requestId/decline": GAP_STEP,
   "POST /secret-requests/:requestId/share": GAP_STEP,
   "POST /secret-requests/:requestId/vault": GAP_STEP,

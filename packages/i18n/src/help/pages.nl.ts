@@ -322,7 +322,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
     archive:
       "Zip de inhoud van team met manifest.json bovenaan en sla op als `team.agentes`. Je kunt deze code ook met Python 3 uitvoeren vanuit de map die team bevat.",
     review:
-      "Stuur Lodi één bestand per bericht of vermeld @lodi in een kanaal. Kies **Inhoud controleren** en controleer instructies, scripts, verbindingen en tijden. Alleen de afzender kan **Pakket installeren** kiezen. Routines worden actief. Is een naam bezet, dan wordt niets geïnstalleerd. Pas het pakket aan en stuur het opnieuw.",
+      "Stuur Lodi één bestand per bericht of vermeld @lodi in een kanaal. Kies **Inhoud controleren** om elk onderdeel met zijn tekst te zien, uit te vinken wat je niet wilt en de agents te bewerken. Alleen de afzender kan **Pakket installeren** kiezen. Routines worden actief. Een agent met een bezette @ krijgt de volgende vrije, zoals @luma-2. Is de naam van een skill of kolom bezet, dan wordt niets geïnstalleerd. Laat dat onderdeel weg of pas het pakket aan en stuur het opnieuw.",
   }),
   import: {
     title: "Je agents meenemen",
@@ -669,7 +669,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "De pagina of het scherm dat een agent gebruikt, schermafbeeldingen inbegrepen",
             ],
           },
-          "TypeSafe draait Jev in de Verenigde Staten en traint zijn modellen niet op wat je stuurt. Het bewaart gegevens zo lang als nodig is om de dienst te leveren. Met de enterprise-abonnementen kun je ervoor kiezen dat er niets wordt bewaard.",
+          "TypeSafe draait Jev in de Verenigde Staten en andere regio's waar het actief is, en traint zijn modellen niet op wat je stuurt. Het bewaart gegevens zo lang als nodig is om de dienst te leveren. Met de enterprise-abonnementen kun je ervoor kiezen dat er niets wordt bewaard.",
           "Het privacybeleid van TypeSafe: https://typesafe.ai/legal/privacy-policy. De verwerkersovereenkomst: https://typesafe.ai/legal/data-processing.",
           "Met een OpenRouter-sleutel gaan dezelfde verzoeken via OpenRouter naar TypeSafe, onder de voorwaarden van OpenRouter en je privacyinstellingen daar: https://openrouter.ai/privacy.",
         ],

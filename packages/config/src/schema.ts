@@ -67,6 +67,11 @@ function isOrigin(value: string): boolean {
 
 /** Claude model ids accepted as defaults. Prices live in `@agenteschat/providers` (`MODEL_CATALOG`). */
 const modelId = z.string().regex(/^[a-z0-9][a-z0-9.-]*$/, "must be a model id such as claude-sonnet-5-5");
+/** A Jev release such as `jev-1.16.0`; unset, the engine's pinned `DEFAULT_JEV_MODEL` (`jev-key.ts`). */
+const jevModel = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/)
+  .optional();
 
 /** A comma-separated list, trimmed and normalized, empty entries dropped; each entry checked by `ok`. */
 const commaList = (ok: (entry: string) => boolean, message: string, normalize = (entry: string) => entry) =>
@@ -501,13 +506,28 @@ export const envVars = {
       "Timeout for each Jev call: picking who answers and its judgments (memory, stops, hand-offs, the tools a turn loads). Screen judgments wait at least 6 s. After it, the next step decides, as without Jev.",
     section: "Agents",
   },
-  JEV_VISION_MODEL: {
-    schema: z
-      .string()
-      .regex(/^[a-z0-9][a-z0-9._-]{0,63}$/)
-      .default("jev-preview"),
+  JEV_MODEL: {
+    schema: jevModel,
     description:
-      "Jev model for judgments over images (an agent finding a target on a screenshot of its browser or desktop). Needs a release that takes images.",
+      "Jev release for its judgments (stops, hand-offs, what a message asks, catching up), except picking who answers (JEV_ROUTER_MODEL) and memory (JEV_MEMORY_MODEL). Pinned so a new release never changes them unannounced; set it to roll back to another release without a new version. Default: jev-1.16.0.",
+    section: "Agents",
+  },
+  JEV_ROUTER_MODEL: {
+    schema: jevModel,
+    description:
+      "Jev release for picking who answers a message nobody @mentioned. Pinned apart from JEV_MODEL: it moves only after the router eval scores a release at least as well. Default: jev-1.14.0.",
+    section: "Agents",
+  },
+  JEV_MEMORY_MODEL: {
+    schema: jevModel,
+    description:
+      "Jev release for how a new memory relates to the ones already saved (same, updates, contradicts...). Pinned apart from JEV_MODEL: it moves only after the memory eval scores a release at least as well. Default: jev-1.14.0.",
+    section: "Agents",
+  },
+  JEV_VISION_MODEL: {
+    schema: jevModel,
+    description:
+      "Jev release for judgments over images (an agent finding a target on a screenshot of its browser or desktop). Needs a release that takes images and Box questions (1.14 or later). Default: jev-1.16.0.",
     section: "Agents",
   },
   OPENAI_CHEAP_MODEL: {
@@ -1412,7 +1432,7 @@ export const envVars = {
   VOICE_REPLY_URL: {
     schema: z.url().optional(),
     description:
-      "The calls' reply model (ADR 0298): the base address of an endpoint speaking `VOICE_REPLY_STYLE`'s API that agents' spoken answers in calls and the calls' recaps use, ahead of the workspace's own models, so a workspace with no API key of its own can still talk in a call. Only calls use it: never routing, agents' runs or anything else, and workspaces are never offered it. Each call goes through the Model Gateway and is recorded with the workspace and the agent at `VOICE_REPLY_PRICES`. On agentes.chat Cloud it must be a public https address, like workspaces' own endpoints. Needs `VOICE_REPLY_API_KEY`, `VOICE_REPLY_MODEL` and `VOICE_REPLY_PRICES`. Unset (default): calls use the workspace's own models.",
+      "The calls' reply model (ADR 0298): the base address of an endpoint speaking `VOICE_REPLY_STYLE`'s API that agents' spoken answers in calls, the choice of who answers each turn (`VOICE_WHO_MODEL`) and the calls' recaps use, ahead of the workspace's own models, so a workspace with no API key of its own can still talk in a call. Only calls use it: never the chat's routing, agents' runs or anything else, and workspaces are never offered it. Each call goes through the Model Gateway and is recorded with the workspace and the agent at `VOICE_REPLY_PRICES`. On agentes.chat Cloud it must be a public https address, like workspaces' own endpoints. Needs `VOICE_REPLY_API_KEY`, `VOICE_REPLY_MODEL` and `VOICE_REPLY_PRICES`. Unset (default): calls use the workspace's own models.",
     section: "Chat",
     example: "https://api.example.com/v1",
   },
@@ -1451,6 +1471,13 @@ export const envVars = {
       "What the calls' reply model costs, in US dollars per million tokens: input, then output, then optionally a cache read and a cache write, comma-separated. Its calls' usage is recorded at these prices. Without the cache prices, the `anthropic` style records a cache read at a tenth of the input price and a cache write at 1.25 times it (that API's 5-minute cache), and the `openai` style both at the input price. Only with `VOICE_REPLY_URL`.",
     section: "Chat",
     example: "0.1,0.4",
+  },
+  VOICE_WHO_MODEL: {
+    schema: z.enum(["reply", "router"]).optional(),
+    description:
+      "Which model decides who answers each person's turn in a call (ADR 0298): `reply`, the calls' reply model (`VOICE_REPLY_*`, else the workspace's small model), or `router`, the router's fast judge. Each decision goes through the Model Gateway, recorded as router usage with the workspace and the agent. No answer in time means no agent answers that turn. Default: `reply`. `router` needs a calibrated router judge.",
+    section: "Chat",
+    example: "reply",
   },
   SURFACE_NAME: {
     schema: z.string().trim().min(1).max(32).optional(),
@@ -1569,6 +1596,12 @@ export const envVars = {
     section: "Operator",
     example: "<output of openssl rand -base64 48>",
     secret: true,
+  },
+  WIKI_GIT_SYNC: {
+    schema: z.stringbool().default(false),
+    description:
+      "Lets whoever manages the wiki and the apps of a workspace keep its open pages in a Git repository (ADR 0340): what is written there leaves this server for the Git host. Off (default): no such entry in the wiki, and nothing syncs.",
+    section: "Operator",
   },
   REFERRALS_URL: {
     schema: z.url({ protocol: /^https$/ }).optional(),

@@ -12,13 +12,21 @@ import { can } from "../organizations";
 import { PermanentJobError } from "../outbox";
 import { personLocale } from "../requester";
 import { callRoomTitle } from "./calls";
+import { recapRecordings } from "./recordings";
 import type { CallOwner, CallRecapCard } from "./types";
 
 const { calls, callParticipants, callUtterances, channels, agents, users, messages } = schema;
 
-/** Fewer words than this and there is nothing to sum up. */
+/** Fewer words than this and there is nothing to sum up, unless an agent answered someone (`worthARecap`). */
 export const RECAP_MIN_WORDS = 40;
+/** A question and its answer: below this, an exchange with an agent is a greeting. */
+const ANSWERED_MIN_WORDS = 8;
 const TRANSCRIPT_CHARS = 120_000;
+/**
+ * Room for the card's JSON, then twice that once: an hour's call filled 3,000 tokens, and a card cut off there is no
+ * card at all.
+ */
+const RECAP_TOKENS = [8000, 16_000];
 
 export interface RecapDeps {
   db: Database;
@@ -104,8 +112,18 @@ async function rosterOf(db: Database, callId: string) {
 
 const wordsIn = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
-/** Who posts a call's recap: the workspace's right hand, else the first agent in the call; null: neither. */
-async function recapAuthor(db: Database, orgId: string, firstAgent: string | null) {
+/**
+ * Whether a call has something to sum up: `RECAP_MIN_WORDS` words, or an agent that answered someone out loud (a
+ * call of a few quick answers still gets its recap; a greeting doesn't).
+ */
+function worthARecap(lines: { speaker: string; text: string; startMs: number }[], words: number) {
+  if (words >= RECAP_MIN_WORDS) return true;
+  const firstPerson = Math.min(...lines.filter((l) => l.speaker.startsWith("u:")).map((l) => l.startMs));
+  return words >= ANSWERED_MIN_WORDS && lines.some((l) => l.speaker.startsWith("a:") && l.startMs > firstPerson);
+}
+
+/** Who posts a call's recap (and its recordings' cards): the right hand, else the first agent in the call; null: neither. */
+export async function recapAuthor(db: Database, orgId: string, firstAgent: string | null) {
   const [lodi] = await db
     .select({ id: agents.id })
     .from(agents)
@@ -120,6 +138,7 @@ function emptyCard(
   roster: Awaited<ReturnType<typeof rosterOf>>,
   words: number,
   state: CallRecapCard["state"],
+  recordings: CallRecapCard["recordings"],
 ): CallRecapCard {
   const endedAt = call.endedAt ?? new Date();
   return {
@@ -135,6 +154,7 @@ function emptyCard(
     sections: [],
     words,
     state,
+    ...(recordings?.length ? { recordings } : {}),
   };
 }
 
@@ -152,7 +172,7 @@ async function recapMessageOf(db: Database, messageId: string | null) {
 /**
  * The moment a call with an agent ends: its recap card in the call's conversation at once, "writing" (who was in it
  * and for how long), which the `call.recap` job fills in, so people see the recap coming and no second message ever
- * appears. A call with fewer than `RECAP_MIN_WORDS` words heard so far gets none here (the job may still post one
+ * appears. A call with nothing to sum up so far (`worthARecap`) gets none here (the job may still post one
  * when the last words take it past). Returns the message's id, or null when none was posted.
  */
 export async function openCallRecap(deps: Pick<RecapDeps, "db" | "pubsub">, callId: string): Promise<string | null> {
@@ -160,18 +180,18 @@ export async function openCallRecap(deps: Pick<RecapDeps, "db" | "pubsub">, call
   const [call] = await db.select().from(calls).where(eq(calls.id, callId));
   if (call?.state !== "ended" || call.recapMessageId || !call.hadAgent) return null;
   const lines = await db
-    .select({ text: callUtterances.text })
+    .select({ speaker: callUtterances.speaker, text: callUtterances.text, startMs: callUtterances.startMs })
     .from(callUtterances)
     .where(eq(callUtterances.callId, callId));
   const words = lines.reduce((n, l) => n + wordsIn(l.text), 0);
-  if (words < RECAP_MIN_WORDS) return null;
+  if (!worthARecap(lines, words)) return null;
   const [channel] = await db.select().from(channels).where(eq(channels.id, call.channelId));
   if (!channel) return null;
   const roster = await rosterOf(db, callId);
   const authorId = await recapAuthor(db, call.orgId, roster.find((r) => r.kind === "agent")?.id ?? null);
   if (!authorId) return null;
   const title = await callRoomTitle(db, channel);
-  const card = emptyCard(call, title, roster, words, "writing");
+  const card = emptyCard(call, title, roster, words, "writing", await recapRecordings(db, callId));
   const locale = await personLocale(db, call.startedByUserId);
   const bodyParams = { name: title };
   const posted = await db.transaction(async (tx) => {
@@ -216,8 +236,8 @@ export async function failCallRecap(deps: Pick<RecapDeps, "db" | "pubsub">, call
 
 /**
  * The `call.recap` job: once a call with an agent ended, its transcript summed up into the card the right hand posted
- * in the call's conversation at its end (`openCallRecap`), or a new one when it posted none. Calls of fewer than
- * `RECAP_MIN_WORDS` words get none. Safe to run twice: a written recap is never written again.
+ * in the call's conversation at its end (`openCallRecap`), or a new one when it posted none. Calls with nothing to
+ * sum up (`worthARecap`) get none. Safe to run twice: a written recap is never written again.
  */
 export async function postCallRecap(deps: RecapDeps, callId: string): Promise<string | null> {
   const { db } = deps;
@@ -231,7 +251,7 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
     .where(eq(callUtterances.callId, callId))
     .orderBy(asc(callUtterances.startMs));
   const words = lines.reduce((n, l) => n + wordsIn(l.text), 0);
-  if (!waiting && words < RECAP_MIN_WORDS) return null;
+  if (!waiting && !worthARecap(lines, words)) return null;
   const roster = await rosterOf(db, callId);
   const names = new Map(roster.map((r) => [r.speaker, r.name]));
   const firstAgent = roster.find((r) => r.kind === "agent")?.id ?? null;
@@ -242,21 +262,26 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
   const server = deps.serverModel;
   const model = server?.model ?? (await deps.resolveModel(call.orgId));
   if (!model) throw new PermanentJobError("no summary model for this workspace");
-  const result = await deps.gateway.complete({
-    orgId: call.orgId,
-    agentId: firstAgent,
-    kind: "summary",
-    model,
-    ...(server ? { server } : {}),
-    system: RECAP_SYSTEM,
-    messages: [{ role: "user", content: transcript }],
-    maxTokens: 3000,
-    outputSchema: RECAP_SCHEMA,
-  });
-  let raw: Record<string, unknown> = {};
-  try {
-    raw = JSON.parse(result.text) as Record<string, unknown>;
-  } catch {}
+  let raw: Record<string, unknown> | null = null;
+  for (const maxTokens of RECAP_TOKENS) {
+    const result = await deps.gateway.complete({
+      orgId: call.orgId,
+      agentId: firstAgent,
+      kind: "summary",
+      model,
+      ...(server ? { server } : {}),
+      system: RECAP_SYSTEM,
+      messages: [{ role: "user", content: transcript }],
+      maxTokens,
+      outputSchema: RECAP_SCHEMA,
+    });
+    try {
+      raw = JSON.parse(result.text) as Record<string, unknown>;
+      break;
+    } catch {}
+  }
+  // Never an empty card: the job tries again later.
+  if (!raw) throw new Error("the recap's answer was not a whole card");
   const ownerOf = (v: unknown): CallOwner | null => {
     const who = roster.find((r) => r.speaker === v);
     return who ? { kind: who.kind, id: who.id } : null;
@@ -266,7 +291,7 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
   if (!channel) return null;
   const title = await callRoomTitle(db, channel);
   const card: CallRecapCard = {
-    ...emptyCard(call, title, roster, words, "posted"),
+    ...emptyCard(call, title, roster, words, "posted", await recapRecordings(db, callId)),
     actionItems: list(raw.actionItems)
       .slice(0, 15)
       .flatMap((i, n) => {

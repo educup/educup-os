@@ -64,7 +64,6 @@ import {
   APP_JOB_KINDS,
   adoptRestoredOperatorEvents,
   allowOutbound,
-  allowPrivateOutbound,
   allowsPrivateEndpoints,
   backfillMemoryTrust,
   composioUsageHook,
@@ -473,9 +472,6 @@ async function boot(
   }
   const ctx: ModuleContext = { ...base, adapters };
 
-  // Addresses a workspace names (custom MCP servers, its own bucket, pages agents read) are pinned to public ones at
-  // every request, except where the operator lets workspaces reach this server's network.
-  allowPrivateOutbound(allowsPrivateEndpoints(config));
   // ADR 0237: people's computers lend their internet to this server's own computer and its reads of web pages, except
   // where a provisioner makes the workspaces' computers (the Cloud), which borrow alone.
   setServerLending(config.MACHINE_PROVISIONING !== "external");
@@ -710,6 +706,16 @@ async function boot(
     approvalDigest: { publicUrl: config.PUBLIC_URL, afterHours: config.APPROVAL_REMINDER_HOURS },
     mail: { deps: engine.mail, pollSeconds: config.MAIL_POLL_SECONDS },
     connectors: engine.connectorDeps,
+    ...(config.WIKI_GIT_SYNC
+      ? {
+          wikiGitSync: {
+            db: database.db,
+            connectors: engine.connectorDeps,
+            wiki: { db: database.db, pubsub: adapters.pubsub },
+            github: { app: () => engine.githubApp.current(), http: engine.githubAccess.http },
+          },
+        }
+      : {}),
     github: {
       db: database.db,
       github: engine.githubAccess,
@@ -927,6 +933,7 @@ async function boot(
         sessions: engine.sessions,
         surface: services,
         calls: engine.calls,
+        jev: engine.jevKey,
       });
   if (operator && config.OPERATOR_API_TOKEN) {
     log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });
@@ -944,8 +951,7 @@ async function boot(
     log.info("shutting down", { signal });
     // No new jobs, from now on: one started during the delay below would be cut by the drain.
     workers.stop();
-    // The switch is the process's: a server started after this one sets its own.
-    allowPrivateOutbound(false);
+    // The lists are the process's: a server started after this one sets its own.
     allowOutbound();
     setServerLending(false);
     // `/api/health` answers 503 from now on: the proxy's health check takes this instance out before it stops

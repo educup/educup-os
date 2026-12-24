@@ -25,6 +25,8 @@ import {
 } from "@/ui";
 import { fullLook } from "../agents/edit";
 import { RecapCard } from "../calls/RecapCard";
+import { RecordingCard } from "../calls/RecordingCard";
+import { callRecordingOf } from "../calls/recording";
 import { Face } from "../shared/Face";
 import { useOrgId, useWhen } from "../shared/hooks";
 import { ConsultPairRow } from "./ConsultGroup";
@@ -124,13 +126,12 @@ export const EventLine = memo(function EventLine({
         },
       }
     : null;
-  const footer =
-    line.kind === "card" ? (
-      <DecisionRow
-        main={line.answer ? <AnswerGitHub messageId={message.id} /> : null}
-        other={show ? <Button variant="secondary" size="ask" wide wrap muted {...show} /> : null}
-      />
+  const more =
+    show && line.kind !== "notice" ? (
+      <Button variant="secondary" size="ask" wide={line.kind === "card"} wrap muted {...show} />
     ) : null;
+  const footer =
+    line.kind === "card" ? <DecisionRow main={<AnswerGitHub messageId={message.id} />} other={more} /> : null;
   return (
     <View style={eventRowFrame(gap, line.kind)}>
       <EventPill
@@ -150,6 +151,7 @@ export const EventLine = memo(function EventLine({
         }
         time={when.time(message.createdAt)}
         actions={line.kind === "notice" && show ? <EventPillAction {...show} /> : null}
+        trailing={line.kind === "summary" ? more : null}
         footer={footer}
         below={
           open && line.detail ? (
@@ -182,6 +184,13 @@ function SystemLine({ message, gap }: { message: Message; gap: number }) {
     return (
       <View style={eventRowFrame(gap, "card")}>
         <RecapCard message={message} time={time} />
+      </View>
+    );
+  const recording = callRecordingOf(message.meta);
+  if (recording)
+    return (
+      <View style={eventRowFrame(gap, "card")}>
+        <RecordingCard card={recording} time={time} />
       </View>
     );
   return (

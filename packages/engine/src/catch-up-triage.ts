@@ -1,7 +1,6 @@
 import { and, desc, type Executor, eq, gt, inArray, isNull, ne, or, type SQL, schema, sql } from "@agenteschat/db";
 import { personalActivityVisibleSql } from "./audience";
-import { ago } from "./context";
-import { andList, cutText, possessive } from "./format";
+import { ago, andList, cutText, possessive } from "./format";
 import type { Judge, JudgeAnswer, JudgeQuestion } from "./judge";
 import { landedAfterSql } from "./message-place";
 import { visibleMessageSql } from "./personal-agents/activity";

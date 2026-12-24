@@ -8,7 +8,7 @@ import type {
   MemberStatus,
   Person,
 } from "@agenteschat/client";
-import { agentWorkingIn, keys, useApi } from "@agenteschat/client";
+import { agentWorkingIn, keys, useApi, useCallPresence } from "@agenteschat/client";
 import { agentWork } from "@agenteschat/client/lib/agent-work";
 import {
   type AgentFace,
@@ -119,8 +119,9 @@ export function useAgentPresenceWithWork(
   const id = org.id ? agentId : null;
   const status = usePresenceEntry(queries.agents, id);
   const ai = usePresenceEntry(queries.ai, id);
+  const inCall = useCallPresence(org.id).has(`agent:${id}`);
   if (!id || status === undefined) return null;
-  const { presence, noAi } = agentFaceOf(status ?? undefined, ai, workingIn !== null);
+  const { presence, noAi } = agentFaceOf(status ?? undefined, ai, workingIn !== null, inCall);
   return {
     presence,
     line: noAi ? null : liveLine(status?.status),
@@ -181,8 +182,10 @@ export function useAgentOff(): (agentId: string, working: boolean) => boolean {
     enabled: on,
     select: aisById,
   }).data;
+  const inCalls = useCallPresence(org.id);
   return (agentId, working) =>
-    statuses !== undefined && isAgentOff(agentFaceOf(statuses[agentId], ais?.[agentId], working).presence);
+    statuses !== undefined &&
+    isAgentOff(agentFaceOf(statuses[agentId], ais?.[agentId], working, inCalls.has(`agent:${agentId}`)).presence);
 }
 
 const linesOf = (list: AgentStatus[]) => new Map(list.map((s) => [s.agentId, liveLine(s.status)]));

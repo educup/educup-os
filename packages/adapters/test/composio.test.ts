@@ -14,7 +14,7 @@ import {
   MailAuthError,
   MailError,
 } from "../src";
-import { htmlToText, parseAddressList } from "../src/composio-mail";
+import { htmlToText, looksLikeHtml, parseAddressList } from "../src/composio-mail";
 
 const BASE = "https://backend.composio.dev/api/v3.1";
 
@@ -154,6 +154,14 @@ test("a Gmail message says where it was delivered (every Delivered-To and X-Orig
   const message = gmailMessage({ ...gmailFull, payload: { ...gmailFull.payload, headers } });
   expect(message.deliveredTo).toEqual(["suporte@acme.com", "ana@acme.com"]);
   expect(gmailMessage(gmailFull).deliveredTo).toBeUndefined();
+});
+
+test("a Gmail message is in each of its labels, user labels included, and in All Mail unless spam or trash", () => {
+  const labelled = gmailMessage({ ...gmailFull, labelIds: ["Label_7", "UNREAD"] });
+  expect(labelled.folder).toBeUndefined();
+  expect(labelled.folders).toEqual(["Label_7", "UNREAD", "ALL"]);
+  expect(gmailMessage({ ...gmailFull, labelIds: ["INBOX", "Label_7"] }).folders).toEqual(["INBOX", "Label_7", "ALL"]);
+  expect(gmailMessage({ ...gmailFull, labelIds: ["SPAM"] }).folders).toEqual(["SPAM"]);
 });
 
 describe("gmail queries", () => {
@@ -311,7 +319,7 @@ describe("Composio client", () => {
     expect(profile?.body).toEqual({ connected_account_id: "ca_gmail", user_id: "org_1", arguments: { user_id: "me" } });
   });
 
-  test("triggers: Gmail query and label pushed to the source (inbox by default), Outlook by folder; deletes tolerate 404", async () => {
+  test("triggers: Gmail watches the routine's folder (query for inbox and All Mail, label id for a label), Outlook by folder; deletes tolerate 404", async () => {
     const { fetch, calls } = fakeFetch(
       (c) =>
         c.url.includes("/trigger_instances/") && c.url.endsWith("/upsert")
@@ -323,7 +331,12 @@ describe("Composio client", () => {
     const gmail = { toolkit: "gmail" as const, connectedAccountId: "ca_g", userId: "org_1", folder: "INBOX" };
     await client.createMailTrigger({ ...gmail, query: "from:(a@x.com OR @b.com)" });
     await client.createMailTrigger({ ...gmail, query: null });
-    await client.createMailTrigger({ ...gmail, query: "label:clientes" });
+    // A quoted phrase that reads like an operator still keeps the inbox.
+    await client.createMailTrigger({ ...gmail, query: 'subject:"sign in: code"' });
+    await client.createMailTrigger({ ...gmail, folder: "Label_42", query: null });
+    await client.createMailTrigger({ ...gmail, folder: "Label_42", query: "from:a@x.com" });
+    await client.createMailTrigger({ ...gmail, folder: "ALL", query: null });
+    await client.createMailTrigger({ ...gmail, folder: "ALL", query: "from:a@x.com" });
     const outlook = { toolkit: "outlook" as const, connectedAccountId: "ca_o", userId: "org_1", folder: "AAFolder" };
     expect(await client.createMailTrigger({ ...outlook, query: "x" })).toEqual({
       triggerId: "ti_1",
@@ -333,23 +346,22 @@ describe("Composio client", () => {
     await client.createMailTrigger({ ...gmail, folder: "ALL", query: null });
     const upserts = calls.filter((c) => c.url.endsWith("/upsert"));
     expect(upserts[0]?.url).toBe(`${BASE}/trigger_instances/GMAIL_NEW_GMAIL_MESSAGE/upsert`);
+    const g = (trigger_config: Record<string, string>) => ({
+      connected_account_id: "ca_g",
+      user_id: "org_1",
+      trigger_config,
+    });
     expect(upserts.map((c) => c.body)).toEqual([
-      {
-        connected_account_id: "ca_g",
-        user_id: "org_1",
-        trigger_config: { query: "in:inbox from:(a@x.com OR @b.com)" },
-      },
-      { connected_account_id: "ca_g", user_id: "org_1", trigger_config: { labelIds: "INBOX" } },
-      { connected_account_id: "ca_g", user_id: "org_1", trigger_config: { query: "label:clientes" } },
+      g({ query: "in:inbox from:(a@x.com OR @b.com)" }),
+      g({ labelIds: "INBOX" }),
+      g({ query: 'in:inbox subject:"sign in: code"' }),
+      g({ labelIds: "Label_42" }),
+      g({ labelIds: "Label_42" }),
+      g({ query: "-in:spam -in:trash" }),
+      g({ query: "from:a@x.com" }),
       { connected_account_id: "ca_o", user_id: "org_1", trigger_config: { folder_id: "AAFolder" } },
-      {
-        connected_account_id: "ca_g",
-        user_id: "org_1",
-        trigger_config: { labelIds: "Label_9", query: "from:(a@x.com)" },
-      },
-      { connected_account_id: "ca_g", user_id: "org_1", trigger_config: { query: "-in:spam -in:trash" } },
     ]);
-    expect(upserts[3]?.url).toBe(`${BASE}/trigger_instances/OUTLOOK_MESSAGE_TRIGGER/upsert`);
+    expect(upserts.at(-1)?.url).toBe(`${BASE}/trigger_instances/OUTLOOK_MESSAGE_TRIGGER/upsert`);
     await client.deleteTrigger("ti_1");
     await client.deleteConnectedAccount("ca_g");
     await client.deleteConnectedAccount("ca_o", { revoke: false });
@@ -1209,5 +1221,15 @@ describe("mail helpers", () => {
     expect(parseAddressList([{ emailAddress: { name: "Ana", address: "ANA@x.com" } }])).toEqual([
       { name: "Ana", address: "ana@x.com" },
     ]);
+  });
+
+  test("long bodies and headers are read in linear time", () => {
+    const started = performance.now();
+    expect(looksLikeHtml("<a\t".repeat(100_000))).toBe(false);
+    expect(looksLikeHtml("<b ".repeat(100_000))).toBe(false);
+    expect(looksLikeHtml('<p>Hi</p><a href="https://example.com">x</a>')).toBe(true);
+    parseAddressList(`<!@${"!@".repeat(100_000)}`);
+    expect(parseAddressList("!".repeat(200_000))).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1000);
   });
 });

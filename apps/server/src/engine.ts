@@ -16,6 +16,7 @@ import {
   type ContextDeps,
   CursorBrain,
   callbackFetch,
+  callStageChanged,
   composioConnectorsOf,
   computerTurnPermissions,
   connectOverHttp,
@@ -33,6 +34,7 @@ import {
   createBrowserLive,
   createBrowserToolSource,
   createCalendarToolSource,
+  createCallVoiceToolSource,
   createChatToolSource,
   createClaudeCodeBrain,
   createCoAuthorToolSource,
@@ -80,6 +82,7 @@ import {
   createProductHelpToolSource,
   createReactToolSource,
   createReleaseAsksToolSource,
+  createRoutineScriptToolSource,
   createSandboxToolSource,
   createSayNowToolSource,
   createScheduleToolSource,
@@ -338,6 +341,8 @@ export function buildEngine(o: EngineOptions) {
         createJevJudge({
           key: jevKey,
           gateway,
+          model: config.JEV_MODEL,
+          memoryModel: config.JEV_MEMORY_MODEL,
           timeoutMs: config.JEV_TIMEOUT_MS,
           visionModel: config.JEV_VISION_MODEL,
           fetch: o.jevFetch,
@@ -416,6 +421,8 @@ export function buildEngine(o: EngineOptions) {
       warn: (message: string, data?: Record<string, unknown>) => o.log?.warn(message, data),
       error: (message: string, data?: Record<string, unknown>) => (o.log?.error ?? o.log?.warn)?.(message, data),
     },
+    // An agent in a call that opens or edits a live file puts it on the call's stage (ADR 0298).
+    ...(adapters.voice ? { onAgentHere: (input) => callStageChanged({ db, pubsub: adapters.pubsub }, input) } : {}),
   };
   const live = createLiveDocs(liveDeps);
   // Live files' downloads as Excel, PowerPoint, CSV and PDF, versions included (ADR 0198).
@@ -547,6 +554,8 @@ export function buildEngine(o: EngineOptions) {
       createSetStatusToolSource({ pubsub: adapters.pubsub }),
       // How the person asked agents to talk to them (ADR 0147).
       createAgentStyleToolSource(),
+      // Its own voice in calls, changed when someone in the call asks (ADR 0298): only with a voice service.
+      ...(adapters.voice ? [createCallVoiceToolSource(adapters.voice)] : []),
       // The agents' own line on their commits, off or on again when a person asks any agent (ADR 0156).
       createCoAuthorToolSource(),
       // A person's feedback, sent by the agent they asked or offered by it when the app fails, where the server takes
@@ -573,6 +582,8 @@ export function buildEngine(o: EngineOptions) {
         tools: () => tools,
         gif: createAgentGifPoster(adapters.gifs),
       }),
+      // A routine's agent writes its work as a script, proved against its own firings (ADR 0317).
+      createRoutineScriptToolSource({ tools: () => tools, judge: context.judge }),
       // A webhook routine's run reads one of its calls whole: its text shortens long calls to fit.
       createWebhookCallToolSource(),
       // Runs nobody called by name may stay quiet (reply-policy.ts): listed only for them.
@@ -982,7 +993,11 @@ export function buildEngine(o: EngineOptions) {
         voice: adapters.voice,
         gateway,
         replyModel: (orgId) => smallModelFor({ db, gateway }, orgId, smallModels),
+        judge: context.judge,
+        whoModel: config.VOICE_WHO_MODEL ?? "reply",
         recapModel: (orgId) => resolveSummaryModel(context, orgId, undefined),
+        files: artifacts,
+        recordings: { blobs: artifacts.blobs, appUrl: config.PUBLIC_URL },
         ...(config.VOICE_REPLY_URL &&
         config.VOICE_REPLY_API_KEY &&
         config.VOICE_REPLY_MODEL &&
@@ -1104,7 +1119,7 @@ export function buildEngine(o: EngineOptions) {
       quietMs: o.routerQuietMs ?? ROUTER_QUIET_MS,
       // Jev first whenever the installation has its key, unless ROUTER_STRATEGY=llm.
       ...((config.ROUTER_STRATEGY ?? "jev") === "jev"
-        ? { jev: { key: jevKey, timeoutMs: config.JEV_TIMEOUT_MS, fetch: o.jevFetch } }
+        ? { jev: { key: jevKey, model: config.JEV_ROUTER_MODEL, timeoutMs: config.JEV_TIMEOUT_MS, fetch: o.jevFetch } }
         : {}),
     },
   };

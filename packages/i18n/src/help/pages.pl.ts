@@ -319,7 +319,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
     archive:
       "Spakuj zawartość team z manifest.json w katalogu głównym jako `team.agentes`. Możesz też uruchomić ten kod w Pythonie 3 z folderu zawierającego team.",
     review:
-      "Dołącz jeden plik do wiadomości dla Lodi lub wspomnij @lodi na kanale. Wybierz **Sprawdź zawartość** i przejrzyj instrukcje, skrypty, połączenia i godziny. Tylko nadawca może wybrać **Zainstaluj pakiet**. Procedury stają się aktywne. Jeśli nazwa jest zajęta, nic się nie zainstaluje. Popraw pakiet i wyślij ponownie.",
+      "Dołącz jeden plik do wiadomości dla Lodi lub wspomnij @lodi na kanale. Wybierz **Sprawdź zawartość**, aby zobaczyć każdy element z jego tekstem, odznaczyć to, czego nie chcesz, i edytować agentów. Tylko nadawca może wybrać **Zainstaluj pakiet**. Procedury stają się aktywne. Agent, którego @ jest zajęty, dostaje następny wolny, na przykład @luma-2. Jeśli nazwa umiejętności lub kolumny jest zajęta, nic się nie zainstaluje. Pomiń ten element albo popraw pakiet i wyślij ponownie.",
   }),
   import: {
     title: "Przenieś swoich agentów",
@@ -662,7 +662,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Stronę lub ekran, których używa agent, łącznie ze zrzutami ekranu",
             ],
           },
-          "TypeSafe uruchamia Jeva w Stanach Zjednoczonych i nie trenuje swoich modeli na tym, co wysyłasz. Przechowuje dane tak długo, jak potrzebuje do świadczenia usługi. Zerowa retencja jest dostępna w planach dla firm.",
+          "TypeSafe uruchamia Jeva w Stanach Zjednoczonych i w innych regionach, w których działa, i nie trenuje swoich modeli na tym, co wysyłasz. Przechowuje dane tak długo, jak potrzebuje do świadczenia usługi. Zerowa retencja jest dostępna w planach dla firm.",
           "Polityka prywatności TypeSafe: https://typesafe.ai/legal/privacy-policy. Umowa powierzenia przetwarzania danych: https://typesafe.ai/legal/data-processing.",
           "Z kluczem OpenRouter te same zapytania przechodzą przez OpenRouter w drodze do TypeSafe, na warunkach OpenRouter i według twoich ustawień prywatności w tym serwisie: https://openrouter.ai/privacy.",
         ],

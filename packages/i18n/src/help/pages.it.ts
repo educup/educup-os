@@ -320,7 +320,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
     archive:
       "Comprimi il contenuto di team con manifest.json alla radice e salva `team.agentes`. Puoi anche eseguire il codice con Python 3 dalla cartella che contiene team.",
     review:
-      "Allega un file per messaggio a Lodi o menziona @lodi in un canale. Scegli **Controlla contenuto** e verifica istruzioni, script, connessioni e orari. Solo chi invia può scegliere **Installa pacchetto**. Le routine diventano attive. Se un nome è già usato, non si installa nulla. Correggi e invia di nuovo.",
+      "Allega un file per messaggio a Lodi o menziona @lodi in un canale. Scegli **Controlla contenuto** per vedere ogni elemento con il suo testo, togliere la spunta a ciò che non vuoi e modificare gli agenti. Solo chi invia può scegliere **Installa pacchetto**. Le routine diventano attive. Un agente con la @ già in uso riceve la prima libera, come @luma-2. Se il nome di una skill o di una colonna è già usato, non si installa nulla. Escludi quell’elemento o correggi il pacchetto e invialo di nuovo.",
   }),
   import: {
     title: "Porta i tuoi agenti",
@@ -669,7 +669,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
               "La pagina o lo schermo che un agente sta usando, screenshot inclusi",
             ],
           },
-          "TypeSafe fa girare Jev negli Stati Uniti e non addestra i suoi modelli su quello che invii. Conserva i dati per il tempo necessario a far funzionare il servizio. La conservazione zero è disponibile nei suoi piani enterprise.",
+          "TypeSafe fa girare Jev negli Stati Uniti e in altre regioni in cui opera, e non addestra i suoi modelli su quello che invii. Conserva i dati per il tempo necessario a far funzionare il servizio. La conservazione zero è disponibile nei suoi piani enterprise.",
           "Informativa sulla privacy di TypeSafe: https://typesafe.ai/legal/privacy-policy. Il suo accordo sul trattamento dei dati: https://typesafe.ai/legal/data-processing.",
           "Con una chiave OpenRouter, le stesse richieste passano da OpenRouter prima di arrivare a TypeSafe, secondo i termini di OpenRouter e le tue impostazioni sulla privacy lì: https://openrouter.ai/privacy.",
         ],

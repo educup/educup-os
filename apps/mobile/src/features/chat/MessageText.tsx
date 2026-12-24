@@ -3,7 +3,7 @@ import { loneEmojis } from "@agenteschat/client/lib/emoji-text";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { Fragment, memo, type RefObject, useContext, useMemo, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { Icon, Text } from "@/ui";
+import { type ChipLine, Icon, Text, useTextScale } from "@/ui";
 import { RADIUS } from "@/ui/radius";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
@@ -11,7 +11,7 @@ import { ChartCard } from "./ChartCard";
 import { CodeCard } from "./CodeCard";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { blockGap, blocksOf, CHAT_TEXT_MAX_SCALE, type ChatText, type Inline, loneEmojiText } from "./logic";
-import { useRowLook, WordsSurfaceContext } from "./look";
+import { chipLineOf, useRowLook, WordsSurfaceContext } from "./look";
 import { Spans } from "./MessageSpans";
 import { LitPassageContext, litBlocks } from "./passage-lit";
 import { TableCard } from "./TableCard";
@@ -81,27 +81,37 @@ export const MessageText = memo(function MessageText({
         ? loneEmojiText(sized, lone)
         : (sized ?? styles.line);
   const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
+  const textScale = useTextScale();
+  // The line a block's words stand in, for a chip in them (a message's link): a heading's own.
+  const chipLine = chipLineOf(sized, variant, line?.lineHeight, textScale);
+  const chipHead = sized
+    ? chipLineOf(headingOf(sized), variant, undefined, textScale)
+    : card
+      ? chipLine
+      : small
+        ? styles.headingSmall
+        : styles.headingBody;
   // A passage quoted elsewhere and gone to from there: its words on a plate for a moment.
   const passage = useContext(LitPassageContext);
   const passageText = passage?.text;
   const lit = useMemo(() => (passageText ? litBlocks(blocks, passageText) : null), [blocks, passageText]);
   /** The first block of it, which the row measures. */
   const litRef = <T,>(i: number) => (lit?.first === i ? (passage?.block as unknown as RefObject<T | null>) : undefined);
-  const spans = (inline: Inline[], i: number) => {
+  const spans = (inline: Inline[], i: number, at: ChipLine = chipLine) => {
     const runs = lit?.runs.get(i);
-    if (!runs) return words(inline);
+    if (!runs) return words(inline, at);
     return runs.map((run, n) => {
       const key = `run${n}`;
       return run.lit ? (
         <RNText key={key} style={{ backgroundColor: `${c.amber}${passage?.alpha}` }}>
-          {words(run.inline)}
+          {words(run.inline, at)}
         </RNText>
       ) : (
-        <Fragment key={key}>{words(run.inline)}</Fragment>
+        <Fragment key={key}>{words(run.inline, at)}</Fragment>
       );
     });
   };
-  const words = (inline: Inline[]) => (
+  const words = (inline: Inline[], at: ChipLine) => (
     <Spans
       inline={inline}
       channelRefs={channelRefs}
@@ -111,6 +121,7 @@ export const MessageText = memo(function MessageText({
       mentionedUserIds={mentionedUserIds}
       mentionedAt={mentionedAt}
       lone={lone > 0}
+      line={at}
     />
   );
   // A conversation's words in the near-black ink: the pure one read harsh on a bubble's gray, and left the name no
@@ -155,7 +166,7 @@ export const MessageText = memo(function MessageText({
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
               <Text key={i} ref={litRef(i)} variant={variant} tone="ink" style={[line, headed, inked, above]} {...fit}>
-                {spans(b.inline, i)}
+                {spans(b.inline, i, chipHead)}
               </Text>
             );
           case "bullet":

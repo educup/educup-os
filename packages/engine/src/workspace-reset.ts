@@ -209,6 +209,7 @@ export const RESET_ERASES = [
   "calendar_events",
   "calendar_proposals",
   "call_participants",
+  "call_recordings",
   "call_utterances",
   "calls",
   "channel_members",
@@ -300,6 +301,7 @@ export const RESET_ERASES = [
   "routine_hook_calls",
   "routine_hooks",
   "routine_runs",
+  "routine_scripts",
   "routines",
   "routing_decisions",
   "saved_messages",
@@ -320,6 +322,9 @@ export const RESET_ERASES = [
   "video_requests",
   "voice_clips",
   "wiki_folder_audiences",
+  // Keep the team connector, but remove the schedule and comparisons so Git cannot repopulate the reset wiki.
+  "wiki_git_sync_files",
+  "wiki_git_syncs",
   "wiki_links",
   "wiki_page_reads",
   "wiki_page_versions",
@@ -329,10 +334,11 @@ export const RESET_ERASES = [
 
 /**
  * The erased tables that name stored bytes (`blob_key`, in `storage_config_id`'s store): the bytes go after the rows.
- * A file pull's bytes are a Drive version's or a skill's, named again.
+ * A file pull's bytes are a Drive version's or a skill's, named again, as a saved recording's are its Drive file's.
  */
 export const RESET_STORED_FILES = [
   "artifact_versions",
+  "call_recordings",
   "live_assets",
   "voice_clips",
   "skill_files",

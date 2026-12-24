@@ -387,9 +387,10 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         // chip the app runs on, and that the app says when its window can be seen (`seen`, Windows: seen.rs), and that
         // it catches a connector's sign-in that comes back to this computer (`connectorRelay`, oauth_relay.rs), and
         // that the window has no title bar of the system's and its page draws the window's buttons (`windowButtons`,
-        // Windows: title_bar.rs); nothing else.
+        // Windows: title_bar.rs), and that it takes the language the site shows, which the app's own windows follow
+        // (`locale`); nothing else.
         .initialization_script(format!(
-            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, connectorRelay: true, t3Threads: true, cache: true, renderer: {renderer:?}, system: {system}, osVersion: {os_version}, arch: {arch:?}, seen: {seen}, windowButtons: {window_buttons} }});\n{cache_preload}",
+            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, connectorRelay: true, t3Threads: true, cache: true, callFloat: true, locale: true, renderer: {renderer:?}, system: {system}, osVersion: {os_version}, arch: {arch:?}, seen: {seen}, windowButtons: {window_buttons} }});\n{cache_preload}",
             renderer = crate::graphics::renderer(),
             system = serde_json::to_string(&crate::graphics::system()).unwrap_or_else(|_| "null".into()),
             os_version = serde_json::to_string(&crate::prepare::system_version()).unwrap_or_else(|_| "null".into()),
@@ -1258,6 +1259,8 @@ const MAX_WAITING: usize = 16;
 /// Organizations in the Go menu (⌘⌥1–9 for the first nine).
 const MAX_ORGS: usize = 20;
 const PREF_TABS: &[&str] = &["folders", "tools", "updates", "servers"];
+/// The languages the site may say it shows (`locale`): the app's own (packages/i18n `LOCALE_CODES`), nothing else.
+const APP_LOCALES: &[&str] = &["en", "pt-BR", "es", "fr", "de", "it", "nl", "ja", "ko", "zh-Hans", "id", "tr", "pl", "ru"];
 /// The System Settings lists a page may open (control/this-mac.ts `PRIVACY_PANES`): a call or a voice message, a
 /// call's camera, Wi-Fi pairing.
 const PRIVACY_PANES: &[&str] = &["microphone", "camera", "network"];
@@ -1407,6 +1410,15 @@ fn checked(request: &Value) -> Result<Value, String> {
             Ok(out)
         }
         Some("thisMacHealth") => Ok(json!({ "kind": "thisMacHealth" })),
+        // The language the person reads the site in: the app's own windows follow it until one is picked there.
+        Some("locale") => match text("locale") {
+            Some(code) if APP_LOCALES.contains(&code) => Ok(json!({ "kind": "locale", "locale": code })),
+            _ => Err("unknown locale".into()),
+        },
+        // The call over everything (call_float.rs): on or off, nothing else.
+        Some("callFloat") => {
+            Ok(json!({ "kind": "callFloat", "on": request.get("on").and_then(Value::as_bool).unwrap_or(false) }))
+        }
         Some("localNetwork") => Ok(json!({ "kind": "localNetwork" })),
         // System Settings on one permission's list: the page's way out where the system refused it something.
         Some("privacy") => match text("pane") {
@@ -1467,6 +1479,12 @@ fn checked(request: &Value) -> Result<Value, String> {
                     return Err("bad notification".into());
                 }
                 out["stop"] = json!({ "orgId": org()?, "phoneId": phone });
+            }
+            // A call ringing the person (ADR 0298): the icon keeps calling until they come.
+            match request.get("ring") {
+                None => {}
+                Some(Value::Bool(ring)) => out["ring"] = json!(ring),
+                Some(_) => return Err("bad notification".into()),
             }
             Ok(out)
         }
@@ -1533,6 +1551,18 @@ fn notify(app: &AppHandle, request: &Value, site: &Url) {
         sound: request["sound"].as_bool().unwrap_or(false),
     };
     notices::show(app, notice, in_front);
+    if request["ring"].as_bool() == Some(true) {
+        ring(app);
+    }
+}
+
+/// A call ringing the person while the window is away: the Dock icon bounces (the taskbar button flashes) until they
+/// come, as a call does, where a notification alone is gone in seconds. The ring itself is the page's.
+fn ring(app: &AppHandle) {
+    let Some(window) = app.get_window(LABEL) else { return };
+    if !window.is_focused().unwrap_or(false) {
+        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    }
 }
 
 /// A notification with the site's limits: `url` (a page of a server of the app's list, the one open or another,
@@ -1708,6 +1738,10 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
                 .await
                 .map_err(|e| e.to_string())?;
             return serde_json::to_value(vitals).map_err(|e| e.to_string());
+        }
+        Some("callFloat") => {
+            crate::call_float::set(&app, request["on"].as_bool().unwrap_or(false))?;
+            return Ok(json!({}));
         }
         Some("badge") => {
             let count = |key: &str| u32::try_from(request[key].as_u64().unwrap_or(0)).unwrap_or(u32::MAX);
@@ -2301,6 +2335,11 @@ mod tests {
     fn this_computers_settings_from_the_site() {
         assert_eq!(checked(&json!({ "kind": "settings", "x": 1 })), Ok(json!({ "kind": "settings" })));
         assert_eq!(
+            checked(&json!({ "kind": "callFloat", "on": true, "x": 1 })),
+            Ok(json!({ "kind": "callFloat", "on": true }))
+        );
+        assert_eq!(checked(&json!({ "kind": "callFloat", "on": "yes" })), Ok(json!({ "kind": "callFloat", "on": false })));
+        assert_eq!(
             checked(&json!({ "kind": "settings", "section": "folders", "focus": "tools" })),
             Ok(json!({ "kind": "settings", "section": "folders", "focus": "tools" }))
         );
@@ -2351,6 +2390,12 @@ mod tests {
         assert_eq!(health_answer(None, true), json!({ "needs": 0, "server": true }), "before the popover said");
         assert_eq!(checked(&json!({ "kind": "localNetwork", "x": 1 })), Ok(json!({ "kind": "localNetwork" })));
         assert_eq!(
+            checked(&json!({ "kind": "locale", "locale": "pt-BR", "x": 1 })),
+            Ok(json!({ "kind": "locale", "locale": "pt-BR" }))
+        );
+        assert!(checked(&json!({ "kind": "locale", "locale": "pt-PT" })).is_err());
+        assert!(checked(&json!({ "kind": "locale" })).is_err());
+        assert_eq!(
             checked(&json!({ "kind": "privacy", "pane": "microphone" })),
             Ok(json!({ "kind": "privacy", "pane": "microphone" }))
         );
@@ -2379,6 +2424,8 @@ mod tests {
         assert_eq!(checked(&heard), Ok(heard));
         let read = json!({ "kind": "notifyClear", "ids": ["n-1", "../n"] });
         assert_eq!(checked(&read), Ok(json!({ "kind": "notifyClear", "ids": ["n-1"] })));
+        let call = json!({ "kind": "notify", "title": "Ana is calling", "body": "Voice call", "path": "/org/o1/c/c1", "ring": true });
+        assert_eq!(checked(&call).map(|r| r["ring"].clone()), Ok(json!(true)));
         let in_use = json!({ "kind": "notify", "title": "Lia is using Pixel 8", "body": "", "orgId": "o1", "phoneId": "p-1" });
         assert_eq!(checked(&in_use).map(|r| r["stop"].clone()), Ok(json!({ "orgId": "o1", "phoneId": "p-1" })));
         for bad in [
@@ -2392,6 +2439,7 @@ mod tests {
             json!({ "kind": "notify", "title": "x", "body": "", "id": "../n" }),
             json!({ "kind": "notifyClear", "ids": [] }),
             json!({ "kind": "notify", "title": "x", "body": "", "orgId": "o1", "phoneId": "../p" }),
+            json!({ "kind": "notify", "title": "x", "body": "", "ring": "yes" }),
         ] {
             assert!(checked(&bad).is_err(), "{bad}");
         }

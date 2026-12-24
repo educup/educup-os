@@ -121,7 +121,7 @@ test("claim → model request stays within 22 statements; a whole mention run wi
   expect(run.total).toBeLessThanOrEqual(45);
 });
 
-test("with tools, as every production run has them (find_agent among them): within 29 before the model call, 52 in all", async () => {
+test("with tools, as every production run has them (find_agent among them): within 30 before the model call, 53 in all", async () => {
   const run = await mentionRun({ askAgent: true, sayNow: true });
   // 4 more, all for the tool list and the prompt: who is behind the run (2, the Tool Gateway's policy), the connectors
   // it lacks (1) and whether the person may talk to agents ("# Your team", 1, beside the context's other reads).
@@ -138,7 +138,8 @@ test("with tools, as every production run has them (find_agent among them): with
   // 28 since it records the messages it read before the model sees them (ADR 0292): one statement locks the run and
   // appends the new IDs, so deleting one of them can redact the run. 29 with the messages before a thin message, which
   // its memory search adds (`runQueryText`).
-  expect(run.beforeModel).toBeLessThanOrEqual(29);
+  // 30 with the agent's own pending approval cards across the workspace (`openApprovalsOf`, one statement).
+  expect(run.beforeModel).toBeLessThanOrEqual(30);
   // 36: the browser profile release above, and the turn-end judge naming the teammates the person may reach (ADR 0109):
   // whether they may talk to agents, read again because a resumed run has no context of its own to carry it from.
   // Who is behind the run comes from the run in memory, and the calls it tried are read only when it made some.
@@ -153,8 +154,8 @@ test("with tools, as every production run has them (find_agent among them): with
   // 49 with the plugins read before the model call above.
   // 50 with the reply's one read of the run's kept audience (ADR 0283 §5), as above.
   // 51 with the message sources recorded before the model call above. 52 with the thin message's earlier messages read
-  // before the model call above.
-  expect(run.total).toBeLessThanOrEqual(52);
+  // before the model call above. 53 with the pending approval cards read there too.
+  expect(run.total).toBeLessThanOrEqual(53);
 });
 
 test("the run keeps its stage profile in its own column, for the operator's analytics, and adds no step", async () => {

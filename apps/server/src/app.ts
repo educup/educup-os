@@ -141,6 +141,7 @@ import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPluginTokens } from "./routes/plugin-tokens";
 import { pushRelayRoutes } from "./routes/push-relay";
+import { registerRecorderRoutes } from "./routes/recorder";
 import { registerSiteIcons } from "./routes/site-icons";
 import { registerWaitlist } from "./routes/waitlist";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
@@ -205,7 +206,7 @@ export interface AppOptions {
  * - everything else       web app (single-page app), when built
  */
 const APP_CSP =
-  "frame-ancestors 'none'; base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
+  "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
 
 export function createApp(options: AppOptions) {
   const log = options.log ?? createLogger("warn");
@@ -410,6 +411,8 @@ export function createApp(options: AppOptions) {
     registerMachinePublicRoutes(api, deps);
     // A plugin's program asks for its short-lived token here, with its install's credential (ADR 0280).
     registerPluginTokens(api, deps);
+    // A call's hidden recording viewer: its own secret, its own routes.
+    registerRecorderRoutes(api, deps);
     registerConnectLinkInfo(api, deps);
     registerDesktopRoutes(
       api,
@@ -491,7 +494,8 @@ export function createApp(options: AppOptions) {
   // the answer as it leaves. Only the app's API: the operator's has its own listener.
   app.use("/api/app/*", compressJson);
   // Security headers on every response: the app may not be framed (clickjacking of approval, merge and deploy
-  // cards), <base> is pinned to our own origin, and HSTS is sent where the instance is served over TLS. `frame-src`
+  // cards), <base> is pinned to our own origin, plugins (`<object>`, `<embed>`) load nothing, a file is never read as
+  // another type than the one it is served with, and HSTS is sent where the instance is served over TLS. `frame-src`
   // keeps a frame on our pages from navigating itself to another site with what it holds: an agent's page has no
   // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs)
   // and the bot check, and the support chat's page where this server has one.
@@ -504,6 +508,7 @@ export function createApp(options: AppOptions) {
     const h = c.res.headers;
     if (!h.has("x-frame-options")) h.set("x-frame-options", "DENY");
     if (!h.has("content-security-policy")) h.set("content-security-policy", csp);
+    if (!h.has("x-content-type-options")) h.set("x-content-type-options", "nosniff");
     // Never on a loopback address: a native server's own window opens it over http there (ADR 0265 §5).
     if (httpsPublicUrl && !h.has("strict-transport-security") && !isLoopbackHost(c.req.header("host"))) {
       h.set("strict-transport-security", "max-age=63072000");

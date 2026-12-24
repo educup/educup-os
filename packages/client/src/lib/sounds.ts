@@ -21,6 +21,8 @@ export type SoundName =
   | "ringBack"
   | "callStart"
   | "callEnd"
+  | "recordingStart"
+  | "recordingStop"
   | "callDown"
   | "reconnecting"
   | "reconnected"
@@ -29,7 +31,8 @@ export type SoundName =
   | "personJoin"
   | "personLeave"
   | "agentJoin"
-  | "agentLeave";
+  | "agentLeave"
+  | "handRaise";
 
 /** What a person turns on or off in Settings: a kind of sound. `messages` is every sound that isn't a call's. */
 export const SOUND_GROUPS = ["messages", "ringing", "calls", "people", "mic"] as const;
@@ -40,6 +43,8 @@ const GROUP_OF: Partial<Record<SoundName, SoundGroup>> = {
   ringBack: "ringing",
   callStart: "calls",
   callEnd: "calls",
+  recordingStart: "calls",
+  recordingStop: "calls",
   callDown: "calls",
   reconnecting: "calls",
   reconnected: "calls",
@@ -47,6 +52,7 @@ const GROUP_OF: Partial<Record<SoundName, SoundGroup>> = {
   personLeave: "people",
   agentJoin: "people",
   agentLeave: "people",
+  handRaise: "people",
   mute: "mic",
   unmute: "mic",
 };
@@ -117,6 +123,8 @@ const BY_KIND: Partial<Record<NotificationKind, SoundName>> = {
   routine_failed: "error",
   run_failed: "error",
   routine_paused: "error",
+  // A routine's script took over (ADR 0317): an improvement applied, as `proposal_applied`.
+  routine_script: "done",
   // Boards (ADR 0135): an alert and a request to publish wait on you; a widget that stopped is a failure.
   widget_alert: "attention",
   dashboard_proposal: "attention",

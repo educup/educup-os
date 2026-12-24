@@ -51,7 +51,8 @@ export type NoticeKind =
   | "left"
   | "member_joined"
   | "first_delivery"
-  | "video_result";
+  | "video_result"
+  | "call_ask";
 
 /**
  * Notices only for the agent they are for: another agent's note, the late result of a wait it stopped waiting on, what
@@ -72,6 +73,8 @@ export const AGENT_ONLY_NOTICES: readonly NoticeKind[] = [
   "first_delivery",
   // A clip it started ended (ADR 0293): the clip is posted by itself, a failure the agent tells in its own words.
   "video_result",
+  // Work asked out loud in a call (ADR 0298): people heard the ask, and hear the answer.
+  "call_ask",
 ];
 
 /** Whether a message is a notice only its agent reads (`AGENT_ONLY_NOTICES`). */
@@ -333,11 +336,11 @@ export function noticeText(
       const head = `[Your background work${n.refs?.title ? ` "${n.refs.title}"` : ""} ${how}${away ? ", in a conversation they can't read" : ""}. While it ran, these messages were passed on to it]:\n${n.text}`;
       if (!current) return head;
       const end = away ? "Don't pass on what it did or found there." : "Its report is above.";
-      const ask =
+      const act =
         n.refs?.stopped || away
-          ? `Do now what still makes sense of what they asked${n.refs?.stopped ? ", now that it was stopped" : ""}, then tell them what came of it. If nothing does,`
-          : "Do now what they asked that the work didn't do and didn't say why not, then tell them what came of it. If the report says it did, says why not, or says it waits on them,";
-      return `${head}\n${end} ${ask} pass: nothing is posted.`;
+          ? `do what still makes sense of what they asked${n.refs?.stopped ? ", now that it was stopped" : ""}`
+          : "do what it asks";
+      return `${head}\n${end} Each of these messages needs your answer now, in this conversation: ${act} and say what came of it, start the work it needs, or say you won't and why. One the report already answered gets a line that says so. pass is refused until each has your answer.`;
     }
     // Work another agent ended in a channel this agent is responsible for (`tellChannelLead`): its report, as data.
     case "channel_work": {
@@ -403,6 +406,9 @@ export function noticeText(
       return current
         ? `[${from ?? "Your first delivery"}]:\n${n.text}`
         : "[When this person set you up, they asked here for your first delivery; your reply after this was it]";
+    // Asked out loud in a call (`calls/bridge.ts`): the server's brief, with the person's own words.
+    case "call_ask":
+      return current ? `[Asked out loud in a call]:\n${n.text}` : `[Asked out loud in a call: ${n.refs?.words ?? ""}]`;
     // A clip it started ended (ADR 0293, `videos.ts`): the clip is posted by itself; the agent says the rest.
     case "video_result":
       return `[A video you started]: ${n.text}${

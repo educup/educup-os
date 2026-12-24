@@ -27,6 +27,8 @@ const AT_THE_SCREEN = "needs the person's screen or device: live control, pairin
 const SCREEN_STATE = "the app's own screen state: sidebar, start page, read marks, looks, notifications read";
 const CARD_TAP = "the person's own tap on a card, question or proposal Lodi or an agent posted";
 const PUBLIC_LINK = "the person changes or revokes an existing public URL in Share (ADR 0300)";
+const WIKI_GIT_SYNC =
+  "a manager controls publication to the repository and reviews competing versions in the app (ADR 0340)";
 const PLUMBING = "the app's own plumbing: telemetry, vitals, previews, problem reports, parsing helpers";
 const UPLOAD = "takes a file the person uploads from their device";
 const INSTALL = "install-level settings of the server (self-hosted), not a workspace's";
@@ -242,12 +244,19 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /channels/:channelId/voice": AT_THE_SCREEN,
   "POST /channels/:channelId/call": AT_THE_SCREEN,
   "POST /calls/:callId/token": AT_THE_SCREEN,
+  "POST /calls/:callId/media/steps": AT_THE_SCREEN,
   "POST /calls/:callId/leave": AT_THE_SCREEN,
   "POST /calls/:callId/decline": AT_THE_SCREEN,
   "POST /calls/:callId/activity": AT_THE_SCREEN,
   "POST /calls/:callId/media": AT_THE_SCREEN,
   "POST /calls/:callId/agents": AT_THE_SCREEN,
+  "POST /calls/:callId/people": AT_THE_SCREEN,
   "DELETE /calls/:callId/agents/:agentId": AT_THE_SCREEN,
+  "POST /calls/:callId/agents/:agentId/quiet": AT_THE_SCREEN,
+  "DELETE /calls/:callId/people/:userId": AT_THE_SCREEN,
+  "POST /calls/:callId/people/:userId/mute": AT_THE_SCREEN,
+  "POST /calls/:callId/recordings": AT_THE_SCREEN,
+  "DELETE /calls/:callId/recordings/:recordingId": AT_THE_SCREEN,
   "POST /calls/:callId/recap/tasks": CARD_TAP,
   "PUT /artifacts/:artifactId/stills": AT_THE_SCREEN,
   "PUT /artifacts/:artifactId/wave": AT_THE_SCREEN,
@@ -342,6 +351,11 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /api/app/feedback/offers/:messageId": CARD_TAP,
   "PATCH /drive/public-link/:id": PUBLIC_LINK,
   "DELETE /drive/public-link/:id": PUBLIC_LINK,
+  "PUT /wiki/git-sync": WIKI_GIT_SYNC,
+  "PATCH /wiki/git-sync": WIKI_GIT_SYNC,
+  "DELETE /wiki/git-sync": WIKI_GIT_SYNC,
+  "POST /wiki/git-sync/run": WIKI_GIT_SYNC,
+  "POST /wiki/git-sync/conflicts/:conflictId": WIKI_GIT_SYNC,
   "POST /api/app/client-vitals": PLUMBING,
   "POST /routines/chat-preview": PLUMBING,
   "POST /github-preview/bookmark": "Only the signed-in reader checks the revision of a saved message",
@@ -598,6 +612,7 @@ const LODI_GAPS: Record<string, string> = {
   "POST /plugins": OTHERS,
   "DELETE /plugins/:pluginId": OTHERS,
   "POST /plugins/:pluginId/restart": OTHERS,
+  "DELETE /routines/:routineId/script": OTHERS,
   "POST /webhooks": OTHERS,
   "PUT /webhooks/:provider": OTHERS,
   "POST /webhooks/github/repository": OTHERS,

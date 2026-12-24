@@ -1,5 +1,5 @@
 import type { WikiPageSummary } from "@agenteschat/client";
-import { keys, useWikiPage, useWikiReads, useWikiTrash, useWikiTree } from "@agenteschat/client";
+import { keys, useAuthConfig, useWikiPage, useWikiReads, useWikiTrash, useWikiTree } from "@agenteschat/client";
 import { can } from "@agenteschat/client/lib/permissions";
 import { helpUrl } from "@agenteschat/client/lib/server";
 import { isImportedPage, outlineOf, type WikiFolder, wikiSlug, wikiTree } from "@agenteschat/client/lib/wiki";
@@ -29,6 +29,7 @@ import { WikiGraphView } from "@/components/WikiGraph";
 import { ObsidianMark } from "@/components/wiki/ObsidianMark";
 import { WikiAudienceDialog } from "@/components/wiki/WikiAudience";
 import { WikiBulkAgentsDialog, WikiBulkDeleteDialog, WikiTrash } from "@/components/wiki/WikiBulk";
+import { WikiGitSyncDialog, WikiGitSyncStatus } from "@/components/wiki/WikiGitSync";
 import { useVaultDrop, VaultDropOverlay, WikiImportDialog } from "@/components/wiki/WikiImport";
 import { AuthorAvatar, PageOutline, WikiReader } from "@/components/wiki/WikiReader";
 import { useAgo } from "@/hooks/useAgo";
@@ -82,6 +83,11 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
   const [view, setView] = useState<View>("home");
   const [writing, setWriting] = useState<{ title: string; folder: string } | null>(null);
   const [importing, setImporting] = useState<{ files?: Promise<VaultFile[]> } | null>(null);
+  const [gitSyncOpen, setGitSyncOpen] = useState(false);
+  const openGitSync = () => {
+    setNavOpen(false);
+    setGitSyncOpen(true);
+  };
   const [navOpen, setNavOpen] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const current = pages.find((p) => p.slug === slug);
@@ -166,10 +172,18 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
     center = <WikiReader key={slug} slug={slug} pages={pages} onCreate={startNew} onTag={setTag} onWhole={setWhole} />;
   else if (tree.isLoading) center = <LoadingCards count={4} />;
   else if (pages.length === 0)
-    center = <WikiEmpty onNew={() => startNew()} onImport={() => setImporting({})} onNav={() => setNavOpen(true)} />;
+    center = (
+      <WikiEmpty
+        onNew={() => startNew()}
+        onImport={() => setImporting({})}
+        onGitSync={openGitSync}
+        onNav={() => setNavOpen(true)}
+      />
+    );
   else
     center = (
       <WikiHome
+        onGitSync={openGitSync}
         pages={pages}
         onNew={() => startNew()}
         onImport={() => setImporting({})}
@@ -207,6 +221,7 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
         }}
         onNew={() => startNew()}
         onImport={() => setImporting({})}
+        onGitSync={openGitSync}
         onClose={() => setNavOpen(false)}
       />
       {navOpen && (
@@ -228,6 +243,7 @@ export function WikiPage({ slug, newTitle }: { slug?: string; newTitle?: string 
       </div>
       {drop.over && <VaultDropOverlay />}
       {importing && <WikiImportDialog files={importing.files} onClose={() => setImporting(null)} />}
+      {gitSyncOpen && <WikiGitSyncDialog onClose={() => setGitSyncOpen(false)} />}
     </div>
   );
 }
@@ -248,6 +264,7 @@ function WikiNav({
   onTrash,
   onNew,
   onImport,
+  onGitSync,
   onClose,
 }: {
   pages: WikiPageSummary[];
@@ -264,10 +281,12 @@ function WikiNav({
   onTrash: () => void;
   onNew: () => void;
   onImport: () => void;
+  onGitSync: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const gitSync = useAuthConfig().data?.wikiGitSync === true;
   const writes = can(org, "edit_wiki");
   // Who sees a folder: people who write the wiki and manage roles (the server checks the same).
   const choosesAudience = writes && can(org, "manage_roles");
@@ -459,6 +478,11 @@ function WikiNav({
             <MenuItem icon="upload" onSelect={onImport}>
               {t("wiki.import.cta")}
             </MenuItem>
+            {gitSync && can(org, "manage_connectors") && (
+              <MenuItem icon="gitPull" onSelect={onGitSync}>
+                {t("wiki.gitSync.open")}
+              </MenuItem>
+            )}
           </MoreMenu>
         )}
       </div>
@@ -503,6 +527,7 @@ function WikiNav({
             {trashed > 0 && <span className="wiki-row__n ac-num">{trashed}</span>}
           </button>
         )}
+        {gitSync && writes && can(org, "manage_connectors") && <WikiGitSyncStatus orgId={org.id} onOpen={onGitSync} />}
       </div>
       {!filtering && pinned.length > 0 && (
         <section className="wiki-nav__section" aria-label={t("wiki.pinnedPages")}>
@@ -612,17 +637,20 @@ function WikiNav({
 function HomeHead({
   onNew,
   onImport,
+  onGitSync,
   onNav,
   empty,
 }: {
   onNew: () => void;
   onImport: () => void;
+  onGitSync: () => void;
   onNav: () => void;
   /** The empty state below takes over its buttons: one way in, in the middle of the page. */
   empty?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const gitSync = useAuthConfig().data?.wikiGitSync === true;
   return (
     <PageHeader
       title={t("wiki.homeTitle", { org: org.name })}
@@ -644,6 +672,11 @@ function HomeHead({
                 {t("wiki.import.short")}
               </MenuItem>
             )}
+            {gitSync && can(org, "edit_wiki") && can(org, "manage_connectors") && (
+              <MenuItem icon="gitPull" onSelect={onGitSync}>
+                {t("wiki.gitSync.open")}
+              </MenuItem>
+            )}
             <MenuItem icon="book" onSelect={() => window.open(helpUrl("wiki", i18n.language), "_blank", "noopener")}>
               {t("wiki.how")}
             </MenuItem>
@@ -659,12 +692,14 @@ function WikiHome({
   pages,
   onNew,
   onImport,
+  onGitSync,
   onGraph,
   onNav,
 }: {
   pages: WikiPageSummary[];
   onNew: () => void;
   onImport: () => void;
+  onGitSync: () => void;
   onGraph: () => void;
   onNav: () => void;
 }) {
@@ -683,7 +718,7 @@ function WikiHome({
     a.type === "agent" ? (dir.liveAgentName(a.id) ?? "") : (dir.memberById.get(a.id)?.name ?? "");
   return (
     <div className="wiki-home">
-      <HomeHead onNew={onNew} onImport={onImport} onNav={onNav} />
+      <HomeHead onNew={onNew} onImport={onImport} onGitSync={onGitSync} onNav={onNav} />
       <div className="ac-groups">
         <section className="wiki-home__sec" aria-label={t("wiki.recent")}>
           <GroupHeading title={t("wiki.recent")} />
@@ -810,7 +845,17 @@ function WikiHome({
 }
 
 /** No pages yet: import a vault, the suggested start, or a blank page. */
-function WikiEmpty({ onNew, onImport, onNav }: { onNew: () => void; onImport: () => void; onNav: () => void }) {
+function WikiEmpty({
+  onNew,
+  onImport,
+  onGitSync,
+  onNav,
+}: {
+  onNew: () => void;
+  onImport: () => void;
+  onGitSync: () => void;
+  onNav: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -822,7 +867,7 @@ function WikiEmpty({ onNew, onImport, onNav }: { onNew: () => void; onImport: ()
   const edits = can(org, "edit_wiki");
   return (
     <div className="wiki-home">
-      <HomeHead onNew={onNew} onImport={onImport} onNav={onNav} empty />
+      <HomeHead onNew={onNew} onImport={onImport} onGitSync={onGitSync} onNav={onNav} empty />
       <EmptyState
         size="panel"
         agent={look}

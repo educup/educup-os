@@ -83,7 +83,7 @@ export const LIVE_COMPACT_QUERY = "(max-width: 760px)";
  * The editor of each kind; a kind this build has none for says so instead of opening. Each draws for its own props:
  * what turns on the page around it (a face that comes, the talk that opens) never draws the file again.
  */
-const EDITORS: Partial<Record<LiveKind, ComponentType<LiveEditorProps>>> = {
+export const EDITORS: Partial<Record<LiveKind, ComponentType<LiveEditorProps>>> = {
   spreadsheet: memo(Spreadsheet),
   slides: memo(Slides),
   canvas: memo(Canvas),
@@ -629,7 +629,7 @@ function VersionBanner({
 }
 
 /** Loading: the editor's own shape (a grid, a slide and its rail, a dotted plane), never a spinner alone. */
-function EditorSkeleton({ kind, label }: { kind: LiveKind | null; label: string }) {
+export function EditorSkeleton({ kind, label }: { kind: LiveKind | null; label: string }) {
   return (
     <SkeletonGroup label={label} className={cx("lf-skel", kind && `lf-skel--${kind}`)}>
       {kind === "slides" ? (

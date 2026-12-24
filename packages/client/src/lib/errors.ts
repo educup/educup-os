@@ -17,6 +17,36 @@ export const REAUTH_SIGN_IN = "reauth.sign_in";
 /** No password, or a wrong one, where it proves it's the person (deleting on a server that sends no email). */
 export const REAUTH_PASSWORD = "reauth.password";
 
+// Scheduled wiki runs store only the code. Use the same words as the API without needing request parameters.
+const WIKI_GIT_ERRORS = {
+  "wiki.git_auth_required": "wiki.gitSync.noConnection",
+  "wiki.git_conflict_changed": "wiki.gitSync.changed",
+  "wiki.git_conflict_missing": "errors.said.gone",
+  "wiki.git_connection_unavailable": "wiki.gitSync.noConnection",
+  "wiki.git_file_too_large": "wiki.gitSync.sizeError",
+  "wiki.git_folder_limited": "errors.wiki.audienceWiderThanFolder",
+  "wiki.git_invalid_branch": "wiki.gitSync.branchError",
+  "wiki.git_invalid_directory": "wiki.gitSync.folderError",
+  "wiki.git_invalid_interval": "errors.said.input",
+  "wiki.git_invalid_markdown": "wiki.gitSync.invalidMarkdown",
+  "wiki.git_invalid_path": "wiki.gitSync.folderError",
+  "wiki.git_invalid_repository": "wiki.gitSync.invalidRepository",
+  "wiki.git_operation_failed": "wiki.gitSync.syncFailed",
+  "wiki.git_page_changed": "wiki.gitSync.changed",
+  "wiki.git_push_failed": "wiki.gitSync.pushError",
+  "wiki.git_sync_failed": "wiki.gitSync.syncFailed",
+  "wiki.git_sync_missing": "errors.said.gone",
+  "wiki.git_sync_reconfigure": "errors.said.changed",
+  "wiki.git_sync_running": "wiki.gitSync.running",
+  "wiki.git_too_large": "wiki.gitSync.sizeError",
+} as const;
+
+export function wikiGitError(t: TFunction, code: string) {
+  return Object.hasOwn(WIKI_GIT_ERRORS, code)
+    ? t(WIKI_GIT_ERRORS[code as keyof typeof WIKI_GIT_ERRORS])
+    : t("wiki.gitSync.syncFailed");
+}
+
 /**
  * Server error codes the app says in the person's language (the server's own message is English). Anything else
  * takes `untranslatedText`; a guard test (`error-words.test.ts`) fails on a new code that isn't here or on its list.
@@ -44,10 +74,24 @@ const KNOWN = {
   "call.agent_not_here": "errors.call.agentNotHere",
   "call.agent_not_member": "errors.call.agentNotMember",
   "call.personal_agent": "errors.call.personalAgent",
+  "call.agent_not_in_call": "errors.said.gone",
+  "call.remove_forbidden": "errors.call.removeForbidden",
+  "call.remove_self": "errors.call.removeSelf",
+  "call.mute_forbidden": "errors.call.muteForbidden",
+  "call.person_not_here": "errors.call.personNotHere",
+  "call.person_not_member": "errors.call.personNotMember",
+  "call.person_self": "errors.call.personSelf",
   "call.not_found": "errors.said.gone",
   "call.voice_not_found": "errors.said.gone",
   "call.no_recap": "errors.said.gone",
   "call.retry": "errors.said.changed",
+  "call.not_in": "errors.call.notIn",
+  // Recording a call: who may, and what the server or the workspace's storage can't take.
+  "recording.forbidden": "errors.call.recording.forbidden",
+  "recording.busy": "errors.call.recording.busy",
+  "recording.storage_unsupported": "errors.call.recording.storageUnsupported",
+  "recording.storage_full": "errors.call.recording.storageFull",
+  "recording.off": "errors.call.recording.off",
   // A plan's sign-in on a page opened from the outside chat, with no computer to sign in on.
   "view.no_computer": "aiAccounts.connect.noComputer",
   // Linking an outside chat surface (ADR 0187). The lines name no surface: the server's errors carry no name.
@@ -457,6 +501,7 @@ const KNOWN = {
   "org.create_invite_only": "errors.org.createInviteOnly",
   "org.create_unconfirmed": "errors.org.createUnconfirmed",
   "org.not_restorable": "errors.org.notRestorable",
+  "org.resetting": "resetOrg.resetting",
   "account.not_restorable": "errors.account.notRestorable",
   "issue.assignee_outside": "errors.issue.assigneeOutside",
   "issue_column.stage_full": "errors.issue.stageFull",
@@ -532,6 +577,7 @@ const KNOWN = {
   "github.unreachable": "errors.github.unreachable",
   "wiki.github_no_notes": "errors.wiki.githubNoNotes",
   "wiki.github_too_large": "errors.wiki.githubTooLarge",
+  ...WIKI_GIT_ERRORS,
   "skill.no_skill_md": "errors.skill.noSkillMd",
   "skill.too_many_skills": "errors.skill.tooManySkills",
   "skill.zip_too_many_skills": "errors.skill.zipTooManySkills",
@@ -1125,12 +1171,56 @@ export const sendNeedsEdit = (failure: SendFailure | undefined) => failure?.code
 export const sendWaits = (error: unknown) => error instanceof TypeError || serverUnreachable(error);
 
 /**
- * A recording the server failed to take on its side (a 5xx, a timeout, too many at once): worth sending again by itself
- * in a moment. A limit or a refusal (`voice_limit`, `voice.plan`, a 4xx) isn't. The phone's upload reads statuses the
- * same way (`uploadVerdict` in apps/mobile/src/features/voice/logic.ts).
+ * A message, a recording or a file the server failed to take on its side (a 5xx of its own, a timeout, too many at
+ * once): worth sending again by itself in a moment, with the same `clientId`, which the server writes once. A limit or
+ * a refusal (`voice_limit`, `voice.plan`, a 4xx) isn't, nor the proxy's answer while the server restarts: that one
+ * waits for the connection (`sendWaits`). The phone's voice upload reads statuses the same way (`uploadVerdict` in
+ * apps/mobile/src/features/voice/logic.ts).
  */
-export const voiceSendRetries = (error: unknown) =>
-  error instanceof ApiError && (error.status === 408 || error.status >= 500 || error.code === "rate_limited");
+export const sendRetries = (error: unknown) =>
+  error instanceof ApiError &&
+  !serverUnreachable(error) &&
+  (error.status === 408 || error.status >= 500 || error.code === "rate_limited");
+
+/** Tries a send the server failed on its side gets by itself after the first (`withServerTries`). */
+export const SEND_SERVER_TRIES = 3;
+
+/** The wait before each of those tries: a moment, then longer, as the server may need a few seconds to come back. */
+const SEND_RETRY_MS = [1_000, 3_000, 8_000];
+
+/** The longest a send waits for its next try, whatever `Retry-After` asked: past it the person decides. */
+const SEND_RETRY_MAX_MS = 15_000;
+
+/** How long before try `attempt` (from 0) of a send the server failed: the wait it asked for (`Retry-After`), or ours. */
+export const sendRetryDelay = (attempt: number, error: unknown) =>
+  Math.min(
+    (error instanceof ApiError ? error.retryAfterMs : undefined) ??
+      SEND_RETRY_MS[Math.min(attempt, SEND_RETRY_MS.length - 1)] ??
+      SEND_RETRY_MAX_MS,
+    SEND_RETRY_MAX_MS,
+  );
+
+/** Between tries of a send: `attempt` from 0, and the failure that asked for it. */
+export type SendRetryWait = (attempt: number, error: unknown) => Promise<void>;
+
+const sendRetryWait: SendRetryWait = (attempt, error) =>
+  new Promise((done) => setTimeout(done, sendRetryDelay(attempt, error)));
+
+/**
+ * `send`, tried again by itself when the server failed on its side (`sendRetries`): up to `SEND_SERVER_TRIES` more
+ * times, each after `wait` (`sendRetryDelay` unless given). Anything else, and the last of those failures, is thrown as
+ * it came: no answer at all waits for the connection instead (`sendWaits`), a refusal is the person's to see.
+ */
+export async function withServerTries<T>(send: () => Promise<T>, wait: SendRetryWait = sendRetryWait): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await send();
+    } catch (error) {
+      if (attempt >= SEND_SERVER_TRIES || !sendRetries(error)) throw error;
+      await wait(attempt, error);
+    }
+  }
+}
 
 /**
  * `promise`, or a `NetworkError` once `ms` pass with no answer: a request a dead connection holds (after a sleep, a
@@ -1215,6 +1305,7 @@ export function knownErrorText(t: TFunction, error: unknown, locale = "en"): str
   // Own keys only: a code from an address (`/login?error=toString`) names no line of Object's.
   const key = Object.hasOwn(KNOWN, error.code) ? KNOWN[error.code as keyof typeof KNOWN] : undefined;
   if (key) return t(key, { max: MAX_UPLOAD_MB, ...error.params });
+  if (error.code.startsWith("wiki.git_")) return t("wiki.gitSync.syncFailed");
   // The server's validator refused a field: its English is for developers, never shown in any language.
   const issue = error.code === "invalid_request" ? error.params?.issue : undefined;
   if (typeof issue === "string")

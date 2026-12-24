@@ -489,6 +489,9 @@ export function accountRoutes(deps: AppDeps) {
               description:
                 "The billing service (BILLING_URL, ADR 0079): owners and admins open a workspace's plan and billing there through `POST …/billing-link`. Null: no billing.",
             }),
+            wikiGitSync: z.boolean().openapi({
+              description: "A workspace's wiki can be kept in a Git repository (WIKI_GIT_SYNC, ADR 0340).",
+            }),
             referralsUrl: z.string().nullable().openapi({
               description:
                 "The referral service (REFERRALS_URL, ADR 0192): a signed-in person opens it through `POST /api/app/referrals-link`. Null: no referrals.",
@@ -594,6 +597,7 @@ export function accountRoutes(deps: AppDeps) {
           keepPage: config.KEEP_PAGE === "on",
           workspaceComputer: config.MACHINE_PROVISIONING === "external",
           billingUrl: config.BILLING_URL ?? null,
+          wikiGitSync: config.WIKI_GIT_SYNC,
           referralsUrl: config.REFERRALS_URL ?? null,
           cloud: isAgentesCloud(config.PUBLIC_URL),
           turnstileSiteKey: look ? null : (deps.adapters.humanCheck?.siteKey ?? null),

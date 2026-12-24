@@ -322,7 +322,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
     archive:
       "Kompres isi team dengan manifest.json di akar dan simpan sebagai `team.agentes`. Anda juga bisa menjalankan kode ini dengan Python 3 dari folder induk team.",
     review:
-      "Lampirkan satu file per pesan ke Lodi atau sebut @lodi di kanal. Pilih **Periksa isi** untuk memeriksa instruksi, skrip, koneksi, dan jadwal. Hanya pengirim yang bisa memilih **Instal paket**. Rutinitas akan aktif. Jika nama sudah dipakai, tidak ada yang diinstal. Perbaiki lalu kirim lagi.",
+      "Lampirkan satu file per pesan ke Lodi atau sebut @lodi di kanal. Pilih **Periksa isi** untuk melihat setiap item beserta teksnya, menghapus centang yang tidak diperlukan, dan mengedit agen. Hanya pengirim yang bisa memilih **Instal paket**. Rutinitas akan aktif. Agen yang @-nya sudah dipakai mendapat @ bebas berikutnya, misalnya @luma-2. Jika nama skill atau kolom sudah dipakai, tidak ada yang diinstal. Kecualikan item itu atau perbaiki paket lalu kirim lagi.",
   }),
   import: {
     title: "Bawa agen-agenmu",
@@ -669,7 +669,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
               "Halaman atau layar yang sedang dipakai agen, termasuk tangkapan layar",
             ],
           },
-          "TypeSafe menjalankan Jev di Amerika Serikat dan tidak melatih modelnya dengan apa yang kamu kirim. TypeSafe menyimpan data selama dibutuhkan untuk menjalankan layanannya. Retensi nol tersedia di paket enterprise-nya.",
+          "TypeSafe menjalankan Jev di Amerika Serikat dan di wilayah lain tempatnya beroperasi, dan tidak melatih modelnya dengan apa yang kamu kirim. TypeSafe menyimpan data selama dibutuhkan untuk menjalankan layanannya. Retensi nol tersedia di paket enterprise-nya.",
           "Kebijakan privasi TypeSafe: https://typesafe.ai/legal/privacy-policy. Perjanjian pemrosesan datanya: https://typesafe.ai/legal/data-processing.",
           "Dengan kunci OpenRouter, permintaan yang sama lewat OpenRouter sebelum sampai ke TypeSafe, di bawah ketentuan OpenRouter dan pengaturan privasimu di sana: https://openrouter.ai/privacy.",
         ],

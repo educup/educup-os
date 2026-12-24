@@ -337,3 +337,35 @@ Code: `packages/engine/src/tools/gateway.ts` (`alwaysOffAt`), `approval-rules.ts
 `packages/engine/test/approve-always.test.ts`, `approval-covers.test.ts`, `apps/server/test/approve-always.test.ts`,
 `packages/client/test/when-asks-save.test.ts`, `apps/web/test/approve-always.test.tsx`,
 `apps/mobile/test/features/approvals-missions.test.ts`.
+
+## Addendum (2026-12-16, second): an event that invites nobody only confirms
+
+An agent proposed an event for the person alone and its card still said "Confirmar e convidar", with a "·" and nothing
+after the time. The main button of §6 of the addendum of 2026-12-14 says "Confirmar e convidar" only when the proposal
+names someone besides who confirms it, who makes the event and is never invited to it; otherwise it says "Confirmar",
+and once confirmed the card and the toast say "Evento criado." with no invitations. Under the title, a proposal that
+names nobody shows its time alone. The same on the web, the phone and an outside chat's buttons.
+
+Code: `packages/client/src/lib/calendar.ts` (`proposalDetail`, `proposalConfirmText`, `proposalConfirmedText`), web
+`components/calendar/ProposalCard.tsx`, `pages/CalendarPage.tsx`, phone `features/ai/OfferCard.tsx`,
+`features/calendar/CalendarScreen.tsx`, `packages/engine/src/surfaces/questions.ts`; tests
+`packages/client/test/calendar-lib.test.ts`, `apps/web/test/action-card.test.tsx`,
+`packages/engine/test/surfaces-questions.test.ts`.
+
+## Addendum (2026-12-18): on the phone the dock is a sheet as wide as the screen
+
+Seven approvals waited over a phone's composer, in dark: the tray was darker than the page (dark's `sunken` tone), so
+it read as a hole and not as a request, its decision scrolled away with the list, and narrower than the field, the card
+was cramped. On the phone the requests over the message field now read:
+
+1. **Wider than the field.** The dock runs from the screen's sides (the fold's, ADR 0212) and on down behind the field
+   to the box's foot (`AskDock`'s `foot`, measured in `ChatDock`): a sheet the field stands in, its top corners the
+   field's, no corner of it showing beside the field. The web's dock keeps the composer's width.
+2. **Its fill.** In light a step under the field's (`sunken`), in dark the field's own (`raised`, `dockFill`). Its other
+   choices a step over it, with a ring.
+3. **What stays in sight.** Its first line and its decision stay, and only the words between them scroll, as the web's
+   foot sticks. The first line is one line: the face, the words wrapping beside it, never under it, and the fold at its
+   end. A stack's steps keep their bar over it.
+
+Code: phone `features/chat/AskDock.tsx`, `ask-dock-parts.tsx` (`dockFill`), `asks.tsx` (`AskCard` in the dock),
+`screen/ChatDock.tsx`.

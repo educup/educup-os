@@ -1,4 +1,11 @@
-export type { PackageCard, PackageDetails, PackageMcp, PackagePlugin } from "@agenteschat/tokens/agent-package";
+export type {
+  PackageAgentEdit,
+  PackageCard,
+  PackageChoices,
+  PackageDetails,
+  PackageMcp,
+  PackagePlugin,
+} from "@agenteschat/tokens/agent-package";
 
 import type { PackageCard } from "@agenteschat/tokens/agent-package";
 /** Types of the private web-app API (`/api/app/*`, apps/server/src/routes/app). */
@@ -311,6 +318,8 @@ export interface AuthConfig {
   workspaceComputer?: boolean;
   /** The billing service (ADR 0079): owners and admins open a workspace's plan there; null or absent: no billing. */
   billingUrl?: string | null;
+  /** A workspace's wiki can be kept in a Git repository (ADR 0340); absent or false: no such entry in the wiki. */
+  wikiGitSync?: boolean;
   /** The referral service (ADR 0192): "Affiliates" opens it (`account.referralsLink`); null or absent: none. */
   referralsUrl?: string | null;
   /** One of agentes.chat's own servers (`Instance.cloud`); absent: a self-hosted server too old to say. */
@@ -1316,6 +1325,13 @@ export interface Agent {
   /** Calls (ADR 0297): its voice (null until it gets one in its first call) and how much its face reacts. */
   voiceId?: string | null;
   callLook?: "calm" | "natural" | "expressive";
+  /** The room its camera shows in calls (`CAMERA_SCENES`): the one in use, its default when nobody chose one. */
+  cameraScene?: string | null;
+  /**
+   * In a call, it sits in one office with the other agents of the call's channel or its team whose rooms are offices
+   * too. Absent from an older server: on.
+   */
+  shareOffice?: boolean;
 }
 
 /**
@@ -1591,6 +1607,10 @@ export interface AgentInput {
   /** Calls (ADR 0297): the voice the agent speaks with, and how much its face reacts. */
   voiceId?: string;
   callLook?: "calm" | "natural" | "expressive";
+  /** Its camera's room; null: its default room again. */
+  cameraScene?: string | null;
+  /** Whether it shares an office with teammates in calls. */
+  shareOffice?: boolean;
 }
 
 /** A person's answer to an agent's proposal of costly work nobody asked for (ADR 0131 §3). */
@@ -3756,6 +3776,8 @@ export interface WorkView {
   lastUpdate: { text: string; at: string; seq: number } | null;
   /** Waiting on an answer: what its run asked, the message that holds the card, and who it is for. */
   question?: { text: string; messageId: string | null; requestedForUserId?: string | null } | null;
+  /** Waiting on an approval: who it was asked of. Absent: an older server. */
+  approval?: { askedOf: string[] } | null;
   plan: { id: string; text: string; state: "todo" | "doing" | "done" }[];
   issue: { id: string; number: number } | null;
   resultMessageId: string | null;
@@ -5984,6 +6006,58 @@ export interface Routine {
    * (its schedule and instructions are changed there). Absent for any other routine and from older servers.
    */
   widget?: { id: string; dashboardId: string; title: string } | null;
+  /**
+   * Its agent's proven script can do scheduled runs and ask a model for individual choices (ADR 0317).
+   * Null without one and absent from older servers.
+   */
+  script?: RoutineScript | null;
+  /**
+   * Whether its agent may make it a habit (off by default): off, its habit retired and its agent does every run, never
+   * asked for one. Absent from older servers.
+   */
+  scriptsAllowed?: boolean;
+  /** A habit fits it, allowed or not: its page shows the switch then. Absent from older servers. */
+  scriptable?: boolean;
+}
+
+/** Why a routine's script was retired; an unknown code reads as a plain retirement. */
+export type RoutineScriptRetired = "failing" | "disagreed" | "edited" | "agent_changed" | "replaced" | "undone" | "off";
+
+/** A routine's script (ADR 0317), as its page shows it. */
+export interface RoutineScript {
+  id: string;
+  /** `shadow`: tested beside the agent; `active`: does the scheduled runs; `retired`: runs no more (shown a week). */
+  status: "shadow" | "active" | "retired";
+  /** What it does, in its agent's words; null when you may not read the routine's prompt. */
+  summary: string | null;
+  /** Runs it matched the agent on while tested, of `needed`. */
+  agreements: number;
+  needed: number;
+  /** While active: runs it did alone, and runs it passed to the agent. */
+  finished: number;
+  escalated: number;
+  createdAt: string;
+  promotedAt: string | null;
+  lastRunAt: string | null;
+  /** Why and when it went back to the agent, and who sent it back when a person did. */
+  retired: { reason: RoutineScriptRetired | (string & {}); at: string; byUserId: string | null } | null;
+}
+
+/** The script with its code, for who reads the routine's prompt. */
+export interface RoutineScriptDetail extends RoutineScript {
+  code: string;
+  /** The reads its code names: the only tools it may call. */
+  tools: string[];
+}
+
+/** What a run's script did: alone or passed to the agent (`active`), or tested beside the agent. */
+export interface RoutineRunScript {
+  mode: "shadow" | "recheck" | "active";
+  outcome: "report" | "silent" | "escalate" | "error";
+  /** Questions this habit asked the AI while it worked. */
+  choices?: number;
+  /** Tested: whether it matched what the agent did. */
+  verdict?: "agreed" | "disagreed";
 }
 
 /** An action prepared ahead for one of a routine's runs (`schedule_action`): its approval, in short. */
@@ -6039,6 +6113,8 @@ export interface RoutineRun {
   approvalId?: string | null;
   /** A webhook routine's run: how many calls it carried (`routines.runCalls` reads them, for who manages it). */
   calls?: number;
+  /** What its script did (ADR 0317); absent when it has none. */
+  script?: RoutineRunScript;
   finishedAt: string | null;
 }
 
@@ -6084,6 +6160,8 @@ export type RoutinePatch = Partial<Omit<RoutineInput, "name">> & {
   active?: boolean;
   /** Replaces its own actions: taking one away is what undoes "Sempre nesta rotina". */
   ownActions?: string[];
+  /** "Pode virar hábito" (ADR 0317): on, its agent may be asked for one; off retires its habit at once. */
+  scriptsAllowed?: boolean;
 };
 
 /** Natural language → cron, in the workspace time zone (the backend decides). */
@@ -6764,6 +6842,11 @@ export interface Machine {
   /** ADR 0040 (protocol 12): whether the agent browser can run there; null or absent when its runner doesn't say. */
   browser?: MachineBrowser | null;
   /**
+   * ADR 0058 (protocol 18): whether the agents' desktops can run there; `reason`, in the runner's words, says what to
+   * install. Null or absent when its runner doesn't say.
+   */
+  desktop?: { available: boolean; reason: string | null; code?: string | null } | null;
+  /**
    * ADR 0062 (protocol 21): whether agents can use their own desktops there (only where each agent is its own OS
    * user); `reason`, in the runner's words, says what is missing. Null or absent when its runner doesn't say.
    */
@@ -7373,6 +7456,53 @@ export interface WikiImportResult {
   created: WikiPageSummary[];
   skipped: string[];
   failed: { title: string; reason: "title" | "too_long" }[];
+}
+
+export type WikiGitHost = "github" | "gitlab" | "bitbucket" | "git";
+export interface WikiGitConflict {
+  id: string;
+  path: string;
+  pageId: string;
+  kind: string;
+  at: string;
+}
+export interface WikiGitConflictDetail extends WikiGitConflict {
+  revision: string;
+  wikiBody: string;
+  gitBody: string;
+  baseBody: string | null;
+}
+export type WikiGitResolution = { revision: string } & ({ choice: "wiki" | "git" } | { choice: "merge"; body: string });
+export interface WikiGitSync {
+  id: string;
+  connectionId: string;
+  host: WikiGitHost;
+  repoPath: string;
+  branch: string;
+  directory: string;
+  enabled: boolean;
+  intervalMinutes: number;
+  lastSyncedAt: string | null;
+  lastCommit: string | null;
+  lastError: string | null;
+  running: boolean;
+  pendingCount: number;
+  pending: { id: string; title: string; folder: string }[];
+  conflicts: WikiGitConflict[];
+}
+export interface WikiGitSyncInput {
+  connectionId: string;
+  repoPath: string;
+  branch: string;
+  directory?: string;
+  intervalMinutes?: number;
+  enabled?: boolean;
+}
+export interface WikiGitSyncResult {
+  pulled: number;
+  pushed: number;
+  conflicts: number;
+  lastCommit: string | null;
 }
 
 /**
@@ -8918,6 +9048,7 @@ export type NotificationKind =
   | "run_failed"
   /** The server paused a routine (`latest.reason`: its coded `pausedReason`). Opens it in Rotinas. */
   | "routine_paused"
+  | "routine_script"
   /** A routine waits for its computer (once per outage; `source.machineId`). Opens it in Rotinas. */
   | "routine_stalled"
   /**

@@ -1459,7 +1459,7 @@ export async function tellSession(
   };
   // Item sessions talk only while the mission is active.
   const canTalk = mission.status === "active" || mission.status === "awaiting_close";
-  if (!canTalk || isLive(last)) {
+  if (!canTalk || isLiveTaskRow(last)) {
     await queueForSession(deps.db, mission, entry);
     return { delivered: false };
   }
@@ -1572,7 +1572,7 @@ export async function deliverSessionsInbox(deps: MissionDeps, mission: MissionRo
   let sent = 0;
   for (const [sessionId, entries] of bySession) {
     if (mission.status !== "active" && mission.status !== "awaiting_close") continue;
-    if (isLive(await sessionTask(deps.db, mission.id, sessionId))) continue;
+    if (isLiveTaskRow(await sessionTask(deps.db, mission.id, sessionId))) continue;
     // Claim these entries first (another delivery may run at the same time).
     const ats = entries.map((e) => e.at);
     const [claimed] = await deps.db

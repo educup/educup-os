@@ -362,6 +362,7 @@ export const SUMMARY_ORDER: readonly RolePermission[] = [
   "assign_work",
   "post",
   "create_channels",
+  "record_calls",
   "edit_wiki",
   "upload_files",
 ];

@@ -1,3 +1,21 @@
+diff --git a/TransWithoutContext.d.ts b/TransWithoutContext.d.ts
+index d4b0c7b68ba55b5350dbc20cae23f175687d3f87..1dec63be603fae4526760ab566e7c1e159988ae9 100644
+--- a/TransWithoutContext.d.ts
++++ b/TransWithoutContext.d.ts
+@@ -59,11 +59,8 @@ export interface TransLegacy {
+     KPrefix = undefined,
+     TContext extends string | undefined = undefined,
+     TOpt extends TOptions & { context?: TContext } = { context: TContext },
+-    Ret extends TFunctionReturn<Ns, _AppendKeyPrefix<Key, KPrefix>, TOpt> = TFunctionReturn<
+-      Ns,
+-      _AppendKeyPrefix<Key, KPrefix>,
+-      TOpt
+-    >,
++    // No constraint: worked out for every key at once, it passed the checker's limit once the words grew.
++    Ret = TFunctionReturn<Ns, _AppendKeyPrefix<Key, KPrefix>, TOpt>,
+     E = React.HTMLProps<HTMLDivElement>,
+   >(
+     props: TransProps<Key, Ns, KPrefix, TContext, TOpt, Ret, E>,
 diff --git a/dist/commonjs/I18nextProvider.js b/dist/commonjs/I18nextProvider.js
 index 01a3790a0f665923822c16a8ce3afe95933722ca..fa5f6dfe89ab595ab02c76a5725c657be1f843f9 100644
 --- a/dist/commonjs/I18nextProvider.js

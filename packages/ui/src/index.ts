@@ -71,6 +71,20 @@ export {
   type BrainAgentLook,
   drawBrain,
 } from "./brain/portrait.js";
+export {
+  CAMERA_KINDS,
+  CAMERA_REACTIONS,
+  CAMERA_SCENES,
+  type CameraKind,
+  type CameraReaction,
+  type CameraSceneMeta,
+  cameraRoomIndex,
+  cameraRooms,
+  cameraSceneMeta,
+  defaultCameraScenes,
+  isCameraReaction,
+  isCameraScene,
+} from "./camera/catalog";
 export { channelQuery, insertChannelRef } from "./channel-refs";
 export {
   type AccessBase,
@@ -80,6 +94,7 @@ export {
   type AccessLevel,
   type AccessSubject,
 } from "./components/AccessDialog";
+export { AgentCamera, type AgentCameraProps } from "./components/AgentCamera";
 export {
   AGENT_ACCESSORIES,
   AGENT_COLORS,
@@ -127,7 +142,7 @@ export { CallTile, type CallTileProps, type CallTileState } from "./components/C
 export { CallTileSky } from "./components/CallTileSky";
 export { CardHorizon, horizonCrest, horizonHeight, horizonTones } from "./components/CardHorizon";
 export { type CardCut, CardMore, useCardCut } from "./components/CardMore";
-export { Carousel, type CarouselProps } from "./components/Carousel";
+export { Carousel, type CarouselProps, PictureCarousel, type PictureCarouselProps } from "./components/Carousel";
 export { CHAT_GIF_MAX, ChatGif, type ChatGifProps } from "./components/ChatGif";
 export {
   Checkbox,
@@ -136,6 +151,7 @@ export {
   Radio,
   RadioCard,
   RadioGroup,
+  RadioPicture,
   Switch,
 } from "./components/Checkbox";
 export { Chip, ChipButton, type ChipProps, type ChipTone, CountBadge, CountChip } from "./components/Chip";
@@ -261,6 +277,7 @@ export {
   MenuAt,
   MenuCheckboxItem,
   MenuFace,
+  MenuGroup,
   MenuHeading,
   MenuItem,
   MenuNote,
@@ -270,12 +287,6 @@ export {
   MenuSub,
   MoreMenu,
 } from "./components/Menu";
-export {
-  MenuOverlay,
-  MenuOverlayGroup,
-  MenuOverlayItem,
-  MenuOverlaySeparator,
-} from "./components/MenuOverlay";
 export {
   DayDivider,
   Message,
@@ -298,6 +309,8 @@ export {
   type OptionListProps,
 } from "./components/OptionList";
 export { PageHeader, type PageHeaderProps } from "./components/PageHeader";
+export { PictureTile } from "./components/PictureTile";
+export { HandChip, HandFace, PixelHand } from "./components/PixelHand";
 export {
   PixelDone,
   type PixelDoneProps,
@@ -306,7 +319,7 @@ export {
   type PixelStopProps,
   pixelCell,
 } from "./components/PixelMarks";
-export { glowOptions, PixelSky, SkyGlow } from "./components/PixelSky";
+export { CalmHorizon, calmHorizonOptions, glowOptions, PixelSky, SkyGlow } from "./components/PixelSky";
 export {
   ORBIT_RING,
   ORBIT_STEP_MS,
@@ -344,6 +357,7 @@ export {
   type ProviderStackProps,
 } from "./components/ProviderLogo";
 export { QrCode } from "./components/QrCode";
+export { RecordingMark, type RecordingMarkProps } from "./components/RecordingMark";
 export {
   modeOf,
   monthlyKindOf,
@@ -378,6 +392,12 @@ export { SavedNote } from "./components/SavedNote";
 export { ScrollArea, type ScrollAreaProps } from "./components/ScrollArea";
 export { AgentSearching } from "./components/SearchPixels";
 export { SearchSelect, type SearchSelectLabels, type SearchSelectProps } from "./components/SearchSelect";
+export {
+  SearchSuggest,
+  type SearchSuggestLabels,
+  type SearchSuggestOption,
+  type SearchSuggestProps,
+} from "./components/SearchSuggest";
 export { Segmented, type SegmentedOption } from "./components/Segmented";
 export { ChosenValue, Select, type SelectOption, type SelectProps } from "./components/Select";
 export {
@@ -452,6 +472,14 @@ export {
 } from "./components/ToolPixels";
 export { type UsageDay, type UsageDayPart, UsageDays, UsageSwatch } from "./components/UsageDays";
 export { VideoPlayer, type VideoPlayerLabels, type VideoPlayerProps } from "./components/VideoPlayer";
+export {
+  VoiceConnection,
+  type VoiceConnectionProps,
+  type VoiceConnectionState,
+  type VoiceDevice,
+  VoiceToggle,
+  type VoiceToggleProps,
+} from "./components/VoicePanel";
 export {
   stopVoicePlayback,
   VoicePlayer,
@@ -588,10 +616,12 @@ export {
   startSky,
 } from "./sky/engine";
 export { FORMING_LOOP_S, formingField } from "./sky/forming";
+export { bayerAt } from "./sky/math";
 export { agentNight, type NightMode, type NightState, nightTones } from "./sky/night";
 export { teamGround, teamSky } from "./sky/team";
 export {
   agentTones,
+  callTones,
   EYE,
   glowTones,
   mix,

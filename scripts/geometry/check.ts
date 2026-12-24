@@ -320,7 +320,7 @@ export async function launch(
     if (own) Bun.spawnSync(["taskkill", "/T", "/F", "/PID", String(own)]);
     chrome.kill(signal);
   };
-  return { send, on, close };
+  return { send, on, close, exited: chrome.exited };
 }
 
 type Send = Awaited<ReturnType<typeof launch>>["send"];
@@ -387,6 +387,7 @@ export const SELF_TESTED = [
   "squarecol",
   "rim",
   "inlinebase",
+  "actbase",
   "iconmid",
   "fieldwidth",
   "corner",
@@ -419,6 +420,7 @@ export const SELF_TESTED = [
   "bleed",
   "stampout",
   "msgcard",
+  "tailface",
   "stampover",
   "msgaside",
   "plateover",
@@ -440,11 +442,15 @@ export const SELF_TESTED = [
   "textclip",
   "stripcut",
   "collapse",
+  "headbase",
+  "ratio",
+  "tileface",
   "ghostedge",
   "focusring",
   "covered",
   "band",
   "optheight",
+  "tilefill",
 ];
 
 /** Rules about a desktop layout only (panes floating beside the conversation, a toolbar's one row): a phone has none. */

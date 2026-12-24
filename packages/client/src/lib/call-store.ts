@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from "react";
 import type { CallKind, CallVoice } from "../calls/types";
+import { CALL_AUDIO_DEFAULT, type CallAudio } from "./call-audio";
 import type { Caption, FaceState } from "./call-faces";
 import type { CallIdleStage } from "./call-idle";
+import { type CallAgentActivity, MY_SPEECH_IDLE, type MySpeech, mySpeechAfter, stampSpeakers } from "./call-room";
+
+export type { CallAgentActivity } from "./call-room";
 
 /**
  * The call this device is in (ADR 0297), as one store: who is in the room and what each is doing, my mic, camera and
@@ -9,8 +13,8 @@ import type { CallIdleStage } from "./call-idle";
  * `useCallSnapshot(store, select)`. Audio levels never go through it (they are refs read by the faces' loop).
  */
 
-/** An agent's slow state, from its participant attributes. */
-export type CallAgentActivity = "listening" | "addressed" | "thinking" | "speaking";
+/** This device asked "Record this call?" once and was answered Record: later presses record at once. */
+export const RECORD_CONFIRMED_KEY = "agentes.call.recordConfirmed";
 
 export interface CallMember {
   /** `u:<userId>` / `a:<agentId>`. */
@@ -19,11 +23,18 @@ export interface CallMember {
   id: string;
   speaking: boolean;
   micOn: boolean;
+  /** An agent's camera (its room, drawn by each device) is on unless someone turned it off. */
   cameraOn: boolean;
   screenOn: boolean;
+  /** Agents only: the room its camera shows in this call, when it changed it here (else its own, `Agent.cameraScene`). */
+  scene?: string | null;
   /** Agents only. */
   activity: CallAgentActivity | null;
   voice: CallVoice | null;
+  /** A raised hand: when it went up (ms), null while down. */
+  hand: number | null;
+  /** Agents only: someone stopped it from speaking (it still listens and answers in the chat). */
+  quiet: boolean;
 }
 
 /**
@@ -43,20 +54,27 @@ export interface CallSnapshot {
   startedAt: string | null;
   /** When the connection dropped (ms since the epoch), while it reconnects: the banner's elapsed time. */
   droppedAt: number | null;
+  /** My microphone as it is now: what `audio` wants, off while deafened or when it couldn't start. */
   micOn: boolean;
+  /** What this device joins with and hears through, in and out of a call (`call-audio.ts`). */
+  audio: CallAudio;
   cameraOn: boolean;
   screenOn: boolean;
   captionsOn: boolean;
-  /** The stage is open (else the strip or the small window shows). */
-  expanded: boolean;
   members: CallMember[];
   faces: Record<string, FaceState>;
   /** The newest captions, oldest first. */
   captions: Caption[];
   idle: CallIdleStage;
+  /** Who I turned down on this device only ("Mute for me"): room identities. */
+  silenced: string[];
+  /** When each room identity last spoke (ms): the small window shows the latest. */
+  spokeAt: Record<string, number>;
+  /** My own speech, for my caption line that waits for its words. */
+  mySpeech: MySpeech;
   problem: CallProblem | null;
   /** Why the last call ended on this device: shown once, then cleared. */
-  ended: "left" | "idle" | "ended" | null;
+  ended: "left" | "idle" | "ended" | "moved" | "removed" | null;
 }
 
 export const CALL_IDLE_SNAPSHOT: CallSnapshot = {
@@ -68,14 +86,17 @@ export const CALL_IDLE_SNAPSHOT: CallSnapshot = {
   startedAt: null,
   droppedAt: null,
   micOn: true,
+  audio: CALL_AUDIO_DEFAULT,
   cameraOn: false,
   screenOn: false,
   captionsOn: true,
-  expanded: false,
   members: [],
   faces: {},
   captions: [],
   idle: "active",
+  silenced: [],
+  spokeAt: {},
+  mySpeech: MY_SPEECH_IDLE,
   problem: null,
   ended: null,
 };
@@ -127,6 +148,21 @@ export function keepMembers(was: CallMember[], now: CallMember[]): CallMember[] 
     return old && sameMember(old, m) ? old : m;
   });
   return kept.length === was.length && kept.every((m, i) => m === was[i]) ? was : kept;
+}
+
+/** The room's members now, with who last spoke and my own speech followed (`me`: my room identity). */
+export function withMembers(
+  s: Pick<CallSnapshot, "members" | "spokeAt" | "mySpeech">,
+  members: CallMember[],
+  me: string,
+  now: number,
+): Pick<CallSnapshot, "members" | "spokeAt" | "mySpeech"> {
+  const mine = members.find((m) => m.identity === me);
+  return {
+    members: keepMembers(s.members, members),
+    spokeAt: stampSpeakers(s.spokeAt, members, now),
+    mySpeech: mySpeechAfter(s.mySpeech, Boolean(mine?.speaking), now),
+  };
 }
 
 /** People in the room now, me included (agents never count for idle). */

@@ -31,6 +31,7 @@ import { signJwtHs256 } from "../crypto";
 import { cutText, formatBytes, pgSafeText } from "../format";
 import { type GitHubAppAccess, githubCallAuth, githubListingHeaders } from "../git/github-call";
 import { githubItemOfCall, recordGitHubItem } from "../git/github-events";
+import { enqueueMerge, needsMergeQueue } from "../git/merge-queue";
 import { creditedMessage, runCoAuthors, signatureLine, signedBody } from "../git/signature";
 import type { Judge } from "../judge";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "../net-guard";
@@ -91,7 +92,7 @@ export interface McpCallResult {
   images?: ToolImage[];
   /** A Composio action's answer as Composio gave it (files and all), for `keepComposioFiles`. */
   data?: unknown;
-  /** Embedded resource blobs for `keepServerFiles`. The encoded bytes never reach the model. */
+  /** `audio` blocks and embedded resource blobs for `keepServerFiles`. The encoded bytes never reach the model. */
   files?: McpFile[];
   /** The result's own `_meta`, as the server sent it: what it says of its answer beside the content. */
   meta?: Record<string, unknown>;
@@ -150,6 +151,18 @@ type McpContent = {
   mimeType?: unknown;
   resource?: { text?: unknown; blob?: unknown; uri?: unknown; mimeType?: unknown };
 };
+
+/** An `audio` block: sound whatever its type says, since a recording is often typed `video/webm`. */
+function audioFile(c: McpContent): McpFile | null {
+  if (typeof c.data !== "string") return null;
+  const type = typeof c.mimeType === "string" ? c.mimeType : "audio/mpeg";
+  const contentType = type.replace(/^[^/]+\//, "audio/");
+  return {
+    name: `audio.${contentType.slice("audio/".length).split(";")[0]?.replace("mpeg", "mp3") || "mp3"}`,
+    contentType,
+    base64: c.data,
+  };
+}
 
 /** An embedded resource sent as bytes, named by the last part of its address. */
 function resourceFile(resource: NonNullable<McpContent["resource"]>): McpFile | null {
@@ -264,7 +277,8 @@ export async function mcpSessionOver(
       const parts = (res.content ?? []).flatMap((c, i) => {
         if (c.type === "text") return [c.text ?? ""];
         if (c.type === "resource" && typeof c.resource?.text === "string") return [c.resource.text];
-        const file = c.type === "resource" && c.resource ? resourceFile(c.resource) : null;
+        const file =
+          c.type === "resource" && c.resource ? resourceFile(c.resource) : c.type === "audio" ? audioFile(c) : null;
         if (file) {
           files.push(file);
           return [];
@@ -299,7 +313,16 @@ const MASKED_FROM = 8;
  * error thrown is the server's own (its class and code are read), with its words changed. A tool's answer flagged as
  * an error is a refusal in the server's words too; any other answer is left as it came.
  */
-export const connectOverHttp: McpConnect = async (connection, headers, signal) => {
+export const connectOverHttp: McpConnect = (connection, headers, signal) =>
+  connectOverHttpWith(connection, headers, outboundFetch({ ownRedirects: true, localMcp: true }), signal);
+
+/** `connectOverHttp` over a given `fetch` (tests). */
+export const connectOverHttpWith = async (
+  connection: Parameters<McpConnect>[0],
+  headers: Record<string, string>,
+  http: FetchLike,
+  signal?: AbortSignal,
+): ReturnType<McpConnect> => {
   signal?.throwIfAborted();
   const secrets = Object.entries(headers)
     // `Authorization` is a scheme and a credential: a server names the credential alone.
@@ -332,7 +355,7 @@ export const connectOverHttp: McpConnect = async (connection, headers, signal) =
       mcpSessionOver(
         new StreamableHTTPClientTransport(new URL(connection.serverUrl), {
           requestInit: { headers },
-          fetch: tolerantMcpFetch(outboundFetch({ ownRedirects: true, localMcp: true }), buffer),
+          fetch: tolerantMcpFetch(http, buffer),
         }),
         buffer.signal,
       ),
@@ -1050,6 +1073,7 @@ export function createConnectorToolSource(
         }),
         execute: async (input, ctx) => {
           let auth: Record<string, string> | undefined;
+          let token: string | null = null;
           let args = input;
           if (def.id === "github") {
             const call = { tool: tool.name, scope: mapped.scope, input };
@@ -1062,7 +1086,8 @@ export function createConnectorToolSource(
               };
             }
             auth = how.headers;
-            args = await signed(input, mapped.sign, { ...ctx, token: how.token });
+            token = how.token;
+            args = await signed(input, mapped.sign, { ...ctx, token });
           }
           let dispatched = false;
           const output = await withSession(
@@ -1070,7 +1095,24 @@ export function createConnectorToolSource(
             async (session) => {
               ctx.signal?.throwIfAborted();
               dispatched = true;
-              const answered = await session.callTool(tool.name, args);
+              let answered = await session.callTool(tool.name, args);
+              // Same approval and scope as the merge it stands for: GitHub refused a direct merge on a branch that
+              // requires a merge queue, so the pull request goes in the queue instead. Not merged yet: no outcome.
+              let queued = false;
+              if (
+                tool.name === "merge_pull_request" &&
+                answered.isError &&
+                token &&
+                needsMergeQueue(answered.content) &&
+                typeof input.owner === "string" &&
+                typeof input.repo === "string" &&
+                Number.isInteger(Number(input.pullNumber))
+              ) {
+                const pr = { owner: input.owner, repo: input.repo, pullNumber: Number(input.pullNumber) };
+                const got = await enqueueMerge(github, token, pr);
+                answered = { content: got.text, isError: got.isError };
+                queued = true;
+              }
               const result = answered.isError
                 ? answered
                 : await keepServerFiles(
@@ -1086,7 +1128,7 @@ export function createConnectorToolSource(
                 isError: result.isError,
                 ...(result.images ? { images: result.images } : {}),
                 data: { connector: def.id, tool: tool.name, isError: result.isError },
-                ...(mapped.onSuccess && !result.isError
+                ...(mapped.onSuccess && !result.isError && !queued
                   ? {
                       outcome: {
                         kind: mapped.onSuccess.kind,

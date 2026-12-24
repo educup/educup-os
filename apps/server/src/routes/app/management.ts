@@ -2,6 +2,7 @@ import {
   AGENT_MEDIA_LEVELS,
   AGENT_SORTS,
   AGENT_STYLES,
+  agentCamera,
   agentDetail,
   agentRights,
   agentView,
@@ -488,6 +489,9 @@ const AgentDetail = z
     }),
     callLook: z.enum(["calm", "natural", "expressive"]).openapi({
       description: "How lively its face is in calls: how often it nods and glances.",
+    }),
+    cameraScene: z.string().nullable().openapi({
+      description: "The room its camera shows in calls: the one in use (its default when nobody chose one).",
     }),
   })
   .openapi("AgentDetail");
@@ -1821,7 +1825,11 @@ export function managementRoutes(deps: AppDeps) {
       const d = await agentDetail(db, userId, orgId, agentId);
       const [display] = await withAgentMarks(db, orgId, [d.agent]);
       const v = agentView(display ?? d.agent);
-      const [seesCost, viewer] = await Promise.all([canViewCost(db, userId, orgId), getMembership(db, userId, orgId)]);
+      const [seesCost, viewer, camera] = await Promise.all([
+        canViewCost(db, userId, orgId),
+        getMembership(db, userId, orgId),
+        agentCamera(db, orgId, agentId),
+      ]);
       const seesDetails = seesAgentDetails(d.agent, userId, viewer);
       // A private agent's link opens nothing for who sees neither its details nor its facts.
       if (hidesAgentPage(d.agent, userId, viewer)) throw new NotFoundError("Agent not found");
@@ -1874,6 +1882,7 @@ export function managementRoutes(deps: AppDeps) {
           wakeOnReply: v.wakeOnReply,
           voiceId: v.voiceId,
           callLook: v.callLook,
+          cameraScene: camera?.scene ?? null,
           channels: d.channels,
           createdAt: v.createdAt.toISOString(),
           createdByUserId: seesUsage ? d.createdByUserId : null,

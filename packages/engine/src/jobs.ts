@@ -43,6 +43,12 @@ import {
   sweepCalls,
 } from "./calls/calls";
 import { failCallRecap, postCallRecap } from "./calls/recap";
+import {
+  CALL_RECORDING_LIMIT_JOB,
+  CALL_RECORDING_WATCH_JOB,
+  recordingLimitReached,
+  recordingStartTimedOut,
+} from "./calls/recordings";
 import { CHANNEL_DELETE_JOB, purgeChannel } from "./channel-deletion";
 import { announceJoins, CHANNEL_JOINED_JOB } from "./channel-joins";
 import { tellChannelLead } from "./channel-lead";
@@ -308,7 +314,7 @@ export interface JobDeps extends RunExecutorDeps {
     /** Replaces the core small-model step (e.g. an optional external classifier). */
     strategy?: RouterStrategy;
     /** TypeSafe Jev as the chain's first step (the installation's key, never per org). */
-    jev?: { key: JevKeySource; timeoutMs?: number; fetch?: typeof fetch; baseURL?: string };
+    jev?: { key: JevKeySource; model?: string; timeoutMs?: number; fetch?: typeof fetch; baseURL?: string };
     /**
      * The author's own plan as a step (ADR 0074 §3): the computers it picks on, and this server's address. Off
      * on the Cloud (`isAgentesCloud`), where Jev is ours. Absent: no plan step.
@@ -343,6 +349,7 @@ export function messageRouter(deps: JobDeps): RouterDeps | null {
             deps.db,
             createJevRouterStrategy({
               key: jev.key,
+              model: jev.model,
               timeoutMs: jev.timeoutMs,
               fetch: jev.fetch,
               baseURL: jev.baseURL,
@@ -1199,11 +1206,28 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     [CALL_SAY_JOB]: async (job) => {
       if (!deps.calls) return;
-      const { callId, agentId, runId } = job.payload;
-      await sayRunAnswer(deps.calls, { callId: String(callId), agentId: String(agentId), runId: String(runId) });
+      const { callId, agentId, runId, status, personId } = job.payload;
+      await sayRunAnswer(deps.calls, {
+        callId: String(callId),
+        agentId: String(agentId),
+        runId: String(runId),
+        ...(status === "failed" || status === "canceled" || status === "waiting_approval" || status === "waiting_input"
+          ? { status }
+          : {}),
+        ...(typeof personId === "string" ? { personId } : {}),
+      });
     },
     [CALL_RING_TIMEOUT_JOB]: async (job) => {
-      if (deps.calls) await ringTimedOut(deps.calls, String(job.payload.callId), String(job.payload.userId));
+      if (deps.calls) {
+        const ringAt = typeof job.payload.ringAt === "string" ? new Date(job.payload.ringAt) : undefined;
+        await ringTimedOut(deps.calls, String(job.payload.callId), String(job.payload.userId), ringAt);
+      }
+    },
+    [CALL_RECORDING_WATCH_JOB]: async (job) => {
+      if (deps.calls) await recordingStartTimedOut(deps.calls, String(job.payload.recordingId));
+    },
+    [CALL_RECORDING_LIMIT_JOB]: async (job) => {
+      if (deps.calls) await recordingLimitReached(deps.calls, String(job.payload.recordingId));
     },
     [VOICE_JOB]: async (job, ctx) => {
       if (!deps.voice) throw new PermanentJobError("no voice engine configured");

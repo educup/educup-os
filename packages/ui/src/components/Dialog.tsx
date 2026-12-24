@@ -79,6 +79,11 @@ export interface DialogProps {
   className?: string;
   /** A class for the scrim behind it, for a dialog whose backdrop is its own (the welcome tour's sky). */
   scrimClassName?: string;
+  /**
+   * Low behind the dialog, on the page's own ground in place of the dark scrim (a `CalmHorizon`): for a dialog that is a
+   * place of its own, a computer's settings.
+   */
+  backdrop?: ReactNode;
   /** Esc pressed: call `preventDefault()` to keep the dialog open (e.g. close an inner pane first). */
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   /** Before the title (an avatar). */
@@ -115,6 +120,8 @@ export interface DialogShellProps {
   className: string;
   style?: CSSProperties;
   scrimClassName?: string;
+  /** Low behind the dialog, on the page's own ground (`Dialog`'s `backdrop`). */
+  backdrop?: ReactNode;
   unsaved: boolean;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   /** Before a press outside is taken as one: `true` keeps the dialog open with nothing asked (a double click's half). */
@@ -138,6 +145,7 @@ export function DialogShell({
   className,
   style,
   scrimClassName,
+  backdrop,
   unsaved,
   onEscapeKeyDown,
   ignoreOutside,
@@ -177,7 +185,16 @@ export function DialogShell({
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
-        <RDialog.Overlay className={cx("ac-dialog__scrim", scrimClassName)} {...scrimProps} />
+        <RDialog.Overlay
+          className={cx("ac-dialog__scrim", backdrop != null && "ac-dialog__scrim--ground", scrimClassName)}
+          {...scrimProps}
+        >
+          {backdrop != null && (
+            <div className="ac-dialog__backdrop" aria-hidden="true">
+              {backdrop}
+            </div>
+          )}
+        </RDialog.Overlay>
         <RDialog.Content
           className={className}
           style={style}
@@ -273,6 +290,7 @@ export function Dialog({
   children,
   className,
   scrimClassName,
+  backdrop,
   onEscapeKeyDown,
   leading,
   subtitle,
@@ -288,6 +306,7 @@ export function Dialog({
       onOpenChange={onOpenChange}
       className={cx("ac-dialog", size !== "md" && `ac-dialog--${size}`, className)}
       scrimClassName={scrimClassName}
+      backdrop={backdrop}
       unsaved={unsaved}
       onEscapeKeyDown={onEscapeKeyDown}
       describedBy={!!description}
@@ -454,19 +473,24 @@ export interface DialogSection<V extends string> {
 /**
  * A dialog of several pages (an app's settings): their list beside the chosen one's body, which scrolls under the
  * dialog's fixed head. On a phone the list is a row over the body. Use it in a `size="lg"` (or `"xl"`) `Dialog`.
+ * `search` goes over the list, as wide, and stays while the list scrolls (the app store's); on a phone over the row.
  */
 export function DialogSections<V extends string>({
   label,
   sections,
   value,
   onValueChange,
+  search,
   children,
 }: {
   /** The list's name ("Settings"). */
   label: string;
   sections: DialogSection<V>[];
+  /** No section is current (a search's results show): pass a value none has. */
   value: V;
   onValueChange: (value: V) => void;
+  /** A search over every page, on top of the list (a `SearchField` or `SearchSuggest` at its default size). */
+  search?: ReactNode;
   /** The chosen page. */
   children: ReactNode;
 }) {
@@ -476,6 +500,7 @@ export function DialogSections<V extends string>({
   useCentreCurrent(nav, value);
   return (
     <div className="ac-dialog__sections">
+      {search && <div className="ac-dialog__navsearch">{search}</div>}
       <nav ref={nav} className="ac-dialog__nav" aria-label={label}>
         {sections.map((s) => (
           <button

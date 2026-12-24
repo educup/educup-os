@@ -28,7 +28,7 @@ export const FCM_URL = "https://fcm.googleapis.com";
 export const FCM_TTL_SECONDS = 86_400;
 /** The Android notification channel the app creates for its notifications (`ensureAndroidChannel`). */
 export const FCM_ANDROID_CHANNEL = "default";
-/** The channel of a call that rings (`ensureCallsChannel`): the app has had it since calls came. */
+/** The app's channel for a call that rings (`CALLS_CHANNEL` in apps/mobile src/lib/push.ts): heads-up, vibrating. */
 export const FCM_CALLS_CHANNEL = "calls";
 /**
  * An FCM registration token as the Android app gets it from `getDevicePushTokenAsync` (ADR 0152): opaque,
@@ -52,7 +52,7 @@ const REFRESH_BEFORE_MS = 5 * 60_000;
  * A push from someone (`from`, ADR 0071, addendum of 2026-12-10) carries them as JSON in `sender`: the app presents it
  * as a conversation with their face (modules/push-faces). Never in `from`: FCM keeps that key for itself, answers 400
  * to a message with it, and that push reaches nobody. `tag` names the notification, so a later push of the same one
- * takes its place in the list.
+ * takes its place in the list. A call that rings (`ring`) goes on the app's calls channel.
  */
 export function fcmMessage(m: PushMessage) {
   const from = m.from ? pushFromOf(m.from) : null;

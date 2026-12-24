@@ -1821,6 +1821,8 @@ interface Stored {
   fileName?: string | null;
 }
 
+type WrittenBlob = Awaited<ReturnType<typeof writeBlob>>["blob"];
+
 /** Removes bytes a write stored but never saved (its transaction failed). */
 async function dropBlob(deps: ArtifactDeps, orgId: string, blob: { storageConfigId: string | null; key: string }) {
   const store = await deps.blobs.forConfig(orgId, blob.storageConfigId);
@@ -2013,6 +2015,8 @@ async function insertArtifact(
     author?: ArtifactAuthor;
     /** Its id, chosen before (a live file's pictures are stored under it first). */
     id?: string;
+    /** Bytes already in the store (a call's recording, uploaded straight to the bucket): nothing is written. */
+    written?: WrittenBlob;
     /** More rows of the same file, in the same transaction (a live file's document and pictures, ADR 0196). */
     inTx?: (tx: Executor, row: ArtifactRow) => Promise<void>;
     /**
@@ -2076,15 +2080,17 @@ async function insertArtifact(
   if (carried.length > 0 && !isLiveArtifactKind(input.kind)) throw fileAudienceError();
   const carriedEarly = await carriedRefusal(db, orgId, carried, place);
   if (carriedEarly) throw carriedEarly;
-  const { blob, discard } = await writeBlob(
-    deps,
-    orgId,
-    id,
-    1,
-    input.stored,
-    carried.length > 0 || (await writesHeld(db, orgId, actor)),
-    input.signal,
-  );
+  const { blob, discard } = input.written
+    ? { blob: input.written, discard: async () => {} }
+    : await writeBlob(
+        deps,
+        orgId,
+        id,
+        1,
+        input.stored,
+        carried.length > 0 || (await writesHeld(db, orgId, actor)),
+        input.signal,
+      );
   const author = input.author ?? authorOf(actor);
   let committing = false;
   const inserting = db.transaction(async (tx) => {
@@ -2547,6 +2553,31 @@ async function fileSentAs(deps: ArtifactDeps, actor: ArtifactActor, orgId: strin
   const mine = row.orgId === orgId && row.kind === "file" && row.byType === "person" && actor.type === "person";
   if (!mine || row.byId !== actor.userId) throw new ConflictError("This id can't be used", "artifact.id_taken");
   return getArtifact(deps, actor, orgId, id);
+}
+
+/**
+ * A `file` artifact (version 1) of bytes already in the workspace's store, in a conversation, with no check of who
+ * may add files there: a call's recording, uploaded by the recorder, lands in its call's conversation. Its size is
+ * counted like any file's, never refused after the fact.
+ */
+export async function createFileArtifactFromBlob(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  input: { id: string; orgId: string; title: string; name: string; channelId: string; blob: WrittenBlob },
+): Promise<ArtifactView> {
+  const name = cleanFileName(input.name);
+  const { artifact } = await insertArtifact(deps, actor, input.orgId, {
+    id: input.id,
+    kind: "file",
+    title: input.title.trim().slice(0, ARTIFACT_LIMITS.titleChars),
+    channelId: input.channelId,
+    threadId: null,
+    untrusted: true,
+    excerpt: name,
+    stored: { body: new Uint8Array(0), contentType: input.blob.contentType, fileName: name },
+    written: input.blob,
+  });
+  return artifact;
 }
 
 /** A new version of a `file` artifact from bytes (who may: like documents and tables). */

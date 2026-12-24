@@ -318,7 +318,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
     archive:
       "压缩 team 文件夹中的内容，确保 manifest.json 在根目录，保存为 `team.agentes`。也可以在 team 的上级文件夹中用 Python 3 运行以下代码。",
     review:
-      "每条消息附加一个文件，发送给 Lodi 或在频道中提及 @lodi。选择**查看内容**并检查指令、脚本、连接和计划。只有发送者能选择**安装此包**。例程会随即启用。如果名称已被占用，则不会安装任何内容。请修改后重新发送。",
+      "每条消息附加一个文件，发送给 Lodi 或在频道中提及 @lodi。选择**查看内容**查看每一项及其文本，取消勾选不需要的内容并编辑智能体。只有发送者能选择**安装此包**。例程会随即启用。如果智能体的 @ 已被占用，会改用下一个可用的，例如 @luma-2。如果技能或列的名称已被占用，则不会安装任何内容。请去掉该项，或修改包后重新发送。",
   }),
   import: {
     title: "带上你的智能体",
@@ -651,7 +651,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
               "智能体正在使用的页面或屏幕，包括屏幕截图",
             ],
           },
-          "TypeSafe 在美国运行 Jev，不会用你发送的内容训练它的模型。它只在提供服务所需的时间内保留数据。它的企业版套餐提供零数据保留。",
+          "TypeSafe 在美国及其开展业务的其他地区运行 Jev，不会用你发送的内容训练它的模型。它只在提供服务所需的时间内保留数据。它的企业版套餐提供零数据保留。",
           "TypeSafe 的隐私政策：https://typesafe.ai/legal/privacy-policy 。它的数据处理协议：https://typesafe.ai/legal/data-processing 。",
           "使用 OpenRouter 密钥时，同样的请求会经由 OpenRouter 发往 TypeSafe，适用 OpenRouter 的条款和你在那里的隐私设置：https://openrouter.ai/privacy。",
         ],

@@ -322,7 +322,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
     archive:
       "Compressez le contenu de team avec manifest.json à la racine et enregistrez `team.agentes`. Vous pouvez aussi exécuter ce code avec Python 3 depuis le dossier parent de team.",
     review:
-      "Joignez un fichier par message à Lodi ou mentionnez @lodi dans un canal. Choisissez **Vérifier le contenu** et relisez les instructions, scripts, connexions et horaires. Seule la personne qui a envoyé le fichier peut choisir **Installer le pack**. Les routines deviennent actives. Si un nom existe déjà, rien n’est installé. Corrigez et renvoyez le fichier.",
+      "Joignez un fichier par message à Lodi ou mentionnez @lodi dans un canal. Choisissez **Vérifier le contenu** pour voir chaque élément avec son texte, décocher ce que vous ne voulez pas et modifier les agents. Seule la personne qui a envoyé le fichier peut choisir **Installer le pack**. Les routines deviennent actives. Un agent dont le @ est déjà pris reçoit le suivant libre, comme @luma-2. Si le nom d’une compétence ou d’une colonne existe déjà, rien n’est installé. Retirez cet élément ou corrigez le fichier et renvoyez-le.",
   }),
   import: {
     title: "Importer vos agents",
@@ -673,7 +673,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
               "La page ou l’écran qu’un agent utilise, captures d’écran comprises",
             ],
           },
-          "TypeSafe fait tourner Jev aux États-Unis et n’entraîne pas ses modèles sur ce que vous envoyez. Il conserve les données le temps nécessaire au fonctionnement du service. La rétention zéro est disponible dans ses offres entreprise.",
+          "TypeSafe fait tourner Jev aux États-Unis et dans d’autres régions où il opère, et n’entraîne pas ses modèles sur ce que vous envoyez. Il conserve les données le temps nécessaire au fonctionnement du service. La rétention zéro est disponible dans ses offres entreprise.",
           "Politique de confidentialité de TypeSafe : https://typesafe.ai/legal/privacy-policy. Son accord de traitement des données : https://typesafe.ai/legal/data-processing.",
           "Avec une clé OpenRouter, les mêmes requêtes passent par OpenRouter avant d'arriver chez TypeSafe, selon les conditions d'OpenRouter et vos réglages de confidentialité chez lui : https://openrouter.ai/privacy.",
         ],

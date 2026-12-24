@@ -19,7 +19,7 @@ mock.module("livekit-client", fakeLiveKit);
  */
 
 const connect: ConnectCallMedia = async (join, options) =>
-  (await import("../src/calls/media-room")).connectRoom(join, options);
+  (await import("../src/calls/media-sfu")).connectSfu(join, options);
 
 let joao: FakeParticipant;
 let rui: FakeParticipant;

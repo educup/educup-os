@@ -189,7 +189,6 @@ describe("the button", () => {
     const top = nav().querySelector(".sidebar__org") as HTMLElement;
     expect([...top.children].slice(-3).map((c) => c.getAttribute("aria-label"))).toEqual([
       "Agora",
-      "Configurações",
       "Minimizar barra lateral",
     ]);
     expect(agora().dataset.mark).toBe("idle");

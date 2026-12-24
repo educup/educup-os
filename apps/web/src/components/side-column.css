@@ -311,18 +311,25 @@ html .side-row--press:focus-visible:not([data-pointed]) {
     background: none;
     box-shadow: none;
   }
-  .shell__work > .shell__pages > .shell__main:has(~ .members-side[data-shown][data-shown]),
-  .shell__work > .shell__pages > .members-side[data-shown][data-shown] ~ .shell__main,
+  .shell__work > .shell__pages > .shell__main:not(.code-page):has(~ .members-side[data-shown][data-shown]),
+  .shell__work > .shell__pages > .members-side[data-shown][data-shown] ~ .shell__main:not(.code-page),
   .shell__work > .shell__pages > .members-side {
     border-radius: var(--radius-section) var(--radius-section) var(--radius-section) var(--radius-xs);
     box-shadow: 0 0 0 1px var(--line);
   }
-  .shell__work > .shell__pages > .shell__main:has(~ .members-side[data-shown][data-shown]),
-  .shell__work > .shell__pages > .members-side[data-shown][data-shown] ~ .shell__main {
+  .shell__work > .shell__pages > .shell__main:not(.code-page):has(~ .members-side[data-shown][data-shown]),
+  .shell__work > .shell__pages > .members-side[data-shown][data-shown] ~ .shell__main:not(.code-page) {
     border-radius: var(--radius-section) var(--radius-section) var(--radius-xs) var(--radius-section);
   }
-  [data-theme="light"] .shell__work > .shell__pages > .shell__main:has(~ .members-side[data-shown][data-shown]),
-  [data-theme="light"] .shell__work > .shell__pages > .members-side[data-shown][data-shown] ~ .shell__main,
+  [data-theme="light"]
+    .shell__work
+    > .shell__pages
+    > .shell__main:not(.code-page):has(~ .members-side[data-shown][data-shown]),
+  [data-theme="light"]
+    .shell__work
+    > .shell__pages
+    > .members-side[data-shown][data-shown]
+    ~ .shell__main:not(.code-page),
   [data-theme="light"] .shell__work > .shell__pages > .members-side {
     box-shadow:
       0 0 0 1px var(--line),

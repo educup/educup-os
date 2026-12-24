@@ -25,6 +25,7 @@ import { approvalDoing, approvalTitle } from "@agenteschat/client/lib/approval-w
 import { computerOutageLine, isComputerOutage } from "@agenteschat/client/lib/computer-outage";
 import { errorText, restrictionLine } from "@agenteschat/client/lib/errors";
 import { dateFormat, formatTime, upperFirst } from "@agenteschat/client/lib/format";
+import { inboxBrief } from "@agenteschat/client/lib/inbox-brief";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
 import {
@@ -49,6 +50,7 @@ import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import {
   Button,
+  Chip,
   FacePile,
   type HeaderAction,
   type HeaderMenuItem,
@@ -86,6 +88,7 @@ import {
   notificationHref,
   notificationWebPath,
   routineHref,
+  waitingHref,
 } from "../links/logic";
 import { openWebPath } from "../links/open-web";
 import { useWarm } from "../links/warm";
@@ -95,13 +98,14 @@ import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed, NoResults } from "../shared/FirstUse";
 import { GroupFace } from "../shared/GroupFace";
-import { useColors, useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { Tile, useLatest } from "../shared/parts";
 import { useWaitingApprovals } from "../shared/queries";
 import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
 import { useTabHeader } from "../shared/tabHeader";
 import { UsageLimitActions } from "../usage/people";
+import { ActivitySummary } from "./ActivitySummary";
 import { InboxImprovements } from "./InboxImprovements";
 import { InboxSaved } from "./InboxSaved";
 import { InboxText } from "./InboxText";
@@ -125,6 +129,7 @@ import {
   subtitleOf,
   upcomingDay,
   waitingCardOf,
+  waitingRowWords,
 } from "./logic";
 import { useNoticeTitle } from "./noticeTitle";
 import { StretchContinueNotice } from "./StretchContinue";
@@ -211,9 +216,13 @@ export function ActivityScreen() {
   const { heads, related } = useMemo(() => inboxConversations(items), [items]);
   const counts = list.data?.pages[0]?.counts;
   const grouped = ACTIVITY_TABS.includes(filter);
-  const { waiting, days } = activitySections(grouped ? heads : items, filter);
+  const { waiting, days } = activitySections(grouped ? heads : items, filter, new Date(useNow(60_000)));
   const toast = useToast();
   const waitingCount = scope ? waiting.length : Math.max(waiting.length, counts?.waiting ?? waiting.length);
+  const brief =
+    filter === "all" && !scope && !list.isPlaceholderData && (waiting.length || days.length)
+      ? inboxBrief(waiting, days, waitingCount, list.hasNextPage)
+      : null;
   const pull = usePullRefresh(
     filter === "proposals"
       ? proposals.refetch
@@ -529,6 +538,23 @@ export function ActivityScreen() {
       })}
       {!scope && (filter === "forYou" || filter === "all" || filter === "waiting") ? <SharingInbox /> : null}
       <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
+        {brief ? (
+          <ActivitySummary
+            brief={brief}
+            approvals={approvalById}
+            onWaiting={() => setFilter("waiting")}
+            onSelect={(n) => {
+              const href = n.waiting ? waitingHref(n, ai) : notificationHref(n, ai);
+              const web = href ? null : notificationWebPath(n, orgId);
+              if (!href && !web) {
+                if (n.waiting) setFilter("waiting");
+                return;
+              }
+              if (!n.readAt) act({ type: "read", item: n, read: true });
+              openActivityLink(href, web);
+            }}
+          />
+        ) : null}
         {waiting.length > 0 ? (
           <>
             <SectionHeader title={t("mobile.home.waiting")} count={waitingCount} />
@@ -682,19 +708,20 @@ const WaitingRow = memo(function WaitingRow({
         ? join.text
         : card.kind === "limit" || found
           ? notice.title
-          : (dash?.title ?? card.title);
+          : card.kind === "approval"
+            ? t("notifications.source.approval")
+            : (dash?.title ?? card.title);
   // A routine's trouble opens the routine; the computer being ready, Connect an AI while no agent has one.
 
   // A question is answered on its own screen; a card of several requests opens where they are.
-  const href: AppHref | null =
-    card.kind === "question" && n.source.questionId ? (`/question/${n.id}` as AppHref) : notificationHref(n, ai);
+  const href = waitingHref(n, ai);
   // No screen of its own in the app (the workspace's billing hold): its page on the web, so a tap is never a dead end.
   const web = href ? null : notificationWebPath(n, orgId);
 
   // When it was asked (an approval: when the agent asked), never the time left.
   const asked = card.kind === "approval" ? (request?.createdAt ?? n.createdAt) : n.updatedAt;
   const unread = n.readAt === null;
-  const sub = [title, placeOf(n)].filter(Boolean).join(" · ");
+  const words = waitingRowWords(t, n, i18n.language, name, title, wants);
   const open = () => {
     if (unread) act({ type: "read", item: n, read: true });
     openActivityLink(href, web);
@@ -718,14 +745,15 @@ const WaitingRow = memo(function WaitingRow({
         onPress={href || web ? open : undefined}
         onTouchStart={href ? () => warm(href) : undefined}
         accessibilityRole="button"
-        accessibilityLabel={[wants?.whole ?? name, wants ? placeOf(n) : sub].filter(Boolean).join(", ")}
+        accessibilityLabel={words.label}
         unread={unread}
         leading={leading}
         {...(!who && join ? { leadingSize: JOIN_FACE } : {})}
-        title={wants?.title || name || title}
+        title={words.title}
         titleLines={2}
         time={when.short(asked)}
-        sub={name ? sub || null : placeOf(n) || null}
+        trailing={<Chip size="sm" label={words.badge} tone="wait" />}
+        sub={words.sub || null}
       />
       {/* A person asks for more (ADR 0141): raised or refused right here, under the row. */}
       {card.kind === "limit" ? (

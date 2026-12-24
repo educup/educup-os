@@ -21,7 +21,7 @@ export interface PushMessage {
   priority?: "default" | "high";
   /** The app's notification category (iOS `aps.category`, Android `categoryId`): its buttons on the lock screen. */
   category?: string;
-  /** Android: a call that rings, on the calls channel. */
+  /** A call ringing the person (ADR 0298): Android shows it on the app's calls channel, over what is on screen. */
   ring?: boolean;
   /** iOS: the number on the app's icon once this arrives. Android counts its own notifications. */
   badge?: number;

@@ -3571,6 +3571,55 @@
       "when": 1798107754121,
       "tag": "0514_routing_dropped",
       "breakpoints": true
+    },
+    {
+      "idx": 515,
+      "version": "7",
+      "when": 1798107755121,
+      "tag": "0515_call_stage",
+      "breakpoints": true
+    },
+    {
+      "idx": 516,
+      "version": "7",
+      "when": 1798107756121,
+      "tag": "0516_call_recordings",
+      "breakpoints": true
+    },
+    {
+      "idx": 517,
+      "version": "7",
+      "when": 1798107757121,
+      "tag": "0517_agent_camera_scene",
+      "breakpoints": true
+    },
+    {
+      "idx": 518,
+      "version": "7",
+      "when": 1798107758121,
+      "tag": "0518_agent_share_office",
+      "breakpoints": true
+    },
+    {
+      "idx": 519,
+      "version": "7",
+      "when": 1798107759121,
+      "tag": "0519_recording_started_by_agent",
+      "breakpoints": true
+    },
+    {
+      "idx": 520,
+      "version": "7",
+      "when": 1798107760121,
+      "tag": "0520_routine_scripts",
+      "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "7",
+      "when": 1798107761121,
+      "tag": "0521_wiki_git_sync",
+      "breakpoints": true
     }
   ]
 }

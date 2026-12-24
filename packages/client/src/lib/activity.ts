@@ -121,6 +121,7 @@ export type ActivityKind =
   | "sendingDm"
   | "settingStatus"
   | "settingReplyStyle"
+  | "settingVoice"
   | "settingCommitLine"
   | "sendingFeedback"
   | "offeringFeedback"
@@ -263,6 +264,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   schedule_reminder: "schedulingReminder",
   create_routine: "creatingRoutine",
   update_routine: "updatingRoutine",
+  // A routine's run writing the script its next firings may run as (ADR 0317): it changes how the routine runs.
+  propose_routine_script: "updatingRoutine",
   read_skill_file: "consultingSkill",
   update_skill: "consultingSkill",
   // Missions (the agent's tools and the executor's MCP tools).
@@ -377,6 +380,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   send_dm: "sendingDm",
   set_status: "settingStatus",
   set_reply_style: "settingReplyStyle",
+  set_call_voice: "settingVoice",
   commit_co_author: "settingCommitLine",
   send_feedback: "sendingFeedback",
   offer_feedback: "offeringFeedback",

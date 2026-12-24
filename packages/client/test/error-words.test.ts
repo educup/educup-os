@@ -20,6 +20,7 @@ import {
   sendWaits,
   signInRefusalText,
   vaultConnectRefusal,
+  wikiGitError,
 } from "../src/lib/errors";
 import { clippedHeight, LONG_MESSAGE, MAX_MESSAGE_LENGTH, tooLongToSend } from "../src/lib/message-length";
 
@@ -41,6 +42,38 @@ describe("a request that got no answer", () => {
     const files = createFileRequester({ fetch: unreachable });
     expect(await files.upload("/x", new FormData()).catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
     expect(await files.blob("/x").catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
+  });
+
+  test("the phone's fetch (Expo's) says it as a plain Error: a NetworkError too, so a message waits instead of failing", async () => {
+    const offline = new Error("fetch failed: The Internet connection appears to be offline.");
+    const unanswered = async () => {
+      throw offline;
+    };
+    const error = await createRequester({ fetch: unanswered })("/x", { json: { body: "oi" } }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(NetworkError);
+    expect((error as NetworkError).cause).toBe(offline);
+    expect(sendWaits(error)).toBe(true);
+    expect(noAnswer(error)).toBe(true);
+    const files = createFileRequester({ fetch: unanswered });
+    expect(await files.upload("/x", new FormData()).catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
+    // Its stop of a request the app stopped reads the same: it stays a stop.
+    const stopped = new Error("fetch failed: The operation was aborted.");
+    const stop = new AbortController();
+    stop.abort();
+    const request = createRequester({
+      fetch: async () => {
+        throw stopped;
+      },
+    });
+    expect(await request("/x", { json: {}, signal: stop.signal }).catch((e: unknown) => e)).toBe(stopped);
+    // Any other throw of the phone's is no network failure.
+    const broken = new Error("Unsupported FormDataPart implementation");
+    const failing = createRequester({
+      fetch: async () => {
+        throw broken;
+      },
+    });
+    expect(await failing("/x", { json: {} }).catch((e: unknown) => e)).toBe(broken);
   });
 
   test("a request the app stopped stays what it was", async () => {
@@ -555,6 +588,25 @@ const PLAIN_LINE = new Set([
   "call.agent_not_in",
   "call.no_model",
   "call.speaker",
+  "call.who_failed",
+  "call.who_off",
+  // A name an agent was asked aloud to invite: only the voice service meets these, and the agent says the line.
+  "call.invitee_ambiguous",
+  "call.invitee_not_found",
+  // Recording a call: the recorder and the voice service meet the token, upload and size codes on their own routes;
+  // `recording.already` is adopted by the app as the live recording; a stopped one is gone from the bar.
+  "recording.already",
+  "recording.not_found",
+  "recording.not_uploading",
+  "recording.token",
+  "recording.too_large",
+  // Calls' media signaling (`sfu` joins): the device's media engine acts on these (rebuilds, stops, or says the call
+  // moved to the person's other device), and a failed join is worded by the apps' own media errors.
+  "call.media_busy",
+  "call.media_gone",
+  "call.media_refused",
+  "call.media_replaced",
+  "call.media_full",
   // A proxy card saved twice (ADR 0262): once saved, the card shows it and has no Save left.
   "proxy.card_saved",
   // A person's open on a computer whose Google Chrome is too old: the address bar words it (`openRefusalKey`), with
@@ -673,6 +725,9 @@ const PLAIN_LINE = new Set([
   // package is in, and only on the rows the package asked for (`packagePluginRows`).
   "agent_package.not_installed",
   "agent_package.plugin",
+  // What the sender leaves out and edits in the review (ADR 0301, addendum of 2026-12-17): the review sends only what
+  // the package holds and keeps the last agent's box, so other choices are a client fault.
+  "agent_package.choices",
   // Every "Responde a" picker and drag offers only what `mayReportTo` allows, the server's own rules.
   "agent.reports_to",
   "agent_proposal.yours",
@@ -771,6 +826,9 @@ const PLAIN_LINE = new Set([
   "routine.action_always_asks",
   "routine.action_invalid",
   "routine.connector_hook",
+  // A routine's script (ADR 0317): the apps offer its code only where the routine's view carries its summary, which
+  // the server leaves out for whoever may not read the routine's instructions.
+  "routine.script_hidden",
   "routine.unknown_event",
   "routine.webhook_rate_limited",
   "schedule.invalid_count",
@@ -832,6 +890,29 @@ function serverCodes() {
     }
   return [...codes].sort();
 }
+
+test("manual and scheduled wiki sync failures use the same local words, even for an unfamiliar Git code", () => {
+  for (const [lng, words] of [
+    ["pt-BR", ptBR],
+    ["en", enStrings],
+  ] as const) {
+    const t = i18next.createInstance();
+    void t.init({ lng, resources, initAsync: false, interpolation: { escapeValue: false } });
+    for (const [code, expected] of [
+      ["wiki.git_push_failed", words.wiki.gitSync.pushError],
+      ["wiki.git_conflict_changed", words.wiki.gitSync.changed],
+      ["wiki.git_auth_required", words.wiki.gitSync.noConnection],
+      ["wiki.git_unknown", words.wiki.gitSync.syncFailed],
+    ] as const) {
+      expect(errorText(t.t, new ApiError(400, code, "Server message"), lng)).toBe(expected);
+      expect(wikiGitError(t.t, code)).toBe(expected);
+    }
+    expect(wikiGitError(t.t, "toString")).toBe(words.wiki.gitSync.syncFailed);
+    expect(wikiGitError(t.t, "org.resetting")).toBe(words.wiki.gitSync.syncFailed);
+    const reset = new ApiError(409, "org.resetting", "Reset in progress", { name: "Acme" });
+    expect(errorText(t.t, reset, lng)).toBe(words.resetOrg.resetting.replace("{{name}}", "Acme"));
+  }
+});
 
 describe("a message past the length limit", () => {
   const tooLong = new ApiError(400, "message.too_long", "Message is longer than 100000 characters", {

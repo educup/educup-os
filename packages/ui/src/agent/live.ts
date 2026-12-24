@@ -473,9 +473,6 @@ function tick(now: number) {
   const rest = now - lastRest >= REST_MS - EARLY_MS;
   if (rest) lastRest = now;
   const t = now / 1000;
-  // A full-screen menu is open (MenuOverlay): the app behind is blurred, so its avatars hold still
-  // (each frame there would blur the whole screen again); the ones in the menu keep moving.
-  const covered = typeof document !== "undefined" && document.documentElement.dataset.menuOverlay !== undefined;
   for (const a of visible) {
     const motion = motionOf(a);
     if (motion === "still") {
@@ -485,7 +482,6 @@ function tick(now: number) {
     }
     moving.add(a);
     gap = motion === "full" ? ACTIVE_MS : (gap ?? REST_MS);
-    if (covered && !a.box.closest(".ac-mo")) continue;
     if (rest || motion === "full") drawLive(a, t);
   }
   if (gap !== null) drawAt(tick, now + gap);
