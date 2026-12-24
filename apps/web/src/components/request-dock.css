@@ -185,6 +185,15 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* On a narrow phone the way to it goes under the words, which it squeezed to a word or two per line. */
+@media (max-width: 360px) {
+  .rq-stub {
+    flex-wrap: wrap;
+  }
+  .rq-stub__words {
+    flex: 1 1 10em;
+  }
+}
 .rq-stub__words > b {
   font-weight: 600;
   color: var(--ink2);

@@ -2429,7 +2429,11 @@ function ChannelView({
     );
     previousSlots.current = slotsKey;
     if (scroller.current) measureFar(scroller.current);
-    if (stick.current) follow((newRow || newBlock) && settled);
+    if (stick.current) {
+      if ((newRow || newBlock) && settled) follow(true);
+      // A cache refresh or a page arriving also needs to pin, but only once per commit, and never mid-glide.
+      else if (Date.now() >= autoScrollUntil.current) follow();
+    }
     // Holding a long answer at its start: "Fim da resposta" already leads to what comes after it.
     else if (!holdingRef.current) {
       const landed = gone.size > 0 ? landedKey(timeline, blockRowByRun(timeline, new Set()), gone, keysBefore) : null;
@@ -2451,7 +2455,7 @@ function ChannelView({
       }
       if (newBlock) setUnseenRun(true);
     }
-  }, [lastKey, slotsKey]);
+  }, [lastKey, slotsKey, messages.data, timeline.length]);
 
   // A block's row draws only once it has something to show (`RunBlock`, `rowShows`): then what is on screen is measured
   // again.
@@ -2684,12 +2688,6 @@ function ChannelView({
     return true;
   }
 
-  // Any new page of data (first load, refetch, cache → server) re-pins while at the bottom,
-  // without waiting for observers (some environments have none).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the data changes
-  useLayoutEffect(() => {
-    if (stick.current && Date.now() >= autoScrollUntil.current) follow();
-  }, [messages.data, timeline.length]);
   // `?m=` (or a quote clicked): the message on screen, or the page around it read from the server at any distance;
   // scrolled to and lit once.
   const [focusTarget, setFocusTarget] = useState(focusMessageId);

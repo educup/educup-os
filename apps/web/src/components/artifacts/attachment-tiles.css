@@ -277,6 +277,12 @@
   .artifact-cards[data-album="3"] > :first-child {
     grid-row: span 2;
   }
+  /* The album clips its tiles: what stands for a file that is gone has a face there, never an edge to be cut. */
+  .artifact-cards[data-album] > .artifact-card--missing {
+    border-radius: 0;
+    background: var(--plate);
+    box-shadow: none;
+  }
   .artifact-cards[data-album] > .artifact-tile {
     --tile-w: 100%;
     --tile-cover: 100%;
@@ -305,7 +311,11 @@
   }
   /* A tap opens the picture. A long press brings its context menu. Keep the keyboard actions when focused. */
   @media (hover: none) {
-    .artifact-cards .artifact-tile[data-media]:not(:has(:focus-visible, [data-state="open"])) .artifact-tile__acts {
+    .artifact-cards
+      .artifact-tile[data-media]:not(
+        :has(.artifact-tile__open:focus-visible, .ac-btn:focus-visible, .ac-btn[data-state="open"])
+      )
+      .artifact-tile__acts {
       pointer-events: none;
       opacity: 0;
     }

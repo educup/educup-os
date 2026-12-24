@@ -298,8 +298,8 @@ export function Message({
   const footAside = groupedAside && look?.faces === false;
   const ownFoot = Boolean(selfPlaced?.foot) && look?.faces !== false;
   // A done reply's work on the name's line (`WorkPlace`): in Bolhas right after the name, as the time there shows only
-  // on hover, elsewhere after the time and its note.
-  const workOnName = showName && drawn !== "compact";
+  // on hover, elsewhere after the time and its note. A person's row has no work to hold a place for.
+  const workOnName = Boolean(agent) && showName && drawn !== "compact";
   const [workPlace, setWorkPlace] = useState<HTMLElement | null>(null);
   const workSlot = workOnName && <span ref={setWorkPlace} className="ac-msg__work" />;
   // The keys' focus in my row: its head is hidden, so its time's details open under its bubble.

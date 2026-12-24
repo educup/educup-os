@@ -67,11 +67,11 @@ describe("a reply shows whole, once", () => {
 });
 
 describe("following the bottom", () => {
-  test("only the last three messages keep their full height after live appends", async () => {
+  test("only the last four messages keep their full height after live appends", async () => {
     const { ev } = await open();
     const list = screen().getByRole("region", { name: "Mensagens" });
     const newest = () =>
-      Array.from(list.querySelectorAll(":scope > .ac-msg[data-newest]"), (row) => row.getAttribute("data-message-id"));
+      Array.from(list.querySelectorAll(":scope > .ac-msg[data-latest]"), (row) => row.getAttribute("data-message-id"));
     for (let i = 0; i < 5; i++) {
       const id = `append-${i}`;
       await ev({
@@ -89,9 +89,9 @@ describe("following the bottom", () => {
         },
       });
       await settle(2);
-      if (i === 2) expect(newest()).toEqual(["append-0", "append-1", "append-2"]);
+      if (i === 3) expect(newest()).toEqual(["append-0", "append-1", "append-2", "append-3"]);
     }
-    expect(newest()).toEqual(["append-2", "append-3", "append-4"]);
+    expect(newest()).toEqual(["append-1", "append-2", "append-3", "append-4"]);
   });
 
   test("what grew while the list glided down (the activity bar opening) is followed once the glide ends, by a glide", async () => {

@@ -28,7 +28,7 @@ describe("a request card on the compact rhythm", () => {
     expect(last(top, ".rq__item-acts", "column-gap")).toBeUndefined();
     // A request's ⋯ beside the decision is never one of its halves; those two share what is left.
     expect(last(top, ".rq--ask .rq__foot > .ap-more", "flex")).toBe("none");
-    expect(last(top, ".rq--ask .rq__foot:has(> .ap-more) > :not(.ap-more)", "flex-basis")).toBe("0");
+    expect(last(top, ".rq--ask .rq__foot:has(> .ap-more) > :is(.ac-btn, .ac-tip, .rq__end)", "flex-basis")).toBe("0");
     // A ghost keeps its own padding: no reach into the gap, so its plate never meets the button before it.
     expect(declarations(top, ".rq__foot > .ac-btn--ghost")).toEqual([]);
     const touch = atRule(shipped, "@media (pointer: coarse)");

@@ -156,7 +156,7 @@ export function preloadDialogs() {
 /** Fetches `queue` a few at a time, only while nobody types, scrolls or navigates. Returns its stop. */
 export function preloadQuietly(queue: readonly Load[]) {
   let cancelled = false;
-  let timer = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   let idleId: number | undefined;
   const w = window as Window & {
     requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number;
@@ -174,7 +174,7 @@ export function preloadQuietly(queue: readonly Load[]) {
   const stop = () => {
     if (cancelled) return;
     cancelled = true;
-    window.clearTimeout(timer);
+    clearTimeout(timer);
     if (idleId !== undefined) w.cancelIdleCallback?.(idleId);
     for (const type of activity) window.removeEventListener(type, postpone, true);
   };
@@ -184,13 +184,13 @@ export function preloadQuietly(queue: readonly Load[]) {
     if (cancelled) return;
     const remaining = quietAt - performance.now();
     if (remaining > 0) {
-      timer = window.setTimeout(scheduleIdle, Math.ceil(remaining));
+      timer = setTimeout(scheduleIdle, Math.ceil(remaining));
       return;
     }
     const end = Math.min(at + PRELOAD_BATCH, queue.length);
     for (; at < end; at++) void queue[at]?.().catch(() => undefined);
     if (at < queue.length) {
-      timer = window.setTimeout(scheduleIdle, PRELOAD_GAP_MS);
+      timer = setTimeout(scheduleIdle, PRELOAD_GAP_MS);
     } else {
       stop();
     }
@@ -207,7 +207,7 @@ export function preloadQuietly(queue: readonly Load[]) {
 
   if (queue.length) {
     for (const type of activity) window.addEventListener(type, postpone, { capture: true, passive: true });
-    timer = window.setTimeout(scheduleIdle, PRELOAD_DELAY_MS);
+    timer = setTimeout(scheduleIdle, PRELOAD_DELAY_MS);
   }
   return stop;
 }

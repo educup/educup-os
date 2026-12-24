@@ -94,8 +94,10 @@ describe("an organization being deleted on the phone", () => {
     expect(island).not.toContain("replyTarget(");
     expect(island).toContain("{readOnly || access.readOnly ? (");
     expect(island).toContain('{readOnly ? t("deleting.composer")');
-    expect(island).toContain("{target && !access.readOnly ? (");
-    expect(island).toContain("{!primary && canOpen ? <Chip");
+    expect(island).toContain("const mayReply = Boolean(target) && !access.readOnly;");
+    expect(island).toContain("const choices = mayReply ? suggestions : [];");
+    expect(island).toContain("{mayReply ? (");
+    expect(island).toContain(") : canOpen || mayReply ? (");
   });
 
   test("Settings greys out what would change it, as the web does; the person's own and what reads stay", () => {

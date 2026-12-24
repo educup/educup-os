@@ -22,6 +22,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
+import { usePageTitle } from "@/lib/page-title";
 import { AgentAvatar } from "../AgentAvatar";
 import { ExternalAgentsSection } from "../ExternalAgents";
 import { ErrorState, LoadingList } from "../Loading";
@@ -33,6 +34,7 @@ import "./directory.css";
 export function Directory() {
   const { org } = useOrg();
   const { t } = useTranslation();
+  usePageTitle([t("shell.agents")]);
   const dir = useDirectory(org.id);
   const all = useAllAgents(org.id);
   const start = useNewAgent();
@@ -193,6 +195,7 @@ export function Start({
   canCreate: boolean;
 }) {
   const { t } = useTranslation();
+  usePageTitle([t("shell.agents")]);
   const [external, set] = useState(!canCreate);
   if (external) return <ExternalAgentsSection start onDone={onClose} />;
   return (

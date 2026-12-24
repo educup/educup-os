@@ -9,7 +9,17 @@ import { en, ptBR } from "@agenteschat/i18n";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { RECEIPT_ICONS } from "@/components/AgentActions";
 import { workConversation } from "../stories/chat/background-work";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedDm, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  type FakeState,
+  inBubbles,
+  ORG_ID,
+  seedDm,
+  seedState,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 let untouch: (() => void) | undefined;
@@ -119,7 +129,7 @@ const click = async (el: HTMLElement) => {
 
 describe("receipts under the agent's reply", () => {
   test("the reply's changes form one bubble, with the agent's face at its foot", async () => {
-    await open(withActions([action(), memory()]));
+    await open(withActions([action(), memory()], inBubbles));
     expect(article().querySelector(".ac-msg__text + .ac-msgcard--bubble")).toBe(receipts());
     expect(article().querySelectorAll(".ac-msg__bubble-face")).toHaveLength(1);
     expect(article().querySelector(".ag-rcs + .ac-msg__bubble-end > .ac-msg__bubble-face")).toBeTruthy();
@@ -307,15 +317,18 @@ describe("receipts under the agent's reply", () => {
 
   test("what it learned or how it works takes no receipt: the reply's own words say it", async () => {
     await open(
-      withActions([
-        memory(),
-        action({
-          id: "act-5",
-          kind: "skill.updated",
-          target: { type: "skill", id: "sk-1", title: "deploy" },
-          params: { name: "deploy" },
-        }),
-      ]),
+      withActions(
+        [
+          memory(),
+          action({
+            id: "act-5",
+            kind: "skill.updated",
+            target: { type: "skill", id: "sk-1", title: "deploy" },
+            params: { name: "deploy" },
+          }),
+        ],
+        inBubbles,
+      ),
     );
     expect(within(article()).queryByRole("group", { name: "Mudanças de Ada" })).toBeNull();
     expect(article().textContent).not.toContain("Guardei");

@@ -57,6 +57,12 @@
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
+/* On the narrowest phones a card in the log keeps few words a line at the largest text size: its title stops at 15. */
+@media (max-width: 360px) {
+  .rq__top {
+    font-size: min(var(--msg-text), 15px);
+  }
+}
 /* Who else asks and where it was asked: context, quiet beside what it asks. */
 .rq__top-words > :is(.rq__who, .rq__source) {
   font-weight: 400;
@@ -621,7 +627,7 @@ html .rq__more:focus-visible:not([data-pointed]) {
   flex: none;
 }
 /* Beside it the two decisions share what is left, halves still, until one's words no longer fit. */
-.rq--ask .rq__foot:has(> .ap-more) > :not(.ap-more) {
+.rq--ask .rq__foot:has(> .ap-more) > :is(.ac-btn, .ac-tip, .rq__end) {
   flex-basis: 0;
 }
 /* Its buttons 8 apart, a ghost too: it keeps its own padding instead of reaching into the gap. An item's buttons are

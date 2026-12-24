@@ -153,7 +153,7 @@ test("where the team trips over itself: plain rows that say what rubs and open w
       }),
     ],
   });
-  const { router } = await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
+  const { router } = await renderApp(`/org/${ORG_ID}/notifications?filter=all`, { api: createFakeApi(state) });
   await settle(8);
   const row = (id: string) => document.querySelector(`.ib-list [data-n="${id}"]`) as HTMLElement;
   const headline = (id: string) => row(id).querySelector(".ib-row__line")?.textContent;

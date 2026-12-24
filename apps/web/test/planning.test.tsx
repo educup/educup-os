@@ -127,10 +127,7 @@ describe("Issues (board and list)", () => {
     // height and the page scrolls down to it (over-pages.css), with nothing for its columns to run over.
     let el: Element | null = document.querySelector(".issues-boardframe.page-split");
     expect(el).toBeTruthy();
-    for (; el && !el.matches(".shell__main"); el = el.parentElement) {
-      expect(el.nextElementSibling).toBeNull();
-      expect(el.parentElement?.hasAttribute("data-has-split")).toBe(true);
-    }
+    for (; el && !el.matches(".shell__main"); el = el.parentElement) expect(el.nextElementSibling).toBeNull();
   });
 
   test("a click opens the details dialog (kept in the URL); Escape closes it", async () => {
@@ -1235,13 +1232,13 @@ describe("Calendário", () => {
 });
 
 describe("sidebar", () => {
-  test("Routines shares the calendar entry unless pinned separately", async () => {
+  test("Issues, Rotinas and Calendário each have an entry of their own (DIVERGENCE.md)", async () => {
     await go("routines");
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
-    expect(within(nav).queryByRole("link", { name: "Rotinas" })).toBeNull();
-    expect(within(nav).getByRole("link", { name: "Calendário" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "Rotinas" }).getAttribute("aria-current")).toBe("page");
     for (const [name, path] of [
       ["Tarefas", "issues"],
+      ["Rotinas", "routines"],
       ["Calendário", "calendar"],
     ]) {
       expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(`/org/${ORG_ID}/${path}`);

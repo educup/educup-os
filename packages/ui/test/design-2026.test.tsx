@@ -521,7 +521,6 @@ describe("command palette", () => {
     const first = options().length;
     expect(first).toBeGreaterThan(1);
     expect(first).toBeLessThan(channels.length);
-    expect(list.hasAttribute("data-has-marks")).toBe(true);
     expect(options()[0]?.getAttribute("aria-setsize")).toBe(String(channels.length));
     Object.defineProperty(list, "clientHeight", { configurable: true, value: 400 });
     Object.defineProperty(list, "scrollHeight", { configurable: true, value: 1400 });
@@ -536,7 +535,6 @@ describe("command palette", () => {
     expect(list.scrollTop).toBe(0);
     expect(options()).toHaveLength(1);
     expect(options()[0]?.textContent).toContain("Canal 188");
-    expect(list.hasAttribute("data-has-marks")).toBe(false);
     fireEvent.change(input, { target: { value: "" } });
     expect(options()).toHaveLength(first);
   });

@@ -179,7 +179,7 @@
   --row-gap: var(--msg-card-gap);
 }
 /* Two framed events need at least the space between their controls, even in the tighter looks. */
-.channel__messages > .cn-pill--github + .cn-pill--github {
+.channel__messages > .cn-pill--github[data-after="line"] {
   --row-gap: max(var(--msg-part-gap), var(--action-clear));
 }
 .channel__messages > .ac-msg {

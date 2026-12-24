@@ -1356,6 +1356,11 @@ export function withExamplePersonalKeys(api: ApiClient) {
   });
 }
 
+/** In grouped bubbles, which a channel on the web opens in only once chosen (DIVERGENCE.md). */
+export const inBubbles = (s: FakeState) => {
+  for (const o of s.me?.organizations ?? []) o.chatPrefs = { ...o.chatPrefs, channelStyle: "bubbles" };
+};
+
 export function seedState(overrides: Partial<FakeState> = {}): FakeState {
   const walter: Member = {
     userId: "u-walter",

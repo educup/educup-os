@@ -254,9 +254,21 @@ describe("Início", () => {
     expect(screen().queryByRole("region", { name: "Trabalhando agora" })).toBeNull();
     expect(rows("Esperando você")).toHaveLength(4);
   });
+  /** Someone whose own board has a widget keeps the two fixed tiles on it (`keepTiles`). */
+  function tilesOnBoard(api: ApiClient) {
+    const home = api.dashboards.home;
+    api.dashboards.home = async (...args: Parameters<typeof home>) => {
+      const board = await home(...args);
+      return {
+        ...board,
+        tiles: board.tiles.map((tile) => (tile.key === "waiting" ? { ...tile, h: tile.h + 1 } : tile)),
+      };
+    };
+    return api;
+  }
   test("the two fixed tiles fold independently, keep their counts, and return for Organize", async () => {
     const { api, state } = busy();
-    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await renderApp(`/org/${ORG_ID}/home`, { api: tilesOnBoard(api) });
     await settle(6);
     const waiting = "Esperando você";
     const working = "Trabalhando agora";
@@ -281,7 +293,7 @@ describe("Início", () => {
   test("empty tiles explain what appears here and let me go straight to the composer", async () => {
     const state = seedState();
     state.notifications = [];
-    await renderApp(`/org/${ORG_ID}/home`, { api: backend(state) });
+    await renderApp(`/org/${ORG_ID}/home`, { api: tilesOnBoard(backend(state)) });
     await settle(6);
     expect(section("Esperando você").textContent).toContain("Pedidos de aprovação, perguntas e menções");
     expect(within(section("Esperando você")).getByRole("link", { name: "Caixa de entrada" }).getAttribute("href")).toBe(
@@ -295,7 +307,7 @@ describe("Início", () => {
   });
 
   test("the empty message waits for an answer and does not invite a member without an agent to send", async () => {
-    const api = backend(seedState({ agents: [] }));
+    const api = tilesOnBoard(backend(seedState({ agents: [] })));
     const runs = Promise.withResolvers<WorkingRun[]>();
     api.working = { list: () => runs.promise };
     await renderApp(`/org/${ORG_ID}/home`, { api });

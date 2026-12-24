@@ -56,7 +56,7 @@ const PAGES: Record<string, Titled | Keeps | Elsewhere> = {
   "/org/$orgId/dm/person/$userId": { path: at("dm/person/u-joao"), title: "João · Acme" },
   "/org/$orgId/notifications": { path: at("notifications"), title: "Caixa de entrada · Acme" },
   "/org/$orgId/unreads": { path: at("unreads"), title: "Não lidas · Acme" },
-  "/org/$orgId/threads/": { path: at("threads"), title: "Threads · Acme" },
+  "/org/$orgId/threads/": { path: at("threads"), title: "Threads · Caixa de entrada · Acme" },
   // A thread outside the conversations listed (a task's): its own page.
   "/org/$orgId/threads/$threadId": {
     path: async (api) => {
@@ -124,17 +124,18 @@ const PAGES: Record<string, Titled | Keeps | Elsewhere> = {
     path: at(`settings/roles/${ADMIN_ROLE_ID}`),
     title: "Cargos · Configurações · Acme",
   },
+  "/org/$orgId/agents/": { path: at("agents"), title: "Agentes · Acme" },
   "/org/$orgId/agents/$agentId/": { path: at(`agents/${ADA_ID}`), title: "Ada · Agentes · Acme" },
   "/org/$orgId/agents/$agentId/memory": { path: at(`agents/${ADA_ID}/memory`), title: "O que a Ada sabe · Acme" },
   "/org/$orgId/agents/new": { path: at("agents/new"), title: "Criar agente · Acme" },
-  "/login": { path: "/login", state: signedOut, title: "Entrar · agentes.chat" },
-  "/signup": { path: "/signup", state: signedOut, title: "Criar conta · agentes.chat" },
+  "/login": { path: "/login", state: signedOut, title: "Entrar · EducUp OS" },
+  "/signup": { path: "/signup", state: signedOut, title: "Criar conta · EducUp OS" },
   "/reset-password": {
     path: "/reset-password?token=t",
     state: signedOut,
-    title: "Criar uma senha nova · agentes.chat",
+    title: "Criar uma senha nova · EducUp OS",
   },
-  "/download": { path: "/download", title: "Baixar o app · agentes.chat" },
+  "/download": { path: "/download", title: "Baixar o app · EducUp OS" },
   "/privacy": { elsewhere: "legal-pages.test.tsx" },
   "/terms": { elsewhere: "legal-pages.test.tsx" },
   "/dev/gallery": { elsewhere: "nowhere: it opens only in development builds" },
@@ -261,11 +262,11 @@ describe("the tab follows what is on screen", () => {
     if (org) org.mode = "personal";
     const { router } = await renderApp(at("home"), { api: createFakeApi(state) });
     await settle(8);
-    expect(document.title).toBe("Início · agentes.chat");
+    expect(document.title).toBe("Início · EducUp OS");
     // A group conversation goes by its name as written.
     await act(() => router.navigate({ href: at(`c/${ENG_ID}`) }));
     await settle(8);
-    expect(document.title).toBe("eng · agentes.chat");
+    expect(document.title).toBe("eng · EducUp OS");
   });
 });
 

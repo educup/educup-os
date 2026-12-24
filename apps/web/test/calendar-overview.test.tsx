@@ -14,6 +14,8 @@ import { renderApp, screen, settle } from "./render";
 pinFileClock();
 afterEach(() => cleanup());
 const calendar = `/org/${ORG_ID}/calendar`;
+/** The agenda is a view to choose here: the calendar opens on the week (DIVERGENCE.md). */
+const agenda = `${calendar}?view=agenda`;
 const day = toYmd(CALENDAR_NOW);
 const click = async (el: Element) => {
   await act(async () => fireEvent.click(el));
@@ -45,7 +47,7 @@ describe("the calendar's day", () => {
       }));
       return { ...result, routines: [...runs, ...runs].filter((r) => r.at >= from && r.at < to) };
     };
-    const { router } = await renderApp(calendar, { api });
+    const { router } = await renderApp(agenda, { api });
     await settle(10);
     const preview = within(screen().getByRole("region", { name: "Rotinas de hoje" }));
     expect(preview.getAllByRole("link", { name: /Resumo regional/ })).toHaveLength(3);
@@ -74,7 +76,7 @@ describe("the calendar's day", () => {
 
   test("a routine opens in place, a day picked in the month survives the trip through Routines", async () => {
     const api = createFakeApi(seedState());
-    const { router } = await renderApp(calendar, { api });
+    const { router } = await renderApp(agenda, { api });
     await settle(10);
     const routine = screen().getByRole("link", { name: /Erros do Sentry/ });
     expect(routine.getAttribute("href")).toContain("/routines?open=");
@@ -103,7 +105,7 @@ describe("the calendar's day", () => {
       recurrence: "none",
       participants: [],
     });
-    await renderApp(`${calendar}?day=2027-01-26&zone=Asia%2FTokyo`, { api });
+    await renderApp(`${agenda}&day=2027-01-26&zone=Asia%2FTokyo`, { api });
     await settle(8);
     const event = { name: "Virada de plantão, 00:30–00:45" };
     const row = screen().getByRole("button", event);
@@ -128,7 +130,7 @@ describe("the calendar's day", () => {
         status: "pending" as const,
       })),
     });
-    await renderApp(`${calendar}?day=2027-01-26&zone=UTC`, { api });
+    await renderApp(`${agenda}&day=2027-01-26&zone=UTC`, { api });
     await settle(8);
     const proposals = screen().getAllByRole("button", { name: /Proposta de evento/ });
     expect(proposals.map((p) => p.getAttribute("aria-label"))).toEqual([
@@ -155,7 +157,7 @@ describe("the calendar's day", () => {
   });
 
   test("create opens an event or a routine in place", async () => {
-    await renderApp(calendar, { api: createFakeApi(seedState()) });
+    await renderApp(agenda, { api: createFakeApi(seedState()) });
     await settle(8);
     for (const title of ["Novo evento", "Nova rotina"]) {
       const create = screen().getByRole("button", { name: "Criar" });

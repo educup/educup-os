@@ -11,7 +11,17 @@ import { RUN_CODES, runOutcome } from "@agenteschat/client/lib/routine-view";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import type { TFunction } from "i18next";
 import { createI18n } from "@/i18n";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  type FakeState,
+  fakeMachinesOf,
+  inBubbles,
+  ORG_ID,
+  seedState,
+} from "./fake-api";
 import { routineRun } from "./fakes/planning";
 import { renderApp, screen, settle } from "./render";
 
@@ -800,6 +810,7 @@ describe("Chat: what a routine found", () => {
         createdAt: at(2),
       },
     );
+    inBubbles(state);
     const { api } = withRoutines([routine({ id: "rt-s", name: "Sentry diário" })], {}, state);
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(6);
@@ -855,6 +866,7 @@ describe("Chat: what a routine found", () => {
         }),
       ],
     };
+    inBubbles(state);
     const { api } = withRoutines([routine({ id: "rt-bd", name: "Resumo da manhã" })], runs, state);
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(6);

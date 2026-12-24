@@ -283,6 +283,7 @@ label.tw__mark {
   }
   .tw__go .tw__title {
     grid-area: 1 / 2;
+    font-size: min(var(--msg-text), 15px);
   }
   .tw__go .tw__line {
     grid-column: 1 / -1;

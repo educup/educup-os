@@ -66,6 +66,7 @@ const places: RecentPlace[] = [
 
 test("folding recent places leaves See all available, remembers the fold and restores the rows", async () => {
   const state = seedState();
+  if (state.me) localStorage.setItem(`agentes.homeSections.${ORG_ID}.${state.me.user.id}`, JSON.stringify(["recent"]));
   state.recents = places;
   const mount = async () => {
     await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });

@@ -713,14 +713,14 @@ describe("Calendário: views, moves and series", () => {
     expect(within(gutter as HTMLElement).getByRole("img", { name: "Dia todo" })).toBeTruthy();
   });
 
-  test("on a phone the agenda opens with a date picker and a direct switch to the hourly grid", async () => {
+  test("on a phone the agenda has a date picker and a direct switch to the hourly grid", async () => {
     const matchMedia = window.matchMedia;
     window.matchMedia = ((query: string) =>
       query === "(max-width: 640px)"
         ? ({ matches: true, media: query } as MediaQueryList)
         : matchMedia.call(window, query)) as typeof window.matchMedia;
     try {
-      await go(undefined, "");
+      await go(undefined, "?view=agenda");
       expect(screen().getByRole("radio", { name: "Agenda" }).getAttribute("aria-checked")).toBe("true");
       expect(screen().getByRole("region", { name: "Próximos 30 dias" })).toBeTruthy();
       await click(screen().getByRole("button", { name: /^Hoje, .+, Escolher dia$/ }));

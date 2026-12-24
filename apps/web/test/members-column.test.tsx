@@ -114,7 +114,7 @@ describe("the members column", () => {
     expect(body.querySelector(":scope > .channel__col .channel__composer")).toBeTruthy();
   });
 
-  test("the header height is local to the column and survives the next delivery", async () => {
+  test("the page's header height reaches the column beside it, whole and through the next delivery", async () => {
     widthIs(DESKTOP_QUERY);
     const Original = globalThis.ResizeObserver;
     let resize: ((height: number) => void) | undefined;
@@ -144,9 +144,9 @@ describe("the members column", () => {
       const side = column() as HTMLElement;
       for (const measured of [63.5, 60]) {
         resize?.(measured);
-        expect(side.style.getPropertyValue("--side-head-h")).toBe(`${Math.round(measured)}px`);
+        // On the work's sheet, which only the columns read it from (`@property`, side-column.css).
+        expect(side.parentElement?.style.getPropertyValue("--side-head-h")).toBe(`${Math.round(measured)}px`);
       }
-      expect(side.parentElement?.style.getPropertyValue("--side-head-h")).toBe("");
     } finally {
       globalThis.ResizeObserver = Original;
     }
