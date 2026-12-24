@@ -53,6 +53,7 @@ import { recordOutcome } from "../context/outcomes";
 import { sha256 } from "../crypto";
 import { provenReadOnly } from "../databases/guard";
 import { errorNumber, isForeignKeyViolation, isUnexpectedError, ToolOffError } from "../errors";
+import { publishChannelEvent } from "../events";
 import { cutMarked, cutText, inertJson, inertLinks, pgSafeJson, pgSafeText } from "../format";
 import { gitVerbOf } from "../git/hosts/refs";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
@@ -1418,8 +1419,8 @@ export function createToolGateway(deps: {
    * mark in a thread that didn't would leave the words readable from outside it.
    */
   async function markedStep(ctx: ToolContext, connectionId: string | null, data: Record<string, unknown>) {
-    await ctx.db.transaction(async (tx) => {
-      await markThreadConfidential(tx, {
+    const quotedIn = await ctx.db.transaction(async (tx) => {
+      const blanked = await markThreadConfidential(tx, {
         orgId: ctx.orgId,
         channelId: ctx.channelId,
         rootId: ctx.threadRootId,
@@ -1427,9 +1428,12 @@ export function createToolGateway(deps: {
         thinksWith: ctx.thinksWith ?? null,
       });
       await addRunStep(tx, { id: ctx.runId, orgId: ctx.orgId }, "tool_result", data);
+      return blanked;
     });
     ctx.confidential = true;
     noteConfidentialRun(ctx.runId);
+    // An open conversation that quotes the thread reads again, told nothing of why.
+    for (const channelId of quotedIn) await publishChannelEvent(deps.pubsub, { type: "message.revised", channelId });
   }
 
   /**

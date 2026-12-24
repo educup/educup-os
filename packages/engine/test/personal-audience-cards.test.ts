@@ -77,6 +77,8 @@ const META_WRITES: Record<string, string> = {
   question: "question.answered: the message's stored audience",
   reach: "agent.consulting: no words",
   replyChips: "no live event (the reply's chips, read with the message)",
+  replyTo:
+    "message.revised: names the conversation alone; a quote's words changed or emptied with its original, never one held to an audience",
   resolved: "no live event (bookkeeping)",
   secretRequest: "secret.updated: the message's stored audience",
   steeredRunIds: "no live event (bookkeeping)",

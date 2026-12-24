@@ -171,9 +171,12 @@ async function sealMessages(tx: Executor, which: SQL): Promise<string[]> {
 
 /**
  * The excerpts quoted out of a thread before its mark, in its channel's timeline and in private replies (ADR 0334): the
- * quotes stay, with no words.
+ * quotes stay, with no words. Returns the conversations that held one.
  */
-async function blankQuotesOf(tx: Executor, thread: { orgId: string; channelId: string; rootId: string }) {
+async function blankQuotesOf(
+  tx: Executor,
+  thread: { orgId: string; channelId: string; rootId: string },
+): Promise<string[]> {
   const quoted = await tx
     .select({
       id: messages.id,
@@ -189,9 +192,9 @@ async function blankQuotesOf(tx: Executor, thread: { orgId: string; channelId: s
         or(eq(messages.id, thread.rootId), eq(messages.threadId, thread.rootId)),
       ),
     );
-  if (quoted.length === 0) return;
+  if (quoted.length === 0) return [];
   const since = new Date(Math.min(...quoted.map((m) => m.createdAt.getTime())));
-  await tx
+  const blanked = await tx
     .update(messages)
     .set({ meta: sql`jsonb_set(${messages.meta}, '{replyTo,excerpt}', '""'::jsonb)` })
     .where(
@@ -205,14 +208,17 @@ async function blankQuotesOf(tx: Executor, thread: { orgId: string; channelId: s
         }),
         sql`${messages.meta}->'replyTo'->>'messageId' = any(${sql.param(quoted.map((m) => m.id))}::text[])`,
       ),
-    );
+    )
+    .returning({ channelId: messages.channelId });
+  return [...new Set(blanked.map((m) => m.channelId))];
 }
 
 /**
  * Makes a thread confidential, in the caller's transaction (with the step that carries the mark): its row, with the
  * connection that marked it and what thought for the run that read it (the first mark's stays), and on the first mark
  * every message already there is sealed, the root included (it may hold what a person pasted before any mark), and
- * leaves the search index.
+ * leaves the search index. Returns the conversations with a quote of it that lost its words (`blankQuotesOf`), for the
+ * caller to have them read again once this is committed.
  */
 export async function markThreadConfidential(
   tx: Executor,
@@ -223,7 +229,7 @@ export async function markThreadConfidential(
     connectionId?: string | null;
     thinksWith?: string | null;
   },
-): Promise<void> {
+): Promise<string[]> {
   const connection = thread.connectionId ?? null;
   const [row] = rowsOf<{ created: boolean }>(
     await tx.execute(sql`insert into ${confidentialThreads} (org_id, channel_id, root_message_id, connection_ids, thinks_with)
@@ -235,7 +241,7 @@ export async function markThreadConfidential(
           else array_append(${confidentialThreads}.connection_ids, ${connection}::uuid) end
       returning (xmax = 0) as created`),
   );
-  if (!row?.created) return;
+  if (!row?.created) return [];
   // The kept picture of a browser working there may show what it just read (ADR 0040 §22).
   await tx.delete(agentPictures).where(
     inArray(
@@ -247,7 +253,7 @@ export async function markThreadConfidential(
     ),
   );
   await sealMessages(tx, sql`ct.org_id = ${thread.orgId}::uuid and ct.root_message_id = ${thread.rootId}::uuid`);
-  await blankQuotesOf(tx, thread);
+  const quotedIn = await blankQuotesOf(tx, thread);
   await tx.delete(searchDocuments).where(
     and(
       eq(searchDocuments.orgId, thread.orgId),
@@ -310,6 +316,7 @@ export async function markThreadConfidential(
       payload: { kind: "context_item", sourceId: item.id },
     });
   }
+  return quotedIn;
 }
 
 /**
