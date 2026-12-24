@@ -28,12 +28,12 @@ export function nextMark(was: BulkMark, now: BulkMark): BulkMark {
 
 /** Several changes to one task as one save (people or labels marked together), or null when nothing changes. */
 function patchOf(issue: Issue, changes: readonly BulkChange[], plans: readonly ProjectSprints[]): IssuePatch | null {
-  let all: IssuePatch | null = null;
+  let all: IssuePatch = {};
   for (const change of changes) {
-    const patch = bulkPatch({ ...issue, ...(all as Partial<Issue> | null) }, change, plans);
+    const patch = bulkPatch({ ...issue, ...(all as Partial<Issue>) }, change, plans);
     if (patch && patch !== "same") all = { ...all, ...patch };
   }
-  return all;
+  return Object.keys(all).length > 0 ? all : null;
 }
 
 /**

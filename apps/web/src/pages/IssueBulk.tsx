@@ -377,14 +377,14 @@ function GroupPick({ name, groups }: { name: string; groups: { id: string; items
 
 type Act = "stage" | "assignee" | "priority" | "sprint" | "label" | "fields" | "due" | "project" | "delete";
 const ACT_ICON: Record<Act, IconName> = {
-  stage: "layers",
+  stage: "stageProgress",
   assignee: "person",
   priority: "flag",
   sprint: "repeat",
   label: "pin",
   fields: "marker",
   due: "calendar",
-  project: "folder",
+  project: "layers",
   delete: "trash",
 };
 /** Under this the bar has no room for a button each: they fold into one menu. */
