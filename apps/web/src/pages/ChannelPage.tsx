@@ -6490,10 +6490,25 @@ function MessageRow({
         {seenSlot && <SeenMark personId={m.delivery?.readAt ? dmPersonId : undefined} />}
       </>
     ) : null;
-  // In bubbles a receipt waits for the pointer. These stay in sight under an edited bubble and under the last of a run
+  // A bubble with words holds its time, and what became of it beside the time, always in sight (`TIME_IN_BUBBLE`).
+  const timeInside = TIME_IN_BUBBLE && bubbled && !live && !waiting && (bodyShown || voiceInBubble);
+  // In any other a receipt waits for the pointer. These stay in sight under an edited bubble and under the last of a run
   // of mine: they are the answer to "did it arrive".
   const wordsStay =
-    bubbled && !m.local && sentWords !== null && (Boolean(m.editedAt) || (own && (run === "end" || run === "solo")));
+    bubbled &&
+    !timeInside &&
+    !m.local &&
+    sentWords !== null &&
+    (Boolean(m.editedAt) || (own && (run === "end" || run === "solo")));
+  // What the time's place in the bubble says, for the room its last line keeps: the time, then our words beside it.
+  const insideText = [
+    clockWords,
+    m.editedAt && t("messageHistory.edited"),
+    seenSlot && !m.local && !m.delivery?.readAt && (m.delivery?.deliveredAt ? " ✓✓" : " ✓"),
+    !seenSlot && !!m.delivery?.readCount && `✓ ${m.delivery.readCount}`,
+  ]
+    .filter(Boolean)
+    .join("\u2002");
   // What it did to get there (with the workspace's "show the agents' work"): before its words, as the work that led to
   // them, the same place live, kept and saved, never between its words and what it asks after them, where it would
   // break the reading. Compact keeps its words on the name's line: there it comes after them and their cards.
@@ -6615,7 +6630,7 @@ function MessageRow({
         authorLabel={name}
         tags={authorTags}
         time={live ? <RunClock run={live} /> : <time dateTime={m.createdAt}>{clockWords}</time>}
-        timeText={live || !TIME_IN_BUBBLE ? undefined : clockWords}
+        timeText={live || !TIME_IN_BUBBLE ? undefined : insideText}
         gutterTime={
           live || TIME_IN_BUBBLE ? undefined : (
             <time dateTime={m.createdAt}>{formatClock(i18n.language, m.createdAt)}</time>
@@ -6717,6 +6732,7 @@ function MessageRow({
               {(bodyShown || voiceInBubble) && (
                 <MessageText
                   key="body"
+                  data-over={workOver ? "" : undefined}
                   style={{
                     opacity: workOver ? 0.6 : undefined,
                     borderStartStartRadius: caption === "start" ? "var(--bubble-r-joined)" : undefined,

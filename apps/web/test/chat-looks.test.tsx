@@ -112,7 +112,9 @@ describe("the defaults", () => {
       expect(head?.querySelector(".ac-msg__avatar")).toBeNull();
       expect(turn.querySelector(".ac-msg__text > .ac-msg__bubble-face .ac-avatar")).toBeTruthy();
       expect(head?.querySelector(".ac-msg__author")?.textContent).toContain(name);
-      expect(head?.querySelector(".ac-msg__time")?.textContent).toContain(":");
+      // The time is the bubble's, after its words, not the name's.
+      expect(head?.querySelector(".ac-msg__time")).toBeNull();
+      expect(turn.querySelector(".ac-msg__text > .ac-msg__in-time .ac-msg__time")?.textContent).toContain(":");
       // Its name right over its words, or over the work that led to them where the workspace shows it (the tests'
       // fake does): never between them.
       const next = head?.nextElementSibling;
@@ -146,7 +148,7 @@ describe("the defaults", () => {
     expect(row("w1").dataset.look).toBe("left");
   });
 
-  test("a DM opens in light bubbles, with the clock outside the words and reachable by keyboard", async () => {
+  test("a DM opens in light bubbles, with the clock in the bubble after the words and reachable by keyboard", async () => {
     await openDm();
     expect(row("w1").dataset.tone).toBe("light");
     expect(row("w1").classList.contains("ac-msg--own")).toBe(true);
@@ -155,9 +157,9 @@ describe("the defaults", () => {
       expect(turn.dataset.look).toBe("bubbles");
       expect(turn.dataset.names).toBe("false");
       expect(turn.querySelector(".ac-msg__head, .ac-msg__bubble-head, .ac-msg__own-foot")).toBeNull();
-      expect(turn.querySelector(".ac-msg__text .ac-msg__time")).toBeNull();
+      expect(turn.querySelector(".md .ac-msg__time, .ac-msg__bubble-time")).toBeNull();
       expect(turn.querySelector(".ac-visually-hidden button")).toBeNull();
-      const time = turn.querySelector<HTMLElement>(".ac-msg__bubble-time .ac-msg__time");
+      const time = turn.querySelector<HTMLElement>(".ac-msg__text > .ac-msg__in-time .ac-msg__time");
       expect(time?.textContent).toContain(":");
       expect(time?.tabIndex).toBe(0);
       expect(document.getElementById(time?.getAttribute("aria-describedby") ?? "")?.textContent).toBeTruthy();
@@ -268,7 +270,7 @@ describe("grouped bubbles", () => {
         expect(row(last).querySelectorAll(".ac-msg__text > .ac-msg__bubble-face")).toHaveLength(1);
       }
       expect(row(last).querySelector(".ac-msg__bubble-head, .ac-msg__gutter")).toBeNull();
-      expect(row(last).querySelector(".ac-msg__bubble-time .ac-msg__time")).toBeTruthy();
+      expect(row(last).querySelector(".ac-msg__in-time .ac-msg__time")).toBeTruthy();
     }
     const name = row("invite").querySelector(".ac-msg__name");
     expect(name?.textContent).toBe("João Albuquerque de Almeida Santa Cruz");
@@ -278,7 +280,7 @@ describe("grouped bubbles", () => {
     expect(document.querySelectorAll(".ac-msg__bubble-head")).toHaveLength(2);
   });
 
-  test("every bubble of mine keeps its receipt off the words, beside it, and each still opens its own", async () => {
+  test("every bubble of mine keeps its receipt beside its time, and each still opens its own", async () => {
     const state = groupedMessages(seedState());
     const middle = said(ENG_ID, "middle", "u-walter", "A versão azul.", 4.9);
     middle.receipts = { seenBy: [ADA_ID], pickedBy: [], handled: [] };
@@ -291,9 +293,7 @@ describe("grouped bubbles", () => {
     await settle(10);
     for (const id of ["ready", "middle", "share", "done"]) {
       expect(row(id).querySelector(".ac-msg__stamp")).toBeNull();
-      const check = row(id).querySelector<HTMLButtonElement>(
-        ".ac-msg__text > .ac-msg__bubble-check .ac-receipt__check",
-      );
+      const check = row(id).querySelector<HTMLButtonElement>(".ac-msg__text > .ac-msg__in-time .ac-receipt__check");
       expect(check?.getAttribute("aria-label")).toContain("Ada");
       expect(check?.tabIndex).toBe(0);
     }
@@ -305,7 +305,7 @@ describe("grouped bubbles", () => {
     expect(last?.getAttribute("aria-expanded")).toBe("false");
   });
 
-  test("with a person, what became of my words stays in sight under my last bubble, clear of the bar", async () => {
+  test("with a person, what became of my words stays in sight beside each bubble's time, with its room kept", async () => {
     const state = seedState();
     const channelId = seedDm(state, { type: "person", id: "u-joao" }, { body: "x" });
     const delivery = { readCount: 0, readAt: null, deliveredAt: null };
@@ -315,11 +315,16 @@ describe("grouped bubbles", () => {
     ];
     await renderApp(`/org/${ORG_ID}/dm/person/u-joao`, { api: createFakeApi(withChatPrefs(state)) });
     await settle(10);
-    expect(row("two").querySelector(".ac-msg__stamp [aria-label='Entregue']")?.textContent).toBe("✓✓");
-    expect(row("two").querySelector(".ac-msg__bubble-check [role=img]")).toBeNull();
-    // Under the bubbles before it nothing stands: its mark waits for the pointer, as every receipt.
-    expect(row("one").querySelector(".ac-msg__stamp")).toBeNull();
-    expect(row("one").querySelector(".ac-msg__bubble-check [aria-label='Enviada']")?.textContent).toBe("✓");
+    const marks = [
+      ["two", "Entregue", "✓✓"],
+      ["one", "Enviada", "✓"],
+    ] as const;
+    for (const [id, label, mark] of marks) {
+      expect(row(id).querySelector(`.ac-msg__in-time [aria-label='${label}']`)?.textContent).toBe(mark);
+      expect(row(id).querySelector(".ac-msg__stamp, .ac-msg__bubble-check")).toBeNull();
+      // The words' last line keeps room for the mark with the time's, so a short message never runs under it.
+      expect(row(id).style.getPropertyValue("--msg-stamp")).toEndWith(` ${mark}"`);
+    }
   });
 
   test("a DM's check stays beside the message it is about when I send again, and my new one isn't read", async () => {
@@ -336,13 +341,13 @@ describe("grouped bubbles", () => {
     const socket = sockets.last();
     await act(async () => socket.open());
     await settle(2);
-    expect(row("read").querySelector(".ac-msg__text > .ac-msg__bubble-check .ac-receipt__check")).toBeTruthy();
+    expect(row("read").querySelector(".ac-msg__text > .ac-msg__in-time .ac-receipt__check")).toBeTruthy();
     const message = said(channelId, "unread", "u-walter", "Tudo bem?", 4.8);
     await act(async () =>
       socket.push({ type: "event", channelId, event: { type: "message.created", messageId: message.id, message } }),
     );
     await settle(4);
-    expect(row("read").querySelector(".ac-msg__bubble-check .ac-receipt__check")).toBeTruthy();
+    expect(row("read").querySelector(".ac-msg__in-time .ac-receipt__check")).toBeTruthy();
     expect(row("read").querySelector(".ac-msg__stamp")).toBeNull();
     expect(row("unread").querySelector(".ac-receipt__check")).toBeNull();
   });
