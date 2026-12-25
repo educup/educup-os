@@ -50,7 +50,7 @@ export const ISSUE_COLUMN_WIDTHS: Readonly<Record<IssueListColumn, { base: numbe
   criteria: { base: 88, min: 72, max: 220 },
   pullRequest: { base: 116, min: 80, max: 320 },
   assignee: { base: 160, min: 120, max: 360 },
-  stage: { base: 116, min: 80, max: 320 },
+  stage: { base: 124, min: 80, max: 320 },
   sprint: { base: 112, min: 80, max: 320 },
   fields: { base: 120, min: 80, max: 360 },
 };

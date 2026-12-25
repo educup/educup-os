@@ -1007,10 +1007,13 @@ html .issue-list__row:focus-visible:not([data-pointed]) {
     min-width: 0;
     max-width: calc(100% - 20px);
     margin-inline-start: 12px;
+    overflow-wrap: normal;
+  }
+  .issue-table .issue-card__facts > .ac-factline__fact,
+  .issue-table .issue-card__facts .ac-chip__text {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    overflow-wrap: normal;
   }
   .issue-table .issue-card__facts > [data-fact="number"] {
     display: none;

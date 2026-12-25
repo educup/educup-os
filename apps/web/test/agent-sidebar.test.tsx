@@ -197,7 +197,7 @@ describe("coding in a DM", () => {
       expect(main.getByText(text).closest("[data-message-id]")?.querySelectorAll(".thread-line")).toHaveLength(1);
     }
     expect(main.queryByText(/Which browser|Testing the PDF/)).toBeNull();
-    await act(async () => fireEvent.click(within(list).getByRole("button", { name: /Cart discount/ })));
+    await act(async () => fireEvent.click(within(list).getByRole("button", { name: /Cart discount(?!: )/ })));
     await settle(10);
     const thread = within(screen().getByRole("complementary", { name: "Thread" }));
     expect(thread.getByRole("combobox", { name: "Responder na thread" })).toBeTruthy();
@@ -245,7 +245,7 @@ describe("coding in a DM", () => {
     });
     const list = within(section("Threads abertas") as HTMLElement);
     expect(list.getByText(/T3 Code/)).toBeTruthy();
-    await act(async () => fireEvent.click(list.getByRole("button", { name: "Fechar" })));
+    await act(async () => fireEvent.click(list.getByRole("button", { name: "Export PDF: Fechar" })));
     await settle(8);
     expect((await api.threads.get(ORG_ID, root.id)).state).toBe("closed");
     expect(section("Threads abertas")).toBeNull();
@@ -274,7 +274,7 @@ describe("coding in a DM", () => {
     await act(async () => fireEvent.click(toggle() as HTMLElement));
     await settle(8);
     const list = section("Threads abertas") as HTMLElement;
-    await act(async () => fireEvent.click(within(list).getByRole("button", { name: /Next steps/ })));
+    await act(async () => fireEvent.click(within(list).getByRole("button", { name: /Next steps(?!: )/ })));
     await settle(10);
     expect(side()).toBeNull();
     expect(screen().getByRole("complementary", { name: "Thread" })).toBeTruthy();

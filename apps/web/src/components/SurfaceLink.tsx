@@ -195,6 +195,7 @@ function SurfacePrefRow({ entry }: { entry: SurfaceEntry }) {
       <SettingRow
         id={rowId}
         lead={<SurfaceMark id={entry.id} />}
+        fit
         title={surface}
         hint={
           row.kind === "active"

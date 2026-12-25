@@ -974,7 +974,7 @@ describe("the column's Threads", () => {
     await settle(8);
     expect((await api.threads.get(ORG_ID, "m-1")).state).toBe("closed");
     expect(screen().queryByRole("complementary", { name: "Thread" })).toBeNull();
-    await act(async () => fireEvent.click(within(threads).getByRole("button", { name: "Reabrir" })));
+    await act(async () => fireEvent.click(within(threads).getByRole("button", { name: /: Reabrir$/ })));
     await settle(8);
     expect((await api.threads.get(ORG_ID, "m-1")).state).toBe("open");
   });
@@ -1023,7 +1023,7 @@ describe("the column's Threads", () => {
 
     await send("agent.thinking", "reply", second.id);
     expect(threads.querySelectorAll(".ac-aura")).toHaveLength(1);
-    const report = within(threads).getByRole("button", { name: /O relatório/ });
+    const report = within(threads).getByRole("button", { name: /O relatório(?!.*: Fechar)/ });
     expect(report.querySelector(".ac-aura")).toBeTruthy();
     expect(document.querySelectorAll(".thread-line .ac-aura")).toHaveLength(1);
     // The pin has the very same author and message as the active thread.

@@ -223,7 +223,8 @@ function SideThread({
           size="sm"
           iconOnly
           icon={icon}
-          aria-label={label}
+          // Which thread it closes: alone, "Close" would read as closing the panel it stands in.
+          aria-label={`${title}: ${label}`}
           title={label}
           disabled={controls.pending}
           onClick={run}

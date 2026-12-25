@@ -13793,6 +13793,10 @@ html .ac-grouphead__title > button:focus-visible:not([data-pointed]) {
 .ac-toolbar[data-stack] > .ac-toolbar__filters > .ac-filterbar > * {
   flex: none;
 }
+/* Among others the row scrolls to it: a filter keeps its own width, however little of the row the actions leave. */
+.ac-toolbar[data-stack] > .ac-toolbar__filters > .ac-filter:not(:only-child) {
+  max-width: none;
+}
 /* When the search at its floor and the actions can't share the top row, the search takes it alone and the actions lead
    the row under it, the filters scrolling after them, or the actions fill that row when there are no filters. */
 .ac-toolbar[data-stack="split"] > .ac-toolbar__search {
@@ -16740,6 +16744,8 @@ html .ac-carousel__arrow:focus-visible:not([data-pointed]) {
   align-items: center;
   gap: var(--space-1);
   max-width: 100%;
+  /* The line's own height, for a fact with no words of its own (a mark and a count): its mark is set from the top. */
+  min-height: 20px;
   overflow-wrap: anywhere;
 }
 /* Any mark: the kit's icons, a maker's logo drawn in the text's color, 14 on the first line's middle. */
@@ -17195,7 +17201,7 @@ html .ac-carousel__arrow:focus-visible:not([data-pointed]) {
 }
 /* A narrow list (a phone, a side panel) keeps the words their width: the owner is its face, its name in its tip and
    for screen readers. */
-@container ac-itemlist (max-width: 479px) {
+@container ac-itemlist (min-width: 240px) and (max-width: 479px) {
   .ac-itemrow__by > .ac-who > :not(.ac-avatar) {
     position: absolute;
     width: 1px;
@@ -17206,6 +17212,16 @@ html .ac-carousel__arrow:focus-visible:not([data-pointed]) {
   }
   .ac-itemrow__by > .ac-who > .ac-avatar {
     margin-inline-end: 0;
+  }
+}
+/* Narrower still (the chat beside a call), the words take the whole row and the owner goes under them, by name. */
+@container ac-itemlist (max-width: 239px) {
+  .ac-itemrow {
+    row-gap: var(--space-1);
+  }
+  .ac-itemrow > :is(.ac-itemrow__text, .ac-itemrow__by) {
+    grid-column: 1 / -1;
+    grid-row: auto;
   }
 }
 

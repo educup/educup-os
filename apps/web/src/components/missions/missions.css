@@ -381,6 +381,7 @@ a.mi-ref:hover {
 }
 /* The plan's meta: one block, one left edge, one column of labels so the selects line up. */
 .mi-plan__metas {
+  container: mi-plan-metas / inline-size;
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 8px 12px;
@@ -402,6 +403,15 @@ a.mi-ref:hover {
   font-size: var(--text-sm);
   color: var(--muted);
 }
+/* Too narrow for both: what it says stands over its choice, which keeps its words. */
+@container mi-plan-metas (max-width: 300px) {
+  .mi-plan__meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+}
 .mi-plan__label {
   display: inline-flex;
   align-items: center;
@@ -421,6 +431,10 @@ a.mi-ref:hover {
 .mi-plan__who {
   width: auto;
   min-width: min(160px, 100%);
+  max-width: 100%;
+}
+.mi-plan__who > .ac-select {
+  max-width: 100%;
 }
 .mi-plan__foot {
   display: flex;

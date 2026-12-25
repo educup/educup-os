@@ -479,9 +479,15 @@ html .roles-head__name:focus-visible:not([data-pointed]) {
   margin-left: -10px;
   box-shadow: 0 0 0 2px var(--surface-sunken);
 }
+/* On the first line of the words: a name long enough to wrap leaves its marks beside where it starts. */
+.roles-who > :is(.ac-rolemark, .ac-avatar) {
+  align-self: flex-start;
+}
 /* A round mark first sits concentric with the chip's round end. */
 .roles-who:has(> :is(.ac-rolemark, .ac-avatar):first-child) {
   padding-left: 3px;
+  /* The marks' height, so the first line and they share a middle. */
+  line-height: 18px;
 }
 
 /* Canais and Agentes: a checklist row each, its box, icon or face, name and who has it now at the end; when the name

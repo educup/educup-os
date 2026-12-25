@@ -119,10 +119,13 @@ html .iw-chip:focus-visible:not([data-pointed]) {
     translate: 0 calc((1lh - 100%) / 2);
   }
 }
+/* On a narrow screen the title gives way and a long name wraps at its spaces: the state stays whole. */
 .iw-chip__agent {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex: none;
   color: var(--muted);
+}
+.iw-chip > .ac-chip {
+  flex: none;
 }
