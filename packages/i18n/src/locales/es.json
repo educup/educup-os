@@ -10116,7 +10116,7 @@
     },
     "gitlab_git_write": {
       "label": "Hacer push de ramas (git push)",
-      "description": "Hacer push de commits a ramas agentes/{agent}/…: nunca a la rama principal, sin force push, sin tags. Borrar ramas y hacer push a la rama de otra persona piden aprobación antes."
+      "description": "Hacer push de commits a ramas agentes/{agent}/…: nunca a la rama principal, sin force push, sin tags. Borrar ramas y hacer push a la rama de otra persona piden aprobación antes, salvo que el agente no pregunte nunca."
     },
     "gitlab_pr_write": {
       "label": "Abrir merge requests",
@@ -10128,7 +10128,7 @@
     },
     "bitbucket_git_write": {
       "label": "Hacer push de ramas (git push)",
-      "description": "Hacer push de commits a ramas agentes/{agent}/…: nunca a la rama principal, sin force push, sin tags. Borrar ramas y hacer push a la rama de otra persona piden aprobación antes."
+      "description": "Hacer push de commits a ramas agentes/{agent}/…: nunca a la rama principal, sin force push, sin tags. Borrar ramas y hacer push a la rama de otra persona piden aprobación antes, salvo que el agente no pregunte nunca."
     },
     "bitbucket_pr_write": {
       "label": "Abrir pull requests",
@@ -10140,7 +10140,7 @@
     },
     "git_git_write": {
       "label": "Hacer push de ramas (git push)",
-      "description": "Hacer push de commits a ramas agentes/{agent}/…: nunca a la rama principal, sin force push, sin tags. Borrar ramas y hacer push a la rama de otra persona piden aprobación antes."
+      "description": "Hacer push de commits a ramas agentes/{agent}/…: nunca a la rama principal, sin force push, sin tags. Hacer push a la rama de otra persona pide aprobación antes, salvo que el agente no pregunte nunca."
     },
     "github_git_read": {
       "label": "Clonar repositorios (git)",
@@ -10148,7 +10148,7 @@
     },
     "github_git_write": {
       "label": "Hacer push de ramas (git push)",
-      "description": "Hacer push de commits a ramas agentes/{agent}/…: nunca a la rama principal, sin force push, sin tags. Borrar ramas y hacer push a la rama de otra persona piden aprobación antes."
+      "description": "Hacer push de commits a ramas agentes/{agent}/…: nunca a la rama principal, sin force push, sin tags. Borrar ramas y hacer push a la rama de otra persona piden aprobación antes, salvo que el agente no pregunte nunca."
     },
     "telegram_messages_read": {
       "label": "Leer mensajes",
@@ -23714,7 +23714,7 @@
         "testingOnPhone": "Probó en un teléfono",
         "waitingForDevice": "Esperó un dispositivo",
         "readingDashboards": "Miró los paneles",
-        "pushingBranch": "Pidió enviar código",
+        "pushingBranch": "Preparó el envío de código",
         "deletingBranches": "Borró ramas",
         "postingMessage": "Publicó un mensaje",
         "sendingDm": "Envió un mensaje directo",
@@ -23854,7 +23854,7 @@
       "testingOnPhone": "probando en un teléfono",
       "waitingForDevice": "esperando un dispositivo",
       "readingDashboards": "mirando los paneles",
-      "pushingBranch": "pidiendo enviar código",
+      "pushingBranch": "preparando el envío de código",
       "deletingBranches": "borrando ramas",
       "postingMessage": "publicando un mensaje",
       "sendingDm": "enviando un mensaje directo",
