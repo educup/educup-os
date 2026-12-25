@@ -100,7 +100,7 @@ export async function settle(times = 4) {
 export const leave = () => cleanup();
 
 /** Waits for `check` to pass: for what takes real time (sealing a secret). */
-export const until = (check: () => void) => testing.waitFor(check, { timeout: 10_000 });
+export const until = (check: () => void, timeout = 10_000) => testing.waitFor(check, { timeout });
 
 /** As the app's gate: a screen draws once its workspace is known, those before the sign-in at once, and stays. */
 function InWorkspace({ children }: { children: ReactNode }) {
