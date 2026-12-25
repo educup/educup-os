@@ -59,6 +59,7 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
   const status = useAiStatus(orgId);
   const team = dir.agents.filter((a) => !isRightHand(a));
   const held = usePlanHold(orgId, org) !== null;
+  const lead = introLeadKey(held, team.length > 0);
   const setup = useComputerSetup(orgId);
   const checklist = useFirstRun(agent).state;
   // A hold is known with the edition: until then no card, so Connect doesn't flash before the checklist.
@@ -89,16 +90,13 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
           horizon, so arriving reads as one moment, not a new screen (the face leads, the sky is decoration). */}
       {waveFrom !== undefined ? (
         <View style={styles.arrival} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <Animated.View
-            entering={reduced ? FadeIn.duration(200) : FadeIn.duration(400)}
-            style={StyleSheet.absoluteFill}
-          >
+          <Animated.View entering={reduced ? undefined : FadeIn.duration(400)} style={StyleSheet.absoluteFill}>
             <WorkspaceSky fadeTop={0.35} fade={0.6} style={StyleSheet.absoluteFill} />
           </Animated.View>
           <Animated.View
             entering={
               reduced
-                ? FadeIn.duration(200)
+                ? undefined
                 : FadeInUp.duration(420)
                     .delay(120)
                     .easing(Easing.bezier(0.23, 1, 0.32, 1))
@@ -121,8 +119,13 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
           {t(modeKey(org, "rightHand.intro.greeting"), agentGrammar(agent.name))}
         </Text>
         <Text variant="body" tone="ink2">
-          {t(modeKey(org, introLeadKey(held, team.length > 0)))}
+          {t("rightHand.intro.who")}
         </Text>
+        {lead ? (
+          <Text variant="body" tone="ink2">
+            {t(modeKey(org, lead))}
+          </Text>
+        ) : null}
         {waveFrom !== undefined ? (
           <View style={styles.sticker} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <StickerCanvas
@@ -171,11 +174,7 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
           checklist,
           welcomed,
         }) ? (
-          // The question, then its answer as a button that reads as one (bare words under it read as more text).
           <View style={styles.again}>
-            <Text variant="small" tone="muted">
-              {t(modeKey(org, "rightHand.intro.again.question"))}
-            </Text>
             <Button
               variant="secondary"
               size="card"

@@ -16,6 +16,7 @@ import {
   listMessages,
   type MachineStatus,
   machineAgents,
+  OFFLINE_WAIT_WORDS,
   OpencodeBrain,
   openPersonAgentDm,
   PLAN_OPENED_JOB,
@@ -242,6 +243,48 @@ test("its computer asleep and nothing to stand in: one line says why, the run fa
   // Nothing went to the API (no model call recorded for it).
   const usage = await fx.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.agentId, agent.id));
   expect(usage.filter((u) => u.billedTo !== "plan")).toEqual([]);
+});
+
+test("its computer away for what we do to it and nothing to stand in: the run waits for it, saying so, never 'no AI'", async () => {
+  const { fx, deps, lodi, noStandIn } = await world();
+  await noStandIn();
+  await setAgentBrain(deps, fx.owner.id, fx.org.id, (await lodi()).id, { brain: "claude_code", account: ANAS });
+  const agent = await lodi();
+  let turns = 0;
+  const brain: Brain = {
+    kind: "claude_code",
+    async *run() {
+      turns++;
+      yield { type: "done", text: "nope" };
+    },
+  };
+  const maintenance = {
+    kind: "host_maintenance" as const,
+    since: new Date().toISOString(),
+    eta: new Date(Date.now() + 20 * 60_000).toISOString(),
+    detail: null,
+    away: true,
+  };
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: {
+      status: async (id) =>
+        statusOf(id, { online: false, lastSeenAt: new Date(0).toISOString(), moving: true, maintenance }),
+    },
+  });
+  const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, agent.id);
+  await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, dm.id, { body: "oi" });
+  await drainOutbox(fx.db, handlers);
+  const [run] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, agent.id));
+  expect(run?.status).toBe("waiting_input");
+  expect(turns).toBe(0);
+  const posted = await fx.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
+  expect(posted.filter((m) => m.meta.bodyCode === "no_ai")).toEqual([]);
+  // Its line says it waits for its computer, as for any it can't reach, and that it answers then: never which one, nor
+  // why, to people who may not see it (`OFFLINE_WAIT_WORDS`).
+  const waiting = posted.find((m) => m.meta.bodyCode === "brain_unavailable");
+  expect(waiting?.body).toBe(OFFLINE_WAIT_WORDS);
 });
 
 test("its plan's CLI failing and nothing to stand in: its line says what the CLI said", async () => {
@@ -532,12 +575,13 @@ test("its turn goes to the runner as the locked-down chat profile, with no check
   expect(prepared).toBe(0);
   expect(sent[0]).toMatchObject({ op: "brain.turn", permissions: { mode: "chat" }, personalMcp: false, cwd: "" });
   expect(sent[0]).not.toHaveProperty("personWaiting");
+  expect(sent[0]).not.toHaveProperty("inCall");
   sent.length = 0;
   for await (const _ of brain.run(
-    { ...turn, personWaiting: true },
+    { ...turn, personWaiting: true, inCall: true },
     { signal: new AbortController().signal, executeTool: async () => ({ content: "" }) },
   ));
-  expect(sent[0]).toMatchObject({ personWaiting: true });
+  expect(sent[0]).toMatchObject({ personWaiting: true, inCall: true });
   // An older runner reads any mode but `plan` as `work`: nothing is sent to it.
   sent.length = 0;
   hub.status = async (id: string) => statusOf(id, { protocol: LOCKED_BRAIN_PROTOCOL - 1 });

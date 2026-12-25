@@ -160,7 +160,6 @@ export function PeopleAccessDialog({
         add: t("vault.access.add"),
         addList: t("vault.access.add"),
         addSearch: t("vault.access.addSearch"),
-        noResults: t("vault.access.noMatch"),
         removeOf: (name) => t("common.removeName", { name }),
         levelOf: (name) => t("vault.access.levelOf", { name }),
         close: t("common.close"),
@@ -350,7 +349,6 @@ export function AccessBlock({
         editLabel={t("vault.access.editOf", { what: agentsLabel })}
         onEdit={editable ? () => setEditing("agents") : undefined}
       />
-      <p className="vlt-access__sentence">{accessSentence(t, i18n.language, dir, scope, access)}</p>
       {children}
       {editing === "people" && (
         <PeopleAccessDialog access={access} saving={saving} onSave={save} onClose={() => setEditing(null)} />

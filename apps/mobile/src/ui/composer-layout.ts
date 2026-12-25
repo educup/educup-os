@@ -16,3 +16,11 @@ export function composerLayout(
     right: media ? end + button + gap : end,
   };
 }
+
+/** A held take can use the faded attachment tray for hints. Leave the last line to the mic and waveform. */
+export function recordingHintInset(
+  fieldHeight: number,
+  { glass, holding, hasFiles }: { glass: boolean; holding: boolean; hasFiles: boolean },
+) {
+  return glass && holding && hasFiles ? { bottom: fieldHeight } : null;
+}

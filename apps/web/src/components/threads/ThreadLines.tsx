@@ -59,11 +59,14 @@ export const OpenThreadContext = createContext<string | null>(null);
  * "Abrir" for a thread: in a channel, the panel beside it; elsewhere, the
  * thread's own page. `reply` goes straight to its composer.
  */
-function OpenThread({
+export function OpenThread({
   threadId,
   channelId,
   reply,
   pressed,
+  label,
+  title,
+  answer,
   className,
   children,
 }: {
@@ -72,6 +75,10 @@ function OpenThread({
   reply?: boolean;
   /** Open in the panel right now. */
   pressed?: boolean;
+  label?: string;
+  title?: string;
+  /** A pending question can open with the usual reply field focused. */
+  answer?: Message | undefined;
   className?: string;
   children: ReactNode;
 }) {
@@ -86,9 +93,13 @@ function OpenThread({
         type="button"
         className={className}
         aria-pressed={pressed}
+        aria-label={label}
+        title={title}
         onPointerEnter={warm}
         onFocus={warm}
-        onClick={() => actions.openThread?.(threadId)}
+        onClick={() =>
+          answer && actions.replyInThread ? actions.replyInThread(answer) : actions.openThread?.(threadId)
+        }
       >
         {children}
       </button>
@@ -99,6 +110,8 @@ function OpenThread({
       onPointerEnter={warm}
       onFocus={warm}
       className={className}
+      aria-label={label}
+      title={title}
       to="/org/$orgId/threads/$threadId"
       params={{ orgId: org.id, threadId }}
       search={reply ? { reply: true } : undefined}
@@ -124,7 +137,7 @@ export function ThreadReplyLine({ thread, count }: { thread: ThreadInfo; count: 
   const open = openId === thread.id;
   return (
     <OpenThread threadId={thread.id} channelId={thread.channelId} className="thread-line" pressed={open}>
-      <ThreadLineBody people={people} label={replies} work={work} at={at} />
+      <ThreadLineBody people={people} label={replies} work={work} at={at} closed={thread.state === "closed"} />
     </OpenThread>
   );
 }
@@ -201,6 +214,7 @@ export function ThreadLineBody({
   work,
   at,
   replying = false,
+  closed = false,
 }: {
   people: Actor[];
   label: string;
@@ -208,6 +222,8 @@ export function ThreadLineBody({
   at?: string | null;
   /** Every agent in it is replying now: each face wears its own aura. */
   replying?: boolean;
+  /** It closed (by itself, its work done): a check and "Fechada" where a state shows. */
+  closed?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const ago = useAgo();
@@ -251,6 +267,12 @@ export function ThreadLineBody({
           <span className="thread-line__state-words">
             {threadWorkWord(t, work.state, { at: work.laterAt, locale: i18n.language, now })}
           </span>
+        </span>
+      )}
+      {closed && !work && (
+        <span className="thread-line__state thread-line__state--neutral">
+          <Icon name="check" size={14} />
+          <span className="thread-line__state-words">{t("threads.status.closed")}</span>
         </span>
       )}
       {/* Where the words go to screen readers (a phone-wide window), a return keeps its time in sight. */}
@@ -333,18 +355,15 @@ export function ThreadStartLine({
 }
 
 /**
- * A closed thread is one compact line in its channel: "Thread fechada · título · N mensagens". `under`: under its
- * root, which stays (a thread that closed by itself), in place of its replies' line.
+ * A thread someone closed is one compact line in its channel, in its root's place: "Thread fechada · título ·
+ * N mensagens". One that closed by itself keeps its root and its replies' line (`ThreadReplyLine`).
  */
-export function ClosedThreadLine({ thread, under }: { thread: ThreadInfo; under?: boolean }) {
+export function ClosedThreadLine({ thread }: { thread: ThreadInfo }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   return (
-    <div
-      className={under ? "thread-closed thread-closed--under" : "thread-closed"}
-      {...(under ? {} : { "data-message-id": thread.id })}
-    >
+    <div className="thread-closed" data-message-id={thread.id}>
       <span className="thread-closed__text ac-iconline">
         <Icon name="check" size={16} />
         <span>

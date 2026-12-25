@@ -3,17 +3,13 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: var(--msg-card-w);
-  padding: 14px;
-  border-radius: 18px;
-  background: var(--raised);
-  box-shadow: var(--e2), var(--top);
+  padding: var(--msg-card-pad);
 }
 .iw-card__h {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .iw-card__who {
@@ -32,7 +28,7 @@
   flex: none;
 }
 .iw-card__t {
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 650;
   letter-spacing: -0.01em;
   line-height: 1.3;
@@ -55,7 +51,7 @@
   align-items: center;
   gap: 4px;
   margin-left: auto;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 /* Where the issue came from: one event pill (`EventPill`), like the other automatic events of a conversation. */
@@ -88,7 +84,7 @@
   background: var(--raised);
   box-shadow: var(--e1), var(--top);
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--text-sm);
   text-decoration: none;
 }
 .iw-chip:hover {
@@ -123,10 +119,13 @@ html .iw-chip:focus-visible:not([data-pointed]) {
     translate: 0 calc((1lh - 100%) / 2);
   }
 }
+/* On a narrow screen the title gives way and a long name wraps at its spaces: the state stays whole. */
 .iw-chip__agent {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  flex: none;
   color: var(--muted);
+}
+.iw-chip > .ac-chip {
+  flex: none;
 }

@@ -1,12 +1,31 @@
-import type { ConnectorDef } from "@agenteschat/client";
-import { useCatalog } from "@agenteschat/client";
+import type { CodingProvider, ConnectorDef } from "@agenteschat/client";
+import { codingApps, useCatalog } from "@agenteschat/client";
 import type { ConnectedItem } from "@agenteschat/client/lib/connected";
+import type { TFunction } from "i18next";
 import { Suspense, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { lazyDialog } from "@/lib/lazy-dialog";
 import { takeUnfinishedSignIn } from "@/lib/relay-retry";
 import { useToast } from "@/lib/toast";
+
+/** A workspace-only MCP integration can supply its name and directions for finding the server URL. */
+export type TeamServer = { name: string; help: string; mark: CodingProvider };
+
+/** A coding connection is shared with the team whether opened from the store or an agent. */
+export function codingConnectFlow(t: TFunction, provider: CodingProvider): FlowState {
+  const app = codingApps[provider];
+  if (app.target !== "mcp") throw new Error("This coding app uses a paired computer");
+  return {
+    step: 0,
+    def: null,
+    teamServer: {
+      mark: provider,
+      name: app.label,
+      help: [t(app.setup), t(app.access)].join(" "),
+    },
+  };
+}
 
 export type FlowState =
   /**
@@ -26,6 +45,7 @@ export type FlowState =
       url?: string;
       account?: boolean;
       personal?: boolean;
+      teamServer?: TeamServer;
       /** A package requires a separate personal sign-in for the agents named on its card. */
       initialAgentIds?: string[];
       dialog?: boolean;

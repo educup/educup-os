@@ -21,7 +21,6 @@ const zoneLabels: TimezoneSelectLabels = {
     Antarctica: "Antarctica",
     Other: "Other",
   },
-  noResults: "No time zone found",
   list: "Time zones",
 };
 
@@ -43,15 +42,15 @@ const labels: RecurrenceLabels = {
     SA: { short: "Sat", long: "Saturday" },
     SU: { short: "Sun", long: "Sunday" },
   },
-  onDay: "On day",
-  onThe: "On the",
+  onDay: "Date",
+  onThe: "Weekday",
   nth: (n) => (n === -1 ? "last" : `${n}${suffix[ordinal.select(n)] ?? "th"}`),
   lastBusinessDay: "Last business day",
   yearlyOn: "Every year on October 14",
   times: "Times",
   addTime: "Add a time",
   removeTime: "Remove time",
-  from: "Starting at",
+  from: "First run at",
   period: "Period",
   starts: "Starts",
   ends: "Ends",
@@ -187,5 +186,14 @@ export const LongSummary: Story = {
       "Friday, October 16",
       "Monday, October 19",
     ],
+  },
+};
+
+export const Event: Story = {
+  name: "Custom event repetition",
+  args: {
+    event: true,
+    value: { ...base, freq: "weekly", interval: 2, byWeekday: ["MO", "WE"], count: 8 },
+    summary: "Every 2 weeks on Monday and Wednesday, 8 times",
   },
 };

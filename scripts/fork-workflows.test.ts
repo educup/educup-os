@@ -37,7 +37,7 @@ test("every workflow that invokes Expo or EAS disables CLI analytics", async () 
       }
     }
   }
-  expect(checked).toEqual(expect.arrayContaining(["android.yml", "ios.yml", "phone.yml", "mobile.yml", "ci.yml"]));
+  expect(checked).toEqual(expect.arrayContaining(["android.yml", "ios.yml", "mobile.yml", "ci.yml"]));
 });
 
 test("the fork cannot publish to the upstream image registry", async () => {

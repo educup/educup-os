@@ -1,10 +1,11 @@
 import type { ArtifactFilters, ArtifactKind, MissionListQuery, NotificationFilter } from "@agenteschat/client";
-import { addDays, type CalendarView, startOfDay, viewRange } from "@agenteschat/client/lib/calendar";
+import { addDays, startOfWeek } from "@agenteschat/client/lib/calendar";
 import type { DriveSort, DriveWho } from "@agenteschat/client/lib/drive";
 import { dateOnly } from "@agenteschat/client/lib/format";
 import { type InboxFilter, inboxListFilter, isHistoryFilter } from "@agenteschat/client/lib/notifications";
-import { PHONE_QUERY } from "@/components/NavDrawer";
-import { matchesNow } from "@/hooks/useMatchMedia";
+import type { WebCalendarView } from "@/components/calendar/CalendarHeader";
+import type { CalendarSearch } from "@/lib/calendar-search";
+import { STORAGE_KEYS, storage } from "@/lib/storage";
 import type { ThreadsTab } from "./thread-tabs";
 
 /*
@@ -53,20 +54,42 @@ export function driveFilters({
   return f;
 }
 
-/** The calendar's view and the day it stands on. A phone's width holds one day's column, not seven unreadable ones. */
-export const calendarOpensOn = (day: string | undefined, today: Date): { view: CalendarView; focus: Date } => ({
-  view: matchesNow(PHONE_QUERY) ? "day" : "week",
-  focus: startOfDay(day ? dateOnly(day) : today),
-});
+/** Under this the month is a small one and the week shows three days. */
+export const CALENDAR_COMPACT = 760;
 
-/** The calendar's two reads: the days on screen, and the two weeks its "Upcoming" looks through. */
-export function calendarReads(view: CalendarView, focus: Date, now: Date) {
-  const { from, to } = viewRange(view, focus);
-  const day = startOfDay(now);
+/** Where this person's last view of a workspace's calendar is kept. */
+export const calendarViewKey = (orgId: string, userId: string) => `${STORAGE_KEYS.calendarView}.${userId}.${orgId}`;
+
+const isCalendarView = (v: unknown): v is WebCalendarView => v === "agenda" || v === "week" || v === "month";
+
+/**
+ * The calendar's view and the day it stands on: the one its address names, else the one this person left, else the week
+ * (held, DIVERGENCE.md: upstream's opens on the schedule). A linked event opens in the schedule, which always has room
+ * for its card.
+ */
+export function calendarOpensOn(
+  search: Pick<CalendarSearch, "open" | "day" | "view">,
+  viewKey: string,
+  today: Date,
+): { view: WebCalendarView; focus: Date } {
+  const saved = storage.get(viewKey);
   return {
-    range: [from.toISOString(), to.toISOString()] as const,
-    soon: [day.toISOString(), addDays(day, 14).toISOString()] as const,
+    view: search.view ?? (search.open ? "agenda" : isCalendarView(saved) ? saved : "week"),
+    focus: search.day ? dateOnly(search.day) : today,
   };
+}
+
+/** The days the calendar reads for a view: `to` is the first one after them. */
+export function calendarDays(view: WebCalendarView, focus: Date, compact: boolean, weekStart: 0 | 1) {
+  const month = new Date(focus.getFullYear(), focus.getMonth(), 1);
+  const days = compact ? 3 : 7;
+  const from = view !== "week" ? month : compact ? focus : startOfWeek(focus, weekStart);
+  // The schedule reads on into the next month, so the end of one is not the end of what comes.
+  const to =
+    view === "week"
+      ? addDays(from, days)
+      : new Date(month.getFullYear(), month.getMonth() + (view === "agenda" ? 2 : 1), 1);
+  return { month, days, from, to };
 }
 
 /** The inbox's filter when its address names none. */

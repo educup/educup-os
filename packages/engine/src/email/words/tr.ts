@@ -13,6 +13,15 @@ export const words: EmailWords = {
       ? atHost(`${brand.name} sunucusu tarafından gönderildi.`, "Sunucu:", host)
       : `${brand.name} tarafından gönderildi.`,
   fallback: "Düğme çalışmıyor mu? Bu adresi tarayıcınıza kopyalayın:",
+  help: {
+    replyOrApp: [
+      "Sorunuz mu var? Bu e-postayı yanıtlayın ya da uygulamadaki ",
+      { b: "Bize ulaşın" },
+      " seçeneğini kullanın.",
+    ],
+    app: ["Sorunuz mu var? Uygulamadaki ", { b: "Bize ulaşın" }, " seçeneğini kullanın."],
+    write: (email) => ["Sorunuz mu var? ", { mail: email }, " adresine yazın."],
+  },
   role: { owner: "sahip", member: "üye" },
   anAgent: "Bir ajan",
   someone: "Biri",
@@ -165,7 +174,7 @@ export const words: EmailWords = {
       `${computer} (${org}) üzerinde ${size} alanın ${used} kadarı kullanımda. Dolduğunda ajanlar hiçbir şey kaydedemez.`,
     fills:
       "Genelde onu dolduranlar: ajanların dosyaları ve projeleri, paket yöneticilerinin, tarayıcıların ve derleme araçlarının önbellekleri, node_modules klasörleri ve kapsayıcı imajları. Bir ajandan önbellekleri ve geçici dosyaları temizlemesini, kimsenin kullanmadığı şeyleri silmesini isteyin.",
-    bigger: (gb) => `Başka bir plan ${gb} disk ile gelir.`,
+    bigger: (gb) => `Başka bir plan ${gb} depolama ile gelir.`,
     button: "Yer kaplayanları görün",
     why: (org) => `Bu e-postayı ${org} çalışma alanının sahibi veya yöneticisi olduğunuz için aldınız.`,
   },
@@ -210,7 +219,6 @@ export const words: EmailWords = {
       { b: org },
       " çalışma alanının bilgisayarı açık ve kurulu, her ajan için ayrı bir kullanıcısı var.",
     ],
-    facts: { cpus: "CPU", memory: "Bellek", disk: "Disk" },
     next: "Sonraki adımlar",
     steps: {
       ai: [
@@ -677,8 +685,7 @@ export const words: EmailWords = {
         { b: display },
         ` (${surface}) bu adresle bir ${brand.name} hesabı oluşturmak istedi. Bu sensen kodu oradaki sohbete yaz.`,
       ],
-      onlyYou: "Sen değil misin? Bu kodu kimseye verme. Kodu yazan kişi senin adresinle bir hesap alır.",
-      small: "10 dakika geçerli. Sen değilsen bu e-postayı yok say.",
+      small: "10 dakika geçerli. Kimseyle paylaşma. Sen değilsen bu e-postayı yok say.",
       why: (surface) =>
         `Bu e-postayı, biri ${surface} üzerinden ${brand.name} hesabı oluşturmak için bu adresi yazdığı için aldın.`,
     },
@@ -686,10 +693,9 @@ export const words: EmailWords = {
       preheader: "Hesabını bağlamak için sohbete yaz. 10 dakika geçerli.",
       body: (surface, display) => [
         { b: display },
-        ` (${surface}) senin adına asistanınla konuşmak istedi. Bu sensen kodu oradaki sohbete yaz. Çalışma alanın oluşturulur ve sohbet ona bağlanır.`,
+        ` (${surface}) senin adına asistanınla konuşmak istedi. Bu sensen kodu oradaki sohbete yaz.`,
       ],
-      onlyYou: "Sen değil misin? Bu kodu kimseye verme. Kodu yazan kişi senin adına asistanınla konuşur.",
-      small: "10 dakika geçerli. Sen değilsen bu e-postayı yok say.",
+      small: "10 dakika geçerli. Kimseyle paylaşma. Sen değilsen bu e-postayı yok say.",
       why: (surface) => `Bu e-postayı, biri ${surface} üzerinden ${brand.name} hesabını bağlamak istediği için aldın.`,
     },
     unavailable: {

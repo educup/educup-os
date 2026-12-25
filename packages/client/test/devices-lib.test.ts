@@ -6,15 +6,19 @@ import type { ComputerDevice, DeviceAudience, PhoneDevice } from "../src/api/typ
 import { browserExtensionUrl } from "../src/lib/browser-extension";
 import {
   ANDROID_USB_DRIVERS,
+  accessText,
   androidNotShowing,
   androidStage,
   androidSteps,
   audienceWords,
   browserAccess,
+  browserHostChoices,
+  browserLine,
+  browserName,
   browserPairingText,
-  browserRows,
   browserStatus,
   controlRefusalText,
+  type DeviceRow,
   deviceCounts,
   deviceNoticeOf,
   deviceRows,
@@ -53,6 +57,7 @@ import {
   screenGesture,
   shareInternetHint,
   shareInternetText,
+  shownStatus,
   spilledText,
   spillOfUse,
   spillUseOf,
@@ -68,6 +73,7 @@ import {
   wifiHosts,
   wifiPairLive,
   wifiPairText,
+  workFailedLines,
   XCODE_FIX_COMMAND,
   xcodeBlockedOf,
   xcodeFixLive,
@@ -89,6 +95,7 @@ const phone = (p: Partial<PhoneDevice>): PhoneDevice => ({
   platform: "android",
   phoneKind: "device",
   name: "Pixel 8",
+  description: "",
   model: "Pixel 8",
   osVersion: "16",
   hostMachineId: "m",
@@ -105,6 +112,7 @@ const computer = (c: Partial<ComputerDevice>): ComputerDevice => ({
   id: "m",
   machineKind: "connected",
   name: "Sam's MacBook Pro",
+  description: "",
   os: "darwin",
   arch: "arm64",
   hostname: "sams-mbp",
@@ -292,6 +300,10 @@ describe("who can use it", () => {
   });
 });
 
+/** A row's id: its device's, its browser's, or the heading's kind. */
+const rowId = (r: DeviceRow) =>
+  r.kind === "browser" ? r.browser.id : r.kind === "otherBrowsers" ? r.kind : r.device.id;
+
 describe("the list", () => {
   const list = [
     computer({ id: "m", phones: [phone({ id: "p1" }), phone({ id: "p2", name: "iPhone 16", platform: "ios" })] }),
@@ -299,9 +311,9 @@ describe("the list", () => {
     computer({ id: "b", name: "build-box", os: "linux" }),
   ];
   test("the workspace computer first, phones under their host", () => {
-    expect(deviceRows(list, "all").map((r) => r.device.id)).toEqual(["w", "m", "p1", "p2", "b"]);
-    expect(deviceRows(list, "computers").map((r) => r.device.id)).toEqual(["w", "m", "b"]);
-    expect(deviceRows(list, "phones").map((r) => [r.device.id, r.kind === "phone" && r.nested])).toEqual([
+    expect(deviceRows(list, "all").map(rowId)).toEqual(["w", "m", "p1", "p2", "b"]);
+    expect(deviceRows(list, "computers").map(rowId)).toEqual(["w", "m", "b"]);
+    expect(deviceRows(list, "phones").map((r) => [rowId(r), r.kind === "phone" && r.nested])).toEqual([
       ["p1", false],
       ["p2", false],
     ]);
@@ -321,10 +333,11 @@ describe("the list", () => {
         { id: "other", name: "Extra" },
       ],
     };
-    expect(browserRows(data, "all", "CAFE")).toEqual([b]);
-    expect(browserRows(data, "browsers", "traba")).toEqual([b]);
-    expect(browserRows(data, "computers")).toEqual([]);
-    expect(browserRows(data, "all", "extra")).toEqual([]);
+    const browsers = (filter: Parameters<typeof deviceRows>[1], q = "") => deviceRows([], filter, q, data).map(rowId);
+    expect(browsers("all", "CAFE")).toEqual(["b"]);
+    expect(browsers("browsers", "traba")).toEqual(["b"]);
+    expect(browsers("computers")).toEqual([]);
+    expect(browsers("all", "extra")).toEqual([]);
     expect(browserAccess(data, b)).toEqual([{ id: "dev", name: "Café" }]);
     expect(browserStatus(b)).toEqual({ kind: "ready" });
     expect(browserStatus({ ...b, online: false, paused: true })).toEqual({ kind: "paused", until: null });
@@ -338,9 +351,72 @@ describe("the list", () => {
       "https://example.com:8443/downloads/agentes-chat-chromium.zip",
     );
   });
+  test("a browser sits under the computer it runs on; the others under their own heading, last", () => {
+    const browser = (id: string, name: string, machineId?: string | null) => ({
+      id,
+      name,
+      agentIds: ["dev"],
+      online: true,
+      paused: false,
+      lastSeenAt: null,
+      machineId,
+    });
+    const data = {
+      browsers: [browser("on-mac", "", "m"), browser("old", "Work"), browser("gone", "", "removed-computer")],
+      browserAgents: [{ id: "dev", name: "Café" }],
+    };
+    expect(deviceRows(list, "all", "", data).map(rowId)).toEqual([
+      "w",
+      "m",
+      "p1",
+      "p2",
+      "on-mac",
+      "b",
+      "otherBrowsers",
+      "old",
+      "gone",
+    ]);
+    const nested = deviceRows(list, "all", "", data).find((r) => rowId(r) === "on-mac");
+    expect(nested?.kind === "browser" && nested.nested && nested.host?.id).toBe("m");
+    // Its computer's name finds it under that computer; Browsers lists it alone, its computer known.
+    expect(deviceRows(list, "all", "macbook", data).map(rowId)).toEqual(["m", "p1", "p2", "on-mac"]);
+    expect(deviceRows(list, "all", "café", data).map(rowId)).toEqual(["m", "on-mac", "otherBrowsers", "old", "gone"]);
+    const alone = deviceRows(list, "browsers", "", data);
+    expect(alone.map((r) => r.kind === "browser" && [r.browser.id, r.host?.id ?? null, r.nested])).toEqual([
+      ["on-mac", "m", false],
+      ["old", null, false],
+      ["gone", null, false],
+    ]);
+    // No computer at all: no heading over the browsers.
+    expect(deviceRows([], "all", "", data).map(rowId)).toEqual(["on-mac", "old", "gone"]);
+    expect(deviceRows(list, "phones", "", data).some((r) => r.kind === "browser")).toBe(false);
+  });
+
+  test("a browser's name and line, and the computers it may say it runs on", () => {
+    const b = { name: "" };
+    expect(browserName(t, b, "Sam's MacBook Pro")).toBe("Chrome on Sam's MacBook Pro");
+    expect(browserName(t, b, null)).toBe("My browser");
+    expect(browserName(t, { name: "Work" }, "Sam's MacBook Pro")).toBe("Work");
+    expect(browserLine(t, b, 2)).toBe("Browser · 2 agents");
+    expect(browserLine(t, b, 0, "Sam's MacBook Pro")).toBe("Browser · No agents");
+    expect(browserLine(t, { name: "Work" }, 1, "Sam's MacBook Pro")).toBe("Browser · on Sam's MacBook Pro · 1 agent");
+    const mine = computer({ id: "mine", ownerUserId: "sam" });
+    const server = computer({ id: "server", ownerUserId: "sam", systemMode: true });
+    const theirs = computer({ id: "theirs", ownerUserId: "ana" });
+    const cloud = computer({ id: "cloud", ownerUserId: "sam", machineKind: "managed" });
+    expect(browserHostChoices([mine, server, theirs, cloud], "sam").map((d) => d.id)).toEqual(["mine"]);
+  });
+
+  test("who can use it, as a row's words", () => {
+    const owner = { mode: "owner" as const, userIds: [], roleIds: [] };
+    expect(accessText(t, computer({ id: "m", audience: owner }), "Sam Rivera")).toBe("Only Sam");
+    const mac = computer({ id: "m", audience: owner });
+    expect(accessText(t, phone({ id: "p", audience: null }), "Sam Rivera", mac)).toBeNull();
+  });
+
   test("a search keeps a matching phone under its host", () => {
-    expect(deviceRows(list, "all", "iphone").map((r) => r.device.id)).toEqual(["m", "p2"]);
-    expect(deviceRows(list, "all", "BUILD").map((r) => r.device.id)).toEqual(["b"]);
+    expect(deviceRows(list, "all", "iphone").map(rowId)).toEqual(["m", "p2"]);
+    expect(deviceRows(list, "all", "BUILD").map(rowId)).toEqual(["b"]);
   });
 });
 
@@ -955,6 +1031,26 @@ test("a computer's wait for an OS permission: what and where, the one way on, an
   expect(permissionWaitLines(pt, { ...disk, permission: "screen" }, "iMac").title).toBe(
     "Aguardando Gravação de Tela em iMac",
   );
+});
+
+test("an online computer where agents can't run anything needs someone, not Ready; and its words", () => {
+  const workFailed = { agentIds: ["a", "b"], since: "2026-12-23T18:00:00.000Z", error: "Failed to listen at ::1" };
+  expect(shownStatus(computer({ workFailed }))).toEqual({ kind: "needs_you", reason: "work_failed" });
+  expect(shownStatus(computer({ workFailed: null }))).toEqual({ kind: "ready" });
+  // An older server says nothing of it.
+  expect(shownStatus(computer({}))).toEqual({ kind: "ready" });
+  // Other agents work there now, or it is away: that state stays.
+  const busy = { kind: "busy", running: 1, max: 1 } as const;
+  expect(shownStatus(computer({ workFailed, status: busy }))).toEqual(busy);
+  const off = { kind: "offline", lastSeenAt: null } as const;
+  expect(shownStatus(computer({ workFailed, status: off }))).toEqual(off);
+  expect(workFailedLines(t, workFailed, "Build PC")).toEqual({
+    title: "2 agents can't run anything on Build PC",
+    next: "Their commands, tasks and browser don't start there. Restart the computer and, if it goes on, update EducUp OS on it.",
+    said: "What it said: Failed to listen at ::1",
+  });
+  const one = workFailedLines(t, { ...workFailed, agentIds: ["a"], error: null }, "Build PC");
+  expect([one.title, one.said]).toEqual(["1 agent can't run anything on Build PC", null]);
 });
 
 test("Ligar on an offline simulator, Desligar on one running and free; never a real phone, its Mac away, or held", () => {

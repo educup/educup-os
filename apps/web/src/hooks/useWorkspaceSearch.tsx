@@ -219,5 +219,11 @@ export function HeaderSearchProvider({ children }: { children: ReactNode }) {
 /** Null outside a workspace's pages (the header shows no field there). */
 export const useHeaderSearch = () => useWhileShown(useContext(HeaderSearchContext), (search) => search);
 
+/**
+ * The header search as it is when called, for an effect: a conversation the pool shows again runs its effects before
+ * it is drawn with what changed in the search while it was hidden.
+ */
+export const useHeaderSearchNow = () => useContext(HeaderSearchContext).get;
+
 /** The results "Ir para" brings along, for a conversation: it draws no search, so it never draws with one. */
 export const useSearchCarry = () => useContext(SearchCarryContext);

@@ -111,6 +111,56 @@ test("pair once, with no grants, and keep browser names and tokens private even 
   expect((await redeem(expired.code)).status).toBe(401);
 });
 
+test("a browser on its owner's only computer of that system is listed under it and named after it", async () => {
+  const { owner, orgId, issue, list, pairPath } = await setup();
+  const [ada] = await t.db.select().from(schema.users).where(eq(schema.users.email, "ada@example.com"));
+  if (!ada) throw new Error("no owner");
+  const visitor = await joinByInvitation(t, owner, orgId, "kai@example.com");
+  const [kai] = await t.db.select().from(schema.users).where(eq(schema.users.email, "kai@example.com"));
+  const computer = async (name: string, os: string, pairedByUserId = ada.id, extra = {}) => {
+    const [m] = await t.db
+      .insert(schema.machines)
+      .values({ orgId, name, os, pairedByUserId, ...extra })
+      .returning({ id: schema.machines.id });
+    if (!m) throw new Error("no machine");
+    return m.id;
+  };
+  const mac = await computer("Ada's Mac mini", "darwin");
+  await computer("Ada's server", "linux", ada.id, { executors: { mode: "system" } });
+  await computer("Kai's laptop", "windows", kai?.id);
+  const pairAs = async (agent: string) => {
+    const { code } = await issue();
+    const r = await t.app.request("/api/browser-devices/pair", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "chrome-extension://example", "user-agent": agent },
+      body: JSON.stringify({ code, name: "My browser" }),
+    });
+    return read<{ token: string; browser: PairedBrowser }>(r);
+  };
+  const onMac = await pairAs("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/143.0.0.0");
+  expect(onMac.browser.name).toBe("Ada's Mac mini");
+  // Kai's Windows computer isn't Ada's, and a server never counts.
+  const onWindows = await pairAs("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/143.0.0.0");
+  const onLinux = await pairAs("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/143.0.0.0");
+  expect((await list()).browsers.map((b) => [b.id, b.name, b.machineId])).toEqual([
+    [onMac.browser.id, "", mac],
+    [onWindows.browser.id, "My browser", null],
+    [onLinux.browser.id, "My browser", null],
+  ]);
+  // Its owner moves it to one of their own computers, never someone else's or a server.
+  const edit = (id: string, machineId: string | null, actor: Browser = owner) =>
+    actor(`${pairPath}/${id}`, { method: "PATCH", json: { machineId } });
+  const kais = await computer("Kai's desktop", "darwin", kai?.id);
+  expect((await edit(onWindows.browser.id, kais)).status).toBe(400);
+  expect([403, 404]).toContain((await edit(onWindows.browser.id, mac, visitor)).status);
+  expect((await edit(onWindows.browser.id, mac)).status).toBe(204);
+  expect((await edit(onMac.browser.id, null)).status).toBe(204);
+  expect((await list()).browsers.map((b) => b.machineId)).toEqual([null, mac, null]);
+  // Two Macs of hers: a new browser isn't guessed onto either.
+  await computer("Ada's MacBook Air", "darwin");
+  const unsure = await pairAs("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/143.0.0.0");
+  expect(unsure.browser.name).toBe("My browser");
+});
 async function chatting() {
   const fixture = await setup();
   const { orgId, agentId } = fixture;
@@ -236,6 +286,12 @@ test("the real gateway routes only the owner's DM to its chosen browser and acce
   expect(output.content).toContain("Your orders [marker removed]");
   expect((await extension("answer", { id, answer })).status).toBe(409);
   expect(await t.db.select().from(schema.browserDeviceCalls)).toHaveLength(0);
+
+  // A secret's label is not its value: refused before the browser hears of it.
+  const label = { deviceId: browser.id, action: "fill", tab: "order", ref: "e1", text: "[secret:ACME_TOKEN]" };
+  const refused = await invoke(label);
+  expect(refused.isError).toBe(true);
+  expect(refused.content).toContain("browser_type_secret");
 
   const available = async () => (await t.engine.tools.list(ctx)).some((tool) => tool.name === "personal_browser");
   expect(await available()).toBe(true);

@@ -1,4 +1,5 @@
 import { type ApiClient, type ArtifactDetail, newClientId, uploadUntilAnswered } from "@agenteschat/client";
+import { withServerTries } from "@agenteschat/client/lib/errors";
 
 type Place = Omit<NonNullable<Parameters<ApiClient["artifacts"]["upload"]>[2]>, "id">;
 
@@ -30,7 +31,8 @@ export function stoppableUpload(api: ApiClient, orgId: string, file: File, place
   const start = () => {
     const mine = new AbortController();
     going = mine;
-    uploadUntilAnswered((how) => api.artifacts.upload(orgId, file, { id, ...place }, how), {
+    // A failure of the server's own (a 5xx, its busy limit) goes again by itself before it counts as one.
+    uploadUntilAnswered((how) => withServerTries(() => api.artifacts.upload(orgId, file, { id, ...place }, how)), {
       signal: mine.signal,
       onProgress: (share) => {
         sent = share;

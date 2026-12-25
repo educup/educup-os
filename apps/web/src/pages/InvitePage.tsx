@@ -25,6 +25,7 @@ import {
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { brand } from "@agenteschat/i18n/brand";
 import {
+  AvatarStack,
   Button,
   cx,
   type Expression,
@@ -39,7 +40,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 import { type FormEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -50,6 +51,7 @@ import { rememberSignIn, SocialButtons, useSocialProviders } from "@/components/
 import { useNow } from "@/hooks/useNow";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { inDesktopApp } from "@/lib/desktop";
 import { useHumanCheck } from "@/lib/human-check";
 import { lookOf } from "@/lib/look";
@@ -249,11 +251,11 @@ function OrgLine({ org }: { org: OrgFacts }) {
         </span>
         {crew && (
           <span className="invite__crew">
-            <span className="invite__faces" aria-hidden="true">
+            <AvatarStack className="invite__faces" aria-hidden="true">
               {agents.map((a) => (
                 <AgentAvatar key={a.id} name={a.name} appearance={lookOf(a)} size="xs" />
               ))}
-            </span>
+            </AvatarStack>
             <span>{crew}</span>
           </span>
         )}
@@ -692,10 +694,7 @@ function EmailInvitation({
       t(modeKey(preview, "invite.newPasswordLead"), { org }),
     ],
     password: wrong ? [t("auth.flow.wrong")] : [t("auth.flow.password"), t("invite.passwordLead")],
-    social: [
-      calledYou,
-      providers.length > 0 ? t("invite.socialLead", { providers: providerNames }) : t("auth.flow.socialLead"),
-    ],
+    social: providers.length > 0 ? [calledYou, t("invite.socialLead", { providers: providerNames })] : [calledYou],
     forgot: [t("auth.flow.forgot")],
     sent: [t("auth.flow.sent", { email: invited }), t("auth.flow.sentLead")],
   };

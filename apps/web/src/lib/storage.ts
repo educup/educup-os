@@ -92,8 +92,14 @@ export const STORAGE_KEYS = {
   sidebarCollapsed: "agentes.sidebar.collapsed",
   /** Prefix (`.<user id>.<org id>`): the sidebar categories that person closed in that workspace (JSON array of ids). */
   sidebarSections: "agentes.sidebar.sections",
+  /** Prefix (`.<user id>.<org id>`): which Home sections this person folded in this browser. */
+  homeFolded: "agentes.home.folded",
+  /** The widgets each person views in color in this browser (ADR 0346 §3). */
+  colorfulWidgets: "agentes.widgets.colorful",
   /** Prefix (`.<user id>.<org id>`): "1" or "0", the person opened or closed a channel's members column there. */
   membersColumn: "agentes.members.column",
+  /** Prefix (`.<user id>.<org id>`): the calendar's view that person left it on there (schedule, week or month). */
+  calendarView: "agentes.calendar.view",
   /** Prefix (`.<user id>.<org id>`): "1" or "0", the person opened or closed the sidebar of a DM with an agent there. */
   dmSidebar: "agentes.dm.sidebar",
   /** Prefix (`.<user id>.<org id>`): the width (px) the person dragged a live file's conversation to there. */
@@ -114,6 +120,10 @@ export const STORAGE_KEYS = {
   codeTabs: "agentes.code.tabs",
   /** Prefix (`.<user id>.<org id>`): the width (px) of a conversation's right column, a DM's or a channel's (`PanelGrip`). */
   sideColumnWidth: "agentes.sideColumn.width",
+  /** Prefix (`.<user id>.<org id>`): the width (px) of the column beside a call's tiles, its chat or its people. */
+  callSideWidth: "agentes.call.sideWidth",
+  /** Prefix (`.<user id>.<org id>`): the height (px) of a call's captions (`PanelGrip`). */
+  callCaptionsHeight: "agentes.call.captionsHeight",
   /** Prefix (`.<user id>.<org id>`): the right column's sections that person folded there (JSON array of ids). */
   sideColumnFolded: "agentes.sideColumn.folded",
   /** The server release whose notice this browser already showed (`ServerUpdateNotice`). */
@@ -122,6 +132,8 @@ export const STORAGE_KEYS = {
   outagesDismissed: "agentes.outages.dismissed",
   /** The workspace computer's notice the person closed (`setupNoticeKey`), until its state changes. */
   setupNoticeHidden: "agentes.setup.hidden",
+  /** The call's small window: where it was left and its size (JSON `MiniBox`, calls/CallOverlays.tsx). */
+  callMini: "agentes.call.mini",
   /** The desktop app's right click: "ours" (default) or "system" (lib/context-menu.ts). */
   menuLook: "agentes.desktop.menu",
   /** Prefix (`.<message id>`, in `sessionStore`): the Connect dialog already opened by itself for that message. */
@@ -155,6 +167,10 @@ export const STORAGE_KEYS = {
   appIcon: "agentes.appIcon",
   /** The app's sounds on this device: "tactile" (default), "sky", "pixel" or "off" (lib/sounds.ts). */
   sounds: "agentes.sounds",
+  /** How loud they play on this device: "quiet", "normal" (default) or "loud". */
+  soundVolume: "agentes.sounds.volume",
+  /** The kinds of sound turned off on this device, comma-separated ("ringing,mic"). */
+  soundsOff: "agentes.sounds.off",
   /** In `sessionStore`, this tab's id; in `storage`, the tab the person used last (it plays sounds while hidden). */
   soundTab: "agentes.sounds.tab",
   /** The speed voice messages play at in this browser: "1" (default), "1.5" or "2" (lib/voice-speed.ts). */

@@ -45,6 +45,7 @@ import {
   namesText,
 } from "@agenteschat/client/lib/format";
 import { agentGrammar, isFeminineName } from "@agenteschat/client/lib/grammar";
+import { inboxBrief, waitingBadge } from "@agenteschat/client/lib/inbox-brief";
 import { reminderDate } from "@agenteschat/client/lib/inbox-options";
 import { plainLine } from "@agenteschat/client/lib/markdown";
 import { mediaKindOf, mediaWord, messageMediaOf, textOrMedia } from "@agenteschat/client/lib/media";
@@ -87,6 +88,7 @@ import { groupsWith } from "@agenteschat/client/lib/timeline";
 import { delegatedWork, workingPollMs } from "@agenteschat/client/lib/working";
 import {
   Button,
+  Chip,
   cx,
   EmptyState,
   FilterChip,
@@ -116,6 +118,7 @@ import {
   TOUCH,
   useAutoGrow,
   useMatchMedia,
+  useNow,
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -143,9 +146,10 @@ import { type Dir, Face, Headline, joinerOf, nameOf, SystemFace, sayWords } from
 import { useOrg } from "@/components/org-context";
 import { UsageLimitActions } from "@/components/PeopleUsage";
 import { AllowTalkButton } from "@/components/ReachLines";
-import { RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCard";
+import { RequestCard, RequestChoices } from "@/components/RequestCard";
 import { ChangeRequestCard } from "@/components/RightHandCards";
 import { CardSky, colorOf, prepareBurst } from "@/components/Sky";
+import { StretchContinueNotice } from "@/components/StretchCard";
 import { TalkRequestActions } from "@/components/TalkAsks";
 import { renderWikiLink } from "@/components/WikiLinks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
@@ -155,13 +159,12 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
 import { matchesNow } from "@/hooks/useMatchMedia";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
-import { useNow } from "@/hooks/useNow";
 import { useReminderChoices } from "@/hooks/useReminderChoices";
 import { useRowAction } from "@/hooks/useRowAction";
 import { useRowPaint } from "@/hooks/useRowPaint";
-import { useDocumentTitle } from "@/lib/desktop";
 import { lookOf } from "@/lib/look";
 import { renderInline } from "@/lib/markdown";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import {
   ApprovalLinesProvider,
@@ -175,6 +178,7 @@ import { useConnectionStatus, useLiveStore } from "@/realtime/context";
 import { SharingInbox } from "./agent/DataSharing";
 import { InboxReminders } from "./InboxReminders";
 import { InboxSaved } from "./InboxSaved";
+import { InboxSummary, SummaryRow } from "./InboxSummary";
 import { InboxViews } from "./InboxViews";
 import { inboxReads } from "./opens-on";
 
@@ -272,6 +276,7 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
   else if (n.kind === "join_request") [icon, label] = ["mail", t("settings.section.invites")];
   else if (n.kind === "invitation_accepted") [icon, label] = ["members", t("notifications.source.members")];
   else if (n.kind === "composio_limit") [icon, label] = ["wallet", t("notifications.source.usage")];
+  else if (n.kind === "platform_ai_refused") [icon, label] = ["wallet", t("settings.section.billing")];
   else if (n.kind === "skill_update") [icon, label] = ["book", t("skills.title")];
   // What agents applied themselves (ADR 0219): their history is Agent improvements.
   else if (n.kind === "proposal_applied") [icon, label] = ["bulb", t("proposals.title")];
@@ -293,14 +298,20 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
       cause === "sign_in_soon" ||
       cause === "sign_in_hold" ||
       cause === "budget_out" ||
-      cause === "budget_low"
+      cause === "budget_low" ||
+      cause === "plan_limit"
     )
       [icon, label] = ["bulb", t("settings.section.usage")];
     else if (cause === "computer") [icon, label] = ["computer", t("notifications.source.machine")];
+    else if (cause === "routines_orphaned") [icon, label] = ["routines", t("notifications.source.routine")];
+    else if (cause === "always_candidate") [icon, label] = ["approve", t("settings.section.approvals")];
+    // One agent's wall opens that agent: the face on the row already says whose.
+    else if (cause === "access_gap" && n.source.agentId) return null;
     else if (cause) [icon, label] = ["plug", t("settings.section.connectors")];
   } else if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "budget_paused")
     [icon, label] = ["bulb", t("settings.section.usage")];
   else if (n.kind === "plan_model_dropped") [icon, label] = ["bulb", t("brain.title")];
+  else if (n.kind === "audience_narrowed") [icon, label] = ["person", t("agentPage.fields.audience")];
   else if (n.kind === "browser_handoff") [icon, label] = ["globe", t("notifications.source.browser")];
   else if (s.issueNumber != null)
     [icon, label] = ["issues", t("notifications.source.issue", { number: s.issueNumber })];
@@ -842,6 +853,8 @@ function itemWords(t: TFunction, n: AppNotification, dir: Dir, channelName: (id:
  */
 function waitingWords(t: TFunction, n: AppNotification, dir: Dir) {
   if (n.kind === "join_request" || teamWatchOf(n)) return null;
+  // The headline says what the agent wants in words; under it, its why (never the server's English title).
+  if (n.kind === "approval") return n.latest.text || null;
   if (n.kind === "secret_request") return secretNoticeLine(n);
   if (n.kind === "usage_limit") return usageLimitLine(t, n);
   if (deviceNoticeOf(n)) return deviceNoticeLine(t, n);
@@ -948,8 +961,8 @@ const InboxRow = memo(function InboxRow({
     ? [words.where, waitingWords(t, n, dir)].filter(Boolean).join(" · ")
     : [words.where, words.lead, words.text].filter(Boolean).join(" · ");
   return (
-    <button
-      type="button"
+    <Button
+      variant="bare"
       className={cx(
         "ib-row",
         unread && "is-unread",
@@ -993,10 +1006,17 @@ const InboxRow = memo(function InboxRow({
           </span>
         )}
         {sub && <span className="ib-row__sub">{plainLine(subject ? words.text || words.lead || sub : sub)}</span>}
+        {n.waiting && (
+          <span className="ib-row__badge">
+            <Chip size="sm" tone="waiting">
+              {t(waitingBadge(n.kind))}
+            </Chip>
+          </span>
+        )}
       </span>
       {/* When it came, never the time left on a request (ADR 0273). */}
       <span className="ib-row__end">{clock ? formatTime(i18n.language, n.updatedAt) : said(n.updatedAt)}</span>
-    </button>
+    </Button>
   );
 });
 
@@ -1184,6 +1204,8 @@ function InboxRead({
     const suggestions = l.suggestions ?? [];
     const waitedMs = now - new Date(n.createdAt).getTime();
     const g = agentGrammar(name);
+    // ponytail: guessed from its size (the preview's ~7 lines), as the open item isn't measured; a short one reads whole.
+    const longContext = Boolean(l.context && (l.context.length > 360 || l.context.split("\n").length > 7));
     body = (
       <RequestCard
         id={n.id}
@@ -1194,6 +1216,10 @@ function InboxRead({
         mine
         source={source?.[1]}
         lead={title}
+        // What the question refers to: the message its agent wrote just before asking.
+        preview={l.context && <MessageBody body={l.context} resolveMention={dir.mentionName} className="rq-said" />}
+        details={longContext && <MessageBody body={l.context ?? ""} resolveMention={dir.mentionName} />}
+        more={longContext ? t("notifications.wait.whole") : undefined}
         body={
           <>
             {l.title && l.text && (
@@ -1238,12 +1264,17 @@ function InboxRead({
           </>
         }
         actions={
-          resolving || s.replying ? undefined : suggestions.length > 0 ? (
-            <RequestKeys count={suggestions.length} />
-          ) : (
-            <Button variant="primary" size="sm" icon="reply" onClick={() => h.onReply(n)}>
-              {t("notifications.reply")}
-            </Button>
+          resolving || s.replying ? undefined : (
+            <>
+              {suggestions.length === 0 && (
+                <Button variant="primary" size="sm" icon="reply" onClick={() => h.onReply(n)}>
+                  {t("notifications.reply")}
+                </Button>
+              )}
+              <Button size="sm" onClick={() => h.onOpen(n)}>
+                {t("notifications.wait.openThread")}
+              </Button>
+            </>
           )
         }
         end={
@@ -1306,6 +1337,7 @@ function InboxRead({
         {n.kind === "agent_unreached" && n.source.agentId && n.source.userId && (
           <UnreachedAllow agentId={n.source.agentId} userId={n.source.userId} />
         )}
+        <StretchContinueNotice n={n} />
         {n.kind === "plan_lent" && <PlanTakeBack n={n} />}
         {n.kind === "plan_serves" && <PlanOnlyMe n={n} />}
         {widgetNoticeOf(n) && !n.doneAt && (
@@ -1617,6 +1649,8 @@ export function NotificationsPage({
   const action = useNotificationAction(org.id);
   const reply = useNotificationReply(org.id);
   const [cur, setCur] = useState<string | null>(null);
+  const narrow = useMatchMedia(NARROW);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [replying, setReplying] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -1678,20 +1712,27 @@ export function NotificationsPage({
   }, [items, summaries, doneView, today]);
   const unreadTotal = counts?.unread ?? badge.data?.unread ?? 0;
   const waitingTotal = useInboxWaiting(org.id, counts?.waiting);
-  const narrow = useMatchMedia(NARROW);
   const empty =
     !historyView && !linked && list.isSuccess && !list.isPlaceholderData && !items.length && !handoffs.length;
   const caughtUp = empty && !scope && !needle && (filter === "all" || filter === "forYou");
-  useDocumentTitle(unreadTotal ? t("notifications.docTitleUnread", { count: unreadTotal }) : title);
+  // The tab says how many are unread: "(3) Caixa de entrada · Acme".
+  usePageTitle([unreadTotal ? t("notifications.docTitleUnread", { count: unreadTotal }) : title]);
 
   // The first item opens by itself beside the list: what waits on me first. Where the screen shows one of the two,
   // the list stays until the person picks.
   const firstId = needle ? null : (waiting[0]?.id ?? days[0]?.[1][0]?.id ?? null);
+  // The day in short, offered at the head of the whole list. It is a view, never a synthetic notification, and it
+  // opens only when picked: this inbox goes on opening its first item by itself.
+  const brief =
+    filter === "all" && firstId && !scope && !list.isPlaceholderData
+      ? inboxBrief(waiting, days, waitingTotal, list.hasNextPage)
+      : null;
   const curShown = cur !== null && items.some((x) => x.id === cur);
+  const readingSummary = brief && summaryOpen && !curShown && !linked;
   useEffect(() => {
-    if (historyView || linked || curShown || !firstId || matchesNow(NARROW)) return;
+    if (summaryOpen || historyView || linked || curShown || !firstId || narrow) return;
     setCur(firstId);
-  }, [historyView, linked, curShown, firstId]);
+  }, [summaryOpen, historyView, linked, curShown, firstId, narrow]);
   // Any item picked puts the linked request away: once that item is done, the next item opens, not the request again.
   useEffect(() => {
     if (cur) setLinked(null);
@@ -1951,8 +1992,17 @@ export function NotificationsPage({
     else markRead(n);
   };
 
+  const showSummary = () => {
+    setReplying(null);
+    setLinked(null);
+    setCur(null);
+    setSummaryOpen(true);
+  };
   const handlers: RowHandlers = {
-    onSelect: select,
+    onSelect: (n) => {
+      setSummaryOpen(false);
+      select(n);
+    },
     onReply: startReply,
     onReadChange: (n) => action.mutate({ type: "read", item: n, read: n.readAt === null }),
     onDone: done,
@@ -2012,21 +2062,23 @@ export function NotificationsPage({
   };
 
   // J/K (and arrows) move, E done, R reply, Enter opens, Escape closes the composer; Atalhos' rows press the same keys.
-  const keyState = useRef({ items, cur, replying, handlers });
-  keyState.current = { items, cur, replying, handlers };
+  const keyState = useRef({ items, cur, replying, handlers, showSummary });
+  keyState.current = { items, cur: curShown || historyView ? cur : null, replying, handlers, showSummary };
   /** A key on `here` (or the current item); false when it means nothing there. */
   const pressKey = useCallback((key: string, here: HTMLElement | null, newTab = false) => {
     const { items: all, cur: current, handlers: h } = keyState.current;
     const at = here ?? (current ? element(current) : null);
     if (key === "j" || key === "k" || key === "arrowdown" || key === "arrowup") {
-      const rows = [...document.querySelectorAll<HTMLElement>(".ib-list [data-n]")];
-      const i = at ? rows.indexOf(at) : -1;
+      const rows = [...document.querySelectorAll<HTMLElement>(".ib-summary, .ib-list [data-n]")];
+      const i = at ? rows.indexOf(at) : rows.findIndex((r) => r.classList.contains("ib-summary"));
       const down = key === "j" || key === "arrowdown";
       const next = rows[i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + (down ? 1 : -1)))];
-      if (next?.dataset.n) {
-        const item = all.find((x) => x.id === next.dataset.n);
-        if (item) h.onSelect(item);
-        else setCur(next.dataset.n);
+      if (next) {
+        if (next.dataset.n) {
+          const item = all.find((x) => x.id === next.dataset.n);
+          if (item) h.onSelect(item);
+          else setCur(next.dataset.n);
+        } else keyState.current.showSummary();
         next.focus({ preventScroll: true });
         next.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
       }
@@ -2063,7 +2115,8 @@ export function NotificationsPage({
       // A button's own Enter and Space are its click, but a row's Enter opens where it happened.
       if (target?.closest("button:not(.ib-row)") && (e.key === "Enter" || e.key === " ")) return;
       if (target?.closest(".ib-row") && e.key === " ") return;
-      const here = target?.closest<HTMLElement>(".ib-list [data-n]") ?? (current ? element(current) : null);
+      const here =
+        target?.closest<HTMLElement>(".ib-summary, .ib-list [data-n]") ?? (current ? element(current) : null);
       const key = e.key.toLowerCase();
       // Arrows move only from an item; J and K from anywhere on the page.
       if ((key === "arrowdown" || key === "arrowup") && !here) return;
@@ -2113,6 +2166,7 @@ export function NotificationsPage({
     setLinked(null);
   };
   const chooseFilter = (next: InboxFilter) => {
+    setSummaryOpen(false);
     back();
     setDecidedLink(false);
     setQuery("");
@@ -2138,22 +2192,24 @@ export function NotificationsPage({
         ) : undefined
       }
     >
-      {needle || scope
-        ? copy.noResults
-        : caughtUp
-          ? t("notifications.calmText")
-          : filter === "waiting"
-            ? t("notifications.noneWaiting")
-            : filter === "unread"
-              ? t("notifications.noneUnread")
-              : doneView
-                ? t("notifications.noneDone")
-                : t("notifications.noneHere")}
+      {needle
+        ? t("common.noMatch", { q: query.trim() })
+        : scope
+          ? t("notifications.noneHere")
+          : caughtUp
+            ? t("notifications.calmText")
+            : filter === "waiting"
+              ? t("notifications.noneWaiting")
+              : filter === "unread"
+                ? t("notifications.noneUnread")
+                : doneView
+                  ? t("notifications.noneDone")
+                  : t("notifications.noneHere")}
     </EmptyState>
   ) : null;
 
   return (
-    <div className={cx("nt ib", (curItem || curRequest || curImprovement) && "ib--open")}>
+    <div className={cx("nt ib", (curItem || curRequest || curImprovement || readingSummary) && "ib--open")}>
       <aside className="ib-list" data-scroll-restoration-id="inbox-list" aria-label={title}>
         {/* The page's own header, as every page's; it stays while the list scrolls under it. */}
         <PageHeader
@@ -2273,7 +2329,6 @@ export function NotificationsPage({
                 clearLabel={copy.clearAll}
                 searchLabel={copy.searchLabel}
                 searchPlaceholder={copy.searchPlaceholder}
-                noResults={copy.noResults}
                 onChange={(values) => {
                   back();
                   const value = values.at(-1) ?? "";
@@ -2358,6 +2413,15 @@ export function NotificationsPage({
             </div>
           </>
         )}
+        {brief && (
+          <SummaryRow
+            brief={brief}
+            today={new Date(today)}
+            selected={Boolean(readingSummary)}
+            narrow={narrow}
+            onSelect={showSummary}
+          />
+        )}
         {!scope && !needle && (filter === "forYou" || filter === "all" || filter === "waiting") && <SharingInbox />}
         {filter === "proposals" ? (
           <>
@@ -2420,11 +2484,12 @@ export function NotificationsPage({
             )}
             {days.map(([day, rows]) => {
               const unread = rows.filter((n) => n.readAt === null).length;
+              const heading = t(`notifications.day.${day}`);
               return (
-                <section key={day} className="ib-group nt-day" aria-label={t(`notifications.day.${day}`)}>
+                <section key={day} className="ib-group nt-day" aria-label={heading}>
                   <GroupHeading
-                    title={t(`notifications.day.${day}`)}
-                    count={unread ? t("notifications.dayUnread", { count: unread }) : undefined}
+                    title={heading}
+                    aside={unread ? t("notifications.dayUnread", { count: unread }) : undefined}
                   />
                   {rows.map((n) => conversationRow(n, day === "yesterday"))}
                 </section>
@@ -2467,6 +2532,19 @@ export function NotificationsPage({
         <HistoryRead key={curImprovement.id} agentId={proposerOf(curImprovement)} dir={dir} onBack={back}>
           <ImprovementRead p={curImprovement} dir={dir} />
         </HistoryRead>
+      ) : readingSummary && brief ? (
+        <InboxSummary
+          brief={brief}
+          today={new Date(today)}
+          dir={dir}
+          channelName={channelName}
+          onSelect={(n) => {
+            select(n);
+            setSummaryOpen(true);
+          }}
+          onBack={() => setSummaryOpen(false)}
+          onWaiting={() => chooseFilter("waiting")}
+        />
       ) : (
         <div className="ib-read ib-read--none">
           {!narrow &&

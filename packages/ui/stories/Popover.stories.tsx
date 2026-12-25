@@ -16,7 +16,7 @@ const meta = {
   parameters: { layout: "centered" },
   decorators: [
     (Story) => (
-      <div style={{ minHeight: 320, minWidth: 360, display: "grid", placeItems: "center" }}>
+      <div style={{ minHeight: 320, minWidth: "min(360px, 100vw - 32px)", display: "grid", placeItems: "center" }}>
         <Story />
       </div>
     ),
@@ -52,6 +52,8 @@ export const AlignCenter: Story = { name: "Align center", args: { open: true, al
 export const Top: Story = { args: { open: true, side: "top" } };
 export const Right: Story = { args: { open: true, side: "right" } };
 export const Left: Story = { args: { open: true, side: "left" } };
+/** Opened from something drawn dark whatever the app's look (the computer's full screen dock): dark too. */
+export const Dark: Story = { args: { open: true, side: "top", theme: "dark" } };
 export const Anchored: Story = {
   args: { open: true, anchor: true },
 };

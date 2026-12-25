@@ -17,12 +17,12 @@ export interface IntegrationAppQuota {
   meters: QuotaMeter[];
 }
 
-/** The app's keys (`consumeIntegration`): its calls (`/api/v1` and `/mcp`) and its posts, per minute and day. */
+/** The app's keys (`consumeIntegration`): its calls (`/api/v1` and `/mcp`) and its posts, per minute and per ten minutes. */
 const appKeys = (appId: string): QuotaKey[] => [
   { key: `integration:m:${appId}`, what: "requests", window: "minute", limit: INTEGRATION_RATE.callsMinute.limit },
-  { key: `integration:d:${appId}`, what: "requests", window: "day", limit: INTEGRATION_RATE.callsDay.limit },
+  { key: `integration:t:${appId}`, what: "requests", window: "tenMinutes", limit: INTEGRATION_RATE.calls10Min.limit },
   { key: `integration:pm:${appId}`, what: "posts", window: "minute", limit: INTEGRATION_RATE.postsMinute.limit },
-  { key: `integration:pd:${appId}`, what: "posts", window: "day", limit: INTEGRATION_RATE.postsDay.limit },
+  { key: `integration:pt:${appId}`, what: "posts", window: "tenMinutes", limit: INTEGRATION_RATE.posts10Min.limit },
 ];
 
 async function requireApp(db: Database, orgId: string, appId: string) {

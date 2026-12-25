@@ -285,8 +285,12 @@ interface Context {
       pairerName: string | null;
       own: Partial<Record<AccountKind, PlanUsage>>;
       claudePlan: string | null;
-      claudeOut: boolean;
+      codexPlan: string | null;
       executors: (typeof machines.$inferSelect)["executors"];
+      /** The CLIs its runner says are signed in on their own there (`claude auth status`, Codex's `account/read`). */
+      signedIn: AccountKind[];
+      /** The ones it says are signed out; in neither while it couldn't tell. */
+      signedOut: AccountKind[];
     }
   >;
   accounts: Map<string, { row: typeof machineAccounts.$inferSelect; ownerName: string | null }>;
@@ -306,6 +310,12 @@ interface Context {
     }
   >;
 }
+
+/** The CLIs whose own sign-in on the computer its runner says is `loggedIn`. */
+const ownSignInsOf = (executors: schema.MachineExecutors | null, loggedIn: boolean): AccountKind[] =>
+  (["claude_code", "codex"] as const).filter(
+    (k) => executors?.[k === "claude_code" ? "claude" : "codex"]?.loggedIn === loggedIn,
+  );
 
 async function loadContext(db: Database, orgId: string, audience: UsageAudience): Promise<Context> {
   const [machineRows, accountRows, agentRows] = await Promise.all([
@@ -358,7 +368,9 @@ async function loadContext(db: Database, orgId: string, audience: UsageAudience)
           own: m.executors?.ownUsage ?? {},
           executors: m.executors,
           claudePlan: m.executors?.claude?.plan ?? null,
-          claudeOut: m.executors?.claude?.loggedIn === false,
+          codexPlan: m.executors?.codex?.plan ?? null,
+          signedIn: ownSignInsOf(m.executors, true),
+          signedOut: ownSignInsOf(m.executors, false),
         },
       ]),
     ),
@@ -380,13 +392,39 @@ async function loadContext(db: Database, orgId: string, audience: UsageAudience)
   };
 }
 
-/** The account an agent thinks with today; null on the API, or on a computer's own sign-in that isn't its owner's. */
-function currentKey(ctx: Context, agentId: string): string | null {
-  const a = ctx.agents.get(agentId);
+/**
+ * What thinks for one person where it differs from the agent's row: the right hand thinks with a person's own AI, or
+ * a plan that serves them (`thinkingAgent`), while its row keeps the workspace's.
+ */
+export interface UsageThinker {
+  brain: string;
+  machineId: string | null;
+  brainAccountId: string | null;
+  ownerUserId: string | null;
+}
+
+/**
+ * The account an agent thinks with today; null on the API, or on a computer's own sign-in that isn't its owner's or is
+ * out: an agent taken off its last account is left there (`releaseAgents`), where often nobody ever signed in, and has
+ * no AI.
+ */
+function currentKey(ctx: Context, agentId: string, thinker?: UsageThinker): string | null {
+  const stored = ctx.agents.get(agentId);
+  const a =
+    stored && thinker
+      ? {
+          ...stored,
+          brain: thinker.brain,
+          machineId: thinker.machineId,
+          accountId: thinker.brainAccountId,
+          ownerId: thinker.ownerUserId,
+        }
+      : stored;
   if (!a || a.archived || !a.machineId || !isAccountKind(a.brain)) return null;
   // A computer's own sign-in thinks only for the agents of the person who connected it (ADR 0059 §3).
-  const pairer = ctx.machines.get(a.machineId)?.pairer;
-  if (!a.accountId && (!pairer || pairer !== a.ownerId)) return null;
+  const machine = ctx.machines.get(a.machineId);
+  if (!a.accountId && (!machine?.pairer || machine.pairer !== a.ownerId || machine.signedOut.includes(a.brain)))
+    return null;
   return sourceKeyOf(a.machineId, a.brain, a.accountId);
 }
 
@@ -413,12 +451,12 @@ function accountOf(ctx: Context, key: string, viewerId: string | null): FoundAcc
         accountId: null,
         label: null,
         named: false,
-        plan: kind === "claude_code" ? machine.claudePlan : null,
+        plan: kind === "claude_code" ? machine.claudePlan : kind === "codex" ? machine.codexPlan : null,
         provider: null,
         ownerName: machine.pairerName,
         mine: viewerId !== null && machine.pairer === viewerId,
         email: null,
-        signedOut: kind === "claude_code" && machine.claudeOut,
+        signedOut: machine.signedOut.includes(kind),
         serves: null,
         seat: null,
       },
@@ -467,13 +505,20 @@ function windowStart(w: PlanWindow, now: number): number | null {
   return (w.resetsAt ? Date.parse(w.resetsAt) : now) - minutes * 60_000;
 }
 
+/**
+ * An account's key, or one seat's logins' keys: a plan's windows are the seat's, so they count what every login of it
+ * spent (`PlanAccountInfo.seat`).
+ */
+export type AccountKeys = string | ReadonlySet<string>;
+const hasKey = (keys: AccountKeys, key: string) => (typeof keys === "string" ? keys === key : keys.has(key));
+
 /** The account's rows by hour since a window started (`only` its model's); null for a window of unknown length. */
-function windowRows(w: PlanWindow, key: string, hourly: UsageRow[], now: number): UsageRow[] | null {
+function windowRows(w: PlanWindow, key: AccountKeys, hourly: UsageRow[], now: number): UsageRow[] | null {
   const start = windowStart(w, now);
   if (start === null) return null;
   const from = new Date(start).toISOString().slice(0, 13);
   const only = WINDOW_MODEL[w.kind];
-  return hourly.filter((r) => r.key === key && r.bucket >= from && (!only || r.model?.includes(only)));
+  return hourly.filter((r) => hasKey(key, r.key) && r.bucket >= from && (!only || r.model?.includes(only)));
 }
 
 /**
@@ -482,7 +527,7 @@ function windowRows(w: PlanWindow, key: string, hourly: UsageRow[], now: number)
  */
 function partsOf(
   w: PlanWindow,
-  key: string,
+  key: AccountKeys,
   hourly: UsageRow[],
   now: number,
   by: (r: UsageRow) => string,
@@ -536,7 +581,7 @@ async function hourlySince(
  */
 function usageForView(
   ctx: Context,
-  key: string,
+  key: AccountKeys,
   usage: PlanUsage,
   hourly: UsageRow[],
   now: Date,
@@ -655,9 +700,10 @@ function accountUsage(
   };
 }
 
-export type { Context as UsageContext, UsageRow };
+export type { Context as UsageContext, FoundAccount as UsageAccount, UsageRow };
 /** What the usage overview (`usage-overview.ts`, ADR 0296) reads the same way as these views. */
 export {
+  API_SOURCE as API_USAGE_KEY,
   accountOf as usageAccountOf,
   currentKey as currentAccountKey,
   hourlySince as hourlyPlanRows,
@@ -707,7 +753,10 @@ export interface OrgPlanUsageView {
   month: string;
   /** The viewer sees money (`view_usage`). */
   money: boolean;
-  /** Every plan account worth showing, by computer: the accounts added there, and a computer's own sign-in agents used this month or think with now. */
+  /**
+   * Every plan account worth showing, by computer: the accounts added there, and a computer's own sign-in that agents
+   * used this month or think with now, or (to the person who connected that computer) that its runner says is signed in.
+   */
   accounts: PlanAccountUsage[];
   /** The agents that spent through the API this month. */
   api: ApiAgentUsage[];
@@ -737,6 +786,10 @@ export async function orgPlanUsage(
   const keys = new Set<string>();
   for (const { row } of ctx.accounts.values()) keys.add(sourceKeyOf(row.machineId, row.kind, row.id));
   for (const r of month) if (r.machineId && ctx.agents.has(r.agentId)) keys.add(r.key);
+  // A computer's own sign-in is an account from when its runner says it's signed in, before any agent used it. Only to
+  // the person who connected that computer: whether a CLI is signed in there is theirs alone (`AiComputer.own`).
+  for (const [machineId, m] of ctx.machines)
+    if (m.pairer === userId) for (const kind of m.signedIn) keys.add(sourceKeyOf(machineId, kind, null));
   for (const id of ctx.agents.keys()) {
     const key = currentKey(ctx, id);
     if (key) keys.add(key);
@@ -841,7 +894,8 @@ export async function agentPlanUsage(
 
 /**
  * The agent's "Uso" tab as `viewer` sees it (null: nobody, so no money), with the brain it thinks with and its API
- * month against its budget (null: an archived agent has none). The caller checks the viewer may read.
+ * month against its budget (null: an archived agent has none). The caller checks the viewer may read. `thinker`: what
+ * thinks for the person a run answers, when it isn't the agent's row (`UsageThinker`).
  */
 export async function agentUsageFor(
   db: Database,
@@ -849,6 +903,7 @@ export async function agentUsageFor(
   orgId: string,
   agentId: string,
   now = new Date(),
+  thinker?: UsageThinker,
 ): Promise<{ view: AgentPlanUsageView; brain: string; api: ApiAgentUsage | null }> {
   const since = monthStartUtc(now);
   const audience: UsageAudience = viewer === null ? { viewerId: null, internalAgentId: agentId } : { viewerId: viewer };
@@ -861,7 +916,7 @@ export async function agentUsageFor(
   if (!ctx.agents.has(agentId)) throw new NotFoundError("Agent not found");
 
   const total = rows.reduce((s, r) => s + tokensOf(r), 0);
-  const curKey = currentKey(ctx, agentId);
+  const curKey = currentKey(ctx, agentId, thinker);
   const groups = new Map<string, UsageRow[]>();
   for (const r of rows) groups.set(r.key, [...(groups.get(r.key) ?? []), r]);
   if (curKey && !groups.has(curKey)) groups.set(curKey, []);
@@ -951,7 +1006,7 @@ export async function agentUsageFor(
   const apiTokens = sources.find((s) => s.type === "api")?.tokens ?? 0;
   return {
     view,
-    brain: agent?.brain ?? "model",
+    brain: thinker?.brain ?? agent?.brain ?? "model",
     api: budget ? apiUsageOf(agentId, agent?.name ?? "", apiTokens, budget, money) : null,
   };
 }

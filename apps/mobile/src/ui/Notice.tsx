@@ -14,8 +14,8 @@ import { useReducedMotion, useTheme } from "./theme";
  * the web kit's `Notice`: its icon on the words' first line, its corners round all around and concentric with its
  * button's, on the content's edge. On a phone the action goes under the words, as wide as the notice, the primary:
  * the tonal fill vanished into the notice's own. On a wide screen it sits beside them while they fit on one line
- * (`ACT_LINE`), the icon and their first line on the button's middle. A quiet one stands on the plate, a step above
- * the page in both themes (the sunken fill was a hole in dark), a failure on its tint.
+ * (`ACT_LINE`), the icon and their first line on the button's middle. A quiet one has no fill, a hairline on the page
+ * (a gray box read heavier than its one sentence), a failure stands on its tint.
  */
 export function Notice({
   tone = "neutral",
@@ -42,6 +42,8 @@ export function Notice({
       variant="primary"
       size="sm"
       wide={!beside}
+      // Under the words it may name an account of any length; beside them, words this long never fit.
+      wrap={!beside}
       label={action.label}
       loading={action.loading}
       onPress={action.onPress}
@@ -53,7 +55,13 @@ export function Notice({
       exiting={reduced ? undefined : FadeOut.duration(160)}
       accessibilityRole={danger ? "alert" : undefined}
       accessibilityLiveRegion="polite"
-      style={[styles.notice, { backgroundColor: danger ? withAlpha(colors.danger, 0.09) : colors.plate }, style]}
+      style={[
+        styles.notice,
+        danger
+          ? { backgroundColor: withAlpha(colors.danger, 0.09) }
+          : { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line2 },
+        style,
+      ]}
     >
       {beside ? (
         <View style={styles.row}>

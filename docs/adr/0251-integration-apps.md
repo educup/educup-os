@@ -88,8 +88,8 @@ credential, its own name on its messages, and the permissions an admin gave it, 
   carries `in_reply_to`, its run's trigger; notices, confidential threads and deleted messages never show).
 - **`/mcp`** with the same token: three tools, `list_channels`, `post_message`, `read_messages`, never a person's;
   text others wrote comes back fenced as `untrusted_text`.
-- **Limits**, per app: 120 calls a minute and 10,000 a day, 30 posts a minute and 2,000 a day; a token that names no
-  app, 30 a minute per address. Past them: 429 with `Retry-After` (`-32013` on `/mcp`). A paused, suspended or
+- **Limits**, per app: 120 calls a minute and 1,000 per 10 minutes, 30 posts a minute and 200 per 10 minutes (no
+  day window since 2026-12-21, ADR 0119 addendum); a token that names no app, 30 a minute per address. Past them: 429 with `Retry-After` (`-32013` on `/mcp`). A paused, suspended or
   deleting workspace refuses every call.
 - **Webhook**: an agent's message where the app reads queues `integration_app.deliver` in the message's own insert
   (transactional outbox), never for a notice, a confidential thread or an empty body. The delivery is a `POST` of
@@ -116,6 +116,8 @@ credential, its own name on its messages, and the permissions an admin gave it, 
 ## Addendum (2026-12-14): seeing and resetting its limits
 
 As for an external agent (ADR 0281, addendum of the same day): `GET …/integration-apps/{appId}/quota` reads the app's four windows without taking from them (`integration:m|d:<appId>` for its calls to `/api/v1` and `/mcp`, `integration:pm|pd:<appId>` for its posts), for who may `manage_connectors`; `POST …/quota/reset` ends them and no other app's, gated by `requireChangePermission` and audited `integration_app.quota_reset` with the counts they had. Web Settings › Integrations shows them from a row's menu, "Usage limits", with "Reset quota" after a confirmation; the phone's Integrations screen has the same section inline.
+
+**Amended 2026-12-24:** the longer windows are ten minutes, no longer a day: the meters read `integration:t:<app>` (1,000 calls) and `integration:pt:<app>` (200 posts).
 
 ## Rejected
 

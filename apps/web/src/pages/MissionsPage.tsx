@@ -7,6 +7,7 @@ import { useActorFilterOptions, useFilterCopy } from "@/components/filters";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
 import { MissionsTab } from "@/components/missions/MissionList";
 import { useOrg } from "@/components/org-context";
+import { usePageTitle } from "@/lib/page-title";
 
 /**
  * The agents' missions (ADR 0029): long work of one agent in a thread of its own, the active ones first, with a search
@@ -15,6 +16,7 @@ import { useOrg } from "@/components/org-context";
 export function MissionsPage({ initialChannel }: { initialChannel?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  usePageTitle([t("missions.title")]);
   const channels = useChannels(org.id);
   const copy = useFilterCopy();
   const agentOptions = useActorFilterOptions().filter((o) => o.value.startsWith("agent:"));
@@ -81,7 +83,6 @@ export function MissionsPage({ initialChannel }: { initialChannel?: string }) {
                   clearLabel={copy.clearOf(t("threads.filterChannel"))}
                   searchLabel={copy.searchLabel}
                   searchPlaceholder={copy.searchPlaceholder}
-                  noResults={copy.noResults}
                 />
               ),
             },
@@ -99,7 +100,6 @@ export function MissionsPage({ initialChannel }: { initialChannel?: string }) {
                   clearLabel={copy.clearOf(t("threads.filterAgent"))}
                   searchLabel={copy.searchLabel}
                   searchPlaceholder={copy.searchPlaceholder}
-                  noResults={copy.noResults}
                 />
               ),
             },

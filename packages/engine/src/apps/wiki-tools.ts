@@ -3,12 +3,13 @@ import { z } from "zod";
 import { recordAudit } from "../audit";
 import { sha256 } from "../crypto";
 import { decodeCursor, encodeCursor } from "../cursor";
-import { ConflictError, TooManyError, ValidationError } from "../errors";
+import { ConflictError, ForbiddenError, ValidationError } from "../errors";
 import { can, getMembership } from "../organizations";
 import {
   createWikiPage,
   deleteWikiPage,
   diffWikiVersions,
+  getWikiFolderAudience,
   getWikiPage,
   getWikiVersion,
   listWikiPages,
@@ -20,6 +21,7 @@ import {
   type WikiActor,
   type WikiAuthor,
   type WikiDeps,
+  type WikiFolderAudience,
   type WikiPageSummary,
   type WikiPageView,
   WikiVersionConflictError,
@@ -27,7 +29,7 @@ import {
 import type { AppPrincipal } from "./grants";
 import { type AppsToolDeps, AppToolError, cleanUntrusted, type RegisterTool } from "./tools";
 import { appsUrls } from "./urls";
-import { asData, int, list, named, text } from "./writes";
+import { asData, int, list, named, takeOrRefuse, text } from "./writes";
 
 const { users, agents } = schema;
 
@@ -49,7 +51,7 @@ export const APP_WIKI_TOOL_NAMES = [
 /** Wiki writes per person and workspace, across their apps: a vault of a few hundred notes syncs on its first day. */
 const WRITE_LIMITS = [
   { limit: 60, windowMs: 60_000 },
-  { limit: 1_000, windowMs: 86_400_000 },
+  { limit: 400, windowMs: 600_000 },
 ];
 
 const PAGE = named(200).describe("The page's slug, title or id (from list_wiki_pages)");
@@ -57,6 +59,16 @@ const FOLDER = text(WIKI_LIMITS.folder).describe('A folder path, as "Processos/V
 const TAGS = list(text(40), WIKI_LIMITS.tags).describe("The page's tags, all of them");
 /** A page of results: its offset, and the filters it was made with (hashed). */
 const Cursor = z.tuple([int(0, Number.MAX_SAFE_INTEGER), z.string()]);
+
+/** Who sees and who edits, in the fields `knowledge` wiki_audience and wiki_folder_audience take: null = everyone. */
+const accessOut = (a: Pick<WikiFolderAudience, "audience" | "agentIds" | "editors" | "agentEditorIds">) => ({
+  everyone: a.audience === null,
+  role_ids: a.audience?.roleIds ?? null,
+  user_ids: a.audience?.userIds ?? null,
+  agent_ids: a.agentIds,
+  editors: a.editors,
+  agent_editor_ids: a.agentEditorIds,
+});
 
 /** The names of the people and agents who wrote, by `person:<id>` and `agent:<id>`. */
 async function authorNames(db: Database, orgId: string, authors: WikiAuthor[]) {
@@ -85,13 +97,11 @@ export function registerWikiTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
   const name = p.personName;
   /** Titles, folders and tags others wrote: short, cleaned of hidden characters. */
   const plain = (text: string, max: number) => cleanUntrusted(text, max).text;
+  const folderAccessOut = (a: WikiFolderAudience | null) =>
+    a && { folder: plain(a.folder, WIKI_LIMITS.folder), ...accessOut(a) };
 
-  const allow = async () => {
-    for (const [i, rule] of WRITE_LIMITS.entries()) {
-      const r = await deps.rateLimiter.consume(`mcp:wiki:${i}:${p.userId}:${p.orgId}`, rule);
-      if (!r.allowed) throw new TooManyError("Too many wiki changes from apps.");
-    }
-  };
+  const allow = () =>
+    takeOrRefuse(deps.rateLimiter, `mcp:wiki:${p.userId}:${p.orgId}`, WRITE_LIMITS, "Too many wiki changes from apps");
 
   /** Audited as the person through the app, beside the engine's own `wiki.page_*` row. */
   const audited = (
@@ -127,7 +137,7 @@ export function registerWikiTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
     {
       scope: "read",
       title: "List wiki pages",
-      description: `Lists the wiki pages ${name} can see in this workspace, most recently changed first, without their text: slug, title, folder, version, and who changed each one last and when. With folder, only the pages in that folder and its subfolders. With updated_since, only the pages changed since that time.`,
+      description: `Lists the wiki pages ${name} can see, most recently changed first, without their text: slug, title, folder, version, and who changed each one last and when. With folder, only the pages in that folder and its subfolders, and who sees and edits it (folder_access). With updated_since, only the pages changed since that time.`,
       input: z
         .object({
           folder: FOLDER.optional(),
@@ -166,9 +176,20 @@ export function registerWikiTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
         p.orgId,
         shown.map((s) => s.updatedBy),
       );
+      // As the folder's dialog shows it: only to people who choose who sees, and inside it.
+      const access =
+        args.folder === undefined
+          ? null
+          : await getWikiFolderAudience(deps.db, p.userId, p.orgId, args.folder).catch((e) => {
+              if (e instanceof ForbiddenError) return null;
+              throw e;
+            });
       return {
         pages: shown.map((s) => withAuthor(s, names)),
         next_cursor: rows.length > size ? encodeCursor([offset + size, key]) : null,
+        ...(access
+          ? { folder_access: { own: folderAccessOut(access.own), above: folderAccessOut(access.above) } }
+          : {}),
       };
     },
   );
@@ -225,6 +246,10 @@ export function registerWikiTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
         ...withAuthor(view, names),
         tags: view.tags.map((t) => plain(t, 40)),
         locked: view.locked,
+        access: {
+          ...accessOut(view),
+          follows_folder: view.audienceFolder && plain(view.audienceFolder, WIKI_LIMITS.folder),
+        },
         can_edit: canEdit,
         body: { untrusted_text: plain(view.body, WIKI_LIMITS.body) },
       };

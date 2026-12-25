@@ -5,8 +5,8 @@ setupDom();
 
 import { type Channel, type DirectMessage, keys, type Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { useAgentBrainOpener } from "@/components/agent-brain-opener";
 import { usePlanToast } from "@/components/BillingLinkButton";
+import { useWhoThinks } from "@/components/who-thinks-context";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, NOW, ORG_ID, seedState } from "./fake-api";
 import { fakeVoiceCalls } from "./fakes/calls";
 import { headerSearchBox, renderApp, renderPage, screen, settle, shownHeader } from "./render";
@@ -195,7 +195,7 @@ describe("what the conversation reads for a press only", () => {
 
   test('the way to an agent\'s "Who thinks" is worked out when pressed: a new page draws nobody who holds it', async () => {
     const Probe = () => {
-      useAgentBrainOpener();
+      useWhoThinks();
       return null;
     };
     const { router, container } = await renderPage(<Probe />, { api: createFakeApi(seedState()), org: true });
@@ -260,7 +260,7 @@ describe("a call and the conversations around it", () => {
     expect(draws.of("ChannelView")).toBe(0);
   });
 
-  test("left from the small window while its conversation is off screen: back there, it says so", async () => {
+  test("left from the small window while its conversation is off screen: back there, the call that goes on is there to join", async () => {
     const state = seedState();
     state.voiceCalls = fakeVoiceCalls({ room: {}, live: [call] });
     const { go } = await bothKept(state);
@@ -268,7 +268,7 @@ describe("a call and the conversations around it", () => {
     await go(GENERAL_ID);
     await click(screen().getAllByRole("button", { name: "Sair" })[0] as HTMLElement);
     await go(ENG_ID);
-    expect(within(screen().getByRole("main")).getByText("Você saiu da chamada.")).toBeTruthy();
+    expect(within(screen().getByRole("main")).getByRole("button", { name: "Entrar" })).toBeTruthy();
     expect(within(screen().getByRole("main")).queryByRole("button", { name: "Sair" })).toBeNull();
   });
 });

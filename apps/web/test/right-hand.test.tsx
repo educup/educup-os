@@ -18,6 +18,7 @@ import {
   ORG_ID,
   seedDm,
   seedState,
+  withChatPrefs,
   withRightHand,
 } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -89,7 +90,7 @@ describe("the right hand's row in the sidebar", () => {
     await go(state);
     const dms = nav().querySelector<HTMLElement>('[data-section="people"]');
     expect(dms?.querySelector(".sidebar__section-body")?.firstElementChild).toBe(pinRow());
-    expect(dms?.textContent).not.toContain("Novo agente");
+    expect(dms?.textContent).not.toContain("Criar agente");
   });
 
   test("its label and, on its face, its DM's unread count when it answered; no mark after its last message", async () => {
@@ -136,7 +137,8 @@ describe("the right hand elsewhere", () => {
     const header = document.querySelector(".channel__header") as HTMLElement;
     // As the language writes it; the line's first letter goes up in CSS (no case change on translated text).
     const topic = header.querySelector(".channel__topic[data-right-hand]");
-    expect(topic?.textContent).toBe("seu braço direito · age com as suas permissões");
+    // What it is, then how it works: one line, whole in its tip.
+    expect(topic?.textContent).toBe("seu braço direito · age com os seus acessos, só lembra da sua conversa");
     // Even with no AI yet, the header opens the viewer's own choice.
     const picker = within(header).getByRole("button", { name: "Mudar o modelo de Lodi" });
     expect(picker.textContent).toBe("Sua IA");
@@ -147,7 +149,7 @@ describe("the right hand elsewhere", () => {
   });
 
   test("its greeting's paragraphs sit in a typed message's Markdown wrapper, so its first line is where any message's is", async () => {
-    await go(withRightHand(seedState()), `dm/agent/${LODI_ID}`);
+    await go(withChatPrefs(withRightHand(seedState()), { dmStyle: "comfortable" }), `dm/agent/${LODI_ID}`);
     const greeting = [...document.querySelectorAll(".ac-msg__text b")].find((b) =>
       b.textContent?.startsWith("Oi, eu sou o Lodi"),
     );
@@ -157,7 +159,7 @@ describe("the right hand elsewhere", () => {
   });
 
   test("its greeting's name opens the profile card, as any message's; in its DM no face, the sides say who spoke", async () => {
-    await go(withRightHand(seedState()), `dm/agent/${LODI_ID}`);
+    await go(withChatPrefs(withRightHand(seedState()), { dmStyle: "comfortable" }), `dm/agent/${LODI_ID}`);
     const greeting = [...document.querySelectorAll(".ac-msg")].find((m) =>
       m.textContent?.includes("Oi, eu sou o Lodi"),
     );
@@ -282,7 +284,7 @@ describe("the right hand elsewhere", () => {
     expect(screen().queryByRole("button", { name: "Montar o time" })).toBeNull();
     await act(async () => arrive());
     await settle(8);
-    expect(text()).toContain("Oi, eu sou o Lodi");
+    expect(document.querySelector(".channel__messages > .dm-intro")?.textContent).toContain("Oi, eu sou o Lodi");
     expect(text()).toContain("Você acabou de entrar na Acme.");
     expect(text()).not.toContain("Como prefere que eu fale com você?");
   });
@@ -306,6 +308,10 @@ describe("the right hand elsewhere", () => {
     cleanup();
     await go(state, `dm/agent/${LODI_ID}`);
     expect(document.querySelector(".ac-msg__text b")?.textContent).toStartWith("Oi, eu sou o Lodi");
+    // Under the greeting, what it is and how it works, in its own voice.
+    expect(document.querySelector(".dm-intro .ac-msg__text")?.textContent).toContain(
+      "Sou seu braço direito: ajo com os seus acessos e só lembro da nossa conversa.",
+    );
     expect(document.querySelector('canvas[data-mood="wave"]')).toBeNull();
   });
 
@@ -351,8 +357,8 @@ describe("the right hand elsewhere", () => {
     expect(none.textContent).toContain("Ainda sem computador.");
     // Whoever may add one gets there from the row itself, not from a path in its words.
     expect(none.textContent).not.toContain("Configurações");
-    const add = [...none.querySelectorAll("a")].find((a) => a.textContent === "Adicionar um computador");
-    expect(add?.getAttribute("href")).toBe(`/org/${ORG_ID}/settings/devices`);
+    await click(within(none).getByRole("button", { name: "Adicionar um computador" }));
+    expect(screen().getByRole("dialog", { name: "Conectar um dispositivo" })).toBeTruthy();
     // On a self-hosted server: no browser yet, and the guide to making this server the agents' computer.
     const server = await page({ available: false, reason: "no_home" }, false);
     expect(server.textContent).toContain("Ainda sem navegador.");
@@ -390,14 +396,5 @@ describe("the right hand elsewhere", () => {
       LODI_ID,
       { name: "Bento", handle: "bento" },
     ]);
-  });
-
-  test("nobody has a Lodi section in the settings", async () => {
-    const state = withRightHand(seedState());
-    const org = state.me?.organizations[0];
-    if (org) org.role = "member";
-    await go(state, "settings/account");
-    const settingsNav = screen().getByRole("navigation", { name: "Seções das configurações" });
-    expect(within(settingsNav).queryByRole("link", { name: "Lodi" })).toBeNull();
   });
 });

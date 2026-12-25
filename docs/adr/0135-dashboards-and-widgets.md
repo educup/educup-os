@@ -66,6 +66,35 @@ people than asked.
    A run that ends without the call fails the widget (`no_update`); a failed run carries its routine code
    (`budget_exceeded`, `waiting_computer`, `creator_left`…). "Ask for a change" queues a run with the person's words; it
    may change the title, the kind and the standing instructions.
+
+   Addendum (2026-12-19): a refresh also runs commands on its agent's computer (`run_code`, a skill's script) and reads
+   its screen (`desktop_read`, `desktop_screenshot`, `apps_read`), with the limits and approvals of a routine's run (an
+   agent that always asks asks for each command; no background task, no driving the screen). An agent can build a
+   widget whose only source is a command (a query over SSH, a script on its computer); refusing it there left such a
+   widget failing on every update. The refresh is told to run only commands that read, and to fail with why in the
+   person's words and the way out when its computer is away or a command is refused. `create_widget` tells the agent
+   at once when its run read with a tool the updates can't use (a connected app's tool that isn't a read, a tool the
+   run policy doesn't know, asking another agent; `widgetRefreshCantUse`, marked on the call's step), so it switches
+   the source or tells the person before the first scheduled update fails.
+
+   Addendum (2026-12-23): "Allow" on the widget. An agent that asks only before what is risky reads a connected app in a
+   conversation with a person there to approve; its widget's refresh has nobody, so a tool the app doesn't mark as a
+   read was refused and the widget kept failing, with nothing on it that solved it. Such a tool is now offered to the
+   refresh's agent marked as needing the person's word, and a call to it is refused as before, the refusal keeping what
+   "Always approve" would keep (`data.widgetGrant` on the call's step; no arguments). While that refusal is what the
+   last update failed on, the widget says what would solve it (`failure.allow`: the app, the tool and, for SQL, the
+   queries' target), and "Allow" stands in Resolve's place. It opens what is covered from now on, that it holds in
+   conversations too, that the app may be changed when the tool isn't marked as a read, and where to undo it.
+   Confirming keeps the same rules as "Always approve" (ADR 0015), audited the same way, and redoes the widget
+   (`POST …/widgets/{id}/allow` with the keys shown; `widget.allow_changed`, 409, when they are no longer what it
+   lacks).
+
+   The refresh itself gains nothing: it runs what a kept rule covers, as it did. Allow is shown only to someone who may
+   edit the widget and decides its agent's approvals; for a person's own connection, to that person alone (ADR 0099);
+   never for an agent that always asks, whose rules aren't kept. For SQL it covers only queries proven to read. A tool
+   whose name says it changes something (create, delete, send) is never offered: a refresh only reads. A widget that
+   failed before this has no refusal kept: Resolve runs it once more, and Allow appears if that is what it lacks.
+   Nothing retries by itself.
 6. **States, history, alerts.** A widget is `building` (its first run), `ok`, `updating` (a run is redoing it; the last
    data stays on screen) or `failed` (a human reason and "Resolve", which runs it again, takes the routine over when its
    creator can no longer run it, and resumes it when it paused itself: failures, its creator gone or out of the board).
@@ -289,6 +318,22 @@ people than asked.
     text or days 4 × 3; charts and the rest 4 × 2; Home's fixed tiles 4 × 3. The old sizes became cells (migration): S is
     2 × 2, M 4 × 2 (4 × 3 for the tall kinds above), L 4 × 4. The phone keeps its two columns with heights from the
     content: a widget 4 or more cells wide takes the row. The short note limit (§1, §17) goes with the 2-wide card.
+
+24. **Choosing and folding on Home (2026-12-14).** Home offers the dashboards the member can see, a way back to
+    My Home and a link to the full list. An administrator can set one dashboard already shared with the whole
+    workspace as the default, or clear it. A partial unique index permits one default per organization. Deleting
+    that board or narrowing its audience clears the flag in the same write. Setting a default never grants access
+    or changes anyone's widgets.
+
+    This extends §18. A membership with no choice follows the workspace default, including existing members and
+    people who join later. A personal choice takes precedence while the board is visible. Choosing My Home stores
+    the member's own home board id. The API still accepts and returns null for My Home. Choosing the workspace
+    default again clears the preference. The list returns the effective board, the default and whether the member
+    follows it. With no visible choice and no default, Home shows the person's own board.
+
+    On the web the five Home sections fold independently, remembered in the browser per member and organization.
+    Folding fixed tiles frees their cells for widgets. Organize temporarily restores the tiles to their saved
+    places. On a phone the board switcher stays beside the title even when the widget strip is folded.
 
 ## Consequences
 

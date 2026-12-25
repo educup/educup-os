@@ -35,16 +35,16 @@ export const BUDGET = {
    * 763. The engines of live files no longer come with it.
    */
   startJs: 690,
-  /** The stylesheets index.html loads (119: the widgets' six kinds and their agent's foot, ADR 0135). */
-  startCss: 119,
   /**
-   * Any one script of the app, a page's or a library's (not the diagram frame's own files; 230: the legal pages' text in
-   * every language, loaded by `/terms` and `/privacy` alone, with the Privacy Policy's product analytics, ADR 0274; 233:
-   * and its websites' icons, ADR 0278 §9; 237: and a consumer's right to withdraw, with what the refund page uses;
-   * 247: and the Privacy Policy's WhatsApp lines, what the WhatsApp number receives and keeps, ADR 0187; 248: and
-   * their contents folded on a phone, each number in a column of its own, and a server's missing page with its way back).
+   * The stylesheets index.html loads (119: the widgets' six kinds and their agent's foot, ADR 0135; 120: the dark
+   * fields' soft rim, its top highlight and short shadow, shared by every field, search, filter and the composer).
    */
-  chunk: 248,
+  startCss: 120,
+  /**
+   * Any one script of the app, a page's or a library's (not the diagram frame's own files). The biggest is the
+   * conversation's page (237 upstream, whose build groups its modules by hand; ours keeps the 250 it had).
+   */
+  chunk: 250,
   /**
    * The build's other pages, each with its scripts: small ones, opened on their own, that share the app's libraries. A
    * file they share with the app that holds more than they need brings them the rest of it (a drive's public page went
@@ -96,8 +96,30 @@ export function weigh(dist: string) {
   };
 }
 
+/**
+ * The scripts that import each other in a ring: the first to run finds the others' values missing, and the page breaks.
+ * Grouping modules by hand can make one (apps/web/vite-workspace-chunks.ts).
+ */
+export function rings(dist: string): string[] {
+  const js = new Bun.Transpiler({ loader: "js" });
+  const imports = new Map(
+    readdirSync(join(dist, "assets"))
+      .filter((f) => f.endsWith(".js"))
+      .map((f) => {
+        const found = js.scanImports(readFileSync(join(dist, "assets", f), "utf8"));
+        return [f, found.filter((i) => i.kind === "import-statement").map((i) => i.path.replace("./", ""))];
+      }),
+  );
+  return [...imports.keys()].filter((file) => {
+    const reached = new Set(imports.get(file));
+    for (const f of reached) for (const dep of imports.get(f) ?? []) reached.add(dep);
+    return reached.has(file);
+  });
+}
+
 if (import.meta.main) {
-  const w = weigh(process.argv[2] ?? "apps/web/dist");
+  const dist = process.argv[2] ?? "apps/web/dist";
+  const w = weigh(dist);
   const rows: [string, number, number, string, string?][] = [
     ["index.html", w.page, BUDGET.page, "", "Brotli"],
     ["start JS", w.startJs, BUDGET.startJs, ""],
@@ -119,6 +141,11 @@ if (import.meta.main) {
   }
   if (over) {
     console.error("The web app's first load is over its budget (scripts/bundle-budget.ts).");
+    process.exit(1);
+  }
+  const ring = rings(dist);
+  if (ring.length > 0) {
+    console.error(`Scripts that import each other in a ring: ${ring.join(", ")}`);
     process.exit(1);
   }
 }

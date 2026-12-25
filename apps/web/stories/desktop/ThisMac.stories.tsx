@@ -8,7 +8,7 @@ import { ADA_ID, ENG_ID, ORG_ID, screen } from "../app";
 import type { DesktopApp } from "../desktop";
 import { inEng } from "../files/page";
 import { INVITED, out } from "../onboarding/setup";
-import { dialogOpen, press } from "../plays";
+import { dialogOpen, press, pressRow } from "../plays";
 
 // The computer the desktop app runs on, as the site shows it there: "this Mac", its one-click pairing, and the way to
 // This Mac's own settings wherever a choice is this computer's to make.
@@ -94,7 +94,10 @@ export const ConnectThisMac: StoryObj = screen(`/org/${ORG_ID}/settings/devices`
 });
 ConnectThisMac.name = "Connect a device with this Mac first";
 
-/** The desktop app gives the person a code to paste into the browser where they installed the extension. */
+/**
+ * The code to paste into the browser where the person installed the extension, for when the page the app opens in their
+ * browser (kept closed here) is not enough.
+ */
 export const ConnectBrowser: StoryObj = screen(`/org/${ORG_ID}/settings/devices`, {
   state: () => acmeState(),
   prepare: (api) => {
@@ -158,7 +161,7 @@ ComputerSettingsOffline.name = "The agent's computer settings, this Mac offline"
 export const ChangeComputer: StoryObj = screen(agent, {
   desktop: {},
   play: async () => {
-    await press(/Change where (he|she) works/);
+    await pressRow("Works on");
     await dialogOpen();
   },
 });
@@ -181,7 +184,7 @@ export const BrainToolOff: StoryObj = screen(agent, {
   },
   desktop: here(THIS_MAC),
   play: async () => {
-    await press("Change who thinks");
+    await pressRow("Account", "Thinks with");
     await dialogOpen();
   },
 });
@@ -192,7 +195,7 @@ export const ChangeBrowser: StoryObj = screen(agent, {
   state: browses,
   desktop: {},
   play: async () => {
-    await press("Change the browser");
+    await pressRow("Browser");
     await dialogOpen();
   },
 });

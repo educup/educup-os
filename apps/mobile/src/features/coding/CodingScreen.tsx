@@ -1,4 +1,5 @@
 import { type CodeSession, useCodeSessions } from "@agenteschat/client";
+import { CODE_RETIRING } from "@agenteschat/client/lib/coding-store";
 import { capitalize } from "@agenteschat/client/lib/format";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -12,6 +13,7 @@ import {
   RefreshControl,
   SCREEN_X,
   SkeletonList,
+  Text,
   useReducedMotion,
 } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -59,6 +61,11 @@ export function CodingScreen() {
       actions={[{ icon: "plus", sf: "plus", label: t("codeSessions.list.new"), onPress: openNew }]}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
+      {CODE_RETIRING ? (
+        <Text variant="footnote" tone="muted" style={styles.notice}>
+          {t("coding.retiring")} {t("coding.chat")}
+        </Text>
+      ) : null}
       {sessions.isLoading ? (
         // Loading: the rows' own shape, never a spinner.
         <SkeletonList rows={4} />
@@ -146,6 +153,7 @@ function SessionRow({
 }
 
 const styles = StyleSheet.create({
+  notice: { marginHorizontal: SCREEN_X, marginTop: 8 },
   // The groups in the grouped list's column, at the screen's sides (as Rotinas').
   in: { paddingHorizontal: SCREEN_X, paddingTop: 8, paddingBottom: 24 },
 });

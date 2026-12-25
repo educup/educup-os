@@ -124,7 +124,7 @@ describe("A personal workspace's search and settings (ADR 0159)", () => {
     expect(opened).toBe(1);
   });
 
-  test("Settings is a gear on top, between the bell and the collapse, named in its tip; Send feedback keeps its row", async () => {
+  test("Settings is a gear on top, between the bell and the collapse, named in its tip; nothing at the bottom", async () => {
     await open();
     const gear = nav().querySelector<HTMLElement>(".sidebar__org--person .sidebar__head-settings");
     expect(gear?.tagName).toBe("A");
@@ -134,21 +134,10 @@ describe("A personal workspace's search and settings (ADR 0159)", () => {
     expect(gear?.getAttribute("href")).toBe(`/org/${ORG_ID}/settings`);
     expect(gear?.previousElementSibling?.getAttribute("aria-label")).toBe("Agora");
     expect(gear?.nextElementSibling?.getAttribute("aria-label")).toBe("Minimizar barra lateral");
-    // Send feedback is a row of its own under More, no gear in it.
-    const line = nav().querySelector<HTMLElement>(".sidebar__feedback");
-    expect(line?.children).toHaveLength(1);
-    expect(line?.firstElementChild?.getAttribute("aria-label")).toBe("Enviar feedback");
-    expect(line?.previousElementSibling?.classList.contains("sidebar__end")).toBe(true);
+    // Send feedback is in the person's menu, and with no calls here nothing stands at the bottom.
+    expect(within(nav()).queryByText("Enviar feedback")).toBeNull();
+    expect(nav().querySelector(".sidebar__gearline")).toBeNull();
     expect(within(nav()).queryByText("Configurações")).toBeNull();
-  });
-
-  test("where this server takes no feedback, nothing stays at the bottom", async () => {
-    const state = personal();
-    state.authConfig = { ...state.authConfig, feedback: false };
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
-    await settle(8);
-    expect(nav().querySelector(".sidebar__feedback")).toBeNull();
-    expect(nav().querySelector(".sidebar__org--person .sidebar__head-settings")).not.toBeNull();
   });
 
   test("in the desktop app the gear's menu has the settings, with the person's words, and this Mac's", async () => {

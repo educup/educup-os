@@ -97,7 +97,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, ActorWho, AgentAvatar } from "@/components/AgentAvatar";
 import { AskAgentButton } from "@/components/AskAgentButton";
@@ -110,6 +110,7 @@ import { CardSky } from "@/components/Sky";
 import { TaskMentions, useTaskLive } from "@/components/TaskConversation";
 import { useDay, useTimeWords, useToday } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { Trans } from "@/i18n/Trans";
 import { copyText } from "@/lib/context-menu";
 import { entityMenu } from "@/lib/entity-menu";
 import {
@@ -136,6 +137,7 @@ import {
 import { lookOf } from "@/lib/look";
 import { inPlaceClick } from "@/lib/navigate";
 import { useOpenParam } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { publicOrigin } from "@/lib/public-origin";
 import { type ToastText, useToast } from "@/lib/toast";
 import { AssigneeFaces } from "./IssueAssignees";
@@ -267,6 +269,16 @@ function TasksPage() {
       }) as never,
     });
   const toggle = (n: number) => setOpenParam(openNumber === n ? null : n);
+  // The open task names the tab as its own page does, "#131 Corrigir o login · Tarefas · Acme": its dialog covers the
+  // board. Otherwise a project's board names the project first, "Site novo · Tarefas · Acme".
+  usePageTitle([
+    opened
+      ? `#${opened.number} ${opened.title}`
+      : projectParam === NO_PROJECT
+        ? t("issues.projects.none")
+        : projectParam && project?.name,
+    t("issues.title"),
+  ]);
   // The saved view decides the layout: until it comes, the skeleton (not the default board, then the list).
   const viewLoading = taskView.loading;
   const loading = issues.isLoading || own.isLoading || viewLoading || (!columns && columnsQuery.isLoading);

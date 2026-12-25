@@ -1,10 +1,13 @@
-import type { AgentColorName } from "@agenteschat/ui/agent/engine";
+import { type AgentColorName, gradientOf } from "@agenteschat/ui/agent/engine";
+import { RINGS_FADE_MS, type RippleMode, ripplesMove } from "@agenteschat/ui/sky/ripples";
 import { type SkyHour, skyHourOf, workspaceInk, workspaceTones } from "@agenteschat/ui/sky/workspace";
+import { useEffect, useState } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
+import { useSharedValue, withTiming } from "react-native-reanimated";
 import { useServer } from "@/lib/server";
 import { useTheme } from "@/ui/theme";
 import { Dither } from "./Dither";
-import { fromSurface } from "./math";
+import { callTones, fromSurface } from "./math";
 
 export interface SkyProps {
   color?: AgentColorName;
@@ -24,6 +27,46 @@ export interface SkyProps {
 export function Sky({ color = "sky", depth = 0.9, fade = 0.55, surface = "bg", style }: SkyProps) {
   const { colors } = useTheme();
   return <Dither kind="sky" tones={fromSurface(colors[surface], depth, color)} pixel={4} fade={fade} style={style} />;
+}
+
+const RIPPLE_MODES: readonly RippleMode[] = ["quiet", "listening", "speaking", "thinking"];
+
+/**
+ * An agent's call tile sky, "voice ripples" (`@agenteschat/ui` sky/ripples, the web's `CallTileSky`): a quiet sky in its
+ * color from the sunken surface, rings travelling out from behind the face while it speaks, three pixel motes circling
+ * it while it thinks. The phone hears no voice level, so a speaking agent's rings keep one middle strength.
+ */
+export function RippleSky({
+  color,
+  mode,
+  style,
+}: {
+  color: AgentColorName;
+  mode: RippleMode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { colors } = useTheme();
+  const tones = callTones(color, colors.sunken);
+  const speaking = mode === "speaking";
+  const rings = useSharedValue(speaking ? 1 : 0);
+  // The sky moves until its rings are gone: stopped with the voice, they would jump as they fade.
+  const [ringing, setRinging] = useState(speaking);
+  useEffect(() => {
+    rings.value = withTiming(speaking ? 1 : 0, { duration: RINGS_FADE_MS });
+    const gone = setTimeout(() => setRinging(speaking), speaking ? 0 : RINGS_FADE_MS);
+    return () => clearTimeout(gone);
+  }, [speaking, rings]);
+  return (
+    <Dither
+      kind="ripples"
+      animated={ripplesMove(mode) || ringing}
+      tones={[...tones, gradientOf(color)[0]]}
+      pixel={3}
+      extra={{ top: tones.length - 1, mode: RIPPLE_MODES.indexOf(mode), level: 0.4 }}
+      liveWork={rings}
+      style={style}
+    />
+  );
 }
 
 /**
@@ -76,12 +119,15 @@ export function useWorkspaceTones(host?: string): { hour: SkyHour; top: number; 
 export function WorkspaceSky({
   fade = 0.55,
   fadeTop = 0,
+  fadeLeft,
   host,
   style,
 }: {
   fade?: number;
   /** Comes in from nothing down to this height share (a band mid-screen, never a hard top line); 0 = none. */
   fadeTop?: number;
+  /** Comes in from nothing from the first width share to the second (words on the left stand on bare ground). */
+  fadeLeft?: readonly [number, number];
   /** Another server's sky (where a connection leads, a workspace elsewhere: ADR 0154); the current server's by default. */
   host?: string;
   style?: StyleProp<ViewStyle>;
@@ -94,6 +140,7 @@ export function WorkspaceSky({
       pixel={4}
       fade={fade}
       fadeTop={fadeTop}
+      fadeLeft={fadeLeft}
       extra={{ hour: sky.hour === "day" ? 0 : 1, top: sky.top }}
       style={style}
     />

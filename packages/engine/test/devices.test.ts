@@ -102,6 +102,31 @@ const emulator: RunnerPhone = {
   transport: "local",
 };
 
+test("the list reports command access only for a computer shared beyond a single request", async () => {
+  f = await setup();
+  const rui = await addMember(f.db, f.org.id, "member", "rui");
+  const machineId = await pair(f.owner.id, "Build computer");
+  const device = async (userId: string) =>
+    (await listDevices(f.db, f.org.id, userId)).devices.find((d) => d.id === machineId);
+  const machine = eq(schema.machines.id, machineId);
+  await f.db.update(schema.machines).set({ access: null, execAllowed: true }).where(machine);
+  expect(await device(f.owner.id)).toMatchObject({ mayUse: true, commandsAllowed: true });
+  expect(await device(rui.id)).toMatchObject({ mayUse: false, commandsAllowed: false });
+  await f.db.insert(schema.deviceAccessRequests).values({
+    orgId: f.org.id,
+    machineId,
+    requesterUserId: rui.id,
+    status: "once",
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  expect(await device(rui.id)).toMatchObject({ mayUse: true, commandsAllowed: false });
+  await f.db.update(schema.machines).set({ audienceMode: "everyone" }).where(machine);
+  expect(await device(rui.id)).toMatchObject({ mayUse: true, commandsAllowed: true });
+  const access = { folders: [], tools: { claude: false, codex: false, commands: false } };
+  await f.db.update(schema.machines).set({ access }).where(machine);
+  expect(await device(rui.id)).toMatchObject({ mayUse: true, commandsAllowed: false });
+});
+
 test("the list: the workspace's computer first, each computer's status, its phones, and who may use or change them", async () => {
   f = await setup();
   const rui = await addMember(f.db, f.org.id, "member", "rui");
@@ -148,6 +173,8 @@ test("the list: the workspace's computer first, each computer's status, its phon
     hostname: "",
     cpuModel: "AMD EPYC 7763",
     system: null,
+    model: null,
+    formFactor: null,
     mayUse: true,
     mayManage: false,
   });
@@ -334,6 +361,61 @@ test("who can use it: the owner sets it; an admin renames, marks it the workspac
   await expect(
     updateComputerDevice(deps(), f.owner.id, f.org.id, managed?.machineId as string, { name: "x" }),
   ).rejects.toMatchObject({ code: "machine.managed" });
+});
+
+test("a device's description: whoever connected it or an admin writes it, on one line and within its limit", async () => {
+  f = await setup();
+  const sam = await addMember(f.db, f.org.id, "admin", "sam");
+  const rui = await addMember(f.db, f.org.id, "member", "rui");
+  const lia = await addMember(f.db, f.org.id, "member", "lia");
+  const laptop = await pair(rui.id, "Rui's laptop");
+
+  expect((await updateComputerDevice(deps(), rui.id, f.org.id, laptop, {})).description).toBe("");
+  expect(
+    await updateComputerDevice(deps(), rui.id, f.org.id, laptop, {
+      description: "  Build box for the\niOS app.\tDon't restart  ",
+    }),
+  ).toMatchObject({ description: "Build box for the iOS app. Don't restart" });
+  expect((await machineRow(laptop)).description).toBe("Build box for the iOS app. Don't restart");
+  // An admin edits it too, as they rename it; someone else's member can't.
+  expect(
+    (await updateComputerDevice(deps(), sam.id, f.org.id, laptop, { description: "Staging server" })).description,
+  ).toBe("Staging server");
+  await expect(
+    updateComputerDevice(deps(), lia.id, f.org.id, laptop, { description: "Mine now" }),
+  ).rejects.toMatchObject({ code: "device.forbidden" });
+  await expect(
+    updateComputerDevice(deps(), rui.id, f.org.id, laptop, { description: "x".repeat(281) }),
+  ).rejects.toMatchObject({ code: "device.description_too_long" });
+  expect((await machineRow(laptop)).description).toBe("Staging server");
+  // Everyone in the workspace reads it in the list.
+  const listed = await listDevices(f.db, f.org.id, lia.id);
+  expect(listed.devices.find((d) => d.id === laptop)?.description).toBe("Staging server");
+  // Empty clears it.
+  expect((await updateComputerDevice(deps(), rui.id, f.org.id, laptop, { description: " " })).description).toBe("");
+
+  const [phone] = await sync(laptop, [pixel]);
+  const phoneId = phone?.id as string;
+  expect(
+    (
+      await updatePhoneDevice(deps(), rui.id, f.org.id, phoneId, {
+        description: "QA phone, logged in as the test user",
+      })
+    ).description,
+  ).toBe("QA phone, logged in as the test user");
+  expect((await updatePhoneDevice(deps(), sam.id, f.org.id, phoneId, { description: "QA phone" })).description).toBe(
+    "QA phone",
+  );
+  await expect(updatePhoneDevice(deps(), lia.id, f.org.id, phoneId, { description: "x" })).rejects.toMatchObject({
+    code: "device.forbidden",
+  });
+  await expect(
+    updatePhoneDevice(deps(), rui.id, f.org.id, phoneId, { description: "x".repeat(281) }),
+  ).rejects.toMatchObject({ code: "device.description_too_long" });
+  expect((await phoneRowsOf("android"))?.description).toBe("QA phone");
+  // Its host reporting it again keeps it.
+  await sync(laptop, [pixel]);
+  expect((await phoneRowsOf("android"))?.description).toBe("QA phone");
 });
 
 test("help when the team's computer is full or away: on by default; only the owner turns it on, an admin only off", async () => {

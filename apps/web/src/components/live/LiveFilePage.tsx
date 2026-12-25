@@ -35,7 +35,7 @@ import { useFileShare } from "@/components/artifacts/ShareDialog";
 import { useOrg } from "@/components/org-context";
 import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
-import { useDocumentTitle } from "@/lib/desktop";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import { Canvas } from "./canvas";
 import { canvasShortcuts } from "./canvas/tools";
@@ -83,7 +83,7 @@ export const LIVE_COMPACT_QUERY = "(max-width: 760px)";
  * The editor of each kind; a kind this build has none for says so instead of opening. Each draws for its own props:
  * what turns on the page around it (a face that comes, the talk that opens) never draws the file again.
  */
-const EDITORS: Partial<Record<LiveKind, ComponentType<LiveEditorProps>>> = {
+export const EDITORS: Partial<Record<LiveKind, ComponentType<LiveEditorProps>>> = {
   spreadsheet: memo(Spreadsheet),
   slides: memo(Slides),
   canvas: memo(Canvas),
@@ -144,9 +144,9 @@ export function LiveFilePage({
   const remover = useDeleteArtifact(() =>
     panel ? panel.onClose() : void navigate({ to: "/org/$orgId/drive", params: { orgId: org.id } }),
   );
-  // The window's title in the desktop app (its Window menu, Mission Control) and the browser's tab: the file's name,
-  // on its own page (beside a conversation, the conversation keeps the title).
-  useDocumentTitle(panel ? undefined : artifact?.title);
+  // The tab's title, the window's in the desktop app (its Window menu, Mission Control): the file's name, on its own
+  // page (beside a conversation, the conversation keeps the title).
+  usePageTitle(panel ? null : [artifact?.title, t("drive.title")]);
 
   // Not a live file (an old link, a file that changed kind): the Drive's viewer shows it, a picture's, a video's or a
   // PDF's comments open at the message named (ADR 0208).
@@ -629,7 +629,7 @@ function VersionBanner({
 }
 
 /** Loading: the editor's own shape (a grid, a slide and its rail, a dotted plane), never a spinner alone. */
-function EditorSkeleton({ kind, label }: { kind: LiveKind | null; label: string }) {
+export function EditorSkeleton({ kind, label }: { kind: LiveKind | null; label: string }) {
   return (
     <SkeletonGroup label={label} className={cx("lf-skel", kind && `lf-skel--${kind}`)}>
       {kind === "slides" ? (

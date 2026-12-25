@@ -1,9 +1,11 @@
 import { and, type Database, desc, eq, inArray, isNull, rowsOf, schema, sql } from "@agenteschat/db";
 import { currentHandles } from "../agents";
 import { confidentialThreadSql } from "../confidential";
-import { cutText } from "../format";
+import { getChannelCached } from "../context";
+import { cutText, cutTextEnd } from "../format";
 import { announceMessageMemories } from "../message-memories";
 import { isRightHand } from "../right-hand";
+import { isMailRoomKey } from "../routine-brief";
 import { neutralizeUntrusted } from "../untrusted";
 import { isPersonalWorkspace } from "../workspace-mode";
 import {
@@ -132,7 +134,7 @@ export function parseReflectOutput(text: string): ReflectOutput {
 }
 
 export interface ReflectResult {
-  skipped?: "missing" | "cap_reached" | "nothing_new" | "right_hand" | "private_channel";
+  skipped?: "missing" | "cap_reached" | "nothing_new" | "right_hand" | "private_channel" | "mail";
   results: ConsolidateResult[];
   rejected: { content: string; reason: "secret" | "permissions" | "no_sources" }[];
   proposals: string[];
@@ -243,6 +245,10 @@ export async function reflectThread(
   const thread = await loadThread(db, input.orgId, input.threadRootId);
   const last = thread?.messages.at(-1);
   if (!thread || !last) return { ...out, skipped: "missing" };
+  // As a run there learns nothing (`afterTurnDone`): what the agent answered in an email's room says what it was told.
+  if (isMailRoomKey((await getChannelCached(db, input.orgId, thread.root.channelId))?.dmKey)) {
+    return { ...out, skipped: "mail" };
+  }
   const [state] = await db
     .select()
     .from(threadReflections)

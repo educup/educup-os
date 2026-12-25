@@ -99,6 +99,30 @@ test("a scheduled report moves to the owner's DM after the owner leaves its chan
   });
 });
 
+test("a personal agent's routine never becomes a habit: a script would say what an earlier firing read", async () => {
+  const { w, owner, agent } = await scenario();
+  const deps = routineDeps(w);
+  const routine = await createRoutine(deps, owner.id, w.org.id, {
+    agentId: agent.id,
+    prompt: "Say what changed.",
+    target: { type: "dm" },
+    trigger: { type: "schedule", phrase: "0 * * * *" },
+  });
+  expect(routine).toMatchObject({ scriptsAllowed: false, scriptable: false });
+  await expect(updateRoutine(deps, owner.id, w.org.id, routine.id, { scriptsAllowed: true })).rejects.toMatchObject({
+    code: "routine.scripts_personal",
+  });
+  // Even with the switch on in its row, a firing is never offered to a script.
+  await w.db.update(schema.routines).set({ scriptsAllowed: true }).where(eq(schema.routines.id, routine.id));
+  const fired = await fire(w, routine.id, new Date(), "schedule");
+  const run = await agentRunRow(w, fired.agentRunId);
+  if (!run.triggerMessageId) throw new Error("Expected a routine brief");
+  const [message] = await w.db.select().from(schema.messages).where(eq(schema.messages.id, run.triggerMessageId));
+  const brief = routineBriefOf(message?.meta ?? {});
+  expect(brief?.routineId).toBe(routine.id);
+  expect(brief?.scripts).toBeUndefined();
+});
+
 test("concurrent routine creation respects the owner's cap across agents", async () => {
   const { w, owner, agent } = await scenario();
   const another = await createAgent(

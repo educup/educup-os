@@ -13,6 +13,7 @@ import type {
 import { and, count, eq, inArray, isNull, ne, queryTrace, schema, sql } from "@agenteschat/db";
 import { ACCOUNT_CONTACT_JOB, saveAccountContact } from "./account-contacts";
 import { AGENT_IMAGES_CLEAN_JOB, cleanAgentImages } from "./agent-image";
+import { agentMailJobHandlers } from "./agent-mail/jobs";
 import { AGENT_MEDIA_JOB, enqueueAgentMedia, maybeSendAgentMedia } from "./agent-media";
 import { AGENT_QUALITY_JOB, measureAgentQuality } from "./agent-quality";
 import { currentHandles } from "./agents";
@@ -33,24 +34,41 @@ import { type BrakeReport, brakeWakes, callableAgents, LATER_JOB, notCallableWhy
 import { HANDOFF_REMIND_JOB, remindBrowserHandoff } from "./browser/handoff";
 import { typingLogFor } from "./burst";
 import { sayRunAnswer } from "./calls/bridge";
+import { runCalendarJoins } from "./calls/calendar-joins";
 import {
+  CALENDAR_JOINS_JOB,
+  CALL_AI_JOB,
   CALL_RECAP_JOB,
   CALL_RING_TIMEOUT_JOB,
   CALL_SAY_JOB,
+  CALL_SCREEN_OFF_JOB,
   CALL_SWEEP_JOB,
+  CALL_WAIT_JOB,
   endChannelCalls,
   ringTimedOut,
   sweepCalls,
 } from "./calls/calls";
-import { postCallRecap } from "./calls/recap";
+import { MEETING_INVITES_JOB, runMeetingInvites } from "./calls/meeting-invites";
+import { sweepMeetings } from "./calls/meetings";
+import { failCallRecap, postCallRecap } from "./calls/recap";
+import {
+  CALL_RECORDING_LIMIT_JOB,
+  CALL_RECORDING_WATCH_JOB,
+  recordingLimitReached,
+  recordingStartTimedOut,
+} from "./calls/recordings";
+import { callScreenIdle } from "./calls/tools";
+import { lookAtCallAis } from "./calls/voice-ai";
 import { CHANNEL_DELETE_JOB, purgeChannel } from "./channel-deletion";
 import { announceJoins, CHANNEL_JOINED_JOB } from "./channel-joins";
 import { tellChannelLead } from "./channel-lead";
+import { CLI_RELEASES_JOB, type CliReleaseDeps, checkCliReleases } from "./cli-releases";
+import { CODING_POLL, pollCodingTask } from "./coding/tasks";
 import { COMPUTER_BACK_JOB, COMPUTER_DOWN_JOB, deliverComputerBack, noticeComputerDown } from "./computer-down";
 import { crowdedAgents, publishQueueChanged } from "./computer-queue";
 import { forgetComposioAccount } from "./connectors/composio";
 import { CONNECTOR_FORGET_JOB, type ConnectorDeps } from "./connectors/connections";
-import { EXTERNAL_ANSWER_JOB, settleExternalAnswer, startNoteRun } from "./consultations";
+import { EXTERNAL_ANSWER_JOB, settleExternalAnswer, startNoteRun, traceMention } from "./consultations";
 import { getChannelCached } from "./context";
 import { ASKED_JOB, settleAskedLater } from "./context/asked";
 import { consolidateOrg } from "./context/consolidate";
@@ -98,6 +116,7 @@ import {
   relayQueuedFeedback,
   sendQueuedFeedback,
 } from "./feedback";
+import { FILE_HASH_JOB, hashStoredFile } from "./file-uploads";
 import { fireFirstDeliveries } from "./first-delivery";
 import { FOLLOW_UP_JOB, wakeFollowUp } from "./follow-through";
 import { cutText } from "./format";
@@ -116,6 +135,7 @@ import { liveJobHandlers } from "./live/jobs";
 import { runLiveActivityJob } from "./live-activity";
 import { LIVE_ACTIVITY_JOB } from "./live-activity-queue";
 import { wakeForAccessDecision } from "./machine-access";
+import { AUDIENCE_NARROWED_JOB } from "./machine-accounts";
 import type { MachineCaller } from "./machine-hub";
 import {
   checkCutTaskStart,
@@ -135,7 +155,7 @@ import { afterMachineTaskEnded, afterMissionRunEnded, startQueuedMissionTasks } 
 import { type MissionDeps, missionOfThread, missionRole, reactivateMission } from "./missions";
 import { KEEP_GOING_JOB, keepMissionGoing, type MissionEngine } from "./missions-engine";
 import { NO_INTERNET_NOTICE_JOB, noticeAgentsNoInternet } from "./no-internet-notice";
-import { notifyMessage } from "./notification-producers";
+import { notifyAudienceNarrowed, notifyMessage } from "./notification-producers";
 import { ORG_FILES_PURGE_ATTEMPTS, ORG_FILES_PURGE_JOB, USER_FILES_PURGE_JOB } from "./organizations";
 import { outOfOfficeIds } from "./out-of-office";
 import { enqueue, type JobHandlers, type OutboxJob, PermanentJobError } from "./outbox";
@@ -280,6 +300,8 @@ export interface JobDeps extends RunExecutorDeps {
   mail?: MailAdapters | null;
   /** Websites' icons (ADR 0278 §9): the sites a new message names; absent: none are fetched. */
   siteIcons?: SiteIcons;
+  /** The coding CLIs follow their vendors' releases (job `clis.releases`, ADR 0349); absent: never read. */
+  cliReleases?: Omit<CliReleaseDeps, "db" | "pubsub">;
   /** What a deleted workspace leaves in the server's log (job `org.delete`). */
   log?: {
     info(message: string, data?: Record<string, unknown>): void;
@@ -308,7 +330,7 @@ export interface JobDeps extends RunExecutorDeps {
     /** Replaces the core small-model step (e.g. an optional external classifier). */
     strategy?: RouterStrategy;
     /** TypeSafe Jev as the chain's first step (the installation's key, never per org). */
-    jev?: { key: JevKeySource; timeoutMs?: number; fetch?: typeof fetch; baseURL?: string };
+    jev?: { key: JevKeySource; model?: string; timeoutMs?: number; fetch?: typeof fetch; baseURL?: string };
     /**
      * The author's own plan as a step (ADR 0074 §3): the computers it picks on, and this server's address. Off
      * on the Cloud (`isAgentesCloud`), where Jev is ours. Absent: no plan step.
@@ -343,6 +365,7 @@ export function messageRouter(deps: JobDeps): RouterDeps | null {
             deps.db,
             createJevRouterStrategy({
               key: jev.key,
+              model: jev.model,
               timeoutMs: jev.timeoutMs,
               fetch: jev.fetch,
               baseURL: jev.baseURL,
@@ -814,6 +837,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         // A run's line that it moved on (`moveRun`) is no news for anyone either.
         if (
           message.meta.notice ||
+          message.meta.codingTask ||
+          message.meta.codingUpdate ||
           message.meta.noAi ||
           message.meta.actionCard ||
           message.meta.autonomyNote ||
@@ -859,15 +884,28 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
           }
           const reportLater = await deferMentionReport(deps.db, message, allowed);
           if (reportLater) allowed = allowed.filter((id) => id !== reportLater);
-          // Only the agents its settings let it call (ADR 0131 §8), then the brakes on work nobody asked for.
+          // Only the agents its settings let it call (ADR 0131 §8), then the brakes on work nobody asked for. A routine
+          // names only the agents that must act (`wakeAll`): never noise for them, though repeats and caps still hold.
           allowed = await onlyCallable(message, allowed);
           if (allowed.length > 0)
-            allowed = (await brakeWakes({ db: deps.db, pubsub: deps.pubsub, judge: brakeJudge() }, message, allowed))
-              .wake;
+            allowed = (
+              await brakeWakes({ db: deps.db, pubsub: deps.pubsub, judge: brakeJudge() }, message, allowed, {
+                triage: !actingRoutine,
+              })
+            ).wake;
           const res = allowed.length
             ? await dispatchMentions(deps.db, input, { maxHops: deps.maxHops, onlyAgentIds: allowed })
             : { runs: [] };
           const dropped = "dropped" in res ? (res.dropped ?? []) : [];
+          // Woken in a channel for a person: the person's DM with each agent it woke shows the two agents' line. Best
+          // effort: the runs already started, and the reach notes and receipts below must not wait on a side line.
+          if (askerRun && where?.kind === "channel" && res.runs.length > 0)
+            await traceMention(
+              deps,
+              message,
+              askerRun,
+              res.runs.map((r) => r.agentId),
+            ).catch(() => {});
           // A member its mention didn't reach hears it as a note, or the people here read why not.
           const reach = await settleReach(deps, message, {
             blocked: [...dropped.filter((d) => d.reason === "audience").map((d) => d.agentId), ...refused],
@@ -911,7 +949,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (message.mentionedAgentIds.length > 0) {
         // No-op unless inserted elsewhere; never the agents the person only referenced, nor the ones whose
         // run in progress already took this message (steering): once that run ends, a second one would
-        // answer the same message again.
+        // answer the same message again. Nor the one whose question's card
+        // it replied to: that run goes on with the answer. (One it names itself may be asked something new too.)
         const referenced = referencedOf(message.meta);
         const steeredIds = Array.isArray(message.meta.steeredRunIds)
           ? message.meta.steeredRunIds.filter((v): v is string => typeof v === "string")
@@ -925,7 +964,24 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
                   .where(and(eq(schema.agentRuns.orgId, message.orgId), inArray(schema.agentRuns.id, steeredIds)))
               ).map((r) => r.agentId)
             : [];
-        const skip = new Set([...referenced, ...steered]);
+        const answers = message.meta.answersQuestionId;
+        const repliedTo = (message.meta.replyTo as { messageId?: unknown } | undefined)?.messageId;
+        const answered =
+          typeof answers === "string" && typeof repliedTo === "string"
+            ? (
+                await deps.db
+                  .select({ agentId: schema.agentQuestions.agentId })
+                  .from(schema.agentQuestions)
+                  .where(
+                    and(
+                      eq(schema.agentQuestions.orgId, message.orgId),
+                      eq(schema.agentQuestions.id, answers),
+                      eq(schema.agentQuestions.messageId, repliedTo),
+                    ),
+                  )
+              ).map((r) => r.agentId)
+            : [];
+        const skip = new Set([...referenced, ...steered, ...answered]);
         await dispatchMentions(deps.db, input, {
           maxHops: deps.maxHops,
           ...(skip.size > 0 ? { onlyAgentIds: message.mentionedAgentIds.filter((id) => !skip.has(id)) } : {}),
@@ -1184,22 +1240,94 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     [CALL_RECAP_JOB]: async (job) => {
       if (!deps.calls) return;
-      await postCallRecap({ ...deps.calls, resolveModel: deps.calls.recapModel }, String(job.payload.callId));
+      const recap = { ...deps.calls, resolveModel: deps.calls.recapModel };
+      const callId = String(job.payload.callId);
+      try {
+        await postCallRecap(recap, callId);
+      } catch (error) {
+        // The card says "writing" until the last try, then that the recap couldn't be written.
+        if (error instanceof PermanentJobError || job.attempts >= job.maxAttempts) await failCallRecap(recap, callId);
+        throw error;
+      }
     },
     [CALL_SWEEP_JOB]: async () => {
-      if (deps.calls) await sweepCalls(deps.calls);
+      if (!deps.calls) return;
+      // First: it keeps a quiet meeting's call, which the calls' own rules would end.
+      try {
+        await sweepMeetings(deps.calls);
+      } finally {
+        await sweepCalls(deps.calls);
+      }
+    },
+    [MEETING_INVITES_JOB]: async (job) => {
+      const { inviteId } = job.payload;
+      if (deps.calls) await runMeetingInvites(deps.calls, typeof inviteId === "string" ? inviteId : undefined);
+    },
+    [CALENDAR_JOINS_JOB]: async (job) => {
+      const { callId } = job.payload;
+      if (deps.calls) await runCalendarJoins(deps.calls, typeof callId === "string" ? callId : undefined);
+    },
+    [CLI_RELEASES_JOB]: async () => {
+      if (deps.cliReleases) await checkCliReleases({ db: deps.db, pubsub: deps.pubsub, ...deps.cliReleases });
+    },
+    [CALL_AI_JOB]: async (job) => {
+      if (deps.calls) await lookAtCallAis(deps.calls, String(job.payload.callId));
     },
     [CALL_SAY_JOB]: async (job) => {
       if (!deps.calls) return;
+      const { callId, agentId, runId, status, personId, text, handBack } = job.payload;
+      await sayRunAnswer(deps.calls, {
+        callId: String(callId),
+        agentId: String(agentId),
+        runId: String(runId),
+        ...(status === "failed" || status === "canceled" || status === "waiting_approval" || status === "waiting_input"
+          ? { status }
+          : {}),
+        ...(typeof personId === "string" ? { personId } : {}),
+        ...(typeof text === "string" ? { text } : {}),
+        ...(handBack === true ? { handBack } : {}),
+      });
+    },
+    [CALL_WAIT_JOB]: async (job) => {
+      if (!deps.calls) return;
+      const { callId, agentId, runId, personId } = job.payload;
+      await sayRunAnswer(deps.calls, {
+        callId: String(callId),
+        agentId: String(agentId),
+        runId: String(runId),
+        status: "parked",
+        ...(typeof personId === "string" ? { personId } : {}),
+      });
+    },
+    [CALL_SCREEN_OFF_JOB]: async (job) => {
+      if (!deps.calls || !job.orgId) return;
       const { callId, agentId, runId } = job.payload;
-      await sayRunAnswer(deps.calls, { callId: String(callId), agentId: String(agentId), runId: String(runId) });
+      await callScreenIdle(deps.calls, {
+        orgId: job.orgId,
+        callId: String(callId),
+        agentId: String(agentId),
+        runId: String(runId),
+      });
     },
     [CALL_RING_TIMEOUT_JOB]: async (job) => {
-      if (deps.calls) await ringTimedOut(deps.calls, String(job.payload.callId), String(job.payload.userId));
+      if (deps.calls) {
+        const ringAt = typeof job.payload.ringAt === "string" ? new Date(job.payload.ringAt) : undefined;
+        await ringTimedOut(deps.calls, String(job.payload.callId), String(job.payload.userId), ringAt);
+      }
+    },
+    [CALL_RECORDING_WATCH_JOB]: async (job) => {
+      if (deps.calls) await recordingStartTimedOut(deps.calls, String(job.payload.recordingId));
+    },
+    [CALL_RECORDING_LIMIT_JOB]: async (job) => {
+      if (deps.calls) await recordingLimitReached(deps.calls, String(job.payload.recordingId));
     },
     [VOICE_JOB]: async (job, ctx) => {
       if (!deps.voice) throw new PermanentJobError("no voice engine configured");
       await transcribeVoiceClip(deps.voice, String(job.payload.clipId), { finalAttempt: ctx.finalAttempt });
+    },
+    [FILE_HASH_JOB]: async (job) => {
+      if (!deps.artifacts) throw new PermanentJobError("no file storage configured");
+      await hashStoredFile(deps.artifacts, String(job.payload.artifactId), Number(job.payload.version));
     },
     "storage.migrate": async (job) => {
       if (!deps.storage) throw new PermanentJobError("no storage configured");
@@ -1354,6 +1482,23 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (!deps.emailArt) return;
       await queuePlanOpenedEmail(deps.db, deps.emailArt.home, orgOf(job), job.id, job.payload);
     },
+    // Someone else's plan left an agent and only its owner talks to it now (ADR 0059 §3): its owner hears it, unless
+    // it was opened again meanwhile.
+    [AUDIENCE_NARROWED_JOB]: async (job) => {
+      const orgId = orgOf(job);
+      const [a] = await deps.db
+        .select({ id: schema.agents.id, name: schema.agents.name })
+        .from(schema.agents)
+        .where(
+          and(
+            eq(schema.agents.orgId, orgId),
+            eq(schema.agents.id, String(job.payload.agentId)),
+            eq(schema.agents.audienceMode, "owner"),
+          ),
+        );
+      if (a)
+        await notifyAudienceNarrowed({ db: deps.db, pubsub: deps.pubsub }, { orgId, agentId: a.id, agentName: a.name });
+    },
     "waitlist.contact": async (job) => {
       if (!deps.email) throw new PermanentJobError("no email sender configured");
       await saveWaitlistContact(deps.db, deps.email, String(job.payload.entryId));
@@ -1457,6 +1602,15 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [WAKE_OVERDUE_JOB]: async (job) => {
       await wakeOverdue({ db: deps.db, pubsub: deps.pubsub }, String(job.payload.machineId));
     },
+    [CODING_POLL]: async (job) => {
+      if (!deps.connectors) throw new Error("Missing coding connector services");
+      await pollCodingTask(
+        { db: deps.db, pubsub: deps.pubsub, connectors: deps.connectors, hub: missions.hub, github: deps.githubApp },
+        orgOf(job),
+        String(job.payload.id),
+        Number(job.payload.revision),
+      );
+    },
     // A task start cut by a drop (or taken from the queue before a restart), once it can't still be underway: the
     // agent's journal on its computer settles it.
     "machine.task_start_check": async (job) => {
@@ -1506,6 +1660,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     // What else the right hand does by itself: each lane's own jobs (`right-hand-lane.ts`).
     ...lodiLaneHandlers(deps),
+    // Agents' own email addresses (ADR 0354): their inboxes made, renamed and deleted at the provider.
+    ...agentMailJobHandlers(deps.db),
     // Live files (ADR 0196): their changes folded into the state, and a version after a quiet spell.
     ...liveJobHandlers({ artifacts: deps.artifacts, pubsub: deps.pubsub, log: deps.log }),
     // Pictures asked for on a canvas (ADR 0197): made through the gateway, placed where their placeholders wait.
@@ -1549,7 +1705,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       await deliverPush(
         { db: deps.db, push: deps.push, webPush: deps.webPush, presence: deps.presence, server: deps.pushServer },
         String(job.payload.notificationId),
-        { held: job.payload.held === true },
+        { held: job.payload.held === true, ring: Number(job.payload.ring) || 0 },
       );
     },
     // The Live Activity of a person's agents at work, on their iPhones (ADR 0210): sent when what it shows changed.
@@ -1577,7 +1733,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     // A Vault connection read again (ADR 0144); a source's refusal stays on the connection, never retried here.
     [VAULT_SYNC_JOB]: async (job) => {
       if (!deps.vault) return;
-      await runVaultSync(deps.vault, orgOf(job), String(job.payload.connectionId));
+      await runVaultSync(deps.vault, orgOf(job), String(job.payload.connectionId), job.createdAt);
     },
     // Queued once by migration 0310: the agents' "## Learned" sections become memory; a no-op once moved.
     [MOVE_LEARNED_JOB]: async (job) => {

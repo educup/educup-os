@@ -113,10 +113,10 @@ function contentFrom(kind: ArtifactKind, input: Record<string, unknown>): unknow
 }
 
 /** What the model reads; a `file` is its metadata, then what `fileForModel` read of it (`opened`). */
-function asText(content: ArtifactContent, opened?: ModelFile): string {
+export function artifactText(content: ArtifactContent, opened?: ModelFile): string {
   switch (content.kind) {
     case "file": {
-      const head = `File ${content.name} (${content.contentType}, ${content.size} bytes, sha256 ${content.sha256}).`;
+      const head = `File ${content.name} (${content.contentType}, ${content.size} bytes${content.sha256 ? `, sha256 ${content.sha256}` : ""}).`;
       const text = opened ? opened.text : content.text;
       return [`${head}${opened?.note ? ` ${opened.note}` : ""}`, text].filter((t) => t !== undefined).join("\n");
     }
@@ -178,7 +178,8 @@ const withReceipt = <T extends { id: string; title: string }>(
   op: "delete" | "restore",
 ) => actWithUndo(ctx, change, (file) => catalogReceipt(DRIVE_FILE_ACTION, driveFileDone(file, op)));
 
-const TRASH_NOTE = `They stay in the Drive's trash ${ARTIFACT_TRASH_DAYS} days: restore_files brings them back.`;
+/** Read at call time: at load, `artifacts.ts` may still be on its way in (an import cycle). */
+const trashNote = () => `They stay in the Drive's trash ${ARTIFACT_TRASH_DAYS} days: restore_files brings them back.`;
 
 /**
  * Where a file a tool just saved really is, for its result, moved first when the agent set `shared_drive`. It is saved
@@ -462,7 +463,7 @@ export function createArtifactToolSource(
         await events.flush();
         const notDone = refused.length > 0 ? `Not deleted: ${refused.join("; ")}` : "";
         if (said.length === 0) return { content: `Nothing was deleted. ${notDone}`, isError: true };
-        return { content: [...said, trashed > 0 ? TRASH_NOTE : "", notDone].filter(Boolean).join(" ") };
+        return { content: [...said, trashed > 0 ? trashNote() : "", notDone].filter(Boolean).join(" ") };
       },
     },
     {
@@ -580,7 +581,7 @@ export function createArtifactToolSource(
           // cause, where the model can't read them), Office files and audio as their text.
           const opened =
             a.content.kind === "file" ? await fileForModel(deps, actor, ctx.orgId, a.id, a.shownVersion) : undefined;
-          const text = asText(a.content, opened);
+          const text = artifactText(a.content, opened);
           const offset = typeof input.offset === "number" ? input.offset : 0;
           const end = offset + MAX_READ_CHARS;
           const shown = text.slice(offset, end);
@@ -721,7 +722,9 @@ export function createArtifactToolSource(
           }
           const a = result.artifact;
           let from = "It was already visible here.";
-          if (result.copied && result.from.kind === "dm") {
+          if (result.from.kind === "voice") {
+            from = "The voice message's recording is now a file here, kept in the Drive like any other.";
+          } else if (result.copied && result.from.kind === "dm") {
             from =
               'It came from a DM: a copy was saved here. Say you are bringing it from your private conversation (e.g. "bringing it over from our DM").';
           } else if (result.copied) from = "It came from another conversation: a copy was saved here.";

@@ -160,7 +160,9 @@ sentence of 5 above, and the Consequences where they differ.
     person's, the agent's own, a routine's and one a routine's reading feeds. What is kept: the tool by the
     server's own name, and each action for a tool that runs others. A command on the computer is kept by its kind
     (`gh pr merge`, a held one too), and one with no kind (a script, a pipeline) by the tool itself, which then
-    covers only commands with no kind of their own: a merge or a deploy needs its own rule. SQL proven read-only
+    covers only commands with no kind of their own: a merge or a deploy needs its own rule. So once the computer
+    holds a command, only a rule of that command's kind covers it, also after `cd <folder> &&`; a script, a pipeline
+    or a longer list that holds one asks each time and offers no "Aprovar sempre" (`heldKinds`). SQL proven read-only
     is kept as that project's reads, anything else as the tool. A held command of a kept kind runs again the
     approved way, with the merge receipt when it is one. Not offered: on a mailbox's tools (whether a send asks is
     the mailbox's setting, and a card that names who decides is kept for good by them alone), on the agent's own
@@ -295,3 +297,7 @@ was now. What each level means, and who may change it (`changesWhenAsks`), are u
 4. **The saved choice stays in view.** A saved change, and its Undo, write the levels the server now holds into the
    agents' list (and the workspace's into its settings) before they are read again (`changeWhenAsksMutation`,
    `undoWhenAsksMutation` in the client), so a row showing the level never goes back to the old one in between.
+
+## Addendum 2026-12-15: sudo and system changes
+
+`sudo` and changes to the system on a connected computer follow the level too, where they used to be refused at every level but a person's approval of that one call: "Nunca perguntar" runs them, the other levels ask, and "Aprovar sempre" keeps them by `sudo` and the command's kind. What else the command policy refuses stays refused. See ADR 0053, addendum 2026-12-15.

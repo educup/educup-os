@@ -11,7 +11,7 @@ import { messagePath } from "@agenteschat/client/lib/message-links";
 import { can } from "@agenteschat/client/lib/permissions";
 import { threadStarted } from "@agenteschat/client/lib/threads";
 import { listedText } from "@agenteschat/client/lib/voice";
-import { Button, Dialog, DialogFooter, MoreMenu } from "@agenteschat/ui";
+import { Button, Dialog, DialogFooter, MessageBarTime, MoreMenu } from "@agenteschat/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@agenteschat/ui/widgets/spec";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -35,10 +35,12 @@ import { useToast } from "@/lib/toast";
 import { CorrectionDialog } from "./MessageFeedback";
 import { MessageHistoryDialog, useReopensEdit } from "./MessageHistory";
 import { SafetyDialog } from "./Moderation";
+import { selectionSource } from "./QuoteSelection";
 import { DOWN, type MessageReactionState, ReactButton, ReactionPicker, reactionOf } from "./Reactions";
 import { RemindMeDialog, useKeepActions } from "./RemindMe";
 import { useReplyPrivately } from "./reply-elsewhere";
 import { SaveToWikiDialog } from "./SaveToWiki";
+import { useFollowToggle } from "./threads/ThreadBits";
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
 export const messageLink = (
@@ -132,6 +134,7 @@ export function PersonMessageActions({
   const { t } = useTranslation();
   return (
     <div className="ac-msg__actions" role="toolbar" aria-label={t("channel.actions", { name: authorName })}>
+      <MessageBarTime />
       <ReactButton reactions={reactions} />
       <ReplyButtons message={message} />
       <ResolveButton message={message} />
@@ -172,16 +175,23 @@ function DeleteMessageDialog({ orgId, messageId, close }: { orgId: string; messa
 
 /**
  * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`more`): reactions with every
- * emoji, Responder, Responder em thread, no canal e em particular (ADR 0334), Copiar texto, Copiar link, Salvar, Lembrar, Fixar mensagem, Salvar na wiki. With text selected in it, the
- * selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a long press on
- * touch, where it stands in for the bar, so an agent's reply (`feedback`) also has the bar's Não ajudou and Corrigir
- * resposta. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that isn't
- * read only.
+ * emoji, Responder, Responder em thread, no canal e em particular (ADR 0334), Seguir thread (on a thread's root),
+ * Copiar texto, Copiar link, Salvar, Lembrar, Fixar mensagem, Salvar na wiki. With text selected in it, the
+ * selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a
+ * long press on touch, where it stands in for the bar, so an agent's reply (`feedback`) also has the bar's Não ajudou
+ * and Corrigir resposta. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that
+ * isn't read only.
  */
 export function useMessageMenu(
   message: Message,
   channelName: string,
-  options: { reactions: MessageReactionState; feedback?: boolean; agentName?: string; readOnly?: boolean },
+  options: {
+    reactions: MessageReactionState;
+    feedback?: boolean;
+    agentName?: string;
+    readOnly?: boolean;
+    replyInThread?: boolean;
+  },
 ) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -209,6 +219,9 @@ export function useMessageMenu(
   const kept = useKeptMessage(org.id, message.id);
   const keep = useKeepActions();
   const [reminding, setReminding] = useState(false);
+  // A thread's root in the channel: whether I follow its thread (undefined: no thread under it).
+  const following = useChannelThread((view) => view?.byId.get(message.id)?.following);
+  const setFollowing = useFollowToggle();
   // An agent's chart can go on a board as a widget (ADR 0135): the first one the message has that reads as one.
   // Fast guard: skip markdown fence scanning on the ~99% of messages that contain no fenced code block.
   const chart = useMemo(
@@ -280,6 +293,18 @@ export function useMessageMenu(
           ]
         : []),
     ];
+    const follow: MenuEntry[] =
+      following === undefined
+        ? []
+        : [
+            {
+              kind: "item",
+              id: "follow",
+              label: t(following ? "threads.actions.unfollow" : "threads.actions.follow"),
+              icon: "bell",
+              run: () => setFollowing(message.id, !following),
+            },
+          ];
     const copyLink: MenuEntry = {
       kind: "item",
       id: "copy-link",
@@ -297,6 +322,7 @@ export function useMessageMenu(
     });
     if (selected) {
       // "Citar": the selected words into the composer, as a quote (the Q key does the same).
+      const source = selectionSource(message.id);
       const quote: MenuEntry[] = actions?.quote
         ? [
             {
@@ -304,7 +330,7 @@ export function useMessageMenu(
               id: "quote",
               label: t("contextMenu.quote"),
               icon: "quote",
-              run: () => actions.quote?.(selected, { kind: "message", messageId: message.id }),
+              run: () => actions.quote?.(selected, source),
             },
           ]
         : [];
@@ -360,6 +386,7 @@ export function useMessageMenu(
         more: { label: t("reactions.add"), run: () => setPicking(true) },
       },
       ...reply,
+      ...follow,
       ...(!message.local && !message.deletedAt
         ? [
             {

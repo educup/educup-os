@@ -40,8 +40,8 @@ export interface NativeFile {
   name: string;
   contentType: string;
   bytes: Uint8Array;
-  /** The version read (a media link names exactly it). */
-  version: number;
+  /** The version read (a media link names exactly it); null: a voice recording, which has none. */
+  version: number | null;
 }
 
 export interface NativeConnection {
@@ -97,8 +97,11 @@ export interface NativeApp {
 
 export interface NativeService {
   tools: Record<string, NativeTool>;
-  /** The account a sign-in or a pasted key reaches (`@handle` and the vendor's id), once after it. */
-  account?(secret: ConnectionSecret, http: typeof fetch): Promise<{ label: string; id: string }>;
+  /**
+   * The account a sign-in or a pasted key reaches (`@handle` and the vendor's id), once after it. Null: the key is good
+   * as far as can be told without a call, and names no account (Clarity, whose calls are counted).
+   */
+  account?(secret: ConnectionSecret, http: typeof fetch): Promise<{ label: string; id: string } | null>;
   /** Right after the code: a longer-lived token for the short one (Threads' 60 days). */
   exchange?(token: NativeToken, app: NativeApp, http: typeof fetch): Promise<NativeToken>;
   /** A token renewed by a call of its own rather than OAuth's refresh grant (Threads), `refreshBefore` ms ahead. */

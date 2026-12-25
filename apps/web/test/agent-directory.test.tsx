@@ -58,8 +58,8 @@ test("Agents is a permanent destination and preserves the distinction between pe
   await act(async () => fireEvent.change(search, { target: { value: "xyz-not-found" } }));
   await click(main().getByRole("button", { name: "Mostrar todos os agentes" }));
   expect(links()).toContain(`${path}/${MY_DOT_ID}`);
-  await click(main().getByRole("button", { name: "Novo agente" }));
-  const dialog = screen().getByRole("dialog", { name: "Novo agente" });
+  await click(main().getByRole("button", { name: "Criar agente" }));
+  const dialog = screen().getByRole("dialog", { name: "Criar agente" });
   expect(within(dialog).getByRole("button", { name: /Criar em / })).toBeTruthy();
   expect(within(dialog).getByRole("button", { name: /Conectar/ })).toBeTruthy();
 });

@@ -6,6 +6,8 @@ import { glyph, type IconName } from "../icons/Icon";
 export type ChipTone = "neutral" | "waiting" | "done" | "info" | "saving";
 
 export interface ChipProps extends Omit<HTMLAttributes<HTMLSpanElement>, "color"> {
+  /** A short category beside the subject of a dense list row. */
+  size?: "sm";
   /** A state is said with an icon and a word, never a colored dot; a value ("Issue: ACME-177") goes without. */
   icon?: IconName;
   /** In place of the icon: e.g. a `PixelSpinner` in the working agent's color. */
@@ -37,11 +39,17 @@ function colorVars(color: string | null): CSSProperties {
   } as CSSProperties;
 }
 
-export function Chip({ icon, lead, tone = "neutral", color, className, style, children, ...rest }: ChipProps) {
+export function Chip({ icon, lead, size, tone = "neutral", color, className, style, children, ...rest }: ChipProps) {
   const colored = color !== undefined;
   return (
     <span
-      className={cx("ac-chip", tone !== "neutral" && `ac-chip--${tone}`, colored && "ac-chip--color", className)}
+      className={cx(
+        "ac-chip",
+        size === "sm" && "ac-chip--sm",
+        tone !== "neutral" && `ac-chip--${tone}`,
+        colored && "ac-chip--color",
+        className,
+      )}
       style={colored ? { ...colorVars(color), ...style } : style}
       {...rest}
     >

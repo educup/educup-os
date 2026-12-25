@@ -1,8 +1,25 @@
 /**
  * Widgets (ADR 0135), without React: what a widget shows (`WidgetSpec`), checked the same way by the server, the
  * agents' tools and the apps, plus the small rules every surface shares (schedules, sizes, the chat chart block as a
- * widget). The web draws a spec with the components in this folder; the phone with its own renderer.
+ * widget). The web draws a spec with the components in this folder; the phone with its own renderer. The custom kind's
+ * parts and buttons are in `custom.ts`, a widget's look in `look.ts` (ADR 0346).
  */
+
+import { clipText } from "../clip-text";
+import { type CustomWidgetSpec, checkCustom, customHeadline } from "./custom";
+
+export type {
+  CustomAction,
+  CustomButton,
+  CustomCheck,
+  CustomListRow,
+  CustomPart,
+  CustomPartType,
+  CustomPress,
+  CustomValue,
+  CustomWidgetSpec,
+} from "./custom";
+export { clipText };
 
 /** What a widget draws. */
 export const WIDGET_KINDS = [
@@ -18,6 +35,7 @@ export const WIDGET_KINDS = [
   "status",
   "funnel",
   "share",
+  "custom",
 ] as const;
 export type WidgetKind = (typeof WIDGET_KINDS)[number];
 
@@ -214,7 +232,8 @@ export type WidgetSpec =
   | DaysWidgetSpec
   | StatusWidgetSpec
   | FunnelWidgetSpec
-  | ShareWidgetSpec;
+  | ShareWidgetSpec
+  | CustomWidgetSpec;
 
 /** How much a spec may hold: past this the data belongs in a Drive table. */
 export const WIDGET_LIMITS = {
@@ -347,19 +366,6 @@ export const phoneSpan = (w: number): 1 | 2 => (w >= 4 ? 2 : 1);
 export type SpecCheck = { ok: true; spec: WidgetSpec } | { ok: false; error: string };
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-
-/**
- * `text` at most `max` characters long: a longer one ends at the last whole word that fits, with "…" (cut inside a
- * word only when one word alone is longer than half of `max`). Nothing is ever cut mid-word to fit a box, nor between
- * an emoji's two halves (Postgres refuses jsonb with a lone surrogate).
- */
-export function clipText(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const cut = text.slice(0, Math.max(0, max - 1)).replace(/[\uD800-\uDBFF]$/, "");
-  const space = cut.lastIndexOf(" ");
-  const kept = space >= max / 2 ? cut.slice(0, space) : cut;
-  return `${kept.replace(/[\s,;:–—-]+$/, "")}…`;
-}
 
 /** A trimmed string clipped to `max` (`clipText`), or null when it isn't text. Numbers are taken as text ("2024"). */
 function str(v: unknown, max: number): string | null {
@@ -683,6 +689,15 @@ export function validateWidgetSpec(raw: unknown, options: { clipNotes?: boolean;
       put(spec, "note", note);
       return { ok: true, spec };
     }
+    case "custom": {
+      const custom = checkCustom(raw);
+      if (!custom.ok) return { ok: false, error: custom.error };
+      const note = noteOf(raw.note, clip, noteMax);
+      if (note === false) return NOTE_TOO_LONG;
+      const spec: CustomWidgetSpec = custom.value;
+      put(spec, "note", note);
+      return { ok: true, spec };
+    }
   }
 }
 
@@ -808,6 +823,8 @@ export interface ExampleWords {
   statusSlow?: string;
   funnel?: [string, string, string, string];
   share?: [string, string, string, string];
+  /** The custom kind's example: a count's unit, its caption (with `{record}`) and its button ("days", "Record: {record} days", "Reset"). */
+  custom?: [string, string, string];
 }
 
 const LETTERS = ["A", "B", "C", "D", "E"];
@@ -894,6 +911,18 @@ export function exampleWidgetSpec(kind: WidgetKind, words: ExampleWords): Widget
         parts: wordsOr(words.share, 4).map((label, i) => ({ label, value: [46, 28, 16, 10][i] ?? 0 })),
         unit: "%",
       };
+    case "custom": {
+      const [unit = "", caption = "{record}", button = "0"] = words.custom ?? [];
+      return {
+        kind,
+        parts: [
+          { type: "number", key: "days", ...(unit ? { unit } : {}) },
+          { type: "caption", text: caption.includes("{record}") ? caption : "{record}" },
+        ],
+        buttons: [{ label: button, action: { set: { days: 0 } } }],
+        data: { days: 12, record: 41 },
+      };
+    }
   }
 }
 
@@ -931,6 +960,8 @@ export function specHeadline(spec: WidgetSpec): string {
       return spec.steps.map((s) => `${s.label} ${s.value}`).join(" → ");
     case "share":
       return spec.parts.map((p) => `${p.label} ${p.value}${spec.unit === "%" ? "%" : ""}`).join(", ");
+    case "custom":
+      return customHeadline(spec);
   }
 }
 

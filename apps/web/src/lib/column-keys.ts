@@ -12,8 +12,7 @@ export const SCROLL_COLUMNS = [
   ".thread-panel__page",
   ".wiki-nav",
   ".wiki__center",
-  ".cal-side",
-  ".cal-agenda",
+  ".cal-list",
   ".cal-week__scroll",
   ".onb",
 ];

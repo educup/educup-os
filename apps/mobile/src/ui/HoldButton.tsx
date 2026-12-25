@@ -6,11 +6,12 @@ import { Platform, Pressable, Text as RNText, StyleSheet, View } from "react-nat
 import Animated, {
   cancelAnimation,
   Easing,
+  makeMutable,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { BUTTON_SIZES, type ButtonSize, buttonLabel, primaryLook, slopOf, TINT_TEXT } from "./Button";
+import { BUTTON_SIZES, type ButtonSize, buttonLabel, primaryLook, slopOf } from "./Button";
 import { haptics } from "./haptics";
 import { PRESS_IN, PRESS_OUT } from "./PressScale";
 import { disabledButton } from "./palette";
@@ -34,11 +35,6 @@ export interface HoldButtonProps {
   disabled?: boolean;
   /** The button's height and type (default `md`); a request card's footer uses `card`. */
   size?: ButtonSize;
-  /**
-   * Rests in this color instead of the ink, its words white, as `Button`'s `tint` (a request's main action in its
-   * agent's color): the sweep is then the color 30% toward black, so the white words keep their contrast over it.
-   */
-  tint?: string | undefined;
 }
 
 /** The hold's own curve: the fill starts slow and speeds up, so the end of the hold is felt coming. */
@@ -53,6 +49,13 @@ const TICKS = [190, 340, 460, 550, 620].map((ms) => ms / 700);
 export const OWN_HOLD = "own-hold";
 
 /**
+ * False while a finger holds a `HoldButton`. A message row's own hold (`useMessageHold`, a gesture that starts at
+ * 380 ms) is on only while this is true: otherwise it took the finger from an approval's 700 ms hold inside the message
+ * and opened the message's menu instead, on iOS and Android alike.
+ */
+export const holdFree = makeMutable(true);
+
+/**
  * Hold to confirm (high-risk approvals): the button rests as `Button`'s primary (the ink, solid, its words padded as
  * `Button`'s) and a lighter shade of the ink sweeps in from the left while held, slowly then faster, with light taps
  * that come closer together and a success one when full. Released early it snaps back fast on an ease-out, the taps
@@ -61,24 +64,17 @@ export const OWN_HOLD = "own-hold";
  * size (the fill alone answers the finger), the taps are the success one alone (`haptics.light` plays nothing there),
  * and it uses the same disabled colors as a primary button.
  */
-export function HoldButton({
-  label,
-  onConfirm,
-  durationMs = 700,
-  disabled = false,
-  size = "md",
-  tint,
-}: HoldButtonProps) {
+export function HoldButton({ label, onConfirm, durationMs = 700, disabled = false, size = "md" }: HoldButtonProps) {
   const theme = useTheme();
   const { t } = useTranslation();
-  const ink = primaryLook(theme);
+  const look = primaryLook(theme);
   const off = disabledButton(theme.colors, disabled);
-  const look = tint ? { ...ink, gradient: [tint, tint] as const, text: TINT_TEXT } : ink;
   const s = BUTTON_SIZES[size];
   const fill = useSharedValue(0);
   const press = useSharedValue(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ticks = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const held = useRef(false);
   const confirmRef = useRef(onConfirm);
   confirmRef.current = onConfirm;
 
@@ -88,6 +84,8 @@ export function HoldButton({
   }, []);
   useEffect(
     () => () => {
+      // Approved, the card can leave with the finger still down: no press-out comes then.
+      if (held.current) holdFree.value = true;
       if (timer.current) clearTimeout(timer.current);
       for (const tick of ticks.current) clearTimeout(tick);
     },
@@ -95,6 +93,8 @@ export function HoldButton({
   );
 
   const start = () => {
+    held.current = true;
+    holdFree.value = false;
     haptics.light();
     stopTicks();
     if (!theme.reducedMotion) ticks.current = TICKS.map((share) => setTimeout(haptics.light, share * durationMs));
@@ -110,6 +110,8 @@ export function HoldButton({
     }, durationMs);
   };
   const stop = useCallback(() => {
+    if (held.current) holdFree.value = true;
+    held.current = false;
     if (!timer.current) return;
     clearTimeout(timer.current);
     timer.current = null;
@@ -125,8 +127,8 @@ export function HoldButton({
 
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
   const pressStyle = useAnimatedStyle(() => ({ transform: [{ scale: 1 - 0.03 * press.value }] }));
-  // What the sweep goes toward: the page (the ink's fill), or black under white words (`tint`).
-  const bg = tint ? "#000000" : theme.colors.bg;
+  // What the sweep goes toward: the page.
+  const bg = theme.colors.bg;
 
   return (
     <Animated.View
@@ -155,7 +157,7 @@ export function HoldButton({
         style={[styles.face, { borderRadius: s.radius, paddingHorizontal: s.padding }]}
       >
         {off ? null : <LinearGradient colors={look.gradient} style={StyleSheet.absoluteFill} />}
-        {/* The sweep: the fill 30% toward the page (black under a tint), so the words keep their contrast over it. */}
+        {/* The sweep: the fill 30% toward the page, so the words keep their contrast over it. */}
         <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: "left" }, fillStyle]} pointerEvents="none">
           <LinearGradient
             colors={[mixHex(look.gradient[0], bg, 0.3), mixHex(look.gradient[1], bg, 0.3)] as const}

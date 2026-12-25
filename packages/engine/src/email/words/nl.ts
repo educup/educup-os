@@ -11,6 +11,11 @@ export const words: EmailWords = {
   sentBy: (host) =>
     host ? atHost(`Verstuurd door de ${brand.name}-server`, "op", host) : `Verstuurd door ${brand.name}.`,
   fallback: "Werkt de knop niet? Kopieer dit adres naar je browser:",
+  help: {
+    replyOrApp: ["Vragen? Beantwoord deze e-mail of gebruik ", { b: "Contact opnemen" }, " in de app."],
+    app: ["Vragen? Gebruik ", { b: "Contact opnemen" }, " in de app."],
+    write: (email) => ["Vragen? Mail naar ", { mail: email }, "."],
+  },
   role: { owner: "eigenaar", member: "lid" },
   anAgent: "Een agent",
   someone: "Iemand",
@@ -165,7 +170,7 @@ export const words: EmailWords = {
       `${used} van ${size} in gebruik op ${computer} (${org}). Is hij vol, dan kunnen agents niets meer opslaan.`,
     fills:
       "Wat hem meestal vult: bestanden en projecten van agents, caches van pakketbeheerders, browsers en buildtools, node_modules-mappen en container-images. Vraag een agent caches en tijdelijke bestanden te legen en te verwijderen wat niemand meer gebruikt.",
-    bigger: (gb) => `Een ander abonnement heeft een schijf van ${gb}.`,
+    bigger: (gb) => `Een ander abonnement heeft ${gb} opslag.`,
     button: "Bekijk wat ruimte inneemt",
     why: (org) => `Je krijgt deze e-mail omdat je eigenaar of admin bent van ${org}.`,
   },
@@ -212,7 +217,6 @@ export const words: EmailWords = {
       { b: org },
       " staat aan en is ingericht, met een eigen gebruiker voor elke agent.",
     ],
-    facts: { cpus: "CPU's", memory: "Geheugen", disk: "Schijf" },
     next: "Volgende stappen",
     steps: {
       ai: [
@@ -693,8 +697,7 @@ export const words: EmailWords = {
         { b: display },
         ` op ${surface} vroeg om een ${brand.name}-account te maken met dit adres. Ben jij dat? Typ deze code dan daar in de chat.`,
       ],
-      onlyYou: "Ben jij dit niet? Geef deze code aan niemand. Wie hem typt, krijgt een account met jouw adres.",
-      small: "Hij werkt 10 minuten. Was jij het niet? Negeer deze e-mail.",
+      small: "Hij werkt 10 minuten. Geef hem aan niemand. Was jij het niet? Negeer deze e-mail.",
       why: (surface) =>
         `Je krijgt deze e-mail omdat iemand op ${surface} dit adres heeft ingevuld om een ${brand.name}-account te maken.`,
     },
@@ -702,10 +705,9 @@ export const words: EmailWords = {
       preheader: "Typ hem in de chat om je account te koppelen. Hij werkt 10 minuten.",
       body: (surface, display) => [
         { b: display },
-        ` op ${surface} vroeg om namens jou met je assistent te praten. Ben jij dat? Typ deze code dan daar in de chat. Je werkruimte wordt gemaakt en de chat wordt eraan gekoppeld.`,
+        ` op ${surface} vroeg om namens jou met je assistent te praten. Ben jij dat? Typ deze code dan daar in de chat.`,
       ],
-      onlyYou: "Ben jij dit niet? Geef deze code aan niemand. Wie hem typt, praat namens jou met je assistent.",
-      small: "Hij werkt 10 minuten. Was jij het niet? Negeer deze e-mail.",
+      small: "Hij werkt 10 minuten. Geef hem aan niemand. Was jij het niet? Negeer deze e-mail.",
       why: (surface) =>
         `Je krijgt deze e-mail omdat iemand op ${surface} vroeg om je ${brand.name}-account te koppelen.`,
     },

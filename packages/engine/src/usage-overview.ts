@@ -1,11 +1,35 @@
-import type { PlanUsage, PlanWindow, PlanWindowKind } from "@agenteschat/adapters";
-import { and, type Database, eq, gte, lt, or, schema, sql } from "@agenteschat/db";
+import {
+  type AccountKind,
+  isAccountKind,
+  type PlanUsage,
+  type PlanWindow,
+  type PlanWindowKind,
+} from "@agenteschat/adapters";
+import {
+  and,
+  type Database,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { catalogModelOf, modelInfo, nanoUsdToUsd } from "@agenteschat/providers";
 import { planModelById, planModelMaker } from "@agenteschat/providers/plans";
+import { agentAiStates } from "./ai-status";
 import { agentIdsWithDetails } from "./audience";
+import type { ModelGateway } from "./gateway";
 import { requirePermission } from "./organizations";
 import { loadPrivatePlanQuotas } from "./personal-agents/plan-quotas";
 import {
+  type AccountKeys,
+  API_USAGE_KEY,
   apiNano,
   currentAccountKey,
   hourlyPlanRows,
@@ -19,11 +43,13 @@ import {
   readUsageRows,
   sourceKeyOf,
   tokensOf,
+  type UsageAccount,
   type UsageContext,
   type UsageRow,
   usageAccountOf,
   visibleUsageAccount,
 } from "./plan-usage";
+import { knownZoneNames } from "./right-hand-prefs";
 import { agentBudgetsThisMonth, canViewCost, monthStartUtc } from "./usage";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
 
@@ -37,6 +63,13 @@ const { usageRecords } = schema;
  * percent the provider gave). On the API alone the answer is the month's spend against the agents' budgets. Then
  * how much was used over a period: by day and model, by model, by agent, and the tokens by kind. Everyone sees
  * tokens and percentages; money only `view_usage`, and without it only the agents whose details the viewer sees.
+ *
+ * Every part of it (a model, an agent, an account) also says its runs, its tokens by kind and when its runs started
+ * (addendum of 2026-12-23), so the app shows any of them alone without asking again.
+ *
+ * Every account, or one (ADR 0296, addendum of 2026-12-14): every view lists where the period's tokens went (`sources`:
+ * each plan account, one seat's logins as one, and the API), with each one's day; `account` narrows the rest to one of
+ * them, its own window as the answer whether agents think with it now or not.
  */
 
 export const USAGE_OVERVIEW_PERIODS = ["month", "last7", "last30", "lastMonth"] as const;
@@ -82,13 +115,36 @@ export function overviewSpan(period: UsageOverviewPeriod, now: Date): { span: Sp
   };
 }
 
-export interface UsageOverviewModel {
+/**
+ * What a part of the period (all of it, a model, an agent, an account) was made of, so the app can show any of them
+ * alone: its runs, its tokens by kind and when its runs started.
+ */
+export interface UsagePart {
+  /** The runs that called a model. */
+  responses: number;
+  kinds: UsageKinds;
+  /** Those runs by when they started, on the reader's clock: 7 days of 24 hours, Sunday's midnight first. */
+  hours: number[];
+  /** `view_usage` only: what reading from the cache spared at the API's price; null: no price. */
+  savedUsd?: number | null;
+}
+
+export interface UsageKinds {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}
+
+export interface UsageOverviewModel extends UsagePart {
   /** The catalog's id, or the name as the program wrote it when the catalog has no price for it. */
   key: string;
   /** The catalog's name; null for a model it doesn't know. */
   label: string | null;
   /** Its maker, or the program that ran it, for the logo. */
   provider: string;
+  /** The agents that used it, biggest first: only the ones the viewer sees. */
+  agents: string[];
   tokens: number;
   /** `view_usage` only: what it cost through an API key, plus what its use on plans would cost there; null: no price. */
   usd?: number | null;
@@ -96,7 +152,7 @@ export interface UsageOverviewModel {
   estimate?: boolean;
 }
 
-export interface UsageOverviewAgent {
+export interface UsageOverviewAgent extends UsagePart {
   agentId: string;
   name: string;
   tokens: number;
@@ -156,20 +212,57 @@ export interface UsageOverviewAccount {
   agents: { agentId: string; name: string }[];
 }
 
-export interface UsageOverview {
+/**
+ * Where the workspace's tokens go, as Uso lists it and narrows to (`account`): a plan account (one seat's logins as
+ * one), the API, an account that was removed, or a plan's use from before accounts were recorded.
+ */
+export interface UsageOverviewSource extends UsagePart {
+  /** What `account` takes for its own view: the account's key (a seat's first login's), `api` or `plan:<kind>`. */
+  key: string;
+  type: "plan" | "api";
+  /** What thinks with it; null on the API. */
+  kind: AccountKind | null;
+  /** Null on the API, for a removed account and for a plan's use from before accounts were recorded. */
+  account: PlanAccountInfo | null;
+  /** A plan account that is no longer there. */
+  removed: boolean;
+  /** How many logins of one seat it stands for (`PlanAccountInfo.seat`). */
+  logins: number;
+  /** The agents that think with it now. */
+  agents: { agentId: string; name: string }[];
+  /** A plan's windows as last reported (a seat's newest), each with who used it so far; null: not known, the API. */
+  usage: PlanAccountUsage["usage"];
+  /** The API's month against the budgets of the agents on it, as the outlook reads it; null elsewhere or with none. */
+  budget: { percent: number; ends: number; full: string | null; spentUsd?: number; budgetUsd?: number } | null;
+  /** The period's tokens through it. */
+  tokens: number;
+  /** `view_usage` only: what it cost through an API key, its use on a plan at the API's price; null: no price. */
+  usd?: number | null;
+  /** Part of `usd` is that estimate. */
+  estimate?: boolean;
+}
+
+export interface UsageOverview extends UsagePart {
   period: UsageOverviewPeriod;
+  /** The account this view is narrowed to (a `sources` key); null: every account. */
+  account: string | null;
   /** The chart's first and last days (`YYYY-MM-DD`, UTC); this month's last is its end, the days after `today` to come. */
   from: string;
   to: string;
   /** The last day used so far: today, or `to` for a period that ended. */
   today: string;
   money: boolean;
-  /** Every day from `from` to today (or `to`, for a period that ended): tokens by model key. */
-  days: { date: string; tokens: Record<string, number> }[];
+  /**
+   * Every day from `from` to today (or `to`, for a period that ended): tokens by model key, by source key (`sources`)
+   * and by agent (`agents`: only the ones the viewer sees, the rest is what they leave of the day).
+   */
+  days: {
+    date: string;
+    tokens: Record<string, number>;
+    sources: Record<string, number>;
+    agents: Record<string, number>;
+  }[];
   tokens: number;
-  kinds: { input: number; output: number; cacheRead: number; cacheWrite: number };
-  /** The runs that called a model. */
-  responses: number;
   /** Tokens over the span just before; null when nothing was used then. */
   before: number | null;
   /** `view_usage` only: everything at the API's price (an estimate for the plans); null: no price. */
@@ -180,11 +273,14 @@ export interface UsageOverview {
   models: UsageOverviewModel[];
   agents: UsageOverviewAgent[];
   outlook: UsageOutlook | null;
-  /** The workspace's other plan accounts: the ones agents think with now first, then the rest. */
+  /**
+   * The workspace's other plan accounts: the ones agents think with now first, then the rest. Every account's view
+   * only (an older app's list); one account's has none.
+   */
   accounts: UsageOverviewAccount[];
   /**
    * The API's month, when agents use it and the outlook is a plan's: where it stands, where it ends at this pace
-   * (`ends`, percent of the budgets) and when it passes them before the month ends (`full`).
+   * (`ends`, percent of the budgets) and when it passes them before the month ends (`full`). Every account's view only.
    */
   api: {
     percent: number;
@@ -196,26 +292,57 @@ export interface UsageOverview {
     /** Who spent it so far, as the outlook's `parts`: only the agents whose spend the viewer sees. */
     parts: { agentId: string; name: string; percent: number }[];
   } | null;
+  /**
+   * Every account the workspace has and the API, in any view: the period's biggest first, then those it didn't use
+   * (the ones agents think with now first).
+   */
+  sources: UsageOverviewSource[];
 }
 
 /** What a row would cost through the API: what it cost there, or its use on a plan at the list price. */
 const pricedNano = (r: UsageRow) => (r.plan ? apiNano(r.model, r) : r.costNano);
 
+/**
+ * What the cache spared at the API's price: everything the model read as if none of it had been cached, less what it
+ * costs with the cache (writing to it costs more than reading, so it can spare nothing). Null: no price.
+ */
+function savedNano(r: UsageRow): number | null {
+  const cached = apiNano(r.model, r);
+  const plain = apiNano(r.model, { ...r, input: r.input + r.cacheRead + r.cacheWrite, cacheRead: 0, cacheWrite: 0 });
+  return cached === null || plain === null ? null : plain - cached;
+}
+
 interface Sum {
   tokens: number;
+  kinds: UsageKinds;
   nano: number | null;
+  saved: number | null;
   estimate: boolean;
 }
 function add(s: Sum, r: UsageRow) {
   s.tokens += tokensOf(r);
+  s.kinds.input += r.input;
+  s.kinds.output += r.output;
+  s.kinds.cacheRead += r.cacheRead;
+  s.kinds.cacheWrite += r.cacheWrite;
+  const saved = savedNano(r);
+  if (saved !== null) s.saved = (s.saved ?? 0) + saved;
   const n = pricedNano(r);
   if (n === null) return;
   s.nano = (s.nano ?? 0) + n;
   if (r.plan && n > 0) s.estimate = true;
 }
-const sumOf = (): Sum => ({ tokens: 0, nano: null, estimate: false });
+const sumOf = (): Sum => ({
+  tokens: 0,
+  kinds: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  nano: null,
+  saved: null,
+  estimate: false,
+});
 const moneyOf = (s: Sum, money: boolean) =>
   money ? { usd: s.nano === null ? null : nanoUsdToUsd(s.nano), estimate: s.estimate } : {};
+const savedOf = (s: Sum, money: boolean) =>
+  money ? { savedUsd: s.saved === null ? null : nanoUsdToUsd(Math.max(0, s.saved)) } : {};
 
 /** The windows a pace says something about: a week or a month. Five hours renew before anyone needs to plan for them. */
 const FORECAST: readonly PlanWindowKind[] = ["seven_day", "seven_day_opus", "seven_day_sonnet", "monthly"];
@@ -242,7 +369,7 @@ export function forecastOf(used: number, start: number, end: number, now: number
  * The window so far: the account's use since it started, by hour and priced, scaled to the percent it reached; and
  * who used it when (`steps`), weighed the same way, so an agent's steps add up to its part.
  */
-function windowUse(w: PlanWindow, key: string, hourly: UsageRow[], f: Forecast, now: number) {
+function windowUse(w: PlanWindow, key: AccountKeys, hourly: UsageRow[], f: Forecast, now: number) {
   const rows = planWindowRows(w, key, hourly, now) ?? [];
   // A model without a price weighs its tokens at the priced rows' average, as the agents' parts do.
   let pricedTokens = 0;
@@ -352,62 +479,187 @@ const outlookOf = (
   ...extra,
 });
 
-/** The plan accounts the agents think with now, each with the agents and the window that binds first. */
-function planOutlooks(
-  ctx: UsageContext,
-  inUse: Map<string, string[]>,
-  accountFor: (key: string) => ReturnType<typeof usageAccountOf>,
-  hourly: UsageRow[],
-  now: number,
-) {
-  const nameOf = (agentId: string) => ctx.agents.get(agentId)?.name ?? "";
-  const named = (ids: string[]) => ids.map((agentId) => ({ agentId, name: nameOf(agentId) }));
-  return [...inUse].flatMap(([key, ids]) => {
-    const found = accountFor(key);
-    if (!found) return [];
-    let best: { w: PlanWindow; f: Forecast } | null = null;
-    for (const w of found.usage?.windows ?? []) {
-      if (!FORECAST.includes(w.kind) || !w.resetsAt) continue;
-      const start = planWindowStart(w, now);
-      const end = Date.parse(w.resetsAt);
-      if (start === null || end <= now) continue;
-      const f = forecastOf(w.usedPercent, start, end, now);
-      const sooner = best && f.full !== null && (best.f.full === null || f.full < best.f.full);
-      const fuller = best && best.f.full === null && f.full === null && f.ends > best.f.ends;
-      if (!best || sooner || fuller) best = { w, f };
-    }
-    const use = best ? windowUse(best.w, key, hourly, best.f, now) : null;
-    const parts = best
-      ? (planWindowParts(best.w, key, hourly, now, (r) => r.agentId) ?? []).map((p) => ({
-          agentId: p.id,
-          name: nameOf(p.id),
-          percent: p.percent,
-        }))
-      : [];
-    const outlook =
-      best && use
-        ? outlookOf(
-            {
-              kind: "plan",
-              account: found.info,
-              window: best.w.kind,
-              agents: named(ids),
-              points: use.points,
-              parts,
-              steps: namedSteps(use.steps, new Set(parts.map((p) => p.agentId))),
-            },
-            best.f,
-          )
-        : null;
-    return [{ key, found, agents: named(ids), outlook }];
-  });
+/**
+ * A place the tokens go, as Uso lists it (`UsageOverviewSource`): its keys (a seat's logins), the account as its first
+ * login has it with the seat's newest reading, and the agents that think with it now.
+ */
+interface Source {
+  key: string;
+  keys: Set<string>;
+  found: UsageAccount | null;
+  kind: AccountKind | null;
+  removed: boolean;
+  agents: string[];
 }
 
-/** The API's month: the agents on it (or that spent on it this month) against the sum of their budgets. */
+/**
+ * Every key as a source, one seat's logins together (`PlanAccountInfo.seat`, as AI accounts lists them): in key order,
+ * so a seat's own key is always its first login's.
+ */
+function sourcesOf(
+  accountFor: (key: string) => UsageAccount | null,
+  keys: Iterable<string>,
+  using: Map<string, string[]>,
+): Source[] {
+  const out: Source[] = [];
+  const bySeat = new Map<string, Source>();
+  for (const key of [...new Set(keys)].sort()) {
+    const agents = using.get(key) ?? [];
+    const found = key === API_USAGE_KEY ? null : accountFor(key);
+    const seat = found?.info.seat ?? null;
+    const twin = seat ? bySeat.get(seat) : undefined;
+    if (twin) {
+      twin.keys.add(key);
+      twin.agents.push(...agents.filter((a) => !twin.agents.includes(a)));
+      // One plan's windows: the newest any of its logins read.
+      const newer =
+        found?.usage && (!twin.found?.usage || Date.parse(found.usage.at) > Date.parse(twin.found.usage.at));
+      if (twin.found && newer) twin.found = { ...twin.found, usage: found?.usage ?? null };
+      continue;
+    }
+    const kind = key.startsWith("plan:") ? key.slice(5) : key.split(":")[1];
+    const source: Source = {
+      key,
+      keys: new Set([key]),
+      found,
+      kind: found?.info.kind ?? (isAccountKind(kind) ? kind : null),
+      removed: !found && key !== API_USAGE_KEY && !key.startsWith("plan:"),
+      agents: [...agents],
+    };
+    if (seat) bySeat.set(seat, source);
+    out.push(source);
+  }
+  return out;
+}
+
+/** What a usage row's tokens count under, as `readUsageRows` keys them: its account, `plan:<kind>` or `api`. */
+const ROW_KEY = sql<string>`case when ${usageRecords.billedTo} = 'plan' then coalesce(${usageRecords.machineId}::text || ':' || ${usageRecords.provider} || ':' || coalesce(${usageRecords.brainAccountId}::text, 'computer'), 'plan:' || ${usageRecords.provider}) else 'api' end`;
+
+/** The usage rows of these keys (a source's), for the counts read in SQL. Only keys read from the database come here. */
+function keysWhere(keys: Iterable<string>): SQL | undefined {
+  return or(
+    ...[...keys].map((key) => {
+      if (key === API_USAGE_KEY) return ne(usageRecords.billedTo, "plan");
+      const plan = eq(usageRecords.billedTo, "plan");
+      if (key.startsWith("plan:"))
+        return and(plan, isNull(usageRecords.machineId), eq(usageRecords.provider, key.slice(5)));
+      const [machineId = "", kind = "", ref = ""] = key.split(":");
+      return and(
+        plan,
+        eq(usageRecords.machineId, machineId),
+        eq(usageRecords.provider, kind),
+        ref === "computer" ? isNull(usageRecords.brainAccountId) : eq(usageRecords.brainAccountId, ref),
+      );
+    }),
+  );
+}
+
+/** A week's hours, from Sunday's midnight. */
+const WEEK_HOURS = 7 * 24;
+type Hours = Map<string, number[]>;
+
+/**
+ * The runs that called a model in the rows of `where`, by the weekday and hour of their first call there on `zone`'s
+ * clock: all of them, and each agent's, model's (as its rows name it) and account's (`ROW_KEY`). A run counts once in
+ * each; one that used two models counts in both.
+ */
+async function runHours(db: Database, where: SQL | undefined, zone: string) {
+  const known = (await knownZoneNames(db)).includes(zone.toLowerCase()) ? zone : "UTC";
+  const rows = rowsOf<{ cut: "all" | "agent" | "source" | "model"; id: string; slot: number; n: number }>(
+    await db.execute(sql`
+      with calls as (
+        select ${usageRecords.runId} as run_id, ${usageRecords.agentId} as agent_id, ${ROW_KEY} as source,
+          coalesce(${usageRecords.model}, ${usageRecords.provider}) as model, ${usageRecords.createdAt} as at
+        from ${usageRecords} where ${where} and ${usageRecords.runId} is not null
+      ), runs as (
+        select case when grouping(agent_id) = 0 then 'agent' when grouping(source) = 0 then 'source'
+            when grouping(model) = 0 then 'model' else 'all' end as cut,
+          coalesce(agent_id::text, source, model, '') as id, min(at) at time zone ${known} as at
+        from calls
+        group by grouping sets ((run_id), (run_id, agent_id), (run_id, source), (run_id, model))
+      )
+      select cut, id, (extract(dow from at) * 24 + extract(hour from at))::int as slot, count(*)::int as n
+      from runs group by 1, 2, 3`),
+  );
+  const cuts: Record<"all" | "agent" | "source" | "model", Hours> = {
+    all: new Map(),
+    agent: new Map(),
+    source: new Map(),
+    model: new Map(),
+  };
+  for (const r of rows) {
+    // Two spellings of one model are one model.
+    const id = r.cut === "model" ? (catalogModelOf(r.id) ?? r.id) : r.id;
+    const hours = cuts[r.cut].get(id) ?? new Array<number>(WEEK_HOURS).fill(0);
+    hours[r.slot] = (hours[r.slot] ?? 0) + r.n;
+    cuts[r.cut].set(id, hours);
+  }
+  return cuts;
+}
+const NO_HOURS: Awaited<ReturnType<typeof runHours>> = {
+  all: new Map(),
+  agent: new Map(),
+  source: new Map(),
+  model: new Map(),
+};
+
+/** A part's runs and when they started, from its keys' hours (a seat has one per login). */
+function runsOf(hours: Hours, ids: Iterable<string>) {
+  const out = new Array<number>(WEEK_HOURS).fill(0);
+  let responses = 0;
+  for (const id of ids)
+    for (const [slot, n] of (hours.get(id) ?? []).entries()) {
+      out[slot] = (out[slot] ?? 0) + n;
+      responses += n;
+    }
+  return { responses, hours: out };
+}
+
+/**
+ * A plan account's window that binds first (of its week's and its month's: the one that reaches its limit first at its
+ * pace so far, else the one that ends fullest), drawn so far with who used it when; null without one.
+ */
+function planOutlook(ctx: UsageContext, s: Source, hourly: UsageRow[], now: number): UsageOutlook | null {
+  if (!s.found?.usage) return null;
+  let best: { w: PlanWindow; f: Forecast } | null = null;
+  for (const w of s.found.usage.windows) {
+    if (!FORECAST.includes(w.kind) || !w.resetsAt) continue;
+    const start = planWindowStart(w, now);
+    const end = Date.parse(w.resetsAt);
+    if (start === null || end <= now) continue;
+    const f = forecastOf(w.usedPercent, start, end, now);
+    const sooner = best && f.full !== null && (best.f.full === null || f.full < best.f.full);
+    const fuller = best && best.f.full === null && f.full === null && f.ends > best.f.ends;
+    if (!best || sooner || fuller) best = { w, f };
+  }
+  if (!best) return null;
+  const nameOf = (agentId: string) => ctx.agents.get(agentId)?.name ?? "";
+  const use = windowUse(best.w, s.keys, hourly, best.f, now);
+  const parts = (planWindowParts(best.w, s.keys, hourly, now, (r) => r.agentId) ?? []).map((p) => ({
+    agentId: p.id,
+    name: nameOf(p.id),
+    percent: p.percent,
+  }));
+  return outlookOf(
+    {
+      kind: "plan",
+      account: s.found.info,
+      window: best.w.kind,
+      agents: s.agents.map((agentId) => ({ agentId, name: nameOf(agentId) })),
+      points: use.points,
+      parts,
+      steps: namedSteps(use.steps, new Set(parts.map((p) => p.agentId))),
+    },
+    best.f,
+  );
+}
+
+/** The API's month: the agents on it (`onApi`, or that spent on it this month) against the sum of their budgets. */
 async function apiOutlook(
   db: Database,
   orgId: string,
   ctx: UsageContext,
+  onApi: readonly string[],
   money: boolean,
   monthRows: () => Promise<UsageRow[]>,
   now: Date,
@@ -415,7 +667,7 @@ async function apiOutlook(
   const budgets = await agentBudgetsThisMonth(db, orgId, now);
   const on = [...budgets].filter(([id, b]) => {
     const a = ctx.agents.get(id);
-    return a && !a.archived && (a.brain === "model" || b.spentNanoUsd > 0);
+    return a && !a.archived && (onApi.includes(id) || b.spentNanoUsd > 0);
   });
   const budget = on.reduce((s, [, b]) => s + b.budgetNanoUsd, 0);
   if (on.length === 0 || budget <= 0) return null;
@@ -468,6 +720,30 @@ function answerOf(plans: (UsageOutlook | null)[], api: UsageOutlook | null): Usa
   return known.sort((a, b) => b.ends - a.ends)[0] ?? api;
 }
 
+/** The accounts people's own AI for the team's right hand is on (`right_hand_brains`), each with the right hand. */
+async function ownAiOf(db: Database, orgId: string): Promise<{ key: string; agentId: string }[]> {
+  const { agents, machineAccounts, rightHandBrains } = schema;
+  const rows = await db
+    .select({
+      agentId: agents.id,
+      brain: rightHandBrains.brain,
+      // An account says its own computer; without one it is the computer's own sign-in.
+      machineId: sql<string>`coalesce(${machineAccounts.machineId}, ${rightHandBrains.machineId})`,
+      accountId: rightHandBrains.brainAccountId,
+    })
+    .from(rightHandBrains)
+    .innerJoin(
+      agents,
+      and(eq(agents.orgId, rightHandBrains.orgId), isNotNull(agents.builtin), isNull(agents.archivedAt)),
+    )
+    .leftJoin(
+      machineAccounts,
+      and(eq(machineAccounts.orgId, rightHandBrains.orgId), eq(machineAccounts.id, rightHandBrains.brainAccountId)),
+    )
+    .where(eq(rightHandBrains.orgId, orgId));
+  return rows.map((r) => ({ key: sourceKeyOf(r.machineId, r.brain, r.accountId), agentId: r.agentId }));
+}
+
 /**
  * Who makes a model, for its logo: the catalog's provider, else the maker a plan's list names (a plan row's provider
  * is the account's kind: MiniMax M3 on OpenCode Go through Claude Code says `claude`), else that kind.
@@ -480,10 +756,16 @@ export async function orgUsageOverview(
   orgId: string,
   period: UsageOverviewPeriod = "month",
   now = new Date(),
+  /** One source's key (`UsageOverviewSource.key`, or any login of its seat) to narrow the view to; null: every one. */
+  account: string | null = null,
+  /** Says which agents on the API have a key to call it with; absent: they all do. */
+  gateway?: Pick<ModelGateway, "hasModelCredential">,
+  /** The reader's time zone (IANA), for the hours the runs started at. */
+  zone = "UTC",
 ): Promise<UsageOverview> {
   await requirePermission(db, userId, orgId, "read");
   const { span, last, before } = overviewSpan(period, now);
-  const counted = (s: Span) =>
+  const counted = (s: Span, only?: SQL) =>
     and(
       eq(usageRecords.orgId, orgId),
       gte(usageRecords.createdAt, new Date(s.from)),
@@ -494,100 +776,67 @@ export async function orgUsageOverview(
       sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`,
       // A personal agent's use is its owner's (ADR 0283 §8): the workspace's overview counts none of it.
       sql`not exists (select 1 from ${schema.agents} pa where pa.id = ${usageRecords.agentId} and pa.scope = 'personal')`,
+      ...(only ? [only] : []),
     );
   // The workspace's view (`orgPlanUsage`): no personal agent's rows, and a private plan's reading its payer's alone.
   const audience = { viewerId: null };
   const privatePlans = await loadPrivatePlanQuotas(db, orgId);
-  const [ctx, money, rows, [answers], [earlier]] = await Promise.all([
+  const [ctx, money, rows, everyone, answered, ownAi] = await Promise.all([
     loadUsageContext(db, orgId, audience),
     canViewCost(db, userId, orgId),
     readUsageRows(db, orgId, new Date(span.from), audience, { until: new Date(span.until) }),
-    db
-      .select({ n: sql<string>`count(distinct ${usageRecords.runId})` })
-      .from(usageRecords)
-      .where(counted(span)),
-    db
-      .select({
-        n: sql<string>`coalesce(sum(${usageRecords.inputTokens}::bigint + ${usageRecords.outputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens}), 0)`,
-      })
-      .from(usageRecords)
-      .where(counted(before)),
+    // When the runs that called a model started; one account's are read below, once its logins are known.
+    account === null ? runHours(db, counted(span), zone) : NO_HOURS,
+    // Every account's runs still, in one account's view.
+    account === null
+      ? []
+      : db
+          .select({ key: ROW_KEY, n: sql<string>`count(distinct ${usageRecords.runId})` })
+          .from(usageRecords)
+          .where(counted(span))
+          .groupBy(ROW_KEY),
+    ownAiOf(db, orgId),
   ]);
 
-  const total = sumOf();
-  const kinds = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-  const models = new Map<string, Sum & { provider: string }>();
-  const agentSums = new Map<string, Sum>();
-  const perDay = new Map<string, Record<string, number>>();
-  let billed = 0;
-  for (const r of rows) {
-    add(total, r);
-    kinds.input += r.input;
-    kinds.output += r.output;
-    kinds.cacheRead += r.cacheRead;
-    kinds.cacheWrite += r.cacheWrite;
-    if (!r.plan) billed += r.costNano;
-    const key = catalogModelOf(r.model) ?? r.model ?? r.kind;
-    const model = models.get(key) ?? { ...sumOf(), provider: makerOf(key, r.kind) };
-    add(model, r);
-    models.set(key, model);
-    const agent = agentSums.get(r.agentId) ?? sumOf();
-    add(agent, r);
-    agentSums.set(r.agentId, agent);
-    const day = perDay.get(r.bucket) ?? {};
-    day[key] = (day[key] ?? 0) + tokensOf(r);
-    perDay.set(r.bucket, day);
-  }
-  const days: UsageOverview["days"] = [];
-  for (let t = span.from; t < span.until; t += DAY) days.push({ date: dayOf(t), tokens: perDay.get(dayOf(t)) ?? {} });
-
-  // Without `view_usage`, only the agents whose details the viewer sees, as the API's list (`orgPlanUsage`).
-  const seen = money ? null : await agentIdsWithDetails(db, userId, orgId);
-  const agentList = [...agentSums]
-    .filter(([id]) => !seen || seen.has(id))
-    .map(([agentId, s]) => ({
-      agentId,
-      // Archived agents too: their use still counts.
-      name: ctx.agents.get(agentId)?.name ?? "",
-      tokens: s.tokens,
-      ...moneyOf(s, money),
-    }))
-    .sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
-  const modelList = [...models]
-    .map(([key, s]) => ({
-      key,
-      label: modelInfo(key)?.label ?? planModelById(key)?.label ?? null,
-      provider: s.provider,
-      tokens: s.tokens,
-      ...moneyOf(s, money),
-    }))
-    .sort((a, b) => b.tokens - a.tokens || a.key.localeCompare(b.key));
-
-  // The accounts the agents think with now.
+  // The accounts the agents think with now, and the agents on the API. With no key to call it, an agent on the API is
+  // one that waits for an AI: it uses none yet.
   const inUse = new Map<string, string[]>();
+  let onApi: string[] = [];
   for (const [id, a] of ctx.agents) {
     if (a.archived) continue;
     const key = currentAccountKey(ctx, id);
     if (key) inUse.set(key, [...(inUse.get(key) ?? []), id]);
+    else if (a.brain === "model") onApi.push(id);
+  }
+  if (gateway && onApi.length > 0) {
+    const ai = await agentAiStates({ db, gateway }, orgId, onApi);
+    onApi = onApi.filter((id) => ai.get(id)?.state !== "no_ai");
+  }
+  // Who uses each account: the team's right hand too, on the plan of each person whose own AI thinks for it (ADR 0137
+  // §11), as the account's page counts it. That is one person's conversation, so it never makes the account the answer.
+  const using = new Map(inUse);
+  for (const { key, agentId } of ownAi) {
+    const there = using.get(key) ?? [];
+    if (!there.includes(agentId)) using.set(key, [...there, agentId]);
   }
   // Every account the workspace has, as Uso's list by account has them: the ones no agent thinks with now too (their
   // limits still count for whoever moves an agent onto them), and those that thought in this period.
   const idle = new Set<string>();
   for (const { row } of ctx.accounts.values()) idle.add(sourceKeyOf(row.machineId, row.kind, row.id));
   for (const r of rows) if (r.machineId && r.plan) idle.add(r.key);
-  for (const key of inUse.keys()) idle.delete(key);
+  for (const key of using.keys()) idle.delete(key);
   const accountFor = (key: string) => {
     const found = usageAccountOf(ctx, key, userId);
     return found ? visibleUsageAccount(found, userId, privatePlans) : found;
   };
-  const usages = [...inUse.keys(), ...idle].map((k) => accountFor(k)?.usage ?? null);
+  const usages = [...using.keys(), ...idle].map((k) => accountFor(k)?.usage ?? null);
   const hourly = await hourlyPlanRows(db, orgId, usages, now, audience);
-  const plans = planOutlooks(ctx, inUse, accountFor, hourly, now.getTime());
   const month = overviewSpan("month", now).span;
   const spent = await apiOutlook(
     db,
     orgId,
     ctx,
+    onApi,
     money,
     async () =>
       period === "month"
@@ -595,6 +844,88 @@ export async function orgUsageOverview(
         : await readUsageRows(db, orgId, new Date(month.from), audience, { until: new Date(month.until) }),
     now,
   );
+
+  // Where the tokens go: every account and the API, one seat's logins as one.
+  const sourceKeys = new Set([...using.keys(), ...idle, ...rows.map((r) => r.key)]);
+  if (onApi.length > 0) using.set(API_USAGE_KEY, onApi);
+  if (onApi.length > 0 || spent) sourceKeys.add(API_USAGE_KEY);
+  const sources = sourcesOf(accountFor, sourceKeys, using);
+  const sourceOf = new Map(sources.flatMap((s) => [...s.keys].map((k) => [k, s] as const)));
+  const chosen = account === null ? null : (sourceOf.get(account) ?? null);
+  // An account no longer there narrows to nothing: the app goes back to every account.
+  const viewRows = account === null ? rows : chosen ? rows.filter((r) => chosen.keys.has(r.key)) : [];
+  const only = chosen ? keysWhere(chosen.keys) : undefined;
+  const [hours, [earlier]] =
+    account !== null && !chosen
+      ? [NO_HOURS, [{ n: "0" }]]
+      : await Promise.all([
+          account === null ? everyone : runHours(db, counted(span, only), zone),
+          db
+            .select({
+              n: sql<string>`coalesce(sum(${usageRecords.inputTokens}::bigint + ${usageRecords.outputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens}), 0)`,
+            })
+            .from(usageRecords)
+            .where(counted(before, only)),
+        ]);
+
+  const total = sumOf();
+  const models = new Map<string, Sum & { provider: string; agents: Map<string, number> }>();
+  const agentSums = new Map<string, Sum>();
+  const perDay = new Map<string, Omit<UsageOverview["days"][number], "date">>();
+  // Without `view_usage`, only the agents whose details the viewer sees, as the API's list (`orgPlanUsage`).
+  const seen = money ? null : await agentIdsWithDetails(db, userId, orgId);
+  let billed = 0;
+  for (const r of viewRows) {
+    add(total, r);
+    if (!r.plan) billed += r.costNano;
+    const key = catalogModelOf(r.model) ?? r.model ?? r.kind;
+    const model = models.get(key) ?? { ...sumOf(), provider: makerOf(key, r.kind), agents: new Map() };
+    add(model, r);
+    const visible = !seen || seen.has(r.agentId);
+    if (visible) model.agents.set(r.agentId, (model.agents.get(r.agentId) ?? 0) + tokensOf(r));
+    models.set(key, model);
+    const agent = agentSums.get(r.agentId) ?? sumOf();
+    add(agent, r);
+    agentSums.set(r.agentId, agent);
+    const day = perDay.get(r.bucket) ?? { tokens: {}, sources: {}, agents: {} };
+    day.tokens[key] = (day.tokens[key] ?? 0) + tokensOf(r);
+    const source = sourceOf.get(r.key)?.key ?? r.key;
+    day.sources[source] = (day.sources[source] ?? 0) + tokensOf(r);
+    if (visible) day.agents[r.agentId] = (day.agents[r.agentId] ?? 0) + tokensOf(r);
+    perDay.set(r.bucket, day);
+  }
+  const days: UsageOverview["days"] = [];
+  for (let t = span.from; t < span.until; t += DAY) {
+    days.push({ date: dayOf(t), ...(perDay.get(dayOf(t)) ?? { tokens: {}, sources: {}, agents: {} }) });
+  }
+
+  const agentList = [...agentSums]
+    .filter(([id]) => !seen || seen.has(id))
+    .map(([agentId, s]) => ({
+      agentId,
+      // Archived agents too: their use still counts.
+      name: ctx.agents.get(agentId)?.name ?? "",
+      tokens: s.tokens,
+      kinds: s.kinds,
+      ...runsOf(hours.agent, [agentId]),
+      ...moneyOf(s, money),
+      ...savedOf(s, money),
+    }))
+    .sort((a, b) => b.tokens - a.tokens || a.name.localeCompare(b.name));
+  const modelList = [...models]
+    .map(([key, s]) => ({
+      key,
+      label: modelInfo(key)?.label ?? planModelById(key)?.label ?? null,
+      provider: s.provider,
+      agents: [...s.agents].sort(([, a], [, b]) => b - a).map(([id]) => id),
+      tokens: s.tokens,
+      kinds: s.kinds,
+      ...runsOf(hours.model, [key]),
+      ...moneyOf(s, money),
+      ...savedOf(s, money),
+    }))
+    .sort((a, b) => b.tokens - a.tokens || a.key.localeCompare(b.key));
+
   // Each agent's spend only where the viewer sees it, as the API's list by agent (`orgPlanUsage`): the rest is "others".
   const shownParts = spent?.parts.filter((p) => !seen || seen.has(p.agentId)) ?? [];
   const api = spent && {
@@ -602,48 +933,120 @@ export async function orgUsageOverview(
     parts: shownParts,
     steps: namedSteps(spent.steps, new Set(shownParts.map((p) => p.agentId))),
   };
-  const outlook = answerOf(
-    plans.map((p) => p.outlook),
+  // The answer: among the accounts agents think with now and the API; for one account, its own.
+  const answer = answerOf(
+    sources
+      .filter((s) => [...s.keys].some((key) => inUse.has(key)))
+      .map((s) => planOutlook(ctx, s, hourly, now.getTime())),
     api,
   );
+  const outlook =
+    account === null
+      ? answer
+      : chosen?.key === API_USAGE_KEY
+        ? api
+        : chosen
+          ? planOutlook(ctx, chosen, hourly, now.getTime())
+          : null;
+
+  // The other accounts as an older app lists them, one row per login: every account's view only.
+  const answered_ = outlook?.kind === "plan" && outlook.account ? sourceOf.get(outlook.account.key) : undefined;
   const fullest = (u: PlanUsage | null) => Math.max(0, ...(u?.windows.map((w) => w.usedPercent) ?? []));
-  const parted = (key: string, usage: PlanUsage | null) =>
+  const parted = (key: AccountKeys, usage: PlanUsage | null) =>
     usage ? planUsageForView(ctx, key, usage, hourly, now) : null;
-  const accounts = [
-    ...plans.map((p) => ({ account: p.found.info, usage: p.found.usage, agents: p.agents })),
-    ...[...idle].flatMap((key) => {
-      const found = accountFor(key);
-      return found ? [{ account: found.info, usage: found.usage, agents: [] }] : [];
-    }),
-  ]
-    .filter((a) => !(outlook?.kind === "plan" && outlook.account?.key === a.account.key))
+  const nameOf = (agentId: string) => ctx.agents.get(agentId)?.name ?? "";
+  const named = (ids: readonly string[]) => ids.map((agentId) => ({ agentId, name: nameOf(agentId) }));
+  const accounts =
+    account !== null
+      ? []
+      : [...using.keys(), ...idle]
+          .flatMap((key) => {
+            const found = accountFor(key);
+            return found ? [{ account: found.info, usage: found.usage, agents: named(using.get(key) ?? []) }] : [];
+          })
+          .filter((a) => !answered_?.keys.has(a.account.key))
+          .sort(
+            (a, b) =>
+              Number(b.agents.length > 0) - Number(a.agents.length > 0) ||
+              fullest(b.usage) - fullest(a.usage) ||
+              a.account.key.localeCompare(b.account.key),
+          )
+          .map((a) => ({ ...a, usage: parted(a.account.key, a.usage) }));
+
+  // Each source's period and where it stands now.
+  const sums = new Map<string, Sum>();
+  for (const r of rows) {
+    const key = sourceOf.get(r.key)?.key ?? r.key;
+    const s = sums.get(key) ?? sumOf();
+    add(s, r);
+    sums.set(key, s);
+  }
+  const responses = new Map<string, number>();
+  for (const { key, n } of answered) {
+    const at = sourceOf.get(key)?.key ?? key;
+    responses.set(at, (responses.get(at) ?? 0) + Number(n));
+  }
+  const budget: UsageOverviewSource["budget"] = spent && {
+    percent: spent.used,
+    ends: spent.ends,
+    full: spent.full,
+    ...(spent.spentUsd !== undefined && spent.budgetUsd !== undefined
+      ? { spentUsd: spent.spentUsd, budgetUsd: spent.budgetUsd }
+      : {}),
+  };
+  const sourceList: UsageOverviewSource[] = sources
+    .map((s) => {
+      const sum = sums.get(s.key) ?? sumOf();
+      const api = s.key === API_USAGE_KEY;
+      return {
+        key: s.key,
+        type: api ? ("api" as const) : ("plan" as const),
+        kind: s.kind,
+        account: s.found?.info ?? null,
+        removed: s.removed,
+        logins: s.keys.size,
+        agents: named(s.agents),
+        usage: s.found ? parted(s.keys, s.found.usage) : null,
+        budget: api ? budget : null,
+        tokens: sum.tokens,
+        kinds: sum.kinds,
+        // In one account's view the others say only how many: nothing shows them alone there.
+        ...(account === null || s === chosen
+          ? runsOf(hours.source, s.keys)
+          : { responses: responses.get(s.key) ?? 0, hours: [] }),
+        ...moneyOf(sum, money),
+        ...savedOf(sum, money),
+      };
+    })
     .sort(
       (a, b) =>
+        b.tokens - a.tokens ||
         Number(b.agents.length > 0) - Number(a.agents.length > 0) ||
-        fullest(b.usage) - fullest(a.usage) ||
-        a.account.key.localeCompare(b.account.key),
-    )
-    .map((a) => ({ ...a, usage: parted(a.account.key, a.usage) }));
+        (b.budget?.percent ?? fullest(b.usage)) - (a.budget?.percent ?? fullest(a.usage)) ||
+        a.key.localeCompare(b.key),
+    );
 
   const beforeTokens = Number(earlier?.n ?? 0);
   return {
     period,
+    account: chosen?.key ?? account,
     from: dayOf(span.from),
     to: last,
     today: dayOf(Math.min(now.getTime(), span.until - 1)),
     money,
     days,
     tokens: total.tokens,
-    kinds,
-    responses: Number(answers?.n ?? 0),
+    kinds: total.kinds,
+    ...runsOf(hours.all, [""]),
     before: beforeTokens > 0 ? beforeTokens : null,
     ...(money ? { usd: total.nano === null ? null : nanoUsdToUsd(total.nano), billedUsd: nanoUsdToUsd(billed) } : {}),
+    ...savedOf(total, money),
     models: modelList,
     agents: agentList,
     outlook,
     accounts,
     api:
-      api && outlook?.kind !== "api"
+      account === null && api && outlook?.kind !== "api"
         ? {
             percent: api.used,
             ends: api.ends,
@@ -655,5 +1058,6 @@ export async function orgUsageOverview(
               : {}),
           }
         : null,
+    sources: sourceList,
   };
 }

@@ -122,7 +122,7 @@ export function EmojiTab({
         showsVerticalScrollIndicator={false}
       >
         {lines.length === 0 ? (
-          <EmptyState size="inline" title={t("emoji.noResults")} />
+          <EmptyState size="inline" title={t("common.noMatch", { q: query.trim() })} />
         ) : (
           <View style={{ height }}>
             {emojiLinesNear(lines, top, room.height).map((line) => (

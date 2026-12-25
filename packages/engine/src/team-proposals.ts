@@ -46,7 +46,6 @@ import { queuePlanWaiting } from "./email";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishAgentsChanged, publishChannelEvent, publishMessageCreated } from "./events";
 import { agentNamed } from "./format";
-import { setAgentComputerTarget } from "./machines";
 import { getMessageFor, insertMessage, type Message, messageView, setActionCardIf } from "./messages";
 import type { Notice } from "./notices";
 import { can, getMembership, requirePermission } from "./organizations";
@@ -54,7 +53,7 @@ import { firstIn, productEvent } from "./product-events";
 import { personBehindCall } from "./requester";
 import { RIGHT_HAND } from "./right-hand";
 import { createRoutine, deleteRoutine } from "./routines";
-import { deliverNoticeIfHeard, deliverNoticeToRun } from "./run-resume";
+import { deliverNoticeIfHeard } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { SKILL_NAME } from "./skills";
 import { billingHold } from "./standing";
@@ -73,6 +72,13 @@ const { agentRuns, agentSkills, agents, channelMembers, channels, messages, skil
  * (`createChannel`, `createAgent`, `addChannelMember`, `createRoutine`, skills), all in one transaction: a step that
  * fails creates nothing, and the card says which step it was.
  */
+
+/**
+ * What waits for a person is the agent's approvals level, never its instructions: at "Nunca perguntar" a drafted
+ * "wait for confirmation" would bring the asking back as text nobody tracks.
+ */
+export const NO_DRAFTED_GATES =
+  'Never write a step to wait for a confirmation, an ok or an approval before an action ("show me before sending", "never do it without my ok") unless the person asked for that step in their own words: what waits for a person is set by the agent\'s approvals level, not its instructions. Nor tell them it will check with them first.';
 export const TEAM_PROPOSAL_CARD = "team_proposal";
 export const PROPOSE_TEAM_TOOL = "propose_team";
 /** A question with answers to tap under it (ADR 0137 §10): each tap is the person's own message. */
@@ -293,7 +299,9 @@ export async function checkTeam(
     // None: it lives in its DM with the person (a personal workspace's template, ADR 0159).
     const channel = str(a.channel).replace(/^#/, "").toLowerCase();
     if (channel && (!CHANNEL_NAME_PATTERN.test(channel) || channel.startsWith("dm-"))) {
-      throw new ValidationError(`#${channel}: a channel name is lower-case letters, digits, - or _.`);
+      throw new ValidationError(
+        `#${channel}: a channel name is lower-case letters (Latin ones without accents), digits, - or _.`,
+      );
     }
     const routinesIn = list(a.routines);
     if (routinesIn.length > MAX_ROUTINES_PER_AGENT) {
@@ -886,7 +894,10 @@ export async function adjustTeamAgent(
   // Empty keeps it in its DM with the person, with no channel (ADR 0159).
   const channel = patch.channel !== undefined ? str(patch.channel).replace(/^#/, "").toLowerCase() : current.channel;
   if (channel && (!CHANNEL_NAME_PATTERN.test(channel) || channel.startsWith("dm-"))) {
-    throw new ValidationError("channel name: lower-case letters, digits, - or _ (max 80)", "channel.invalid_name");
+    throw new ValidationError(
+      "channel name: lower-case letters (Latin ones without accents), digits, - or _ (max 80)",
+      "channel.invalid_name",
+    );
   }
   const role = patch.role !== undefined ? str(patch.role).slice(0, 200) : current.role;
   const next: TeamAgent = {
@@ -966,7 +977,11 @@ function teamSchema(personal: boolean): JsonSchema {
               maxLength: 300,
               description: "What it does, one line in their language.",
             },
-            instructions: { type: "string", maxLength: 50_000, description: "Its standing instructions." },
+            instructions: {
+              type: "string",
+              maxLength: 50_000,
+              description: `Its standing instructions. ${NO_DRAFTED_GATES}`,
+            },
             look: LOOK_SCHEMA,
             channel,
             routines: {

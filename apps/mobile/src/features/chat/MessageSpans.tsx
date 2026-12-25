@@ -21,7 +21,7 @@ import {
 import { ScrollView as GestureScrollView } from "react-native-gesture-handler";
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { serverUrl } from "@/lib/server";
-import { Text, useTheme } from "@/ui";
+import { type ChipLine, Text, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
 import { os, variantStyle } from "@/ui/Text";
@@ -73,6 +73,7 @@ export function Spans({
   mentionedUserIds,
   mentionedAt,
   lone = false,
+  line,
 }: {
   inline: Inline[];
   /** The whole message is a few emojis: they already draw at the size of the text around them. */
@@ -86,8 +87,10 @@ export function Spans({
   mentionedAt?: string;
   /** The message mentions everyone (`meta.mentionsEveryone`): its word shows in the reader's language. */
   mentionMeta?: Record<string, unknown>;
-  /** Over a solid bubble: a mention's color and plate in place of its own. */
+  /** Over a solid bubble: a mention's and every pill's color and plate in place of their own. */
   ink?: string | undefined;
+  /** The line these words stand in, for a chip in them (`InlineChip`); a conversation's words when not given. */
+  line?: ChipLine | undefined;
 }) {
   const c = useColors();
   // In a conversation, the size of code in its card (`chatCodeOf`), so inline and fenced code agree at every step.
@@ -109,6 +112,7 @@ export function Spans({
       ),
     );
   };
+  const code = ink ? { backgroundColor: `${ink}26`, color: ink } : { backgroundColor: c.plate, color: c.ink2 };
   return (
     <>
       {inline.map((s, i) => {
@@ -130,26 +134,26 @@ export function Spans({
             return (
               // Keep the narrow padding with the code. A breakable thin space paints an empty strip
               // at the end of the previous line when the first word wraps on iOS.
-              <RNText key={key} style={[styles.inlineCode, codeSize, { backgroundColor: c.plate, color: c.ink2 }]}>
+              <RNText key={key} style={[styles.inlineCode, codeSize, code]}>
                 {`\u202f${s.text}\u202f`}
               </RNText>
             );
           case "link": {
             // A message or a file here: its pill, opening it in the app.
             const message = parseMessageLink(s.href, [serverUrl()]);
-            if (message) return <MessageRefText key={key} link={message} />;
+            if (message) return <MessageRefText key={key} link={message} line={line} ink={ink} />;
             const file = parseFileLink(s.href, [serverUrl()]);
-            if (file) return <FileRefText key={key} link={file} />;
+            if (file) return <FileRefText key={key} link={file} ink={ink} />;
             // An address as written, whatever way: the words of a link written with its own stay.
             const bare = s.text === s.href;
             const pill = bare ? linkPill(s.href) : null;
-            if (pill) return <LinkPillText key={key} href={s.href} pill={pill} />;
+            if (pill) return <LinkPillText key={key} href={s.href} pill={pill} ink={ink} />;
             // A page of this server opens its screen here; any other site the in-app browser's sheet. A press on a
             // link wins over the row's long press.
             const own = ownLinkHref(s.href, serverUrl());
             // Any other site written bare: its icon and a few words, as a known service's pill.
             const site = bare && !own ? sitePill(s.href) : null;
-            if (site) return <SitePillText key={key} href={s.href} pill={site} />;
+            if (site) return <SitePillText key={key} href={s.href} pill={site} ink={ink} />;
             // A link with its own words to another site (a source an answer cites): the site's icon before them, so
             // where it leads shows without reading the address.
             const cited = own ? null : linkSite(s.href);
@@ -158,7 +162,7 @@ export function Spans({
                 key={key}
                 accessibilityRole="link"
                 onPress={() => (own ? router.push(own as never) : openLink(s.href))}
-                style={[styles.link, { textDecorationColor: c.faint }]}
+                style={[styles.link, { textDecorationColor: ink ?? c.faint }]}
               >
                 {cited ? (
                   <View style={styles.cited}>
@@ -176,23 +180,20 @@ export function Spans({
                 key={key}
                 accessibilityRole="link"
                 onPress={() => void Linking.openURL(s.tel).catch(() => undefined)}
-                style={[styles.link, { textDecorationColor: c.faint }]}
+                style={[styles.link, { textDecorationColor: ink ?? c.faint }]}
               >
                 {s.text}
               </RNText>
             );
           case "channel":
-            return <ChannelRefText key={key} name={s.name} text={s.text} refs={channelRefs} />;
+            return <ChannelRefText key={key} name={s.name} text={s.text} refs={channelRefs} ink={ink} />;
           case "id": {
             const shown = (
-              <RNText
-                key={key}
-                style={s.code ? [styles.inlineCode, { backgroundColor: c.plate, color: c.ink2 }] : undefined}
-              >
+              <RNText key={key} style={s.code ? [styles.inlineCode, code] : undefined}>
                 {s.text}
               </RNText>
             );
-            return <IdRefText key={key} id={s.id} shown={shown} />;
+            return <IdRefText key={key} id={s.id} shown={shown} line={line} ink={ink} />;
           }
           case "mention":
             return (
@@ -266,7 +267,7 @@ function MentionText({
       style={[
         styles.bold,
         ink
-          ? { color: ink, backgroundColor: "rgba(0,0,0,0.16)" }
+          ? { color: ink, backgroundColor: `${ink}26` }
           : // The reader's own only when the message stored them (`mentionChipIsReader`), and @todos.
             all || mentionChipIsReader(person, { mentionedUserIds: people }, meId)
             ? { color: c.amber, backgroundColor: `${c.amber}2e` }

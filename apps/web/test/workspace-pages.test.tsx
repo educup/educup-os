@@ -160,11 +160,12 @@ describe("Requests in the inbox (ADR 0218)", () => {
       },
     ];
     await go("notifications", state);
+    await click(row("ap-trace"));
     const open = card();
     expect(open.querySelector(".ib-read__title")?.textContent).toBe("Ver stack trace do evento");
     expect(open.textContent).not.toContain("custom:");
     expect(open.textContent).not.toContain("get_event_stacktrace");
-    await click(within(open).getByRole("button", { name: "Detalhes do pedido" }));
+    await click(within(open).getByRole("button", { name: "Ver detalhes" }));
     const details = open.querySelector(".rqp__details") as HTMLElement;
     expect(details.querySelector(".ap-exact__via")?.textContent).toContain("Só lê");
     expect(details.querySelector(".ap-exact__via")?.textContent).not.toContain("custom:");
@@ -174,7 +175,9 @@ describe("Requests in the inbox (ADR 0218)", () => {
     ]);
     expect(values).toContainEqual(["Name", "get_event_stacktrace"]);
     expect(values).toContainEqual(["Issue", "ACME-177"]);
-    expect(details.querySelector(".ap-exact__via code")?.textContent).toBe("sentry_execute_sentry_tool");
+    // The tool's id only in the technical details.
+    expect(details.querySelector(".ap-exact__via code")).toBeNull();
+    expect(details.querySelector(".ap-exact__tech pre")?.textContent).toContain("sentry_execute_sentry_tool");
     expect(details.querySelector(".ap-exact__tech pre")?.textContent).toContain("get_event_stacktrace");
   });
 
@@ -466,8 +469,8 @@ describe("Membros", () => {
     const [adaRow, atlasRow] = screen()
       .getByRole("region", { name: "Agentes" })
       .querySelectorAll(".ac-disclosure--row");
-    expect(adaRow?.querySelector(".ac-planmeter__line")?.textContent).toBe("Claude Team · semana 40% · 5h 12%");
-    expect(adaRow?.textContent).toMatch(/Claude Team · semana 40% · 5h 12%31% do orçamento de \S+Ver perfil$/);
+    expect(adaRow?.querySelector(".ac-planmeter__line")?.textContent).toBe("Claude Team · semana 40% · 5h 12% usado");
+    expect(adaRow?.textContent).toMatch(/Claude Team · semana 40% · 5h 12% usado31% do orçamento de \S+Ver perfil$/);
     expect(atlasRow?.querySelector(".ac-planmeter")).toBeNull();
     expect(atlasRow?.textContent).not.toMatch(/orçamento|%/);
   });
@@ -582,7 +585,7 @@ describe("Criar agente", () => {
 describe("Equipe (ADR 0148)", () => {
   afterEach(() => localStorage.removeItem("agentes.team.view"));
   const view = async (name: string) => {
-    await click(screen().getByRole("radio", { name }));
+    await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name }), { button: 0 }));
     await settle(3);
   };
   const rows = () =>
@@ -610,6 +613,12 @@ describe("Equipe (ADR 0148)", () => {
     const head = document.querySelector(".ac-pagehead") as HTMLElement;
     // It opens the new agent's dialog over the page (ADR 0164).
     expect(within(head).getByRole("button", { name: "Criar agente" })).toBeTruthy();
+    // So does importing, never Settings.
+    await act(async () => fireEvent.click(within(head).getByRole("button", { name: "Trazer agentes de outro app" })));
+    await settle(6);
+    const importing = screen().getByRole("dialog", { name: "Trazer agentes de outro app" });
+    await act(async () => fireEvent.click(within(importing).getAllByRole("button", { name: "Fechar" })[0] as Element));
+    await settle(4);
     const table = screen().getByRole("table");
     const ada = within(table).getByRole("link", { name: /Ada/ }).closest("tr") as HTMLElement;
     expect(ada.textContent).toContain("Dev");
@@ -684,7 +693,7 @@ describe("Equipe (ADR 0148)", () => {
       }),
     );
     expect(rows()).toEqual([]);
-    expect(screen().getByText("Nenhum agente encontrado.")).toBeTruthy();
+    expect(screen().getByText(/^Nada encontrado com/)).toBeTruthy();
     await act(async () =>
       fireEvent.change(screen().getByRole("searchbox", { name: "Buscar no time" }), {
         target: { value: "" },
@@ -716,6 +725,27 @@ describe("Equipe (ADR 0148)", () => {
     ]);
   });
 
+  test("Mapa: while dashed lines show, an ⓘ in the corner says what they mean", async () => {
+    const state = seedState();
+    state.teamConsultations = [
+      {
+        id: "c-1",
+        askerAgentId: ADA_ID,
+        targetAgentId: ATLAS_ID,
+        status: "answered",
+        createdAt: "2026-05-01T12:00:00.000Z",
+      },
+    ];
+    await go("team", state);
+    await view("Mapa");
+    const map = screen().getByRole("region", { name: "Mapa" });
+    expect(map.querySelector('.team-map__lines path[data-kind="ask"]')).toBeTruthy();
+    const about = within(map).getByRole("button", { name: "Sobre Mapa" });
+    expect(document.getElementById(about.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "Linhas tracejadas: agentes que se consultaram no último dia.",
+    );
+  });
+
   test("Mapa: a column per channel; dropping an agent on another channel asks the right hand for a card", async () => {
     const { state } = await go("team");
     await view("Mapa");
@@ -723,6 +753,8 @@ describe("Equipe (ADR 0148)", () => {
     const eng = within(map).getByRole("region", { name: "#eng" });
     expect([...eng.querySelectorAll(".team-map__card b")].map((b) => b.textContent)).toEqual(["Ada", "Atlas"]);
     expect(map.querySelector(".team-map__people")?.textContent).toContain("João");
+    // No dashed line, so nothing to explain.
+    expect(within(map).queryByRole("button", { name: "Sobre Mapa" })).toBeNull();
     const ada = eng.querySelector(".team-map__card") as HTMLElement;
     const general = map.querySelector('[data-map-col="00000000-0000-4000-8000-0000000000c1"]') as HTMLElement;
     const dataTransfer = { setData: () => {}, getData: () => "", effectAllowed: "", dropEffect: "" };
@@ -751,7 +783,7 @@ describe("Equipe (ADR 0148)", () => {
       within(usage)
         .getByRole("link", { name: /Também nas Configurações/ })
         .getAttribute("href"),
-    ).toBe(`/org/${ORG_ID}/settings/usage`);
+    ).toBe(`/org/${ORG_ID}/settings/usage?tab=people`);
     await settle(4);
     expect(usage.textContent).toContain("Uso por pessoa");
   });
@@ -761,7 +793,7 @@ describe("Equipe (ADR 0148)", () => {
     await view("Setores");
     cleanup();
     await go("team");
-    expect(screen().getByRole("radio", { name: "Setores" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen().getByRole("tab", { name: "Setores" }).getAttribute("aria-selected")).toBe("true");
   });
   describe("several agents picked, changed together", () => {
     const BENTO = "b0000000-0000-4000-8000-0000000000b1";
@@ -927,7 +959,7 @@ describe("Equipe (ADR 0148)", () => {
       await pick("Ada");
       await click(within(bar()).getByRole("button", { name: "Mudar IA" }));
       await settle(6);
-      const own = screen().getByRole("dialog", { name: "Mudar o modelo de Ada" });
+      const own = screen().getByRole("dialog", { name: "Quem pensa pela Ada" });
       expect(within(own).getByRole("combobox", { name: "Conta" })).toBeTruthy();
       expect(within(own).queryByRole("button", { name: /^Aplicar/ })).toBeNull();
       await act(async () => fireEvent.keyDown(own, { key: "Escape" }));
@@ -944,7 +976,7 @@ describe("Equipe (ADR 0148)", () => {
       };
       await click(within(await open()).getByRole("menuitem", { name: "Mudar IA" }));
       await settle(6);
-      expect(screen().getByRole("dialog", { name: "Mudar o modelo de Atlas" })).toBeTruthy();
+      expect(screen().getByRole("dialog", { name: "Quem pensa pelo Atlas" })).toBeTruthy();
       await act(async () => fireEvent.keyDown(screen().getByRole("dialog"), { key: "Escape" }));
       await settle(2);
       await click(within(await open()).getByRole("menuitem", { name: "Mudar responsável" }));

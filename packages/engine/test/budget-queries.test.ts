@@ -138,6 +138,8 @@ test("with tools, as every production run has them (find_agent among them): with
   // 28 since it records the messages it read before the model sees them (ADR 0292): one statement locks the run and
   // appends the new IDs, so deleting one of them can redact the run. 29 with the messages before a thin message, which
   // its memory search adds (`runQueryText`).
+  // 30 with the agent's own pending approval cards across the workspace (`openApprovalsOf`, one statement).
+  // 29 since who is behind the run comes from the run it claimed and the trigger it read, not from reading them again.
   expect(run.beforeModel).toBeLessThanOrEqual(29);
   // 36: the browser profile release above, and the turn-end judge naming the teammates the person may reach (ADR 0109):
   // whether they may talk to agents, read again because a resumed run has no context of its own to carry it from.
@@ -153,7 +155,8 @@ test("with tools, as every production run has them (find_agent among them): with
   // 49 with the plugins read before the model call above.
   // 50 with the reply's one read of the run's kept audience (ADR 0283 §5), as above.
   // 51 with the message sources recorded before the model call above. 52 with the thin message's earlier messages read
-  // before the model call above.
+  // before the model call above. 53 with the pending approval cards read there too.
+  // 52 with who is behind the run from memory, before the model call above.
   expect(run.total).toBeLessThanOrEqual(52);
 });
 
@@ -200,6 +203,8 @@ test("WAKE_AT_RUN_START: the mention run keeps its budget, and an agent on the A
   expect(run.beforeModel).toBeLessThanOrEqual(22);
   expect(run.total).toBeLessThanOrEqual(45);
   // The posts above left the agent and the standing in the caches: its run asks no computer, and reads nothing.
-  const { queries } = await countQueries(() => wakeForRuns(f.db, f.org.id, [f.agent.id]));
+  const { queries } = await countQueries(() =>
+    wakeForRuns(f.db, f.org.id, crypto.randomUUID(), [{ id: crypto.randomUUID(), agentId: f.agent.id }]),
+  );
   expect(queries).toBe(0);
 });

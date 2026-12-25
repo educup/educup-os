@@ -98,18 +98,19 @@ import {
 } from "@/components/AccessLevels";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ModelSelect, modelOptions, NO_OWNER, OwnerSelect } from "@/components/AgentFields";
-import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { PlanReplies } from "@/components/ai/PlanReplies";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useOpenAppStore } from "@/components/app-store-context";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { useChannelActions } from "@/components/channel-actions";
+import { useConnectAi } from "@/components/connect-ai-context";
 import { ConnectFlow, type FlowState } from "@/components/connect-flow";
 import { useFirstAgentRestRow } from "@/components/FirstAgentRest";
 import { SetupBand } from "@/components/new-agent/SetupBand";
 import { PersonalChip } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
 import { useWidenAsk } from "@/components/ReachLines";
+import { useWhoThinks } from "@/components/who-thinks-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useMyRoleIds } from "@/hooks/useMyRoleIds";
 import { usePersonalView } from "@/hooks/usePersonalView";
@@ -238,6 +239,7 @@ export function AgentSetupIntro({ agent }: { agent: Agent }) {
   return (
     <Message
       agent
+      className="dm-intro"
       avatar={<AgentAvatar agentId={agent.id} name={agent.name} />}
       author={agent.name}
       time={<time dateTime={agent.createdAt}>{formatTime(i18n.language, agent.createdAt)}</time>}
@@ -273,7 +275,8 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
   const { org, me } = useOrg();
   const navigate = useNavigate();
   const actions = useChannelActions();
-  const openPanel = useOpenAgentPanel();
+  const connect = useConnectAi();
+  const thinks = useWhoThinks();
   const dir = useDirectory(org.id);
   const { steps, done, doneHere, all, ready, held, connectors, granted, inChannels, visible } = useSetupProgress(agent);
   const catalog = useCatalog();
@@ -334,17 +337,9 @@ export function AgentSetupCard({ agent, place }: { agent: Agent; place: "dm" | "
     });
 
   const act = (step: AgentSetupStep) => {
-    // Its AI is its "Quem pensa", on the account list ("Adicionar conta" at its foot): in the panel beside the
-    // conversation, else on its page. The one place an AI is added for it, others of the person's waiting or not.
-    if (step === "ai") {
-      if (openPanel) openPanel(agent.id, "settings", "brain:switch");
-      else
-        void navigate({
-          to: "/org/$orgId/agents/$agentId",
-          params: { orgId: org.id, agentId: agent.id },
-          search: { tab: "settings", sec: "brain", brain: "switch" },
-        });
-    } else setOpen(step);
+    if (step !== "ai") setOpen(step);
+    else if (done.has("ai")) thinks?.open(agent.id, { list: true });
+    else connect?.open({ agentId: agent.id, chat: true });
   };
   const confirmed = () => setOpen(null);
 
@@ -517,7 +512,7 @@ export function SetupCardView({
   const box = useRef<HTMLElement>(null);
   useMorph(box);
   return (
-    <section ref={box} className="setup-cl" aria-label={title} data-place={place}>
+    <section ref={box} className="setup-cl ac-msgcard" aria-label={title} data-place={place}>
       <canvas ref={burstRef} className="setup-cl__burst" aria-hidden="true" tabIndex={-1} />
       {band}
       <div className="setup-cl__head">
@@ -880,7 +875,7 @@ function AppsDialog({
           </ul>
         )}
         <Button variant="ghost" size="sm" icon="plus" className="setup-dlg__add" onClick={() => toConnectors()}>
-          {t("agentSetup.apps.connectOther")}
+          {t("connectors.add")}
         </Button>
       </StepDialog>
       {/* Signing in elsewhere comes back to this conversation. */}
@@ -1093,7 +1088,7 @@ function WhoDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
   const addOptions = personal ? [...peopleOptions, ...roleOptions] : [...roleOptions, ...peopleOptions];
   return (
     <StepDialog
-      title={t("agentSetup.who.title", g)}
+      title={t("audience.title", g)}
       ok={t("common.save")}
       busy={busy}
       okDisabled={!valid}

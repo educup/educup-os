@@ -1,8 +1,10 @@
-import { useWaitingOnMe } from "@agenteschat/client";
+import { leapsToEnd } from "@agenteschat/client/lib/chat";
 import { opensAtLastRead } from "@agenteschat/client/lib/chat-look";
+import { useConversationWaits } from "@agenteschat/client/lib/conversation-waits";
+import { visibleRequestIds } from "@agenteschat/client/lib/long-work";
 import { answerIds, shownWhole } from "@agenteschat/client/lib/message-length";
 import { lastPostedId } from "@agenteschat/client/lib/timeline";
-import { waitingAway, waitingNotification } from "@agenteschat/client/lib/waiting";
+import { type ConversationWait, waitingOpen } from "@agenteschat/client/lib/waiting";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
@@ -15,7 +17,7 @@ import { useDirectory } from "../../shared/hooks";
 import type { useAwayAsk } from "../asks";
 import type { OpenedMessages } from "../ClippedMessage";
 import { composerLift, createDockHeight } from "../dock-height";
-import { timesOnPull } from "../look";
+import { timesOnPull } from "../logic";
 import {
   afterLayout,
   appendedKeys,
@@ -78,6 +80,9 @@ export function useFollowEnd({
     | "org"
     | "peeking"
     | "rowLook"
+    | "roster"
+    | "thread"
+    | "threadMessages"
     | "top"
     | "toLatest"
     | "unlisted"
@@ -166,6 +171,19 @@ export function useFollowEnd({
   const [arrived] = useState(() => createValueStore(focusId === null));
   const [laidOut] = useState(() => createValueStore(false));
   const markTouched = useCallback(() => touched.set(true), [touched]);
+  // The person is at the end of what they were reading (they scrolled there, or the list landed there): the list
+  // follows again, and the round button, with nothing below to go to, goes.
+  const releaseAtEnd = useCallback(() => {
+    const state = listRef.current?.getState();
+    if (state && state.distanceFromEnd <= READ_RELEASE_PX) setReadHold(false);
+  }, []);
+  const grows = useCallback(
+    (open: boolean) => {
+      if (!open) afterLayout(aimed, releaseAtEnd, 2);
+      else if (atEndRef.current) setReadHold(true);
+    },
+    [releaseAtEnd],
+  );
   // The messages "Ver mais" opened in place: they stay open while the screen lives (rows unmount off screen), and while
   // the app runs (`shownWhole`), so a screen opened again starts with them.
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(shownWhole));
@@ -185,11 +203,12 @@ export function useFollowEnd({
       open: (id) => {
         shownWhole.add(id);
         setOpened((s) => new Set(s).add(id));
-        if (atEndRef.current) setReadHold(true);
+        grows(true);
       },
       answer,
+      grows,
     }),
-    [opened, answer],
+    [opened, answer, grows],
   );
   // The last row the person saw at the end, and the message posted last then (one posted since in a place above the
   // last row they saw, `PLACE_KEPT_MS`, is new to them too). Taken as the screen draws while it is at the end: set in
@@ -227,15 +246,23 @@ export function useFollowEnd({
     setReadHold(false);
     setAtEnd(true);
     if (movement.animated) setGlide((n) => n + 1);
-    afterLayout(aimed, () => void listRef.current?.scrollToEnd(movement));
+    afterLayout(aimed, () => {
+      const list = listRef.current;
+      const state = list?.getState();
+      const target = aimed.current;
+      // Far up, a glide would run through every row in the way, each drawn and measured as it passes: it lands a
+      // screen above the end first, and only that screen glides.
+      if (list && state && movement.animated && leapsToEnd(state.distanceFromEnd, state.scrollLength))
+        void list
+          .scrollToOffset({ offset: state.scroll + state.distanceFromEnd - state.scrollLength, animated: false })
+          // The promise also settles when the scroll is cancelled or replaced: a drag or another jump since wins.
+          .then(() => {
+            if (aimed.current === target) void list.scrollToEnd(movement);
+          });
+      else void list?.scrollToEnd(movement);
+    });
   }, [letGo, gap, toLatest, movement]);
 
-  // The person is at the end of what they were reading (they scrolled there, or the list landed there): the list
-  // follows again, and the round button, with nothing below to go to, goes.
-  const releaseAtEnd = useCallback(() => {
-    const state = listRef.current?.getState();
-    if (state && state.distanceFromEnd <= READ_RELEASE_PX) setReadHold(false);
-  }, []);
   // "Ver" on the requests' line: the list goes to the request and stays there. It stops following the end, as
   // when reading a long message from its top, so a reply streaming in doesn't pull it back down; reaching the end,
   // sending or the pill follow again. The card ends its message: in the middle of the room, or, a message taller than
@@ -258,23 +285,28 @@ export function useFollowEnd({
   );
   // The same function whatever the rows: the line above the composer isn't drawn again by each message.
   const seeAsk = useLatest(() => void holdAt(awayAsk?.ask.messageId));
-  // What waits on me here with its card not loaded (older, or in a thread): the line counts it and opens the oldest.
-  const waitingOnMe = useWaitingOnMe(orgId).data?.items;
-  const waitingHere = useMemo(
-    () =>
-      waitingAway(
-        waitingOnMe,
-        channelId,
-        threadId ?? null,
-        new Set(rows.flatMap((r) => (r.kind === "message" ? [r.message.id] : []))),
-      ),
-    [waitingOnMe, channelId, threadId, rows],
+  // Requests without a loaded card, here or from one of the agents in this conversation.
+  const loaded = useMemo(
+    () => new Set(rows.flatMap((r) => (r.kind === "message" ? visibleRequestIds(r.message, !!threadId) : []))),
+    [rows, threadId],
   );
+  const reading = isThread ? data.threadMessages : top;
+  const { waitingHere, approvalsAway } = useConversationWaits(orgId, {
+    channelId,
+    threadId,
+    loaded,
+    // A new root can already be in the cache when we open the thread at the pending card.
+    loading:
+      reading.isLoading || reading.isPlaceholderData || (reading.isFetching && !!focusId && !loaded.has(focusId)),
+    members: data.roster.data,
+    thread: data.thread.data,
+    dmAgentId: dm?.with.type === "agent" ? dm.with.id : undefined,
+  });
   const waitingFirst = awayAsk ? undefined : waitingHere[0];
-  const seeWaiting = useCallback(() => {
-    const href = waitingFirst && notificationHref(waitingNotification(waitingFirst));
+  const seeWaiting = useCallback((item: ConversationWait) => {
+    const href = notificationHref(waitingOpen(item));
     if (href) router.push(href);
-  }, [waitingFirst]);
+  }, []);
 
   // Rows that arrive at the bottom while the screen is open rise in; older pages, the first load and what the server
   // sends right after opening (messages written before it opened, `arrivesNow`) don't.
@@ -351,6 +383,7 @@ export function useFollowEnd({
     unseen,
     waitingFirst,
     waitingHere,
+    approvalsAway,
   };
 }
 

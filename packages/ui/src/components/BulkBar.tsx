@@ -56,19 +56,18 @@ export interface BulkBarProps {
   children: ReactNode;
 }
 
-/**
- * Says on the page's root that a bar shows (`data-bulkbar`), which the lists' room and the toasts read: a root that
- * looked for it (`:root:has(.ac-bulkbar)`) searched the whole page again on every change.
- */
-function showsOnPage(bar: HTMLElement | null) {
+// The toolbar lives in a portal. Signal it only on mount and unmount so an unrelated message arriving
+// needn't invalidate the whole document through :root:has(). Two bars can overlap during a page change.
+const bars = new WeakMap<Document, number>();
+function reserveRoom(bar: HTMLDivElement | null) {
   if (!bar) return;
-  const root = bar.ownerDocument.documentElement;
-  root.setAttribute("data-bulkbar", "");
+  const doc = bar.ownerDocument;
+  bars.set(doc, (bars.get(doc) ?? 0) + 1);
+  doc.documentElement.toggleAttribute("data-bulkbar", true);
   return () => {
-    // It leaves the page after its ref does, and another may have come meanwhile.
-    queueMicrotask(() => {
-      if (!root.querySelector(".ac-bulkbar")) root.removeAttribute("data-bulkbar");
-    });
+    const left = (bars.get(doc) ?? 1) - 1;
+    bars.set(doc, left);
+    if (!left) doc.documentElement.removeAttribute("data-bulkbar");
   };
 }
 
@@ -79,7 +78,7 @@ function showsOnPage(bar: HTMLElement | null) {
  */
 export function BulkBar({ label, count, selectAll, clear, container, className, children }: BulkBarProps) {
   const bar = (
-    <div ref={showsOnPage} className={cx("ac-bulkbar", className)} role="toolbar" aria-label={label}>
+    <div ref={reserveRoom} className={cx("ac-bulkbar", className)} role="toolbar" aria-label={label}>
       {selectAll && (
         <Checkbox
           className="ac-bulkbar__all"

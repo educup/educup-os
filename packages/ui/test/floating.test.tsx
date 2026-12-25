@@ -380,6 +380,7 @@ describe("floating layers", () => {
       </div>,
     );
     const list = container.querySelector("[data-testid=list]") as HTMLElement;
+    list.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 480 }) as DOMRect;
     // A message arrived and the conversation followed its end.
     await act(async () => fireEvent.scroll(list));
     expect(closed).toBe(0);
@@ -396,6 +397,36 @@ describe("floating layers", () => {
     });
     expect(closed).toBe(1);
     unmount();
+  });
+  test("a menu at a point stays open while a box elsewhere scrolls; scrolling what it was opened on closes it", async () => {
+    const boxAt = (el: HTMLElement, r: { left: number; top: number; right: number; bottom: number }) => {
+      el.getBoundingClientRect = () =>
+        ({ ...r, x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top, toJSON() {} }) as DOMRect;
+      document.body.append(el);
+      return el;
+    };
+    // Captions under a call's tiles, following their newest line; the tiles, where the right click was.
+    const captions = boxAt(document.createElement("section"), { left: 0, top: 500, right: 800, bottom: 600 });
+    const tiles = boxAt(document.createElement("div"), { left: 0, top: 0, right: 800, bottom: 480 });
+    let closed = 0;
+    const { unmount } = render(
+      <MenuAt at={{ x: 30, y: 40 }} onClose={() => closed++} label="Ações">
+        <MenuItem>Silenciar para mim</MenuItem>
+      </MenuAt>,
+    );
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    act(() => void captions.dispatchEvent(new Event("scroll")));
+    expect(closed).toBe(0);
+    act(() => {
+      fireEvent.wheel(tiles, { deltaY: 40 });
+      tiles.dispatchEvent(new Event("scroll"));
+    });
+    expect(closed).toBe(1);
+    act(() => void document.dispatchEvent(new Event("scroll")));
+    expect(closed).toBe(2);
+    unmount();
+    captions.remove();
+    tiles.remove();
   });
 
   test("a message's time details open on the floating layer: in <body>, over the row's bar, never cut by a pane", async () => {
@@ -479,6 +510,29 @@ describe("floating layers", () => {
       await act(async () => time.blur());
       expect(document.querySelector(".ac-tip")).toBeNull();
       unmount();
+    } finally {
+      window.matchMedia = was;
+    }
+  });
+
+  test("only a menu meant beside its trigger watches the phone breakpoint", () => {
+    const was = window.matchMedia;
+    let watching = 0;
+    try {
+      window.matchMedia = (() => ({
+        matches: true,
+        addEventListener: () => watching++,
+        removeEventListener: () => watching--,
+      })) as unknown as typeof window.matchMedia;
+      type Side = "top" | "bottom" | "left";
+      const menu = renderHook<Side, Side>((side) => useSideWithRoom(side), { initialProps: "bottom" });
+      expect(watching).toBe(0);
+      menu.rerender("left");
+      expect(watching).toBe(1);
+      expect(menu.result.current).toBe("bottom");
+      menu.rerender("top");
+      expect(watching).toBe(0);
+      expect(menu.result.current).toBe("top");
     } finally {
       window.matchMedia = was;
     }

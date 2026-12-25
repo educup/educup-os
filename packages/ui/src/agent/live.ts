@@ -15,7 +15,7 @@
  * their heads toward it.
  */
 import { clockNow, drawAt, dropDraw } from "../frame-clock";
-import { onSight, type Sight, sight } from "../sight";
+import { onSight, outOfSight, type Sight, sight } from "../sight";
 import { avatarSky } from "../sky/avatar";
 import { gone, moves, still as stillCanvas } from "../still";
 import { PAINT_ATTRS } from "../theme";
@@ -57,7 +57,7 @@ export interface LiveAgent {
     ground?: "light" | "dark";
     /** In a call: where it looks, [x, y] in -1..1 ([0, 0] at the viewer); null lets it look around. */
     gaze?: readonly [number, number] | null;
-    /** In a call: its voice's level (0..1), read each frame. While set, the agent counts as busy. */
+    /** In a call: its voice's level (0..1), read each frame. While it is heard, the agent counts as busy. */
     level?: { current: number };
   };
 }
@@ -439,7 +439,7 @@ export function agentMotion(
     reacting: boolean;
     gazing: boolean;
     hovered: boolean;
-    /** In a call (a voice level read each frame, or turning to a new gaze): moves even with nobody touching the app. */
+    /** In a call (its voice heard, or turning to a new gaze): moves even with nobody touching the app. */
     live?: boolean;
   },
 ): AgentMotion {
@@ -457,14 +457,20 @@ export function agentMotion(
 const motionOf = (a: LiveAgent): AgentMotion => {
   const look = a.look();
   return agentMotion(look.state, {
-    sight: sight(),
+    sight: outOfSight() ? "hidden" : sight(),
     reduced: reduced(),
     reacting: Boolean(look.reactionKey && reactions.has(look.reactionKey)),
     gazing: Boolean(gaze && a.box.closest("[data-gaze]")),
     hovered: hovered.has(a.box),
-    live: Boolean(look.level) || turning(a, look.gaze),
+    live: voiceMoves(look.level) || turning(a, look.gaze),
   });
 };
+
+/** Below this level an agent's voice is silence: a listening face in a call stands still until it turns or speaks. */
+const VOICE_MOVES = 0.02;
+
+/** An agent's voice in a call moves its face: only while it is heard, not for being in a call. */
+export const voiceMoves = (level: { current: number } | undefined) => (level?.current ?? 0) > VOICE_MOVES;
 
 function tick(now: number) {
   last = now;
@@ -473,9 +479,6 @@ function tick(now: number) {
   const rest = now - lastRest >= REST_MS - EARLY_MS;
   if (rest) lastRest = now;
   const t = now / 1000;
-  // A full-screen menu is open (MenuOverlay): the app behind is blurred, so its avatars hold still
-  // (each frame there would blur the whole screen again); the ones in the menu keep moving.
-  const covered = typeof document !== "undefined" && document.documentElement.dataset.menuOverlay !== undefined;
   for (const a of visible) {
     const motion = motionOf(a);
     if (motion === "still") {
@@ -485,7 +488,6 @@ function tick(now: number) {
     }
     moving.add(a);
     gap = motion === "full" ? ACTIVE_MS : (gap ?? REST_MS);
-    if (covered && !a.box.closest(".ac-mo")) continue;
     if (rest || motion === "full") drawLive(a, t);
   }
   if (gap !== null) drawAt(tick, now + gap);

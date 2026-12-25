@@ -10,6 +10,7 @@ import type {
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { daysBetween, namesText, upperFirst } from "@agenteschat/client/lib/format";
 import { upcomingRoutines } from "@agenteschat/client/lib/home";
+import { briefQuestion, waitingBadge } from "@agenteschat/client/lib/inbox-brief";
 import { mediaKindOf } from "@agenteschat/client/lib/media";
 import {
   askersOf,
@@ -119,7 +120,7 @@ export function activitySections(
   const visible = items.filter((n) =>
     filter === "snoozed" ? matchesFilter(n, "snoozed", now.getTime()) : isVisible(n, now.getTime()),
   );
-  const waiting = sortWaiting(visible.filter((n) => n.waiting));
+  const waiting = sortWaiting(visible.filter((n) => n.waiting && n.kind !== "proposal_waiting"));
   if (filter === "waiting") return { waiting, days: [] };
   return {
     waiting,
@@ -180,7 +181,9 @@ export function subtitleOf(
   if (reason) return say(reason, l.text ?? "");
   if (n.kind === "approval") {
     const origin = approvalOriginWords({ origin: l.origin });
-    return [origin ? say(origin) : "", l.title ?? l.text ?? ""].filter(Boolean).join(" · ");
+    // The agent's why in its own words before the server's English title ("Run bash code"), which only stands in
+    // for a request that gave none.
+    return [origin ? say(origin) : "", l.text || l.title || ""].filter(Boolean).join(" · ");
   }
   if (n.kind === "issue_assigned") return l.title ?? l.text ?? "";
   // What lending its internet keeps out, said once under the line that says it lends.
@@ -220,6 +223,24 @@ export function approvalDoingLine(
 
 /** Where it happened ("#produto", the thread's title, the mission's name); a device's notice names it already. */
 export const placeOf = (n: AppNotification) => (isDeviceNotice(n.kind) ? "" : (n.source.label ?? ""));
+
+/** The subject of a question leads the row. An approval keeps its localized action, even when it has no actor. */
+export function waitingRowWords(
+  t: TFunction,
+  n: AppNotification,
+  locale: string,
+  name: string,
+  text: string,
+  wants: ReturnType<typeof approvalDoingLine> | null,
+) {
+  const question = briefQuestion(n, locale);
+  const title = question?.title || wants?.title || name || text;
+  const detail = question ? name : name ? text : "";
+  const sub = [detail, placeOf(n)].filter(Boolean).join(" · ");
+  const badge = t(waitingBadge(n.kind));
+  const label = [wants?.whole || title, wants ? placeOf(n) : sub, badge].filter(Boolean).join(", ");
+  return { title, sub, badge, label };
+}
 
 /** Emojis a reaction card shows (at most 5, from the server). */
 export const emojisOf = (n: AppNotification) => (n.kind === "reaction" ? (n.latest.emojis ?? []).slice(0, 5) : []);

@@ -9,6 +9,11 @@ import type { EmailWords } from "./index";
 export const words: EmailWords = {
   sentBy: (host) => (host ? ["由 ", { nobr: host }, ` 上的 ${brand.name} 服务器发送。`] : `由 ${brand.name} 发送。`),
   fallback: "按钮无法使用？把这个地址复制到浏览器中打开：",
+  help: {
+    replyOrApp: ["有问题？回复这封邮件，或在应用中使用", { b: "联系我们" }, "。"],
+    app: ["有问题？在应用中使用", { b: "联系我们" }, "。"],
+    write: (email) => ["有问题？请发邮件至 ", { mail: email }, "。"],
+  },
   role: { owner: "所有者", member: "成员" },
   anAgent: "一个智能体",
   someone: "有人",
@@ -150,7 +155,7 @@ export const words: EmailWords = {
       `${computer}（${org}）已用 ${used}，共 ${size}。磁盘满了以后，智能体就什么也存不了。`,
     fills:
       "通常占空间的是：智能体的文件和项目，包管理器、浏览器和构建工具的缓存，node_modules 文件夹和容器镜像。请智能体清理缓存和临时文件，并删掉没人再用的东西。",
-    bigger: (gb) => `另一个套餐带 ${gb} 的磁盘。`,
+    bigger: (gb) => `另一个套餐带 ${gb} 存储空间。`,
     button: "查看占用空间的内容",
     why: (org) => `你收到这封邮件，是因为你是 ${org} 的所有者或管理员。`,
   },
@@ -182,7 +187,6 @@ export const words: EmailWords = {
     headline: "你的智能体的电脑已就绪",
     computer: "你的智能体的电脑",
     body: (org) => [{ b: org }, " 的电脑已经开机并设置完毕，每个智能体都有自己的用户。"],
-    facts: { cpus: "CPU", memory: "内存", disk: "磁盘" },
     next: "下一步",
     steps: {
       ai: ["连接你的 AI。", "用你的 Claude 或 ChatGPT 套餐、其他 AI 的编程套餐或 API 密钥登录。你的智能体用它来思考。"],
@@ -593,18 +597,16 @@ export const words: EmailWords = {
         { b: display },
         `（${surface}）请求用这个地址创建 ${brand.name} 账号。如果是你本人，请在那边的聊天里输入这个验证码。`,
       ],
-      onlyYou: "不是你？不要把这个验证码告诉任何人。谁输入它，谁就会得到一个使用你地址的账号。",
-      small: "10 分钟内有效。如果不是你本人操作，请忽略这封邮件。",
+      small: "10 分钟内有效。不要告诉任何人。如果不是你本人操作，请忽略这封邮件。",
       why: (surface) => `你收到这封邮件，是因为有人在 ${surface} 上输入了这个地址来创建 ${brand.name} 账号。`,
     },
     codeAccount: {
       preheader: "在聊天里输入它即可关联你的账号。10 分钟内有效。",
       body: (surface, display) => [
         { b: display },
-        `（${surface}）请求以你的身份和你的助手对话。如果是你本人，请在那边的聊天里输入这个验证码。系统会为你创建工作区，并把聊天关联到它。`,
+        `（${surface}）请求以你的身份和你的助手对话。如果是你本人，请在那边的聊天里输入这个验证码。`,
       ],
-      onlyYou: "不是你？不要把这个验证码告诉任何人。谁输入它，谁就能以你的身份和你的助手对话。",
-      small: "10 分钟内有效。如果不是你本人操作，请忽略这封邮件。",
+      small: "10 分钟内有效。不要告诉任何人。如果不是你本人操作，请忽略这封邮件。",
       why: (surface) => `你收到这封邮件，是因为有人在 ${surface} 上请求关联你的 ${brand.name} 账号。`,
     },
     unavailable: {

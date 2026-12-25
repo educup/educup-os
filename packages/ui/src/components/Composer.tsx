@@ -35,12 +35,12 @@ import { dragsFiles, pastedFiles, transferFiles } from "../transfer";
 import { typeInto } from "../type-into";
 import { wordsWidth } from "../words-width";
 import { Button } from "./Button";
+import { ComposerFiles } from "./ComposerFile";
 import { type EmojiPickerLabels, EmojiPickerPopover, type PickerTab } from "./EmojiPicker";
 import { useAutoGrow, useLocked, useStillDefaultText } from "./Field";
 import { Kbd, modKey } from "./Kbd";
 import { Menu, MenuItem } from "./Menu";
 import { PixelStop } from "./PixelMarks";
-import { Spinner } from "./Skeleton";
 import { useVoiceRecorder, type VoiceNotice, type VoiceTake, voiceRecordingSupported } from "./voice-recorder";
 
 /** Names of the formatting buttons (also their tooltips, with the shortcut). */
@@ -186,7 +186,7 @@ export interface ComposerProps {
   disabled?: boolean;
   id?: string;
   className?: string;
-  /** Lets the parent focus the box or insert text (e.g. "Chamar um agente"). */
+  /** Lets the parent focus the box or insert text (e.g. "Mencionar um agente"). */
   textareaRef?: React.Ref<HTMLTextAreaElement>;
   /** Esc in the box means something here (stopping an agent): a panel beside it doesn't close on it. */
   keepsEsc?: boolean;
@@ -261,16 +261,9 @@ export interface ComposerAddLabels {
   button: string;
   /** Its hover tip, what is in the menu ("Anexar, agente ou comando"); the name when absent. */
   tip?: string;
-  /** With `mentions`: the item that puts an "@" at the caret ("Chamar um agente"). */
+  /** With `mentions`: the item that puts an "@" at the caret ("Mencionar um agente"). */
   mention?: string;
 }
-
-/**
- * A thumbnail's address: only a local object URL (`blob:`), the only kind the apps make for a picked file, through
- * `encodeURI` (which leaves such a URL as it is), so nothing from the file can reach the page as markup or as a
- * script address. Any other address shows the file's icon instead.
- */
-const thumbnailSrc = (url: string | undefined) => (url?.startsWith("blob:") ? encodeURI(url) : undefined);
 
 /**
  * A composer before its conversation exists (a file's comments with none yet): the card and its row as `Composer`
@@ -314,99 +307,6 @@ export function ComposerStart({
         </span>
       </span>
     </button>
-  );
-}
-
-/**
- * A file in the composer, as a tile beside the others: an image shows its
- * thumbnail (`preview`, a local object URL); the rest show the type, name and
- * `detail` (the size). A spinner while it uploads, with a bar along its foot once the share sent is known, remove.
- */
-export function ComposerFile({
-  name,
-  icon = "file",
-  preview,
-  detail,
-  status,
-  statusLabel,
-  progress,
-  removeLabel,
-  onRemove,
-}: {
-  name: string;
-  icon?: IconName;
-  /** An image's thumbnail: a local object URL (`blob:`). */
-  preview?: string;
-  /** Under the name ("1,2 MB"). */
-  detail?: string;
-  status: "uploading" | "done" | "failed";
-  /** Read with the name ("enviando…", "não enviado"). */
-  statusLabel?: string;
-  /** The share sent while it uploads, 0 to 1, when the app knows it. */
-  progress?: number;
-  /** "Remover relatorio.pdf". */
-  removeLabel: string;
-  onRemove: () => void;
-}) {
-  const remove = (
-    <button type="button" className="ac-composer__file-remove" aria-label={removeLabel} onClick={onRemove}>
-      <Icon name="close" size={14} />
-    </button>
-  );
-  const pct =
-    status === "uploading" && progress !== undefined ? Math.round(Math.min(1, Math.max(0, progress)) * 100) : null;
-  const bar = pct !== null && (
-    <span
-      className="ac-composer__file-progress"
-      role="progressbar"
-      aria-label={statusLabel ?? name}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
-    >
-      <span style={{ width: `${pct}%` }} />
-    </span>
-  );
-  const src = thumbnailSrc(preview);
-  if (src) {
-    return (
-      <span
-        className="ac-composer__file ac-composer__file--image"
-        data-status={status}
-        aria-busy={status === "uploading" || undefined}
-        title={name}
-      >
-        <img src={src} alt="" />
-        <span className="ac-visually-hidden">{name}</span>
-        {status !== "done" && (
-          <span className="ac-composer__file-state" aria-hidden="true">
-            {status === "uploading" ? <Spinner size={16} /> : <Icon name="alert" size={16} />}
-          </span>
-        )}
-        {statusLabel && <span className="ac-visually-hidden">{statusLabel}</span>}
-        {bar}
-        {remove}
-      </span>
-    );
-  }
-  return (
-    <span className="ac-composer__file" data-status={status} aria-busy={status === "uploading" || undefined}>
-      <span className="ac-composer__file-icon">
-        {status === "uploading" ? (
-          <Spinner size={16} />
-        ) : (
-          <Icon name={status === "failed" ? "alert" : icon} size={18} />
-        )}
-      </span>
-      <span className="ac-composer__file-text">
-        <span className="ac-composer__file-name ac-captop" title={name}>
-          {name}
-        </span>
-        {(statusLabel || detail) && <span className="ac-composer__file-detail">{statusLabel ?? detail}</span>}
-      </span>
-      {bar}
-      {remove}
-    </span>
   );
 }
 
@@ -594,7 +494,9 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
     let waiting = false;
     const look = () => {
       // Hidden (a closed panel): it keeps the last answer.
-      if (!live || !el.clientWidth) return;
+      if (!live) return;
+      const available = el.clientWidth;
+      if (!available) return;
       const s = getComputedStyle(el);
       // A style not computed yet gives "" (NaN), which would read as no room at all.
       const room = el.clientWidth - (Number.parseFloat(s.paddingLeft) || 0) - (Number.parseFloat(s.paddingRight) || 0);
@@ -632,6 +534,10 @@ function useOneLinePlaceholder(ref: RefObject<HTMLTextAreaElement | null>, place
  * features, so it measured the words narrower than the box draws them.
  */
 function oneLineAt(el: HTMLTextAreaElement, width: number, oneLine: number): boolean {
+  const room = el.parentElement;
+  const wasRoom = room?.style.minHeight ?? "";
+  // Hold the parent's height while measuring at "auto" so WebKit doesn't clamp the conversation scroller above it.
+  if (room) room.style.minHeight = getComputedStyle(room).height;
   const { width: w, height: h, boxSizing: b } = el.style;
   el.style.boxSizing = "border-box";
   el.style.width = `${width}px`;
@@ -640,6 +546,7 @@ function oneLineAt(el: HTMLTextAreaElement, width: number, oneLine: number): boo
   el.style.boxSizing = b;
   el.style.width = w;
   el.style.height = h;
+  if (room) room.style.minHeight = wasRoom;
   return fits;
 }
 
@@ -659,6 +566,9 @@ function useWideText(ref: RefObject<HTMLTextAreaElement | null>, value: string):
     const el = ref.current;
     const row = el?.closest<HTMLElement>(".ac-composer__row");
     if (!el || !row || !value) {
+      // An empty composer already has rows=1 and a single-line placeholder. Drop the previous draft's
+      // height without making the browser lay out the conversation to measure an empty line.
+      if (!value && el?.style.height) el.style.removeProperty("height");
       looked.current = null;
       tooLong.current = null;
       setWide(false);
@@ -668,20 +578,23 @@ function useWideText(ref: RefObject<HTMLTextAreaElement | null>, value: string):
       setWide(true);
       return;
     }
+    if (wide && tooLong.current !== null && value.startsWith(tooLong.current)) return;
     const look = () => {
       // A line's border-box height, with the same 2px of slack on both ways.
       const oneLine = (Number.parseFloat(getComputedStyle(el).minHeight) || 0) + 2;
+      // `useAutoGrow` already wrote `el.style.height` in the preceding layout effect; reading it avoids a second forced
+      // synchronous layout (`el.offsetHeight`) on every single keystroke.
+      const height = el.style.height.endsWith("px") ? Number.parseFloat(el.style.height) : el.offsetHeight;
       if (!wide) {
         // Wrapped: taller than its one line.
-        if (el.offsetHeight > oneLine) {
+        if (height > oneLine) {
           tooLong.current = value;
           setWide(true);
         }
         return;
       }
-      if (tooLong.current !== null && value.startsWith(tooLong.current)) return;
       // More than a line across the whole card can't be one beside the tools.
-      if (el.offsetHeight > oneLine) return;
+      if (height > oneLine) return;
       const tools = [...row.querySelectorAll<HTMLElement>(":scope > .ac-composer__tools")];
       if (oneLineAt(el, el.offsetWidth - tools.reduce((sum, t) => sum + t.offsetWidth, 0), oneLine)) setWide(false);
       else tooLong.current = value;
@@ -785,13 +698,17 @@ export function Composer({
   const caretAfter = useRef<number | null>(null);
   // A selection to restore after the text changes (formatting, an emoji).
   const selectAfter = useRef<[number, number] | null>(null);
+  // Deduplicate `track(text, caret)` when `onChange` and `onSelect` fire back-to-back on every keystroke.
+  const lastTracked = useRef<{ text: string; caret: number } | null>(null);
 
-  useAutoGrow(ref, value);
+  useAutoGrow(ref, value, value.length > 0);
   const wide = useWideText(ref, value);
   // Once the text is in: the caret after an inserted mention, or a selection put back.
   useLayoutEffect(() => {
+    if (lastTracked.current?.text !== value) lastTracked.current = null;
     // The box emptied without a keystroke (the message went out, a draft was cleared): no list stays open over it.
     if (!value) {
+      setDismissed(null);
       setToken(null);
       setLinkToken(null);
       setChannelToken(null);
@@ -848,7 +765,7 @@ export function Composer({
     caretAfter.current = next.end;
     onChange(next.value);
   };
-  /** "Chamar um agente": an "@" at the caret (a space before it after a word), which opens the list as typing it does. */
+  /** "Mencionar um agente": an "@" at the caret (a space before it after a word), which opens the list as typing it does. */
   const callAgent = () => {
     const { start, end } = selection();
     const before = value.slice(0, start);
@@ -908,6 +825,8 @@ export function Composer({
   const current = Math.min(active, Math.max(0, items.length - 1));
 
   const track = (text: string, caret: number) => {
+    if (lastTracked.current?.text === text && lastTracked.current.caret === caret) return;
+    lastTracked.current = { text, caret };
     if (links) {
       const nextLink = linkQuery(text, caret);
       if (!sameToken(nextLink, linkToken)) {
@@ -1409,7 +1328,7 @@ export function Composer({
           {(attachments || (voice && recording)) && (
             <div className="ac-composer__attachments">
               {voice && recording && take(voice)}
-              {attachments}
+              {attachments && <ComposerFiles>{attachments}</ComposerFiles>}
             </div>
           )}
           {notice && (
@@ -1493,6 +1412,8 @@ export function Composer({
                   icon={rec.phase === "rec" && !rec.hold ? "pause" : "mic"}
                   className="ac-composer__mic"
                   data-on={rec.phase === "rec" || rec.phase === "paused" || undefined}
+                  data-starting={rec.phase === "starting" || undefined}
+                  aria-busy={rec.phase === "starting" || undefined}
                   aria-label={micLabel}
                   title={micLabel}
                   {...rec.micProps}

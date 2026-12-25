@@ -2,6 +2,7 @@ import type { Message, ThreadInfo } from "../api/types";
 import { byMoment } from "./order";
 import { landedAfter } from "./timeline";
 import type { Wallpaper } from "./wallpaper";
+import type { WikiView } from "./wiki-scene";
 
 /**
  * How a person's conversations look (`chatPrefs` on their membership, on every device). `comfortable` is the original
@@ -10,8 +11,8 @@ import type { Wallpaper } from "./wallpaper";
  */
 export const CHAT_STYLES = ["comfortable", "left", "bubbles", "compact"] as const;
 export type ChatStyle = (typeof CHAT_STYLES)[number];
-/** My bubbles in `bubbles`: a light tint of the color, or the solid color. */
-export const CHAT_TONES = ["light", "strong"] as const;
+/** My bubbles: the theme’s ink or a light or strong shade of the conversation’s color. */
+export const CHAT_TONES = ["ink", "light", "strong"] as const;
 export type ChatTone = (typeof CHAT_TONES)[number];
 export const CHAT_OPEN_AT = ["latest", "read"] as const;
 export type ChatOpenAt = (typeof CHAT_OPEN_AT)[number];
@@ -67,6 +68,8 @@ export interface ChatPrefs {
   agentList?: ChatAgentList;
   /** Show every message in full, without folding it behind See more. */
   fullMessages?: boolean;
+  /** Requests waiting for me sit over the composer, a line in their message (off unless `true`: the cards stay in the messages). */
+  dockRequests?: boolean;
   /** "Always send": a report an agent offers about the app goes with its reply, without asking me. */
   feedbackAuto?: boolean;
   /**
@@ -78,6 +81,8 @@ export interface ChatPrefs {
   wallpaper?: Wallpaper;
   /** A conversation's own background, by channel id, over the two above; absent: as the others. */
   wallpapers?: Record<string, Wallpaper>;
+  /** The wiki map's last view (`./wiki-scene.ts`); absent: the brain. */
+  wikiView?: WikiView;
 }
 
 /** Owner's decision: a channel reads as one log, and in a DM right and left already say who spoke. */
@@ -100,18 +105,20 @@ export const listStyleOf = (prefs: ChatPrefs | undefined): ChatListStyle => pref
 export const DEFAULT_AGENT_LIST: ChatAgentList = "dms";
 export const agentListOf = (prefs: ChatPrefs | undefined): ChatAgentList => prefs?.agentList ?? DEFAULT_AGENT_LIST;
 export const openAtOf = (prefs: ChatPrefs | undefined): ChatOpenAt => prefs?.openAt ?? DEFAULT_OPEN_AT;
+/** Owner's decision: requests stay in their messages unless the person puts them over the composer (Aparência). */
+export const dockRequestsOf = (prefs: ChatPrefs | undefined): boolean => prefs?.dockRequests === true;
 
 /**
  * A conversation's vertical rhythm, the web's (`--msg-part-gap`, `--msg-turn-gap`, `--msg-card-gap`, `--msg-block`) and
  * the phone's: `part` between what stacks inside one group (a message's parts, the next row of the same turn), `turn`
  * between groups, measured from what shows to what shows. `card` is a card under a message, in its row or in one of its
- * own, the same in every look. `block` is a row's plate past its content, and takes no room. Two blocks fit in a part,
+ * own. In bubbles this is one more part of the turn. `block` is a row's plate past its content, and takes no room. Two blocks fit in a part,
  * so two tinted rows of a turn meet and never overlap.
  */
 export const CHAT_RHYTHM: Record<ChatStyle, { part: number; turn: number; card: number; block: number }> = {
   left: { part: 8, turn: 20, card: 8, block: 4 },
   comfortable: { part: 8, turn: 20, card: 8, block: 4 },
-  bubbles: { part: 8, turn: 20, card: 8, block: 1 },
+  bubbles: { part: 4, turn: 16, card: 4, block: 1 },
   compact: { part: 4, turn: 8, card: 8, block: 1 },
 };
 
@@ -167,16 +174,21 @@ export const opensAtLastRead = (prefs: ChatPrefs | undefined, unread: number) =>
   openAtOf(prefs) === "read" && unread > 0;
 
 /**
- * The first message that landed after `lastReadAt` and isn't mine: where the "Novas" line goes. Null: none in what's
- * loaded.
+ * The first message that landed after `lastReadAt` and isn't mine: where the "Novas" line goes. An agent's answer to my
+ * own AI app (`meta.answersAppOf`, the engine's) isn't unread for me. Null: none in what's loaded.
  */
 export function firstUnreadId(
-  messages: readonly Pick<Message, "id" | "author" | "createdAt">[],
+  messages: readonly (Pick<Message, "id" | "author" | "createdAt"> & { meta?: Message["meta"] })[],
   lastReadAt: string | null | undefined,
   meId: string | null,
 ): string | null {
   const after = lastReadAt ? Date.parse(lastReadAt) : -Infinity;
-  const first = messages.find((m) => landedAfter(m, after) && !(m.author.type === "person" && m.author.id === meId));
+  const first = messages.find(
+    (m) =>
+      landedAfter(m, after) &&
+      !(m.author.type === "person" && m.author.id === meId) &&
+      !(meId && m.meta?.answersAppOf === meId),
+  );
   return first?.id ?? null;
 }
 
@@ -195,12 +207,14 @@ export function unreadMayBeginAbove(
 
 /**
  * A conversation opened with something unread and nothing new at its end: the unread is a reply in a thread, which
- * the conversation shows as one line under the thread's root, maybe far above. The root to bring into view: the
- * thread whose last reply (not mine) is the latest after `lastReadAt`. Null: something new is in the conversation
- * itself (`messages`, its own, no replies), or no thread has a reply since.
+ * the conversation shows as one line under the thread's root. The root to bring into view: the thread whose last
+ * reply (not mine) is the latest after `lastReadAt`, among the roots in `messages` (the latest page, its own rows,
+ * no replies). Null: something new is in the conversation itself, no thread has a reply since, or its root is older
+ * than the latest page: a reply in a weeks-old thread would land the person on a message read long ago, so the
+ * conversation opens at its end and the thread's line and the Threads mark carry the unread.
  */
 export function unreadThreadRootId(
-  messages: readonly Pick<Message, "id" | "author" | "createdAt">[],
+  messages: Parameters<typeof firstUnreadId>[0],
   threads: readonly Pick<ThreadInfo, "id" | "lastMessage" | "unreadMentionIds" | "firstUnreadId">[],
   lastReadAt: string | null | undefined,
   meId: string | null,
@@ -209,10 +223,11 @@ export function unreadThreadRootId(
   if (priority) return priority.id;
   if (firstUnreadId(messages, lastReadAt, meId)) return null;
   const after = lastReadAt ? Date.parse(lastReadAt) : -Infinity;
+  const drawn = new Set(messages.map((m) => m.id));
   let found: { id: string; at: number } | null = null;
   for (const x of threads) {
     const last = x.lastMessage;
-    if (!last || (last.author.type === "person" && last.author.id === meId)) continue;
+    if (!last || !drawn.has(x.id) || (last.author.type === "person" && last.author.id === meId)) continue;
     const at = Date.parse(last.createdAt);
     if (at > after && (!found || at > found.at)) found = { id: x.id, at };
   }
@@ -255,3 +270,9 @@ export function mentionQueue(
   }
   return [...remaining.values()];
 }
+
+/**
+ * Upstream draws a message's time inside its bubble, always in sight, and a grouped row's in its hover bar. Held on this
+ * fork: the time stays where people read it today (beside the bubble on hover, in the gutter, the phone's pull).
+ */
+export const TIME_IN_BUBBLE: boolean = false;

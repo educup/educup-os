@@ -223,6 +223,23 @@ test("Composio webhooks: bad signature refused; new mail fires the routine; expi
   expect((await halfway())?.revokedAt).not.toBeNull();
 });
 
+test("a Gmail routine watching a user label or All Mail gets a trigger on that folder, not the inbox", async () => {
+  m = await mailSetup();
+  const gmail = await gmailAccount(m);
+  await giveMail(m, gmail.accountId, "read");
+  const label = await emailRoutine(m, gmail.accountId, { subject: "ticket" }, "Label_42");
+  const all = await emailRoutine(m, gmail.accountId, {}, "ALL");
+  const triggerOf = async (routineId: string) =>
+    m.composio.state.triggers.get((await watchOf(m, routineId))?.externalTriggerId ?? "");
+  expect(await triggerOf(label.id)).toMatchObject({ folder: "Label_42", query: 'subject:"ticket"' });
+  expect(await triggerOf(all.id)).toMatchObject({ folder: "ALL", query: null });
+
+  await updateRoutine(routineDeps(m), m.f.owner.id, m.f.org.id, label.id, {
+    trigger: { type: "email", accountId: gmail.accountId, folder: "Label_7", filter: { subject: "ticket" } },
+  });
+  expect(await triggerOf(label.id)).toMatchObject({ folder: "Label_7" });
+});
+
 test("a Gmail reconnected: its routines watch again, with triggers on the new Composio account", async () => {
   m = await mailSetup();
   const gmail = await gmailAccount(m);

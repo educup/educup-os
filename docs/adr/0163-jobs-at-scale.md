@@ -24,8 +24,8 @@ every other workspace's routines wait behind it.
    uses every slot. Jobs of no workspace (an email to an address, an account's contact) take turns by kind
    (`coalesce(org_id::text, kind)`, bytewise), so a backfill of one kind holds back neither the workspaces nor the
    other kinds: a sync of every account's contact, say, and the sign-in emails. The ranking runs in materialized
-   CTEs without locks (a window function can't take `FOR UPDATE`); the outer select locks with
-   `FOR UPDATE … SKIP LOCKED` and checks the due condition again. It ranks every due job of the lane, however long
+   CTEs without locks (a window function can't take `FOR UPDATE`); one more, which runs once whatever the plan, locks
+   with `FOR UPDATE … SKIP LOCKED` and checks the due condition again. It ranks every due job of the lane, however long
    one workspace's backlog is: the claim read them all before too, since the due condition's two states (pending, and
    a lease run out) can't come in order from the partial indexes, and it now sorts them by workspace as well.
 2. **Runs hold no database connection while they wait.** Every transaction in the engine and the server (350 sites)
@@ -47,9 +47,15 @@ every other workspace's routines wait behind it.
 4. **Growth, and what stops it.** Every 30 s, a lane whose jobs waited over 2 s doubles, within its limit and the
    total's, quick first; one that waited for nothing and used half its slots or fewer halves, never below where it
    started. Nothing grows while the processor is busy (over 30 of the step's 300 timer beats late by 100 ms or more,
-   each beat a long block swallowed counted), the database is slow (a `select 1` over 100 ms, waiting for a
-   connection included) or the process holds over 70% of its memory; past 85%, the long lane halves. The runs it
-   holds go on, no new one starts until they fit, and quick jobs keep their own slots.
+   each beat a long block swallowed counted) or the database is slow (a `select 1` over 100 ms, waiting for a
+   connection included), and the lanes grow only by the slots the memory left under 80% holds (`RUN_MEMORY_BYTES`
+   each); past 85%, the long lane halves, and between the two nothing grows or halves, so memory a process keeps
+   doesn't shed at the line it just grew to. The runs it holds go on, no new one starts until they fit, and quick jobs
+   keep their own slots. While something brakes, a quiet step halves nothing: the brake would keep the lane from
+   growing back, and a process that held more memory each hour (a leak) ratcheted its long lane down to a third in
+   two hours. The limits stay those worked out at boot: worked out again from a leaking process's memory, the long
+   one fell to where the lane starts once the process held half its memory, and the lane, halved on quiet steps with
+   nothing braking, could no longer grow back.
 5. **Worker processes.** `SERVER_ROLE=worker` runs the jobs and the timers, with no app, API, sockets, operator API
    or usage report; over HTTP it answers `/api/health` alone, so its container turns healthy and a deploy that waits
    for it goes on. Every process claims from the same queue without two holding a job at once (a job whose process
@@ -66,6 +72,13 @@ every other workspace's routines wait behind it.
    - Caches: an invalidation of the per-process caches (scopes, members, credentials, settings) made in one process
      is published over the Postgres pub/sub and applied in every other one, which never publishes it again. A process
      whose LISTEN came back after a gap forgets everything it cached: what was sent meanwhile never reached it.
+   - Starting over: shedding gives back what runs hold, never what the process itself keeps (a leak), so a worker past
+     the brake stays at the slots it was cut to while runs wait. After two minutes of that (`heldByMemory`: memory
+     brakes, runs wait over 30 s and the runs going, not the slots left, explain under a quarter of its memory, four
+     steps in a row) it stops as for a deploy, by the same signal, and its supervisor starts it again. One worker each
+     10 minutes (`worker.startOver`, a row all of them take turns on), none in its first 10 minutes. The app never does:
+     people's
+     sockets are on it.
    - The way to scale: when jobs keep waiting, add a worker process (SELF_HOSTING.md, "More at once: worker
      processes"). Each one adds as many jobs at once as the app runs, with its own `DATABASE_POOL_MAX` connections
      and one it listens on.
@@ -150,3 +163,14 @@ With nobody using it, a server ran 171 statements a minute and spent some 500 ms
 They now rest once nothing was asked for 30 seconds and no job runs (`watchActivity`, `apps/server/src/activity.ts`). The next request wakes them before it is answered, and a running job within 5 seconds; the database is asked again at once, as nothing was known of it meanwhile. Their precision is the same as before: a slower timer would have changed what counts as overloaded. A health check asks for nothing. What stays awake: the outbox's look every second, which jobs due later and other processes' jobs count on, and the freeze watch.
 
 Measured in 45 seconds each: with nobody, 546 to 197 ms of processor a minute and 7,800 to 1,060 wake-ups of all threads; with 20 people connected and quiet, 453 to 227 ms, and 6,850 to 350 wake-ups of the main thread.
+
+## Addendum (2026-12-21): a workspace's own burst is no slow worker
+
+`GET /vitals`' `runClaims` says how long runs wait for a worker, and an operator's alarm reads it. It counted the runs
+a workspace's cap held back, so one workspace's burst read as every worker being slow. Those runs are now apart, in
+`runClaims.held` (`runClaimWaits`): the workspace had a run at work, and another workspace's later run was claimed
+within 10 s of its creation, in the last 5 minutes of the wait. What the workers did is read, not the cap: each process
+has its own, and it moves with the slots. When the workers stall nothing is claimed at once: runs created since count
+right away, and the held ones after those 5 minutes.
+
+Tests: engine `process-vitals.test.ts`.

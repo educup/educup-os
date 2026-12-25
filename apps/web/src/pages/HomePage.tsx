@@ -35,24 +35,28 @@ import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { Button, Composer, EmptyState, Icon, PageHeader, Select } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
 import { useFirstRun } from "@/components/FirstRun";
+import { ErrorState, LoadingList } from "@/components/Loading";
 import { useMissionsWaitingYou } from "@/components/missions/MissionWaiting";
 import { goToTarget, useNotificationOpener } from "@/components/NotificationOpen";
 import { Face, Headline, SystemFace } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
 import { openPalette } from "@/components/palette";
 import { HomeMural, HomeMuralActions, useHomeMural } from "@/components/widgets/HomeMural";
-import { BoardTile } from "@/components/widgets/WidgetBoard";
+import { BoardTile, type MuralTile, type TileFold } from "@/components/widgets/WidgetBoard";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
 import { useAgentLine, useAgentPresence } from "@/hooks/usePresence";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { lookOf } from "@/lib/look";
+import { usePageTitle } from "@/lib/page-title";
 import { RECENT_ICON } from "@/lib/recents";
+import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 import { useConnectionStatus } from "@/realtime/context";
 import { FavoriteChannels, HomeSections, MyTasks, Overview, UpcomingEvents } from "./HomeSections";
 import { MISSIONS_ACTIVE } from "./opens-on";
@@ -68,9 +72,27 @@ import "./notifications.css";
 
 type Dir = ReturnType<typeof useDirectory>;
 
+/** Keep folds per person and workspace, independent of the selected board and its saved layout. */
+function useHomeFolds(userId: string, orgId: string) {
+  const key = `${STORAGE_KEYS.homeFolded}.${userId}.${orgId}`;
+  const [sections, setSections] = useState(() => ({ key, ids: storedStrings(key) }));
+  const ids = sections.key === key ? sections.ids : storedStrings(key);
+  return (id: "recents" | "waiting" | "working" | "done" | "routines"): TileFold => ({
+    folded: ids.includes(id),
+    toggle() {
+      const next = ids.includes(id) ? ids.filter((v) => v !== id) : [...ids, id];
+      storage.set(key, JSON.stringify(next));
+      setSections({ key, ids: next });
+    },
+  });
+}
+
 export function HomePage() {
   const { t } = useTranslation();
   const { org, me } = useOrg();
+  // The tab says where, not the greeting.
+  usePageTitle([t("shell.home")]);
+  const fold = useHomeFolds(me.user.id, org.id);
   const dir = useDirectory(org.id);
   const now = useNow(60_000);
   const waitingList = useNotifications(org.id, "waiting");
@@ -112,11 +134,18 @@ export function HomePage() {
   const mural = useHomeMural(org.id);
   const showSteps = firstRun.ready && firstRun.state === "open";
   const loaded = waitingList.isSuccess && inbox.isSuccess && missionList.isSuccess && !runs.isLoading;
-  const calm = loaded && !showSteps && waitingCount === 0 && working.length === 0 && done.length === 0;
+  const canAsk = askable.length > 0 && !org.deletion;
+  const waitingAgent = lodi ?? askable[0] ?? dir.agents[0];
+  const availableAgent = askable.find((agent) => agent.id !== waitingAgent?.id) ?? askable[0] ?? lodi;
+  const waitingError = waitingList.error ?? inbox.error ?? missionList.error;
+  const workingError = runs.error ?? active.error;
 
   const summary =
     waitingCount === 0 && working.length === 0
-      ? t(showSteps ? modeKey(org, "home.summary.ready") : "home.summary.calm")
+      ? // Nothing to say over the cards, which say it themselves.
+        showSteps
+        ? t(modeKey(org, "home.summary.ready"))
+        : null
       : [
           waitingCount > 0 ? t("home.summary.waiting", { count: waitingCount }) : "",
           working.length > 0 ? t("sky.working", { count: working.length }) : "",
@@ -125,7 +154,8 @@ export function HomePage() {
           .join(" · ");
 
   const [customizing, setCustomizing] = useState(false);
-  const attention = {
+  const attention: MuralTile = {
+    fold: fold("waiting"),
     title: t("home.waiting.title"),
     count: waitingCount,
     action:
@@ -150,27 +180,39 @@ export function HomePage() {
             ...mentions.map((n) => <InboxRow key={n.id} n={n} dir={dir} now={now} />),
           ].slice(0, HOME_ROWS)}
         </ul>
-      ) : calm ? (
+      ) : waitingError ? (
+        <ErrorState
+          error={waitingError}
+          onRetry={() => {
+            if (waitingList.error) void waitingList.refetch();
+            if (inbox.error) void inbox.refetch();
+            if (missionList.error) void missionList.refetch();
+          }}
+        />
+      ) : waitingList.isPending || inbox.isPending || missionList.isPending ? (
+        <LoadingList count={2} />
+      ) : (
         <EmptyState
           size="panel"
-          agent={lookOf(askable[0] ?? dir.agents[0]) ?? true}
+          agent={lookOf(waitingAgent) ?? true}
           mood="deal"
           title={t("home.calm.title")}
+          actions={
+            <Button size="sm" asChild>
+              <Link to="/org/$orgId/notifications" params={{ orgId: org.id }}>
+                <Icon name="inbox" size={16} />
+                {t("notifications.title")}
+              </Link>
+            </Button>
+          }
         >
-          {t("home.calm.text")}
+          {t("home.waiting.hint")}
         </EmptyState>
-      ) : loaded ? (
-        <p className="wg__empty">
-          <span className="wg__empty-mark" aria-hidden="true">
-            <Icon name="check" size={14} />
-          </span>
-          <span>{t("home.summary.calm")}</span>
-        </p>
-      ) : null,
-    // Only rows get the horizon: an empty tile is one line, as tall as it.
+      ),
     horizon: waitingCount > 0,
   };
-  const activeWork = {
+  const activeWork: MuralTile = {
+    fold: fold("working"),
     title: t("home.working.title"),
     count: working.length,
     action: (
@@ -185,14 +227,32 @@ export function HomePage() {
             <WorkRow key={w.key} w={w} dir={dir} now={now} />
           ))}
         </ul>
+      ) : workingError ? (
+        <ErrorState
+          error={workingError}
+          onRetry={() => {
+            if (runs.error) void runs.refetch();
+            if (active.error) void active.refetch();
+          }}
+        />
+      ) : runs.isLoading || active.isPending || dir.loading ? (
+        <LoadingList count={2} />
       ) : (
-        // Nobody at work: the clock's mark, never faces, which beside these words read as agents at work.
-        <p className="wg__empty">
-          <span className="wg__empty-mark" aria-hidden="true">
-            <Icon name="clock" size={14} />
-          </span>
-          <span>{t("home.working.none")}</span>
-        </p>
+        <EmptyState
+          size="panel"
+          agent={lookOf(availableAgent) ?? true}
+          mood="wave"
+          title={t("taskManager.empty.title")}
+          actions={
+            canAsk && (
+              <Button size="sm" variant="agent" onClick={() => composer.current?.focus()}>
+                {t("home.ask.title")}
+              </Button>
+            )
+          }
+        >
+          {t("taskManager.empty.body")}
+        </EmptyState>
       ),
     horizon: working.length > 0,
   };
@@ -233,17 +293,29 @@ export function HomePage() {
           {{
             favorites: <FavoriteChannels />,
             overview: <Overview now={now} working={runs.data ? working.length : undefined} />,
-            ask: askable.length > 0 && !org.deletion && <AskAgent agents={askable} composer={composer} />,
+            ask: canAsk && <AskAgent agents={askable} composer={composer} />,
             waiting: waitingCount > 0 && (
               <div className="home-sec">
-                <BoardTile organize={null} title={attention.title} action={attention.action} count={attention.count}>
+                <BoardTile
+                  organize={null}
+                  fold={attention.fold}
+                  title={attention.title}
+                  action={attention.action}
+                  count={attention.count}
+                >
                   {attention.body}
                 </BoardTile>
               </div>
             ),
             working: working.length > 0 && (
               <div className="home-sec">
-                <BoardTile organize={null} title={activeWork.title} action={activeWork.action} count={activeWork.count}>
+                <BoardTile
+                  organize={null}
+                  fold={activeWork.fold}
+                  title={activeWork.title}
+                  action={activeWork.action}
+                  count={activeWork.count}
+                >
                   {activeWork.body}
                 </BoardTile>
               </div>
@@ -273,16 +345,21 @@ export function HomePage() {
                 </BoardTile>
               </div>
             ),
-            recent: <Continue now={now} />,
+            recent: <Continue now={now} fold={fold("recents")} />,
             results: done.length > 0 && (
-              <Section title={t("home.done.title")} count={done.length} more={done.length > HOME_ROWS}>
+              <Section
+                fold={fold("done")}
+                title={t("home.done.title")}
+                count={done.length}
+                more={done.length > HOME_ROWS}
+              >
                 {done.slice(0, HOME_ROWS).map((n) => (
                   <InboxRow key={n.id} n={n} dir={dir} now={now} />
                 ))}
               </Section>
             ),
             routines: upcoming.length > 0 && (
-              <Section title={t("home.routines.title")} to="routines">
+              <Section fold={fold("routines")} title={t("home.routines.title")} to="routines">
                 {upcoming.map((r) => (
                   <RoutineRow key={r.id} r={r} dir={dir} now={now} />
                 ))}
@@ -362,12 +439,14 @@ function AskAgent({
 }
 
 function Section({
+  fold,
   title,
   count,
   more,
   to,
   children,
 }: {
+  fold: TileFold;
   title: string;
   count?: number;
   /** More than the rows shown: "Ver tudo" opens the inbox. */
@@ -382,6 +461,7 @@ function Section({
   return (
     <div className="home-sec">
       <BoardTile
+        fold={fold}
         title={title}
         count={count}
         organize={null}
@@ -415,7 +495,7 @@ const CONTINUE_ROWS = 3;
  * "Continuar de onde parou": where I was last, on any device (a thread, a DM, a task's chat…), so a person who moves
  * from the phone to the computer finds it first thing. Hidden until there is a place.
  */
-function Continue({ now, filesOnly = false }: { now: number; filesOnly?: boolean }) {
+function Continue({ now, fold, filesOnly = false }: { now: number; fold?: TileFold; filesOnly?: boolean }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const places = (useRecents(org.id).data ?? []).filter((p) => !filesOnly || p.kind === "file");
@@ -423,14 +503,15 @@ function Continue({ now, filesOnly = false }: { now: number; filesOnly?: boolean
   return (
     <div className="home-sec">
       <BoardTile
+        fold={fold}
         title={filesOnly ? t("notifications.filter.documents") : t("recents.title")}
         organize={null}
         horizon={false}
         action={
           places.length > CONTINUE_ROWS ? (
-            <button type="button" data-link-action className="home-sec__more" onClick={openPalette}>
+            <Button variant="bare" data-link-action className="home-sec__more" onClick={openPalette}>
               {t("home.seeAll")}
-            </button>
+            </Button>
           ) : null
         }
       >

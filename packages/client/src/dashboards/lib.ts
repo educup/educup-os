@@ -1,21 +1,39 @@
-import { scheduleRunsPerDay, sizeToLayout } from "@agenteschat/ui/widgets/spec";
+import type { CustomWords } from "@agenteschat/ui/widgets/custom";
+import {
+  sameLook,
+  WIDGET_GROUNDS,
+  WIDGET_READING_LAYOUTS,
+  WIDGET_TEXTURES,
+  WIDGET_VOICES,
+  type WidgetGround,
+  type WidgetLookWords,
+  type WidgetReadingLayout,
+  type WidgetTexture,
+  type WidgetVoice,
+} from "@agenteschat/ui/widgets/look";
+import { layoutToSize, scheduleRunsPerDay, sizeToLayout } from "@agenteschat/ui/widgets/spec";
 import type { TFunction } from "i18next";
 import type { AiStatus } from "../api/types";
 import { activityVerb, toolActivity } from "../lib/activity";
 import { capitalize } from "../lib/format";
-import { modelLimitWords, usageWhen } from "../lib/plan-usage";
+import { agentGrammar } from "../lib/grammar";
+import { can } from "../lib/permissions";
 import { waitFix } from "../lib/usage-pause";
 import type {
   DashboardAudience,
   DashboardEditPolicy,
   DashboardKind,
   DashboardLayoutInput,
+  DashboardList,
   DashboardSummary,
   HomeTile,
+  UpdateWidgetInput,
   Widget,
+  WidgetAllow,
   WidgetCostEstimate,
   WidgetFailure,
   WidgetHeight,
+  WidgetPress,
   WidgetSchedule,
   WidgetSize,
   WidgetStatus,
@@ -23,6 +41,8 @@ import type {
   WidgetWait,
   WidgetWidth,
 } from "./types";
+
+export { widgetWaitOf, widgetWaitText } from "./waits";
 
 /**
  * What the web and the phone share about boards (ADR 0135), without React: the list's groups, who has access in
@@ -37,6 +57,35 @@ export const frozenBoard = <B extends Pick<DashboardSummary, "canEdit" | "canMan
   board: B,
   org: { deletion?: unknown } | null | undefined,
 ): B => (org?.deletion ? { ...board, canEdit: false, canManage: false } : board);
+
+/** The board's owner can share or pin it. Only administrators can change everyone's starting board. */
+export function canSetDefaultDashboard(
+  org: { permissions?: readonly string[]; deletion?: unknown },
+  board: Pick<DashboardSummary, "kind" | "audience">,
+) {
+  return board.kind === "board" && board.audience === "workspace" && !org.deletion && can(org, "administrator");
+}
+
+/** The two Home pickers share the current choice and the same options. Following a default keeps following it
+ * when an admin changes it. Choosing that board by name instead keeps it as a personal choice. */
+export function homeDashboardPicker(t: TFunction, list: DashboardList) {
+  const team = list.dashboards.find((b) => b.id === list.defaultDashboardId && b.audience === "workspace");
+  const current = list.dashboards.find((b) => b.id === list.homeDashboardId);
+  const home = t("dashboards.home");
+  return {
+    title: current?.title ?? home,
+    value: team && list.followsDefault ? "default" : (current?.id ?? "home"),
+    options: [
+      ...(team ? [{ value: "default", label: t("dashboards.workspaceDefault"), description: team.title }] : []),
+      { value: "home", label: home, description: t("dashboards.groups.mine") },
+      ...list.dashboards.map((board) => ({
+        value: board.id,
+        label: board.title,
+        description: t(board.audience === "private" ? "dashboards.groups.mine" : `dashboards.groups.${board.audience}`),
+      })),
+    ],
+  };
+}
 
 const byOrder = (a: DashboardSummary, b: DashboardSummary) =>
   Number(b.pinned) - Number(a.pinned) || a.position - b.position || a.title.localeCompare(b.title);
@@ -209,6 +258,30 @@ export function resizeItem<T extends { id: string; w: WidgetWidth; h: WidgetHeig
   return items.map((x) => (x.id === id ? { ...x, w: size.w, h: size.h } : x));
 }
 
+/** Capture once when the editor opens. A live refresh can change the data under the preview while editing. */
+export function widgetSettings(widget: Pick<Widget, "title" | "layout" | "schedule" | "look">) {
+  return {
+    title: widget.title,
+    size: layoutToSize(widget.layout),
+    schedule: widget.schedule,
+    look: widget.look ?? null,
+  };
+}
+
+/** Only a deliberate change should pin the title or the look against future agent updates (ADR 0346 §2).
+ * Comparing with the opening snapshot also leaves concurrent edits to untouched fields alone. */
+export function widgetSettingsPatch(
+  original: ReturnType<typeof widgetSettings>,
+  draft: ReturnType<typeof widgetSettings>,
+): UpdateWidgetInput {
+  const patch: UpdateWidgetInput = {};
+  if (draft.title.trim() !== original.title.trim()) patch.title = draft.title.trim();
+  if (draft.size !== original.size) patch.size = draft.size;
+  if (draft.schedule !== original.schedule) patch.schedule = draft.schedule;
+  if (!sameLook(original.look, draft.look)) patch.look = draft.look;
+  return patch;
+}
+
 /**
  * What a size takes, in words, for a picker (ADR 0135 §23): its share of the board's width and its rows, "Half the
  * width · 3 rows" (its cells, "4 × 3", are `sizeText`'s).
@@ -304,6 +377,67 @@ export function widgetFailureText(t: TFunction, failure: WidgetFailure | null, n
   if (failure.code === "agent_reported" && failure.detail) return failure.detail;
   const key = widgetFailureKey(failure.code === "agent_reported" ? "error" : failure.code, failure.detail);
   return t(key, { name, detail: failure.detail ?? "" });
+}
+
+/**
+ * "Allow" on a failed widget, said before it is pressed (ADR 0135, addendum of 2026-12-23): for each tool, its name
+ * with its app, what it covers from now on and where to undo it (the words of "Always approve"), and that it may
+ * change things in the app when nothing says it only reads.
+ */
+export function widgetAllowWords(t: TFunction, allow: readonly WidgetAllow[], agentName: string) {
+  const g = agentGrammar(agentName);
+  return {
+    title: t("widgets.failure.allow.title", { ...g }),
+    body: t("widgets.failure.allow.body", { ...g }),
+    tools: allow.map(({ key, app, tool, reads, target }) => {
+      const actions = t("widgets.failure.allow.tool", { tool, app });
+      const note = reads ? (target ? "noteReads" : "noteReadsAll") : "note";
+      return {
+        key,
+        covers: t(`approval.always.${note}`, { ...g, actions, target: target ?? "" }),
+        caution: reads ? null : t("widgets.failure.allow.changes", { app }),
+      };
+    }),
+  };
+}
+
+/** A custom widget's words in the reader's language (ADR 0346 §4): its countdown's time left, its stars, its checks. */
+export function customWidgetWords(t: TFunction): CustomWords {
+  return {
+    units: {
+      d: t("widgets.kindWords.leftDays"),
+      h: t("widgets.kindWords.leftHours"),
+      m: t("widgets.kindWords.leftMinutes"),
+      s: t("widgets.kindWords.leftSeconds"),
+    },
+    leftDone: t("widgets.kindWords.leftDone"),
+    stars: (value) => t("widgets.kindWords.stars", { value }),
+    checked: (done, total) => t("widgets.kindWords.checked", { done, total }),
+  };
+}
+
+/** A look's names in the reader's language (ADR 0346 §1), for its picker on the web and the phone. */
+export function widgetLookWords(t: TFunction): WidgetLookWords {
+  const each = <K extends string>(keys: readonly K[], name: (k: K) => string) =>
+    Object.fromEntries(keys.map((k) => [k, name(k)])) as Record<K, string>;
+  return {
+    standard: t("widgets.look.standard"),
+    ground: t("widgets.look.ground"),
+    layout: t("widgets.look.layout"),
+    layouts: each<WidgetReadingLayout>(WIDGET_READING_LAYOUTS, (s) => t(`widgets.look.layouts.${s}`)),
+    voice: t("widgets.look.voice"),
+    texture: t("widgets.look.texture"),
+    grounds: each<WidgetGround>(WIDGET_GROUNDS, (g) => t(`widgets.look.grounds.${g}`)),
+    voices: each<WidgetVoice>(WIDGET_VOICES, (v) => t(`widgets.look.voices.${v}`)),
+    textures: each<WidgetTexture>(WIDGET_TEXTURES, (x) => t(`widgets.look.textures.${x}`)),
+  };
+}
+
+/** A person's press in a widget's history (ADR 0346 §5): "Ana pressed “Reset”", "Ana ticked “Tests”". */
+export function widgetPressText(t: TFunction, press: WidgetPress): string {
+  const name = press.by?.name ?? t("widgets.press.someone");
+  if ("button" in press) return t("widgets.press.button", { name, label: press.button });
+  return t(press.done ? "widgets.press.ticked" : "widgets.press.unticked", { name, item: press.check });
 }
 
 /**
@@ -405,49 +539,6 @@ export function widgetWaiting(w: Pick<Widget, "status" | "wait">, now = Date.now
 /** The status a widget's card draws: one whose refresh waits (`widgetWaiting`) stands still, its data as it was. */
 export const widgetCardStatus = (w: Pick<Widget, "status" | "wait">, now = Date.now()): WidgetStatus =>
   widgetWaiting(w, now) ? "ok" : w.status;
-
-const WAIT_CODES: readonly string[] = ["usage_pause", "plan_limit", "budget", "computer", "busy", "outage"];
-const WAIT_SCOPES: readonly string[] = ["model", "region", "off", "inactive"];
-const textOf = (v: unknown) => (typeof v === "string" && v ? v : null);
-
-/** A wait as the server sends it (`Widget.wait`, the params of a `widget.waiting` refusal); null when it isn't one. */
-export function widgetWaitOf(raw: unknown): WidgetWait | null {
-  const w = raw as Partial<Record<keyof WidgetWait, unknown>> | null | undefined;
-  if (!w || typeof w.code !== "string" || !WAIT_CODES.includes(w.code)) return null;
-  return {
-    code: w.code as WidgetWait["code"],
-    source: w.source === "plan" || w.source === "budget" ? w.source : null,
-    resetsAt: textOf(w.resetsAt),
-    scope: typeof w.scope === "string" && WAIT_SCOPES.includes(w.scope) ? (w.scope as WidgetWait["scope"]) : null,
-    model: textOf(w.model),
-    since: textOf(w.since),
-    canContinue: w.canContinue === true,
-  };
-}
-
-/**
- * A wait in the reader's words, on the widget and when Update now can't go sooner: "Waiting for Theo's plan to reset
- * at 13:00", "Waiting for Theo's budget to renew on December 1", its model's own limit as the brain card says it,
- * "Waiting for room on Theo's computer", "Waiting for Theo's AI to answer, next try at 13:05".
- */
-export function widgetWaitText(t: TFunction, locale: string, wait: WidgetWait, name: string, now = new Date()) {
-  const when = (iso: string) => usageWhen(t, locale, iso, now);
-  if (wait.code === "computer") return t("widgets.wait.computer", { name });
-  if (wait.code === "busy") return t("widgets.wait.busy", { name });
-  if (wait.code === "outage")
-    return wait.resetsAt
-      ? t("widgets.wait.provider", { name, when: when(wait.resetsAt) })
-      : t("presence.agent.provider_down");
-  if (wait.scope && wait.model) {
-    const { scope } = wait;
-    const until = wait.resetsAt ? Date.parse(wait.resetsAt) : null;
-    const limit = { until, region: scope === "region", off: scope === "off", inactive: scope === "inactive" };
-    return modelLimitWords(t, locale, limit, wait.model, now);
-  }
-  const budget = wait.source === "budget";
-  if (!wait.resetsAt) return t(budget ? "widgets.wait.budgetSoon" : "widgets.wait.planUnknown", { name });
-  return t(budget ? "widgets.wait.budget" : "widgets.wait.plan", { name, when: when(wait.resetsAt) });
-}
 
 /**
  * The one thing that ends a widget's wait sooner, for who may do it (`waitFix`): a higher budget (admins), another model

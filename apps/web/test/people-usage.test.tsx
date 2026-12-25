@@ -360,6 +360,9 @@ describe("the agent's card at the person's limit", () => {
     await click(screen().getByRole("button", { name: "Pedir mais" }));
     expect(state.calls.some((c) => c.method === "orgs.requestMoreUsage")).toBe(true);
     expect(screen().getByRole("button", { name: "Pedido enviado" })).toBeTruthy();
+    expect(screen().getByRole("link", { name: "Ver meu uso" }).getAttribute("href")).toBe(
+      `/org/${ORG_ID}/settings/usage?tab=people`,
+    );
     cleanup();
 
     const other = seedState();
@@ -403,6 +406,7 @@ describe("a request for more, in the inbox of who decides", () => {
     });
     await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
     await settle(6);
+    await click(document.querySelector('.ib-list [data-n="n-limit"]') as HTMLElement);
     expect(text(document.body)).toContain("João chegou ao limite de US$ 30,00 e pediu mais");
     expect(text(document.body)).toContain("64 pedidos este mês, 80% com Atlas. Limite padrão do workspace.");
     await click(screen().getAllByRole("button", { name: /^Aumentar para US\$\s45,00 este mês$/ })[0] as HTMLElement);

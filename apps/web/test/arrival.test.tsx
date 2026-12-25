@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import type { FeedbackInput } from "@agenteschat/client";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
@@ -19,7 +17,7 @@ afterEach(() => {
 /** The welcome wizard's first step, named after the workspace and the person (ADR 0160, addendum of 2026-11-26). */
 const WELCOME = "Boas-vindas à Acme, Walter";
 const READY = "Tudo pronto para começar";
-const CONNECT = "Conecte uma IA para o seu time pensar";
+const CONNECT = "Conectar uma IA para o time";
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
@@ -38,6 +36,21 @@ const withoutAi = (state = seedState()) => {
 };
 /** Its right hand with the first-run list it starts with, nothing done (ADR 0162). */
 const withList = (state = seedState()) => withRightHand(state, { setup: { role: null, done: [] } });
+/** Send feedback in the person's menu, or null where there is none (Radix menus open from the keyboard here). */
+const feedbackItem = async () => {
+  const account = screen().getByRole("button", { name: /^Conta: / });
+  account.focus();
+  await act(async () => {
+    fireEvent.keyDown(account, { key: "Enter" });
+    fireEvent.keyUp(account, { key: "Enter" });
+  });
+  await settle(2);
+  return screen().queryByRole("menuitem", { name: "Enviar feedback" });
+};
+const openFeedbackForm = async () => {
+  await click((await feedbackItem()) as HTMLElement);
+  await settle(4);
+};
 const wizard = () => screen().getByRole("dialog") as HTMLElement;
 const title = () => wizard().querySelector(".wiz__title")?.textContent;
 const press = async (name: string | RegExp, rounds = 2) => {
@@ -50,8 +63,11 @@ const toLast = async () => {
 };
 
 describe("the welcome wizard, right after the onboarding", () => {
-  test("from the address once: its seven steps with Back and Next, then Connect an AI with its choices as cards", async () => {
-    const { router } = await open(withoutAi(), "?arrival=1");
+  test("from the address once: its seven steps with Back and Next, then Connect an AI for the team, its choices as cards", async () => {
+    const state = withoutAi();
+    // Walter made the workspace: its agents are his to wake.
+    for (const a of state.agents) a.ownerUserId = "u-walter";
+    const { router } = await open(state, "?arrival=1");
     expect(screen().getByRole("dialog", { name: WELCOME })).toBe(wizard());
     // The mark is dropped as it opens, and this browser keeps that it was shown here.
     expect(router.state.location.search).not.toHaveProperty("arrival");
@@ -78,18 +94,15 @@ describe("the welcome wizard, right after the onboarding", () => {
       "Trabalho que acontece sozinho",
       READY,
     ]);
-    // No Skip on any step; the last has the beta line, and nothing about feedback where the server takes none.
+    // No Skip on any step; nothing about feedback where the server takes none.
     expect(within(wizard()).queryByRole("button", { name: "Pular" })).toBeNull();
-    expect(wizard().querySelector(".wiz-betaline")?.textContent).toBe(
-      "Estamos em beta. Melhora toda semana, e se algo falhar, o problema é nosso.",
-    );
+    expect(wizard().querySelector(".wiz-betaline")).toBeNull();
     // Back, one step at a time.
     await press("Voltar");
     expect(title()).toBe("Trabalho que acontece sozinho");
     await press(/^Próximo/);
     await press(/^Começar/, 6);
     const connect = screen().getByRole("dialog", { name: CONNECT });
-    expect(within(connect).getByText("O seu time está pronto")).toBeTruthy();
     // Every other dialog keeps the kit's plain scrim.
     expect(document.querySelector(".ac-dialog__scrim.wiz-scrim")).toBeNull();
     expect(document.querySelector(".ac-dialog__scrim")).not.toBeNull();
@@ -99,23 +112,6 @@ describe("the welcome wizard, right after the onboarding", () => {
     await click(within(connect).getByRole("button", { name: "Agora não" }));
     await settle(2);
     expect(screen().queryByRole("dialog", { name: CONNECT })).toBeNull();
-  });
-
-  test("the tour's backdrop: the page blurred under the sky's tone and a still pixel dither, a deeper tone with no blur", () => {
-    const css = readFileSync(join(import.meta.dir, "../src/components/arrival/welcome-wizard.css"), "utf8");
-    const rule = (selector: string, from = css) => from.slice(from.indexOf(`${selector} {`)).split("}")[0] ?? "";
-    const scrim = rule("\n.ac-dialog__scrim.wiz-scrim");
-    expect(scrim).toContain("backdrop-filter: blur(24px)");
-    expect(scrim).toContain("background: var(--wiz-sky)");
-    // Both themes, and a browser that blurs nothing behind.
-    expect(css).toContain('[data-theme="dark"] .ac-dialog__scrim.wiz-scrim {');
-    expect(css).toContain("@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px)))");
-    // The dither is CSS pixels, never a picture or a loop: it comes in once.
-    expect(rule("\n.ac-dialog__scrim.wiz-scrim::before")).toContain(
-      "conic-gradient(var(--wiz-pixel) 0 25%, transparent 0)",
-    );
-    expect(css).not.toMatch(/wiz-scrim[^{]*\{[^}]*infinite/);
-    expect(css).not.toMatch(/wiz-scrim[^{]*\{[^}]*url\(/);
   });
 
   test("shown once per person and workspace: the same address again, or a reload, opens nothing", async () => {
@@ -165,13 +161,11 @@ describe("the welcome wizard, right after the onboarding", () => {
       { text: "2 pessoas no time", done: true, action: null },
       { text: "GitHub conectado", done: true, action: null },
     ]);
-    // What's left, and where the list waits: the right hand's conversation.
-    expect(wizard().querySelector(".wiz__text")?.textContent).toBe(
-      "Falta só uma coisa. Esta lista continua na sua conversa com o Lodi.",
-    );
+    // What's left.
+    expect(wizard().querySelector(".wiz__text")?.textContent).toBe("Falta só uma coisa.");
     // Feedback on: where to send it.
     expect(wizard().querySelector(".wiz-betaline")?.textContent).toBe(
-      "Estamos em beta. Melhora toda semana, e se algo falhar, o problema é nosso. Conte o que faltar em Enviar feedback, no fim da barra lateral.",
+      "Conte o que faltar em Enviar feedback, no menu que abre no seu nome.",
     );
     // A row's way there closes the wizard and opens its own place, never Connect after it.
     await press("Conectar", 8);
@@ -223,9 +217,7 @@ describe("the welcome wizard, right after the onboarding", () => {
     await open(state, "?arrival=beta");
     await toLast();
     expect(wizard().querySelector(".wiz-board")).toBeNull();
-    expect(wizard().querySelector(".wiz__text")?.textContent).toBe(
-      "Está tudo no lugar. Agora é só conversar com o time.",
-    );
+    expect(wizard().querySelector(".wiz__text")).toBeNull();
   });
 
   test("its pictures: work any business has, done by the person's own agent under its role, never one trade's", async () => {
@@ -310,14 +302,14 @@ describe("the welcome wizard, right after the onboarding", () => {
 });
 
 describe("feedback", () => {
-  test("no Beta mark where the server takes no feedback", async () => {
+  test("no Send feedback where the server takes no feedback", async () => {
     await open();
-    expect(screen().queryByRole("button", { name: "Enviar feedback" })).toBeNull();
+    expect(await feedbackItem()).toBeNull();
   });
 
-  test("the Beta mark opens the form, and what was typed is sent with the workspace and the screen", async () => {
+  test("Send feedback opens the form, and what was typed is sent with the workspace and the screen", async () => {
     const { state } = await open(seedState({ authConfig: { feedback: true } }));
-    await click(screen().getByRole("button", { name: "Enviar feedback" }));
+    await openFeedbackForm();
     const form = screen().getByRole("dialog", { name: "O que faltou, quebrou ou incomodou?" });
     const send = within(form).getByRole("button", { name: /^Enviar/ });
     expect(send.hasAttribute("disabled")).toBe(true);
@@ -390,7 +382,7 @@ describe("feedback about what was clicked", () => {
 
   test("a picture is added, listed and sent by its id; anything else is refused before it is uploaded", async () => {
     const { state } = await open(seedState({ authConfig: { feedback: true } }));
-    await click(screen().getByRole("button", { name: "Enviar feedback" }));
+    await openFeedbackForm();
     const form = screen().getByRole("dialog", { name: "O que faltou, quebrou ou incomodou?" });
     const picker = form.querySelector('input[type="file"]') as HTMLInputElement;
     const choose = (files: File[]) => act(async () => fireEvent.change(picker, { target: { files } }));
@@ -408,7 +400,7 @@ describe("feedback about what was clicked", () => {
 
   test("where it goes to the agentes.chat team, the form says so and takes photos only", async () => {
     const { state } = await open(seedState({ authConfig: { feedback: true, feedbackRelay: true } }));
-    await click(screen().getByRole("button", { name: "Enviar feedback" }));
+    await openFeedbackForm();
     const form = screen().getByRole("dialog", { name: "O que faltou, quebrou ou incomodou?" });
     expect(
       within(form).getByText(

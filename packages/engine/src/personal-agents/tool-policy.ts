@@ -55,6 +55,8 @@ const READ = [
   "product_help",
   "read_agent",
   "read_artifact",
+  // A widget as the person the run works for sees it: a held run makes and changes none, so none holds its words.
+  "read_widget",
   // A file's pinned comments (eighteenth round): only the ones the run may read, numbered among themselves, and only
   // when it may read the file; nothing is written.
   "look_at_comment",
@@ -69,6 +71,8 @@ const READ = [
   "search_context",
   "search_wiki",
   "task_status",
+  // A coding task's state, asked by its own id: nothing of the run goes with it.
+  "coding_task_status",
   "team_status",
   "wait_for_device",
   "web_fetch",
@@ -160,6 +164,29 @@ const REFUSED = [
   // Fourteenth round: instructions are read by every later run of their agents, whoever it answers, and a proposal by
   // its reviewers (an organization's context by everyone's runs); none keeps an audience.
   "propose_instruction_change",
+  // A routine's script is kept and run by every later firing (ADR 0317), and a voice is heard by every call.
+  "propose_routine_script",
+  "set_call_voice",
+  // A call's shared screen is everyone's there: no record says whose it was, so a held run doesn't take it in.
+  "look_at_shared_screen",
+  // An outside meeting and a call's guests hear and see what these say: nobody's record keeps an audience there.
+  "answer_meeting_ask",
+  "invite_to_call",
+  "join_meeting",
+  "leave_meeting",
+  "say_in_meeting",
+  "show_in_meeting",
+  // Sharing its own screen shows it to everyone in the call.
+  "share_call_screen",
+  // A skill moved between its person and the team is read by whoever it goes to.
+  "change_skill_scope",
+  // A CAPTCHA goes to an outside provider with the page's address, and its form is sent.
+  "browser_solve",
+  // Work in a connected coding app (ADR 0342): its words go there, and its thread is read by the conversation.
+  "send_coding_message",
+  "stop_coding_task",
+  // A button on a reply everyone here reads.
+  "offer_contact_us",
   // Not available after reading restricted content (ADR 0283 §13, ninth round's cut): a reminder's and a background
   // work's words reach routines, the calendar, the Tasks board and audits.
   "post_update",
@@ -197,6 +224,8 @@ const REFUSED = [
   "create_routine",
   "create_skill",
   "create_widget",
+  "edit_widget",
+  "refresh_widget",
   "delete_routine",
   "follow_up",
   "ignore_usage_limit",

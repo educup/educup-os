@@ -291,7 +291,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
       "Salin blok ini ke `SKILL.md`. Kompres file itu saja menjadi `create-agent-package.zip`. Di **Skill › Ajarkan hal baru › File .zip** di web atau **Skill › Pasang skill › Unggah .zip** di ponsel, pilih ZIP, instal skill, lalu pilih agen yang akan memakainya.",
     ask: "Coba minta “Buat paket .agentes untuk dua agen video dengan papan penyuntingan, panduan wiki, dan akses Notion hanya untuk penulis naskah.”",
     description:
-      "Gunakan untuk membuat, memeriksa, atau memperbaiki paket .agentes dengan agen, skill, wiki, papan, rutinitas, dan permintaan MCP untuk Lodi.",
+      "Gunakan untuk membuat, memeriksa, atau memperbaiki paket .agentes dengan agen, skill, wiki, papan, rutinitas, permintaan MCP, dan plugin untuk Lodi.",
     plan: "Sepakati peran dan hasil setiap agen, zona waktu, serta siapa yang perlu tiap aplikasi. Gunakan hanya file yang ditujukan untuk tim ini.",
     optional:
       "Contoh di skill menampilkan kolom opsional. Hapus yang tidak diminta. Batasnya 40 skill, 100 halaman, 40 kolom, 100 tugas, dan 20 rutinitas. Isi stage dengan todo, in_progress, in_review, done, atau canceled. Gunakan HH:mm dan zona waktu IANA. Hilangkan weekdays untuk rutinitas harian.",
@@ -312,11 +312,17 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
       "Minta hingga 10 koneksi dalam mcps. Isi agents dengan handle dan why dengan alasan. Gunakan connector untuk ID katalog atau url untuk alamat HTTPS publik tanpa parameter. Jangan masukkan kunci, token, sandi, header, atau perintah.",
     signIn:
       "Setelah instalasi, pilih **Hubungkan** di kartu Lodi dan masuk. Jika diminta, masukkan kunci hanya di formulir koneksi. Akun pribadi baru memberi agen yang dipilih akses baca dan tulis. Untuk akun lama, pilih **Tinjau akses**. Anda bisa kembali nanti.",
+    plugins: "Minta plugin",
+    pluginRule:
+      "Minta hingga 10 plugin dalam plugins, masing-masing untuk satu agen. Isi plugin dengan ID (heygen, whatsapp, x-api, telegram, app-store-connect, atau google-play), agent dengan handle, dan why dengan alasan. Jangan masukkan kunci, akun, nomor telepon, atau perintah.",
+    pluginInstall:
+      "Setelah instalasi, pilih **Pasang** di samping setiap plugin di kartu Lodi dan ikuti langkahnya. Memasang plugin menyalakan **Jalankan kode** untuk agennya.",
+    video: "Mengubah naskah yang disetujui menjadi video avatar.",
     send: "Kemas dan kirim ke Lodi",
     archive:
       "Kompres isi team dengan manifest.json di akar dan simpan sebagai `team.agentes`. Anda juga bisa menjalankan kode ini dengan Python 3 dari folder induk team.",
     review:
-      "Lampirkan satu file per pesan ke Lodi atau sebut @lodi di kanal. Pilih **Periksa isi** untuk memeriksa instruksi, skrip, koneksi, dan jadwal. Hanya pengirim yang bisa memilih **Instal paket**. Rutinitas akan aktif. Jika nama sudah dipakai, tidak ada yang diinstal. Perbaiki lalu kirim lagi.",
+      "Lampirkan satu file per pesan ke Lodi atau sebut @lodi di kanal. Pilih **Periksa isi** untuk melihat setiap item beserta teksnya, menghapus centang yang tidak diperlukan, dan mengedit agen. Hanya pengirim yang bisa memilih **Instal paket**. Rutinitas akan aktif. Agen yang @-nya sudah dipakai mendapat @ bebas berikutnya, misalnya @luma-2. Jika nama skill atau kolom sudah dipakai, tidak ada yang diinstal. Kecualikan item itu atau perbaiki paket lalu kirim lagi.",
   }),
   import: {
     title: "Bawa agen-agenmu",
@@ -447,7 +453,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "permissions",
         heading: "Memori tidak memberi izin",
         blocks: [
-          "Tidak ada isi memori yang membuat agen bisa berbuat lebih. Apa yang bisa dilakukannya tetap diatur di **Alat dan akses**.",
+          "Tidak ada isi memori yang membuat agen bisa berbuat lebih. Apa yang bisa dilakukannya tetap diatur di **Aplikasi**.",
         ],
       },
       {
@@ -475,14 +481,14 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Sekali, atau selalu",
         blocks: [
           "Menyetujui berlaku untuk satu tindakan persis, dengan nilai-nilainya. Kalau agen mengubah apa pun, agen meminta lagi.",
-          "**Selalu setujui** membuat agen boleh melakukan jenis tindakan itu mulai sekarang, dengan nilai apa pun, tanpa meminta. Pada permintaan rutinitas, **Selalu di rutinitas ini** melakukan hal yang sama hanya untuk rutinitas itu. **Selalu setujui** ada di menu **⋯** permintaan, bukan di kartunya sendiri. Pilihan ini hanya ada selama agen berada di tingkat **Hanya yang berisiko**, termasuk untuk merge dan deploy, tetapi tidak pernah untuk pengiriman dari kotak surat (pemiliknya yang memutuskan), untuk permintaan yang sengaja diajukan agen kepada seseorang, atau saat sesuatu dari luar memulai eksekusi, seperti webhook rutinitas. **Selalu di rutinitas ini** tidak ditawarkan untuk merge, deploy, rollback, dan sejenisnya. Untuk membatalkannya, buka **Alat dan akses** di halaman agen, atau pengaturan rutinitas.",
+          "**Selalu setujui** membuat agen boleh melakukan jenis tindakan itu mulai sekarang, dengan nilai apa pun, tanpa meminta. Pada permintaan rutinitas, **Selalu di rutinitas ini** melakukan hal yang sama hanya untuk rutinitas itu. **Selalu setujui** ada di menu **⋯** permintaan, bukan di kartunya sendiri. Pilihan ini hanya ada selama agen berada di tingkat **Hanya yang berisiko**, termasuk untuk merge dan deploy, tetapi tidak pernah untuk pengiriman dari kotak surat (pemiliknya yang memutuskan), untuk permintaan yang sengaja diajukan agen kepada seseorang, atau saat sesuatu dari luar memulai eksekusi, seperti webhook rutinitas. **Selalu di rutinitas ini** tidak ditawarkan untuk merge, deploy, rollback, dan sejenisnya. Untuk membatalkannya, buka **Aplikasi** di halaman agen, atau pengaturan rutinitas.",
         ],
       },
       {
         id: "tool-levels",
         heading: "Setiap alat dari aplikasi yang terhubung",
         blocks: [
-          "Setiap alat dari aplikasi yang terhubung lewat alamatnya punya level sendiri, yang dipilih di **Pengaturan\u00a0›\u00a0Aplikasi**, pada alat koneksi itu. Di halaman agen, **Alat dan akses** menunjukkan aplikasi dan alat mana yang boleh dipakainya.",
+          "Setiap alat dari aplikasi yang terhubung lewat alamatnya punya level sendiri, yang dipilih di **Pengaturan\u00a0›\u00a0Aplikasi**, pada alat koneksi itu. Di halaman agen, **Aplikasi** menunjukkan aplikasi dan alat mana yang boleh dipakainya.",
           {
             list: [
               "**Hanya melihat**: membaca dan tidak mengubah apa pun. Tidak pernah bertanya.",
@@ -663,7 +669,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
               "Halaman atau layar yang sedang dipakai agen, termasuk tangkapan layar",
             ],
           },
-          "TypeSafe menjalankan Jev di Amerika Serikat dan tidak melatih modelnya dengan apa yang kamu kirim. TypeSafe menyimpan data selama dibutuhkan untuk menjalankan layanannya. Retensi nol tersedia di paket enterprise-nya.",
+          "TypeSafe menjalankan Jev di Amerika Serikat dan di wilayah lain tempatnya beroperasi, dan tidak melatih modelnya dengan apa yang kamu kirim. TypeSafe menyimpan data selama dibutuhkan untuk menjalankan layanannya. Retensi nol tersedia di paket enterprise-nya.",
           "Kebijakan privasi TypeSafe: https://typesafe.ai/legal/privacy-policy. Perjanjian pemrosesan datanya: https://typesafe.ai/legal/data-processing.",
           "Dengan kunci OpenRouter, permintaan yang sama lewat OpenRouter sebelum sampai ke TypeSafe, di bawah ketentuan OpenRouter dan pengaturan privasimu di sana: https://openrouter.ai/privacy.",
         ],
@@ -903,7 +909,7 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
           {
             code: "docker compose stop agentes\ndocker compose exec -T postgres dropdb -U agentes --force agentes\ndocker compose exec -T postgres createdb -U agentes agentes\ndocker compose exec -T postgres pg_restore -U agentes -d agentes --exit-on-error < agentes.dump\ndocker compose start agentes",
           },
-          "Pulihkan ke versi yang membuat cadangan itu, atau versi yang lebih baru.",
+          "Pulihkan ke versi yang membuat cadangan itu, atau versi yang lebih baru. Untuk cadangan berkelanjutan yang bisa memulihkan ke momen mana pun (`BACKUP_MODE=pitr`, dengan WAL-G), lihat panduan lengkap di bawah.",
         ],
       },
       {
@@ -1150,6 +1156,23 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
+        id: "skills",
+        heading: "Skill pribadi dan skill tim",
+        blocks: [
+          "Siapa pun bisa meminta agen, “Jadikan ini skill untuk tim” atau “Simpan skill ini untukku saja”. Jika ada beberapa orang di ruang kerja dan kamu tidak menyebutkannya, agen akan memintamu memilih **Hanya aku** atau **Seluruh tim** sebelum menyimpan.",
+          "Untuk berbagi skill pribadi, minta “Bagikan skill laporan-mingguan milikku ke tim”. Kamu juga bisa menjadikan skill tim buatanmu sebagai skill pribadi. Tautan dan file saat ini tetap sama. Versi sebelumnya dan riwayat penggunaan tidak ikut dibagikan.",
+          "Semua orang bisa melihat skill tim di **Skill**. Hanya orang yang bisa mengedit agen yang dapat mengaktifkan skill untuk agen itu. Agen memakai skill pribadi hanya untuk pemiliknya.",
+        ],
+      },
+      {
+        id: "sectors",
+        heading: "Departemen",
+        blocks: [
+          "Departemen mengelompokkan agen dan kanal menurut bidang, klien, atau apa saja, dan tidak mengubah izin apa pun. **Tim\u00a0›\u00a0Departemen** menampilkan semuanya, dengan pemimpin, agen, dan kanal masing-masing. Pilihan **Departemen** pada kanal atau agen diakhiri dengan **Kelola departemen**, yang membuka daftar itu.",
+          "Yang mengelola agen bisa membuat, mengedit, menggabungkan, dan menghapus departemen di sana, lewat menu tiap kartu. Dua departemen tidak pernah punya nama yang sama. Untuk menggabungkan dua departemen ganda, pilih **Gabungkan dengan yang lain** di salah satunya: agen dan kanalnya pindah ke yang lain, lalu departemen itu dihapus. Menghapus departemen tidak menghapus agen atau kanal: semuanya pindah ke **Tanpa departemen**.",
+        ],
+      },
+      {
         id: "settings",
         heading: "Pengaturan",
         blocks: [
@@ -1199,6 +1222,53 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
               "Membawa agen dari aplikasi lain, atau membawa ruang kerja ini pergi: **Pengaturan\u00a0›\u00a0Impor dan ekspor**.",
             ],
           },
+        ],
+      },
+    ],
+  },
+  "right-hand": {
+    title: "Lodi, tangan kananmu",
+    summary:
+      "Satu asisten untuk seluruh workspace. Lodi bekerja untuk siapa pun yang berbicara dengannya, dengan akses orang itu.",
+    sections: [
+      {
+        id: "what",
+        heading: "Apa itu Lodi",
+        blocks: [
+          "Setiap workspace punya Lodi, tangan kanannya. Lodi menyiapkan agen bersamamu, menjawab pertanyaan tentang workspace, dan menyelesaikan pekerjaan untukmu.",
+          "Setiap orang punya chat pribadinya sendiri dengan Lodi.",
+        ],
+      },
+      {
+        id: "access",
+        heading: "Akses siapa yang dipakai",
+        blocks: [
+          "Lodi bertindak dengan akses orang yang berbicara dengannya, tidak pernah lebih. Kalau kamu tidak bisa membuka sebuah kanal, aplikasi, atau file, Lodi juga tidak bisa membukanya untukmu.",
+          "Lodi hanya mengingat chatmu sendiri dengannya. Apa yang diceritakan orang lain ke Lodi tetap milik orang itu.",
+          "Aplikasi dan database yang diberikan admin ke Lodi bisa dipakai oleh semua orang yang berbicara dengannya.",
+        ],
+      },
+      {
+        id: "channels",
+        heading: "Di kanal dan panggilan",
+        blocks: [
+          "Lodi tidak pernah menjadi anggota kanal, dan kamu tidak perlu menambahkannya. Sebut dengan @-nya di kanal mana pun dan Lodi menjawab di sana, untuk orang yang meminta.",
+          "Kamu bisa mengundang Lodi ke panggilan seperti agen lain.",
+        ],
+      },
+      {
+        id: "ai",
+        heading: "AI yang dipakainya untuk berpikir",
+        blocks: [
+          "Di chatmu, Lodi berpikir dengan paket AI milikmu jika kamu sudah menghubungkannya. Jika tidak, Lodi memakai AI workspace.",
+        ],
+      },
+      {
+        id: "name",
+        heading: "Namanya",
+        blocks: [
+          "Lodi tetap memakai nama dan @ yang sama, jadi semua orang menghubunginya dengan cara yang sama di aplikasi dan di chat yang terhubung seperti WhatsApp. Workspace yang sudah pernah mengganti namanya tetap memakai nama itu.",
+          "Admin memilih siapa yang boleh memakai Lodi di halamannya.",
         ],
       },
     ],

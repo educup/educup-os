@@ -2,6 +2,7 @@ import {
   type BrowserHandoff,
   browserCardAt,
   browserShownAt,
+  type CodingProvider,
   type LiveRun,
   type Message,
   type TalkKind,
@@ -19,24 +20,45 @@ export type Row =
   | (ChatRow & {
       /** A quiet line right under another: they stack as one group. */
       afterLine?: boolean;
-      /** The next row of a turn under anything but a row of it: it takes a turn's gap. */
-      newTurn?: boolean;
     })
   | { kind: "marker"; key: string; text: string }
   /** A file's conversation (ADR 0199, 0208): where the file was made or sent from, at its top. */
   | { kind: "origin"; key: string; artifactId: string; fileKind: TalkKind }
   /** A code session's conversation (ADR 0215 §11): where a suggestion opened it from, at its top. */
   | { kind: "codeOrigin"; key: string; sessionId: string }
+  /** The original request, read-only because the person sent it in the parent conversation. */
+  | { kind: "codingRequest"; key: string; message: Message }
+  | { kind: "codingProgress"; key: string; provider: CodingProvider; text: string }
   /** A run in line for its computer (`conversationWaits`): no live row of its own, this one for all its messages. */
   | { kind: "wait"; key: string; wait: ConversationWait }
-  /** An agent's browser card: its live run in the browser, or (no run row) a take over held here. */
-  | { kind: "browser"; key: string; run: LiveRun; handoff?: undefined }
-  | { kind: "browser"; key: string; run: null; handoff: BrowserHandoff }
+  /** An agent's browser card: its live run in the browser, or (no run row) a take over or a verification held here. */
+  | { kind: "browser"; key: string; run: LiveRun; handoff?: undefined; captcha?: undefined }
+  | { kind: "browser"; key: string; run: null; handoff: BrowserHandoff; captcha?: undefined }
+  | { kind: "browser"; key: string; run: null; handoff?: undefined; captcha: { runId: string; agentId: string } }
   /** Where the picture an agent is making will show (`makingImage`), until its reply takes its place. */
   | { kind: "image"; key: string; run: LiveRun }
   | { kind: "unseen"; key: string };
 
 export const rowKey = (r: Row) => r.key;
+
+/**
+ * A live event may have seeded the thread with just its root. Opening at a specific reply (for
+ * example a moved question) must wait for that read even when the cached count still says zero.
+ * An empty thread opened at its root can show it at once. Never keep skeletons after a failed read.
+ */
+export function threadPageLoading(
+  read: {
+    data: readonly Pick<Message, "id">[] | undefined;
+    isLoading: boolean;
+    isPlaceholderData: boolean;
+    isFetching: boolean;
+  },
+  replyCount: number | undefined,
+  focusId: string | null,
+) {
+  if (read.isLoading || (read.isPlaceholderData && (replyCount ?? 1) > 0)) return true;
+  return read.isFetching && !!focusId && read.data?.length === 1 && read.data[0]?.id !== focusId;
+}
 
 /** Use the same message for a page on the phone and one that arrives after the list mounts. */
 export function unreadKey(
@@ -185,6 +207,19 @@ export function withLiveRows(messageRows: Row[], liveRows: Row[]): Row[] {
 export const isQuietLine = (r: Row | undefined) =>
   r?.kind === "message" &&
   (r.standIn !== undefined || isEventLine(r.message.meta) || issueTakenOf(r.message.meta) !== null);
+
+/** Group only neighbours that survived in the list. A divider or a notice breaks both sides of a run. */
+export function visibleTurn(row: Row, index: number, rows: readonly Row[]): Row {
+  if (row.kind !== "message") return row;
+  const above = rows[index - 1];
+  if (isQuietLine(row)) return isQuietLine(above) ? { ...row, afterLine: true } : row;
+  const below = rows[index + 1];
+  const starts = row.grouped && (above?.kind !== "message" || isQuietLine(above));
+  const ends = row.continued && (below?.kind !== "message" || !below.grouped || isQuietLine(below));
+  if (!starts && !ends) return row;
+  return { ...row, ...(starts && { grouped: false, above: undefined }), ...(ends && { continued: false }) };
+}
+
 /**
  * A row's type for the list, which keeps sizes per type: messages by how long they are and whether they carry a card,
  * so a row not measured yet is guessed close to its size and older pages land without a jump. Worked out once per

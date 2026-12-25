@@ -227,13 +227,31 @@ test("a CLI's failure says who failed it: the provider as a key's failure reads,
   expect(cliFailureText(cli("boom", undefined, "runner_error"))).toBeNull();
 });
 
-test("a Gemini plan without the Antigravity CLI reads as Google refusing the account, in its own words", () => {
+test("a plan sign-in its provider refused reads as the plan's refusal, with the provider's own link, never a key's", () => {
   const license = "Your Google account does not have a valid license for Antigravity CLI.";
   const stored = cliFailureText(cli(license, { cause: "account_disabled", httpStatus: 403 }, "antigravity_failed"));
   expect(runErrorDetail(stored)).toEqual({
-    errorCode: "run.provider_no_access",
+    errorCode: "run.provider_plan_no_access",
     errorParams: { provider: "Gemini", detail: license },
   });
+  // Google's page to confirm the account becomes the line's link; another host in the words never does.
+  const confirm = "Not eligible yet. Verify your account at https://accounts.google.com/signin/continue?x=1.";
+  const linked = runErrorDetail(cliFailureText(cli(confirm, { cause: "account_disabled" }, "antigravity_failed")));
+  expect(linked?.errorParams).toMatchObject({ link: "https://accounts.google.com/signin/continue?x=1" });
+  const elsewhere = "Not eligible yet. Verify at https://accounts.google.com.example.com/x";
+  expect(
+    runErrorDetail(cliFailureText(cli(elsewhere, { cause: "account_disabled" }, "antigravity_failed")))?.errorParams,
+  ).not.toHaveProperty("link");
+  // Claude Code's and Codex's sign-ins too; a key's refusal stays a key's.
+  expect(runErrorDetail(cliFailureText(cli("forbidden", { httpStatus: 403 }, "codex_failed")))?.errorCode).toBe(
+    "run.provider_plan_no_access",
+  );
+  expect(runErrorDetail(cliFailureText(cli("forbidden", { httpStatus: 403 })))?.errorCode).toBe(
+    "run.provider_plan_no_access",
+  );
+  const key = new ProviderError("forbidden", false, 403);
+  key.provider = "Claude";
+  expect(runErrorDetail(providerFailureText("provider_error", key))?.errorCode).toBe("run.provider_no_access");
 });
 
 test("what a CLI said is safe to show anyone: no secrets, no sign-ins, no folders, one short line", () => {
@@ -379,4 +397,28 @@ test("a routine's run reads its CLI's failure from the run's error: whose progra
   expect(
     classifyRoutineBrainFailure("brain_interrupted: Cannot fork /private/example/worker", "brain_interrupted", "codex"),
   ).toEqual({ code: "brain_interrupted" });
+});
+
+test("a provider refusing the tool count, even after the rest moved behind tool search, has a line of its own", () => {
+  const said = "Too many tools: at most 40 per request";
+  const stored = providerFailureText(
+    "provider_error",
+    failure(`provider rejected the request (400): ${said}`, 400, said),
+  );
+  expect(runErrorDetail(stored)).toEqual({
+    errorCode: "run.provider_too_many_tools",
+    errorParams: { provider: "OpenRouter", detail: said },
+  });
+});
+
+test("a model server's window too small for an agent keeps the server's words, with why for the apps that word it", () => {
+  const said = "request (9000 tokens) exceeds the available context size (4096 tokens), try increasing it";
+  const stored = providerFailureText(
+    "provider_error",
+    failure(`provider rejected the request (400): ${said}`, 400, said),
+  );
+  expect(runErrorDetail(stored)).toEqual({
+    errorCode: "run.provider_said",
+    errorParams: { provider: "OpenRouter", detail: said, why: "small_context" },
+  });
 });

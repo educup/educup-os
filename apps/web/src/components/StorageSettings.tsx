@@ -10,7 +10,12 @@ import {
 } from "@agenteschat/client";
 import { mayAsk } from "@agenteschat/client/lib/audience";
 import { formatBytes } from "@agenteschat/client/lib/files";
-import { COMPUTER_DISK_LAST, computerStorage } from "@agenteschat/client/lib/machines";
+import {
+  agentsOnDisk,
+  COMPUTER_DISK_LAST,
+  computerStorage,
+  DISK_AGENTS_INLINE,
+} from "@agenteschat/client/lib/machines";
 import { can } from "@agenteschat/client/lib/permissions";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import {
@@ -49,10 +54,13 @@ import {
   RadioGroup,
   Select,
   SettingNote,
+  SettingRow,
+  SettingRows,
   UsageSwatch,
 } from "@agenteschat/ui";
 import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
+import { AgentAvatar } from "@/components/AgentAvatar";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { StorageMeter, useBillingAccess } from "@/components/Limits";
@@ -61,6 +69,7 @@ import { useOrg } from "@/components/org-context";
 import { useRevealsFiles } from "@/components/ThisMac";
 import { managedOf, useComputerEdition } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
+import { Trans } from "@/i18n/Trans";
 import { copyText } from "@/lib/context-menu";
 import { thisMac } from "@/lib/desktop";
 import { softBreaks } from "@/lib/soft-breaks";
@@ -252,18 +261,22 @@ export function StorageSection() {
         )}
       </Card>
       <ComputerStorageCard />
+      <ComputerAgentsCard />
     </>
   );
 }
 
 /**
  * The workspace's own Cloud computer's disk: what takes it by kind, as a bar with its legend (each kind's name and
- * amount, then what is free), and near full the way out: an agent clears caches and temporary files.
+ * amount, then what is free), and near full the way out: an agent clears caches and temporary files. Under a storage
+ * limit the storage bar above is the one bar, the computer one of its parts: here only what takes that part, by kind,
+ * with no bar or colors of its own (they'd clash with the storage bar's) and no size or free space.
  */
 function ComputerStorageCard() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const storage = computerStorage(managedOf(useMachines(org.id).data)?.disk ?? null);
+  const counted = useWorkspaceLimits(org.id).data?.storage.limitBytes != null;
   const lodi = rightHandOf(useDirectory(org.id).agents);
   if (!storage) return null;
   const size = (gb: number) => formatBytes(i18n.language, gb * 2 ** 30);
@@ -272,14 +285,20 @@ function ComputerStorageCard() {
       <CardHeader
         id="storage-computer"
         title={t("storage.computer.title")}
-        subtitle={t("storage.computer.used", { used: size(storage.usedGb), size: size(storage.sizeGb) })}
+        subtitle={
+          counted
+            ? t("storage.computer.inUse", { used: size(storage.usedGb) })
+            : t("storage.computer.used", { used: size(storage.usedGb), size: size(storage.sizeGb) })
+        }
       />
-      <Meter
-        value={storage.usedGb}
-        max={storage.sizeGb}
-        label={t("storage.computer.bar")}
-        segments={storage.parts.map((p) => ({ key: p.key, value: p.gb, deep: p.light, light: p.dark }))}
-      />
+      {!counted && (
+        <Meter
+          value={storage.usedGb}
+          max={storage.sizeGb}
+          label={t("storage.computer.bar")}
+          segments={storage.parts.map((p) => ({ key: p.key, value: p.gb, deep: p.light, light: p.dark }))}
+        />
+      )}
       {storage.parts.length > 0 ? (
         <div className="plan-legend storage-legend">
           {storage.parts.map((p) => (
@@ -288,14 +307,16 @@ function ComputerStorageCard() {
               className="plan-legend__item"
               style={{ "--seg-deep": p.light, "--seg-light": p.dark } as CSSProperties}
             >
-              <UsageSwatch />
+              {!counted && <UsageSwatch />}
               {t(`storage.computer.part.${p.key}`)} <b>{size(p.gb)}</b>
             </span>
           ))}
-          <span className="plan-legend__item storage-legend__free">
-            <UsageSwatch />
-            {t("storage.computer.part.free")} <b>{size(storage.freeGb)}</b>
-          </span>
+          {!counted && (
+            <span className="plan-legend__item storage-legend__free">
+              <UsageSwatch />
+              {t("storage.computer.part.free")} <b>{size(storage.freeGb)}</b>
+            </span>
+          )}
         </div>
       ) : (
         <p className="small muted">{t("storage.computer.measuring")}</p>
@@ -311,6 +332,44 @@ function ComputerStorageCard() {
         </SettingNote>
       )}
       {storage.usedGb / storage.sizeGb >= COMPUTER_DISK_LAST && <BiggerDisk />}
+    </Card>
+  );
+}
+
+/**
+ * What each agent keeps on the workspace's own Cloud computer, all kinds together (its home: checkouts, caches, tools),
+ * the largest first, measured with the kinds above: the first few, then all of them on "See all".
+ */
+function ComputerAgentsCard() {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const [all, setAll] = useState(false);
+  const rows = agentsOnDisk(managedOf(useMachines(org.id).data)?.disk ?? null, useDirectory(org.id).agents);
+  if (rows.length === 0) return null;
+  const more = rows.length > DISK_AGENTS_INLINE;
+  return (
+    <Card aria-labelledby="storage-agents">
+      <CardHeader
+        id="storage-agents"
+        title={t("storage.computer.agents")}
+        action={
+          more && (
+            <Button variant="link" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? t("folded.less") : t("storage.computer.agentsAll", { count: rows.length })}
+            </Button>
+          )
+        }
+      />
+      <SettingRows>
+        {(all ? rows : rows.slice(0, DISK_AGENTS_INLINE)).map(({ agent, gb }) => (
+          <SettingRow
+            key={agent.id}
+            lead={<AgentAvatar agentId={agent.id} name={agent.name} size="sm" />}
+            title={agent.name}
+            value={<span className="tabular">{formatBytes(i18n.language, gb * 2 ** 30)}</span>}
+          />
+        ))}
+      </SettingRows>
     </Card>
   );
 }
@@ -470,7 +529,6 @@ function ConnectDialog({
         open={open}
         onOpenChange={onOpenChange}
         title={t("storage.connect.pickTitle")}
-        description={t("storage.connect.pickText")}
         closeLabel={t("common.close")}
       >
         <DialogBody>

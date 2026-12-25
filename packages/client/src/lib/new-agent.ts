@@ -3,7 +3,10 @@ import type { TFunction } from "i18next";
 import type { AgentAudience } from "../api/types";
 import type { Level } from "./access-levels";
 import { formatBudgetUsd } from "./format";
-import { handleFrom, parseAmount } from "./text";
+import { readBudget } from "./new-agent-basics";
+import { handleFrom } from "./text";
+
+export { BLANK_LOOK, readBudget } from "./new-agent-basics";
 
 /**
  * "Criar agente" in steps: the pure part
@@ -205,9 +208,6 @@ export function cardLevelFor(personal: boolean, role: RoleId | null, appId: stri
   return level === "none" ? null : level === "write" ? "write" : "read";
 }
 
-/** The look a draft starts with (before a role is picked). */
-export const BLANK_LOOK = { color: "sky", eyes: "round", accessory: "none" } as const satisfies RoleLook;
-
 /**
  * Each connection's level for a role: the preset's level for its catalog connector, else write, as every agent already
  * has it (`grantInitialAccess`). A custom server's account starts with none: only its first one is everyone's. In a
@@ -327,13 +327,6 @@ export function handleProblemText(t: TFunction, handle: string, taken: Set<strin
 
 /** Quick amounts next to the budget field (US$ per month). */
 export const QUICK_BUDGETS = [10, 30, 100] as const;
-
-/** Empty = the workspace default (null); otherwise a positive amount, or invalid. */
-export function readBudget(text: string): { amount: number | null; invalid: boolean } {
-  if (text.trim() === "") return { amount: null, invalid: false };
-  const amount = parseAmount(text);
-  return { amount, invalid: !(amount > 0) };
-}
 
 /* ---------- What each step needs ---------- */
 

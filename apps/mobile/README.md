@@ -95,8 +95,8 @@ needs the watchOS platform on the runner; a run downloads it when it's missing. 
 watch app built for the watchOS Simulator and opened on its sample screens (`-demo <scene>`), the pictures kept as the
 run's artifact (`watch-screens-<run>`).
 
-To time conversation pushes, run **Phone pictures** with **ios_simulator** set to an iOS Simulator run ID.
-This rebundles the unsigned Simulator copy with the phone pictures' sample team on an iPhone 17.
+To time conversation pushes, run **Phone timing** with **ios_simulator** set to an iOS Simulator run ID.
+This rebundles the unsigned Simulator copy with a sample team (`pictures/`) on an iPhone 17.
 The logs in `ios-chat-timing` include three `chatPush` entries per theme. Each time is in milliseconds
 from requesting navigation, including the stack event received by JavaScript (`transitionStart`) and the placed
 list (`shown`). These are timings on that runner, without a physical tap. Compare a first opening with a first
@@ -107,7 +107,7 @@ partway across the window and `landed` is the first sample at the destination, i
 navigation request. `maxGap` measures the longest interval between samples during motion. `gapStepPct`
 is how far the screen moved over that interval as a percentage of its width. `maxStepPct` is the largest
 step including the distance already covered by the first moving sample. A missing sample
-means the sampler missed that part of the transition. Leave it out of the comparison. The picture build
+means the sampler missed that part of the transition. Leave it out of the comparison. The timing build
 writes the JavaScript results together at the end of the walk. The workflow appends the native samples
 in order. Match them by opening number only if both counts agree.
 
@@ -178,6 +178,34 @@ capability, and a build made by your own team is pushed by your own server's key
 Server side (not in this folder): Better Auth's Expo plugin trusts `agenteschat://`; Sign in with Apple needs
 `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, and the native iOS button sends an ID
 token whose audience is the bundle id `chat.agentes.app` (the server's Apple provider must accept it).
+
+## Home Screen widgets
+
+Open a widget on My Home or a shared dashboard, tap **Add to Home Screen**, then **Allow this widget**. Anyone
+looking at the phone's Home Screen can read its data. Read access to the dashboard is enough.
+
+- **Android** asks the launcher to place the widget. Confirm the request, or open **Widgets** on the Home Screen,
+  find **agentes** and choose a card. You can resize the widget and add more than one.
+- **iPhone** users add **agentes** from the widget gallery. On iOS 17 and later, touch and hold a placement and
+  choose **Edit Widget** to pick its card. On iOS 16, all placements show the most recently allowed widget.
+
+On Android, the widgets follow the system theme even when the app is closed. These emulator screenshots use
+a sample dashboard.
+
+<img src="../../docs/images/home-widgets-android-light.png" width="240" alt="Revenue and orders on a light Android Home Screen"> <img src="../../docs/images/home-widgets-android-dark.png" width="240" alt="The same widgets with light labels and a dark surface">
+
+Tap a widget to open its full view. In the app, **Home Screen widget → Stop showing data** withdraws that
+choice from the gallery and clears its data. Remove the placement on the Home Screen itself. Removing a
+placement alone leaves the card available in the gallery.
+
+The time on the card belongs to the last reading. The app follows dashboard updates, checks again when opened
+and asks for background time while this workspace has enabled widgets. The OS may defer background work. These
+reads never run an agent or change a refresh schedule. Switching workspaces or accounts hides the previous
+workspace's cards. A configured placement that loses its card stays empty.
+
+Use a native build to test placement. The iOS app and its existing WidgetKit extension must share their app
+group. Use a physical iPhone for background refresh. [ADR 0336](../../docs/adr/0336-home-screen-widgets.md)
+describes the data and access checks.
 
 ## How it fits together
 

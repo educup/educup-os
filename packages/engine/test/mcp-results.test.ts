@@ -59,6 +59,26 @@ test("a file sent as an embedded resource reaches the agent as its text; a binar
   await s.close();
 });
 
+test("a voice note in a result is a file too, sound whatever its type says", async () => {
+  const server = new McpServer({ name: "desk", version: "1" });
+  // A browser's voice recording, typed as video. It is kept in the Drive, where reading it transcribes it
+  // (`audioForModel`), on this server's own speech engine when the run is private.
+  const data = Buffer.from("fake recording").toString("base64");
+  server.registerTool("read_attachment", { description: "One attachment" }, async () => ({
+    content: [
+      { type: "text" as const, text: "1 attachment" },
+      { type: "audio" as const, data, mimeType: "video/webm" },
+    ],
+  }));
+  const [client, transport] = InMemoryTransport.createLinkedPair();
+  await server.connect(transport);
+  const s = await mcpSessionOver(client);
+  const out = await s.callTool("read_attachment", {});
+  expect(out.content).toBe("1 attachment");
+  expect(out.files).toEqual([{ name: "audio.webm", contentType: "audio/webm", base64: data }]);
+  await s.close();
+});
+
 test("a binary resource also keeps the result's structured data", async () => {
   const s = await session();
   try {

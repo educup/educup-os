@@ -10,7 +10,7 @@ import { setNavigateAway } from "@/lib/navigate";
 import { backToList, connectionLine, openConnection, openStore, pick, service } from "./catalog";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeMailOf, ORG_ID, seedState } from "./fake-api";
 import { MAIL_PROVIDERS } from "./fakes/mail";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, routineRow, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -18,7 +18,7 @@ const click = (el: Element) => act(async () => fireEvent.click(el));
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
 const flow = () => screen().getAllByRole("dialog").at(-1) as HTMLElement;
 /** Opens a select and picks an option. */
-const choose = async (combobox: HTMLElement, option: string) => {
+const choose = async (combobox: HTMLElement, option: string | RegExp) => {
   combobox.focus();
   await act(async () => fireEvent.keyDown(combobox, { key: "Enter" }));
   await click(screen().getByRole("option", { name: option }));
@@ -759,10 +759,10 @@ describe("Rotinas: quando chegar um email", () => {
     };
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
-    await click(within(dialog).getByRole("radio", { name: "Email" }));
+    await choose(within(dialog).getByRole("combobox", { name: "Quando" }), "Quando chegar um email");
     await settle(4);
     expect(within(dialog).getByRole("combobox", { name: "Caixa de email" }).textContent).toContain("ana@example.com");
     expect(within(dialog).getByRole("combobox", { name: "Pasta" }).textContent).toContain("Caixa de entrada");
@@ -796,10 +796,10 @@ describe("Rotinas: quando chegar um email", () => {
     };
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
-    await click(within(dialog).getByRole("radio", { name: "Email" }));
+    await choose(within(dialog).getByRole("combobox", { name: "Quando" }), "Quando chegar um email");
     await settle(6);
     const loading = within(dialog).getByRole("combobox", { name: "Caixa de email" }) as HTMLButtonElement;
     expect([loading.textContent, loading.disabled]).toEqual(["Carregando…", true]);
@@ -823,10 +823,10 @@ describe("Rotinas: quando chegar um email", () => {
     const none = mailApi([{ address: "ana@example.com" }]);
     await renderApp(`/org/${ORG_ID}/routines`, { api: none.api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const again = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
-    await click(within(again).getByRole("radio", { name: "Email" }));
+    await choose(within(again).getByRole("combobox", { name: "Quando" }), "Quando chegar um email");
     await settle(6);
     expect(within(again).queryByRole("combobox", { name: "Caixa de email" })).toBeNull();
     const note = within(again).getByText(/ainda não lê nenhuma caixa de email/);
@@ -860,7 +860,7 @@ describe("Rotinas: quando chegar um email", () => {
     };
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    const card = screen().getByRole("article", { name: "Pedidos por email" });
+    const card = routineRow("Pedidos por email");
     expect(card.textContent).toContain("Quando chegar um email em ana@example.com (Clientes)");
     expect(card.textContent).toContain("Precisa reconectar");
   });
@@ -895,10 +895,10 @@ describe("Rotinas: quando chegar um email no MillionSend (ADR 0130)", () => {
     };
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
-    await click(within(dialog).getByRole("radio", { name: "Email no MillionSend" }));
+    await choose(within(dialog).getByRole("combobox", { name: "Quando" }), /^Quando chegar um email no MillionSend/);
     await settle(4);
     await type(within(dialog).getByLabelText("Endereço da caixa"), " Vendas@Loja.example ");
     await type(within(dialog).getByLabelText("Assunto contém"), "pedido");
@@ -935,10 +935,10 @@ describe("Rotinas: quando chegar um email no MillionSend (ADR 0130)", () => {
     ];
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
-    await click(within(dialog).getByRole("radio", { name: "Email no MillionSend" }));
+    await choose(within(dialog).getByRole("combobox", { name: "Quando" }), /^Quando chegar um email no MillionSend/);
     await settle(6);
     const note = within(dialog).getByText(/ainda não lê o MillionSend/);
     expect(
@@ -952,9 +952,14 @@ describe("Rotinas: quando chegar um email no MillionSend (ADR 0130)", () => {
     const { api } = mailApi([]);
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(screen().getByRole("button", { name: "Nova rotina" }));
+    await click(screen().getByRole("button", { name: "Criar" }));
     const dialog = screen().getByRole("dialog", { name: "Nova rotina" });
     await settle(4);
-    expect(within(dialog).queryByRole("radio", { name: "Email no MillionSend" })).toBeNull();
+    const when = within(dialog).getByRole("combobox", { name: "Quando" });
+    when.focus();
+    await act(async () => fireEvent.keyDown(when, { key: "Enter" }));
+    const options = within(screen().getByRole("listbox"));
+    expect(options.getByRole("option", { name: /^Em um horário definido/ })).toBeTruthy();
+    expect(options.queryByRole("option", { name: /MillionSend/ })).toBeNull();
   });
 });

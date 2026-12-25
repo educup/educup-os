@@ -87,7 +87,8 @@ describe("route guards", () => {
     const { router } = await renderApp(`/org/${ORG_ID}?connect=ai`, { api: createFakeApi() });
     await settle();
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/home`);
-    expect(screen().getByRole("dialog", { name: "Conectar uma IA" })).toBeTruthy();
+    // Nobody waits for one: it adds an AI.
+    expect(screen().getByRole("dialog", { name: "Adicionar IA" })).toBeTruthy();
     expect(router.state.location.search).toEqual({});
   });
 
@@ -114,10 +115,8 @@ describe("route guards", () => {
     expect(screen().getByText("Cada assunto na sua própria conversa")).toBeTruthy();
     // Nothing to search or filter yet: the empty state alone under the tabs.
     expect(screen().queryByPlaceholderText("Buscar threads")).toBeNull();
-    // All teaches how a thread starts; the other tabs only say they're empty and lead back to All.
-    expect(document.querySelector(".ac-empty__text")?.textContent).toBe(
-      "Escolha “Responder em thread” em uma mensagem para abrir uma, e o canal continua limpo.",
-    );
+    // All says it in its title alone; the other tabs only say they're empty and lead back to All.
+    expect(document.querySelector(".ac-empty__text")).toBeNull();
     cleanup();
     for (const [tab, title] of [
       ["working", "Nenhum agente trabalhando agora"],

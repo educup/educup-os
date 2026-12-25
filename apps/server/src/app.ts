@@ -39,6 +39,8 @@ import { accessRoutes } from "./routes/app/access";
 import { accountRoutes } from "./routes/app/account";
 import { actionRoutes } from "./routes/app/actions";
 import { agentImportRoutes } from "./routes/app/agent-imports";
+import { agentMailRoutes } from "./routes/app/agent-mail";
+import { agentMailDomainRoutes } from "./routes/app/agent-mail-domain";
 import { agentProxyRoutes } from "./routes/app/agent-proxies";
 import { agentRoutes } from "./routes/app/agents";
 import { approvalRoutes } from "./routes/app/approvals";
@@ -51,9 +53,11 @@ import { browserRoutes } from "./routes/app/browser";
 import { browserProfileRoutes } from "./routes/app/browser-profiles";
 import { calendarRoutes } from "./routes/app/calendar";
 import { callRoutes } from "./routes/app/calls";
+import { captchaRoutes } from "./routes/app/captcha";
 import { channelRoutes } from "./routes/app/channels";
 import { chatRoutes } from "./routes/app/chat";
 import { codeSessionRoutes } from "./routes/app/code-sessions";
+import { codingRoutes } from "./routes/app/coding";
 import { connectorRoutes } from "./routes/app/connectors";
 import { customConnectorRoutes } from "./routes/app/connectors-custom";
 import {
@@ -70,6 +74,7 @@ import { deviceWaitRoutes } from "./routes/app/device-waits";
 import { dmRoutes } from "./routes/app/dms";
 import { externalAgentRoutes, registerExternalAgentSchema } from "./routes/app/external-agents";
 import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./routes/app/feedback";
+import { fileUploadRoutes } from "./routes/app/file-uploads";
 import { firstAgentRoutes } from "./routes/app/first-agents";
 import { forumRoutes } from "./routes/app/forum";
 import { gifKeyRoutes } from "./routes/app/gif-key";
@@ -86,6 +91,7 @@ import { liveRoutes } from "./routes/app/live";
 import { machineAccountRoutes } from "./routes/app/machine-accounts";
 import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
+import { meetingRoutes } from "./routes/app/meetings";
 import { memoryRoutes } from "./routes/app/memory";
 import { missionRoutes } from "./routes/app/missions";
 import { moderationRoutes } from "./routes/app/moderation";
@@ -138,9 +144,11 @@ import { registerHelpGuide } from "./routes/help-guide";
 import { registerInstance } from "./routes/instance";
 import { registerIntegrationApi } from "./routes/integration-api";
 import { machineAppRoutes, registerMachinePublicRoutes } from "./routes/machines";
+import { registerMeetingRoutes } from "./routes/meeting-view";
 import { type AppsRouteOptions, registerAppsRoot, registerOauthRoutes } from "./routes/oauth";
 import { registerPluginTokens } from "./routes/plugin-tokens";
 import { pushRelayRoutes } from "./routes/push-relay";
+import { registerRecorderRoutes } from "./routes/recorder";
 import { registerSiteIcons } from "./routes/site-icons";
 import { registerWaitlist } from "./routes/waitlist";
 import { registerRoutineHooks, registerWebhookReceiver, webhookAdminRoutes } from "./routes/webhooks";
@@ -205,7 +213,7 @@ export interface AppOptions {
  * - everything else       web app (single-page app), when built
  */
 const APP_CSP =
-  "frame-ancestors 'none'; base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
+  "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
 
 export function createApp(options: AppOptions) {
   const log = options.log ?? createLogger("warn");
@@ -220,6 +228,14 @@ export function createApp(options: AppOptions) {
         route,
         orgId: c.req.param("orgId"),
         allowWith: "OUTBOUND_ALLOW_HOSTS or OUTBOUND_ALLOW_CIDRS",
+      });
+    }
+    if (error instanceof ValidationError && error.code === "url.not_found") {
+      log.warn("outbound address refused: host not found", {
+        host: error.params?.host,
+        route,
+        orgId: c.req.param("orgId"),
+        resolveOn: "this server",
       });
     }
     const mapped = domainErrorResponse(error, c);
@@ -317,14 +333,18 @@ export function createApp(options: AppOptions) {
     mount(customConnectorRoutes(deps));
     mount(connectorRoutes(deps));
     mount(mailRoutes(deps, log));
+    // The agents' own email addresses (ADR 0354).
+    mount(agentMailRoutes(deps));
     mount(databaseRoutes(deps));
     mount(managementRoutes(deps));
+    mount(captchaRoutes(deps));
     mount(knowledgeRoutes(deps));
     mount(memoryRoutes(deps));
     mount(dmRoutes(deps));
     mount(questionRoutes(deps));
     mount(browserRoutes(deps));
     mount(browserProfileRoutes(deps));
+    mount(agentMailDomainRoutes(deps));
     mount(agentProxyRoutes(deps));
     mount(desktopRoutes(deps));
     mount(notificationRoutes(deps));
@@ -345,6 +365,7 @@ export function createApp(options: AppOptions) {
     mount(referralRoutes(deps));
     mount(supportChatRoutes(deps));
     mount(artifactRoutes(deps));
+    mount(fileUploadRoutes(deps));
     mount(driveLinkRoutes(deps));
     mount(thumbRoutes(deps));
     mount(liveRoutes(deps));
@@ -356,6 +377,7 @@ export function createApp(options: AppOptions) {
     mount(missionRoutes(deps));
     // Code sessions (ADR 0215): a request in its own worktree on the agent's computer, with its conversation.
     mount(codeSessionRoutes(deps));
+    mount(codingRoutes(deps));
     mount(wikiRoutes(deps));
     mount(routineRoutes(deps));
     mount(calendarRoutes(deps));
@@ -383,6 +405,7 @@ export function createApp(options: AppOptions) {
     mount(speechKeyRoutes(deps));
     mount(voiceRoutes(deps));
     mount(callRoutes(deps));
+    mount(meetingRoutes(deps));
     mount(surfaceRoutes(deps));
     mount(viewRoutes(deps));
     mount(webhookAdminRoutes(deps));
@@ -402,6 +425,10 @@ export function createApp(options: AppOptions) {
     registerMachinePublicRoutes(api, deps);
     // A plugin's program asks for its short-lived token here, with its install's credential (ADR 0280).
     registerPluginTokens(api, deps);
+    // A call's hidden recording viewer: its own secret, its own routes.
+    registerRecorderRoutes(api, deps);
+    // The page an agent plays into an outside meeting as a guest: its own secret, its own routes.
+    registerMeetingRoutes(api, deps);
     registerConnectLinkInfo(api, deps);
     registerDesktopRoutes(
       api,
@@ -476,14 +503,16 @@ export function createApp(options: AppOptions) {
   app.onError((error, c) => failed(error, c, routeOf(c)));
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
   app.use("/api/*", requestId());
-  // Each route's p95 over the minute, on the operator's `GET /vitals` (`route-times.ts`, `process-health.ts`).
-  app.use("/api/*", timeRoutes);
+  // Each route's p95 and SQL statements over the minute, on the operator's `GET /vitals` (`route-times.ts`,
+  // `process-health.ts`); a slow request in the log.
+  app.use("/api/*", timeRoutes(log));
   app.use("/api/*", apiBodyLimit(options.services?.adapters.platformBlobs));
   // The apps' JSON gzipped (`http/compress.ts`): registered before the middlewares that finish an answer, so it sees
   // the answer as it leaves. Only the app's API: the operator's has its own listener.
   app.use("/api/app/*", compressJson);
   // Security headers on every response: the app may not be framed (clickjacking of approval, merge and deploy
-  // cards), <base> is pinned to our own origin, and HSTS is sent where the instance is served over TLS. `frame-src`
+  // cards), <base> is pinned to our own origin, plugins (`<object>`, `<embed>`) load nothing, a file is never read as
+  // another type than the one it is served with, and HSTS is sent where the instance is served over TLS. `frame-src`
   // keeps a frame on our pages from navigating itself to another site with what it holds: an agent's page has no
   // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs)
   // and the bot check, and the support chat's page where this server has one.
@@ -496,6 +525,7 @@ export function createApp(options: AppOptions) {
     const h = c.res.headers;
     if (!h.has("x-frame-options")) h.set("x-frame-options", "DENY");
     if (!h.has("content-security-policy")) h.set("content-security-policy", csp);
+    if (!h.has("x-content-type-options")) h.set("x-content-type-options", "nosniff");
     // Never on a loopback address: a native server's own window opens it over http there (ADR 0265 §5).
     if (httpsPublicUrl && !h.has("strict-transport-security") && !isLoopbackHost(c.req.header("host"))) {
       h.set("strict-transport-security", "max-age=63072000");

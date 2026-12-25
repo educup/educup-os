@@ -1,6 +1,5 @@
 import type {
   Agent,
-  AgentAccess,
   Machine,
   MachineAccessReduce,
   MachineOs,
@@ -12,13 +11,14 @@ import type {
   StorageConfig,
   StoragePlatform,
 } from "@agenteschat/client";
-import { type AccessResource, resourcesOf } from "@agenteschat/client/lib/access-levels";
+import { type AccessResource, asksAt, type LevelState } from "@agenteschat/client/lib/access-levels";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
+import { runCodeNote } from "@agenteschat/client/lib/brain";
 import { type NoComputer, noComputerChoice, type SetupView, setupPending } from "@agenteschat/client/lib/computer";
 import { clockAt, formatInt, formatPercent, upperFirst } from "@agenteschat/client/lib/format";
 import { folderName, hostDescKey, isPaused } from "@agenteschat/client/lib/machines";
 import { can } from "@agenteschat/client/lib/permissions";
-import { type ModeSwitchLine, personalSettingsHost, personalSettingsNav } from "@agenteschat/client/lib/personal-view";
+import { type ModeSwitchLine, personalSettingsNav } from "@agenteschat/client/lib/personal-view";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { zoneDisplayName } from "@agenteschat/client/lib/routines";
 import { skillWaitingChip } from "@agenteschat/client/lib/skills";
@@ -115,10 +115,11 @@ export const SETTINGS_SECTIONS: readonly SettingsEntry[] = [
   { id: "invites", group: "people", icon: "mail", href: "/settings/invites", allowed: (o) => can(o, "invite_people") },
   // Cargos (ADR 0085): who manages roles, as on the web.
   { id: "roles", group: "people", icon: "shield", href: "/settings/roles", allowed: (o) => can(o, "manage_roles") },
-  // "IA e uso", for everyone (ADR 0063): the workspace's AI accounts with their meters and the agents whose details
-  // they see, in tokens and percentages; money only for who has `view_usage`. It leads to the AI accounts screen.
-  { id: "usage", group: "ai", icon: "chart", href: "/usage", allowed: () => true },
-  { id: "connectors", group: "connectors", icon: "join", href: "/connectors", allowed: () => true },
+  // "IA e uso", for everyone (ADR 0063), opening on Contas as the web's: the AIs with their meters, what each agent
+  // thinks with, and how much was used, in tokens and percentages; money only for who has `view_usage`.
+  { id: "usage", group: "ai", icon: "chart", href: "/ai-accounts", allowed: () => true },
+  // Apps, what is connected: the app store's icon, as the web's (ADR 0016 addendum of 2026-12-13).
+  { id: "connectors", group: "connectors", icon: "apps", href: "/connectors", allowed: () => true },
   // Every member keeps skills of their own there, as on the web; the team's library is changed by who manages agents.
   { id: "skills", group: "connectors", icon: "sparkle", href: "/settings/skills", allowed: (o) => can(o, "read") },
   {
@@ -196,15 +197,6 @@ export const personalSections = (org: OrgSummary | null | undefined, others: num
   personalSettingsNav(visibleSections(org), others);
 
 /**
- * What the AI accounts screen lists at its foot in a personal workspace: the sections it holds (`personalSettingsHost`),
- * those this person opens. No section is held there: Connectors and Skills have rows of their own.
- */
-export function personalAiParts(org: OrgSummary | null | undefined): SettingsEntry[] {
-  const open = visibleSections(org);
-  const ids = new Set<string>(open.map((s) => s.id));
-  return open.filter((s) => personalSettingsHost(s.id, ids) === "keys");
-}
-
 /** The icon a section has in a personal workspace's short list, where it differs from its usual one. */
 export const PERSONAL_ICON: Partial<Record<SettingsSection, IconName>> = { general: "pen" };
 
@@ -281,11 +273,29 @@ export const zoneLabel = (zone: string, locale: string) =>
 
 // ── Acesso ──────────────────────────────────────────────────────────────────
 
-export type AccessKind = "connector" | "builtin";
-
-/** The columns of the web's matrix: the resources of that kind, from the first agent's tree (all agents share them). */
-export const accessColumns = (first: AgentAccess | undefined, kind: AccessKind): AccessResource[] =>
-  first ? resourcesOf(first).filter((r) => r.kind === kind) : [];
+/**
+ * What a row of an agent's access says besides its level, at the level it shows. Under the name (`line`): that the app
+ * is the person's own, that something the level gives asks for approval, and what running code leaves an agent that
+ * thinks with a coding program (`runCodeNote`). Behind an ⓘ (`hint`): when a personal app works, or what
+ * "Personalizado" is.
+ */
+export function accessFacts(
+  t: TFunction,
+  r: AccessResource,
+  level: LevelState,
+  brain: Parameters<typeof runCodeNote>[2],
+  locale: string,
+): { line: string; hint: string | null } {
+  const facts = [
+    r.personal ? t("vault.tab.personal") : null,
+    asksAt(r, level).length > 0 ? t("access.asksLegend") : null,
+    runCodeNote(t, r.area, brain, level),
+  ];
+  return {
+    line: upperFirst(facts.filter(Boolean).join(" · "), locale),
+    hint: r.personal ? t("connectors.personal.worksWhenAsked") : level === "custom" ? t("access.customText") : null,
+  };
+}
 
 /** A built-in area's icon (the web's `AREA_ICON`, in the phone's set). */
 export const AREA_ICON: Record<string, IconName> = {
@@ -495,8 +505,12 @@ export const DESKTOP_TURN_ON = "agentes-runner tools enable desktop && agentes-r
 export const storageKey = (kind: "agentes" | "s3", edition: "cloud" | "selfhost") =>
   kind === "s3" ? "storage.s3" : edition === "cloud" ? "storage.agentes" : "storage.server";
 
-/** Where this server keeps files, in words: the folder by its path when the server says it. */
-export function platformText(t: TFunction, platform: StoragePlatform): string {
+/**
+ * Where this server keeps files, in words: the folder by its path when the server says it. A disk with no path said
+ * gives nothing: "This server" already says where.
+ */
+export function platformText(t: TFunction, platform: StoragePlatform): string | null {
+  if (platform.kind === "disk" && !platform.folder) return null;
   if (platform.kind !== "disk" || !platform.folder) return t(`storage.serverText.${platform.kind}`);
   return t("storage.serverText.folder").replace("<folder/>", platform.folder);
 }

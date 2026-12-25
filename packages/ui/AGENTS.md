@@ -38,15 +38,16 @@ commit it sits on). [advisory]: nothing fails yet. [judgment]: a reviewer decide
 - Words come from the app (`KitWords`); no literal text in `src/`. [`test/kit-frames.test.tsx`,
   `apps/web/test/i18n-guard.test.ts`]
 
-## Checks and pictures
+## Checks and stories
 
 - A layout rule with no check gets one in `scripts/geometry/rules.js`, with an offender and a sound twin in
   `scripts/geometry/fixture.html`. Run locally only `bun test scripts/geometry/check.test.ts`. [that test]
+- The layout rules, and words 4.5:1 on what is behind them in both themes, run on every story at 1280, 390 and 320.
+  [CI's `geometry-stories` job; for a few: `bun run check:geometry:stories --ids <file>`]
 - Tests never pin a stylesheet's values. [counter `css-value-pins`, `apps/web/test/text-pin-ratchet.test.ts`]
 - Every part and every new state gets a story in `stories/<Component>.stories.tsx` (title `Kit/<Group>/<Name>`, CSF3,
   `component` in the meta, one export per state named in plain words, no network, fixed time, made-up names).
-  [advisory: the Screenshots workflow reports]
-- CI type-checks, builds and pictures every story. When a part's props change, its stories change in the same pull
-  request. A part that takes its size from its parent gets a parent with the size the app gives it, or its picture is
-  blank. How stories and pictures work: `tools/catalog/README.md`. [a Screenshots check fails on a story that no longer
-  compiles; a blank or broken picture is listed in its summary]
+  [`scripts/catalog/coverage.test.ts`: a component with none fails, but for those in `uncovered.json`, which shrinks]
+- CI type-checks and builds the stories. When a part's props change, its stories change in the same pull request. A part
+  that takes its size from its parent gets a parent with the size the app gives it, or its story is blank. How stories
+  work: `tools/catalog/README.md`. [CI's `catalog` job fails on a story that no longer compiles]

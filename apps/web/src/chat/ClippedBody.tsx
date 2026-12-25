@@ -40,9 +40,9 @@ interface ClippedProps {
 
 function MeasuredBody({ id, addressed = false, lead, children }: ClippedProps) {
   const { t } = useTranslation();
-  const actions = useChannelActions();
   const fullMessages = useOrg().org.chatPrefs?.fullMessages === true;
   const words = useRef<HTMLDivElement>(null);
+  const actions = useChannelActions();
   // An agent's message to another folded to its lead is not the reader's answer: only "Ver mais" opens it.
   if (addressed && lead === undefined) shownWhole.add(id);
   const [open, setOpen] = useState(() => shownWhole.has(id));
@@ -66,7 +66,6 @@ function MeasuredBody({ id, addressed = false, lead, children }: ClippedProps) {
             className="ac-link msg-clip__more"
             onClick={() => {
               reveal();
-              actions?.letGo?.();
               shownWhole.add(id);
               setOpen(true);
             }}

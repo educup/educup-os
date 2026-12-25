@@ -12,6 +12,7 @@ import {
   pinMessage,
   postPersonMessage,
   purgeChannel,
+  reindexOrg,
   unarchiveChannel,
   ValidationError,
 } from "../src";
@@ -317,3 +318,40 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
   },
   20_000,
 );
+
+for (const all of [false, true])
+  test(`purged while ${all ? "the workspace is" : "its message is"} indexed, search keeps nothing of it`, async () => {
+    f = await setup();
+    const room = await createChannel(f.db, f.owner.id, f.org.id, { name: "lancamento" });
+    const msg = await say(room.id, "Plano do lançamento");
+    await say(f.general.id, "Bom dia");
+    await drainOutbox(f.db, f.handlers);
+    const indexed = async () => (await f.db.select().from(schema.searchDocuments)).map((d) => d.body);
+    let purged = false;
+    const gateway = {
+      // Between the document built and the document stored.
+      embed: async () => {
+        if (!purged) {
+          purged = true;
+          await remove(room.id, "lancamento");
+          await purgeChannel({ db: f.db }, f.org.id, room.id);
+          expect(await indexed()).not.toContain("Plano do lançamento");
+        }
+        return null;
+      },
+    };
+    const deps = { ...f.context, gateway };
+    if (all) await reindexOrg(deps, f.org.id, { kinds: ["message"] });
+    else await indexSource(deps, { orgId: f.org.id, kind: "message", sourceId: msg.id });
+    expect(purged).toBe(true);
+    expect(await indexed()).toEqual(["Bom dia"]);
+  });
+
+test("a deleted channel's message isn't indexed while its purge waits", async () => {
+  f = await setup();
+  const room = await createChannel(f.db, f.owner.id, f.org.id, { name: "lancamento" });
+  const msg = await say(room.id, "Plano do lançamento");
+  await remove(room.id, "lancamento");
+  await indexSource(f.context, { orgId: f.org.id, kind: "message", sourceId: msg.id });
+  expect(await f.db.select().from(schema.searchDocuments)).toEqual([]);
+});

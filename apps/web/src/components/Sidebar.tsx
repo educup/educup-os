@@ -22,8 +22,8 @@ import {
   useAllInvitations,
   useArchivedChannels,
   useAuthConfig,
+  useCallsAvailable,
   useChannelsPick,
-  useConnections,
   useMachineOutages,
   useNotificationCount,
   useOverview,
@@ -33,7 +33,6 @@ import {
   useSetSidebarView,
   useSidebarItems,
   useSidebarView,
-  useSkills,
   useTasksUnread,
 } from "@agenteschat/client";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
@@ -48,23 +47,24 @@ import {
   startsDm,
 } from "@agenteschat/client/lib/audience";
 import { hidesAdminChannels } from "@agenteschat/client/lib/channel-access";
-import { agentListOf, type ChatListStyle, listStyleOf } from "@agenteschat/client/lib/chat-look";
+import {
+  agentListOf,
+  CHAT_AGENT_LISTS,
+  type ChatAgentList,
+  type ChatListStyle,
+  listStyleOf,
+} from "@agenteschat/client/lib/chat-look";
 import { waitingComputerText } from "@agenteschat/client/lib/computer-outage";
 import { workspaceNotes } from "@agenteschat/client/lib/deletion";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime, upperFirst } from "@agenteschat/client/lib/format";
 import { type WaitingComputer, waitingComputerByAgent } from "@agenteschat/client/lib/machine-outages";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { noInternetAgents, noInternetTip } from "@agenteschat/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@agenteschat/client/lib/permissions";
 import { pickedFrom } from "@agenteschat/client/lib/picked-from";
-import {
-  AVAILABILITIES,
-  agentFaceWord,
-  isOutOfOffice,
-  presenceOfAvailability,
-  statusEndNote,
-} from "@agenteschat/client/lib/presence";
+import { AVAILABILITIES, agentFaceWord, isOutOfOffice, presenceOfAvailability } from "@agenteschat/client/lib/presence";
 import type { DmListed } from "@agenteschat/client/lib/recent";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { SERVER_PLACE_ICON } from "@agenteschat/client/lib/server";
@@ -95,13 +95,9 @@ import {
   type IconName,
   Kbd,
   Menu,
-  MenuFace,
+  MenuGroup,
   MenuHeading,
   MenuItem,
-  MenuOverlay,
-  MenuOverlayGroup,
-  MenuOverlayItem,
-  MenuOverlaySeparator,
   MenuRadioGroup,
   MenuSeparator,
   MenuSub,
@@ -114,6 +110,7 @@ import {
   SkeletonGroup,
   useScrollEdges,
 } from "@agenteschat/ui";
+import { addressParts } from "@agenteschat/ui/file-name";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -139,9 +136,13 @@ import {
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useCallState } from "@/calls/CallProvider";
+import { GuestCalls } from "@/calls/GuestCalls";
+import { InCallLine, useInCallLine } from "@/calls/presence";
+import { VoiceConnectionPanel } from "@/calls/VoicePanel";
 import { VoiceRoster } from "@/calls/VoiceRoster";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
-import { useDay, useListTime } from "@/hooks/useAgo";
+import { useListTime } from "@/hooks/useAgo";
 import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEverTrue } from "@/hooks/useEverTrue";
@@ -177,6 +178,7 @@ import { requestChannelDetails } from "@/lib/channel-details";
 import type { MenuEntry } from "@/lib/context-menu";
 import { desktopHasSettingsLayer, onPhoneAsk, openThisDeviceSettings, takePhoneAsk, thisMac } from "@/lib/desktop";
 import { entityMenu } from "@/lib/entity-menu";
+import { openFeedback } from "@/lib/feedback";
 import { keysInTurn, moveStep } from "@/lib/keys";
 import { lazyDialog } from "@/lib/lazy-dialog";
 import { navigateAway } from "@/lib/navigate";
@@ -185,14 +187,13 @@ import { OWN_SCROLL } from "@/lib/page-scroll";
 import { markOpen } from "@/lib/perf";
 import { STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { offersNewWorkspace, type WorkspaceGroup } from "@/lib/workspaces";
+import { type AddWay, addWays, type WorkspaceGroup } from "@/lib/workspaces";
 import type { SettingsSection } from "@/pages/settings-sections";
 import { useStreams } from "@/realtime/context";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentWorkLine } from "./AgentWorkLine";
 import { AgoraButton } from "./Agora";
 import { ArchivedChannelsDialog } from "./ArchivedChannelsDialog";
-import { FeedbackMark } from "./arrival/FeedbackDialog";
 import { MenuEntries } from "./DesktopMenus";
 import { useAgentMenu, useChannelMenu, usePersonMenu } from "./entity-menus";
 import { GroupFace } from "./GroupFace";
@@ -210,19 +211,24 @@ import { SidebarGrip } from "./SidebarGrip";
 import { ListLines, RowLabel, RowName } from "./SidebarLines";
 import { sectionName, useSectionOrder } from "./SidebarOrder";
 import { SIDEBAR_TOOLS, SidebarSetupDialog, ToolLink, ToolList } from "./SidebarSetup";
-import { MenuHorizon, SidebarHorizon, WorkspaceSky } from "./Sky";
+import { SidebarUnreadHint } from "./SidebarUnreadHint";
+import { MenuSky, SidebarHorizon, WorkspaceSky } from "./Sky";
 import { SetStatusDialog, useSaveStatus } from "./StatusDialog";
-import { SupportChatRow, useSupportChat } from "./SupportChat";
+import { useSupportChat } from "./SupportChat";
 import { createReach, type Reach, useReach } from "./sidebar-reach";
 import { closeTabletSidebar, NEW_CHANNEL_EVENT, TABLET_QUERY, useSidebarCollapsed } from "./sidebar-state";
 import { useLocalServerHere } from "./ThisMac";
+// Load these styles with the sidebar. Attaching them on the first click makes WebKit restyle
+// the open conversation before showing Drive or Calendar. Both pages' code stays lazy.
+import "./view-options.css";
+import "../pages/drive.css";
+import "../pages/calendar.css";
 
 // The account's dialogs come when one first opens: every workspace page holds the sidebar, and these bring the profile
-// and avatar editors, the look of the chat and the sign-in pages.
+// editor (and the avatar's from it), the look of the chat and the sign-in pages.
 const ProfileDialog = lazyDialog(() => import("./AccountSettings").then((m) => m.ProfileDialog), "idle");
 const EmailDialog = lazyDialog(() => import("./AccountSettings").then((m) => m.EmailDialog));
 const AddPasswordDialog = lazyDialog(() => import("./AddPassword").then((m) => m.AddPasswordDialog));
-const ChangeAvatarDialog = lazyDialog(() => import("./AvatarBuilder").then((m) => m.ChangeAvatarDialog));
 const DeleteAccountDialog = lazyDialog(() => import("./DeleteAccount").then((m) => m.DeleteAccountDialog));
 const OpenOnPhoneDialog = lazyDialog(() => import("./OpenOnPhone").then((m) => m.OpenOnPhoneDialog));
 
@@ -369,6 +375,7 @@ export const Sidebar = memo(function Sidebar() {
   const [reach] = useState(createReach);
   const api = useApi();
   const personal = isPersonal(org);
+  const callsHere = useCallsAvailable(org.id);
   // How people and agents are listed (the chat settings): the faces' size follows it (`data-list`).
   const listStyle: ChatListStyle = listStyleOf(org.chatPrefs);
   const dir = useDirectory(orgId);
@@ -662,37 +669,79 @@ export const Sidebar = memo(function Sidebar() {
   // ── The tools on top of the panel (ADR 0310), each person's way: a row each, a row of tiles or a block ──
   // The rail lays its tools out alone, as rows without their words.
   const toolsMode: SidebarToolsMode = rail ? "list" : toolsModeOf(view);
+  // The person may list the agents apart (the chat settings' `agentList`), in either mode: a part per sector after the
+  // agents in none. A team's list changes it from its own ⋯ too (`listMenu`), as Aparência does.
+  const agentList = agentListOf(org.chatPrefs);
+  const agentsApart = agentList === "sections";
+  const sectors = useAgentGroups(orgId).data;
+  const sectorOf = new Map((sectors ?? []).flatMap((g) => g.agentIds.map((id) => [id, g.id] as const)));
+  const bySector = <T extends { id: string }>(rows: T[]) =>
+    (sectors ?? [])
+      .map((group) => ({ group, rows: rows.filter((l) => sectorOf.get(l.id) === group.id) }))
+      .filter((p) => p.rows.length > 0);
+  const sectorPart = (group: { id: string; name: string }, rows: { id: string }[], children: ReactNode) => (
+    <div key={group.id} className="sidebar__block" data-section="sector">
+      <SidebarSection
+        id={`sector:${group.id}`}
+        label={group.name}
+        sections={sections}
+        className="sidebar__section--part"
+        summary={<UnreadIn live={live.dms} ids={rows.map((l) => l.id)} />}
+      >
+        {children}
+      </SidebarSection>
+    </div>
+  );
+
   // ── A personal workspace's list (ADR 0159): its tools in sight, its agents and its group conversations ──
   const ownAgents = (() => {
     const { top, rest } = splitPinned(shownAgents, pins.agents, (a) => a.id);
-    return { top, rest: sortAgents(rest, view.agentSort, me.user.id, busy) };
+    const sorted = sortAgents(rest, view.agentSort, me.user.id, busy);
+    const loose = (a: Agent) => !agentsApart || !sectorOf.has(a.id);
+    return {
+      top: top.filter(loose),
+      rest: sorted.filter(loose),
+      sectors: agentsApart ? bySector([...top, ...sorted]) : [],
+    };
   })();
   const personalBlocks: Record<SectionKey, ReactNode> = {
     // The tools in sight (the app store's row last by default), as the person shows them.
     tools: <SidebarTools place="block" toolsMode={toolsMode} sections={sections} onCustomize={customize} />,
     channels: channelsPart,
     agents: (dir.loading || rightHand || team.length > 0 || createAgentItem.length > 0) && (
-      <div className="sidebar__group sidebar__agents-plain">
-        {rightHandRow}
-        {dir.loading && team.length === 0 && <SidebarSkeleton count={2} avatar label={t("common.loadingList")} />}
-        {ownAgents.top.map((a) => agentRow(a))}
-        {ownAgents.top.length > 0 && ownAgents.rest.length > 0 && <hr className="sidebar__pins-end" />}
-        {ownAgents.rest.map((a) => agentRow(a))}
-        {createAgentItem.length > 0 &&
-          (rail ? <CreateAgentTile onOpen={newAgent} /> : <NewAgentRow onOpen={newAgent} />)}
-      </div>
+      <>
+        <div className="sidebar__group sidebar__agents-plain">
+          {rightHandRow}
+          {dir.loading && team.length === 0 && <SidebarSkeleton count={2} avatar label={t("common.loadingList")} />}
+          {ownAgents.top.map((a) => agentRow(a))}
+          {ownAgents.top.length > 0 && ownAgents.rest.length > 0 && <hr className="sidebar__pins-end" />}
+          {ownAgents.rest.map((a) => agentRow(a))}
+          {createAgentItem.length > 0 &&
+            (rail ? <CreateAgentTile onOpen={newAgent} /> : <NewAgentRow onOpen={newAgent} />)}
+        </div>
+        {ownAgents.sectors.map(({ group, rows }) =>
+          sectorPart(
+            group,
+            rows,
+            rows.map((a) => agentRow(a)),
+          ),
+        )}
+      </>
     ),
     // A personal workspace lists people only once someone else is a member (a family, ADR 0159).
     people: !alone && (
-      <SidebarSection
-        id="people"
-        label={t("shell.directMessages")}
-        sections={sections}
-        className="sidebar__section--part"
-        headProps={sectionMenu("people")}
-      >
-        {dir.members.filter((m) => m.userId !== me.user.id).map((m) => personRow(m))}
-      </SidebarSection>
+      <>
+        <GuestCalls />
+        <SidebarSection
+          id="people"
+          label={t("shell.directMessages")}
+          sections={sections}
+          className="sidebar__section--part"
+          headProps={sectionMenu("people")}
+        >
+          {dir.members.filter((m) => m.userId !== me.user.id).map((m) => personRow(m))}
+        </SidebarSection>
+      </>
     ),
   };
 
@@ -719,10 +768,9 @@ export const Sidebar = memo(function Sidebar() {
         return c ? [channelRows.row(c, place)] : [];
       });
   // Mensagens diretas: everyone in the workspace and the agents that talk to me, together (`dmList`), less Favoritos.
-  // The person may list the agents apart (the chat settings' `agentList`): Agentes, then a part per sector.
-  const agentsApart = !personal && agentListOf(org.chatPrefs) === "sections";
   // "Seus agentes" (ADR 0283 §12): the person's own personal agents, in their own section above the team's.
   const mine = personal ? [] : shownAgents.filter((a) => a.scope === "personal" && !isFavorite("agent", a.id));
+  // Apart (`agentsApart`): Agentes, then a part per sector.
   const agentListed: SidebarDm[] = [
     ...(rightHand ? [{ kind: "agent" as const, id: rightHand.id, name: rightHand.name, agent: rightHand }] : []),
     ...shownAgents
@@ -737,12 +785,8 @@ export const Sidebar = memo(function Sidebar() {
       .filter((l) => !isFavorite(l.kind, l.id)),
   ];
   const dmOrder = { show: view.dms ?? "all", first: rightHand?.id, locale: i18n.language } as const;
-  const sectors = useAgentGroups(orgId).data;
   const agentRows = useDmOrder(live.dms, agentsApart ? agentListed : [], dmOrder);
-  const sectorOf = new Map((sectors ?? []).flatMap((g) => g.agentIds.map((id) => [id, g.id] as const)));
-  const sectorParts = (sectors ?? [])
-    .map((group) => ({ group, rows: agentRows.filter((l) => sectorOf.get(l.id) === group.id) }))
-    .filter((p) => p.rows.length > 0);
+  const sectorParts = bySector(agentRows);
   const looseAgents = agentRows.filter((l) => !sectorOf.has(l.id));
   // Invitations not accepted yet, for who invites: the invited address with "Convite enviado" (ADR 0260 §5).
   const pendingInvites =
@@ -758,6 +802,7 @@ export const Sidebar = memo(function Sidebar() {
       {favoriteRows}
       <hr className="sidebar__col-line" />
       {listedChannels.filter((c) => !isFavorite("channel", c.id)).map((c) => channelRows.row(c))}
+      <GuestCalls />
       <hr className="sidebar__col-line" />
       {alertChannels.length > 0 && (
         <>
@@ -790,7 +835,7 @@ export const Sidebar = memo(function Sidebar() {
     </Link>
   );
   const newAgentRow = createAgentItem.length > 0 && (
-    <AddRow icon="plus" label={t("sidebarAgents.newAgent")} onClick={newAgent} />
+    <AddRow icon="plus" label={t("shell.createAgent")} onClick={newAgent} />
   );
   // Apart (`agentsApart`): the agents in no sector, the right hand first, then each sector's, as Mensagens diretas
   // orders them; Novo agente closes Agentes.
@@ -812,19 +857,7 @@ export const Sidebar = memo(function Sidebar() {
           </SidebarSection>
         </div>
       )}
-      {sectorParts.map(({ group, rows }) => (
-        <div key={group.id} className="sidebar__block" data-section="sector">
-          <SidebarSection
-            id={`sector:${group.id}`}
-            label={group.name}
-            sections={sections}
-            className="sidebar__section--part"
-            summary={<UnreadIn live={live.dms} ids={rows.map((l) => l.id)} />}
-          >
-            {rows.map(dmRowOf)}
-          </SidebarSection>
-        </div>
-      ))}
+      {sectorParts.map(({ group, rows }) => sectorPart(group, rows, rows.map(dmRowOf)))}
     </>
   );
   // ── A team's panel (ADR 0260, ADR 0310): its blocks in the person's order, each where they put it ──
@@ -893,6 +926,7 @@ export const Sidebar = memo(function Sidebar() {
           </div>
         )}
         {agentParts}
+        <GuestCalls />
         <div className="sidebar__block" data-section="people">
           <SidebarSection
             id="people"
@@ -1005,8 +1039,8 @@ export const Sidebar = memo(function Sidebar() {
         className="sidebar__scroll"
         {...OWN_SCROLL}
         ref={navRef}
-        // Its lists show together once the channels, the agents and the DMs are in: no part pushes the next down.
-        data-pending={channels.isLoading || dir.loading || dms.isLoading || undefined}
+        // Reveal the lists together once preferences place favorites above channels and DMs.
+        data-pending={channels.isLoading || dir.loading || dms.isLoading || favorites.isLoading || undefined}
         onPointerOver={(e) => reach.touch(e.target)}
         onFocus={(e) => reach.touch(e.target)}
         onKeyDown={(e) => spaceEvent(e) && sidebarMenu.onKeyDown(e)}
@@ -1018,6 +1052,7 @@ export const Sidebar = memo(function Sidebar() {
               .map((id) => sectionOrder.block(id, personalBlocks[id], !rail))
           : teamList}
       </div>
+      <SidebarUnreadHint listRef={navRef} />
 
       {/* A personal workspace's end (ADR 0159): one More, holding Início, Go to and every tool not in sight. */}
       {personal && (
@@ -1035,15 +1070,19 @@ export const Sidebar = memo(function Sidebar() {
       )}
       {dialogs.setup && <SidebarSetupDialog open={customizing} onClose={() => setCustomizing(false)} />}
 
-      {/* Beta: the way to the feedback form, a row of its own at the bottom, where this server takes it. Not beside
-          the person's name, which it would leave no room for; the rail has no room for a row's words. Settings is on
-          top, beside Agora (on a team's rail, at the column's foot with it). */}
-      {!rail && <SupportChatRow />}
-      {!rail && <FeedbackMark />}
+      {/* The call I'm in, and the microphone and the sound the next one starts with, where this workspace has calls. A
+          personal workspace has them on a line of its own; Settings is on top, beside Agora. Chat with us and Send
+          feedback are in the person's menu. */}
+      {!rail && personal && callsHere && (
+        <div className="sidebar__gearline">
+          <VoiceConnectionPanel />
+        </div>
+      )}
       {/* No foot in a personal workspace (ADR 0159): the person, the bell and the collapse are on top. */}
       {!personal && (
         <div className="sidebar__foot">
           <SidebarHorizon working={working} total={dir.agents.length} />
+          {!rail && <VoiceConnectionPanel />}
           <div className="sidebar__me">
             <AccountMenu rail={rail} />
           </div>
@@ -1181,19 +1220,13 @@ const SidebarTools = memo(function SidebarTools({
   const toolTile = (id: SidebarItem) => {
     const mark = markOf(id);
     const name = t(`shell.${id}`);
+    const label = mark
+      ? t(`sidebarColumn.${mark.kind === "dot" ? "unread" : mark.kind}Count`, { name, count: mark.count })
+      : name;
+    // A count's digits make the tile more than an icon, so the kit's tip no longer reads its `aria-label`: `title` says it.
     return (
-      <ToolLink
-        key={id}
-        id={id}
-        className="sidebar__tile"
-        aria-label={
-          mark
-            ? t(`sidebarColumn.${mark.kind === "dot" ? "unread" : mark.kind}Count`, { name, count: mark.count })
-            : name
-        }
-        data-mark={mark?.kind}
-      >
-        <Icon name={SIDEBAR_TOOLS[id].icon} />
+      <ToolLink key={id} id={id} className="sidebar__tile" aria-label={label} title={label} data-mark={mark?.kind}>
+        <Icon name={SIDEBAR_TOOLS[id].icon} className="sidebar__tile-icon" />
         {mark &&
           (mark.kind === "dot" ? (
             <span className="sidebar__tile-dot" aria-hidden="true" />
@@ -1269,7 +1302,7 @@ function NewAgentRow({ onOpen }: { onOpen: () => void }) {
       <span className="sidebar__new-agent-face" aria-hidden="true">
         <Icon name="plus" size={16} />
       </span>
-      <RowLabel>{t("sidebarAgents.newAgent")}</RowLabel>
+      <RowLabel>{t("shell.createAgent")}</RowLabel>
     </button>
   );
 }
@@ -1403,10 +1436,18 @@ function SidebarSection({
   );
 }
 
-/** The conversations' ⋯. Its one choice, "Mostrar", filters agents and people alike (apart, Agentes has it too). */
+/**
+ * The conversations' ⋯ (apart, Agentes has it too): "Mostrar" filters agents and people alike; "Agentes na lista" lists
+ * the agents with the people or apart, by sector, here where it shows rather than only in Aparência (ADR 0260, addendum
+ * of 2026-12-17).
+ */
 const DmShowMenu = memo(function DmShowMenu({ label }: { label: string }) {
   const { t } = useTranslation();
-  const orgId = useOrg().org.id;
+  const toast = useToast();
+  const { org } = useOrg();
+  const orgId = org.id;
+  const agentList = agentListOf(org.chatPrefs);
+  const setChatPrefs = useSetChatPrefs(orgId);
   const view = useSidebarView(orgId);
   const setView = useSetSidebarView(orgId);
   return (
@@ -1419,6 +1460,19 @@ const DmShowMenu = memo(function DmShowMenu({ label }: { label: string }) {
           value,
           label: t(`sidebarDms.shows.${value}`),
         }))}
+      />
+      <MenuSeparator />
+      <MenuRadioGroup
+        label={t("settings.account.chat.agents")}
+        value={agentList}
+        onValueChange={(v) => {
+          if (v === agentList) return;
+          setChatPrefs.mutate(
+            { agentList: v as ChatAgentList },
+            { onError: () => toast.show(t("settings.account.activityFailed"), "error") },
+          );
+        }}
+        options={CHAT_AGENT_LISTS.map((value) => ({ value, label: t(`settings.account.chat.agents_${value}`) }))}
       />
     </MoreMenu>
   );
@@ -2383,7 +2437,7 @@ function MoreTools({
             onCustomize();
           }}
         >
-          <Icon name="settings" />
+          <Icon name="sliders" />
           <span className="ac-menu__label">{t("shell.customizeSidebar")}</span>
         </button>
       </Popover>
@@ -2527,7 +2581,9 @@ function AgentRowBody({
   // in the tip when cut, `data-tip-whole`), its presence on its face's badge. The compact list and the rail show no
   // line: there its status (what it does, why it is out, what it waits for); the detailed one, while its line is its
   // last message, where it works now or its own line.
-  const status = doingTitle ?? out ?? waitTip;
+  // In a call, that is what it does: said over its work, as in the members column.
+  const inCall = useInCallLine("agent", a.id);
+  const status = inCall ?? doingTitle ?? out ?? waitTip;
   const tip = list === "detailed" && !rail ? (status ? null : (now ?? line?.text)) : (status ?? now ?? line?.text);
   const count = useFaceCount(unread);
   const presence = working && shown?.presence === "working" ? null : (shown?.presence ?? null);
@@ -2579,6 +2635,8 @@ function AgentRowBody({
                 <span className="sidebar__preview" data-tip-whole="">
                   {waitTip}
                 </span>
+              ) : inCall ? (
+                <InCallLine text={inCall} className="sidebar__preview" />
               ) : doing ? (
                 <AgentWorkLine
                   line={doing}
@@ -2666,6 +2724,7 @@ function RightHandRowBody({ agent: a, dm }: RightHandRowProps & OwnDm) {
   const lastLine = useLastLine(dm?.lastMessage);
   const count = useFaceCount(unread);
   const word = shown ? agentFaceWord(t, shown.presence) : undefined;
+  const inCall = useInCallLine("agent", a.id);
   // Its name and label are on the row (said whole in its tip when cut, `RowName`), its presence on its face's badge,
   // unless a count covers it: then the tip says it.
   return (
@@ -2673,7 +2732,11 @@ function RightHandRowBody({ agent: a, dm }: RightHandRowProps & OwnDm) {
       to="/org/$orgId/dm/agent/$agentId"
       params={{ orgId: org.id, agentId: a.id }}
       className={cx("sidebar__item", list === "detailed" ? "sidebar__item--lines" : "sidebar__item--line")}
-      title={count.badge && shown?.presence !== "working" ? word : undefined}
+      title={
+        [count.badge && shown?.presence !== "working" ? word : null, list === "detailed" ? null : inCall]
+          .filter(Boolean)
+          .join(" · ") || undefined
+      }
       onClick={() => dm && markOpen(dm.channelId)}
       data-unread={unread > 0}
       data-right-hand=""
@@ -2689,7 +2752,12 @@ function RightHandRowBody({ agent: a, dm }: RightHandRowProps & OwnDm) {
         badge={count.badge}
       />
       {list === "detailed" ? (
-        <ListLines name={a.name} tag={label} time={lastLine?.time} line={<LastLine last={lastLine} />} />
+        <ListLines
+          name={a.name}
+          tag={label}
+          time={lastLine?.time}
+          line={inCall ? <InCallLine text={inCall} className="sidebar__preview" /> : <LastLine last={lastLine} />}
+        />
       ) : (
         <>
           <RowName name={a.name} tag={label} />
@@ -2798,7 +2866,7 @@ function useLastLine(last: DirectMessage["lastMessage"] | undefined) {
   const mine = last.mine ?? (last.authorType === "person" && last.authorId === me.user.id);
   return {
     time: listed(last.createdAt),
-    text: previewBody(t, last.body, last.meta ?? null, last.mediaKind),
+    text: previewBody(t, last.body, last.meta ?? null, last.mediaKind, last.threadId),
     lead: mine ? upperFirst(t("common.you"), i18n.language) : null,
   };
 }
@@ -2962,8 +3030,8 @@ function useFaceCount(count: number) {
 }
 
 /**
- * The number on a row: in red what calls on me (a DM's unread messages, mentions of me in a channel), as Discord
- * counts; a channel's other unread messages in the kit's neutral count (`quiet`).
+ * The number on a row: in red what calls on me (a DM's unread messages; in a channel, mentions of me and replies in
+ * threads I follow), as Discord counts; elsewhere other unread in the kit's neutral count (`quiet`).
  */
 export function UnreadCount({
   count,
@@ -2977,7 +3045,7 @@ export function UnreadCount({
   const { t } = useTranslation();
   const props = {
     role: "img",
-    "aria-label": t(mentions ? "shell.unreadMentions" : "shell.unread", { count }),
+    "aria-label": t(mentions ? "shell.unreadForYou" : "shell.unread", { count }),
     children: badgeCount(count),
   };
   return quiet ? (
@@ -3001,35 +3069,51 @@ function useOpenReferrals() {
   });
 }
 
+/** The chevron belongs to the name, clear of the card's other buttons. The same spot closes the menu. */
+function MenuName({ children, up = false }: { children: ReactNode; up?: boolean }) {
+  return (
+    <span className="sidebar__menu-name">
+      {children}
+      <Icon name={up ? "chevronUp" : "chevronDown"} size={16} tone="muted" />
+    </span>
+  );
+}
+
+function HeaderMenuName({ name, open }: { name: string; open: boolean }) {
+  return (
+    <MenuName up={open}>
+      <span className="sidebar__org-name" data-tip-whole={open ? undefined : ""}>
+        {name}
+      </span>
+    </MenuName>
+  );
+}
+
 /**
- * The account button: your face with your presence badge; under the name, your line (or how you appear). It opens a
- * menu right above it: you on top (face, name, @ and how you appear, your line in a well), then your status (how you
- * appear, or what you're up to), your profile, your settings (Configurações › Sua conta) and signing out, one line
- * each. Your AI accounts are in Configurações › Uso, not here. The face on top changes your photo, as Editar perfil's
- * Trocar foto does. Deleting the account starts at the bottom of Sua conta, not here beside Sair, where a slip would
- * open it. It and adding a password keep their dialogs here, in the address (`?account=delete`, `?account=password`)
- * on any page: adding a password may ask for a sign-in again, which comes back.
+ * The account button: your face with your presence badge; under the name, your line (or how you appear). Its menu opens
+ * over it (Menu `head`, ADR 0154): the button's own look is the menu's last row, laid on the button, and the menu grows
+ * up out of it, so the card you clicked opens into the menu instead of a copy of you showing above it. Then your status
+ * (how you appear, or what you're up to), your profile (your photo is in it), your settings (Configurações › Sua conta)
+ * and signing out, one line each. Your AI accounts are in Configurações › Uso, not here. Deleting the account starts at
+ * the bottom of Sua conta, not here beside Sair, where a slip would open it. It and adding a password keep their dialogs
+ * here, in the address (`?account=delete`, `?account=password`) on any page: adding a password may ask for a sign-in
+ * again, which comes back.
  *
  * In a personal workspace (`personal`, ADR 0159) it is the sidebar's top row (face, name and ▾, no foot) and its menu,
- * opening down, also holds what the workspace menu held for one person: Your account, Settings and the person's
- * workspaces. Mounted once either way: the dialogs live here.
+ * opening down over it as a team's workspace menu does over its header, also holds what the workspace menu held for one
+ * person: Your account, Settings and the person's workspaces. Mounted once either way: the dialogs live here.
  */
 function AccountMenu({ personal = false, rail = false }: { personal?: boolean; rail?: boolean }) {
-  const { t, i18n } = useTranslation();
-  const day = useDay();
+  const { t } = useTranslation();
   const { org, me } = useOrg();
-  const dir = useDirectory(org.id);
   const navigate = useNavigate();
-  const compact = useMediaQuery(COMPACT_QUERY);
   const saveStatus = useSaveStatus();
   const [profile, setProfile] = useState(false);
-  const [photo, setPhoto] = useState(false);
   const [phone, setPhone] = useState(false);
   const [account, setAccount] = useOpenParam("account");
   const [statusOpen, setStatusOpen] = useState(false);
   const mounted = {
     profile: useEverTrue(profile),
-    photo: useEverTrue(photo),
     phone: useEverTrue(phone),
     email: useEverTrue(account === "email"),
     password: useEverTrue(account === "password"),
@@ -3050,32 +3134,35 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
     sessionStore.remove(STORAGE_KEYS.newPasswordAsk);
     setAccount("password");
   }, []);
-  const handle = dir.memberById.get(me.user.id)?.handle;
   // How you appear to yourself, read as the members column reads it (hidden stays hidden), and your line.
   const shown = usePersonPresence(me.user.id);
   const picked = shown?.person.availability;
   const presence = shown?.presence ?? null;
   const presenceWord = presence ? t(`presence.${presence}`) : undefined;
   const availability = picked ?? availabilityOf(shown?.presence);
-  const line = shown?.status ? personLine(shown.status) : null;
+  // In a call, the foot says so under your name instead of your line, as long as it lasts.
+  const inCall = useCallState((s) => s.status === "connected" || s.status === "reconnecting") && !personal;
+  const line = shown?.status && !inCall ? personLine(shown.status) : null;
   // Under your name: your line, or how you appear (Disponível, Ocupado, Ausente, Oculto) when you wrote none, as the
   // members column says it (`presenceLine`, ADR 0084).
-  const lineWord = presence ? presenceLine(t, presence) : undefined;
+  const lineWord = inCall ? t("call.voice.status") : presence ? presenceLine(t, presence) : undefined;
   const who = [me.user.name, line?.text ?? lineWord].filter(Boolean).join(" · ");
   const under = Boolean(line || lineWord);
 
   const { signOut } = useSignOut();
   const referrals = useAuthConfig().data?.referralsUrl;
   const openReferrals = useOpenReferrals();
-  // The rail has no room for Chat with us' row: the menu has it there.
   const supportChat = useSupportChat();
+  const feedback = useAuthConfig().data?.feedback === true;
   const openSettings = (section?: SettingsSection) =>
     void (section
       ? navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } })
       : navigate({ to: "/org/$orgId/settings", params: { orgId: org.id } }));
   // A dialog opens once the menu is gone and focus is back on this row, so closing the dialog lands here too.
   const afterMenu = useRef<(() => void) | null>(null);
-  const openAfter = (open: () => void) => () => {
+  const openAfter = (open: () => void, load?: () => Promise<unknown>) => () => {
+    // Fetch only the chosen editor while the menu closes. The dialog's render reuses the import or retries it.
+    void load?.().catch(() => undefined);
     afterMenu.current = open;
   };
   // How you appear, then what you're up to: the dialog, with your line in it when you wrote one (it shows on top).
@@ -3098,13 +3185,52 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
     </>
   );
 
+  // Your face, and under your name your line or how you appear: on the button and on the menu that opens over it, laid
+  // out by the same rules so they lie on the button's own. Only the button's name says itself whole in a tip when cut.
+  const face = <MyFace size="sm" className="sidebar__me-face" presence={presence} presenceLabel={presenceWord} />;
+  const lineShown = line ? (
+    <StatusLine emoji={line.emoji} text={line.text} className="sidebar__user-line" />
+  ) : (
+    lineWord && <StatusLine text={lineWord} className="sidebar__user-line" />
+  );
+  // On the rail the button is your face alone: the menu's head says your name beside it on one line, as tall as the
+  // button, so the face lies on the face.
+  const lined = under && !rail;
+
   return (
     <>
       <Menu
         side={personal ? "bottom" : "top"}
-        // In a phone's drawer the foot's menu ends where its row ends: started there, it ran past the drawer's edge.
-        align={compact && !personal ? "end" : "start"}
         className="profile-menu"
+        grow
+        // A team's foot: the card opens into the menu, the sky rising from its foot, where the card is. A personal
+        // workspace's top row: the sky comes down from the menu's top, as over a team's header.
+        onCard={!personal}
+        head={
+          personal ? (
+            <span className={cx("workspace-menu__face", rail && "workspace-menu__face--rail")}>
+              <MenuSky />
+              {face}
+              <span className="sidebar__org-text">
+                <HeaderMenuName name={me.user.name} open />
+              </span>
+            </span>
+          ) : (
+            <span
+              className={cx("profile-menu__face", lined && "ac-faceline")}
+              data-account-row={lined ? "with-status" : "name-only"}
+            >
+              {face}
+              <span className="sidebar__user-text">
+                <MenuName>
+                  <span className={cx("sidebar__user-name", lined && "ac-captop")}>{me.user.name}</span>
+                </MenuName>
+                {lined && lineShown}
+              </span>
+              <MenuSky rise />
+            </span>
+          )
+        }
         onClosed={() => {
           afterMenu.current?.();
           afterMenu.current = null;
@@ -3112,80 +3238,46 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
         trigger={
           personal ? (
             // On top, as the workspace's header is in a team's: the face (how you appear on it) and the name.
-            <button
-              type="button"
+            <Button
+              variant="bare"
               className="sidebar__org-button sidebar__org-button--me"
               aria-label={`${t("shell.account")}: ${who}`}
               // Your line, which the row doesn't show: on the rail, whose button it is too.
               title={rail ? who : line?.text}
             >
-              <MyFace size="sm" presence={presence} presenceLabel={presenceWord} />
+              {face}
               <span className="sidebar__org-text">
-                <span className="sidebar__org-name" data-tip-whole="">
-                  {me.user.name}
-                </span>
+                <HeaderMenuName name={me.user.name} open={false} />
               </span>
-              <Icon name="chevronDown" size={16} />
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="bare"
               // The face stands beside the lines under it (your status line): the name's capitals at its top. A name
               // alone (while how you appear loads) centres on it.
               className={cx("sidebar__user", under && "ac-faceline")}
+              data-account-row={under ? "with-status" : "name-only"}
               aria-label={`${t("shell.account")}: ${who}`}
               // The name and your line are on it (said whole in the tip when cut): only the rail, a face alone, says them.
               title={rail ? who : undefined}
             >
-              <MyFace size="sm" presence={presence} presenceLabel={presenceWord} />
+              {face}
               <span className="sidebar__user-text">
-                <span className={cx("sidebar__user-name", under && "ac-captop")} data-tip-whole="">
-                  {me.user.name}
-                </span>
-                {line ? (
-                  <StatusLine emoji={line.emoji} text={line.text} className="sidebar__user-line" />
-                ) : (
-                  lineWord && <StatusLine text={lineWord} className="sidebar__user-line" />
-                )}
+                <MenuName up>
+                  <span className={cx("sidebar__user-name", under && "ac-captop")} data-tip-whole="">
+                    {me.user.name}
+                  </span>
+                </MenuName>
+                {lineShown}
               </span>
-            </button>
+            </Button>
           )
         }
       >
-        <div className="profile-card__head profile-menu__head">
-          <MenuFace label={t("photo.change")} onSelect={openAfter(() => setPhoto(true))}>
-            <MyFace size="lg" presence={presence} presenceLabel={presenceWord} />
-          </MenuFace>
-          <span className="list-col">
-            <span className="profile-card__name ac-captop">{me.user.name}</span>
-            {/* How you appear in the words the row under it and the members column use ("Disponível", not "Online"). */}
-            <span className="small muted">{[handle && `@${handle}`, lineWord].filter(Boolean).join(" · ")}</span>
-          </span>
-        </div>
-        {line && shown?.status && (
-          <div className="profile-card__status profile-menu__line">
-            <span className="profile-card__status-emoji" aria-hidden="true">
-              {line.emoji}
-            </span>
-            <span>
-              {line.text}
-              <small>{statusEndNote(t, i18n.language, shown.status.until, true, day)}</small>
-            </span>
-          </div>
-        )}
-        <MenuSeparator />
-        {/* A phone has no room beside the menu for another one: there the choices are in it. */}
-        {compact ? (
-          <>
-            {statusChoices}
-            <MenuSeparator />
-          </>
-        ) : (
-          <MenuSub icon="smile" label={t("presence.setStatus")}>
-            {statusChoices}
-          </MenuSub>
-        )}
-        <MenuItem icon="edit" onSelect={openAfter(() => setProfile(true))}>
+        <MenuSub icon="smile" label={t("presence.setStatus")}>
+          {statusChoices}
+        </MenuSub>
+        <MenuItem icon="edit" onSelect={openAfter(() => setProfile(true), ProfileDialog.load)}>
           {t("shell.editProfile")}
         </MenuItem>
         {personal && (
@@ -3202,9 +3294,19 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
             {t("referrals.open")}
           </MenuItem>
         )}
-        {rail && supportChat.chat && (
+        {/* What a sign-in page's code points to: one click from the name, not three pages deep (ADR 0265). */}
+        <MenuItem icon="phone" onSelect={openAfter(() => setPhone(true), OpenOnPhoneDialog.load)}>
+          {t("openOnPhone.title")}
+        </MenuItem>
+        {(supportChat.chat || feedback) && <MenuSeparator />}
+        {supportChat.chat && (
           <MenuItem icon="comment" onSelect={openAfter(() => supportChat.show(true))}>
             {t("supportChat.open")}
+          </MenuItem>
+        )}
+        {feedback && (
+          <MenuItem icon="message" onSelect={openAfter(() => openFeedback())}>
+            {t("feedback.open")}
           </MenuItem>
         )}
         {import.meta.env.DEV && import.meta.env.MODE !== "test" && (
@@ -3226,7 +3328,6 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
       <SetStatusDialog open={statusOpen} onClose={() => setStatusOpen(false)} />
       <Suspense fallback={null}>
         {mounted.profile && <ProfileDialog focus={profile ? "name" : null} onClose={() => setProfile(false)} />}
-        {mounted.photo && <ChangeAvatarDialog open={photo} onClose={() => setPhoto(false)} />}
         {mounted.phone && (
           <OpenOnPhoneDialog
             open={phone}
@@ -3248,45 +3349,49 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
 /**
  * A workspace in your lists of them (ADR 0159): a personal one of yours is you, by your photo and your name, as its
  * sidebar shows you; with more than one, your photo and each one's own name (the same name on each would tell them
- * apart by nothing). Its line (`sub`) says it is personal where the full menu shows your role in a team's, so its row
- * is the same two lines as theirs. Any other (a team's, or a personal one shared with you, whose face would be someone
- * else's) by its mark and its name.
+ * apart by nothing). Any other (a team's, or a personal one shared with you, whose face would be someone else's) by its
+ * mark and its name.
  */
 function useWorkspaceLook() {
-  const { t } = useTranslation();
   const { me } = useOrg();
   const mine = (id: string) => {
     const o = me.organizations.find((m) => m.id === id);
     return o !== undefined && isPersonal(o) && o.role === "owner";
   };
   const several = me.organizations.filter((o) => mine(o.id)).length > 1;
-  return (
-    o: { id: string; name: string; logo?: string | null; accent?: string | null },
-    face: "sm" | "md",
-    mark: number,
-  ) =>
+  // Each a mark as small as the menu's icons (the kit's `mark`), so every name of the menu starts on one edge.
+  return (o: { id: string; name: string; logo?: string | null; accent?: string | null }) =>
     mine(o.id)
       ? {
-          leading: <Avatar kind="person" name={me.user.name} imageUrl={me.user.image} size={face} />,
+          mark: <Avatar kind="person" name={me.user.name} imageUrl={me.user.image} size="xs" />,
           name: several ? o.name : me.user.name,
-          sub: t("settings.mode.personal"),
-          personal: true,
         }
       : {
           // Each workspace in its own accent: the engine's `sky` is the active one's.
-          leading: <OrgMark logo={o.logo} accent={o.accent ?? null} size={mark} />,
+          mark: <OrgMark logo={o.logo} accent={o.accent ?? null} size={16} />,
           name: o.name,
-          sub: null,
-          personal: false,
         };
 }
 
+/** Switching accounts or servers can fail after the menu closes. Keep the exact destination for a retry. */
+function useWorkspaceAction() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  return (action: () => Promise<unknown>) => {
+    const run = () => {
+      void action().catch((error) => toast.show(errorText(t, error), "error", { label: t("common.retry"), run }));
+    };
+    return run;
+  };
+}
+
 /**
- * Your workspaces in the account menu of a personal workspace (ADR 0159): the workspace menu's list, then New
- * workspace when the person may make one. In the desktop app (ADR 0154) by server, then Add workspace; New workspace
- * (it makes one here) sits under this server's workspaces only on a server of one's own, since on agentes.chat Add
- * workspace makes one (`offersNewWorkspace`). Mounted only while the menu is open: the counts load then. One line a
- * row (no role, no "Personal" under it): one person's own workspaces.
+ * Your workspaces, in the workspace menu and in a personal workspace's account menu (ADR 0159): one line a workspace,
+ * its mark and its name, the one you're in checked, another's unread count at its end, and under a name only what tells
+ * it apart (being deleted, or the day it was made beside one of the same name). In the desktop app (ADR 0154) by
+ * server, each named over its workspaces with its state (stopped, offline since, its last workspaces dimmed), and one
+ * the app isn't signed in to as one line that signs in there; by account where a server has several (ADR 0183). Then
+ * Add workspace. Mounted only while the menu is open: the counts load then.
  */
 function MenuWorkspaces() {
   const { t, i18n } = useTranslation();
@@ -3296,97 +3401,169 @@ function MenuWorkspaces() {
   const groups = useWorkspaceGroups({ orgs: me.organizations, currentOrgId: org.id });
   const api = useApi();
   const navigate = useNavigate();
-  const go = (orgId: string) => void navigate({ to: "/org/$orgId", params: { orgId } });
-  const newWorkspace = offersNewWorkspace(me.user.canCreateWorkspace, groups) && (
-    <MenuItem icon="plus" onSelect={() => void navigate({ to: "/onboarding" })}>
-      {t("shell.newWorkspace")}
-    </MenuItem>
-  );
-  const addAccount = (
-    <MenuItem icon="plus" onSelect={() => void navigate({ to: "/login", search: { add: true } })}>
-      {t("shell.addAccount")}
-    </MenuItem>
-  );
-  if (groups)
-    return (
-      <>
-        <MenuHeading>{t("shell.yourWorkspaces")}</MenuHeading>
-        {groups.map((g) => (
-          <Fragment key={groupKey(g)}>
-            {groups.length > 1 && <MenuHeading>{groupTitle(t, g)}</MenuHeading>}
-            {accountAlone(g) && (
-              <MenuItem
-                leading={<Avatar kind="person" name={g.account.name} size="sm" />}
-                onSelect={() => void switchAccount(api, g.account.userId).catch(() => {})}
-              >
-                {g.account.name}
-              </MenuItem>
-            )}
-            {g.rows.map((o) => {
-              const shown = g.here ? look(o, "sm", 20) : look({ ...o, id: "" }, "sm", 20);
-              return (
+  const attempt = useWorkspaceAction();
+  // A shared personal workspace shows my name in the head, so its row is the only place that names the workspace.
+  const sharedPersonal = isPersonal(org) && org.role !== "owner";
+  const showList = sharedPersonal || groups.length > 1 || me.organizations.length > 1 || notes.has(org.id);
+  const list = showList && (
+    <>
+      <MenuGroup heading={t("shell.yourWorkspaces")}>
+        {groups.map((g) =>
+          g.state === "signedOut" ? (
+            // The app has no session there: its line signs in, and its workspaces show once it has.
+            <MenuItem
+              key={groupKey(g)}
+              icon={serverIcon(g)}
+              hint={t("shell.serverSignIn")}
+              onSelect={attempt(() => thisMac.openServer(g.server).catch(() => thisMac.otherServer()))}
+            >
+              {placeName(t, g)}
+            </MenuItem>
+          ) : (
+            <Fragment key={groupKey(g)}>
+              {groups.length > 1 && <GroupHeading group={g} />}
+              {accountAlone(g) && (
                 <MenuItem
-                  key={o.id}
-                  leading={shown.leading}
-                  description={(g.here && notes.get(o.id)) || undefined}
-                  hint={
-                    o.current ? t("shell.youAreHere") : o.unread > 0 ? <CountChip>{o.unread}</CountChip> : undefined
-                  }
-                  onSelect={() => {
-                    if (g.here) {
-                      if (!o.current) go(o.id);
-                    } else openElsewhere(api, g, o.id);
-                  }}
+                  mark={<Avatar kind="person" name={g.account.name} size="xs" />}
+                  onSelect={attempt(() => switchAccount(api, g.account.userId))}
                 >
-                  {shown.name}
+                  {g.account.name}
                 </MenuItem>
-              );
-            })}
-            {g.here && newWorkspace}
-          </Fragment>
-        ))}
-        {groups.some((g) => g.desktop) && (
-          <MenuItem icon="plus" onSelect={() => void thisMac.addWorkspace().catch(() => {})}>
-            {t("shell.addWorkspace")}
-          </MenuItem>
+              )}
+              {g.rows.map((o) => {
+                // This account's own read as you have them (your personal one is you); another's by its mark.
+                const shown = look(g.here ? o : { ...o, id: "" });
+                return (
+                  <MenuItem
+                    key={o.id}
+                    mark={
+                      // A server not answering: its last workspaces, dimmed.
+                      g.state === "offline" ? <span className="sidebar__menu-dim">{shown.mark}</span> : shown.mark
+                    }
+                    description={(g.here && notes.get(o.id)) || undefined}
+                    current={o.current}
+                    hint={!o.current && o.unread > 0 ? <UnreadCount count={o.unread} quiet /> : undefined}
+                    onSelect={
+                      o.current
+                        ? undefined
+                        : attempt(() =>
+                            g.here
+                              ? navigate({ to: "/org/$orgId", params: { orgId: o.id } })
+                              : openElsewhere(api, g, o.id),
+                          )
+                    }
+                  >
+                    {shown.name}
+                  </MenuItem>
+                );
+              })}
+            </Fragment>
+          ),
         )}
-        {addAccount}
-      </>
-    );
+      </MenuGroup>
+      <MenuSeparator />
+    </>
+  );
   return (
     <>
-      <MenuHeading>{t("shell.yourWorkspaces")}</MenuHeading>
-      {me.organizations.map((o) => {
-        const shown = look(o, "sm", 20);
-        return (
-          <MenuItem
-            key={o.id}
-            leading={shown.leading}
-            description={notes.get(o.id)}
-            hint={o.id === org.id ? t("shell.youAreHere") : undefined}
-            onSelect={() => o.id !== org.id && go(o.id)}
-          >
-            {shown.name}
-          </MenuItem>
-        );
-      })}
-      {newWorkspace}
-      {addAccount}
+      {list}
+      <AddWorkspace groups={groups} />
     </>
   );
 }
 
 /** A group's key in "Your workspaces": a server has one group per account (ADR 0183). */
-const groupKey = (g: WorkspaceGroup) => `${g.server} ${g.account?.userId ?? ""}`;
+const groupKey = (g: WorkspaceGroup) => (g.here ? g.server : `${g.server} ${g.account?.userId ?? ""}`);
+
+/** A server as the menu names it: the one the app runs on this computer by what it is, never by its address. */
+const placeName = (t: TFunction, g: WorkspaceGroup) => (g.thisComputer ? t("shell.serverHere") : g.name);
+
+const serverIcon = (g: WorkspaceGroup): IconName => (g.cloud ? "cloud" : g.thisComputer ? "computer" : "globe");
 
 /**
- * A group's line in "Your workspaces" as words: its server in the desktop app (ADR 0154), and whose account it is
- * where a server has several (ADR 0183); outside the app there is one server, so the account alone.
+ * A group's name over its workspaces in "Your workspaces": in the desktop app its server (ADR 0154), by its address
+ * alone, with whose account it is where the server has several (ADR 0183) and its state as words in the line, never a
+ * pill (ADR 0158): stopped, offline since. One line: the address gives way first, the state never. Outside the app
+ * there is one server, so each group is one of the browser's accounts.
  */
-function groupTitle(t: TFunction, g: WorkspaceGroup): string {
-  if (!g.desktop) return g.account?.email ?? g.name;
-  const server = g.cloud ? g.name : `${g.name} · ${t("shell.yourServer")}`;
-  return g.several && g.account ? `${server} · ${g.account.email}` : server;
+function GroupHeading({ group: g }: { group: WorkspaceGroup }) {
+  const { t, i18n } = useTranslation();
+  if (!g.desktop)
+    return (
+      <MenuHeading plain title={g.account?.email ?? g.name}>
+        <span className="sidebar__menu-place">
+          <Address text={g.account?.email ?? g.name} />
+        </span>
+      </MenuHeading>
+    );
+  const offline =
+    g.state === "offline" &&
+    (g.thisComputer
+      ? t("shell.serverStopped")
+      : t("shell.serverOffline", {
+          time: formatTime(i18n.language, new Date(g.offlineSince ?? Date.now()).toISOString()),
+        }));
+  const email = g.several && g.account ? g.account.email : null;
+  return (
+    <MenuHeading plain icon={serverIcon(g)} title={[placeName(t, g), email, offline].filter(Boolean).join(" · ")}>
+      <span className="sidebar__menu-place">
+        <Address text={placeName(t, g)} />
+        {email && <Address text={email} lead=" · " className="sidebar__menu-note" />}
+        {offline && <span className="sidebar__menu-note sidebar__menu-state">{offline}</span>}
+      </span>
+    </MenuHeading>
+  );
+}
+
+/**
+ * An address on a heading's one line: whole when it fits, else cut in its middle with its end kept
+ * ("build-box.tail0…ts.net", `addressParts`). Fitted at the heading's width, again when that changes; with no layout to
+ * measure (a test), or no cut that fits, the CSS ellipsis at its end.
+ */
+function Address({ text, lead = "", className }: { text: string; lead?: string; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [shown, setShown] = useState(text);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const { head, tail } = addressParts(text);
+    setShown(text);
+    if (!el || !tail || typeof ResizeObserver === "undefined") return;
+    const letters = Array.from(head);
+    const range = document.createRange();
+    // A pixel to spare: a box that shrinks with its neighbours is a fraction of one short of its words.
+    const fits = (words: string) => {
+      el.textContent = lead + words;
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().width <= el.getBoundingClientRect().width + 1;
+    };
+    const fit = () => {
+      el.style.textOverflow = "clip";
+      let best = fits(text) ? text : null;
+      let lo = 1;
+      let hi = best === null ? letters.length - 1 : 0;
+      while (lo <= hi) {
+        const keep = (lo + hi) >> 1;
+        const words = `${letters.slice(0, keep).join("")}…${tail}`;
+        if (fits(words)) {
+          best = words;
+          lo = keep + 1;
+        } else hi = keep - 1;
+      }
+      // What fits is clipped, never ellipsized for the spare pixel; nothing fitting falls back to the end ellipsis.
+      el.style.textOverflow = best === null ? "" : "clip";
+      el.textContent = lead + (best ?? text);
+      setShown(best ?? text);
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el.parentElement?.parentElement ?? el);
+    return () => watch.disconnect();
+  }, [text, lead]);
+  return (
+    <span ref={ref} className={cx("sidebar__menu-cut", className)}>
+      {lead + shown}
+    </span>
+  );
 }
 
 /** Another account of this browser with no workspace yet: its own row is the way to it. */
@@ -3398,298 +3575,148 @@ const accountAlone = (g: WorkspaceGroup): g is WorkspaceGroup & { account: NonNu
  * to it, ADR 0183), or another server of the desktop app (the window goes there, as the account it belongs to).
  */
 function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string) {
-  if (g.sameServer && g.account) void switchAccount(api, g.account.userId, `/org/${orgId}`).catch(() => {});
-  else void thisMac.openWorkspace(g.server, orgId, g.account?.userId).catch(() => {});
+  if (g.sameServer && g.account) return switchAccount(api, g.account.userId, `/org/${orgId}`);
+  return thisMac.openWorkspace(g.server, orgId, g.account?.userId);
 }
 
 /**
- * The workspace header ("Acme · 2 membros · 3 agentes") opens the workspace's
- * full-screen menu: invite, members, connectors,
- * agents' access, skills and settings as far as the role allows, then the
- * other workspaces to switch to.
+ * Add workspace, each way saying what it does (ADR 0154, addendum of 2026-12-17): Create a workspace on the server open
+ * now, named where the desktop app lists several; another server, which the app's own window signs in to (agentes.chat,
+ * the team's, one on this computer); another account on this server (ADR 0183). They open in a menu beside it, under it
+ * on a phone; a way alone is the line itself.
+ */
+function AddWorkspace({ groups }: { groups: WorkspaceGroup[] }) {
+  const attempt = useWorkspaceAction();
+  const { t } = useTranslation();
+  const { me } = useOrg();
+  const navigate = useNavigate();
+  const here = groups.find((g) => g.here);
+  const item = (way: AddWay) =>
+    way === "create" ? (
+      <MenuItem
+        key={way}
+        icon="plus"
+        description={here?.desktop ? placeName(t, here) : undefined}
+        onSelect={() => void navigate({ to: "/onboarding" })}
+      >
+        {t("shell.createWorkspace")}
+      </MenuItem>
+    ) : way === "server" ? (
+      <MenuItem
+        key={way}
+        icon="globe"
+        description={here?.cloud ? t("shell.otherServerTeam") : t("shell.otherServerAny")}
+        onSelect={attempt(() => thisMac.addWorkspace())}
+      >
+        {t("shell.otherServer")}
+      </MenuItem>
+    ) : (
+      <MenuItem key={way} icon="personAdd" onSelect={() => void navigate({ to: "/login", search: { add: true } })}>
+        {t("shell.addAccount")}
+      </MenuItem>
+    );
+  const [first, ...more] = addWays(me.user.canCreateWorkspace, groups);
+  if (first && more.length === 0) return item(first);
+  return (
+    <MenuSub icon="plus" label={t("shell.addWorkspace")}>
+      {[first, ...more].filter((w) => w !== undefined).map(item)}
+    </MenuSub>
+  );
+}
+
+/**
+ * The workspace header ("Acme · Cloud") opens into the workspace's menu: the menu lies over the header with the
+ * header's own look on it (Menu `head`), so the header seems to open, never shown twice. Then what the role reaches
+ * (invite, members, apps, agents' access, skills, settings), Your workspaces and Add workspace. The invite dialog waits
+ * for the menu to give focus back to the header, so closing it lands there.
  */
 function WorkspaceMenu({ summary }: { summary: string | null }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const dir = useDirectory(org.id);
   const place = useServerPlace();
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  return (
-    <>
-      <button
-        ref={trigger}
-        type="button"
-        className="sidebar__org-button"
-        aria-haspopup="dialog"
-        aria-label={t("shell.workspaceMenuOf", { name: org.name })}
-        onClick={() => setOpen(true)}
-      >
-        <OrgMark logo={org.logo} className="sidebar__org-mark" />
-        <span className="sidebar__org-text">
-          <span className="sidebar__org-name" data-tip-whole="">
-            {org.name}
-          </span>
-          {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. Neither
-              until that is known: the counts take two lines, and giving way to the place's one they moved the search and
-              the whole list up, which opened a little off its row's middle. */}
-          {place ? (
-            <span className="sidebar__org-line sidebar__org-where">
-              <Icon name={SERVER_PLACE_ICON[place]} size={14} />
-              {t(`hosting.badge.${place}`)}
-            </span>
-          ) : (
-            place === null && summary && <span className="sidebar__org-line sidebar__org-meta">{summary}</span>
-          )}
-        </span>
-        <Icon name="chevronDown" size={16} />
-      </button>
-      <MenuOverlay
-        open={open}
-        onOpenChange={setOpen}
-        anchor={trigger}
-        closeLabel={t("common.close")}
-        backdrop={<MenuHorizon />}
-        mark={<OrgMark logo={org.logo} size={82} />}
-        title={org.name}
-        meta={
-          <>
-            {summary}
-            {/* The agents the summary counts: the right hand isn't one of them, so no face beside "0 agents". */}
-            {dir.agents.some((a) => !isRightHand(a)) && (
-              <span className="sidebar__menu-crew">
-                {dir.agents
-                  .filter((a) => !isRightHand(a))
-                  .slice(0, 4)
-                  .map((a) => (
-                    <AgentAvatar key={a.id} agent={a} name={a.name} size="xs" />
-                  ))}
-              </span>
-            )}
-          </>
-        }
-      >
-        <WorkspaceMenuOptions onDone={() => setOpen(false)} />
-      </MenuOverlay>
-    </>
-  );
-}
-
-/** The workspace menu's options (mounted only while open: the counts load then). */
-function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
-  const { t, i18n } = useTranslation();
-  const { org, me } = useOrg();
-  const look = useWorkspaceLook();
-  const notes = workspaceNotes(t, i18n.language, me.organizations);
-  const groups = useWorkspaceGroups({ orgs: me.organizations, currentOrgId: org.id });
-  const api = useApi();
   const navigate = useNavigate();
-  const overview = useOverview(org.id);
-  const managesAgents = can(org, "manage_agents");
-  const connections = useConnections(org.id);
-  const skills = useSkills(org.id);
   const invite = useInviteDialog();
-  const go = (section?: SettingsSection) => () => {
-    onDone();
+  const afterMenu = useRef<(() => void) | null>(null);
+  const label = t("shell.workspaceMenuOf", { name: org.name });
+  const settings = (section?: SettingsSection) => () =>
     void (section
       ? navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } })
       : navigate({ to: "/org/$orgId/settings", params: { orgId: org.id } }));
-  };
-  // The workspace's invite dialog (ADR 0090), over the page this menu was opened on.
-  const inviteNow = () => {
-    if (invite) {
-      onDone();
-      invite.open();
-    } else go("members")();
-  };
-  const newWorkspace = offersNewWorkspace(me.user.canCreateWorkspace, groups) && (
-    <MenuOverlayItem
-      icon="plus"
-      onSelect={() => {
-        onDone();
-        void navigate({ to: "/onboarding" });
-      }}
-    >
-      {t("shell.newWorkspace")}
-    </MenuOverlayItem>
-  );
-  const addAccount = (
-    <MenuOverlayItem
-      icon="plus"
-      onSelect={() => {
-        onDone();
-        void navigate({ to: "/login", search: { add: true } });
-      }}
-    >
-      {t("shell.addAccount")}
-    </MenuOverlayItem>
-  );
-  let key = 0;
-  const next = () => String(++key);
-  return (
+  // The header's mark and words, on it and on the menu that opens over it.
+  const face = (open: boolean) => (
     <>
-      <MenuOverlayGroup label={t("shell.workspaceMenuOf", { name: org.name })}>
-        {can(org, "invite_people") && (
-          <MenuOverlayItem icon="plus" shortcut={next()} onSelect={inviteNow}>
-            {t("shell.invite")}
-          </MenuOverlayItem>
-        )}
-        <MenuOverlayItem icon="members" shortcut={next()} count={overview.data?.people} onSelect={go("members")}>
-          {t("shell.members")}
-        </MenuOverlayItem>
-        <MenuOverlayItem
-          icon="plug"
-          shortcut={next()}
-          count={connections.data?.length || undefined}
-          onSelect={go("connectors")}
-        >
-          {t("settings.section.connectors")}
-        </MenuOverlayItem>
-        {managesAgents && (
-          <MenuOverlayItem icon="agent" shortcut={next()} onSelect={go("access")}>
-            {t("settings.section.access")}
-          </MenuOverlayItem>
-        )}
-        <MenuOverlayItem icon="book" shortcut={next()} count={skills.data?.length || undefined} onSelect={go("skills")}>
-          {t("settings.section.skills")}
-        </MenuOverlayItem>
-        <MenuOverlayItem icon="settings" shortcut={next()} onSelect={go()}>
-          {t("shell.workspaceSettings")}
-        </MenuOverlayItem>
-      </MenuOverlayGroup>
-      <MenuOverlayGroup heading={t("shell.yourWorkspaces")}>
-        {groups ? (
-          <>
-            {/* The desktop app (ADR 0154): every server's workspaces, by server, each with its unread count. */}
-            {groups.map((g) => (
-              <Fragment key={groupKey(g)}>
-                {groups.length > 1 && !g.desktop && (
-                  // Outside the app there is one server: each group is one of the browser's accounts (ADR 0183).
-                  <span className="sidebar__menu-server">{g.account?.email ?? g.name}</span>
-                )}
-                {groups.length > 1 && g.desktop && (
-                  <span className="sidebar__menu-server" data-state={g.state}>
-                    <Icon name={g.cloud ? "cloud" : g.thisComputer ? "computer" : "globe"} size={14} />
-                    {g.thisComputer ? t("shell.serverHere") : g.name}
-                    {g.several && g.account && <em>· {g.account.email}</em>}
-                    {/* Its state as words in the line, never a pill (ADR 0158): stopped, offline since, signed out. */}
-                    {g.state === "offline" ? (
-                      <em className="sidebar__menu-server-state">
-                        ·{" "}
-                        {g.thisComputer
-                          ? t("shell.serverStopped")
-                          : t("shell.serverOffline", {
-                              time: formatTime(i18n.language, new Date(g.offlineSince ?? Date.now()).toISOString()),
-                            })}
-                      </em>
-                    ) : g.state === "signedOut" ? (
-                      <>
-                        <em className="sidebar__menu-server-state">· {t("shell.serverSignedOut")} ·</em>
-                        <button
-                          type="button"
-                          className="ac-link"
-                          onClick={() => {
-                            onDone();
-                            void thisMac.openServer(g.server).catch(() => thisMac.otherServer().catch(() => {}));
-                          }}
-                        >
-                          {t("shell.serverSignIn")}
-                        </button>
-                      </>
-                    ) : (
-                      !g.cloud && !g.thisComputer && <em>· {t("shell.yourServer")}</em>
-                    )}
-                  </span>
-                )}
-                {accountAlone(g) && (
-                  <MenuOverlayItem
-                    leading={<Avatar kind="person" name={g.account.name} size="md" />}
-                    onSelect={() => {
-                      onDone();
-                      void switchAccount(api, g.account.userId).catch(() => {});
-                    }}
-                  >
-                    {g.account.name}
-                  </MenuOverlayItem>
-                )}
-                {g.rows.map((o) => {
-                  const here = g.here ? me.organizations.find((m) => m.id === o.id) : undefined;
-                  const shown = look(here ? o : { ...o, id: "" }, "md", 32);
-                  return (
-                    <MenuOverlayItem
-                      key={o.id}
-                      leading={
-                        // A server not answering: its last workspaces, dimmed.
-                        <span className={g.state === "offline" ? "sidebar__menu-dim" : undefined}>{shown.leading}</span>
-                      }
-                      description={
-                        here
-                          ? [shown.personal ? shown.sub : t(`roles.${here.role}`), notes.get(o.id)]
-                              .filter(Boolean)
-                              .join(" · ") || undefined
-                          : undefined
-                      }
-                      current={o.current}
-                      hint={
-                        o.current ? t("shell.youAreHere") : o.unread > 0 ? <CountChip>{o.unread}</CountChip> : undefined
-                      }
-                      onSelect={() => {
-                        onDone();
-                        if (!g.here) openElsewhere(api, g, o.id);
-                        else if (!o.current) void navigate({ to: "/org/$orgId", params: { orgId: o.id } });
-                      }}
-                    >
-                      {shown.name}
-                    </MenuOverlayItem>
-                  );
-                })}
-                {g.here && newWorkspace}
-              </Fragment>
-            ))}
-            <MenuOverlaySeparator />
-            {groups.some((g) => g.desktop) && (
-              <MenuOverlayItem
-                icon="plus"
-                onSelect={() => {
-                  onDone();
-                  void thisMac.addWorkspace().catch(() => {});
-                }}
-              >
-                {t("shell.addWorkspace")}
-              </MenuOverlayItem>
-            )}
-            {addAccount}
-          </>
+      <OrgMark logo={org.logo} className="sidebar__org-mark" />
+      <span className="sidebar__org-text">
+        <HeaderMenuName name={org.name} open={open} />
+        {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. Neither
+            until that is known: the counts take two lines, and giving way to the place's one they moved the search and
+            the whole list up, which opened a little off its row's middle. */}
+        {place ? (
+          <span className="sidebar__org-line sidebar__org-where">
+            <Icon name={SERVER_PLACE_ICON[place]} size={14} />
+            {t(`hosting.badge.${place}`)}
+          </span>
         ) : (
-          <>
-            {me.organizations.map((o) => {
-              const shown = look(o, "md", 32);
-              return (
-                <MenuOverlayItem
-                  key={o.id}
-                  leading={shown.leading}
-                  description={
-                    [shown.personal ? shown.sub : t(`roles.${o.role}`), notes.get(o.id)].filter(Boolean).join(" · ") ||
-                    undefined
-                  }
-                  current={o.id === org.id}
-                  hint={o.id === org.id ? t("shell.youAreHere") : undefined}
-                  onSelect={() => {
-                    onDone();
-                    if (o.id !== org.id) void navigate({ to: "/org/$orgId", params: { orgId: o.id } });
-                  }}
-                >
-                  {shown.name}
-                </MenuOverlayItem>
-              );
-            })}
-            <MenuOverlaySeparator />
-            {newWorkspace}
-            {addAccount}
-          </>
+          place === null && summary && <span className="sidebar__org-line sidebar__org-meta">{summary}</span>
         )}
-      </MenuOverlayGroup>
+      </span>
     </>
+  );
+  return (
+    <Menu
+      className="workspace-menu"
+      label={label}
+      // The one panel has no tool column before the header: it opens from the header's own edge in a phone's drawer too.
+      align="start"
+      grow
+      head={
+        <span className="workspace-menu__face">
+          <MenuSky />
+          {face(true)}
+        </span>
+      }
+      onClosed={() => {
+        afterMenu.current?.();
+        afterMenu.current = null;
+      }}
+      trigger={
+        <Button variant="bare" className="sidebar__org-button" aria-label={label}>
+          {face(false)}
+        </Button>
+      }
+    >
+      {can(org, "invite_people") && (
+        <MenuItem
+          icon="personAdd"
+          onSelect={() => {
+            // The workspace's invite dialog (ADR 0090), over the page this menu was opened on.
+            if (invite) afterMenu.current = () => invite.open();
+            else settings("members")();
+          }}
+        >
+          {t("shell.invite")}
+        </MenuItem>
+      )}
+      <MenuItem icon="members" onSelect={settings("members")}>
+        {t("shell.members")}
+      </MenuItem>
+      <MenuItem icon="apps" onSelect={settings("connectors")}>
+        {t("settings.section.connectors")}
+      </MenuItem>
+      {can(org, "manage_agents") && (
+        <MenuItem icon="agent" onSelect={settings("access")}>
+          {t("settings.section.access")}
+        </MenuItem>
+      )}
+      <MenuItem icon="book" onSelect={settings("skills")}>
+        {t("settings.section.skills")}
+      </MenuItem>
+      <MenuItem icon="settings" onSelect={settings()}>
+        {t("shell.workspaceSettings")}
+      </MenuItem>
+      <MenuSeparator />
+      <MenuWorkspaces />
+    </Menu>
   );
 }
 

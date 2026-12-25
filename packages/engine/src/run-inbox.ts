@@ -16,21 +16,25 @@ import {
   schema,
   sql,
 } from "@agenteschat/db";
+import { readsOfRun } from "./agents-dm-reads";
 import { scalarParams } from "./approvals";
 import { runAuthorityById } from "./authority";
+import { callAskBehind } from "./calls/asked";
 import { mayJoin, type RunTrigger, startOrJoinRun } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import type { Message } from "./messages";
+import { callAskOf } from "./notices";
 import { admitHeld, WITHHELD_TEXT } from "./personal-agents/admit";
 import { audienceShared } from "./personal-agents/gate";
 import { personalMessageSql } from "./personal-agents/manage";
 import { absorbMessages } from "./personal-agents/provenance";
 import { stripSentinel } from "./reply-policy";
 import { holdsMessages } from "./run-hold";
+import type { StoredTranscript } from "./run-resume";
 import { inChannelRun } from "./run-scope";
-import { type AgentRun, addRunStep, BOUNDARY_IN_FLIGHT, replyThreadOf } from "./runs";
+import { type AgentRun, addRunStep, BOUNDARY_IN_FLIGHT, longWaitOf, replyThreadOf } from "./runs";
 
 const { agentConsultations, agentRunSteps, agentRuns, agentWorks, agents, approvals, channels, messages, users } =
   schema;
@@ -44,6 +48,29 @@ const { agentConsultations, agentRunSteps, agentRuns, agentWorks, agents, approv
  * on a dead run; the sweeper is the safety net.
  */
 export const ACTIVE_RUN_STATUSES = ["queued", "running", "waiting_approval", "waiting_input"] as const;
+
+/** One copy even when a request withdrawal and steer_work both pass on the same message. */
+export const appendToWorkInbox = (id: string) =>
+  sql`case when ${id}::uuid = any(${agentRuns.pendingMessageIds})
+    or exists (select 1 from ${messages} m where m.org_id = ${agentRuns.orgId} and m.id = ${id}::uuid
+      and m.meta->'steeredRunIds' ? ${agentRuns.id}::text)
+    then ${agentRuns.pendingMessageIds} else array_append(${agentRuns.pendingMessageIds}, ${id}::uuid) end`;
+
+/** Record the destination in the same transaction as the delivery. The worker reads the change as part
+ * of its job. An unfinished part still gets its own follow-up at the end. */
+export async function markPassedOn(tx: Executor, orgId: string, id: string, workId: string, runId?: string) {
+  const work = sql`jsonb_set(${messages.meta}, '{steeredWorkIds}',
+    (coalesce(${messages.meta}->'steeredWorkIds', '[]'::jsonb) - ${workId}::text) || jsonb_build_array(${workId}::text))`;
+  await tx
+    .update(messages)
+    .set({
+      meta: runId
+        ? sql`jsonb_set(${work}, '{steeredRunIds}',
+          (coalesce(${messages.meta}->'steeredRunIds', '[]'::jsonb) - ${runId}::text) || jsonb_build_array(${runId}::text))`
+        : work,
+    })
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, id)));
+}
 
 /**
  * Why a run's unread messages were handed on (kept on the run's trail). `held`: the run waits on
@@ -121,6 +148,28 @@ export async function queueOnRun(tx: Executor, runId: string, messageId: string)
     )
     .returning({ id: agentRuns.id });
   return queued.length > 0;
+}
+
+/**
+ * Keeps a message for after the run's task (`afterMessageIds`), never read by its steps, only while the run is still
+ * active: its end hands it on to a run of its own (`takeToHandOn`). Idempotent. False: the run ended.
+ */
+export async function waitOnRun(
+  tx: Executor,
+  runId: string,
+  messageId: string,
+  statuses: readonly AgentRun["status"][] = ACTIVE_RUN_STATUSES,
+): Promise<boolean> {
+  const kept = await tx
+    .update(agentRuns)
+    .set({
+      afterMessageIds: sql`case when ${messageId}::uuid = any(${agentRuns.afterMessageIds})
+        then ${agentRuns.afterMessageIds} else array_append(${agentRuns.afterMessageIds}, ${messageId}::uuid) end`,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(agentRuns.id, runId), inArray(agentRuns.status, [...statuses])))
+    .returning({ id: agentRuns.id });
+  return kept.length > 0;
 }
 
 /**
@@ -338,8 +387,8 @@ export async function handOnMessages(
 }
 
 /**
- * Takes unread messages out of a run's inbox (all of them, or those of `only` still there) to hand them on. All of
- * them takes what waits for after its task too (`afterMessageIds`): an ending's hand-off. A question or note from
+ * Takes unread messages out of a run's inbox (all of them, or those of `only` still there) to hand them on, what waits
+ * for after its task included (`afterMessageIds`). A question or note from
  * another agent among them is no longer this run's to answer: its row waits on no run until the run that takes it
  * adopts it (`handOn`), and past its deadline it expires (ADR 0095).
  */
@@ -353,14 +402,14 @@ async function takeToHandOn(db: Database, run: Pick<AgentRun, "id" | "orgId">, o
       .where(eq(agentRuns.id, run.id))
       .for("update");
     const pending = row?.pending ?? [];
-    const after = only ? [] : (row?.after ?? []).filter((id) => !pending.includes(id));
-    const ids = only ? pending.filter((id) => only.includes(id)) : [...pending, ...after];
+    const after = (row?.after ?? []).filter((id) => !pending.includes(id));
+    const ids = [...pending, ...after].filter((id) => !only || only.includes(id));
     if (ids.length === 0) return [];
     await tx
       .update(agentRuns)
       .set({
         pendingMessageIds: pending.filter((id) => !ids.includes(id)),
-        ...(only ? {} : { afterMessageIds: [] }),
+        afterMessageIds: after.filter((id) => !ids.includes(id)),
       })
       .where(eq(agentRuns.id, run.id));
     await tx
@@ -386,8 +435,8 @@ async function takeToHandOn(db: Database, run: Pick<AgentRun, "id" | "orgId">, o
 export async function releaseHeldInbox(db: Database, pubsub: PubSub | undefined, runId: string) {
   const [row] = await db.select().from(agentRuns).where(eq(agentRuns.id, runId));
   // What waits for after its task waits no longer behind the decision either (`releaseInbox` takes it).
-  if (!row || row.pendingMessageIds.length + row.afterMessageIds.length === 0 || !(await holdsMessages(db, row)))
-    return null;
+  if (!row || row.pendingMessageIds.length + row.afterMessageIds.length === 0) return null;
+  if (!(await holdsMessages(db, row))) return releaseWaitingAsks(db, pubsub, row);
   const kept = row.workId ? await passedOnTo(db, row.orgId, row.workId, row.pendingMessageIds) : [];
   if (kept.length === 0) return releaseInbox(db, pubsub, row, { reason: "held" });
   return handOnMessages(
@@ -395,6 +444,32 @@ export async function releaseHeldInbox(db: Database, pubsub: PubSub | undefined,
     pubsub,
     row,
     row.pendingMessageIds.filter((id) => !kept.includes(id)),
+  );
+}
+
+/**
+ * What others asked out loud in the same call waits for the end of work under way (`startOrJoinRun`), not for a person's
+ * answer or a plan's reset: a run parked on either lets it go. A wait of moments (a line for its computer) doesn't.
+ */
+async function releaseWaitingAsks(db: Database, pubsub: PubSub | undefined, run: AgentRun) {
+  const moments = (run.transcript as StoredTranscript | null)?.waitingForBrain && !longWaitOf(run);
+  if (run.status !== "waiting_input" || moments || run.afterMessageIds.length === 0) return null;
+  if (!(await callAskBehind(db, run))) return null;
+  const asks = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, run.orgId),
+        inArray(messages.id, run.afterMessageIds),
+        sql`${messages.meta}->'notice'->>'kind' in ('call_ask', 'consult_reply')`,
+      ),
+    );
+  return handOnMessages(
+    db,
+    pubsub,
+    run,
+    asks.map((m) => m.id),
   );
 }
 
@@ -432,6 +507,18 @@ const heldHereWhere = (
     or(eq(agentRuns.threadRootId, run.threadRootId), replyThreadOf(run) ? undefined : inChannelRun(sql`${agentRuns}`)),
   );
 
+/** Of those requests, the ones made for whom this run works for, in a room the agent shares with nobody (`readsOfRun`). */
+async function forSameReader<T extends { runId: string | null }>(
+  db: Executor,
+  run: Pick<AgentRun, "id" | "orgId" | "channelId">,
+  rows: T[],
+): Promise<T[]> {
+  const reads = rows.length > 0 ? await readsOfRun(db, run) : null;
+  if (!reads) return rows;
+  const mine = await Promise.all(rows.map((r) => r.runId !== null && reads.ofRun(r.runId)));
+  return rows.filter((_, i) => mine[i]);
+}
+
 /**
  * What a run's new requests wait for once approved (`approvals.after_ids`, ADR 0182 addendum of 2026-11-24): the
  * requests `heldHere` tells it about that were asked before it started. A background run is told none.
@@ -453,12 +540,12 @@ export async function heldHereIds(
 ): Promise<string[]> {
   if (run.background) return [];
   const rows = await db
-    .select({ id: approvals.id })
+    .select({ id: approvals.id, runId: approvals.runId })
     .from(approvals)
     .innerJoin(agentRuns, eq(agentRuns.id, approvals.runId))
     .where(and(heldHereWhere(run), lt(approvals.createdAt, run.createdAt)))
     .limit(50);
-  return rows.map((r) => r.id);
+  return (await forSameReader(db, run, rows)).map((r) => r.id);
 }
 
 /**
@@ -473,7 +560,7 @@ export async function heldHere(
   db: Executor,
   run: Pick<AgentRun, "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
 ): Promise<string | null> {
-  const rows = await db
+  const held = await db
     .select({
       id: approvals.id,
       runId: approvals.runId,
@@ -485,7 +572,8 @@ export async function heldHere(
     .innerJoin(agentRuns, eq(agentRuns.id, approvals.runId))
     .where(heldHereWhere(run))
     .orderBy(asc(approvals.createdAt))
-    .limit(10);
+    .limit(50);
+  const rows = (await forSameReader(db, run, held)).slice(0, 10);
   if (rows.length === 0) return null;
   // What a sibling run held to an audience asked (ADR 0283 §13) reaches this one only as `admitHeld` lets it: else
   // its id and state alone.
@@ -536,6 +624,7 @@ export async function whileHeld(
   const threadId = replyThreadOf(run);
   const rows = await db
     .select({
+      id: messages.id,
       body: messages.body,
       person: users.name,
       userId: messages.authorUserId,
@@ -573,7 +662,11 @@ export async function whileHeld(
   for (const m of rows)
     if (work && m.agent && m.runId && !forAsker.has(m.runId))
       forAsker.set(m.runId, (await runAuthorityById(db, run.orgId, m.runId)).personId === work.asker);
-  const lines = rows.flatMap((m) => {
+  // In a room the agent shares with nobody, only what is for whom this run works for.
+  const reads = await readsOfRun(db, run);
+  const mine = await Promise.all(rows.map((m) => (reads ? reads.ofMessages([m.id]) : true)));
+  const lines = rows.flatMap((m, i) => {
+    if (!mine[i]) return [];
     if (work && (m.agent ? !m.runId || !forAsker.get(m.runId) : m.userId !== work.asker)) return [];
     const text = cutText(stripSentinel(m.body), 1500);
     if (!text) return [];
@@ -672,9 +765,12 @@ async function handOn(
         if (own) await adopt("created" in own ? own.created.id : own.joined, [m.id]);
         continue;
       }
-      // Joined a run that already read its context: the rest go to it too. A new run reads them in its conversation,
-      // but for what it took from outside the thread it answers in: that comes to its inbox.
-      if ("joined" in out || (thread && m.id !== thread && m.threadId !== thread)) await queueOnRun(tx, taker, m.id);
+      // Joined a run that already read its context: the rest go to it too, or wait with the first for the end of the
+      // background work it waits for (`waits`). A new run reads them in its conversation, but for what it took from
+      // outside the thread it answers in: that comes to its inbox.
+      if ("joined" in out && out.waits) await waitOnRun(tx, taker, m.id);
+      else if ("joined" in out || (thread && m.id !== thread && m.threadId !== thread))
+        await queueOnRun(tx, taker, m.id);
       taken.push(m.id);
     }
     await adopt(taker, taken);
@@ -707,6 +803,8 @@ async function handOn(
       threadId: replyThreadOf(started.created),
       agentId: run.agentId,
       runId: newRunId,
+      // The call's stage shows work asked there (`publishDelivery`).
+      ...(callAskOf(last.meta) ? { background: true as const } : {}),
     });
   }
   return { runId: newRunId, messageIds };

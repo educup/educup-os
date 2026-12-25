@@ -4,8 +4,8 @@
 //! to do, and a web view's process that ended.
 
 use std::io::Write;
-use std::path::Path;
-use std::sync::{mpsc, Condvar, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{mpsc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Manager};
@@ -77,11 +77,25 @@ impl Watched {
         waited
     }
 }
+/// Background log writer so `note()` never blocks the main thread on disk I/O.
+static LOG_WRITER: OnceLock<mpsc::Sender<(PathBuf, String, String)>> = OnceLock::new();
 
-/// One line in the log.
+fn log_writer() -> &'static mpsc::Sender<(PathBuf, String, String)> {
+    LOG_WRITER.get_or_init(|| {
+        let (tx, rx) = mpsc::channel::<(PathBuf, String, String)>();
+        let _ = std::thread::Builder::new().name("window-log-writer".into()).spawn(move || {
+            for (dir, version, what) in rx {
+                write_line(&dir, &version, &what);
+            }
+        });
+        tx
+    })
+}
+
+/// One line in the log (queued off the main thread).
 pub fn note(app: &AppHandle, what: &str) {
     if let Ok(dir) = app.path().app_log_dir() {
-        write_line(&dir, &app.package_info().version.to_string(), what);
+        let _ = log_writer().send((dir, app.package_info().version.to_string(), what.to_string()));
     }
 }
 
@@ -143,6 +157,8 @@ pub fn start(app: &AppHandle) {
 /// neither this thread nor the main one wakes.
 fn watch(app: &AppHandle) {
     let mut woken = false;
+    // Only one ping at a time. Reuse its slot, and never make the UI wait for the watcher.
+    let (tx, rx) = mpsc::sync_channel(1);
     loop {
         if woken {
             std::thread::sleep(STALL);
@@ -157,11 +173,11 @@ fn watch(app: &AppHandle) {
                 continue;
             }
         }
-        let (tx, rx) = mpsc::channel::<()>();
+        let reply = tx.clone();
         let asked = Instant::now();
         if app
             .run_on_main_thread(move || {
-                let _ = tx.send(());
+                let _ = reply.try_send(());
             })
             .is_err()
         {

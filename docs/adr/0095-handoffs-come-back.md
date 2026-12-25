@@ -244,6 +244,28 @@ the deeper ones (lead to helper) nowhere, each opening only its own exchange.
 - **The right hand's prompt** says to hand work for an agent that leads others to that agent once and let it bring in
   its team, never to hand work to its helpers itself.
 
+## Addendum (2026-12-15): a hand-off stays where the person asked
+
+In use, "one subject, one thread" sent the person's conversation into threads: the agent they talked to in a DM
+handed a step on, its answer, its delegates' updates, questions and approvals all went under an earlier message,
+later threads opened under those, and the person no longer knew where the agent was answering. What the person writes
+in the main timeline is answered in the main timeline, and what they write in a thread is answered in that thread.
+
+- **The turn doesn't move.** `tell_agent` and `ask_agent` no longer set `reply_in_thread` on the turn that hands
+  work on (`moveHandOffTurnToThread` is gone), in a channel or a DM: the rest of the turn answers where it was asked,
+  and `consultationOrigin` gives the delegates that same place, so every update, question, card and report of the
+  chain lands there. The agents' own exchange stays one line in the person's conversation that opens their talk.
+- **What this replaces of the 2026-12-11 addendum**: its first bullet, "two requests, two subjects" (two requests in
+  the main timeline that each hand work on join one turn again, as any two messages there do), and the thread listing
+  of the chain for new hand-offs. Threads made before this keep working as they were: their root keeps
+  `meta.handOffThread`, their works their `handed_thread_id`, and a new main-timeline message still never joins them
+  (`askedBy` with `skipHandOff`).
+- **No result comes back from a thread.** The addendum below ("Return the final answer to the conversation that
+  asked", `postHandOffResult`) now acts only on those older threads, the only roots with `meta.handOffThread`: a new
+  hand-off's reports and its coordinator's answer are already where the person asked, each once.
+- **What stays**: one coordinator per job (`leadAlreadyOn`), the lead finishes first (`settleOwed`) and the right
+  hand's prompt.
+
 ## Addendum (2026-12-11): with no step, a talk goes on and the room still gets one agent
 
 With no step to read a message (no Jev, no small model, the plan step off, as on a new self-host signed in to AI plans
@@ -269,3 +291,58 @@ the person had been talking with one of the agents.
   workspace with Jev or a small model routes as before, and nothing a lead carries (its turn on the room's picks,
   `channel.lead_turn` after other agents' work, team-watch's notices of unanswered room messages) reaches a channel
   nobody gave a lead. To keep an agent from answering the room, set it to answer only when mentioned.
+
+## Addendum (2026-12-15) — Return the final answer to the conversation that asked
+
+A person can ask for help in a DM or a channel and keep talking there while the agents work in a thread. If the
+only answer stays in that thread, the next turn can refer to an answer the person never saw.
+
+- When a hand-off moves a turn off the main timeline, `moveHandOffTurnToThread` marks the person's original
+  message with `meta.handOffThread`. The thread keeps the progress, questions, decisions and reports. A new main
+  message starts a separate request. A reply inside the thread still joins the work. An explicit thread or a
+  channel already configured to reply in threads (ADR 0214) keeps its usual destination.
+- `postHandOffResult` returns one quoted reply to the original request after the outstanding consultations report.
+  The coordinator's final answer counts once it has read the return, even if that happened mid-turn. When no
+  relay is needed or the coordinator passes, the result comes from completed reports visible in that same thread.
+  A single report keeps its author. Several come together with each author named. Private exchanges, confidential
+  results and interactive cards stay in their original places.
+- The returned message (`meta.handOffResult`) commits with the run's completion or the claim on the reports.
+  The apps receive the usual message event. Mention handling, notifications and integration callbacks run only on
+  the original. The exchange shows the original once.
+- Routing and duplicate detection use the current conversation. A finished run alone supplies no evidence of a
+  visible answer. Explicit quotes still carry the cited message. Other threads can explain follow-ups as attributed
+  background. A computer session can continue its own root in a thread, but a new main-timeline turn cannot take
+  a session used inside a thread. It reads the returned answer even if the same agent wrote it elsewhere.
+
+## Addendum (2026-12-20): every hand-off for a person leaves its line in the DM of the agent that got it
+
+A heads-up (`tell_agent` with `heads_up: true`, or the same words to a second agent in one run) and a task handed by
+the right hand left no trace in the person's DM with the agent that got it, so what a coordinator passed on for the
+person showed there as nothing, while a question or a job from another agent showed the "A ⇄ B" line. The rule: when
+an agent is asked or handed something by another agent on a person's behalf, that person's DM with it shows the line,
+whichever way it was sent.
+
+- **A heads-up leaves its trace, already closed** (`traceHandOff`): `status` and `answeredAt` from its row, which a
+  heads-up closes as it is written (`delivered`), and `refs.headsUp`. The line draws with no state, opens the two
+  agents' exchange like any other, and the agent reads it as news, never as a job to do (`noticeText`).
+- **A task the right hand hands an agent** (`askAgentToImplement` with `by`, a `note` row whose exchange is the task's
+  conversation) leaves its trace the same way; the line opens that exchange (`handedConversation`).
+- **A later hand-off of the same run** still folds into the run's newest line while that line is out; once that line
+  closed (a heads-up, an answered question), a hand-off still out gets its own line, or its state would never show.
+  The apps fold the closed one into it when they sit together (`talkFolds`).
+- **An agent's @mention that wakes another agent in a channel or thread** for a person (plain mention runs, no
+  consultation row) leaves the same trace in that person's DM with each agent it woke (`traceMention`, which
+  `message.posted` in `jobs.ts` calls once the mention's runs start, best effort), by the same rules, already closed:
+  `refs.mention`, `mentionIn` and `mentionThread` name the message instead of a consultation.
+  The apps draw the one talk line (the web's `AgentTalkLine`, the phone's talk card), and a click opens the mention
+  where it was written, which holds the two agents' exchange (`handOffOf`'s `mention`). It joins no fold, but folds
+  away into the next line between the same two when they sit together (a hand-off the same run sends after the mention,
+  which the engine writes as a line of its own, or a later mention), as any closed line does (`talkFolds`). The agent
+  reads it in that DM as a mention answered where it was written (`noticeText`). A run's earlier line for that agent is
+  the line: a second mention, or one after a hand-off of the same run, adds none, and a mention to an agent the run
+  already asked or handed it to wakes nothing.
+- **Still no line, by design**: no person behind the run (a routine's own work), a person who may not talk to that
+  agent (so never for a mention passed on as a note, `settleReach`: it goes only to agents the person reaches through
+  other agents), a DM the person doesn't have (none is opened for it), the DM where the person asked (the hand-off
+  already shows there), and a mention written anywhere but a channel or its threads (a group DM or a task's
+  conversation: the person reads it there).

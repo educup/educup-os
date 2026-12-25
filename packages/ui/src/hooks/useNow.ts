@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-
 import { onSight, outOfSight } from "../sight";
 import { useLatest } from "./useLatest";
 

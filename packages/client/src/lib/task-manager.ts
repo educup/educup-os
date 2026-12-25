@@ -15,6 +15,7 @@ import { durationText } from "./format";
 import { agentGrammar } from "./grammar";
 import { stopperOf } from "./notices";
 import { usageWhenShort } from "./plan-usage";
+import { taskClock } from "./task-clock";
 import { usageWindowText } from "./usage-pause";
 
 /**
@@ -106,12 +107,10 @@ export function taskWaitWords(
   switch (reason) {
     case "ok":
       // "Esperando você" only when the ok was asked of you; someone else's says whose turn it is without naming them.
-      return {
-        state: s(waitsOnYou(task) ? waitKey(reason) : "taskManager.state.okOther"),
-        next: s("taskManager.wait.okNext"),
-      };
+      // What comes after an ok or an answer goes without saying.
+      return { state: s(waitsOnYou(task) ? waitKey(reason) : "taskManager.state.okOther"), next: null };
     case "answer":
-      return { state: s(waitKey(reason)), next: s("taskManager.wait.answerNext") };
+      return { state: s(waitKey(reason)), next: null };
     // One state whatever holds the turn (its computer's room or its plan sign-in's): it waits its turn in line.
     case "computer_busy":
       return { state: s(waitKey(reason)), next: null };
@@ -310,15 +309,6 @@ export function causeWords(
 
 /** Since when it counts (a long work's start, else the run's), in ms. */
 export const taskSince = (t: Pick<ManagedTask, "startedAt" | "createdAt">) => Date.parse(t.startedAt ?? t.createdAt);
-
-/** "6:12", "1:02:10": the clock of a task, like a process's time. */
-export function taskClock(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = String(s % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
-}
 
 /**
  * A task's "Tempo": its clock while it works or waits its turn ("6:12", "1:02:10"); waiting, how long it has waited

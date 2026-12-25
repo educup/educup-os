@@ -92,7 +92,8 @@ export function crossFade(el: HTMLElement, old: HTMLElement) {
     }
   }
   const calm = prefersReducedMotion();
-  const blur = calm ? "none" : "blur(2px)";
+  const cpuRenderer = typeof document !== "undefined" && document.documentElement.dataset.desktopRenderer === "cpu";
+  const blur = calm || cpuRenderer ? "none" : "blur(2px)";
   for (const child of Array.from(el.children))
     child.animate(
       [
@@ -152,8 +153,10 @@ export const scrollMotion = (): ScrollBehavior => (prefersReducedMotion() ? "aut
 /** `.ac-arrive`'s place in a sequence: it starts `ms` after the click, one place at a time. */
 export const arriveAfter = (ms: number) => ({ "--arrive-delay": `${ms}ms` }) as CSSProperties;
 
-/** Each element's last draw, by `useMorph`'s key (or the hook's own instance). */
-const draws = new Map<unknown, { height: number; copy: HTMLElement | null; owner: object }>();
+/** Each element's last draw, by `useMorph`'s key: its height is null while it isn't drawn (hidden, `display: none`). */
+const draws = new Map<unknown, { height: number | null; copy: HTMLElement | null; owner: object }>();
+/** An element's height, or null while it isn't drawn: a height of nothing it never had to glide from. */
+const drawnHeight = (el: HTMLElement) => (el.getClientRects().length > 0 ? el.getBoundingClientRect().height : null);
 
 /**
  * Glides the element's height from its last draw to this one, after every render. `key` carries that height to
@@ -171,7 +174,7 @@ export function useMorph(
   // the next draw glides from where it stands, never from a height it left long ago.
   const watched = useRef<{ el: HTMLElement; stop: () => void } | null>(null);
   // How it stood when last drawn, kept while its pane is hidden (a conversation behind another), which ends its draw.
-  const stood = useRef<{ el: HTMLElement; id: unknown; height: number } | null>(null);
+  const stood = useRef<{ el: HTMLElement; id: unknown; height: number | null } | null>(null);
   // No dependency list: the height is read after every draw.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -183,7 +186,7 @@ export function useMorph(
       const stop = watchSize(el, () => {
         const now = draws.get(id);
         if (now?.owner !== owner) return;
-        now.height = el.getBoundingClientRect().height;
+        now.height = drawnHeight(el);
         if (stood.current) stood.current.height = now.height;
         return;
       });
@@ -193,7 +196,10 @@ export function useMorph(
     if (last?.copy && !live) crossFade(el, last.copy);
     // Shown again with nothing to glide from: as tall as it stood until the frame's own layout says (`watchSize`).
     const known = fresh && stood.current?.el === el && stood.current.id === id ? stood.current.height : null;
-    const height = last ? glideHeight(el, last.height) : (known ?? el.getBoundingClientRect().height);
+    // Shown again after it was hidden (a request brought to the front of its stack): it shows as it is, never grown from
+    // the nothing it measured while hidden.
+    const drawn = known ?? drawnHeight(el);
+    const height = last?.height != null && drawn !== null ? glideHeight(el, last.height) : drawn;
     stood.current = { el, id, height };
     let copy: HTMLElement | null = null;
     if (live) {

@@ -1,6 +1,7 @@
-import { and, eq, isNotNull, isNull, or, schema, sql } from "@agenteschat/db";
+import { and, eq, inArray, isNotNull, isNull, or, schema, sql } from "@agenteschat/db";
 import { isPersonalDm } from "./dms";
 import type { EngineDeps } from "./executor";
+import { isRightHand, RIGHT_HAND, thinkingAgent } from "./right-hand";
 
 const { agents, channelMembers, channels, machines } = schema;
 
@@ -68,27 +69,61 @@ async function openWeight(deps: Pick<EngineDeps, "db">, where: IntentWhere) {
 
 /**
  * The workspace's own computers in standby that its agents in the conversation (and the agent named) work on: agents
- * not archived nor held by the operator.
+ * not archived nor held by the operator. The right hand's is where the plan that thinks for this person is signed in.
  */
 async function standbyComputers(deps: Pick<EngineDeps, "db">, where: IntentWhere & { channelId: string }) {
   const member = sql`exists (select 1 from ${channelMembers} where ${channelMembers.orgId} = ${where.orgId}
     and ${channelMembers.channelId} = ${where.channelId} and ${channelMembers.agentId} = ${agents.id})`;
-  const rows = await deps.db
-    .selectDistinct({ id: machines.id, agentId: agents.id, scope: agents.scope })
+  const here = await deps.db
+    .select({
+      id: agents.id,
+      orgId: agents.orgId,
+      builtin: agents.builtin,
+      machineId: agents.machineId,
+      ownerUserId: agents.ownerUserId,
+      brain: agents.brain,
+      brainModel: agents.brainModel,
+      brainEffort: agents.brainEffort,
+      brainAccountId: agents.brainAccountId,
+      brainAccountLentBy: agents.brainAccountLentBy,
+      credentialId: agents.credentialId,
+      scope: agents.scope,
+    })
     .from(agents)
-    .innerJoin(machines, and(eq(machines.orgId, agents.orgId), eq(machines.id, agents.machineId)))
     .where(
       and(
         eq(agents.orgId, where.orgId),
         isNull(agents.archivedAt),
         isNull(agents.operatorHoldAt),
-        eq(machines.kind, "managed"),
-        isNull(machines.deletedAt),
-        isNotNull(machines.standbyAt),
+        or(isNotNull(agents.machineId), eq(agents.builtin, RIGHT_HAND)),
         where.agentId ? or(eq(agents.id, where.agentId), member) : member,
       ),
     );
-  return rows;
+  const on = await Promise.all(
+    here.map(async (a) => ({
+      agentId: a.id,
+      scope: a.scope,
+      machineId: isRightHand(a) ? (await thinkingAgent(deps.db, a, where.userId)).machineId : a.machineId,
+    })),
+  );
+  const ids = [...new Set(on.flatMap((a) => a.machineId ?? []))];
+  if (ids.length === 0) return [];
+  const rows = await deps.db
+    .select({ id: machines.id })
+    .from(machines)
+    .where(
+      and(
+        eq(machines.orgId, where.orgId),
+        inArray(machines.id, ids),
+        eq(machines.kind, "managed"),
+        isNull(machines.deletedAt),
+        isNotNull(machines.standbyAt),
+      ),
+    );
+  const asleep = new Set(rows.map((r) => r.id));
+  return on.flatMap(({ agentId, scope, machineId }) =>
+    machineId && asleep.has(machineId) ? [{ id: machineId, agentId, scope }] : [],
+  );
 }
 
 /**

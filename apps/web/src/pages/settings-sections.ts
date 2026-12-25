@@ -3,6 +3,7 @@ import { selfHosted, showsAbout } from "@agenteschat/client/lib/about";
 import { can } from "@agenteschat/client/lib/permissions";
 import { personalSettingsShort, settingsSectionNameKey } from "@agenteschat/client/lib/personal-view";
 import { settingsEntry, settingsNav, teamSettings } from "@agenteschat/client/lib/settings-nav";
+import { isSurfaceLinkResult, type SurfaceLinkResult } from "@agenteschat/client/lib/surface-result";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { IconName } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
@@ -10,10 +11,15 @@ import type { TFunction } from "i18next";
 // Apart from the settings page so the shell (⌘K, the sidebar) and the settings routes' guards can read
 // the sections without loading the page itself.
 
+/** IA e uso's tabs, as a link opens one (`?tab=`). */
+const USAGE_TABS = ["accounts", "agents", "usage", "people"] as const;
+export type UsageTab = (typeof USAGE_TABS)[number];
+
 export type SettingsSection =
   | "account"
   | "appearance"
   | "notifications"
+  | "links"
   | "download"
   | "approvals"
   | "apps"
@@ -55,6 +61,9 @@ export const SETTINGS_SECTIONS: {
   { id: "appearance", icon: "eye", allowed: () => true },
   // What reaches my devices as a notification here (ADR 0071 §8).
   { id: "notifications", icon: "bell", allowed: () => true },
+  // The outside apps linked to my account (ADR 0187, ADR 0344), where the server bridges any. The page also hides it
+  // from an account that may link none of them (`linksShown`).
+  { id: "links", icon: "link", allowed: (_o, server) => server?.surface === true },
   // The desktop app for this computer and the phone apps, for everyone: a tab of Your account.
   { id: "download", icon: "download", allowed: () => true },
   // Who approves for me, and whom I approve for (ADR 0139).
@@ -80,7 +89,9 @@ export const SETTINGS_SECTIONS: {
   { id: "usage", icon: "wallet", allowed: () => true },
   // Only where a billing service runs (ADR 0079), for who may open it.
   { id: "billing", icon: "coin", allowed: (o, server) => !!server?.billingUrl && can(o, "manage_billing") },
-  { id: "connectors", icon: "plug", allowed: () => true },
+  // Apps, what is connected: the app store's icon, as the sidebar draws the store, one icon for apps (ADR 0016 addendum
+  // of 2026-12-13).
+  { id: "connectors", icon: "apps", allowed: () => true },
   // Integration apps (ADR 0251): a tab of Connectors, for who manages connectors.
   { id: "integrations", icon: "bolt", allowed: (o) => can(o, "manage_connectors") },
   // External agents (ADR 0281): a tab of Connectors. Every member's, for their own personal ones (ADR 0283 §10); who
@@ -195,7 +206,7 @@ export function settingsNavModel(
  * `?request={id}&do=approve|deny` (a request to join, from the admins' email),
  * `?delete=1` (the dialog that deletes the workspace, from Geral or Sua conta), `?create=1` (Cargos' Criar cargo, from ⌘K), `?install={link}` (Skills, back from connecting GitHub
  * in Instalar skill: the link to read again, with `agent` when an agent's card opened it) and `?agent={id}`
- * (Auditoria filtered to that agent).
+ * (Auditoria filtered to that agent, Agentes e acesso with it open).
  */
 export const settingsSearch = (
   search: Record<string, unknown>,
@@ -213,12 +224,19 @@ export const settingsSearch = (
   agent?: string;
   /** Uso › Pessoas: the person whose month opens (ADR 0141). */
   person?: string;
-  /** IA e uso, on Contas de IA: a link about the accounts themselves (Uso opens first, ADR 0296). */
-  tab?: "accounts";
+  /** IA e uso: the tab it opens on (Contas without one). */
+  tab?: UsageTab;
   /** Cargos, with Criar cargo open (⌘K). */
   create?: 1;
-  /** Notificações, with the outside chat app's link dialog open (ADR 0187); `asked` from the request's email. */
+  /**
+   * Contas vinculadas, with the outside chat app's link dialog open (ADR 0187); `asked` from the request's email. The
+   * same on Notificações, its old place, goes there.
+   */
   link?: 1 | "asked";
+  /** Contas vinculadas, with that surface's link dialog open (its id): where its sign-in page sends the person back. */
+  surface?: string;
+  /** With `surface`: how that sign-in ended (ADR 0344 §6). */
+  result?: SurfaceLinkResult;
   /** Conectores: the service whose page is open (a store entry's key, or a connection's). */
   service?: string;
 } => ({
@@ -234,8 +252,10 @@ export const settingsSearch = (
   skill: typeof search.skill === "string" ? search.skill : undefined,
   agent: typeof search.agent === "string" ? search.agent : undefined,
   person: typeof search.person === "string" ? search.person : undefined,
-  tab: search.tab === "accounts" ? "accounts" : undefined,
+  tab: USAGE_TABS.find((x) => x === search.tab),
   create: search.create === undefined ? undefined : 1,
   link: search.link === "asked" ? "asked" : search.link === undefined ? undefined : 1,
+  surface: typeof search.surface === "string" && search.surface ? search.surface : undefined,
+  result: isSurfaceLinkResult(search.result) ? search.result : undefined,
   service: typeof search.service === "string" ? search.service : undefined,
 });

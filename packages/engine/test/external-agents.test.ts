@@ -6,7 +6,6 @@ import { and, eq, outsideTransaction, rowsOf, schema, sql } from "@agenteschat/d
 import { issuedBy } from "@agenteschat/db/testing";
 import {
   allowOutbound,
-  allowPrivateOutbound,
   answerChoices,
   authenticateExternalAgent,
   callbackFetch,
@@ -24,7 +23,6 @@ import {
   grantAgentPrincipal,
   handOffExternalRun,
   openPersonAgentDm,
-  outboundFetch,
   PermanentJobError,
   postAsExternalAgent,
   postPersonMessage,
@@ -683,17 +681,16 @@ describe("before each delivery", () => {
 });
 
 describe("callback addresses", () => {
-  test("callbacks are pinned and checked even where private endpoints are on", async () => {
-    allowPrivateOutbound(true);
+  test("callbacks are pinned and checked even where the operator allows its own network", async () => {
+    allowOutbound({ cidrs: ["10.0.0.0/8"] });
     try {
-      // The model endpoints' fetch is the plain one there; a callback's never is.
-      expect(outboundFetch()).toBe(fetch);
+      // What the operator lets workspaces reach on their own network is never a callback's.
       const callback = callbackFetch({ resolveHost: async () => ["10.0.0.7"] });
       await expect(callback("https://hooks.example.com/x", { method: "POST", body: "{}" })).rejects.toBeInstanceOf(
         OutboundAddressError,
       );
     } finally {
-      allowPrivateOutbound(false);
+      allowOutbound({});
     }
   });
 

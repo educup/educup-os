@@ -4,14 +4,14 @@ import { textOf } from "@agenteschat/providers";
 import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
 import { executesHere, RUN_STALE_MS } from "./cancel";
-import { onConsultedRunFinished } from "./consultations";
+import { answersAnotherAgent, onConsultedRunFinished } from "./consultations";
 import { ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { Transcript } from "./executor";
 import { externalWorkingIn } from "./external-agents/working";
 import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
-import { getMessage, insertMessage, messageView } from "./messages";
+import { insertMessage, messageView } from "./messages";
 import { enqueue, jobsOfRun } from "./outbox";
 import { runMessage } from "./personal-agents/admit";
 import { closeRoutineRun } from "./routine-ledger";
@@ -32,7 +32,7 @@ import { cancelSecretRequests, publishSecret, syncSecretMessage } from "./secret
 import { USAGE_WAIT_CODES } from "./usage-pause";
 import { endWork } from "./works";
 
-const { agentRuns, agentRunSteps, outbox, channels, approvals } = schema;
+const { agentRuns, agentRunSteps, outbox, channels, approvals, messages } = schema;
 
 /** A run is resumed at most this many times after a dead worker; then it fails. */
 const MAX_RECOVERIES = 2;
@@ -64,7 +64,13 @@ type RecoveryDeps = { db: Database; pubsub?: PubSub; judge?: Judge | null };
  * `RUN_STALE_MS`) and recovers them. Called on boot and every minute.
  * - Running, between steps (no tool call cut in half): resumed in a new job
  *   from the saved transcript. A computer brain's turn is sent again as cut
- *   off, with what it was asked and the tools it already ran.
+ *   off, with what it was asked, the tools it already ran and the calls whose
+ *   outcome nobody recorded.
+ * - Running with a call begun after its last beat and not answered yet: left
+ *   to the next sweep. A computer brain's turn outlives its worker, and the web
+ *   process answers its calls. That includes a call the agent seems past: with
+ *   subagents it may still be carried out beside the others, and a turn sent
+ *   again meanwhile could do it twice. Past `RUN_STALE_MS` the wait ends.
  * - Running with a tool call cut in half (it may have had effects), or
  *   recovered too often: failed with "Interrupted by a server restart";
  *   what the agent wrote so far is posted (a routine's background run
@@ -108,18 +114,20 @@ export async function recoverStaleRuns(
     // One run that can't be recovered never holds back the others: the next sweep tries it again.
     try {
       const steps = await db
-        .select({ kind: agentRunSteps.kind, data: agentRunSteps.data })
+        .select({ kind: agentRunSteps.kind, data: agentRunSteps.data, at: agentRunSteps.createdAt })
         .from(agentRunSteps)
         .where(eq(agentRunSteps.runId, run.id))
         .orderBy(desc(agentRunSteps.seq))
         .limit(500);
       const recovered = steps.filter((s) => s.kind === "error" && s.data.reason === "recovered").length;
-      const results = new Set(steps.filter((s) => s.kind === "tool_result").map((s) => String(s.data.toolUseId)));
-      const cutTool = steps.some((s) => s.kind === "tool_call" && !results.has(String(s.data.toolUseId)));
+      const left = unansweredCalls(steps, thinksOnComputer(run));
       const beat = run.heartbeatAt ?? run.startedAt ?? run.updatedAt;
       const recent = now.getTime() - beat.getTime() < RESUME_MAX_AGE_MS;
-      if (!cutTool && recent && recovered < MAX_RECOVERIES && run.transcript) {
-        if (await resume(db, run, at, ranSinceLastCall(steps))) out.resumed.push(run.id);
+      const resumable = recent && recovered < MAX_RECOVERIES && run.transcript;
+      if (resumable && left.some((c) => c.at > cutoff)) continue;
+      if (resumable && left.every((c) => c.passed)) {
+        const unknown = [...new Set(left.map((c) => c.name))];
+        if (await resume(db, run, at, ranSinceLastCall(steps), unknown)) out.resumed.push(run.id);
       } else if (await failInterrupted(deps, run, at)) {
         out.failed.push(run.id);
       }
@@ -195,15 +203,53 @@ export async function recoverStaleRuns(
 const thinksOnComputer = (run: Pick<AgentRun, "brain" | "brainSessionId">) =>
   run.brain ? run.brain !== "model" : Boolean(run.brainSessionId);
 
-/** The tools that ran since the run's last model call (its steps, newest first): what a cut computer turn did. */
+/**
+ * The tools that ran since the run's last finished turn (its steps, newest first): what a cut computer turn did, and
+ * before it the turns that paused for a person (`paused`), whose work the pause left half done.
+ */
 function ranSinceLastCall(steps: { kind: string; data: Record<string, unknown> }[]) {
   const names: string[] = [];
   for (const s of steps) {
-    if (s.kind === "model_call") break;
+    if (s.kind === "model_call" && s.data.paused !== true) break;
     if (s.kind === "tool_result" && s.data.isError !== true && typeof s.data.name === "string")
       names.unshift(s.data.name);
   }
   return [...new Set(names)];
+}
+
+type Step = { kind: string; data: Record<string, unknown>; at: Date };
+
+/** The errors a computer turn cut short leaves, sent again after: the run is past what it had open. */
+const TURN_CUT = new Set<unknown>(["brain_dropped", "usage_wait"]);
+
+/**
+ * The run's calls with no result (its steps, newest first). `passed`: its unfinished turn went past the call, which may
+ * or may not have taken effect. The others are what it was in the middle of.
+ *
+ * A finished turn is past all its calls. Within a computer brain's turn, parallel calls look alike in the steps: one
+ * left open with another's result after it may still be running. The agent is past a call only once it made another
+ * call after reading the result of one it began later. A model's own turn runs in the worker, so there only its end
+ * counts. A script's reads (`byScript`) are made inside a call that is still open: they prove nothing.
+ */
+function unansweredCalls(steps: Step[], onComputer: boolean) {
+  type Call = { name: string; at: Date; n: number; laterAnswered: boolean; passed: boolean };
+  const began = new Map<string, number>();
+  const calls = new Map<string, Call>();
+  for (const [n, s] of [...steps].reverse().entries()) {
+    const id = String(s.data.toolUseId);
+    // The turn finished, or an earlier sweep sent it again and told it of these calls.
+    if (s.kind === "model_call" || (s.kind === "error" && s.data.reason === "recovered")) calls.clear();
+    else if (s.kind === "error" && TURN_CUT.has(s.data.reason)) for (const c of calls.values()) c.passed = true;
+    else if (s.kind === "tool_call") {
+      if (onComputer && !s.data.byScript) for (const c of calls.values()) c.passed ||= c.laterAnswered;
+      began.set(id, n);
+      calls.set(id, { name: String(s.data.name), at: s.at, n, laterAnswered: false, passed: false });
+    } else if (s.kind === "tool_result") {
+      calls.delete(id);
+      if (!s.data.byScript) for (const c of calls.values()) c.laterAnswered ||= (began.get(id) ?? 0) > c.n;
+    }
+  }
+  return [...calls.values()];
 }
 
 /**
@@ -225,11 +271,14 @@ async function claimStale(tx: Executor, runId: string, at: SweepTime) {
   return Boolean(claimed);
 }
 
+const outcomeUnknown = (names: string[]) =>
+  `Called in the turn that was cut, with no result recorded: ${names.join(", ")}. Each may or may not have taken effect: check before you call it again.`;
+
 /**
  * Hands the run to a new job: the executor continues from the transcript. False when the run was taken first
  * (`claimStale`).
  */
-async function resume(db: Database, run: AgentRun, at: SweepTime, ran: string[]) {
+async function resume(db: Database, run: AgentRun, at: SweepTime, ran: string[], unknown: string[]) {
   return db.transaction(async (tx) => {
     if (!(await claimStale(tx, run.id, at))) return false;
     // Handed to the dead turn at a tool boundary and never confirmed: read again by the run that goes on.
@@ -242,9 +291,10 @@ async function resume(db: Database, run: AgentRun, at: SweepTime, ran: string[])
       // would be done twice.
       const t = run.transcript as unknown as Transcript;
       const prev = t.interruptedTurn;
+      const asked =
+        prev?.prompt ?? t.turnPrompt ?? (await runMessage(tx, run.orgId, run.id, run.triggerMessageId))?.body ?? "";
       const turn: Transcript["interruptedTurn"] = {
-        prompt:
-          prev?.prompt ?? t.turnPrompt ?? (await runMessage(tx, run.orgId, run.id, run.triggerMessageId))?.body ?? "",
+        prompt: unknown.length > 0 ? `${asked}\n\n${outcomeUnknown(unknown)}` : asked,
         executed: [...new Set([...(prev?.executed ?? []), ...ran])],
         drops: prev?.drops ?? 0,
         ...(prev?.early ? { early: prev.early } : {}),
@@ -317,6 +367,13 @@ async function failInterrupted(deps: RecoveryDeps, run: AgentRun, at: SweepTime)
       .returning();
     const closedSecrets = await cancelSecretRequests(tx, run.id);
     for (const row of closedSecrets) await syncSecretMessage(tx, row);
+    // Work another agent handed it: its asker hears it failed and decides what comes next, so nobody continues it here.
+    const [channel] = await tx
+      .select({ kind: channels.kind, dmKey: channels.dmKey })
+      .from(channels)
+      .where(and(eq(channels.orgId, run.orgId), eq(channels.id, run.channelId)));
+    const handed = channel ? await answersAnotherAgent(tx, run, channel) : false;
+    const continuable = Boolean(t.messages?.length) && !handed;
     // A routine's background run never posts by itself (ADR 0053 §5): its ledger says it was cut off.
     const post = (thread: string | null) =>
       insertMessage(tx, {
@@ -326,10 +383,13 @@ async function failInterrupted(deps: RecoveryDeps, run: AgentRun, at: SweepTime)
         author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
         body: said ? `${said}\n\n${note}` : note,
         // `text`: what the agent wrote; the app explains the interruption in the person's language.
-        meta: { interrupted: { reason: "deploy", text: said } },
+        // `continuable`: Continuar goes on from here (`continueRun`), when there is a conversation to go on with.
+        meta: { interrupted: { reason: "deploy", text: said, ...(continuable ? { continuable: true } : {}) } },
       });
     let message: Awaited<ReturnType<typeof post>> | null = null;
-    if (!run.background) {
+    // Background work has its own terminal message below. A generic interruption posted first would
+    // duplicate it and could expose an unfinished report in the main conversation.
+    if (!run.background && !run.workId) {
       try {
         message = await post(threadId);
       } catch (error) {
@@ -356,7 +416,7 @@ async function failInterrupted(deps: RecoveryDeps, run: AgentRun, at: SweepTime)
     await closeRoutineRun(deps, run, { status: "failed", code: "interrupted" }).catch(() => null);
   }
   const where = { channelId: run.channelId, threadId, agentId: run.agentId, runId: run.id };
-  const bg = run.background ? { background: true as const } : {};
+  const bg = run.background || run.workId ? { background: true as const } : {};
   if (deps.pubsub && result.message) await publishMessageCreated(deps.pubsub, messageView(result.message));
   // Its worker died: its line went with the heartbeat already (ADR 0084 §11); the apps refresh now, and so does the
   // Live Activity of the person behind it (ADR 0210).
@@ -426,7 +486,8 @@ export async function activeRunsIn(db: Database, orgId: string, channelId: strin
     // Asking its computer from the line (`computerWaitOf`) it still waits: no "thinking" row for the ask.
     await db.execute(sql`select r.id, r.agent_id, ${shownStatusSql} as status, r.thread_root_id, r.trigger_message_id, r.started_at,
         r.heartbeat_at, r.working_since, r.created_at, c.kind, array_to_json(r.pending_message_ids || r.after_message_ids) as pending,
-        (r.background or r.work_id is not null) as background, r.reply_in_thread
+        (r.background or r.work_id is not null or exists (select 1 from ${messages} t where t.org_id = r.org_id
+          and t.id = r.trigger_message_id and t.meta->'notice'->>'kind' = 'call_ask')) as background, r.reply_in_thread
       from ${agentRuns} r join ${channels} c on c.id = r.channel_id
       join ${schema.agents} a on a.id = r.agent_id and a.org_id = r.org_id
       where r.org_id = ${orgId}::uuid and r.channel_id = ${channelId}::uuid
@@ -452,7 +513,8 @@ export async function activeRunsIn(db: Database, orgId: string, channelId: strin
     // Sent while it works and not read yet ("lê na próxima pausa"); the rest it already read. A separate request left
     // for after the task (`after_message_ids`) is unread too: a reload never says the agent read it.
     pendingMessageIds: pendingIds(r.pending),
-    // A routine's work, or long work (ADR 0121): it holds no conversation's working row.
+    // A routine's work, long work (ADR 0121), or work asked out loud in a call (its tile shows it): it holds no
+    // conversation's working row.
     background: r.background === true || r.background === "t",
     // It answers in the thread under its trigger (ADR 0214): its own copy, never the channel's setting now.
     replyInThread: r.reply_in_thread === true || r.reply_in_thread === "t",

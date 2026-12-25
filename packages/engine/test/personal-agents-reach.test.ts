@@ -3298,6 +3298,9 @@ describe("round 14 (ADR 0283 §13)", () => {
       targetAgentId: f.agent.id,
       question: "Faça o segredo-151",
       createdAt: new Date(),
+      status: "open" as const,
+      answeredAt: null,
+      closeReason: null,
     };
     // Held to Carla alone: Bruno's DM gets no copy.
     await absorb(f.db, f.org.id, asking.runId, { audience: [w.carla.id], reached: true });

@@ -42,6 +42,7 @@ import {
   Text,
   useTheme,
 } from "@/ui";
+import { useUnsavedGuard } from "../settings/parts";
 import { Note } from "./parts";
 
 /**
@@ -69,6 +70,7 @@ export function EndpointForm({
   const [failed, setFailed] = useState(false);
   const [saved, setSaved] = useState<{ key: Credential; checks: EndpointCheck[] } | null>(null);
   const [closing, setClosing] = useState(false);
+  useUnsavedGuard(!saved && (typed.trim() !== "" || JSON.stringify(draft) !== JSON.stringify(emptyEndpointDraft())));
   const [query, setQuery] = useState("");
   const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set());
   const search = (next: string) => {
@@ -306,7 +308,7 @@ export function EndpointForm({
               />
             ) : null}
             {shown.length === 0 ? (
-              <GroupedFooter>{t("endpoint.noMatch", { query: query.trim() })}</GroupedFooter>
+              <GroupedFooter>{t("common.noMatch", { q: query.trim() })}</GroupedFooter>
             ) : (
               <GroupedList>
                 {shown.map((m) => (
@@ -330,6 +332,7 @@ export function EndpointForm({
                 const problem = pricesProblem(m);
                 const badWindow = parseContextWindow(m.context) === null;
                 const assumed = assumedWindow(m);
+                const window = assumed ? formatTokensShort(t, i18n.language, assumed) : undefined;
                 return (
                   <View key={m.id} style={styles.gap}>
                     <GroupedHeader>{`${m.id} · ${t("endpoint.priceUnit")}`}</GroupedHeader>
@@ -356,7 +359,7 @@ export function EndpointForm({
                         <TextInput
                           value={m.context}
                           onChangeText={(v) => setModel(m.id, { context: v })}
-                          placeholder={assumed ? formatTokensShort(t, i18n.language, assumed) : undefined}
+                          placeholder={window}
                           placeholderTextColor={c.faint}
                           autoCapitalize="none"
                           accessibilityLabel={t("endpoint.contextFor", { model: m.id })}
@@ -365,6 +368,10 @@ export function EndpointForm({
                       </GroupedField>
                       <GroupedRow
                         label={t("endpoint.readsImages")}
+                        hint={{
+                          name: t("common.about", { label: t("endpoint.readsImages") }),
+                          text: t("endpoint.imagesHelp"),
+                        }}
                         toggle={endpointImagesOn(draft.style, m)}
                         onPress={() => setModel(m.id, { images: !endpointImagesOn(draft.style, m) })}
                       />

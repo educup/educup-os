@@ -19,7 +19,7 @@ import {
   widgetStepWords,
 } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
-import { taskClock } from "@agenteschat/client/lib/task-manager";
+import { taskClock } from "@agenteschat/client/lib/task-clock";
 import {
   sizeToLayout,
   WIDGET_FORMATS,
@@ -478,7 +478,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
           </Text>
         ) : null}
         {aiWay && "connect" in aiWay ? (
-          <Button size="sm" variant="secondary" label={t("noAi.action")} onPress={aiWay.connect} />
+          <Button size="sm" variant="secondary" label={t("connectAi.title.any")} onPress={aiWay.connect} />
         ) : null}
       </View>
     );
@@ -634,11 +634,12 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
  */
 function BuildClock({ since, onStop, waiting }: { since: number; onStop: () => void; waiting: boolean }) {
   const { t } = useTranslation();
+  const { reducedMotion } = useTheme();
   const elapsed = Math.max(0, useNow(1000) - since);
   return (
     <View style={styles.gap8}>
       {!waiting && elapsed >= WIDGET_STILL_MS ? (
-        <Animated.View entering={FadeIn.duration(200)}>
+        <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(200)}>
           <Text variant="caption" tone="faint">
             {t("dashboards.newWidget.stillWorking")}
           </Text>

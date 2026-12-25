@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { CODEX_EFFORT_PROTOCOL } from "@agenteschat/adapters";
 import { eq, schema, sql } from "@agenteschat/db";
@@ -31,6 +31,7 @@ import { recordToolCall } from "../src/agent-audit";
 import { type BrainTurnRequest, CodexBrain } from "../src/brains/codex";
 import { resolveBrain } from "../src/brains/select";
 import { isNoReply } from "../src/context";
+import { cronOccurrences } from "../src/cron";
 import { BRAIN_IDLE_TIMEOUT_MS } from "../src/machine-hub";
 import { ROUTINE_STALL_MS } from "../src/routine-firing";
 import { OUTSIDE_REFUSAL } from "../src/tools/run-policy";
@@ -54,6 +55,46 @@ describe("cron in a time zone", () => {
     );
     expect(iso(nextCronTime("*/15 * * * *", "UTC", new Date("2026-10-16T13:07:00Z")))).toBe("2026-10-16T13:15:00.000Z");
     expect(iso(nextCronTime("0 8 1 * *", "UTC", new Date("2026-10-16T00:00:00Z")))).toBe("2026-11-01T08:00:00.000Z");
+  });
+
+  test("one pass over a schedule counts slots once across DST and respects both bounds and the limit", () => {
+    const range = (expr: string, from: string, to: string, limit = 8) =>
+      cronOccurrences(expr, "America/New_York", new Date(from), new Date(to), limit).map(iso);
+    expect(range("*/15 2,3 * * *", "2026-03-08T05:00Z", "2026-03-08T07:45Z")).toEqual([
+      "2026-03-08T07:00:00.000Z",
+      "2026-03-08T07:15:00.000Z",
+      "2026-03-08T07:30:00.000Z",
+    ]);
+    expect(range("30 1 * * *", "2026-11-01T05:30Z", "2026-11-01T07:30Z")).toEqual(["2026-11-01T05:30:00.000Z"]);
+    expect(range("30 1 * * *", "2026-11-01T05:30:00.001Z", "2026-11-01T07:30Z")).toEqual([]);
+    expect(range("*/15 * * * *", "2026-12-18T21:00Z", "2026-12-25T21:00Z", 5)).toHaveLength(5);
+    expect(range("*/15 * * * *", "2026-12-18T21:00Z", "2026-12-25T21:00Z", 0)).toEqual([]);
+  });
+
+  test("the four-year search limit applies between slots, not to the whole calendar", () => {
+    const dates = cronOccurrences("0 0 1 1 *", "UTC", new Date("2021-01-01T00:00Z"), new Date("2027-01-01T00:00Z"), 10);
+    expect(dates.map((d) => d.getUTCFullYear())).toEqual([2021, 2022, 2023, 2024, 2025, 2026]);
+  });
+
+  test("a dense schedule only converts the slots it needs, including a shifted lower bound", () => {
+    const start = new Date("2026-12-18T21:00:00Z");
+    const end = new Date("2026-12-25T21:00:00Z");
+    const calls = spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+    try {
+      expect(cronOccurrences("*/15 * * * *", "America/Sao_Paulo", start, end, 5).map(iso)).toEqual([
+        "2026-12-18T21:00:00.000Z",
+        "2026-12-18T21:15:00.000Z",
+        "2026-12-18T21:30:00.000Z",
+        "2026-12-18T21:45:00.000Z",
+        "2026-12-18T22:00:00.000Z",
+      ]);
+      // A count of work, independent of test machine speed. Scanning from midnight would cost hundreds.
+      expect(calls.mock.calls.length).toBeLessThan(30);
+    } finally {
+      calls.mockRestore();
+    }
+    const gap = new Date("2026-03-08T07:00:00Z");
+    expect(cronOccurrences("30 2 * * *", "America/New_York", gap, new Date(gap.getTime() + 1), 1)).toEqual([gap]);
   });
 
   test("DST: a skipped local time moves forward (as in rules); a repeated one runs once", () => {
@@ -915,7 +956,7 @@ test("a run with nothing moving in it for 20 minutes is let go, and the next slo
 
   // The stuck run ended (`stalled`) instead of holding the routine, and its agent run was stopped quietly.
   expect(await ledger()).toEqual([
-    ["canceled", "stalled"],
+    ["failed", "stalled"],
     ["started", null],
   ]);
   const runs = await f.db.select().from(schema.agentRuns).orderBy(schema.agentRuns.createdAt);
@@ -929,7 +970,7 @@ test("the sweep lets a quiet run go even when no new slot wants its place", asyn
 
   expect(await reapRoutineRuns(deps)).toBe(1);
 
-  expect(await ledger()).toEqual([["canceled", "stalled"]]);
+  expect(await ledger()).toEqual([["failed", "stalled"]]);
   const [rr] = await f.db.select().from(schema.routineRuns);
   expect(rr?.finishedAt).not.toBeNull();
   // A run still moving is left alone: the rule is silence, not age.

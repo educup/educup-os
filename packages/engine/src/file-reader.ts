@@ -2,6 +2,7 @@ import { inflateSync } from "node:zlib";
 import { PDF_MEDIA_TYPE, type ToolImage } from "@agenteschat/providers";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
 import { decodeXmlEntities, formatBytes, tableToCsv, textOfBytes } from "./format";
+import { OFFICE_PART_BYTES } from "./office/limits";
 import { untrustedBlock } from "./untrusted";
 import { inflateZipEntry, listZip, type ZipListing } from "./zip";
 
@@ -21,8 +22,6 @@ export const MODEL_PDF_PAGES = 100;
 const ANY_TEXT_BYTES = 5_000_000;
 /** A declared text type (`text/csv`, `application/json`, YAML, XML): decoded at any size, `read_artifact` pages it. */
 const TEXT_TYPE = /^text\/|json|xml|yaml/;
-/** One part of an Office file (a sheet, the document's XML) inflated, at most: also all of one an app reads (ADR 0198). */
-export const OFFICE_PART_BYTES = 40_000_000;
 /** A PDF's text a connection that takes no PDFs reads in its place, at most (about 12,000 tokens). */
 export const MODEL_PDF_TEXT_CHARS = 50_000;
 /** The pages and time spent reading a PDF's text: past them the rest goes unread, and the AI is told so. */

@@ -176,6 +176,51 @@ describe("Configurações → Armazenamento", () => {
     );
   });
 
+  test("what each agent keeps on the workspace computer: the largest first, five, then all of them", async () => {
+    const state = withRightHand(seedState());
+    const ada = state.agents[0] as (typeof state.agents)[number];
+    // Worst case: a hundred agents more, long names, and one home past a petabyte.
+    const long = "Assistente de pesquisa e operações financeiras internacionais";
+    const many = Array.from({ length: 100 }, (_, i) => ({
+      ...ada,
+      id: `agent-many-${i}`,
+      name: `${long} ${i}`,
+      handle: `many${i}`,
+    }));
+    state.agents.push(...many);
+    const api = createFakeApi(state);
+    const machines = fakeMachinesOf.get(api);
+    machines?.setSetup({ state: "ready", machineId: "machine_1" });
+    const agents = Object.fromEntries([
+      [ada.id, 1_234_567.8],
+      ...many.map((a, i) => [a.id, i + 0.5]),
+      // An agent removed since the measure: not listed.
+      ["agent-gone", 999],
+    ]);
+    machines?.pair({
+      name: "Computador da Acme",
+      kind: "managed",
+      os: "other",
+      disk: { freeGb: 50, use: 0.75, sharedGb: 2, sizeGb: 200, parts: null, agents },
+    });
+    await renderApp(`/org/${ORG_ID}/settings/storage`, { api });
+    await settle(5);
+    const card = screen().getByRole("region", { name: "Armazenamento por agente" });
+    const rows = () => [...card.querySelectorAll(".ac-setrow")].map(text);
+    expect(rows()).toEqual([
+      "Ada1.206 TB",
+      `${long} 99100 GB`,
+      `${long} 9899 GB`,
+      `${long} 9798 GB`,
+      `${long} 9697 GB`,
+    ]);
+    await click(within(card).getByRole("button", { name: "Ver todos os 101" }));
+    expect(rows()).toHaveLength(101);
+    expect(rows().at(-1)).toBe(`${long} 0512 MB`);
+    await click(within(card).getByRole("button", { name: "Mostrar menos" }));
+    expect(rows()).toHaveLength(5);
+  });
+
   test("almost out of room on the Cloud: the bigger disk another plan gives, the way there for the payer, whom to ask for others", async () => {
     const offer = async (payer: { you: boolean; name: string | null }, use: number) => {
       cleanup();
@@ -204,10 +249,10 @@ describe("Configurações → Armazenamento", () => {
     // Filling up, not yet at the last line: no offer.
     expect(text(await offer({ you: true, name: null }, 0.9))).not.toContain("1.000 GB");
     const payer = await offer({ you: true, name: null }, 0.96);
-    expect(text(payer)).toContain("Outro plano vem com um disco de 1.000 GB.");
+    expect(text(payer)).toContain("Outro plano vem com 1.000 GB de armazenamento.");
     expect(within(payer).getByRole("button", { name: "Ver o plano" })).toBeTruthy();
     const other = await offer({ you: false, name: "Bia" }, 0.96);
-    expect(text(other)).toContain("Outro plano vem com um disco de 1.000 GB. Peça a Bia, que paga o plano.");
+    expect(text(other)).toContain("Outro plano vem com 1.000 GB de armazenamento. Peça a Bia, que paga o plano.");
     expect(within(other).queryByRole("button", { name: "Ver o plano" })).toBeNull();
   });
 
@@ -280,6 +325,46 @@ describe("Configurações → Armazenamento", () => {
     const cloudDisk = { storagePlatform: { kind: "disk", folder: null } as StoragePlatform, storageUsage: held(0) };
     expect((await lines(cloudDisk, { cloud: true }))[1]).toBe("Nenhum arquivo ainda");
     expect((await lines(cloudDisk, { cloud: true, en: true }))[1]).toBe("No files yet");
+  });
+
+  test("storage is one bar against the plan's number: the files and the workspace computer, then what is free", async () => {
+    const api = createFakeApi(
+      withRightHand(
+        seedState({
+          storageUsage: { platformBytes: 3.2 * GB, ownBucketBytes: 0, disk: null },
+          limits: {
+            members: { used: 2, limit: null },
+            storage: { usedBytes: 3.2 * GB, limitBytes: 200 * GB, ownStorage: false },
+            uploads: { usedBytes24h: 0, limitBytesPerDay: null },
+          },
+        }),
+      ),
+    );
+    const machines = fakeMachinesOf.get(api);
+    machines?.setSetup({ state: "ready", machineId: "machine_1" });
+    const parts = { projects: 40, apps: 15, agents: 60, caches: 12.5, system: 0 };
+    machines?.pair({
+      name: "Computador da Acme",
+      kind: "managed",
+      os: "other",
+      disk: { freeGb: 60, use: 0.71, sharedGb: 2, sizeGb: 210, parts },
+    });
+    await renderApp(`/org/${ORG_ID}/settings/storage`, { api });
+    await settle(5);
+    const bar = within(section()).getByRole("meter", { name: "Armazenamento" });
+    expect(bar.querySelectorAll(".ac-meter__seg")).toHaveLength(2);
+    expect([...section().querySelectorAll(".storage-legend .plan-legend__item")].slice(0, 3).map(text)).toEqual([
+      "Arquivos 3,2 GB",
+      "Computador do workspace 150 GB",
+      "Livre 47 GB",
+    ]);
+    expect(text(section())).toContain("Vocês usaram 153 GB de 200 GB.");
+    // The computer's own card says what takes its part, with no bar, colors, size or free space of its own.
+    const card = screen().getByRole("region", { name: "Computador do workspace" });
+    expect(text(card.querySelector(".ac-card__head"))).toContain("150 GB em uso");
+    expect(within(card).queryByRole("meter")).toBeNull();
+    expect(card.querySelector(".ac-usage-swatch")).toBeNull();
+    expect(text(card)).not.toContain("Livre");
   });
 
   test("under a storage limit the meter says what the files take, and the option in use doesn't say it again", async () => {

@@ -54,7 +54,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: "tnum";
@@ -66,8 +66,7 @@ body {
 input,
 textarea,
 .dk-path,
-.dk-code-inline,
-.dk-req__quote {
+.dk-code-inline {
   -webkit-user-select: text;
   user-select: text;
 }
@@ -110,7 +109,7 @@ p {
 /* ---------- Shared pieces ---------- */
 .dk-help {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 .dk-faint {
   color: var(--faint);
@@ -122,7 +121,7 @@ p {
 .dk-code-inline {
   font-family: var(--font-mono);
   font-variant-ligatures: none;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--ink2);
   overflow-wrap: anywhere;
 }
@@ -208,7 +207,7 @@ p {
 .dk-org[data-size="lg"] {
   width: 32px;
   height: 32px;
-  font-size: 13px;
+  font-size: var(--text-sm);
   border-radius: 9px 9px 9px 3px;
 }
 /* Whole (a wordmark arrives uncropped), on the web's `.org-mark` plate: only where the surface would hide the ink. */
@@ -235,7 +234,7 @@ p {
   gap: var(--space-1);
 }
 .dk-honest {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--ink2);
 }
 .dk-honest .ac-icon {
@@ -246,7 +245,7 @@ p {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--ink2);
 }
 .dk-reach-stage__line {
@@ -271,10 +270,13 @@ p {
   color: transparent;
   animation: dk-shim 1.6s linear infinite;
 }
+html[data-sight="hidden"] .dk-shimmer {
+  animation-play-state: paused;
+}
 .dk-btn-lg {
   height: 44px;
   padding: 0 20px;
-  font-size: 14.5px;
+  font-size: var(--text-md);
   border-radius: 14px;
 }
 .dk-toast {
@@ -292,7 +294,7 @@ p {
   background: var(--ink);
   color: var(--bg);
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--text-sm);
   box-shadow: var(--e3);
   transition:
     transform 0.35s var(--spring),
@@ -379,7 +381,7 @@ body[data-window="popover"] {
   align-items: center;
   gap: 6px;
   padding: 6px var(--pop-px) var(--space-1);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 16px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -396,13 +398,13 @@ body[data-window="popover"] {
   align-items: center;
   gap: var(--space-2);
   padding: 6px var(--space-2) 2px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 650;
   color: var(--ink2);
 }
 .dk-ohead__end {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--faint);
 }
@@ -428,7 +430,7 @@ body[data-window="popover"] {
 }
 .dk-job__text b {
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 20px;
   display: flex;
   min-width: 0;
@@ -439,7 +441,7 @@ body[data-window="popover"] {
   white-space: nowrap;
 }
 .dk-job__text small {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
   display: flex;
@@ -485,7 +487,7 @@ body[data-window="popover"] {
   min-height: 32px;
   padding: 6px var(--pop-px);
   border-radius: 12px;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 20px;
   font-weight: 500;
 }
@@ -533,11 +535,8 @@ body[data-window="popover"] {
   animation: dk-fade-up 0.2s var(--out) both;
 }
 .dk-sub .dk-mi {
-  font-size: 13px;
+  font-size: var(--text-sm);
   min-height: 30px;
-}
-.dk-sub__hint {
-  padding: var(--space-1) var(--space-2) 2px;
 }
 .dk-empty {
   display: flex;
@@ -550,70 +549,57 @@ body[data-window="popover"] {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
 }
 .dk-empty__text b {
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 20px;
   font-weight: 600;
 }
 /*
  * A note on the popover (Banner, ui/bits.tsx; ADR 0265 §7): a row of its grid, flat on the card (one surface in it).
- * Its glyph on the title's first line, its words on the text edge, its buttons under them; only a title, its one
- * button at the row's end.
+ * Its glyph on the title's first line, the title on the text edge (why behind its ⓘ), its buttons at the row's end,
+ * or under the title when the row has no room for both.
  */
 .dk-banner {
   display: grid;
   grid-template-columns: var(--pop-lead) minmax(0, 1fr);
   column-gap: var(--pop-gap);
-  row-gap: var(--space-2);
   padding: var(--space-2) var(--pop-px);
   animation: dk-fade-up 0.25s var(--out) both;
 }
 .dk-banner__lead {
-  grid-column: 1;
-  grid-row: 1;
   height: 20px;
   display: grid;
   place-items: center;
   color: var(--muted);
 }
-.dk-banner__text {
-  grid-column: 2;
-  grid-row: 1;
+.dk-banner__main {
   min-width: 0;
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dk-banner__text {
+  flex: 1 1 10em;
+  min-width: 0;
 }
 .dk-banner__text b {
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 20px;
   text-wrap: balance;
 }
-.dk-banner__text small {
-  font-size: 12.5px;
-  line-height: 18px;
-  color: var(--muted);
-  text-wrap: pretty;
-}
 .dk-banner__acts {
-  grid-column: 2;
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
   align-items: center;
-}
-.dk-banner[data-inline] {
-  grid-template-columns: var(--pop-lead) minmax(0, 1fr) auto;
-  align-items: center;
-}
-.dk-banner[data-inline] .dk-banner__acts {
-  grid-column: 3;
-  grid-row: 1;
+  margin-inline-start: auto;
 }
 /* A folder request or pick (Popover.tsx): flat on the grid, who and the folder in the lead column, the rest from the
    text edge. */
@@ -640,7 +626,7 @@ body[data-window="popover"] {
 }
 .dk-req__whotext b,
 .dk-req__foldtext b {
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 20px;
   font-weight: 600;
 }
@@ -649,38 +635,19 @@ body[data-window="popover"] {
   align-items: center;
   gap: 6px;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
 }
-.dk-req__quote,
 .dk-req__for,
 .dk-req > .dk-banner__acts {
   margin-left: calc(var(--pop-lead) + var(--pop-gap));
-}
-.dk-req__quote {
-  font-size: 12.5px;
-  line-height: 18px;
-  color: var(--ink2);
-  text-wrap: pretty;
-}
-/* One line, the folder's end in sight: its start gives way with "…" (isolated, it still reads left to right). */
-.dk-req__foldtext .dk-path {
-  display: block;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow-wrap: normal;
-  direction: rtl;
-  text-align: left;
-  line-height: 18px;
-  color: var(--muted);
 }
 .dk-req__for {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
 }
@@ -695,14 +662,14 @@ body[data-window="popover"] {
 .dk-confirm h2 {
   font-family: var(--font-display);
   font-weight: var(--font-display-weight, 300);
-  font-size: 18px;
+  font-size: var(--text-h3);
   line-height: 24px;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
 .dk-confirm p {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   text-wrap: pretty;
 }
@@ -767,7 +734,7 @@ body[data-window="popover"] {
   gap: var(--space-2);
   font-family: var(--font-brand);
   font-weight: 600;
-  font-size: 15px;
+  font-size: var(--text-base);
   color: #fff;
 }
 .dk-choose__main {
@@ -807,7 +774,7 @@ body[data-window="popover"] {
   margin: 0 0 18px -6px;
   padding: 3px 6px;
   border-radius: 8px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
 }
@@ -830,7 +797,7 @@ body[data-window="popover"] {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 /* Its heading, tiles and buttons in the column's own edges, where the field and Connect above sit. */
@@ -861,7 +828,7 @@ body[data-window="popover"] {
 }
 .dk-fr__foundtext small {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 /* Its Copy 8 from the box's edges (`--action-clear`), the box's corner the button's plus that room. */
 .dk-fr__cmd {
@@ -878,7 +845,7 @@ body[data-window="popover"] {
   min-width: 0;
   font-family: var(--font-mono);
   font-variant-ligatures: none;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--ink);
   -webkit-user-select: text;
   user-select: text;
@@ -888,12 +855,6 @@ body[data-window="popover"] {
 }
 /* A command under a line of text (Tailscale's, on Linux). */
 .dk-honest .dk-fr__cmd {
-  margin-top: 6px;
-}
-/* Where to try again, on a line of its own under the fix (its words, its link or its command), as far under it as a
-   command is under its words. */
-.dk-fr__problem .dk-fr__retry {
-  display: block;
   margin-top: 6px;
 }
 /* A short command inside a line of text, with its copy button. */
@@ -940,7 +901,7 @@ body[data-window="popover"] {
   place-items: center;
   font-family: var(--font-dot);
   font-weight: 700;
-  font-size: 13px;
+  font-size: var(--text-sm);
   background: var(--plate);
 }
 /* The install's last line: someone else installs it, with the words to send them. */
@@ -965,7 +926,7 @@ body[data-window="popover"] {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   color: var(--ink2);
   text-wrap: pretty;
 }
@@ -1025,7 +986,7 @@ body[data-window="popover"] {
   user-select: text;
 }
 .dk-fr__question {
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 600;
   max-width: 44ch;
 }
@@ -1057,7 +1018,7 @@ body[data-window="popover"] {
 /* Run agentes.chat here. The window is 600 px tall: a smaller title on one line (the Portuguese one is
    longer), and two fields side by side. */
 .dk-fr__body h1.dk-fr__h1sm {
-  font-size: 28px;
+  font-size: var(--text-h1);
   max-width: none;
 }
 .dk-fr__here {
@@ -1184,22 +1145,22 @@ body[data-window="popover"] {
 }
 .dk-fr__stepname b {
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .dk-fr__stepname small {
   color: var(--faint);
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 /* The step under way's time, on its name's line at the column's right edge. */
 .dk-fr__steptime {
   margin-left: auto;
   padding-left: var(--space-3);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
 .dk-fr__stepline {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .dk-fr__steps .dk-fr__problem {
@@ -1281,7 +1242,7 @@ body[data-window="popover"] {
   background: var(--plate);
   font-family: var(--font-mono);
   font-variant-ligatures: none;
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 1.6;
   color: var(--ink2);
   white-space: pre-wrap;
@@ -1395,7 +1356,7 @@ body[data-window="popover"] {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
 }
@@ -1435,7 +1396,7 @@ body[data-window="popover"] {
   gap: 6px;
   margin: 0;
   padding: 0 var(--pop-px) 0 var(--pop-text);
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
 }
 
@@ -1444,7 +1405,7 @@ body[data-window="popover"] {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 16px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1491,13 +1452,19 @@ body[data-window="popover"] {
 }
 /* A row's title: one size and weight whatever control ends the row (a switch's too). */
 .dk-crow__title {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   flex-wrap: wrap;
+}
+/* With its ⓘ, the title flows as text so the ⓘ follows its last word (`.ac-hintline`). Said here too: where the kit
+   sits in a cascade layer (the site's build), this sheet's flex above would win over the kit and put the ⓘ on a line
+   of its own under the title. */
+.ac-hintline > .dk-crow__title {
+  display: inline;
 }
 /* A chip on a title's line: 8px after the title, or 4px after its ⓘ's glyph (the ⓘ takes no room of its own). The
    chip, not the ⓘ, ends the line. */
@@ -1513,7 +1480,7 @@ body[data-window="popover"] {
 }
 .dk-crow__text small {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   text-wrap: pretty;
   display: flex;
@@ -1560,7 +1527,7 @@ body[data-window="popover"] {
   flex-direction: column;
 }
 .dk-drop__cap {
-  font-size: 11px;
+  font-size: var(--text-xs);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--faint);
@@ -1580,7 +1547,7 @@ body[data-window="popover"] {
 }
 .dk-drop__row b {
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
 }
 .dk-drop__empty {
   padding: var(--space-1) 10px var(--space-2);
@@ -1617,7 +1584,7 @@ body[data-window="popover"] {
 .dk-stepper output {
   min-width: 28px;
   text-align: center;
-  font-size: 15px;
+  font-size: var(--text-base);
 }
 /* A line of buttons under a card's words (an update's Download), 8 apart, 12 under the words. */
 .dk-ver__acts {
@@ -1646,7 +1613,7 @@ body[data-window="popover"] {
 }
 .dk-upd__label {
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
 }
 .dk-upd__cancel {
   margin-left: auto;
@@ -1658,7 +1625,7 @@ body[data-window="popover"] {
   flex-direction: column;
   gap: 6px;
   color: var(--ink2);
-  font-size: 13.5px;
+  font-size: var(--text-sm);
 }
 /* The activity: one grid for every day, so the times share a column as wide as the widest ("9:11 PM" never wraps)
    and end on one edge; then who did it, what, and the result on the content's right edge. */
@@ -1673,14 +1640,19 @@ body[data-window="popover"] {
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
 }
-/* A day's caption in the activity, as a section's: on the lines' edge. */
+/* Older web views can share the columns by laying the cells out on the same grid. */
+@supports not (grid-template-columns: subgrid) {
+  .dk-act > div,
+  .dk-ev {
+    display: contents;
+  }
+  .dk-ev > span {
+    padding-block: var(--space-2);
+  }
+}
 .dk-act__day {
   grid-column: 1 / -1;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--muted);
-  font-weight: 600;
-  margin: var(--space-4) 0 var(--space-1);
+  margin-top: var(--space-4);
 }
 .dk-act > div:first-child .dk-act__day {
   margin-top: 0;
@@ -1690,7 +1662,7 @@ body[data-window="popover"] {
   padding: var(--space-2) 0;
 }
 .dk-ev__tm {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 20px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -1703,9 +1675,9 @@ body[data-window="popover"] {
   padding-top: 1px;
 }
 .dk-ev__tx {
-  flex: 1;
   min-width: 0;
-  font-size: 14px;
+  overflow-wrap: anywhere;
+  font-size: var(--text-md);
   line-height: 20px;
   color: var(--ink2);
 }
@@ -1716,15 +1688,15 @@ body[data-window="popover"] {
 .dk-ev__tx small {
   display: block;
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
 }
 .dk-ev__st {
-  flex: none;
   display: flex;
   align-items: center;
-  height: 20px;
-  color: var(--ok);
+  min-height: 20px;
+  align-self: start;
+  color: var(--muted);
 }
 .dk-act__more {
   display: flex;
@@ -1757,7 +1729,7 @@ body[data-window="popover"] {
   gap: 6px;
   align-items: center;
   padding: var(--space-2) var(--space-3);
-  font-size: 12px;
+  font-size: var(--text-xs);
   background: var(--raised);
   box-shadow: 0 1px 0 var(--line);
 }
@@ -1838,7 +1810,7 @@ body[data-window="notch"] {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 650;
   line-height: 1;
 }
@@ -1867,13 +1839,13 @@ body[data-window="notch"] {
   right: 12px;
 }
 .dk-notch__clock {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
   color: #f2f2ef;
 }
 .dk-notch__row .dk-notch__clock {
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: #7c7c77;
 }
@@ -1918,7 +1890,7 @@ body[data-window="notch"] {
   align-items: center;
   gap: var(--space-2);
   padding-bottom: var(--space-1);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 650;
   color: #7c7c77;
 }
@@ -1946,7 +1918,7 @@ body[data-window="notch"] {
 }
 /* Words wrap: the island grows with them (Notch.tsx measures it), so an ask is never cut at the button. */
 .dk-notch__text b {
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   font-weight: 650;
   overflow-wrap: anywhere;
 }
@@ -1955,7 +1927,7 @@ body[data-window="notch"] {
   flex-wrap: wrap;
   align-items: center;
   gap: 0 6px;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: #aaaaa5;
   overflow-wrap: anywhere;
   text-wrap: pretty;
@@ -1969,7 +1941,7 @@ body[data-window="notch"] {
 .dk-notch__link {
   all: unset;
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: #aaaaa5;
 }

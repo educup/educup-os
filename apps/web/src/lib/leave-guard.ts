@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { holdReload } from "./app-version";
 
 let holding = 0;
@@ -17,4 +18,9 @@ export function holdPage(): () => void {
     release();
     if (--holding === 0) window.removeEventListener("beforeunload", ask);
   };
+}
+
+/** `holdPage` while `active`. */
+export function useLeaveGuard(active: boolean) {
+  useEffect(() => (active ? holdPage() : undefined), [active]);
 }

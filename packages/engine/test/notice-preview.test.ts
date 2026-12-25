@@ -54,3 +54,10 @@ test("old runner wait notes do not name the computer in message previews", () =>
   expect(preview).not.toContain("Laptop");
   expect(preview).not.toContain("private-runner");
 });
+
+test("a reminder's preview says it is one, so the apps label it in the reader's language", () => {
+  expect(previewMeta({ reminder: true, reminderText: "call the bank", routine: { id: "r" } })).toEqual({
+    reminder: true,
+  });
+  expect(previewMeta({ routine: { id: "r" } })).toBeNull();
+});

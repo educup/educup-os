@@ -1,12 +1,14 @@
 import {
   type Agent,
   type ConnectorDef,
+  type PluginDetail,
   type PluginId,
   type PluginInstall,
   type PluginRecipe,
   pluginBusy,
 } from "@agenteschat/client";
-import { pluginKey } from "@agenteschat/client/lib/plugins";
+import type { CodingTile } from "@agenteschat/client/lib/coding-store";
+import { pairingCode, pluginKey } from "@agenteschat/client/lib/plugins";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 
 /**
@@ -25,8 +27,9 @@ export interface PluginTile {
   on: ReadonlySet<string>;
 }
 
-/** One row of the store: a catalog service, or a plugin. */
-export type StoreDef = ConnectorDef | PluginTile;
+export type { CodingTile };
+
+export type StoreDef = ConnectorDef | PluginTile | CodingTile;
 
 export const isPluginTile = (d: StoreDef): d is PluginTile => "recipe" in d;
 
@@ -65,12 +68,6 @@ export function pluginTiles(
 /** The plugin a store key names (`plugin:<id>`), when it is one. */
 export const pluginOfKey = (tiles: readonly PluginTile[], key: string) => tiles.find((p) => p.id === key);
 
-/** Search over a plugin's name, id and what it does (in the app's language). */
-export function searchPlugins(tiles: readonly PluginTile[], query: string, shown: (p: PluginTile) => string) {
-  const q = query.trim().toLowerCase();
-  return q ? tiles.filter((p) => `${p.recipe.id} ${shown(p)}`.toLowerCase().includes(q)) : [...tiles];
-}
-
 /** The agents a plugin goes on: the team's that this person manages; a right hand is someone's own. */
 export const pluginAgents = <T extends Pick<Agent, "canManage" | "builtin">>(agents: readonly T[]) =>
   agents.filter((a) => a.canManage === true && !isRightHand(a));
@@ -102,6 +99,15 @@ export function installLine(
   if (install.status === "waiting") return { text: words.waiting, amber: true };
   if (install.status === "installing") return { text: words.installing, amber: false };
   return { text: [install.account, words.ready].filter(Boolean).join(" · "), amber: false };
+}
+
+/**
+ * What a sign-in with a code typed on the service's page shows (HeyGen's, ADR 0280): the agent at work until the code
+ * comes, then the code, and a new one once it ran out.
+ */
+export function deviceStage(detail: Pick<PluginDetail, "code" | "expired">): "waiting" | "code" | "expired" {
+  if (detail.expired) return "expired";
+  return pairingCode(detail.code) ? "code" : "waiting";
 }
 
 /**

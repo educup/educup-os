@@ -28,7 +28,7 @@ const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 /**
  * The core search index (docs/adr/0017-search-and-context.md):
  * one row per searchable thing (message, context item, issue,
- * file), fed by the outbox. Hybrid: full-text (`tsv`, `simple` config so
+ * file), fed by the outbox. Hybrid: full-text (`foldTsv`, `simple` config so
  * Portuguese and English both work) + pgvector (`embedding`, optional).
  * Visibility travels with the document: `channel_ids` are ALL required (the
  * most restrictive of the sources); empty = visible to the whole org.
@@ -45,7 +45,14 @@ export const searchDocuments = pgTable(
     channelIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
     title: text().notNull().default(""),
     body: text().notNull(),
+    /** Read by nothing: search matches on `foldTsv`. */
     tsv: tsvector().generatedAlwaysAs(sql`to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(body, ''))`),
+    /**
+     * The words search matches and ranks on, accents folded (`search_fold`), stored so a search reads them instead of
+     * folding every matching document's text again. Kept by a trigger (migration 0504) rather than generated: adding a
+     * generated column rewrites the table. Null only on rows from before it, until the boot backfill reaches them.
+     */
+    foldTsv: tsvector(),
     embedding: vector({ dimensions: 1024 }),
     embeddingModel: text(),
     /** When the source was created (recency ranking). */
@@ -63,13 +70,15 @@ export const searchDocuments = pgTable(
       .on(t.sourceId)
       .where(sql`${t.kind} = 'message' and ${t.legacyIndexer} is true`)
       .concurrently(),
-    index("search_documents_tsv_idx").using("gin", t.tsv),
-    // What search matches on: accent-folded (`search_fold`, migration 0421). An expression index rather than a new
-    // stored column, which would rewrite the table and rebuild its vector index. `foldedTsv` in the adapters'
-    // search.ts must stay this exact expression, or the index goes unused.
-    index("search_documents_fold_idx")
-      .using("gin", sql`to_tsvector('simple', search_fold(coalesce(title, '') || ' ' || coalesce(body, '')))`)
-      .concurrently(),
+    // The typo fallback reads a workspace's newest documents of every kind.
+    index().on(t.orgId, t.sourceCreatedAt).concurrently(),
+    // A workspace's documents that have a vector, few beside all of its messages.
+    index("search_documents_org_embedded_idx").on(t.orgId).where(sql`${t.embedding} is not null`).concurrently(),
+    // Migration 0421's index of the words folded from the text is left out here: `backfillFoldedSearch` drops it once
+    // every row has its `fold_tsv`.
+    index("search_documents_fold_tsv_idx").using("gin", t.foldTsv).concurrently(),
+    // The rows the backfill has yet to reach: empty once it is done, which is how search knows it is.
+    index("search_documents_fold_pending_idx").on(t.id).where(sql`fold_tsv is null`).concurrently(),
     index("search_documents_embedding_idx").using("hnsw", t.embedding.op("vector_cosine_ops")),
   ],
 );

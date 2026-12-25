@@ -22,6 +22,7 @@ import {
 import {
   Alert,
   Avatar,
+  AvatarStack,
   Button,
   Card,
   CardHeader,
@@ -147,11 +148,11 @@ function PeopleStack({ people }: { people: Person[] }) {
   const { t } = useTranslation();
   return (
     <span className="roles-row__people">
-      <span className="roles-stack" aria-hidden="true">
+      <AvatarStack className="roles-stack" aria-hidden="true">
         {people.slice(0, 3).map((p) => (
           <Avatar key={p.userId} size="xs" name={p.name} imageUrl={p.avatarUrl ?? p.image} />
         ))}
-      </span>
+      </AvatarStack>
       <span className="roles-row__count tabular" aria-hidden="true">
         {people.length}
       </span>
@@ -503,7 +504,7 @@ function RoleList({ data, people, create }: { data: OrgRoles; people: Person[]; 
       </span>
       {nothing ? (
         <p className="roles-empty ac-actline">
-          <span>{t("rolesPage.noMatch", { q: query.trim() })}</span>
+          <span>{t("common.noMatch", { q: query.trim() })}</span>
           <Button size="sm" variant="ghost" onClick={() => setQuery("")}>
             {t("filters.clearSearch")}
           </Button>

@@ -2,13 +2,11 @@ import { afterEach, expect, test } from "bun:test";
 import { countQueries, eq, schema } from "@agenteschat/db";
 import {
   addChannelMember,
-  createAgent,
   createArtifact,
   createChannel,
   createRole,
   ForbiddenError,
   getArtifact,
-  insertMessage,
   NotFoundError,
   setFileSharing,
   setMemberRoles,

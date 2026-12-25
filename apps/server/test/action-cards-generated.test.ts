@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { createFakeMillionSend } from "@agenteschat/adapters";
 import { type Database, eq, schema } from "@agenteschat/db";
 import {
   type ActionDeps,
@@ -6,6 +7,7 @@ import {
   decideWorkspaceAction,
   insertMessage,
   redoAgentAction,
+  setAgentMailServer,
   type ToolContext,
   undoAgentAction,
   validateJson,
@@ -44,6 +46,9 @@ const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString(
 
 beforeAll(async () => {
   t = await createTestServer({ resolveHost: async () => ["93.184.216.34"] });
+  // Agents' own email is off on a server without it: its actions then only say so.
+  const ms = createFakeMillionSend();
+  setAgentMailServer(ms.mail, null, { orgs: null, appHost: "chat.example.net", dns: ms.resolver });
   const w = await fullWorkspace(t);
   ({ orgId, owner, nina, ctx } = w);
   changes = meanwhile(w);
@@ -71,6 +76,8 @@ beforeAll(async () => {
     "decide_join_request.email": ["asks@example.com"],
     emails: [["new@example.com"], ["new@example.com", "not-an-address"], ["lia@example.com"]],
     timezone: ["Europe/Lisbon", "workspace", "Mars/Olympus"],
+    domain: ["example.org", "not a domain"],
+    list: [["ada@example.com"], ["@example.com"], ["nobody"]],
     until: [inDays(1), inDays(-1), "tomorrow"],
     start: [inDays(5), "tomorrow"],
     end: [inDays(6), "tomorrow"],
@@ -116,7 +123,10 @@ beforeAll(async () => {
     "stop_kpi.name": ["First"],
   };
 });
-afterAll(() => t?.close());
+afterAll(() => {
+  setAgentMailServer(null);
+  return t?.close();
+});
 
 // ── Inputs from a schema ─────────────────────────────────────────────────────
 

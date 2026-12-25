@@ -5,6 +5,7 @@
 import {
   consultsIn,
   type LiveRun,
+  type Message as MessageType,
   runsInChannel,
   TYPING_LINGER_MS,
   typingIn,
@@ -29,11 +30,13 @@ import {
 import { returnsHere } from "@agenteschat/client/lib/agent-work";
 import { consultsForLine } from "@agenteschat/client/lib/consult-group";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { type WorkBelow, worksBelow } from "@agenteschat/client/lib/long-work";
+import type { ConversationWait } from "@agenteschat/client/lib/waiting";
 import { barApp, barStep, type ToolLine } from "@agenteschat/client/lib/work";
-import { Button, onScreenNow } from "@agenteschat/ui";
+import { AvatarStack, Button, MessageLookContext, onScreenNow } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
-import { type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { type RefObject, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { requestBrowserCard } from "@/components/browser/open";
 import { useChannelActions } from "@/components/channel-actions";
@@ -42,11 +45,13 @@ import { useOrg } from "@/components/org-context";
 import { askOf, type PendingAsk, WaitMark } from "@/components/RequestCard";
 import { ReturnLine } from "@/components/ReturnLine";
 import { useCallLogo } from "@/components/ToolCalls";
-import { BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
+import { WaitingLine } from "@/components/WaitingLine";
+import { BarPhrase, BarStep, ConsultClock, TypingMark } from "@/components/WorkingLine";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useAgentLines } from "@/hooks/usePresence";
 import { secondClock } from "@/hooks/useSecond";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { useLiveStore, useStreams } from "@/realtime/context";
 
 /** Where the people and agents at work here are read from: the conversation's view, for the tail and the bar alike. */
@@ -62,11 +67,15 @@ interface WorkHere {
   consultBlocks: ReadonlySet<string>;
   /** Hand-offs whose line under the reply that handed them is on screen: it says them, with its own Ver. */
   handoffsInView: ReadonlySet<string>;
+  /** The conversation's messages: the long works among them whose card is further up (`worksBelow`). */
+  messages: readonly MessageType[];
 }
 
 /** What a row may read of the conversation at work, as it is now. */
 interface WorkAt {
   runs: LiveRun[];
+  /** Long work whose card what came after pushed up (ADR 0121): the last row speaks for it too. */
+  works: WorkBelow[];
   /** The agents, in the order the working row says them (`barEntries`: one asking another first, then those at work). */
   entries: ActivityEntry[];
   /** The people typing or recording, for the line above the composer; each stays `TYPING_LINGER_MS` past their frame. */
@@ -80,7 +89,7 @@ interface WorkAt {
  * second's clock is read too, for what comes with time; with nobody at it nothing ticks.
  */
 function useWorkView<T>(
-  { channelId, threadId, visible, pendingAsks, consultBlocks, handoffsInView }: WorkHere,
+  { channelId, threadId, visible, pendingAsks, consultBlocks, handoffsInView, messages }: WorkHere,
   read: (at: WorkAt) => T,
 ): T {
   const { t } = useTranslation();
@@ -93,7 +102,9 @@ function useWorkView<T>(
   const look = () => {
     const state = store.get();
     const now = secondClock.now();
-    const runs = runsInChannel(state.streams, channelId).filter((r) => here(r) && r.status !== "failed");
+    const all = runsInChannel(state.streams, channelId).filter(here);
+    const runs = all.filter((r) => r.status !== "failed");
+    const works = worksBelow(t, messages, threadId, all, (id) => state.streams.aside?.[id]);
     // An agent asking another one: "Dev está perguntando ao Infra… 0:12" (its run pauses meanwhile).
     const heard = consultsIn(state.consults, channelId, now).filter(here);
     // A reply near the end shows its questions with where each is and its clock: the asker's own work stays here. Work
@@ -124,12 +135,14 @@ function useWorkView<T>(
     return {
       view: read({
         runs,
-        entries: barEntries(runs, [], agentName, personName, consults),
+        works,
+        entries: barEntries([...works, ...runs], [], agentName, personName, consults),
         people: barEntries([], ids, agentName, personName),
         now,
       }),
       moves:
         runs.length > 0 ||
+        works.length > 0 ||
         heard.length > 0 ||
         Object.values(typing).some((frame) => frame.until > now - TYPING_LINGER_MS),
     };
@@ -183,10 +196,12 @@ const askingAlone = (entries: ActivityEntry[]): EntryConsult | undefined => {
 const TIMED: ReadonlySet<string> = new Set(["thinking", "queued", "running"]);
 
 /** What the working row says. The time, the step and the app are one agent's: with several, it can't say whose. */
-function lineOf(t: TFunction, locale: string, { runs, entries, now }: WorkAt) {
+function lineOf(t: TFunction, locale: string, { runs, works, entries, now }: WorkAt) {
   const agents = entries.filter((e) => e.type === "agent");
   const [lead] = agents;
-  const solo = agents.length === 1 && lead && !lead.consult ? runs.find((r) => r.agentId === lead.id) : undefined;
+  const only = agents.length === 1 && lead && !lead.consult ? lead.id : null;
+  const work = works.find((r) => r.agentId === only);
+  const solo = work ?? runs.find((r) => r.agentId === only);
   const app = solo ? barApp(solo, now) : null;
   return {
     entries,
@@ -198,8 +213,10 @@ function lineOf(t: TFunction, locale: string, { runs, entries, now }: WorkAt) {
     consultTime: barConsultTime(locale, askingAlone(entries), now),
     /** The agent at work in its browser. */
     browsing: runs.find((r) => usesBrowser(r) && waitsForWords(r))?.agentId ?? null,
-    // From its first command until its reply.
-    hasCode: Boolean(solo && lastCodeCall(solo)),
+    // From its first command until its reply. Long work's is in its card.
+    hasCode: Boolean(solo && !work && lastCodeCall(solo)),
+    /** The card of the long work at work: its task, its latest steps and its Stop. */
+    workCard: work?.anchorId ?? null,
   };
 }
 
@@ -236,6 +253,7 @@ function WorkingCode({ runId }: { runId: string }) {
  */
 export function ActivityBar({
   asks,
+  waitingTitle,
   onSeeAsk,
   waiting,
   onSeeWaiting,
@@ -244,11 +262,13 @@ export function ActivityBar({
 }: WorkHere & {
   /** Requests waiting for the viewer out of view: the bar says the first one. */
   asks: PendingAsk[];
+  /** The work the first request belongs to, by its name (`questionWorkTitle`); null: the request's own words. */
+  waitingTitle: string | null;
   /** "Ver" on a request: scrolls to it and lights it up. */
   onSeeAsk: (id: string) => void;
-  /** What waits on the viewer here with no card loaded, oldest first: counted when no request above speaks. */
-  waiting: WaitingItem[];
-  /** "Ver" on that count: goes to the oldest one. */
+  /** Requests whose card is outside the loaded messages. */
+  waiting: ConversationWait[];
+  /** Open the selected card in its own conversation. */
   onSeeWaiting: (item: WaitingItem) => void;
   /** The reader is in this conversation (may answer here). */
   member: boolean;
@@ -263,20 +283,19 @@ export function ActivityBar({
   // A request waiting for you, out of view: the bar says that instead (waiting beats working).
   const ask = asks[0];
   const askName = ask ? (dir.agentName(ask.agentId) ?? t("channel.unknownAgent")) : "";
-  const away = ask ? undefined : waiting[0];
-  const awayAgent = away?.asker?.type === "agent" ? dir.anyAgent(away.asker.id) : undefined;
+  if (member && !ask && waiting.length) return <WaitingLine items={waiting} onSee={onSeeWaiting} />;
   // People typing or recording: their words and marks, no faces (the agents' working row is the agents' own).
-  const typing = !ask && !away && people.length > 0;
+  const typing = !ask && people.length > 0;
   // Nobody at work and nothing waiting on the reader: the soonest return rests in the same box (ADR 0037 addendum).
-  const rest = !ask && !away && !typing && !working && returns.length > 0;
+  const rest = !ask && !typing && !working && returns.length > 0;
   return (
     <div
       className="ac-typing"
       aria-live="polite"
-      data-active={Boolean(ask) || Boolean(away)}
+      data-active={Boolean(ask)}
       data-typing={typing || undefined}
       data-rest={rest || undefined}
-      data-ask={ask || away ? true : undefined}
+      data-ask={ask ? true : undefined}
     >
       {ask && (
         <>
@@ -288,37 +307,26 @@ export function ActivityBar({
           <WaitMark />
           <span className="ac-typing__text">
             {/* What it asks is the agent's or a person's own text: shown as written, never read as markup. */}
-            <Trans
-              i18nKey={`ask.bar.${ask.kind}` as const}
-              values={{ name: askName, what: ask.what }}
-              components={{ b: <b /> }}
-              {...TYPED_VALUES}
-            />
+            {waitingTitle ? (
+              <>
+                <b>{askName}</b> · {waitingTitle}
+              </>
+            ) : (
+              <Trans
+                i18nKey={`ask.bar.${ask.kind}` as const}
+                values={{ name: askName, what: ask.what }}
+                components={{ b: <b /> }}
+                {...TYPED_VALUES}
+              />
+            )}
           </span>
-          {asks.length > 1 && <span className="ac-typing__more">{t("ask.bar.more", { count: asks.length - 1 })}</span>}
-          <span className="ac-typing__sep" aria-hidden="true" />
-          <button type="button" className="ac-typing__see" onClick={() => onSeeAsk(ask.id)}>
-            {t("ask.bar.see")}
-          </button>
-        </>
-      )}
-      {away && (
-        <>
-          {awayAgent && (
-            <span className="ac-typing__avatars" aria-hidden="true">
-              <span className="ac-typing__tok">
-                <AgentAvatar agentId={awayAgent.id} size="xs" name={awayAgent.name} state="waiting" />
-              </span>
-            </span>
+          {asks.length + waiting.length > 1 && (
+            <span className="ac-typing__more">{t("ask.bar.more", { count: asks.length + waiting.length - 1 })}</span>
           )}
-          <WaitMark />
-          <span className="ac-typing__text">
-            <b>{t("ask.bar.here", { count: waiting.length })}</b>
-          </span>
           <span className="ac-typing__sep" aria-hidden="true" />
-          <button type="button" className="ac-typing__see" onClick={() => onSeeWaiting(away)}>
-            {t("ask.bar.see")}
-          </button>
+          <Button variant="bare" className="ac-typing__see" onClick={() => onSeeAsk(ask.id)}>
+            {waitingTitle ? t("work.viewQuestion") : t("ask.bar.see")}
+          </Button>
         </>
       )}
       {typing && (
@@ -339,13 +347,15 @@ export function ActivityBar({
  * the agent at work in its face's column, in its aura, with the app it is in now as a mark on the face's corner
  * (`barApp`), then one line that says only what it does now ("Nina consultando o Email · 12 s"), a light running
  * across its words. No stop (the composer's is there) and no trail of what it did: its reply's block shows that once
- * it posts. With several at work the line says them all and each face wears its own aura, all in the same tile. Only
+ * it posts. With several at work the line says them all and their faces stand as one group in that column, each a
+ * little over the one before it in its own aura. Only
  * agents: people typing are the line above the composer (`ActivityBar`). A question or hand-off out keeps its own
- * phrase, time and "Ver".
+ * phrase, time and "Ver". Long work whose card is further up has its "Ver" too, to that card (`worksBelow`).
  */
 export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) => void }) {
   const { t, i18n } = useTranslation();
-  const { entries, soloId, step, elapsed, app, consultTime, browsing, hasCode } = useWorkView(here, (at) =>
+  const look = useContext(MessageLookContext);
+  const { entries, soloId, step, elapsed, app, consultTime, browsing, hasCode, workCard } = useWorkView(here, (at) =>
     lineOf(t, i18n.language, at),
   );
   const lead = entries.find((e) => e.type === "agent");
@@ -353,12 +363,16 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
   // which opens their talk (or, when its card waits on me, goes to the card). No stop: that is theirs.
   const consult = askingAlone(entries);
   const consultAsk = consult?.yours ? askOf(here.pendingAsks, consult.to, consult.toRun) : null;
-  const openTalk = useChannelActions()?.openConsultation;
+  const actions = useChannelActions();
+  const openTalk = actions?.openConsultation;
   const seeConsult = consultAsk
     ? () => onSeeAsk(consultAsk.ask.id)
     : consult?.id && openTalk
       ? () => openTalk(consult.id as string)
       : undefined;
+  const jumpTo = actions?.jumpTo;
+  const seeWork = workCard && step !== null && jumpTo ? () => jumpTo(workCard) : undefined;
+  const see = seeConsult ?? seeWork;
   const consultTip =
     consult?.kind === "note" && lead
       ? t("chat.consult.handedOff", { to: consult.toName, from: lead.name, context: agentGrammar(lead.name).context })
@@ -373,11 +387,13 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
   usePausedOffScreen(row, entries.length > 0);
   if (entries.length === 0) return null;
   // The face's column holds whoever does the work, in its aura while it works: the agent at work, or the one a
-  // question or hand-off went to (its own wait holds it still). The line names both and never repeats a face: its
-  // small faces are the others at it.
+  // question or hand-off went to (its own wait holds it still). The line names both and never repeats a face: the
+  // others in its group are the others at it.
   const worker = consult ? { id: consult.to, name: consult.toName } : lead;
   const atWork = consult ? !consult.yours && !consult.wait : Boolean(lead);
   const faces = barFaces(entries).filter((e) => e !== lead);
+  // Compacta's rows have small faces (18): its faces take that size, on the rows' columns (`chat/looks.css`).
+  const size = look?.style === "compact" ? "xs" : undefined;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the globe button inside is the keyboard way; the row is a bigger target
     // biome-ignore lint/a11y/useKeyWithClickEvents: same
@@ -385,6 +401,7 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
       ref={row}
       className="working-tail"
       data-browser={openBrowser ? true : undefined}
+      data-several={faces.length > 0 ? true : undefined}
       onClick={
         openBrowser
           ? (e) => {
@@ -398,11 +415,18 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
       <div className="working-tail__face" aria-hidden="true">
         {worker && (
           <span className="working-tail__who">
-            <AgentAvatar
-              agentId={worker.id}
-              name={worker.name}
-              state={atWork ? (consult ? "thinking" : "writing") : consult?.yours ? "waiting" : "idle"}
-            />
+            <AvatarStack framed>
+              <AgentAvatar
+                key={worker.id}
+                agentId={worker.id}
+                name={worker.name}
+                size={size}
+                state={atWork ? (consult ? "thinking" : "writing") : consult?.yours ? "waiting" : "idle"}
+              />
+              {faces.map((e) => (
+                <AgentAvatar key={e.id} agentId={e.id} name={e.name} size={size} state="writing" />
+              ))}
+            </AvatarStack>
             {app && <WorkingApp key={app.service ?? app.app} app={app} />}
           </span>
         )}
@@ -417,7 +441,6 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
           {/* What it says, wrapping whole pieces when short of room; its globe and "Ver" end the line, never wrapped
               away alone. */}
           <span className="working-tail__words">
-            <WorkingStack entries={entries} faces={faces} />
             {/* The phrase turns: the old one leaves upward, the new one comes from below. Names in ink. */}
             <span className="ac-typing__text" title={consultTip}>
               {step !== null && lead ? <BarStep name={lead.name} step={step} /> : <BarPhrase entries={entries} />}
@@ -431,14 +454,14 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
             {hasCode && (
               <>
                 <span className="ac-typing__sep" aria-hidden="true" />
-                <button
-                  type="button"
+                <Button
+                  variant="bare"
                   className="ac-typing__see"
                   aria-expanded={codeOpen}
                   onClick={() => setCodeOpenFor(codeOpen ? null : soloId)}
                 >
                   {t(codeOpen ? "code.hide" : "code.see")}
-                </button>
+                </Button>
               </>
             )}
             <ConsultClock entries={entries} />
@@ -456,12 +479,12 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
               onClick={openBrowser}
             />
           )}
-          {seeConsult && (
+          {see && (
             <>
               <span className="ac-typing__sep" aria-hidden="true" />
-              <button type="button" className="ac-typing__see" onClick={seeConsult}>
+              <Button variant="bare" className="ac-typing__see" onClick={see}>
                 {t("run.strip.see")}
-              </button>
+              </Button>
             </>
           )}
         </div>

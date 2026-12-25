@@ -9,9 +9,10 @@ import {
 } from "@agenteschat/client/lib/chat-look";
 import { AGENT_GRADIENTS, type AgentColorName, contrastOf, gradientOf, mixHex } from "@agenteschat/ui/agent/engine";
 import {
+  BUBBLE_LEAD,
   BUBBLES_EDGE,
-  BUBBLES_INSET,
   bubbleFill,
+  bubbleInk,
   CHAT_TEXT,
   CHAT_TEXT_MAX_SCALE,
   chatCellOf,
@@ -24,26 +25,38 @@ import {
   quietInset,
   ROW_BODY_INSET,
   rowBodyInset,
+  showBubbleAuthor,
 } from "../../src/features/chat/logic";
+import { voiceTones } from "../../src/features/voice/logic";
 import { appColors } from "../../src/ui/palette";
 import { typeScale } from "../../src/ui/type-scale";
-import { chatScreenSource } from "./chat-screen-source";
 
 const read = (rel: string) => Bun.file(new URL(`../../src/features/${rel}`, import.meta.url).pathname).text();
 
 describe("the bubbles' colors", () => {
   test("light is a tint of the agent's deep color on the page, stronger on a dark page; strong is the color darkened", () => {
     const deep = gradientOf("green")[1];
-    expect(bubbleFill("green", "light", "#ffffff", false)).toBe(mixHex("#ffffff", deep, 0.2));
-    expect(bubbleFill("green", "light", "#111110", true)).toBe(mixHex("#111110", deep, 0.3));
-    expect(bubbleFill("green", "strong", "#ffffff", false)).toBe(mixHex(deep, "#000000", 0.18));
+    expect(bubbleFill("green", "light", appColors("light"), false)).toBe(mixHex("#ffffff", deep, 0.2));
+    expect(bubbleFill("green", "light", appColors("dark"), true)).toBe(mixHex(appColors("dark").bg, deep, 0.3));
+    expect(bubbleFill("green", "strong", appColors("light"), false)).toBe(mixHex(deep, "#000000", 0.18));
   });
 
   const colors = [...Object.keys(AGENT_GRADIENTS), "#ffff00", "#00ffff", "#ffffff"] as AgentColorName[];
 
   test("every color: white on the strong bubble is AA", () => {
     for (const color of colors) {
-      expect(contrastOf("#ffffff", bubbleFill(color, "strong", "#ffffff", false))).toBeGreaterThanOrEqual(4.5);
+      expect(contrastOf("#ffffff", bubbleFill(color, "strong", appColors("light"), false))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  test("every color: my words on the light bubble, the default, are AA in both themes", () => {
+    for (const theme of ["light", "dark"] as const) {
+      const palette = appColors(theme);
+      expect(bubbleInk("light", palette)).toBeUndefined();
+      for (const color of colors) {
+        const fill = bubbleFill(color, "light", palette, theme === "dark");
+        expect(contrastOf(palette.ink, fill)).toBeGreaterThanOrEqual(4.5);
+      }
     }
   });
 
@@ -53,22 +66,53 @@ describe("the bubbles' colors", () => {
       expect(contrastOf(nameInk(color, true), appColors("dark").bubble)).toBeGreaterThanOrEqual(4.5);
     }
   });
+
+  test("my recording keeps a visible wave and a readable clock on both solid bubble tones", () => {
+    for (const theme of ["light", "dark"] as const) {
+      const palette = appColors(theme);
+      for (const tone of ["ink", "strong"] as const) {
+        const ink = bubbleInk(tone, palette);
+        if (!ink) throw new Error("A solid bubble needs ink");
+        for (const color of colors) {
+          const fill = bubbleFill(color, tone, palette, theme === "dark");
+          const { wave, clock } = voiceTones(fill, ink);
+          expect(contrastOf(wave, fill)).toBeGreaterThanOrEqual(3);
+          expect(contrastOf(clock, fill)).toBeGreaterThanOrEqual(4.5);
+          expect(wave).not.toBe(ink);
+        }
+      }
+    }
+  });
 });
 
 describe("the rows follow the same choice as the web", () => {
-  test("defaults: on the web channels on the left, on the phone in bubbles as DMs; the person's choice wins", () => {
-    expect(chatLookOf(undefined, false).style).toBe("left");
-    expect(chatLookOf(undefined, true).style).toBe("bubbles");
-    expect(chatLookOf(undefined, false, false, "phone").style).toBe("bubbles");
+  test("the same bubbles in a DM and a group, with the name and face only in the group", () => {
+    for (const dm of [true, false]) {
+      const { style, tone } = chatLookOf(undefined, dm, false, "phone");
+      expect(style).toBe("bubbles");
+      // Ours: the light tint until the person picks the ink (DIVERGENCE.md).
+      expect(tone).toBe("light");
+      expect(mineOnRight(style)).toBe(true);
+      expect(facesShown(style, dm)).toBe(!dm);
+    }
     expect(chatLookOf({ channelStyle: "compact" }, false, false, "phone").style).toBe("compact");
     expect(mineOnRight("left")).toBe(false);
+  });
+
+  test("defaults: on the web channels on the left, on the phone and in a personal workspace in bubbles", async () => {
+    expect(chatLookOf(undefined, false).style).toBe("left");
+    expect(chatLookOf(undefined, false, true).style).toBe("bubbles");
+    expect(chatLookOf({ channelStyle: "compact" }, false, true).style).toBe("compact");
+    // Every conversation and the preview read the workspace's mode and the phone's own default.
+    expect(await read("chat/look.ts")).toContain('chatLookOf(org?.chatPrefs, dm, isPersonal(org), "phone")');
+    expect(await read("me/ChatLookPage.tsx")).toContain('chatLookOf(prefs, dm, isPersonal(org), "phone")');
   });
 
   test("compact holds no column of times: a pull shows them, its face at the rows' edge", async () => {
     const row = await read("chat/MessageRow.tsx");
     expect(row).not.toContain("compactClock");
-    expect(row).toContain("{inBubble || compact ? (");
-    expect(row).toContain('move={bubbled ? "giveWay" : compact ? "slide" : null}');
+    expect(row).toContain("{(hasBubble && !stamped) || compact ? (");
+    expect(row).toContain('move={bubbled && !stamped ? "giveWay" : compact ? "slide" : null}');
     expect(await read("chat/swipe-time.tsx")).toContain("const slide = useContext(PullStyles)?.slide;");
     expect(await read("chat/look.ts")).toContain(
       "compactRow: { paddingLeft: MSG_INSET, paddingRight: 12, gap: COMPACT_GAP },",
@@ -76,14 +120,8 @@ describe("the rows follow the same choice as the web", () => {
     expect(await read("me/ChatLookPage.tsx")).not.toContain("compactClock");
   });
 
-  test("a personal workspace opens every conversation in bubbles; the person's choice wins (ADR 0159)", async () => {
-    expect(chatLookOf(undefined, false, true).style).toBe("bubbles");
-    expect(chatLookOf(undefined, true, true).style).toBe("bubbles");
-    expect(chatLookOf({ channelStyle: "compact" }, false, true).style).toBe("compact");
-    // Every conversation and the preview read the workspace's mode.
-    expect(await read("chat/look.ts")).toContain('chatLookOf(org?.chatPrefs, dm, isPersonal(org), "phone")');
+  test("a personal workspace calls its channels group conversations", async () => {
     const page = await read("me/ChatLookPage.tsx");
-    expect(page).toContain('chatLookOf(prefs, dm, isPersonal(org), "phone")');
     // Its channels are its group conversations: the tab and the tone's header say so.
     expect(page).toContain('label: t(modeKey(org, "settings.account.chat.channels"))');
     expect(page).toContain('modeKey(org, "settings.account.chat.toneChannels")');
@@ -93,51 +131,12 @@ describe("the rows follow the same choice as the web", () => {
     const row = await read("chat/MessageRow.tsx");
     expect(row).toContain("const onRight = mine && mineOnRight(look.style);");
     expect(row).toContain("if (onRight) {");
-    const chat = chatScreenSource();
-    expect(chat).toContain("<RowLookContext.Provider value={rowLook}>");
-    expect(chat).toContain('Boolean(dm) || thread.data?.channelKind === "dm"');
   });
 
-  test("a DM drops the name only where a bubble stands: a card alone keeps it ahead of its time", async () => {
-    const row = await read("chat/MessageRow.tsx");
-    // Another agent helping in an agent's DM keeps its name: the DM names only its own agent.
-    expect(row).toContain("{!inBubble || look.names || helping ? (");
-    expect(row).not.toContain("{!bubbled || look.names ? (");
-  });
-
-  test("opening at the last read message goes to the line, once, with no glide", async () => {
-    const chat = chatScreenSource();
-    expect(chat).toContain("firstUnreadId(list, openFrom.at, meId)");
-    expect(chat).toContain("void openAtLine(key).then(() => {");
-    // The "Novas" line itself, at the top of the room under the bar: sent to the list's top as it was, it landed
-    // behind the bar, the line and the first new message hidden.
-    expect(chat).toContain("const line = list?.getState().indexByKey(DIVIDER_KEY);");
-    expect(chat).toContain("const viewOffset = band.current.top + BAND_GAP;");
-    expect(chat).toContain(
-      "void list.scrollToIndex({ index, animated: false, viewPosition: 0, viewOffset }).finally(landed);",
-    );
-    expect(chat).toContain("band.current = { top: hasPin ? 0 : headerHeight, lift };");
-    // The list shows once it is there, never its end first, and with the rows that load beside the messages (the
-    // threads' links, the agents' questions) already in: none grows under the person. Those two hold it at most
-    // `ROWS_WAIT_MS` once the messages are in; its fallback still shows it. Messages already on the phone show at once,
-    // never held behind those two reads.
-    expect(chat).toContain("onReady={onListReady}");
-    expect(chat).toMatch(
-      /if \(\s*listReady\.current &&\s*arrived\.get\(\) &&\s*atReadDone\.current &&\s*!goingToLine\.current &&\s*\(rowsCompleteRef\.current \|\| rowsWaitOver\.current\)\s*\)\s*revealList\(\);/,
-    );
-    expect(chat).toContain("const ROWS_WAIT_MS = 200;");
-    expect(chat).toMatch(
-      /rowsWaitOver\.current = true;\s*if \(PERF_BENCH\) markChatOpening\("rowsWaitOver"\);\s*revealOpened\(\);\s*\}, ROWS_WAIT_MS\);/,
-    );
-    expect(chat).toMatch(
-      /const rowsComplete =\s*openedOnPhone \|\| \(\(isThread \|\| !readable \|\| channelThreads\.isFetched\) && consultations\.isFetched\);/,
-    );
-    // One opened at a message waits longer: its page may come from the server first, and until then the skeleton stands.
-    expect(chat).toContain("setTimeout(revealLate, focusId ? SHOW_LIST_AT_MESSAGE_MS : SHOW_LIST_MS);");
-    expect(chat).toContain("useEffect(() => arrived.subscribe(revealOpened), [arrived, revealOpened]);");
-    expect(chat).toMatch(/const revealLate = useCallback\(\(\) => \{[^}]*revealList\(\);\s*\}, \[revealList\]\);/);
-    // Never over a message the screen was asked to open at, nor when asked for its end (`unreadOnOpening`).
-    expect(chat).toContain("readFrom.current = opensAtLastRead(org?.chatPrefs, unreadAtOpening)");
+  test("in a DM only a second agent helping needs a name, a group identifies each new speaker", () => {
+    expect(showBubbleAuthor(false, false)).toBe(false);
+    expect(showBubbleAuthor(false, true)).toBe(true);
+    expect(showBubbleAuthor(true, false)).toBe(true);
   });
 
   test("a DM whose sides say who spoke has no face: its bodies and quiet rows start at the rows' own padding", () => {
@@ -145,38 +144,27 @@ describe("the rows follow the same choice as the web", () => {
     expect(rowBodyInset(dm("bubbles"))).toEqual({ left: BUBBLES_EDGE, right: ROW_BODY_INSET.bubbles.right });
     expect(rowBodyInset(dm("comfortable"))).toEqual({ left: MSG_INSET, right: ROW_BODY_INSET.comfortable.right });
     expect(quietInset(dm("bubbles"))).toBe(BUBBLES_EDGE);
-    // With faces (a channel) the face keeps its own inset; with none the bubble stands where mine end on the other side.
-    expect(BUBBLES_INSET).toBeLessThan(BUBBLES_EDGE);
+    expect(rowBodyInset({ style: "bubbles", faces: true }).left).toBe(BUBBLES_EDGE + BUBBLE_LEAD);
     expect(quietInset(dm("comfortable"))).toBe(MSG_INSET);
     // A channel, and a DM in a look with everyone on the left, keep the face and the words' column.
     for (const style of ["comfortable", "bubbles", "left", "compact"] as const) {
       expect(rowBodyInset({ style, faces: facesShown(style, false) })).toEqual(ROW_BODY_INSET[style]);
-      expect(quietInset({ style, faces: facesShown(style, false) })).toBe(MSG_TEXT);
+      expect(quietInset({ style, faces: facesShown(style, false) })).toBe(
+        style === "bubbles" ? BUBBLES_EDGE + BUBBLE_LEAD : MSG_TEXT,
+      );
     }
     expect(quietInset({ style: "left", faces: facesShown("left", true) })).toBe(MSG_TEXT);
   });
 
   test("the look says it, and every row with a face column and every quiet row reads it", async () => {
     expect(await read("chat/look.ts")).toContain("faces: facesShown(style, dm)");
-    expect(await read("chat/look.ts")).toContain("paddingLeft: BUBBLES_INSET");
-    expect(await read("chat/look.ts")).toContain("bubblesBare: { paddingLeft: BUBBLES_EDGE },");
-    expect(await read("chat/MessageRow.tsx")).toContain("bubbled && !look.faces && lookRows.bubblesBare,");
-    // The face's slot only where the look has faces (`RowLanes` draws it).
-    expect(await read("chat/MessageRow.tsx")).toMatch(/slot=\{\s*look\.faces\s*\?/);
     const queue = await read("queue/parts.tsx");
     expect(queue).toContain("{faces ? (");
     expect(await read("chat/QuoteLine.tsx")).toContain(
       "look.faces ? WORDS_START[look.style] : rowBodyInset(look).left",
     );
     expect(await read("chat/look.ts")).toContain("return { paddingLeft: body.left, paddingRight: body.right };");
-    expect(chatScreenSource()).toContain("const quiet = quietInset(rowLook);");
-    for (const file of [
-      "chat/EventLine.tsx",
-      "chat/issue-work.tsx",
-      "chat/StoppedLine.tsx",
-      "chat/AgentReceipts.tsx",
-      "queue/parts.tsx",
-    ]) {
+    for (const file of ["chat/AgentReceipts.tsx", "queue/parts.tsx"]) {
       const src = await read(file);
       expect(src).toContain("useQuietInset()");
       expect(src).not.toContain("MSG_TEXT");
@@ -188,8 +176,7 @@ describe("the rows follow the same choice as the web", () => {
     // One preview, in the look the conversation hands its rows, with the conversation's own words and frames.
     expect(page).toContain("const faced = !right && facesShown(style, dm);");
     expect(page).toContain("<RowLookContext.Provider value={look}>");
-    expect(page).toContain("text: CHAT_TEXT[size]");
-    expect(page).toContain("<MessageText body={line.text}");
+    expect(page).toMatch(/<MessageText\s+body={line.text}/);
     expect(page).toContain("lookRows.bubblesRow");
   });
 
@@ -205,7 +192,6 @@ describe("the rows follow the same choice as the web", () => {
     expect(openAtOf(undefined)).toBe("read");
     expect(openAtOf({ openAt: "latest" })).toBe("latest");
     expect(await read("me/ChatLookPage.tsx")).toContain("const openAt = openAtOf(prefs);");
-    expect(chatScreenSource()).toContain("opensAtLastRead(org?.chatPrefs");
   });
 });
 
@@ -218,6 +204,10 @@ describe("Tamanho do texto on the phone", () => {
       const [fontSize, lineHeight] = STEPS[step];
       expect(CHAT_TEXT[step]).toEqual({ fontSize, lineHeight });
       expect(chatNameOf(CHAT_TEXT[step])).toEqual({ fontSize: Math.max(12, fontSize - 2), lineHeight: lineHeight - 3 });
+      const byline = chatNameOf(CHAT_TEXT[step], true);
+      expect(byline.fontSize).toBe(Math.max(12, fontSize - 3));
+      expect(byline.lineHeight).toBeGreaterThanOrEqual(byline.fontSize + 3);
+      expect(byline.lineHeight).toBeLessThan(lineHeight);
       expect(lineHeight / fontSize).toBeGreaterThanOrEqual(1.35);
       expect(lineHeight / fontSize).toBeLessThanOrEqual(1.45);
       // The time on the name's line, never bigger than the name; code two points under the words, inline or fenced.
@@ -232,6 +222,7 @@ describe("Tamanho do texto on the phone", () => {
     const md = CHAT_TEXT.md;
     expect(md).toEqual({ fontSize: typeScale("ios").body.fontSize - 1, lineHeight: 23 });
     expect(chatNameOf(md)).toEqual({ fontSize: 14, lineHeight: 20 });
+    expect(chatNameOf(md, true)).toEqual({ fontSize: 13, lineHeight: 16 });
     const sizes = CHAT_TEXT_SIZES.map((s) => CHAT_TEXT[s].fontSize);
     expect([...sizes].sort((a, b) => a - b)).toEqual(sizes);
   });
@@ -269,6 +260,14 @@ describe("Tamanho do texto on the phone", () => {
     expect(page).toContain("accessibilityValue={{ text: labels[value] }}");
     expect(page).toContain("{labels[DEFAULT_TEXT_SIZE]}");
     expect(page).toContain('t("settings.account.chat.textSizePhone")');
+  });
+
+  test("the preview writes its times in the reader's clock, and its bubbles hold theirs after the words", async () => {
+    const page = await read("me/ChatLookPage.tsx");
+    expect(page).not.toMatch(/time: "\d/);
+    expect(page).toContain("when.time(new Date(2026, 0, 5, 14, 30 + minute).toISOString())");
+    expect(page).toContain("{...(bubbled ? { stamp: { time: line.time, marks: false } } : {})}");
+    expect(page.match(/\{words\}\n\s*\{stamp\}/g)).toHaveLength(2);
   });
 
   test("the time beside the name and code follow the step, capped as the words", async () => {

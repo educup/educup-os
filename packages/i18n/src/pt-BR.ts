@@ -434,6 +434,7 @@ export const ptBR = {
     details: "Detalhes",
     joinSentences: "{{a}} {{b}}",
     cantUndo: "Não dá para desfazer.",
+    noMatch: "Nada encontrado com “{{q}}”.",
     removeName: "Remover {{name}}",
     /** The ⓘ hint's name beside a label: "Sobre Fuso horário". */
     about: "Sobre {{label}}",
@@ -465,6 +466,7 @@ export const ptBR = {
     copied: "Copiado",
     code: "Código",
     fullScreen: "Tela cheia",
+    exitFullScreen: "Sair da tela cheia",
     wrapLines: "Quebrar linhas",
     /** The tip of a handle that resizes a pane (the Code page's list, conversation and terminal). */
     resizeHint: "Arraste para mudar o tamanho · clique duas vezes para voltar ao padrão",
@@ -625,7 +627,6 @@ export const ptBR = {
     /** Settings › Cargos (ADR 0085, addendum of 2026-11-13): the list, a cargo's page and its tabs. */
     search: "Buscar cargo",
     noneYet: "Nenhum cargo ainda. Crie um para dar mais a algumas pessoas.",
-    noMatch: "Nenhum cargo com “{{q}}”.",
     full: "Este workspace já tem {{max}} cargos. Apague um para criar outro.",
     loadError: "Não consegui carregar os cargos. {{cause}}",
     move: "Mover {{name}}",
@@ -665,7 +666,6 @@ export const ptBR = {
     gone: "Alguém apagou este cargo.",
     backToList: "Voltar aos cargos",
     searchPermission: "Buscar permissão",
-    noPermissionMatch: "Nenhuma permissão com “{{q}}”.",
     everyoneTip: "Todo mundo pode. Clique para escolher quem pode.",
     /** Who has something, as a chip: "Só Suporte e Ana". */
     only: "Só {{names}}",
@@ -685,7 +685,6 @@ export const ptBR = {
       title: "Quem pode {{short}}",
       everyoneDesc: "Toda pessoa do workspace",
       some: "Só alguns cargos",
-      owners: "Donos sempre podem.",
       losing: "Deixam de poder:",
       gaining: "Passam a poder:",
       everyoneGains: "Todo mundo passa a poder.",
@@ -713,7 +712,6 @@ export const ptBR = {
       openAllText: "Todo o histórico fica aberto para o workspace.",
       admin: "Com Administrador, quem tem {{name}} vê todos os canais.",
       onlyGeneral: "Só existe o #general por enquanto.",
-      noMatch: "Nenhum canal com “{{q}}”.",
     },
     /** "Quem vê #canal": the three words a channel's own details use. */
     sees: {
@@ -734,11 +732,9 @@ export const ptBR = {
       notYours_female: "Só {{owner}}, responsável pela {{name}}, ou quem edita agentes muda.",
       notYoursNoOwner: "Só quem edita agentes muda.",
       none: "Ainda não há agentes.",
-      noMatch: "Nenhum agente com “{{q}}”.",
     },
     /** "Quem fala com Ada": the agent page's "Quem pode falar" in a dialog. */
     talks: {
-      title: "Quem fala com {{name}}",
       some: "Só alguns cargos e pessoas",
       ownerDesc: "Quem é responsável pelo {{name}}",
       ownerDesc_female: "Quem é responsável pela {{name}}",
@@ -753,7 +749,6 @@ export const ptBR = {
       undo: "Desfazer",
       selfTitle: "Tirar você de {{name}}?",
       selfText: "Você deixa de poder o que só {{name}} dá. Só alguém acima de você devolve.",
-      noMatch: "Ninguém com “{{q}}”.",
     },
     /** Giving a cargo that takes a mailbox from an agent asks first. */
     mail: {
@@ -790,6 +785,16 @@ export const ptBR = {
       short: "mandar mensagens",
     },
     create_channels: { title: "Criar canais", desc: "Abertos ou fechados.", short: "criar canais" },
+    record_calls: {
+      title: "Gravar chamadas",
+      desc: "Iniciar e parar a gravação de uma chamada. Todos na chamada são avisados, e o vídeo fica salvo na conversa.",
+      short: "gravar chamadas",
+    },
+    bring_agents_out: {
+      title: "Mandar o Lodi a reuniões de fora",
+      desc: "Mandar o Lodi a uma reunião do Google Meet ou Teams, onde pessoas de fora o ouvem.",
+      short: "mandar o Lodi a reuniões de fora",
+    },
     /** `@everyone` is this language's word for the mention of everyone (packages/i18n/src/everyone.ts). */
     mention_everyone: {
       title: "Mencionar todos",
@@ -996,7 +1001,7 @@ export const ptBR = {
     code: {
       ask: "Tem um código?",
       title: "Digite o código",
-      lead: "Num dispositivo em que você já entrou, abra Sua conta › Abrir em outro dispositivo › Computador.",
+      lead: "Num dispositivo em que você já entrou, clique no seu nome e escolha Abrir em outro dispositivo\u00a0›\u00a0Computador.",
       label: "Código de entrada",
       invalid: "Este código expirou ou já foi usado. Gere outro no seu outro dispositivo.",
       tries_one: "Muitas tentativas de código de entrada. Tente de novo em {{count}} minuto.",
@@ -1047,7 +1052,6 @@ export const ptBR = {
     },
     flow: {
       email: "Oi. Qual é o seu e-mail?",
-      emailLead: "Vale para entrar ou para criar uma conta.",
       toAsk: "Para pedir para entrar na {{org}}.",
       toJoin: "Para entrar na {{org}}.",
       toConnectAi: "Para conectar sua IA.",
@@ -1058,10 +1062,8 @@ export const ptBR = {
       continue: "Continuar",
       change: "Trocar",
       password: "Bom te ver de novo.",
-      passwordLead: "Agora a sua senha.",
       wrong: "Essa senha não bateu.",
       social: "Você entra com {{providers}}.",
-      socialLead: "Essa conta não tem senha. Continue por aqui.",
       createPassword: "Prefiro criar uma senha",
       name: "Prazer. Esse e-mail é novo por aqui.",
       nameLead: "Como o time te chama?",
@@ -1089,7 +1091,7 @@ export const ptBR = {
       ownerWaitsLead: "Abra o link de dono deste servidor (termina em /owner#claim=…), neste computador ou no celular.",
       noPassword: "Esta conta entra pelo app do agentes.chat.",
       ownerElsewhere:
-        "Instalou este servidor no seu computador? Abra o agentes.chat lá, vá em Sua conta\u00a0›\u00a0Abrir em outro dispositivo\u00a0›\u00a0Computador e digite o código aqui.",
+        "Instalou este servidor no seu computador? Lá, clique no seu nome e escolha Abrir em outro dispositivo\u00a0›\u00a0Computador, e digite o código aqui.",
       /** An account with no password (made from an outside chat or by a provider), on a server that sends email. */
       noPasswordEmail: "Esta conta ainda não tem senha.",
       noPasswordEmailLead: "Te mando um código por e-mail para entrar.",
@@ -1183,7 +1185,6 @@ export const ptBR = {
     },
     owner: {
       title: "Configurar este servidor",
-      lead: "Crie a conta de dono. Depois você convida a sua equipe.",
       create: "Criar a conta de dono",
       noLink: "Abra o link de dono deste servidor",
       noLinkLead: "Ele aparece quando este servidor é configurado.",
@@ -1301,7 +1302,7 @@ export const ptBR = {
       fullLeadNoName: "Peça um link novo a quem mandou.",
       // Signed out where email goes out: one question per screen, then the page waits for the answer (ADR 0090).
       hello: "Oi. Este é o convite da {{org}}.",
-      emailLead: "Qual é o seu e-mail? Um admin aprova cada pessoa nova.",
+      emailLead: "Qual é o seu e-mail?",
       haveAccountSignIn: "Já tem conta? Entrar",
       stepOf: "Passo {{n}} de {{total}}",
       codeTitle: "Mandei um código para {{email}}.",
@@ -1399,9 +1400,6 @@ export const ptBR = {
       },
       ai: {
         title: "Agora, a IA que você já assina",
-        lead: "O {{name}} pensa com ela, sem custo a mais aqui. Assim que conectar, ele começa a primeira entrega.",
-        lead_female:
-          "A {{name}} pensa com ela, sem custo a mais aqui. Assim que conectar, ela começa a primeira entrega.",
         later: "Conectar depois",
         skipTitle: "Continuar sem uma IA?",
         skipText: "Sem uma IA, o {{name}} não responde nem faz a primeira entrega.",
@@ -1410,14 +1408,13 @@ export const ptBR = {
         connectNow: "Conectar agora",
       },
       account: "Sua conta",
-      switchNote: "Dá para trocar depois, sem perder nada.",
       /** `\u2060` (word joiner) keeps "e-mail" on one line. */
       usage: {
         /** Instead, where the law asks first (the EEA, the UK, Switzerland): off until they allow it. The privacy policy's link follows. */
-        ask: "Para melhorar o app, podemos registrar como você o usa, junto com o seu e-\u2060mail? Nunca o que você escreve.",
+        ask: "Para melhorar o app, podemos registrar como você o usa, junto com o seu e-\u2060mail?",
         allow: "Permitir",
         deny: "Não permitir",
-        on: "Para melhorar o app, registramos como você o usa, junto com o seu e-\u2060mail. Nunca o que você escreve.",
+        on: "Para melhorar o app, registramos como você o usa, junto com o seu e-\u2060mail.",
         off: "Registro de uso desativado.",
         turnOff: "Desativar",
         turnOn: "Ativar",
@@ -1463,7 +1460,6 @@ export const ptBR = {
     },
     workspace: {
       title: "Como se chama o seu workspace?",
-      lead: "É onde o time e os agentes conversam.",
       zone: "Fuso horário: {{zone}}",
       zoneChange: "Trocar",
       logoHelp: "PNG com fundo transparente fica melhor. Aparece na barra lateral para todo mundo.",
@@ -2204,18 +2200,14 @@ export const ptBR = {
       startMoreAi: "Outra IA",
       startMoreApp: "Outro app",
       startMore: "{{names}} e mais",
-      place: "{{name}} · {{zone}}",
-      change: "Trocar",
-      changeTitle: "Nome e fuso horário",
       list: {
         support: {
           title: "Atendimento",
           line: "Responde e-mails e chamados de clientes",
           role: "Atendimento",
           heading: "{{name}}, do atendimento",
-          does: "Responde e-mails e chamados de clientes, com um rascunho pronto em cada um. Nada sai sem o seu ok.",
+          does: "Responde e-mails e chamados de clientes, com um rascunho pronto em cada um.",
           connect: "Conecte onde os clientes escrevem",
-          today: "os e-mails que pedem resposta",
           working: "O {{name}} está lendo os seus e-mails",
           working_female: "A {{name}} está lendo os seus e-mails",
           instructions:
@@ -2227,9 +2219,8 @@ export const ptBR = {
           line: "Segue contatos novos e negócios parados",
           role: "Vendas",
           heading: "{{name}}, de vendas",
-          does: "Segue os contatos novos e os negócios parados, com a próxima mensagem pronta para cada um. Nada sai sem o seu ok.",
+          does: "Segue os contatos novos e os negócios parados, com a próxima mensagem pronta para cada um.",
           connect: "Conecte onde estão os seus clientes",
-          today: "os negócios que pedem atenção",
           working: "O {{name}} está olhando os seus negócios",
           working_female: "A {{name}} está olhando os seus negócios",
           instructions:
@@ -2241,9 +2232,8 @@ export const ptBR = {
           line: "Avisa de pagamentos com problema",
           role: "Financeiro",
           heading: "{{name}}, do financeiro",
-          does: "Acha os pagamentos com problema e deixa o lembrete para o cliente pronto. Nada sai sem o seu ok.",
+          does: "Acha os pagamentos com problema e deixa o lembrete para o cliente pronto.",
           connect: "Conecte onde você recebe",
-          today: "os pagamentos com problema",
           working: "O {{name}} está olhando os seus pagamentos",
           working_female: "A {{name}} está olhando os seus pagamentos",
           instructions:
@@ -2257,7 +2247,6 @@ export const ptBR = {
           heading: "{{name}}, do marketing",
           does: "Acha o que falam da {{org}} na internet e traz o que pede resposta.",
           connect: "Conecte onde você posta",
-          today: "o que falam da {{org}} na internet",
           working: "O {{name}} está procurando o que falam da {{org}}",
           working_female: "A {{name}} está procurando o que falam da {{org}}",
           instructions:
@@ -2271,7 +2260,6 @@ export const ptBR = {
           heading: "{{name}}, do seu dia",
           does: "Junta os e-mails, as reuniões e as tarefas de hoje num resumo só, toda manhã.",
           connect: "Conecte onde estão os seus dias",
-          today: "o resumo do seu dia",
           working: "O {{name}} está montando o seu dia",
           working_female: "A {{name}} está montando o seu dia",
           instructions:
@@ -2285,7 +2273,6 @@ export const ptBR = {
           heading: "{{name}}, da tecnologia",
           does: "Acha os PRs esperando revisão e os erros novos, e diz o que olhar primeiro.",
           connect: "Conecte onde o time trabalha",
-          today: "os PRs e os erros que pedem atenção",
           working: "O {{name}} está olhando os PRs e os erros",
           working_female: "A {{name}} está olhando os PRs e os erros",
           instructions:
@@ -2299,7 +2286,6 @@ export const ptBR = {
           heading: "{{name}}, da sua vida em ordem",
           does: "Junta as reuniões, as tarefas e os e-mails de hoje num resumo só.",
           connect: "Conecte onde estão os seus dias",
-          today: "o resumo do seu dia",
           working: "O {{name}} está montando o seu dia",
           working_female: "A {{name}} está montando o seu dia",
           instructions:
@@ -2313,7 +2299,6 @@ export const ptBR = {
           heading: "{{name}}, do seu trabalho",
           does: "Acompanha os clientes, as cobranças e a agenda, e avisa do que precisa de você hoje.",
           connect: "Conecte onde você trabalha",
-          today: "o que precisa de você",
           working: "O {{name}} está olhando os seus clientes",
           working_female: "A {{name}} está olhando os seus clientes",
           instructions:
@@ -2327,7 +2312,6 @@ export const ptBR = {
           heading: "{{name}}, dos seus estudos",
           does: "Monta o plano de estudos, lembra das revisões e ajuda a organizar as suas ideias.",
           connect: "Conecte onde estão as suas anotações",
-          today: "o plano de estudos da semana",
           working: "O {{name}} está montando o seu plano",
           working_female: "A {{name}} está montando o seu plano",
           instructions:
@@ -2341,7 +2325,6 @@ export const ptBR = {
           heading: "{{name}}, das suas viagens",
           does: "Junta reservas, horários e o que falta para cada viagem, num lugar só.",
           connect: "Conecte onde chegam as suas reservas",
-          today: "o que falta para as próximas viagens",
           working: "O {{name}} está olhando as suas viagens",
           working_female: "A {{name}} está olhando as suas viagens",
           instructions:
@@ -2355,7 +2338,6 @@ export const ptBR = {
           heading: "{{name}}, da sua casa",
           does: "Cuida da lista de compras, das tarefas da casa e das contas do mês.",
           connect: "Conecte onde estão as suas listas",
-          today: "o que a casa pede esta semana",
           working: "O {{name}} está olhando a sua casa",
           working_female: "A {{name}} está olhando a sua casa",
           instructions:
@@ -2369,7 +2351,6 @@ export const ptBR = {
           heading: "{{name}}, da sua saúde",
           does: "Monta a semana de treinos e de refeições na sua agenda e lembra na hora certa.",
           connect: "Conecte onde está a sua agenda",
-          today: "a sua semana de treinos",
           working: "O {{name}} está montando a sua semana",
           working_female: "A {{name}} está montando a sua semana",
           instructions:
@@ -2401,10 +2382,6 @@ export const ptBR = {
       the_female: "a {{name}}",
       title: "O time da {{org}} começa com {{agent}}",
       titlePersonal: "Os seus agentes começam com {{agent}}",
-      lead: "Hoje ele já entrega {{today}}.",
-      lead_female: "Hoje ela já entrega {{today}}.",
-      leadAny: "Hoje ele já começa a primeira entrega.",
-      leadAny_female: "Hoje ela já começa a primeira entrega.",
       plan: "Plano {{name}}",
       perMonth: "por mês",
       discount_one: "−{{percent}}% por {{count}} mês",
@@ -2415,6 +2392,7 @@ export const ptBR = {
       fine_other: "Agentes sem limite e até {{count}} pessoas. Cancele em um clique.",
       finePersonal: "Agentes sem limite, só para você. Cancele em um clique.",
       fineAny: "Agentes sem limite. Cancele em um clique.",
+      ai: "O plano é o computador dos agentes. A IA é sua: Claude, ChatGPT ou uma chave de API, logo depois.",
       later: "Agora não",
       subscribe: "Assinar o plano {{name}}",
       subscribeAny: "Assinar o plano",
@@ -2441,7 +2419,6 @@ export const ptBR = {
       planLaterAny: "Assinar um plano",
       aiDone: "{{label}} conectado",
       aiDoneAny: "IA conectada",
-      connect: "Conectar a IA",
       working: "O {{name}} está fazendo a primeira entrega",
       working_female: "A {{name}} está fazendo a primeira entrega",
       workingLine: "A primeira entrega chega em alguns minutos.",
@@ -2483,6 +2460,7 @@ export const ptBR = {
     routine_paused: "Uma rotina foi pausada",
     browser_handoff: "Um agente precisa de você no navegador",
     secret_request: "Um agente precisa de um segredo seu",
+    call_incoming: "Chamada recebida",
     waiting: "Tem algo esperando você",
     deviceInUse: "{{agent}} está usando {{deviceName}}",
     deviceInUseAny: "Um agente está usando {{deviceName}}",
@@ -2506,7 +2484,6 @@ export const ptBR = {
     answered: "Você respondeu: {{choice}}",
     failed: "Não foi. Tente de novo.",
     all: "Ver todas",
-    closes: "fecha",
   },
   contextMenu: {
     label: "Ações",
@@ -2619,9 +2596,6 @@ export const ptBR = {
         "A versão para Mac ainda não é notarizada pela Apple, então o macOS pergunta uma vez antes de abrir. Depois disso, ele abre direto e se atualiza sozinho.",
       whyWindows:
         "O instalador do Windows ainda não tem o certificado da Microsoft, então o Windows pergunta uma vez antes de rodar. Depois disso, ele abre direto e se atualiza sozinho.",
-      openSource: "Código aberto",
-      onlyHere: "Publicado só aqui e nas releases do projeto",
-      signedUpdates: "Atualizações assinadas",
     },
     /** As palavras do próprio sistema nos desenhos: como o macOS, o Windows e o Ubuntu mostram em português. */
     scene: {
@@ -2901,7 +2875,6 @@ export const ptBR = {
       agentSettings: "Configurações de {{name}}",
     },
     sidebarSetup: {
-      description: "Escolha o que fica à vista no topo da sua barra lateral. Vale só para você, neste workspace.",
       always: "Sempre",
       more: "Em Mais",
       auto: "Com novidade",
@@ -2959,19 +2932,20 @@ export const ptBR = {
     newPasswordSaved: "Senha nova salva.",
     newPasswordReauth: "Entre de novo para criar uma senha nova.",
     yourWorkspaces: "Seus workspaces",
-    youAreHere: "Você está aqui",
     /** Beside a workspace's name, only when another of the person's has the same name. */
     createdOn: "Criado em {{date}}",
     newWorkspace: "Novo workspace",
     addWorkspace: "Adicionar workspace",
+    createWorkspace: "Criar workspace",
+    otherServer: "Entrar em outro servidor",
+    otherServerAny: "O {{brandName}} ou o da sua equipe",
+    otherServerTeam: "O da sua equipe, pelo endereço",
     /** Another account on this server, signed in beside the one open (ADR 0183). */
     addAccount: "Adicionar outra conta",
-    yourServer: "Seu servidor",
     /** A server's line in "Your workspaces" in the desktop app: the one on this computer, and its state (ADR 0158). */
     serverHere: "O agentes.chat neste {{device}}",
     serverStopped: "parado",
     serverOffline: "fora do ar desde {{time}}",
-    serverSignedOut: "sem login",
     serverSignIn: "Entrar",
     wiki: "Wiki",
     settings: "Configurações",
@@ -3057,10 +3031,15 @@ export const ptBR = {
     unreadMark: "Não lida",
     unreadMentions_one: "{{count}} menção a você",
     unreadMentions_other: "{{count}} menções a você",
+    unreadForYou_one: "{{count}} para você",
+    unreadForYou_other: "{{count}} para você",
     unreadThreads_one: "Threads: {{count}} com respostas não lidas",
     unreadThreads_other: "Threads: {{count}} com respostas não lidas",
     unreadNotifications_one: "{{count}} notificação não lida",
     unreadNotifications_other: "{{count}} notificações não lidas",
+    unreadHint: "Não lidas",
+    unreadHintNext: "Ir para a próxima conversa não lida",
+    unreadHintPrevious: "Ir para a conversa não lida anterior",
   },
   aiChoice: {
     autoEffort: "Escolhe quanto pensar em cada tarefa, no modelo que você escolheu.",
@@ -3085,6 +3064,12 @@ export const ptBR = {
     moveUp: "Mover para cima",
     moveDown: "Mover para baixo",
     delete: "Excluir setor",
+    manage: "Gerenciar setores",
+    merge: "Juntar com outro",
+    mergeTitle: "Juntar o setor {{name}}",
+    mergeInto: "Juntar com",
+    mergeText: "Os agentes e canais dele passam para o setor escolhido, e {{name}} é excluído.",
+    mergeAction: "Juntar",
     deleteTitle: "Excluir o setor {{name}}?",
     deleteText: "Os agentes dele vão para Sem setor.",
     /** After deleteText when the setor holds channels (ADR 0240). */
@@ -3098,7 +3083,6 @@ export const ptBR = {
     /** Under the agents, only when some aren't listed (they don't talk to me): it opens Equipe, where all are. */
     more_one: "Mais 1 agente na Equipe",
     more_other: "Mais {{count}} agentes na Equipe",
-    newAgent: "Novo agente",
     count_one: "{{count}} agente",
     count_other: "{{count}} agentes",
     /** Under an agent's name while it works, lower case like its role. */
@@ -3280,9 +3264,7 @@ export const ptBR = {
     localOnly: "Este servidor só abre no computador onde ele roda, então o celular não chega a ele.",
     localOnlyHow:
       "No app do agentes.chat desse computador, ligue Acessar pelo celular e pela equipe em Configurações › Servidor neste {{device}}. Depois volte aqui.",
-    localOnlyHere: "Ligue Acessar pelo celular e pela equipe. Depois volte aqui.",
     title: "Abrir em outro dispositivo",
-    rowHint: "Entre no celular ou em outro computador",
     tabPhone: "Celular",
     tabComputer: "Computador",
     localOnlyComputer: "Este servidor só abre no computador onde ele roda, então nenhum outro computador chega a ele.",
@@ -3337,10 +3319,6 @@ export const ptBR = {
         paidNoSession: "Pagamento recebido. Você já pode voltar para a conversa.",
       },
       secret: {
-        lead: {
-          vault: "Vai direto para o Cofre, nunca pela conversa. Os agentes usam sem ver.",
-          request: "{{agent}} pediu. Vai direto para o computador dele, nunca pela conversa.",
-        },
         usedBy: "Usado por {{agents}}",
         replaces: "Isto substitui o que já está no Cofre. Quem pode usar continua igual.",
         scope: {
@@ -3361,25 +3339,13 @@ export const ptBR = {
       connected: {
         lead: "Você já pode voltar para a conversa.",
       },
-      connectAi: {
-        lead: "Entre com seu plano de IA ou adicione uma chave de API.",
-        forAgents_one: "{{agents}} vai pensar com ela.",
-        forAgents_other: "{{agents}} vão pensar com ela.",
-      },
       connect: {
-        lead: {
-          personal: "Sua própria conexão. Seus agentes usam quando você pede.",
-          team: "Para a equipe toda. Os agentes usam dentro das permissões deles.",
-        },
         signIn: "Entrar no {{name}}",
         failed: "O login no {{name}} não terminou. Tente de novo.",
         notYet: "{{name}} ainda não está conectado. Tente de novo.",
         database: {
           empty: "Cole a string de conexão primeiro.",
         },
-      },
-      approval: {
-        lead: "Um agente espera sua resposta",
       },
       screen: {
         hint: "Arraste para mover. Toque para clicar. Segure para arrastar. Dois dedos para rolar.",
@@ -3429,6 +3395,27 @@ export const ptBR = {
       unlinkTextShared:
         "{{assistant}} para de responder você por lá nesta conta. A outra conta vinculada ao mesmo remetente continua vinculada.",
       unlinked: "{{surface}} desvinculado",
+    },
+    app: {
+      /** A recorded consent: keep the meaning. */
+      consent:
+        "Quando você menciona nossa conta num post no {{surface}}, {{assistant}} do {{brandName}} recebe aqui e age no seu workspace. As respostas ficam no {{brandName}}. No {{surface}} nossa conta só responde ao seu post com uma linha curta dizendo que recebeu, nunca com nada do seu workspace.",
+      title: "Fale com {{assistant}} pelo {{surface}}",
+      stepOpen: "Abra a página e entre com o {{surface}}",
+      stepSignIn: "Permita que ela leia seu nome no {{surface}}",
+      stepSignInText: "Isto avança sozinho quando você entrar.",
+      stepConfirm: "Confira a conta e confirme aqui",
+      sentBy: "Esta conta entrou com o seu código",
+      doneText: "Mencione nossa conta num post no {{surface}} e {{assistant}} cuida do resto.",
+      hint: "{{assistant}} recebe aqui os posts que mencionam nossa conta no {{surface}}. As respostas ficam no {{brandName}}.",
+      none: "{{assistant}} pode receber pedidos dos seus posts no {{surface}}",
+      pending: "Uma conta espera sua confirmação",
+      unlinkText: "{{assistant}} deixa de receber seus posts no {{surface}}. Você pode vincular de novo quando quiser.",
+      result: {
+        denied: "Você não permitiu no {{surface}}, então nada foi vinculado. Abra de novo quando quiser.",
+        expired: "Esse login expirou antes de terminar. Abra o {{surface}} de novo para recomeçar.",
+        failed: "O {{surface}} não terminou o login. Abra de novo para tentar outra vez.",
+      },
     },
     workspace: {
       title: "Responde em",
@@ -3536,7 +3523,6 @@ export const ptBR = {
         caresFor: "Cuida de",
       },
       noChannel: "Em nenhum canal",
-      none: "Nenhum agente encontrado.",
       /** Vários agentes escolhidos na lista, mudados juntos (cada um pelas suas regras), com um Desfazer só. */
       bulk: {
         label: "Agentes selecionados",
@@ -3592,9 +3578,6 @@ export const ptBR = {
       dragSector: "Arraste até um agente para os agentes deste setor responderem a ele",
     },
     map: {
-      lead: "Quem cuida dos agentes, os canais onde eles estão, o que cada um faz sozinho e o que espera uma pessoa. As linhas tracejadas são agentes que pediram ajuda um ao outro no último dia.",
-      /** The one line over the map, with `lead` behind its ⓘ. */
-      short: "Quem cuida de cada agente e onde ele trabalha.",
       lodi: "Organiza o time com você",
       hint: "Arraste um agente para outro canal e {{name}} prepara a mudança para você aplicar",
       proposed: "{{name}} preparou a mudança na sua conversa. Aplique por lá.",
@@ -3612,6 +3595,7 @@ export const ptBR = {
       others: "Outros canais",
       band: "Supervisores",
       reportsTo: "Responde a {{name}}",
+      asked: "Linhas tracejadas: agentes que se consultaram no último dia.",
     },
     sectors: {
       ask: "Falar com {{name}}",
@@ -3630,6 +3614,7 @@ export const ptBR = {
       supervisorCleared_one: "{{count}} agente de {{sector}} não responde mais a um supervisor",
       supervisorCleared_other: "{{count}} agentes de {{sector}} não respondem mais a um supervisor",
       nobody: "Ninguém",
+      sameName: "Outro setor tem este nome.",
       none: "Nenhum",
       channels: "Canais",
       routines: "Rotinas",
@@ -3674,6 +3659,10 @@ export const ptBR = {
       approvals_one: "{{count}} aprovação espera por você.",
       approvals_other: "{{count}} aprovações esperam por você.",
       dismiss: "Fechar resumo",
+      /** Goes to the first message the agents left here since the last visit. */
+      read: "Ler",
+      /** Opens the requests waiting for me in the inbox. */
+      see: "Ver",
     },
     boot: "Abrindo seu workspace",
     busy: { thinking: "trabalhando", writing: "escrevendo" },
@@ -3697,7 +3686,6 @@ export const ptBR = {
       targets: "Cargos e pessoas com exceção",
       add: "Adicionar cargo ou pessoa",
       addSearch: "Buscar cargo ou pessoa",
-      addNone: "Nenhum cargo ou pessoa encontrado",
       groupRoles: "Cargos",
       groupPeople: "Pessoas",
       clear: "Tirar exceção",
@@ -3762,6 +3750,7 @@ export const ptBR = {
     replyPrivately: "Responder em particular",
     replyToChannel: "Responder no canal",
     quoteOf: "Resposta a {{name}}: {{excerpt}}. Ver a mensagem",
+    openProfile: "Abrir o perfil de {{name}}",
     quoteGone: "Mensagem original apagada",
     quoteNoWords: "Mensagem sem texto",
     replyingTo: "Respondendo a {{name}}",
@@ -3773,6 +3762,8 @@ export const ptBR = {
     emoji: "Emoji",
     uploading: "enviando…",
     uploadFailed: "não foi enviado",
+    fileUploading: "Enviando…",
+    fileNotSent: "Não enviado",
     removeFile: "Remover {{name}}",
     dropFileTitle: "Solte para anexar",
     dropFileNote: "Os arquivos ficam no rascunho desta conversa até você enviar.",
@@ -3801,7 +3792,6 @@ export const ptBR = {
     composerDm: "Mensagem para {{name}}",
     /** First in who a personal workspace's group conversation holds ("Você, Teo e Rita"). */
     groupYou: "Você",
-    composerPlaceholder: "Mensagem para #{{channel}} · use @ para chamar um agente",
     send: "Enviar",
     attach: "Anexar arquivo",
     writing: "escrevendo…",
@@ -3826,7 +3816,6 @@ export const ptBR = {
     detailsTitle: "#{{channel}}",
     detailsTitlePersonal: "{{channel}}",
     detailsSearch: "Buscar pessoa ou agente",
-    detailsEmpty: "Ninguém encontrado com “{{q}}”.",
     topicLabel: "Descrição do canal",
     topicPlaceholder: "Sobre o que é este canal?",
     noTopic: "Sem descrição",
@@ -3869,7 +3858,6 @@ export const ptBR = {
     deleteGoes:
       "Sai agora: mensagens, threads, arquivos e fixados, o que os agentes guardaram do canal e as rotinas que postam nele.",
     deleteIssues: "As tarefas dele saem também, porque só os membros do canal e os administradores podiam vê-las.",
-    deleteOrArchive: "Para guardar a conversa, arquive o canal em vez de apagar.",
     deleteTypeName: "Digite {{channel}} para confirmar",
     deleteDone: "#{{channel}} foi apagado.",
     /** In the channel settings' line under the name, after its department and who can join. */
@@ -3911,7 +3899,7 @@ export const ptBR = {
     thinking: "{{name}} está pensando…",
     typing_one: "{{names}} está digitando…",
     typing_other: "{{names}} estão digitando…",
-    callAgent: "Chamar um agente",
+    callAgent: "Mencionar um agente",
     callAgentMenu: "Agentes deste canal",
     toLatest: "Ir para as mensagens mais recentes",
     newPill: {
@@ -4048,6 +4036,8 @@ export const ptBR = {
       plan_not_shared: "a conta de IA dele não atende quem pediu",
       provider_no_credit: "sem crédito no {{provider}}",
       provider_invalid_key: "chave recusada pelo {{provider}}",
+      /** A plan sign-in its provider refused (Gemini, ChatGPT, Claude): the full words are behind the line's ⓘ. */
+      provider_plan_no_access: "a conta do {{provider}} foi recusada por enquanto",
       credential_unreadable: "a chave salva não abre",
     },
     popoverTitle: "Agentes",
@@ -4066,6 +4056,8 @@ export const ptBR = {
       hintNone: "A mensagem não pedia nada aos agentes, então nenhum respondeu. Todos leram.",
     },
     retry: "Tentar de novo",
+    /** A refused plan's way out on its line: the provider's own page its words named (`errorParams.link`). */
+    openProviderLink: "Abrir o link",
     /** On its way (`receipts.retry` pressed): the line says so until the server answers. */
     retrying: "Tentando de novo…",
     platformCap: "Mencione um agente com @ para ele responder.",
@@ -4101,6 +4093,7 @@ export const ptBR = {
     },
     label: "seu braço direito",
     labelCapitalized: "Seu braço direito",
+    dmLine: "{{label}} · age com os seus acessos, só lembra da sua conversa",
     unusable: {
       title: "Não pensa pelo {{name}} agora",
       title_female: "Não pensa pela {{name}} agora",
@@ -4110,15 +4103,13 @@ export const ptBR = {
       awayYours: "Seu, em {{computer}}, que está ausente.",
       connect: "Conectar um computador",
     },
-    actsAsYou: "age com as suas permissões",
     /** The top of its DM, drawn by the app (no model): its greeting and the first card the workspace needs. */
     intro: {
       greeting: "Oi, eu sou o {{name}}. Monto o time com você.",
       greeting_female: "Oi, eu sou a {{name}}. Monto o time com você.",
+      who: "Sou seu braço direito: ajo com os seus acessos e só lembro da nossa conversa.",
       greetingPersonal: "Oi, eu sou o {{name}}. Monto os seus agentes com você.",
       greetingPersonal_female: "Oi, eu sou a {{name}}. Monto os seus agentes com você.",
-      lead: "Crio os agentes, conecto os apps e convido as pessoas. Nada muda sem você pedir, e eu faço só o que você pode fazer.",
-      leadPersonal: "Crio os seus agentes e conecto os seus apps. Nada muda sem você pedir.",
       heldLead:
         "Escolha o que a sua empresa faz e o time aparece aqui. Os agentes começam a trabalhar quando o workspace tiver um plano do agentes.chat.",
       heldLeadPersonal:
@@ -4133,10 +4124,8 @@ export const ptBR = {
       },
       /** Under its greeting once the start card stopped asking; `message`: what the button sends, as the person. */
       again: {
-        question: "Quer montar o time comigo?",
         action: "Montar o time",
         message: "Me ajuda a montar o time.",
-        questionPersonal: "Quer montar mais agentes comigo?",
         actionPersonal: "Montar agentes",
         messagePersonal: "Me ajuda a montar os meus agentes.",
       },
@@ -4160,12 +4149,6 @@ export const ptBR = {
       message: "Mensagem",
       configure: "Configurar",
       nameStory: "O nome vem de lodestar, a estrela que guia os navegantes.",
-    },
-    saved: {
-      workspace: "O {{name}} agora pensa com {{label}} para todo mundo sem plano próprio.",
-      workspace_female: "A {{name}} agora pensa com {{label}} para todo mundo sem plano próprio.",
-      mine: "Sua conversa com o {{name}} agora pensa com {{label}}, e só a sua.",
-      mine_female: "Sua conversa com a {{name}} agora pensa com {{label}}, e só a sua.",
     },
     settings: {
       name: "Nome e visual",
@@ -4211,14 +4194,11 @@ export const ptBR = {
       planOwner: "conta de {{owner}}",
       planName: "Plano {{name}}",
       mine: "Sua IA",
-      /** Its dialog, drawn as any agent's "Quem pensa": the title, and the footer's line saying who it is for. */
+      /** Its dialog's title, drawn as any agent's "Quem pensa". */
       mineTitle: "Quem pensa pelo {{name}} para você",
       mineTitle_female: "Quem pensa pela {{name}} para você",
-      mineOnly: "Vale só para a sua conversa com o {{name}}.",
-      mineOnly_female: "Vale só para a sua conversa com a {{name}}.",
       mineHelp: "Sua conversa com o {{name}} pensa com um plano seu ou compartilhado com você, e só a sua.",
       mineHelp_female: "Sua conversa com a {{name}} pensa com um plano seu ou compartilhado com você, e só a sua.",
-      connectMine: "Conectar meu plano",
       mineYours: "seu plano",
       mineOf: "plano de {{owner}}",
       mineKey: "chave do workspace",
@@ -4323,6 +4303,7 @@ export const ptBR = {
       appliedByYou: "Aplicado por você",
       declinedBy: "Recusado por {{name}}",
       declinedByYou: "Recusado por você",
+      alreadySo: "Já estava assim, nada a mudar",
       undo: "Desfazer",
       undone: "Desfeito",
       stale: "Desatualizado",
@@ -4433,7 +4414,6 @@ export const ptBR = {
       agent: "Abrir a página do {{name}}",
       agent_female: "Abrir a página da {{name}}",
       channel: "Abrir #{{channel}}",
-      suggests: "{{agent}} sugere que você abra esta tela.",
     },
     action: {
       title: "Mudança no workspace",
@@ -4502,6 +4482,7 @@ export const ptBR = {
       department: "Mudar o setor <b>{{name}}</b>",
       department_create: "Criar o setor <b>{{name}}</b>",
       department_delete: "Apagar o setor <b>{{name}}</b> de vez",
+      department_merge: "Juntar o setor <b>{{name}}</b> ao setor <b>{{into}}</b>",
       duplicate_channel: "Duplicar <b>#{{channel}}</b>, sem as mensagens",
       my_channel_join: "Entrar em <b>#{{channel}}</b>",
       my_channel_leave: "Sair de <b>#{{channel}}</b>",
@@ -4553,6 +4534,10 @@ export const ptBR = {
       workspace_accent_default: "Voltar a cor de destaque do workspace para a padrão",
       usage_limits: "Mudar os limites mensais de gasto com IA das pessoas",
       sandbox_settings: "Mudar a sandbox de código do workspace",
+      set_email_domain_add: "Pedir o domínio <b>{{name}}</b> para o e-mail dos agentes",
+      set_email_domain_use: "Colocar os endereços de e-mail dos agentes em <b>{{name}}</b>",
+      set_email_domain_stop: "Tirar os endereços de e-mail dos agentes de <b>{{name}}</b>",
+      set_email_domain_remove: "Remover o domínio <b>{{name}}</b> e apagar as caixas dele de vez",
       computer_rename: "Renomear o computador <b>{{name}}</b>",
       computer_pause: "Pausar o computador <b>{{name}}</b>",
       computer_resume: "Retomar o computador <b>{{name}}</b>",
@@ -4584,17 +4569,6 @@ export const ptBR = {
     dayTitle: "Resumo do dia",
     suggestions_one: "{{count}} sugestão",
     suggestions_other: "{{count}} sugestões",
-    stat: {
-      done: "execuções concluídas",
-      stuck: "travaram",
-      waiting: "esperam você",
-      budget: "de {{budget}} no mês",
-    },
-    worked: "Funcionou",
-    workedRuns_one: "{{name}} fez {{count}} trabalho em #{{channel}}",
-    workedRuns_other: "{{name}} fez {{count}} trabalhos em #{{channel}}",
-    workedTasks_one: "{{name}} fechou {{count}} tarefa",
-    workedTasks_other: "{{name}} fechou {{count}} tarefas",
     improve: "Para melhorar",
     needsYou: "Precisa de você",
     approvals: {
@@ -4656,9 +4630,9 @@ export const ptBR = {
       done: "Mensagem enviada",
     },
     waiting: {
-      title_one: "{{count}} coisa espera você",
-      title_other: "{{count}} coisas esperam você",
-      line_one: "Esperando desde {{since}}.",
+      title_one: "{{count}} pendência",
+      title_other: "{{count}} pendências",
+      line_one: "Desde {{since}}.",
       line_other: "A mais antiga desde {{since}}.",
       action: "Abrir",
       done: "Nada mais esperando",
@@ -4777,28 +4751,14 @@ export const ptBR = {
     },
   },
   routing: {
-    title: "Quem escolhe os agentes",
-    reflectionOff:
-      "A memória ainda não aprende com as conversas encerradas: para isso, adicione uma chave de provedor acima.",
     endpointUnavailable: "As tarefas em segundo plano estão pausadas. Autorize um endpoint, salve e teste um modelo.",
     how: "Como os agentes são escolhidos",
-    by: {
-      jev: "O Jev escolhe quem responde cada mensagem sem menção.",
-      model: "O {{model}} escolhe quem responde cada mensagem sem menção.",
-      plans: "Cada plano escolhe só nas mensagens de quem o conectou.",
-      rules:
-        "Os agentes respondem a menções, respostas e continuações. O responsável de um canal também responde ao que é dito para todos.",
-      off: "Os agentes só respondem quando mencionados.",
-      noSmall:
-        "{{provider}} não tem um modelo pequeno para isso. Os agentes respondem a menções, respostas e continuações. O responsável de um canal também responde ao que é dito para todos.",
-    },
   },
   /** No AI connected (ADR 0061): the banner, the agent's card, its chip and the receipt under a message. */
   noAi: {
     banner: {
       org: "Os agentes ainda não têm uma\u00a0IA.",
       orgHint: "Você também pode pedir no chat, como “usar meu plano do Claude”.",
-      orgAction: "Conectar uma IA",
     },
     agent: "{{name}} não vai responder porque não tem uma IA\u00a0conectada.",
     /** Its computer has no such CLI installed (`reason: cli_missing`). */
@@ -4810,11 +4770,11 @@ export const ptBR = {
     signedOutAccount: "{{name}} não consegue pensar: o login de {{account}}\u00a0acabou.",
     signedOutVia: "O login de {{account}} acabou: {{name}} pensa com {{via}} por\u00a0enquanto.",
     /** Its provider put the account it thinks with on hold (`reason: account_on_hold`). */
-    accountOnHold: "{{name}} não vai responder: o Claude colocou a conta em\u00a0espera.",
-    /** On the agent's page and its computer's: its own account (`account`) is on hold by Claude. */
-    heldAccount: "{{name}} não consegue pensar: o Claude colocou {{account}} em\u00a0espera.",
+    accountOnHold: "{{name}} não vai responder: a conta com que pensa está em\u00a0espera.",
+    /** On the agent's page and its computer's: its own account (`account`) is on hold by its provider (Claude, Google). */
+    heldAccount: "{{name}} não consegue pensar: {{account}} está em\u00a0espera.",
     /** The same, while another account of the order (`via`) thinks for it. */
-    heldVia: "O Claude colocou {{account}} em espera: {{name}} pensa com {{via}} por\u00a0enquanto.",
+    heldVia: "{{account}} está em espera: {{name}} pensa com {{via}} por\u00a0enquanto.",
     /** The way out on such a line: another account for the agent. */
     heldSwitch: "Escolher outra conta",
     signedOut_female: "{{name}} não vai responder porque a IA dela saiu da\u00a0conta.",
@@ -4869,9 +4829,9 @@ export const ptBR = {
       answering: "{{name}} está respondendo…",
       stillMissing: "Ainda falta conectar uma IA para\u00a0{{name}}.",
     },
-    action: "Conectar",
     locked: "Quem conecta a IA de {{name}}: um admin, com uma chave de API, ou {{owner}}, com o próprio plano.",
     lockedAdmins: "Só um admin pode conectar uma IA.",
+    useOwn: "Usar {{plan}} em {{computer}}",
     /** The agent's owner is a role: whoever holds it connects the AI too. */
     lockedRole: "Quem conecta a IA de {{name}}: um admin ou quem tem {{role}}.",
     lockedOwner: "Só o dono do agente conecta um plano para ele.",
@@ -4990,10 +4950,6 @@ export const ptBR = {
     have: {
       title: "Já conectadas",
       other: "Ou conecte outra",
-      manageKeys: "Gerenciar ou apagar chaves",
-      /** Over the accounts already connected: what picking one does. */
-      pickLine: "Escolha uma conta já conectada aqui. O {{name}} pensa com ela.",
-      pickLine_female: "Escolha uma conta já conectada aqui. A {{name}} pensa com ela.",
       /** Under a person's group: their accounts the viewer can't pick (not lent, or signed out), counted per account. */
       onlyOwner_one: "Mais {{count}} conta de {{name}} que só {{name}} pode dar.",
       onlyOwner_other: "Mais {{count}} contas de {{name}} que só {{name}} pode dar.",
@@ -5016,7 +4972,6 @@ export const ptBR = {
       seeAll: "Ver as {{count}} contas",
       allTitle: "Todas as contas",
       search: "Buscar conta ou pessoa",
-      none: "Nenhuma conta com esse nome.",
       other: "Conectar outra IA",
       told: "{{name}} recebe um aviso por e-mail.",
     },
@@ -5107,7 +5062,6 @@ export const ptBR = {
       placeholder: "Escolha um plano",
       search: "Buscar provedores",
       searchPlaceholder: "Nome do provedor",
-      noResults: "Nenhum provedor encontrado",
       list: "Provedores",
     },
     plan: {
@@ -5132,11 +5086,8 @@ export const ptBR = {
     key: {
       title: "Chave de API",
       makers: "Claude, OpenAI, Gemini, OpenRouter e outros",
-      sub: "Você paga pelo uso, direto ao provedor.",
       create: "Crie a sua chave de API {{provider}}",
       paste: "Cole aqui",
-      forAll: "Todo agente sem plano pensa com ela.",
-      forAgent: "{{agent}} vai pensar com ela.",
       saved: "Salva. Todo agente sem plano pensa com ela.",
       useForAll: "Usar esta chave para todos",
       untested: "Nenhum modelo do {{name}} passou no teste ainda.",
@@ -5144,7 +5095,7 @@ export const ptBR = {
       savedUnchecked:
         "Salva, mas {{provider}} não respondeu e não deu para testar a chave. Se ela falhar, a conversa diz o motivo.",
       closed: "As chaves de API abrem com o plano do agentes.chat do workspace.",
-      notPlan: "A chave de um plano de código vai na opção dele, acima.",
+      notPlan: "Para a chave de um plano de código, escolha o plano em vez da chave de API.",
       billing: "Ative o faturamento no projeto da chave. Sem faturamento, o Google pode usar o que os agentes enviam.",
       privacy:
         "O que seus agentes enviam é repassado por {{provider}} à empresa que faz ou hospeda o modelo, sob os termos e as configurações de privacidade de {{provider}}.",
@@ -5171,9 +5122,6 @@ export const ptBR = {
       ready: "O computador está pronto.",
       useKey: "Usar uma chave de API agora",
       connecting: "O computador deste servidor conecta em até um minuto. Você entra aqui assim que ele conectar.",
-      /** On the onboarding with no computer: one is connected only once the workspace opens. */
-      computerLater:
-        "As contas precisam de um computador, e este workspace ainda não tem. Dá para adicionar um assim que o workspace abrir.",
     },
     /** Without its article: the sentences carry it ("Enviar ao {{computer}}", "O {{computer}} está…"). */
     theComputer: "computador",
@@ -5190,7 +5138,6 @@ export const ptBR = {
     popup: {
       title: "Conectando {{name}}",
       any: "Conectando a sua IA",
-      text: "Estamos pedindo a página de entrada ao computador. Ela abre aqui em alguns segundos.",
     },
     chatgptCode: {
       title: "Permita o login com código no ChatGPT",
@@ -5202,12 +5149,8 @@ export const ptBR = {
       key: "Chave de API · {{provider}}",
       state: { done: "Pronto", now: "Entrando", next: "Esperando" },
     },
-    /** The plan panel's head: whom the plan thinks for. */
-    for: "Para",
     all: "Todos os agentes",
     agentAria: "Agentes que usam este plano",
-    each: "Um login por agente, com a mesma conta.",
-    eachHint: "Cada agente tem o próprio login. Todos dividem os limites do seu plano.",
     once: "Um login só para todos.",
     onceHint: "Todos dividem os limites do seu plano.",
     use: "Usar {{label}}",
@@ -5226,8 +5169,6 @@ export const ptBR = {
       active: "Você já tem {{label}} aqui. Entre de novo nela, ou use outra conta.",
       signedOut: "{{label}} está desconectada aqui. Entre de novo nela e os agentes dela continuam com ela.",
     },
-    signInFor: "Fazer login para o {{name}}",
-    signInFor_female: "Fazer login para a {{name}}",
     doneAll: "{{names}} agora pensam com {{label}}.",
     otherAccount: {
       claude_code: "O Claude entrou como {{email}}, não como {{account}}. Saia na página do Claude e tente de novo.",
@@ -5240,11 +5181,8 @@ export const ptBR = {
     },
     useAnyway: "Usar {{email}}",
     assignFailed: "A conta {{label}} está conectada, mas {{agent}} não conseguiu passar a usá-la.",
-    /** A plan connected by someone who owns no agent yet: it thinks for the agents they create. */
-    forNewAgents: "{{label}} está conectado. Os agentes que você criar pensam com ele.",
     forNewAgentsHint: "Os agentes que você criar pensam com ele.",
     done: "Pronto",
-    agent: "Para qual agente",
     keyLocked: "Só um admin adiciona uma chave de API.",
     accountsLocked: "Só {{name}} conecta um plano no {{computer}}.",
     /** Under `accountsLocked` (self-hosted servers): a computer of the person's own, where they sign their plan in. */
@@ -5257,8 +5195,6 @@ export const ptBR = {
   keyGuard: {
     title: "Isso parece uma chave de API",
     titleSecret: "Isso parece uma chave ou senha",
-    vaultText:
-      "Tudo o que vai no chat fica visível para as pessoas e os agentes. Guarde no Cofre: ela fica cifrada, e os agentes que você autorizar usam sem ver.",
     vault: "Salvar no Cofre",
     useAsAi: "Usar como chave de IA",
     remove: "Tirar do texto",
@@ -5286,7 +5222,6 @@ export const ptBR = {
   /** How much an agent asks before acting (ADR 0173): the row on its page and the three choices behind it. */
   approvalsLevel: {
     title: "Aprovações",
-    lead: "Quando {{name}} pergunta a uma pessoa antes de agir.",
     always: {
       title: "Sempre perguntar",
       text: "Pergunta antes de mudar qualquer coisa, aqui, no computador ou em um app.",
@@ -5302,6 +5237,9 @@ export const ptBR = {
       title: "Nunca perguntar",
       text: "Não pergunta nada, nem em merge, deploy e pagamentos. Exceção: numa execução iniciada pelo webhook de uma rotina ou por um app integrado, não roda comandos no computador nem muda apps conectados além das ações da rotina, a menos que o webhook venha de um sistema nosso.",
       when: "Nunca",
+      short: "Não pergunta nada, nem em merge, deploy e pagamentos.",
+      exception:
+        "Exceção: numa execução iniciada pelo webhook de uma rotina ou por um app integrado, não roda comandos no computador nem muda apps conectados além das ações da rotina, a menos que o webhook venha de um sistema nosso.",
     },
     /** The quiet link on a waiting approval that opens its agent's three choices in place. */
     change: "Mudar quando perguntar",
@@ -5327,8 +5265,6 @@ export const ptBR = {
     follows: "{{level}} · do workspace",
     /** Settings → Aprovações: the button that opens the three choices. */
     edit: "Mudar",
-    /** Settings → Aprovações: the workspace's level. */
-    workspaceLead: "Quando os agentes perguntam a uma pessoa antes de agir.",
     workspaceHelp: "Cada agente segue esta escolha até alguém mudar a dele na página do agente.",
     ownAgents_one: "{{count}} agente tem a própria escolha e não muda.",
     ownAgents_other: "{{count}} agentes têm a própria escolha e não mudam.",
@@ -5381,7 +5317,8 @@ export const ptBR = {
     /** Buttons under a wait's note, to the agent's page. */
     changeModel: "Trocar modelo",
     changeAccount: "Escolher outra conta",
-    addAccount: "Adicionar outra conta",
+    chooseTools: "Escolher ferramentas",
+    addAccount: "Adicionar IA",
     /** An agent left without what it thought with (a plan not saved, its owner's plan gone): its "Quem pensa". */
     chooseBrain: "Escolher quem pensa",
     raiseBudget: "Aumentar orçamento",
@@ -5407,6 +5344,7 @@ export const ptBR = {
     back: "{{agent}} volta {{when}}",
     backPlan: "{{agent}} volta quando o plano renovar",
     backBudget: "{{agent}} volta quando o orçamento renovar",
+    waits: "{{agent}} está esperando",
     resuming: "{{agent}} está retomando",
     shared_one: "{{agents}} usa o mesmo plano do {{plan}}. As conversas dos dois entram na mesma fila.",
     shared_other: "{{agents}} usam o mesmo plano do {{plan}}. As conversas de todos entram na mesma fila.",
@@ -5597,7 +5535,6 @@ export const ptBR = {
   teamChecks: {
     group: "O que o agente não repetiu",
     teammate: "Não repeti: <b>{{who}}</b> já tinha feito isso com {{target}} {{when}}",
-    self: "Não repeti: eu já tinha feito isso com {{target}} {{when}}",
     someone: "Não repeti: alguém do time já tinha feito isso com {{target}} {{when}}",
     someonePersonal: "Não repeti: isso já tinha sido feito com {{target}} {{when}}",
     inChannel: "em #{{channel}}",
@@ -5655,6 +5592,11 @@ export const ptBR = {
     skill: {
       created: "Transformei o que aprendi na skill <b>{{name}}</b>",
       created_asked: "Criei a skill <b>{{name}}</b>",
+      created_personal: "Criei a skill pessoal <b>{{name}}</b>",
+      created_team: "Criei a skill <b>{{name}}</b> para o time",
+      scope_changed: "Mudei quem pode usar <b>{{name}}</b>",
+      scope_changed_personal: "Deixei <b>{{name}}</b> só para quem criou",
+      scope_changed_team: "Compartilhei <b>{{name}}</b> com o time",
       updated: "Corrigi a skill <b>{{name}}</b>",
     },
     agent: {
@@ -5715,6 +5657,7 @@ export const ptBR = {
       changed_department: "Mudei o setor <b>{{name}}</b>",
       changed_department_create: "Criei o setor <b>{{name}}</b>",
       changed_department_delete: "Apaguei o setor <b>{{name}}</b>",
+      changed_department_merge: "Juntei o setor <b>{{name}}</b> ao setor <b>{{into}}</b>",
       changed_duplicate_channel: "Dupliquei <b>#{{channel}}</b>",
       changed_my_channel_join: "Coloquei você em <b>#{{channel}}</b>",
       changed_my_channel_leave: "Tirei você de <b>#{{channel}}</b>",
@@ -5767,6 +5710,10 @@ export const ptBR = {
       changed_workspace_accent_default: "A cor de destaque do workspace voltou a ser a padrão",
       changed_usage_limits: "Mudei os limites mensais de gasto com IA das pessoas",
       changed_sandbox_settings: "Mudei a sandbox de código do workspace",
+      changed_set_email_domain_add: "Adicionei o domínio <b>{{name}}</b> para o e-mail dos agentes",
+      changed_set_email_domain_use: "Coloquei os endereços de e-mail dos agentes em <b>{{name}}</b>",
+      changed_set_email_domain_stop: "Tirei os endereços de e-mail dos agentes de <b>{{name}}</b>",
+      changed_set_email_domain_remove: "Removi o domínio <b>{{name}}</b> e as caixas dele",
       changed_computer_rename: "Renomeei o computador <b>{{name}}</b>",
       changed_computer_pause: "Pausei o computador <b>{{name}}</b>",
       changed_computer_resume: "Retomei o computador <b>{{name}}</b>",
@@ -5821,6 +5768,7 @@ export const ptBR = {
       active: "o estado",
       access: "o que pode fazer sozinha",
       report: "quando posta",
+      model: "o modelo",
     },
     someFields: "alguns campos",
     someone: "alguém",
@@ -5864,6 +5812,11 @@ export const ptBR = {
       skill: {
         created: "Transformei o que aprendi nas skills {{refs}}",
         created_asked: "Criei as skills {{refs}}",
+        created_personal: "Criei as skills pessoais {{refs}}",
+        created_team: "Criei as skills {{refs}} para o time",
+        scope_changed: "Mudei quem pode usar {{refs}}",
+        scope_changed_personal: "Deixei {{refs}} só para quem criou",
+        scope_changed_team: "Compartilhei {{refs}} com o time",
         updated: "Corrigi as skills {{refs}}",
       },
       pr: {
@@ -5932,7 +5885,6 @@ export const ptBR = {
     members: "Membros iniciais",
     membersPersonal: "Quem participa",
     membersSearch: "Buscar pessoa ou agente",
-    membersEmpty: "Ninguém encontrado com “{{q}}”.",
     selected_one: "{{count}} selecionado",
     selected_other: "{{count}} selecionados",
     create: "Criar #{{name}}",
@@ -5959,6 +5911,7 @@ export const ptBR = {
     addSearch: "Buscar pessoa ou agente",
     addEmpty: "Ninguém fora do canal com “{{q}}”.",
     addEveryone: "Todo mundo da {{org}} já está em #{{channel}}.",
+    rightHand: "Não precisa adicionar: @{{handle}} chama aqui, agindo por quem pediu.",
     addConfirm_one: "Adicionar {{count}}",
     addConfirm_other: "Adicionar {{count}}",
     actions: "Opções de {{name}}",
@@ -6031,6 +5984,9 @@ export const ptBR = {
     waiting: "Esperando você",
     /** An agent idle a while (server `away`): never a person's "away", which reads as gone, nor asleep. */
     idle: "Inativo",
+    inCall: "Em chamada",
+    inCallAt: "Em chamada em #{{channel}}",
+    inThisCall: "Na chamada",
     lower: {
       online: "online",
       away: "ausente",
@@ -6042,8 +5998,6 @@ export const ptBR = {
     setStatus: "Definir status",
     seen: "visto {{when}}",
     title: "Definir status",
-    howOthersSee: "Como as pessoas te veem",
-    hiddenPreview: "Para os outros você está offline",
     placeholder: "O que você está fazendo?",
     placeholderLower: "o que você está fazendo?",
     emoji: "Escolher emoji",
@@ -6223,7 +6177,6 @@ export const ptBR = {
     people_other: "{{count}} pessoas",
     agents_one: "{{count}} agente",
     agents_other: "{{count}} agentes",
-    member: "você participa",
     notMember: "você não participa",
     archived: "Arquivado",
     join: "Entrar",
@@ -6236,6 +6189,8 @@ export const ptBR = {
     label: "Mensagem de {{author}} em #{{name}}",
     threadLabel: "Mensagem de {{author}} em uma thread de #{{name}}",
     dmLabel: "Mensagem de {{author}} na DM com {{name}}",
+    /** A file's or a task's conversation, by the file's or the task's title. */
+    conversationLabel: "Mensagem de {{author}} na conversa de {{name}}",
     noAccess: "Mensagem sem acesso",
   },
   linkPills: {
@@ -6320,6 +6275,7 @@ export const ptBR = {
     by: "{{person}} · {{time}}",
     remove: "Remover",
     removeLabel: "Remover {{name}}",
+    removeTitle: "Remover {{name}}?",
     removeFailed: "Não deu para remover. O computador está ligado?",
   },
   vault: {
@@ -6472,7 +6428,6 @@ export const ptBR = {
       newPassword: "Nova senha",
       newValue: "Novo valor",
       newValueHelp: "Substitui o salvo quando você salvar.",
-      sealedHelp: "Por segurança, o que foi salvo aqui não aparece mais.",
       keepValue: "Manter o atual",
       saved: "Salvo",
       delete: "Excluir",
@@ -6482,7 +6437,6 @@ export const ptBR = {
     },
     use: {
       title: "Usos recentes",
-      none: "Ninguém usou ainda.",
       fill: "{{agent}}, em {{host}}",
       fillSomewhere: "{{agent}} digitou",
       key: "{{agent}}, num comando",
@@ -6517,7 +6471,6 @@ export const ptBR = {
       peopleGroup: "Pessoas",
       add: "Adicionar um cargo ou uma pessoa",
       addSearch: "Buscar cargos e pessoas",
-      noMatch: "Ninguém encontrado",
       levelOf: "O que {{name}} pode fazer",
       follows: "Segue o acesso padrão do {{source}}.",
       own: "Tem acesso próprio, não o padrão do {{source}}.",
@@ -6546,7 +6499,6 @@ export const ptBR = {
     new: {
       open: "Novo item",
       title: "Novo item",
-      text: "Os agentes usam sem ver senhas ou chaves.",
       what: "O que você quer salvar?",
       who: "Quem pode usar",
       teamLocked: "Só quem gerencia o Cofre salva itens da equipe. Este fica só seu.",
@@ -6555,7 +6507,6 @@ export const ptBR = {
       saved: "Salvo no Cofre",
     },
     import: {
-      open: "Importar",
       title: "Importar senhas",
       dropTitle: "Solte o arquivo aqui",
       dropText: "ou clique para escolher no seu computador",
@@ -6644,7 +6595,6 @@ export const ptBR = {
       forPersonal: "Os itens são só seus.",
       teamLocked: "Os itens serão só seus. Só quem gerencia o Cofre conecta um para a equipe.",
       teamLockedPersonal: "Os itens serão só seus. Só quem gerencia o Cofre conecta um para compartilhar.",
-      sealed: "O que você digita aqui fica criptografado e nunca mais aparece.",
       connected_one: "{{name}} conectado. {{count}} item chegou.",
       connected_other: "{{name}} conectado. {{count}} itens chegaram.",
       ready: "Conectado",
@@ -6669,6 +6619,16 @@ export const ptBR = {
       removed: "{{name}} desconectado",
       listOf: "Conexões com {{name}}",
       note: "Seus agentes leem o que está lá quando precisam. Nada é copiado para o agentes.chat além de nomes e endereços.",
+      leftOut: {
+        organization_one:
+          "{{count}} login daqui pertence a uma organização do {{name}} que ainda não confirmou esta conta, então os agentes não o veem. Peça ao admin da organização para confirmar a conta e sincronize.",
+        organization_other:
+          "{{count}} logins daqui pertencem a uma organização do {{name}} que ainda não confirmou esta conta, então os agentes não os veem. Peça ao admin da organização para confirmar a conta e sincronize.",
+        unreadable_one:
+          "{{count}} login daqui usa uma criptografia que esta conexão não lê, então os agentes não o veem. Salve uma cópia dele no {{name}} e sincronize.",
+        unreadable_other:
+          "{{count}} logins daqui usam uma criptografia que esta conexão não lê, então os agentes não os veem. Salve uma cópia de cada um no {{name}} e sincronize.",
+      },
       error: {
         auth_failed: "Acesso recusado",
         locked: "Senha errada",
@@ -6780,7 +6740,6 @@ export const ptBR = {
     withdrawn: "O {{name}} não precisa mais da resposta.",
     withdrawn_female: "A {{name}} não precisa mais da resposta.",
     failed: "Não foi possível enviar a resposta. Tente de novo.",
-    keysHint: "Tecle 1–{{count}} para responder",
     skip: "Pular",
     skipFailed: "Não foi possível pular a pergunta. Tente de novo.",
     dismissed: "{{name}} pulou esta pergunta.",
@@ -6826,6 +6785,7 @@ export const ptBR = {
       team: "Propõe um time",
       firstTask: "Primeira tarefa",
       code: "Sugere uma sessão de código",
+      event: "Propõe um evento",
     },
     /** Once decided, what it asked: of the viewer (`kindDone`), or of no one (`kindDoneOther`). */
     kindDone: {
@@ -6839,6 +6799,7 @@ export const ptBR = {
       agent: "Propôs um novo agente",
       team: "Propôs um time",
       code: "Sugeriu uma sessão de código",
+      event: "Propôs um evento",
     },
     kindDoneOther: {
       approval: "Pediu aprovação",
@@ -6846,11 +6807,40 @@ export const ptBR = {
       browser: "Precisou de alguém no navegador",
       desktop: "Precisou de alguém no computador",
     },
+    /**
+     * What a request is, on its card's first line in a conversation (ADR 0273, addendum of 2026-12-14). Nothing there
+     * says it waits for the viewer: its buttons ask.
+     */
+    card: {
+      approval: "Pedido de aprovação",
+      secret: "Pedido de segredo",
+      question: "Pergunta",
+      location: "Pedido de localização",
+      browser: "Ajuda no navegador",
+      desktop: "Ajuda no computador",
+      proposal: "Proposta de mudança",
+      agent: "Novo agente",
+      team: "Novo time",
+      firstTask: "Primeira tarefa",
+      code: "Sessão de código",
+      event: "Proposta de evento",
+    },
     waitingYou: "esperando você",
     waitingFor: "esperando {{name}}",
     seeChange: "Ver a mudança",
     seeScreen: "Ver a tela",
     otherAnswer: "Outra resposta",
+    /** The request dock over the composer (`RequestDock`): what waits for the viewer, and its controls. */
+    dock: {
+      label_one: "Um pedido esperando você",
+      label_other: "{{count}} pedidos esperando você",
+      count: "{{at}} de {{count}}",
+      previous: "Pedido anterior",
+      next: "Próximo pedido",
+      fold: "Recolher o pedido",
+      unfold: "Abrir o pedido",
+      below: "Visualizar",
+    },
     /** The activity bar above the composer while a request is out of view. */
     bar: {
       approval: "<b>{{name}}</b> espera sua aprovação",
@@ -6864,6 +6854,7 @@ export const ptBR = {
       team: "<b>{{name}}</b> propõe um time",
       firstTask: "<b>{{name}}</b> sugere uma primeira tarefa",
       code: "<b>{{name}}</b> sugere uma sessão de código",
+      event: "<b>{{name}}</b> propõe um evento",
       more: "+{{count}}",
       /** What waits on me here with its card not loaded (older, or in a thread): "Ver" goes to the oldest. */
       here_one: "{{count}} esperando você aqui",
@@ -6872,6 +6863,13 @@ export const ptBR = {
     },
   },
   approval: {
+    /** A plan ask's buttons, for the plan's owner or an admin: `person` (first name) is whom it would answer. */
+    planAsk: {
+      once: "Responder {{person}} uma vez",
+      always: "Sempre para {{person}}",
+      everyone: "Todos",
+      no: "Não",
+    },
     expiredChip: "Expirou · {{when}}",
     canceledChip: "Cancelado · {{when}}",
     /** After an approved request's outcome on a shared card: it runs in the order asked. */
@@ -6892,6 +6890,13 @@ export const ptBR = {
     },
     waitingFor: "Aguardando {{name}}",
     waitingAdmin: "Aguardando um admin",
+    /**
+     * The action uses the access of the person whose message the agent answers (a public link to their file): only
+     * they decide, and someone else asks the agent to ask them instead (`askForMeBody`, posted in the conversation).
+     */
+    askerOnly: "Só {{name}} pode decidir: o agente usa o acesso de quem pediu",
+    askForMe: "Pedir para mim",
+    askForMeBody: "@{{handle}} pede para mim decidir “{{title}}”",
     reasonLine: "Motivo: {{reason}}",
     origin: {
       routine: "Pedido pela rotina «{{name}}» enquanto ninguém acompanhava",
@@ -6905,14 +6910,29 @@ export const ptBR = {
     /** A request in the conversation, as the agent asking (ApprovalAsk). */
     askPlain: "Preciso do seu ok para seguir:",
     askPlainOther: "Preciso de um ok para seguir:",
-    seeEmail: "Ver o e-mail",
+    permissionLasts: "O acesso fica ativo até ser revogado.",
+    connectorPermission:
+      "O acesso inclui todas as ferramentas deste conector e vale até ser revogado. As regras de aprovação continuam valendo.",
     seeDetails: "Ver detalhes",
+    hideDetails: "Ocultar detalhes",
+    /** The message the request's run answers, quoted in its details with who wrote it and when (ApprovalTriggerQuote). */
+    trigger: {
+      from: "Em resposta a {{name}}",
+      /** Its author has no name to show (an app, or someone no longer here). */
+      plain: "Em resposta a uma mensagem",
+      open: "Abrir na conversa",
+    },
+    /** Over the command a request runs, in its details. */
+    command: "Comando",
+    commandIn: "Comando em {{language}}",
     notNow: "Agora não",
     /** Several requests of one agent in one conversation: one card with all of them (ApprovalGroupAsk). */
     askMany_one: "Preciso do seu ok para seguir com isto:",
     askMany_other: "Preciso do seu ok para seguir com estes {{count}}:",
     askManyOther_one: "Preciso de um ok para seguir com isto:",
     askManyOther_other: "Preciso de um ok para seguir com estes {{count}}:",
+    groupHead_one: "{{name}} pede {{count}} aprovação",
+    groupHead_other: "{{name}} pede {{count}} aprovações",
     all: {
       approve: "Aprovar tudo",
       refuse: "Recusar todos",
@@ -6921,44 +6941,36 @@ export const ptBR = {
       waitingCount_one: "{{count}} esperando",
       waitingCount_other: "{{count}} esperando",
     },
-    /** Vários pedidos esperando do mesmo tipo em sequência, num só: "3 pedidos de Ada para Executar sql". */
-    run: {
-      head_one: "{{count}} pedido de {{name}} para {{what}}",
-      head_other: "{{count}} pedidos de {{name}} para {{what}}",
-      approve: "Aprovar todos",
-      show: "Ver cada um",
-    },
     /** "Aprovar sempre": the agent's next calls of this kind run without asking. */
     always: {
       button: "Aprovar sempre",
       /** The SQL tool's reads of one project only (anything else it runs still asks). */
       reads: "Aprovar sempre leituras",
-      note: "Cobre {{actions}}, de agora em diante, com qualquer valor. Para desfazer: Ferramentas e acesso, na página do {{name}}.",
+      note: "Cobre {{actions}}, de agora em diante, com qualquer valor. Para desfazer: Aplicativos, na página do {{name}}.",
       note_female:
-        "Cobre {{actions}}, de agora em diante, com qualquer valor. Para desfazer: Ferramentas e acesso, na página da {{name}}.",
-      noteTarget: "Cobre {{actions}}, de agora em diante. Para desfazer: Ferramentas e acesso, na página do {{name}}.",
-      noteTarget_female:
-        "Cobre {{actions}}, de agora em diante. Para desfazer: Ferramentas e acesso, na página da {{name}}.",
+        "Cobre {{actions}}, de agora em diante, com qualquer valor. Para desfazer: Aplicativos, na página da {{name}}.",
+      noteTarget: "Cobre {{actions}}, de agora em diante. Para desfazer: Aplicativos, na página do {{name}}.",
+      noteTarget_female: "Cobre {{actions}}, de agora em diante. Para desfazer: Aplicativos, na página da {{name}}.",
       noteCommand:
-        "Cobre {{actions}} no computador, de agora em diante, com quaisquer argumentos. Para desfazer: Ferramentas e acesso, na página do {{name}}.",
+        "Cobre {{actions}} no computador, de agora em diante, com quaisquer argumentos. Para desfazer: Aplicativos, na página do {{name}}.",
       noteCommand_female:
-        "Cobre {{actions}} no computador, de agora em diante, com quaisquer argumentos. Para desfazer: Ferramentas e acesso, na página da {{name}}.",
+        "Cobre {{actions}} no computador, de agora em diante, com quaisquer argumentos. Para desfazer: Aplicativos, na página da {{name}}.",
       computer: "Comandos no computador",
       /** `target`: the call's other arguments, as `project_id=abc`. */
       noteReads:
-        "Cobre só leituras de {{actions}}, neste projeto ({{target}}), de agora em diante. O que muda dados continua pedindo. Para desfazer: Ferramentas e acesso, na página do {{name}}.",
+        "Cobre só leituras de {{actions}}, neste projeto ({{target}}), de agora em diante. O que muda dados continua pedindo. Para desfazer: Aplicativos, na página do {{name}}.",
       noteReadsAll:
-        "Cobre só leituras de {{actions}}, nesta conexão, de agora em diante. O que muda dados continua pedindo. Para desfazer: Ferramentas e acesso, na página do {{name}}.",
+        "Cobre só leituras de {{actions}}, nesta conexão, de agora em diante. O que muda dados continua pedindo. Para desfazer: Aplicativos, na página do {{name}}.",
       noteReads_female:
-        "Cobre só leituras de {{actions}}, neste projeto ({{target}}), de agora em diante. O que muda dados continua pedindo. Para desfazer: Ferramentas e acesso, na página da {{name}}.",
+        "Cobre só leituras de {{actions}}, neste projeto ({{target}}), de agora em diante. O que muda dados continua pedindo. Para desfazer: Aplicativos, na página da {{name}}.",
       noteReadsAll_female:
-        "Cobre só leituras de {{actions}}, nesta conexão, de agora em diante. O que muda dados continua pedindo. Para desfazer: Ferramentas e acesso, na página da {{name}}.",
-      /** A remembered SQL reads rule in Tools and access. */
+        "Cobre só leituras de {{actions}}, nesta conexão, de agora em diante. O que muda dados continua pedindo. Para desfazer: Aplicativos, na página da {{name}}.",
+      /** A remembered SQL reads rule in Apps. */
       readsRule: "Leituras de {{tool}}",
       pushTo: "enviar para {{branch}} em {{repo}}",
       done: "Aprovado. {{name}} não pede mais para isso.",
-      undoHere: "Para desfazer, vá em Ferramentas e acesso, na página do {{name}}.",
-      undoHere_female: "Para desfazer, vá em Ferramentas e acesso, na página da {{name}}.",
+      undoHere: "Para desfazer, vá em Aplicativos, na página do {{name}}.",
+      undoHere_female: "Para desfazer, vá em Aplicativos, na página da {{name}}.",
       open: "Abrir",
       routine: "Sempre nesta rotina",
       thisRoutine: "Esta rotina",
@@ -6966,6 +6978,18 @@ export const ptBR = {
         "{{routine}} faz {{actions}} sozinha de agora em diante, com qualquer valor. Fora desta rotina continua pedindo. Para desfazer: configurações da rotina.",
       doneRoutine: "Aprovado. {{routine}} não pede mais para isso.",
       undoRoutine: "Para desfazer, vá nas configurações da rotina.",
+      several_one: "Aprova este e os próximos, com qualquer valor.",
+      several_other: "Aprova os {{count}} e os próximos, com qualquer valor.",
+      off: {
+        level: "{{name}} está em Sempre perguntar.",
+        mail: "Ações de e-mail pedem o ok toda vez.",
+        outside: "Veio de um webhook ou de um app integrado: vale só desta vez.",
+        asked: "{{name}} pediu este ok de propósito.",
+        once: "Este pedido vale só desta vez.",
+        cover: "Cobrindo alguém, você aprova só desta vez.",
+        named: "Aprovar sempre é só para {{label}}.",
+        owner: "{{name}} mudou de dono depois de pedir.",
+      },
     },
     valueLine: "{{label}}: {{value}}",
     email: {
@@ -7008,11 +7032,19 @@ export const ptBR = {
       other: "Aprovar",
     },
     refuse: "Recusar",
+    allow: "Permitir",
+    onlyCanAllow: "Só {{name}} pode permitir",
+    personalBrowser: "seu navegador “{{name}}”",
+    personalBrowserLasts:
+      "Seu próprio Chrome, com as suas contas, para este agente nas conversas com ele. Tire quando quiser em Dispositivos.",
     viewDiff: "Ver diff",
     viewInChannel: "Ver no canal",
     group: "Pedido de aprovação",
     groupDone: "Aprovação concluída",
     groupRefused: "Pedido recusado",
+    /** The chevron that lists the requests of a decided run ("6 × Dismiss alert"). */
+    runSeeAll_one: "Ver o pedido",
+    runSeeAll_other: "Ver os {{count}} pedidos",
     groupExpired: "Pedido expirado",
     groupCanceled: "Pedido cancelado",
     approvedBy: "Aprovado por {{name}} · {{when}}",
@@ -7051,9 +7083,9 @@ export const ptBR = {
       noUndo: "Não dá para desfazer",
       revert: "Dá para desfazer com um revert",
       unsent: "Fica nos rascunhos: nada é enviado",
+      /** Code the agent runs, on the computer it works on (its own or a person's paired one). */
+      computer: "Pode mudar arquivos no computador em que ele trabalha",
     },
-    seeAll: "Ver tudo",
-    seeRequest: "Ver o pedido inteiro",
     seeWholeText: "Ver o texto inteiro",
     requestDetails: "Detalhes do pedido",
     validUntil: "Vale até {{when}}",
@@ -7074,11 +7106,12 @@ export const ptBR = {
       unapproved: "Ninguém aprovou antes da hora, então nada foi feito.",
     },
     titles: {
-      run_code: "Rodar código {{language}}",
+      run_code: "Executar um comando",
+      clone_coding_project: "Clonar e adicionar projeto",
       upload_file: "Enviar {{path}} para o Drive",
-      run_skill_script: "Rodar o script {{path}} da skill {{skill}}",
+      run_skill_script: "Usar a skill {{skill}}",
       post_message: "Postar em #{{channel}}",
-      request_permission: "Ligar: {{permission}}",
+      request_permission: "Liberar acesso · {{permission}}",
       delete_branches_one: "Apagar {{count}} branch em {{repo}}",
       delete_branches_other: "Apagar {{count}} branches em {{repo}}",
       delete_files_one: "Mover {{count}} arquivo para a lixeira do Drive",
@@ -7100,6 +7133,10 @@ export const ptBR = {
       },
       deleteNamed: "Apagar {{target}}",
       vault_make_password: "Criar uma senha",
+      /** A plan ask (`answer_with_plan`): the agent's plan doesn't answer `person` yet; `owner`: the plan's owner. */
+      answer_with_plan: "Responder {{person}} com o plano de {{owner}}",
+      /** The same ask for a routine's run (`origin` names it): `person` is its creator. */
+      answer_with_plan_routine: "Rodar a rotina «{{routine}}» para {{person}} com o plano de {{owner}}",
       pg_query: "Consultar {{target}}",
       request_approval: {
         merge: "Fazer merge de {{target}}",
@@ -7178,7 +7215,7 @@ export const ptBR = {
       agent: "Agente",
       send: "Enviar",
     },
-    waiting: { title: "Esperando você" },
+    waiting: { title: "Esperando você", hint: "Pedidos de aprovação, perguntas e menções aparecem aqui." },
     working: {
       title: "Trabalhando agora",
       none: "Nenhum agente trabalhando agora.",
@@ -7191,7 +7228,7 @@ export const ptBR = {
     mission: "<b>{{name}}</b> espera você numa missão",
     seeAll: "Ver tudo",
     action: { review: "Revisar", answer: "Responder", open: "Abrir" },
-    calm: { title: "Tudo em dia", text: "Seus agentes avisam aqui quando precisarem de você." },
+    calm: { title: "Tudo em dia" },
     /** One line back to the right hand's first-run checklist while a row is left (ADR 0155 §6). */
     firstRun: "Primeiros passos · {{done}} de {{total}}",
   },
@@ -7218,10 +7255,13 @@ export const ptBR = {
       sign_in_other: "Os logins de {{names}} acabaram.",
       sign_in_soon_one: "O login de {{names}} acaba em até 3\u00a0dias. Entre de novo antes disso.",
       sign_in_soon_other: "Os logins de {{names}} acabam em até 3\u00a0dias. Entre de novo antes disso.",
-      /** Claude put a plan on hold (or restricted it): its appeal and another account for its agents are the ways out. */
-      sign_in_hold_one: "O Claude colocou {{names}} em espera. Recorra, ou escolha outra conta para os agentes dela.",
+      /**
+       * Its provider (Claude, Google) put a plan on hold, restricted or refused it: its appeal and another account for
+       * its agents are the ways out.
+       */
+      sign_in_hold_one: "O provedor colocou {{names}} em espera. Recorra, ou escolha outra conta para os agentes dela.",
       sign_in_hold_other:
-        "O Claude colocou {{names}} em espera. Recorra, ou escolha outras contas para os agentes delas.",
+        "O provedor colocou {{names}} em espera. Recorra, ou escolha outras contas para os agentes delas.",
       connector_one: "{{names}} precisa ser reconectado.",
       connector_other: "{{names}} precisam ser reconectados.",
       mailbox_one: "A caixa de email {{names}} precisa ser reconectada.",
@@ -7234,6 +7274,18 @@ export const ptBR = {
       budget_low_other: "Os orçamentos de {{names}} estão quase no fim.",
       computer_one: "{{names}} está offline com agentes esperando.",
       computer_other: "{{names}} estão offline com agentes esperando.",
+      access_gap_one:
+        "Seus agentes continuam recebendo a mesma recusa de {{names}}. Tentar de novo não muda nada, então dê o acesso ou diga a eles quem pode.",
+      access_gap_other:
+        "Seus agentes continuam recebendo as mesmas recusas de {{names}}. Tentar de novo não muda nada, então dê o acesso ou diga a eles quem pode.",
+      always_candidate_one: "Nesta semana você aprovou todos os pedidos de {{names}} e não recusou nenhum.",
+      always_candidate_other: "Nesta semana você aprovou todos os pedidos de {{names}} e não recusou nenhum.",
+      routines_orphaned_one:
+        "{{names}} foi arquivado e as atualizações dos painéis dele pararam. Passe para outro agente.",
+      routines_orphaned_other:
+        "{{names}} foram arquivados e as atualizações dos painéis deles pararam. Passe para outros agentes.",
+      plan_limit_one: "{{names}} chegou ao limite hoje com vários agentes esperando.",
+      plan_limit_other: "{{names}} chegaram ao limite hoje com vários agentes esperando.",
       /** A computer's own sign-in of a coding CLI, as one of the names a sign-in row lists. */
       ownSignIn: "{{cli}} no {{computer}}",
       /** The notice's one button: the way out, where the notice opens. */
@@ -7243,6 +7295,10 @@ export const ptBR = {
         reconnect: "Reconectar",
         budget: "Aumentar orçamento",
         computer: "Trocar computador",
+        access: "Ver acesso",
+        approvals: "Ajustar aprovações",
+        routines: "Ver rotinas",
+        plan: "Ver contas de IA",
       },
     },
     docTitleUnread: "({{count}}) Caixa de entrada",
@@ -7251,6 +7307,22 @@ export const ptBR = {
     summaryUnread_one: "{{count}} não lida",
     summaryUnread_other: "{{count}} não lidas",
     summaryNothing: "Nada novo por aqui.",
+    brief: {
+      title: "Resumo de hoje",
+      attention: "Precisa da sua atenção",
+      follow: "Para acompanhar",
+      changed: "O que mudou",
+      reply: "Resposta",
+      access: "Acesso",
+      check: "Revisão",
+      workspace: "Acesso ao workspace",
+      pending_one: "{{count}} pendência",
+      pending_other: "{{count}} pendências",
+      updates_one: "{{count}} atualização",
+      updates_other: "{{count}} atualizações",
+      review_one: "Revisar {{count}} pendência",
+      review_other: "Revisar {{count}} pendências",
+    },
     readAll: "Marcar tudo como lido",
     /** Everything in the filter to Done, except what waits on the person. */
     doneAll: "Concluir todas",
@@ -7307,6 +7379,8 @@ export const ptBR = {
       stoppedForF: "Parada há {{time}}",
       stoppedForM: "Parado há {{time}}",
       openThread: "Abrir a conversa",
+      /** Under the start of the message an agent wrote just before its question: shows all of it. */
+      whole: "Ver a mensagem inteira",
       approval: "pede uma aprovação",
       decide: "Decidir em Aprovações",
       wants: "<b>{{name}}</b> quer <b>{{action}}</b>",
@@ -7374,6 +7448,7 @@ export const ptBR = {
       runFailedManyAny_one: "<b>{{count}} agente</b> não conseguiu continuar",
       runFailedManyAny_other: "<b>{{count}} agentes</b> não conseguiram continuar",
       routinePaused: "Uma rotina de <b>{{name}}</b> foi pausada",
+      routineScript: "Uma rotina de <b>{{name}}</b> virou hábito",
       routineStalled: "<b>{{name}}</b> espera o computador para rodar uma rotina",
       agentUnreached: "Uma rotina não conseguiu chamar <b>{{name}}</b>",
       browserProfileRequest: "<b>{{name}}</b> pede mais um perfil do navegador para <b>{{agent}}</b>",
@@ -7388,6 +7463,9 @@ export const ptBR = {
       /** The agent's model left its plan's list (`plan_model_dropped`): `runs` the model it uses now. */
       planModelDropped:
         "O {{model}} saiu do {{plan}}. <b>{{name}}</b> está usando o {{runs}} até você escolher outro modelo.",
+      /** Someone else's plan left the agent (`audience_narrowed`): its owner's own plan answers only them. */
+      audienceNarrowed:
+        "Só você fala com <b>{{name}}</b> agora: o plano de outra pessoa saiu, e o seu só responde a você.",
       routineWaitingPlan: "<b>{{name}}</b> espera o plano renovar para rodar uma rotina",
       planResetUnknown: "O {{plan}} não disse quando o limite renova. O trabalho de <b>{{name}}</b> segue esperando.",
       catchUpClosed_one: "<b>{{name}}</b> retomou e pulou {{count}} conversa que não precisava de resposta",
@@ -7749,7 +7827,6 @@ export const ptBR = {
     viewMemory: "Ver memória",
     runsSearch: "Buscar execuções",
     runsPlaceholder: "Buscar por canal, PR ou assunto",
-    runsEmpty: "Nenhuma execução com “{{q}}”.",
     runsNone: "Nenhuma execução ainda.",
     runNoText: "Sem texto",
     runPrivate: "Em uma conversa da qual você não participa",
@@ -7778,6 +7855,135 @@ export const ptBR = {
         natural: "Natural",
         expressive: "Expressiva",
       },
+      pace: "Ritmo da fala",
+      paces: {
+        slower: "Mais devagar",
+        normal: "Normal",
+        faster: "Mais rápido",
+      },
+    },
+    camera: {
+      title: "Câmera",
+      sub: "O cenário em que {{name}} aparece na câmera nas chamadas.",
+      use: "Usar este cenário",
+      inUse: "Em uso",
+      position: "{{n}} de {{total}}",
+      kind: "Tipo de cenário",
+      previous: "Cenário anterior",
+      next: "Próximo cenário",
+      shareOffice: "Dividir um escritório com a equipe",
+      shareOfficeSub:
+        "Quando o cenário é um escritório, {{name}} senta junto com quem da equipe também está num escritório, e todos se veem na câmera.",
+      kinds: {
+        home: "Casa",
+        offices: "Escritórios",
+        studios: "Estúdios",
+        cafes: "Cafés e livros",
+        moving: "Em viagem",
+        outside: "Ao ar livre",
+        far: "Bem longe",
+        weather: "Clima e hora",
+        "home-gear": "Casa: telas e equipamentos",
+        "home-bright": "Casa: clara e minimalista",
+        "home-cosy": "Casa: aconchegante",
+        "home-small": "Casa: espaços pequenos",
+        "home-family": "Casa: família e bichos",
+        "home-craft": "Casa: artistas e criadores",
+        "home-world": "Casa: pelo mundo",
+      },
+      scenes: {
+        office: "Home office",
+        bedroom: "Quarto com mesa à noite",
+        lounge: "Sala de estar",
+        minimal: "Quarto claro e minimalista",
+        attic: "Sótão na chuva",
+        retro: "Cantinho retrô",
+        "night-desk": "Mesa com vista da cidade à noite",
+        jungle: "Quarto cheio de plantas",
+        gamer: "Quarto gamer",
+        sunrise: "Quarto ao nascer do sol",
+        kitchen: "Mesa da cozinha",
+        balcony: "Varanda à noite",
+        garden: "Escritório no jardim",
+        "office-rain": "Home office, manhã de chuva",
+        open: "Escritório aberto",
+        cowork: "Loft de coworking",
+        tidy: "Escritório arrumado",
+        corner: "Sala de canto",
+        meeting: "Sala de reunião",
+        support: "Mesa de suporte",
+        servers: "Sala de servidores",
+        studio: "Estúdio",
+        design: "Estúdio de design",
+        recording: "Estúdio de gravação",
+        painter: "Ateliê de pintura",
+        garage: "Oficina na garagem",
+        lab: "Laboratório",
+        greenhouse: "Estufa",
+        cafe: "Café",
+        terrace: "Varanda do café",
+        diner: "Lanchonete à noite",
+        teahouse: "Casa de chá",
+        library: "Biblioteca",
+        bookshop: "Livraria",
+        train: "Janela do trem",
+        subway: "Vagão de metrô",
+        boat: "Cabine de barco",
+        plane: "Janela do avião",
+        rooftop: "Terraço ao entardecer",
+        cabin: "Cabana na neve",
+        mountain: "Cabana na montanha",
+        beach: "Quiosque na praia",
+        treehouse: "Casa na árvore",
+        desert: "Acampamento no deserto ao entardecer",
+        ski: "Chalé de esqui",
+        lighthouse: "Farol",
+        observatory: "Observatório",
+        cockpit: "Cabine de nave espacial",
+        underwater: "Base submarina",
+        moon: "Base na Lua",
+        "garden-rain": "Escritório no jardim na chuva",
+        "terrace-night": "Varanda do café à noite",
+        "library-night": "Biblioteca à noite",
+        "corner-night": "Sala de canto à noite",
+        "train-night": "Trem à noite",
+        "beach-dawn": "Quiosque na praia ao nascer do sol",
+        "h-rgb": "Setup RGB com três monitores",
+        "h-dark": "Quarto escuro de programador",
+        "h-trader": "Mesa de trader ao amanhecer",
+        "h-lab": "Homelab no quarto extra",
+        "h-stream": "Cantinho de streamer",
+        "h-ultra": "Ultrawide e teclado",
+        "h-scandi": "Mesa nórdica de bétula",
+        "h-stand": "Mesa em pé junto à janela",
+        "h-loft": "Loft de concreto",
+        "h-white": "Notebook numa mesa branca",
+        "h-sunlit": "Loft ensolarado com claraboia",
+        "h-nook": "Poltrona de leitura",
+        "h-fire": "Sala com lareira",
+        "h-window": "Banco na janela com chuva",
+        "h-vintage": "Escritório vintage",
+        "h-cabin": "Chalé com aurora lá fora",
+        "h-student": "Mesa bagunçada de estudante",
+        "h-studio": "Canto do apartamento",
+        "h-cloffice": "Mesa dentro do armário",
+        "h-stairs": "Mesa embaixo da escada",
+        "h-dorm": "Quarto com beliche",
+        "h-sofa": "Notebook no sofá",
+        "h-parent": "Mesa cheia de brinquedos",
+        "h-dog": "Mesa com o cachorro",
+        "h-cat": "Gato em cima da mesa",
+        "h-shed": "Edícula no quintal",
+        "h-music": "Estúdio caseiro de músico",
+        "h-artist": "Mesa de artista",
+        "h-maker": "Bancada de maker",
+        "h-tatami": "Sala de tatame, mesa baixa",
+        "h-riad": "Sala de azulejos e pátio",
+        "h-greek": "Quarto caiado à beira-mar",
+        "h-veranda": "Varanda com rede",
+        "h-highrise": "Apartamento alto à noite",
+        "h-van": "Mesa num motorhome",
+      },
     },
     work: {
       cell: {
@@ -7797,7 +8003,7 @@ export const ptBR = {
       },
       offline: "O {{computer}} está offline. O {{name}} volta a responder quando ele voltar.",
       offline_female: "O {{computer}} está offline. A {{name}} volta a responder quando ele voltar.",
-      open: { brain: "Mudar quem pensa", computer: "Mudar onde trabalha", browser: "Mudar o navegador" },
+      open: { computer: "Mudar onde trabalha" },
       saved: {
         brain: "O {{name}} agora pensa com {{brain}}.",
         brain_female: "A {{name}} agora pensa com {{brain}}.",
@@ -7860,9 +8066,7 @@ export const ptBR = {
         },
         pinned: "Só esta conta",
         pinnedHint: "No limite, espera esta conta renovar em vez de seguir na próxima.",
-        addAccount: "Adicionar conta",
         signInAgain: "Entrar de novo",
-        connectPlan: "Conectar outro plano",
         effort: "Esforço",
         efforts: {
           auto: "Automático",
@@ -7942,15 +8146,13 @@ export const ptBR = {
           row: "Usar em outros agentes",
           rowLine: "A mesma IA, o modelo, o esforço e a autonomia",
           title: "Usar em outros agentes",
-          sub: "Eles passam a pensar com {{setup}}.",
-          all: "Todos",
-          allLine_one: "{{count}} agente pode usar",
-          allLine_other: "{{count}} agentes podem usar",
           none: "Nenhum outro agente pode usar agora.",
           now: "Hoje: {{brain}}",
           same: "Já pensa assim",
           keeps: "Fica com {{account}}",
           keepsOwn: "Fica com a conta do computador",
+          /** After what it thinks with now, for an agent with no computer: a plan thinks on the account's. */
+          computer: "vai trabalhar no {{computer}}",
           autonomy: "Autonomia: {{from}} → {{to}}",
           /** A switch over the agents: off, the setup leaves each agent's Autonomia as it is. */
           withAutonomy: "Levar a autonomia",
@@ -7968,7 +8170,7 @@ export const ptBR = {
             failed: "Não deu para mudar agora",
           },
           search: "Buscar agente",
-          noMatch: "Nenhum agente com “{{q}}”",
+          noMatch: "Nada encontrado com “{{q}}”.",
           pick: "Escolha os agentes",
           use_one: "Usar em {{count}} agente",
           use_other: "Usar em {{count}} agentes",
@@ -7980,15 +8182,6 @@ export const ptBR = {
           missed_other: "{{count}} agentes não mudaram.",
         },
         add: {
-          /** "Add account" in "Quem pensa": one line per AI, then that AI's sign-in. */
-          pickTitle: "Adicionar conta",
-          pickFoot: "Você entra na página da própria IA.",
-          /** At the end of an AI's line: how many accounts of it the person already has there. */
-          have_one: "Você tem 1",
-          have_other: "Você tem {{count}}",
-          others: "Outro plano",
-          key: "Chave de API",
-          keyLine: "Pago pelo uso",
           /** A coding plan's sign-in: its key. */
           titlePlan: "Adicionar o {{plan}}",
           againTitle: "Entrar de novo no {{brand}}",
@@ -7997,8 +8190,6 @@ export const ptBR = {
           againNote: "Entre de novo como {{account}}. O {{name}} volta a pensar com ela assim que você terminar.",
           againNote_female:
             "Entre de novo como {{account}}. A {{name}} volta a pensar com ela assim que você terminar.",
-          footSignIn: "Você digita a senha na página do {{brand}}.",
-          footKey: "A chave vai cifrada direto para o {{computer}}.",
           title: {
             claude_code: "Adicionar conta do Claude",
             codex: "Adicionar conta do ChatGPT",
@@ -8067,6 +8258,7 @@ export const ptBR = {
           grokCode: "Código para o Grok",
           deviceCodeText: "Digite este código na página que abrir.",
           starting: "Pedindo ao {{computer}}…",
+          startingBack: "Atualizando o computador… um instante",
           waiting: "Esperando",
           reconnecting: "Reconectando…",
           failed: "Não deu para entrar nessa conta. Tente de novo.",
@@ -8119,9 +8311,6 @@ export const ptBR = {
         v2: {
           title: "Quem pensa pelo {{name}}",
           title_female: "Quem pensa pela {{name}}",
-          /** The first screen's footer note: one line. */
-          only: "Vale só para o {{name}}.",
-          only_female: "Vale só para a {{name}}.",
           /** A line on the first screen that opens effort, speed, context and the rest. */
           more: "Mais opções",
           limitHelp: "Enquanto isso o {{name}} pode pensar com outra conta que já está conectada.",
@@ -8142,9 +8331,6 @@ export const ptBR = {
           /** The agents the server didn't move when switching everyone on the account: `names` lists them. */
           missed_one: "{{names}} ficou com a conta de antes.",
           missed_other: "{{names}} ficaram com a conta de antes.",
-          /** Under the account, after one a sign-in here just brought became the one in use. */
-          added: "Conta adicionada. O {{name}} já pensa com {{account}}.",
-          added_female: "Conta adicionada. A {{name}} já pensa com {{account}}.",
           /** After a switch: the others of the person's agents still on the account it left (`names` lists them). */
           alsoUses_one: "{{names}} também pensa com {{account}}.",
           alsoUses_other: "{{names}} também pensam com {{account}}.",
@@ -8221,7 +8407,7 @@ export const ptBR = {
     tabs: {
       overview: "Visão geral",
       instructions: "Instruções",
-      access: "Ferramentas e acesso",
+      access: "Aplicativos",
       skills: "Skills",
       memory: "Memória",
       files: "Arquivos",
@@ -8358,21 +8544,13 @@ export const ptBR = {
     overview: {
       approvals_one: "{{count}} pedido de aprovação",
       approvals_other: "{{count}} pedidos de aprovação",
-      approvalsWait: "Esperando o responsável ou um admin",
       seeApprovals: "Ver pedidos",
       does: "O que o {{name}} faz",
       does_female: "O que a {{name}} faz",
       readAll: "Ler tudo",
-      recent: "Trabalho recente",
       seeAll: "Ver tudo",
-      uses: "Pode usar",
       changeAccess: "Mudar acessos",
-      levelRead: "{{name}} · só consulta",
-      levelWrite: "{{name}} · consulta e muda, pede aprovação no sensível",
-      levelCustom: "{{name}} · algumas ações",
       seeAccess: "Ver acessos",
-      noConnectors: "Nenhum app liberado.",
-      andMore: "e mais {{count}}",
       who: "Quem responde",
       ownerRole: "Responsável · recebe aprovações e avisos de orçamento",
       where: "Onde trabalha",
@@ -8383,6 +8561,24 @@ export const ptBR = {
       spentOf: "{{spent}} de {{limit}} em {{month}}",
       percent: "{{percent}} do orçamento do agente",
       percentDefault: "{{percent}} do orçamento padrão do workspace",
+      appsNow: {
+        read: "{{agent}} agora só lê em {{name}}.",
+        write: "{{agent}} agora lê e escreve em {{name}}.",
+        none: "{{agent}} não usa mais {{name}}.",
+      },
+      addFromWorkspace: "No workspace",
+      opensStore: "Abre a Loja de apps",
+      noAppsTitle: "O {{name}} ainda não usa nenhum app",
+      noAppsTitle_female: "A {{name}} ainda não usa nenhum app",
+      noAppsText: "Dê um app e ele já trabalha nele por você.",
+      noAppsText_female: "Dê um app e ela já trabalha nele por você.",
+      builtinCount_zero: "Todos os {{total}} desligados",
+      builtinCount_one: "{{count}} de {{total}} ligado",
+      builtinCount_other: "{{count}} de {{total}} ligados",
+      builtinChange: "Mudar",
+      builtinSaved: "Nativos do {{name}} salvos.",
+      builtinSaved_female: "Nativos da {{name}} salvos.",
+      openInInstructions: "Abrir em Instruções",
     },
     instructions: {
       showDiff: "Ver o que mudou",
@@ -8397,7 +8593,6 @@ export const ptBR = {
       setAll: "Mudar todos",
       connectorsPersonal: "Os seus apps",
       builtin: "Nativos do agentes",
-      noMatch: "Nada com “{{q}}”",
       noneHere: "Nada neste filtro",
       fineTune: "O ajuste fino, ferramenta por ferramenta, fica em Aplicativos. Aqui é um nível por app.",
       always: {
@@ -8542,14 +8737,34 @@ export const ptBR = {
         provider_no_credit: "Sem crédito no {{provider}}. Adicione crédito lá ou use outra chave.",
         provider_invalid_key: "A chave foi recusada por {{provider}}: ela é inválida ou foi revogada. Use outra chave.",
         provider_no_access: "Recusado por {{provider}}: {{detail}}",
+        /** A plan sign-in its provider refused: its own words (`detail`), with its link when it gave one. */
+        provider_plan_no_access: "O {{provider}} recusou esta conta por enquanto: {{detail}}",
         provider_model_unavailable: "Este modelo não está disponível no {{provider}} agora. Escolha outro modelo.",
         provider_rate_limit: "Pedidos demais para {{provider}} agora. Peça de novo daqui a pouco.",
         provider_down: "A IA de {{provider}} está fora do ar ou sobrecarregada. Peça de novo daqui a pouco.",
         provider_timeout: "Sem resposta de {{provider}} a tempo. Peça de novo daqui a pouco.",
         provider_unreachable: "A conexão do nosso servidor com {{provider}} falhou. Peça de novo daqui a pouco.",
         provider_said: "A resposta de {{provider}}: {{detail}}",
+        provider_said_small_context:
+          "O servidor de modelos em {{provider}} dá a este modelo pouco contexto para um agente. Aumente o tamanho do contexto lá (recomendamos pelo menos 32.000 tokens) ou escolha outro modelo.",
+        provider_too_many_tools:
+          "{{provider}} recusou o pedido por ferramentas demais, mesmo com as extras deixadas para busca. Desligue as ferramentas de que este agente não precisa.",
         canceled: "Alguém parou a tarefa.",
         interrupted: "Interrompida porque o servidor reiniciou.",
+        captcha_budget_mismatch:
+          "A franquia de CAPTCHA mudou inesperadamente. Nenhuma nova cobrança foi feita. A tentativa precisa de revisão.",
+        captcha_cancellation_unsupported:
+          "Este provedor de CAPTCHA não consegue cancelar o trabalho em andamento. Você pode assumir o navegador.",
+        captcha_fallback_not_allowed: "O outro provedor de CAPTCHA não pode ser usado nesta tentativa.",
+        captcha_no_fallback: "Não resta nenhum provedor de CAPTCHA para este desafio. Assuma o navegador.",
+        captcha_provider_unavailable:
+          "O provedor de CAPTCHA está indisponível. Assuma o navegador ou tente de novo mais tarde.",
+        captcha_reconciliation_required:
+          "A cobrança do provedor de CAPTCHA precisa ser reconciliada antes de outra tentativa.",
+        captcha_submission_in_flight:
+          "O envio ao provedor de CAPTCHA ainda está sendo verificado. Espere o resultado em vez de iniciar outro.",
+        invalid_captcha_charge:
+          "O provedor de CAPTCHA devolveu uma cobrança inválida. A tentativa não foi considerada aceita.",
         missing_credential: "Falta uma chave {{provider}} no workspace.",
         credential_revoked: "A chave deste agente foi revogada.",
         credential_unreadable:
@@ -8569,6 +8784,8 @@ export const ptBR = {
         computer_timeout: "O computador demorou demais para responder.",
         computer_recovering:
           "O computador teve um problema e estamos reiniciando ele. Envie a mensagem de novo em alguns minutos, quando ele voltar.",
+        computer_tools:
+          "O programa de IA do computador abriu sem as ferramentas do {{brandName}}, duas vezes. Reinicie o programa do {{brandName}} nesse computador (ou atualize ele) e envie a mensagem de novo.",
         disk_full:
           "O disco deste computador está cheio. Apague arquivos de que você não precisa mais nele (um agente consegue fazer isso quando houver um pouco de espaço) ou peça a um admin para liberar espaço.",
         /** The agent's CLI on its computer (`brain`: Claude Code, Codex…) stopped on an error; `detail`: what it said. */
@@ -8677,7 +8894,7 @@ export const ptBR = {
       action: "Arquivar o {{name}}",
       action_female: "Arquivar a {{name}}",
       button: "Arquivar",
-      help: "Sai da lista de agentes e dos canais, e as rotinas param. Conversas, memória e histórico ficam guardados.",
+      help: "Sai do time. Você escolhe quem assume as rotinas, as tarefas e os canais. Conversas e memória ficam guardadas.",
       title: "Arquivar o {{name}}?",
       title_female: "Arquivar a {{name}}?",
       text: "O {{name}} sai da lista de agentes e dos canais, e as rotinas param. Conversas, memória e histórico ficam guardados.",
@@ -8685,6 +8902,41 @@ export const ptBR = {
         "A {{name}} sai da lista de agentes e dos canais, e as rotinas param. Conversas, memória e histórico ficam guardados.",
       done: "O {{name}} foi arquivado.",
       done_female: "A {{name}} foi arquivada.",
+      intro: "O {{name}} sai do time. Escolha o que fazer com o que depende dele.",
+      intro_female: "A {{name}} sai do time. Escolha o que fazer com o que depende dela.",
+      alone: "O {{name}} sai do time. Nada depende dele.",
+      alone_female: "A {{name}} sai do time. Nada depende dela.",
+      kept: "Fica guardado: memória, conversas, apps, chaves, o computador e o login. Volta tudo se você desarquivar.",
+      handTo: "Passar para o {{name}}",
+      handTo_female: "Passar para a {{name}}",
+      takesOver: "{{name}} conduz",
+      keepPaused: "Deixar pausadas",
+      unassigned: "Deixar sem ninguém",
+      nobody: "Ninguém",
+      who: "Quem assume: {{group}}",
+      routinesKept_one: "1 rotina ficou pausada.",
+      routinesKept_other: "{{count}} rotinas ficaram pausadas.",
+      groups: {
+        routines: "Rotinas",
+        widgets: "Widgets de painel",
+        tasks: "Tarefas abertas",
+        channels: "Canais",
+        approvals: "Esperando aprovação",
+      },
+      widgetsOn_one: "No painel {{boards}}",
+      widgetsOn_other: "Nos painéis {{boards}}",
+      widgetsAny: "Nos painéis do workspace",
+      channelsLeads: "Conduz {{channels}}",
+      channelsAnswers: "Atua em {{channels}}",
+      channelsBoth: "Conduz {{leads}} e atua em {{answers}}",
+      approvalsText: "Pedidos que ninguém decidiu ainda",
+      surfacesText_one: "{{accounts}} para de responder",
+      surfacesText_other: "{{accounts}} param de responder",
+      outcome: {
+        widgets: "Vão com as rotinas",
+        approvals: "São cancelados",
+        surfaces: "Fica pausado",
+      },
     },
     delete: {
       action: "Apagar o {{name}}",
@@ -8710,8 +8962,6 @@ export const ptBR = {
     files: {
       title: "Arquivos do {{name}}",
       title_female: "Arquivos da {{name}}",
-      subtitle: "Os arquivos do Drive que o {{name}} criou ou mudou, do mais novo para o mais antigo.",
-      subtitle_female: "Os arquivos do Drive que a {{name}} criou ou mudou, do mais novo para o mais antigo.",
       drive: "Abrir o Drive",
       search: "Buscar arquivo ou canal",
       all: "Tudo",
@@ -8721,7 +8971,6 @@ export const ptBR = {
       emptyText: "Tudo o que {{name}} entregar numa conversa fica guardado aqui.",
       ask: "Pedir um arquivo",
       askText: "Faça um resumo do seu trabalho num arquivo.",
-      note: "Só aparecem arquivos de conversas que você vê.",
     },
     panel: {
       label: "Perfil do {{name}}",
@@ -8781,7 +9030,6 @@ export const ptBR = {
       lesson: "Ações desta lição",
       rule: "Ações desta regra",
     },
-    emptySearch: "Nada encontrado com “{{q}}”.",
     emptyTab: "Nada aqui por enquanto.",
     emptyTitle: "A memória de {{name}} começa aqui",
     emptyText: "Cada conversa ensina algo novo sobre o jeito do time.",
@@ -8949,13 +9197,11 @@ export const ptBR = {
     suggested: "Sugerido",
     ai: {
       todo: "Conectar uma IA",
-      todoDesc: "Para eu conseguir pensar.",
       action: "Conectar",
       done: "Já tenho uma IA para pensar",
     },
     apps: {
       todo: "Ler {{apps}}",
-      todoDesc: "Ler nunca muda nada.",
       action: "Liberar",
       todoNone: "Usar os apps de {{org}}",
       todoNonePersonal: "Usar os seus apps",
@@ -8970,11 +9216,9 @@ export const ptBR = {
       okNone: "Continuar sem apps",
       empty: "Ainda não tem nenhum app conectado em {{org}}.",
       emptyPersonal: "Você ainda não conectou nenhum app.",
-      connectOther: "Conectar outro app",
     },
     where: {
       todo: "Entrar em {{channel}}",
-      todoDesc: "Respondo quando me chamam lá.",
       action: "Entrar",
       todoNone: "Entrar em um canal",
       done: "Estou em {{channels}}",
@@ -8998,8 +9242,6 @@ export const ptBR = {
       doneYou: "Falo só com você",
       doneOwner: "Falo só com {{name}}",
       donePeople: "Falo com quem você escolheu",
-      title: "Quem fala com o {{name}}",
-      title_female: "Quem fala com a {{name}}",
       people: "Pessoas e cargos",
       add: "Escolher pessoas",
       addMore: "Adicionar outra pessoa",
@@ -9156,8 +9398,6 @@ export const ptBR = {
       identity: {
         name: "Identidade",
         title: "Quem é",
-        lead: "Como o time chama e reconhece no chat.",
-        leadPersonal: "Como você chama e reconhece no chat.",
       },
       instructions: {
         name: "Instruções",
@@ -9166,25 +9406,18 @@ export const ptBR = {
         lead: "Escreva como para um colega novo: o que fazer, o que evitar, a quem pedir ajuda.",
       },
       tools: {
-        name: "Ferramentas e acesso",
-        title: "Ferramentas e acesso",
-        lead: "Escolha até onde o {{name}} vai em cada app.",
-        lead_female: "Escolha até onde a {{name}} vai em cada app.",
+        name: "Aplicativos",
+        title: "Aplicativos",
         leadNoAccess: "O {{name}} começa sem acesso aos apps do workspace.",
         leadNoAccess_female: "A {{name}} começa sem acesso aos apps do workspace.",
       },
       where: {
         name: "Onde e quem",
         title: "Onde trabalha e com quem",
-        lead: "O {{name}} entra nos canais que você marcar e tem um responsável no time.",
-        lead_female: "A {{name}} entra nos canais que você marcar e tem um responsável no time.",
-        leadPersonal: "O {{name}} fala com você no próprio chat e entra nas conversas em grupo que você marcar.",
-        leadPersonal_female: "A {{name}} fala com você no próprio chat e entra nas conversas em grupo que você marcar.",
       },
       model: {
         name: "Modelo e orçamento",
         title: "Modelo e orçamento",
-        lead: "Quem pensa por trás e quanto pode gastar por mês.",
       },
       review: {
         name: "Revisar e criar",
@@ -9350,7 +9583,6 @@ export const ptBR = {
       customers: "Clientes",
       operations: "Operação",
     },
-    startsAs: "Começa como {{name}}",
     name: "Nome",
     namePlaceholder: "Ex.: Iris",
     handle: "No chat",
@@ -9391,10 +9623,6 @@ export const ptBR = {
     connectedCount_other: "{{count}} conectados pelo workspace",
     all: "Todos:",
     connectorsLabel: "Apps e níveis",
-    connectOther: "Conectar outro app",
-    approvalsNote: "Merge, deploy e rollback pedem aprovação no chat, a não ser que o agente nunca pergunte.",
-    approverOwner: "Quem aprova é {{name}}.",
-    approverAdmins: "Quem aprova é um admin.",
     skillsTitle: "Skills do workspace",
     skillsHelp: "Manuais que o {{name}} abre quando precisa.",
     skillsHelp_female: "Manuais que a {{name}} abre quando precisa.",
@@ -9473,22 +9701,10 @@ export const ptBR = {
     onlyContext: "Só o contexto do workspace",
     noChannelsReview: "Nenhum canal: chame por @ ou mensagem direta",
     editSection: "Editar {{section}}",
-    hints: {
-      role: "Escolha um ponto de partida",
-      identity: "Chamado por @{{handle}}",
-      instructions: "continua daqui",
-      tools_one: "{{count}} app liberado",
-      tools_other: "{{count}} apps liberados",
-      noTools: "Sem apps: só conversa",
-      where_one: "Entra em {{count}} canal",
-      where_other: "Entra em {{count}} canais",
-      review: "Dá para mudar tudo depois no perfil",
-    },
     noChannelsYet: "Nenhum canal ainda",
     preview: {
       label: "Prévia do agente",
       title: "Prévia",
-      draft: "Rascunho",
       show: "Ver detalhes",
       hide: "Esconder detalhes",
       uses: "Pode usar",
@@ -9915,7 +10131,6 @@ export const ptBR = {
       emails: "E-mails",
       moreEmails: "Mais e-mails",
       checkMarked: "Confira os e-mails marcados: eles não recebem convite.",
-      pasteHelp: "Cole uma lista, se quiser: vírgula, espaço ou uma por linha.",
       leftOut: "Quem já está ou já foi convidado fica de fora.",
       withNote: "com recado",
       note: "Recado no e-mail",
@@ -9998,9 +10213,6 @@ export const ptBR = {
     },
     // A member who may not invite suggests someone: a request for whoever invites (ADR 0090).
     suggest: {
-      lead_one: "Quem convida aqui é {{names}}, que aprova as suas sugestões.",
-      lead_other: "Quem convida aqui são {{names}}, que aprovam as suas sugestões.",
-      leadNoNames: "Quem convida pessoas aqui aprova as suas sugestões.",
       button: "Sugerir pessoa",
       dialogTitle: "Sugerir alguém para a {{org}}",
       dialogText: "Quem convida aprova, e a pessoa recebe o convite por e-mail.",
@@ -10106,21 +10318,15 @@ export const ptBR = {
     byLink: "Link",
     to: "Para",
     role: "Cargo",
-    roleHint: "O que a pessoa pode fazer. Cargos somam ao que Todos podem. Vale só para pessoas.",
     rolePersonal: "Pode",
     rolesFoot: "Os canais e os agentes do cargo vêm marcados.",
     channels: "Canais",
     channelsPersonal: "Conversas",
-    channelsHint: "Onde a pessoa já entra. Os canais do cargo vêm marcados.",
-    channelsHintPersonal: "Onde a pessoa já entra.",
     agents: "Agentes",
-    agentsHint: "Com quem a pessoa trabalha. Ficam no topo da lista dela. Um agente restrito passa a responder a ela.",
     addChannel: "Adicionar canal",
     addChannelPersonal: "Adicionar conversa",
     addAgent: "Adicionar agente",
-    noChannel: "Nenhum canal com “{{query}}”.",
     noChannels: "Ainda não há outros canais.",
-    noAgent: "Nenhum agente com “{{query}}”.",
     noAgents: "Ainda não há outros agentes.",
     general: "Todo mundo entra no #{{channel}}.",
     rightHand: "Todo mundo tem o {{name}}.",
@@ -10167,7 +10373,6 @@ export const ptBR = {
       "Este servidor só abre no computador onde ele roda, então quem você convidar não consegue abrir o convite.",
     localOnlyHow:
       "No app do agentes.chat desse computador, ligue Acessar pelo celular e pela equipe em Configurações › Servidor neste {{device}}, ou rode o agentes.chat num servidor que essas pessoas consigam abrir. Depois convide.",
-    localOnlyHere: "Ligue Acessar pelo celular e pela equipe. Depois convide.",
     never: "Não expira",
     untilDate: "Até {{date}}",
     validFor: "Vale {{ttl}} depois de criado.",
@@ -10199,7 +10404,6 @@ export const ptBR = {
     types: { requests: "Pedidos", links: "Links", emails: "E-mails" },
     typesCount_one: "{{count}} tipo",
     typesCount_other: "{{count}} tipos",
-    noMatch: "Nenhum convite com “{{query}}”.",
     links: "Links",
     emails: "Convites por e-mail",
     viaLinkOf: "Pediu pelo link de {{name}} {{when}}",
@@ -10435,6 +10639,11 @@ export const ptBR = {
     telegram_messages_read: {
       label: "Ler mensagens",
       description: "Listar as conversas do bot e ler o que as pessoas escreveram para ele ou onde ele está.",
+    },
+    clarity_insights_read: {
+      label: "Ler o painel",
+      description:
+        "Ler os números do projeto dos últimos 1 a 3 dias, por navegador, dispositivo, país, origem, campanha ou página. O Clarity permite 10 leituras por dia por projeto.",
     },
     telegram_messages_write: {
       label: "Enviar mensagens",
@@ -10842,7 +11051,7 @@ export const ptBR = {
       addCriterion: "Adicionar critério",
       removeCriterion: "Tirar o critério",
       drop: "Solte para anexar à tarefa",
-      dropText: "Fotos, vídeos, PDFs, planilhas… até {{max}} MB cada.",
+      dropText: "Fotos, vídeos, PDFs, planilhas… até {{max}} cada.",
       createHint: "{{keys}} cria a tarefa",
     },
     back: "Tarefas",
@@ -10866,22 +11075,17 @@ export const ptBR = {
       criterionShort: "Editar o critério",
       hint: "Salva quando você sai do campo ou aperta Esc.",
     },
-    askTitle: "Pedir ao {{name}} para fazer esta tarefa",
     /** "Depois de": the task this one waits on; its first agent starts on its own when that one is done. */
     after: {
       label: "Depois de uma tarefa",
       value: "Depois da #{{number}}",
       placeholder: "Depois de uma tarefa",
       search: "Buscar tarefa",
-      noResults: "Nenhuma tarefa aberta com essas palavras",
       clear: "Tirar a ordem",
       waits: "O {{name}} começa quando a #{{number}} estiver feita",
       waits_female: "A {{name}} começa quando a #{{number}} estiver feita",
       startNow: "Começar agora",
     },
-    askTitle_female: "Pedir à {{name}} para fazer esta tarefa",
-    askText: "O {{name}} lê o que precisa, comenta o plano aqui e faz.",
-    askText_female: "A {{name}} lê o que precisa, comenta o plano aqui e faz.",
     askFirst: "Me ajuda a criar as primeiras tarefas do time.",
     askButton: "Pedir ao {{name}}",
     askButton_female: "Pedir à {{name}}",
@@ -10992,8 +11196,6 @@ export const ptBR = {
     },
   },
   routines: {
-    filters: "Filtrar rotinas",
-    agentFilter: "Agente",
     resume: "Retomar",
     pause: "Pausar",
     edit: "Editar",
@@ -11131,7 +11333,7 @@ export const ptBR = {
         secret: "Client Secret da integração",
         secretPlaceholder: "Cole o Client Secret",
         secretSaved: "Salvo. Cole outro para trocar",
-        save: "Salvar",
+        save: "Salvar Client Secret",
         saved: "Client Secret salvo.",
       },
     },
@@ -11176,10 +11378,7 @@ export const ptBR = {
       skipped: "não rodou",
     },
     search: "Buscar rotinas",
-    statusLabel: "Mostrar",
     status: { all: "Todas", active: "Ativas", paused: "Pausadas", event: "Por evento" },
-    groupLive: "No ar",
-    groupPaused: "Pausadas",
     noResults: "Nenhuma rotina com esses filtros.",
     emptyTitle: "Deixe o trabalho repetido com os agentes",
     empty: "Uma rotina roda sozinha na hora marcada e entrega o resultado onde você pedir.",
@@ -11206,7 +11405,6 @@ export const ptBR = {
     pausedToast: "Rotina pausada. Ela não roda até você ligar de novo.",
     resumedToast: "Rotina retomada.",
     horizon: {
-      label: "Próximas horas",
       title: "Próximas {{count}} horas",
       lanes_one: "{{count}} rotina agendada",
       lanes_other: "{{count}} rotinas agendadas",
@@ -11218,13 +11416,11 @@ export const ptBR = {
       agentRoutines_one: "{{count}} rotina",
       agentRoutines_other: "{{count}} rotinas",
       andMore: "{{name}} e mais {{count}}",
-      pick: "Ver as rotinas de {{name}}",
       restLater_one: "mais {{count}} agente roda depois",
       restLater_other: "mais {{count}} agentes rodam depois",
       restIdle_one: "{{count}} sem nada nas próximas {{hours}} horas",
       restIdle_other: "{{count}} sem nada nas próximas {{hours}} horas",
       showAll: "Mostrar todos",
-      legend: { ok: "respondeu", silent: "nada novo", failed: "falhou", next: "vai rodar" },
     },
     panel: {
       label: "Detalhes: {{name}}",
@@ -11266,6 +11462,12 @@ export const ptBR = {
       /** Under each "Quando posta" answer. */
       reportHint: { always: "Mesmo sem novidade", when_new: "Silêncio quando não há nada novo" },
       ownActions: "Faz sozinha",
+      model: "Modelo",
+    },
+    /** The model its runs think with (ADR 0352): its agent's, or one of its own. */
+    model: {
+      agents: "O mesmo de {{name}}",
+      hint: "Só as execuções desta rotina usam. Um modelo mais leve gasta menos e dá conta de checagens simples.",
     },
     ownActions: {
       hint: "Cada execução faz isso nos seus apps conectados sem pedir, e as outras mudanças comuns também. Outros envios, exclusões, pagamentos e convites pedem aprovação antes. Se o agente sempre pergunta, tudo pede aprovação. Se nunca pergunta, nada pede.",
@@ -11294,7 +11496,6 @@ export const ptBR = {
       placeholder: "Escolher um modelo",
       search: "Buscar modelos",
       searchPlaceholder: "Nome, área ou app",
-      noResults: "Nenhum modelo encontrado",
       list: "Modelos",
       needsApp: "Precisa deste app: {{app}}",
       needsApps: "Precisa de um destes apps: {{apps}}",
@@ -11477,6 +11678,7 @@ export const ptBR = {
       "github.pr_comment": "Comentário num PR no GitHub",
       "github.pr_closed": "PR mesclado ou fechado no GitHub",
       "issue.created": "Tarefa criada no agentes",
+      "issue.updated": "Tarefa alterada no agentes",
       "deploy.succeeded": "Deploy concluído",
       "telegram.message": "Mensagem para o bot do Telegram",
       "chat.message": "Mensagem num canal",
@@ -11571,6 +11773,18 @@ export const ptBR = {
         webhook: "Webhook",
         connector: "Email no MillionSend",
       },
+      start: {
+        schedule: "Em um horário definido",
+        event: "Quando um evento acontecer",
+        email: "Quando chegar um email",
+      },
+      example: {
+        schedule: "Por exemplo, toda segunda às 9h.",
+        event: "Por exemplo, quando alguém abrir um PR no GitHub.",
+        email: "Filtre por pasta, remetente ou assunto.",
+        connector: "Filtre por destinatário, remetente ou assunto.",
+        webhook: "Outro serviço envia dados para a URL da rotina.",
+      },
       frequency: "Frequência",
       timezone: "Fuso horário",
       event: "Evento",
@@ -11634,7 +11848,6 @@ export const ptBR = {
       skipped_other: "{{count}} puladas",
       failed_one: "{{count}} não deu certo",
       failed_other: "{{count}} não deram certo",
-      none: "Nenhuma execução esta semana",
     },
     usage: {
       runs_one: "{{count}} execução",
@@ -11688,7 +11901,10 @@ export const ptBR = {
       waiting_budget_late: "Perdeu o horário: o orçamento renovou tarde demais",
       stopped: "Parada por alguém",
       stoppedBy: "Parada por {{name}}",
+      declined: "Não rodou desta vez: o dono do plano disse não",
+      declinedBy: "Não rodou desta vez: {{name}} disse não",
       stalled: "Liberada: nada andou nela por 20 minutos",
+      ahead_lapsed: "Uma ação aprovada para este horário não aconteceu",
       no_report: "Terminou sem contar o resultado",
       handoff_blocked: "Não pôde contar: a rotina foi pausada ou quem criou não pode mais falar ali",
       deleted: "Parou: a rotina foi apagada",
@@ -11732,7 +11948,6 @@ export const ptBR = {
     },
     openInChat: "Abrir na conversa",
     stop: "Parar",
-    stopName: "Parar {{name}}",
     stoppedToast: "Execução parada.",
     /** A run paused near its plan's or budget's limit (state `usage_paused`). */
     usagePause: {
@@ -11753,6 +11968,54 @@ export const ptBR = {
       "Ela para de rodar e sai da lista, e a execução em andamento também para. As execuções passadas continuam no histórico.",
     detailsHidden:
       "Só quem criou, o dono do agente, quem pode editar o agente, admins e quem está na conversa veem isto.",
+    script: {
+      title: "Hábito",
+      hint: "O hábito usa o código que o agente escreveu. Assume a rotina depois de {{needed}} resultados iguais e pode consultar a IA ou chamar o agente.",
+      shadowTitle: "Testando um hábito",
+      shadowLine: "O hábito deu o mesmo resultado que {{name}} em {{agreed}} de {{needed}} execuções",
+      activeTitle: "Virou hábito",
+      activeLine: "Desde {{date}}, concluiu {{finished}} e passou {{escalated}} para {{name}}",
+      activeLineAlone: "Desde {{date}}, concluiu {{finished}}",
+      activeLineHanded: "Desde {{date}}, passou {{escalated}} para {{name}}",
+      activeLineSince: "Ativo desde {{date}}",
+      retiredTitle: "De volta com {{name}}",
+      retired: {
+        failing: "O hábito falhou, então parou",
+        disagreed: "O hábito não fez uma execução como {{name}}, então parou",
+        edited: "A rotina mudou, então o hábito parou",
+        agent_changed: "A rotina mudou de agente, então o hábito parou",
+        replaced: "Um hábito mais novo tomou o lugar dele",
+        undone: "Alguém devolveu a rotina ao agente",
+        off: "Os hábitos foram desligados nesta rotina",
+        other: "O hábito parou",
+      },
+      run: {
+        alone: "Feita por hábito, sem IA",
+        mixed: "Feita por hábito com ajuda da IA",
+        failed: "O hábito falhou e o agente fez",
+        handed: "O hábito passou ao agente",
+        agreed: "O hábito rodou junto com o agente e bateu",
+        disagreed: "O hábito rodou junto com o agente e não bateu",
+        tested: "O hábito rodou junto com o agente",
+        testFailed: "O hábito falhou junto com o agente",
+      },
+      see: "Ver o código",
+      codeTitle: "Hábito de “{{name}}”",
+      reads: "Lê: {{tools}}",
+      undo: "Voltar ao agente",
+      undoTitle: "Devolver “{{name}}” ao agente?",
+      undoBody: "{{agent}} volta a fazer todas as execuções, com IA, e não cria hábito por 30 dias.",
+      undone: "A rotina voltou para o agente.",
+      stopTest: "Parar o teste",
+      stopTestTitle: "Parar o teste do hábito de “{{name}}”?",
+      stopTestBody: "{{agent}} continua fazendo todas as execuções, com IA, e não cria hábito por 30 dias.",
+      testStopped: "Teste do hábito parado.",
+      allow: "Pode virar hábito",
+      allowShort: "Deixe {{name}} automatizar tarefas repetitivas.",
+      stopWhenOff: "Se desligar, o hábito para e {{name}} assume todas as execuções.",
+      allowLine:
+        "Quando o trabalho se repete do mesmo jeito, {{name}} pode escrever um código para automatizar a rotina.",
+    },
   },
   missions: {
     chip: "Missão · {{done}} de {{count}}",
@@ -12033,7 +12296,7 @@ export const ptBR = {
       alwaysBy: "Liberado nesta missão por {{name}} · {{time}}: {{rules}}",
       alwaysAgent: "Aprovar sempre para este agente",
       alwaysAgentHint:
-        "Aprovar sempre para este agente libera {{kind}} com quaisquer argumentos, em toda missão e conversa. Para desfazer: Ferramentas e acesso, na página do agente.",
+        "Aprovar sempre para este agente libera {{kind}} com quaisquer argumentos, em toda missão e conversa. Para desfazer: Aplicativos, na página do agente.",
       alwaysAgentBy: "Liberado para este agente por {{name}} · {{time}}: {{kind}}",
       state: { allowed: "Aprovado", denied: "Recusado", expired: "Sem resposta", pending: "Esperando" },
       blocked: "Bloqueado:",
@@ -12237,7 +12500,6 @@ export const ptBR = {
       agentOn: "No {{computer}} · {{state}}",
       open: "Nova missão",
       title: "Nova missão",
-      text: "Um projeto longo para um agente. Ele propõe um plano, trabalha no computador dele e pede decisões e revisões na thread.",
       goal: "Objetivo",
       goalPlaceholder: "Ex.: construir o app mobile do agentes.chat em Expo, com base no web atual.",
       agent: "Agente",
@@ -12250,7 +12512,6 @@ export const ptBR = {
       dmWith: "DM com {{name}}",
       homeHint: "A missão ganha uma thread: é lá que {{name}} conversa, pede decisões e mostra o que fez.",
       offline: "{{name}} está offline. O plano começa quando ele voltar.",
-      approvals: "Por padrão, merge, deploy e rollback pedem aprovação",
       start: "Começar missão",
       created: "Missão criada: {{name}} está montando o plano.",
       who: "Quem programa",
@@ -12391,7 +12652,6 @@ export const ptBR = {
       comment: "Pode comentar",
       add: "Adicionar",
       added: "{{name}} entrou na missão",
-      noMatch: "Ninguém com esse nome.",
       who: "Quem participa",
       owner: "Responsável",
       you: "você",
@@ -12482,6 +12742,10 @@ export const ptBR = {
       unarchive: "Desarquivar",
       move: "Tirar do canal",
       return: "Devolver ao canal",
+      follow: "Seguir thread",
+      unfollow: "Deixar de seguir thread",
+      followed: "Agora você segue esta thread",
+      unfollowed: "Você não segue mais esta thread",
     },
     notes: {
       archivedTitle: "Só leitura.",
@@ -12492,7 +12756,6 @@ export const ptBR = {
       missionsTitle: "Nenhuma missão ainda",
       missions: "Uma missão é uma thread com plano, decisões e o trabalho de um agente no computador dele.",
       allTitle: "Cada assunto na sua própria conversa",
-      all: "Escolha “Responder em thread” em uma mensagem para abrir uma, e o canal continua limpo.",
       followingTitle: "Nenhuma conversa acompanhada ainda",
       workingTitle: "Nenhum agente trabalhando agora",
       closedTitle: "Nada fechado por aqui",
@@ -12526,13 +12789,8 @@ export const ptBR = {
       returnMany_other: "{{count}} trechos devolvidos ao canal",
     },
     work: {
-      titleOne: "Tem um agente trabalhando em “{{title}}”",
       titleMany_one: "{{count}} thread tem trabalho rodando",
       titleMany_other: "{{count}} threads têm trabalho rodando",
-      text: {
-        close: "Fechar não precisa parar o trabalho. O que fazer com ele?",
-        archive: "Arquivar não precisa parar o trabalho. O que fazer com ele?",
-      },
       stop: { close: "Parar e fechar", archive: "Parar e arquivar" },
       later: { close: "Deixar terminar e fechar", archive: "Deixar terminar e arquivar" },
     },
@@ -12649,7 +12907,6 @@ export const ptBR = {
   models: {
     search: "Buscar modelos",
     searchPlaceholder: "Nome ou fabricante",
-    noResults: "Nenhum modelo encontrado",
     list: "Modelos",
     picks: "{{provider}} · Boas escolhas",
   },
@@ -12675,7 +12932,6 @@ export const ptBR = {
     listFailed: "O servidor não listou modelos ({{error}}). Digite o id de cada modelo abaixo.",
     choose: "Escolha os modelos que os agentes podem usar",
     search: "Buscar modelo",
-    noMatch: "Nenhum modelo com “{{query}}”.",
     addModel: "Adicionar um modelo",
     add: "Adicionar",
     modelPlaceholder: "Id do modelo, como llama-4",
@@ -12687,6 +12943,9 @@ export const ptBR = {
     priceOutShort: "Saída",
     priceUnit: "US$ por milhão de tokens",
     readsImages: "Lê imagens",
+    imagesFor: "{{model}} lê imagens",
+    imagesHelp:
+      "As imagens que o agente abre, como capturas de tela e fotos, vão para este modelo. Ligue só para um modelo que lê imagens: um que não lê pode recusar o pedido.",
     priceBoth: "Preencha entrada e saída, ou nenhum dos dois.",
     priceInvalid: "Use um número, como 0.50",
     contextFor: "{{model}}: janela de contexto, em tokens",
@@ -12712,7 +12971,6 @@ export const ptBR = {
   timezone: {
     search: "Buscar fuso",
     searchPlaceholder: "Cidade, país, UTC−3…",
-    noResults: "Nenhum fuso com esse nome.",
     list: "Fusos horários",
     group: {
       suggested: "Sugeridos",
@@ -12750,8 +13008,8 @@ export const ptBR = {
       SA: { short: "S", abbr: "sáb", long: "sábado" },
       SU: { short: "D", abbr: "dom", long: "domingo" },
     },
-    onDay: "No dia",
-    onThe: "Na",
+    onDay: "Data",
+    onThe: "Dia da semana",
     nth: {
       one: "{{n}}ª",
       two: "{{n}}ª",
@@ -12759,12 +13017,12 @@ export const ptBR = {
       other: "{{n}}ª",
     },
     last: "última",
-    lastBusinessDay: "No último dia útil",
+    lastBusinessDay: "Último dia útil",
     yearlyOn: "Todo ano em {{date}}",
     times: "Horário",
     addTime: "Horário",
     removeTime: "Remover horário",
-    from: "A partir de",
+    from: "Primeira execução às",
     period: "Período",
     starts: "Começa em",
     ends: "Termina",
@@ -12804,68 +13062,70 @@ export const ptBR = {
   },
   calendar: {
     title: "Calendário",
-    prev: { day: "Dia anterior", week: "Semana anterior", month: "Mês anterior", agenda: "Período anterior" },
-    next: { day: "Próximo dia", week: "Próxima semana", month: "Próximo mês", agenda: "Próximo período" },
+    timeRange: "{{from}} às {{to}}",
+    /** Where an event is held: a call in that channel. */
+    callIn: "Chamada em #{{channel}}",
+    /** What an item is, said to a screen reader: its icon says it to the eye. */
+    mark: { call: "Chamada", event: "Evento", reminder: "Lembrete", task: "Prazo de tarefa" },
+    /** How many are in a call on now; every language counts. */
+    inCall_one: "{{count}} na chamada",
+    inCall_other: "{{count}} na chamada",
+    /** Under a call on now: who is in it (`names` a list). */
+    whoIsIn_one: "{{names}} está na chamada",
+    whoIsIn_other: "{{names}} estão na chamada",
+    nothing: "Nada marcado.",
+    /** The two-way switch in the page's header. */
+    half: "Calendário ou rotinas",
+    people: "Pessoas",
+    agents: "Agentes",
+    /** The switch that sends Lodi (`name`) into an outside meeting. */
+    joins: "{{name}} entra",
+    proposedBy: "Proposta de {{name}}",
+    create: "Criar",
+    allRoutines: "Ver todas as rotinas",
+    seeDayRoutines: "Ver as {{total}} do dia",
+    prev: { week: "Semana anterior", month: "Mês anterior" },
+    next: { week: "Próxima semana", month: "Próximo mês" },
     today: "Hoje",
     nav: "Navegar no calendário",
     view: "Visualização",
-    views: { day: "Dia", week: "Semana", month: "Mês", agenda: "Agenda" },
-    businessDays: "Dias úteis",
-    showPanel: "Mostrar painel",
-    hidePanel: "Esconder painel",
-    panel: "Painel do calendário",
-    filters: "Filtros",
+    views: { week: "Semana", month: "Mês", agenda: "Agenda" },
     filter: {
       person: "Pessoas",
       agent: "Agentes",
-      reminder: "Lembretes",
-      deadline: "Prazos de tarefas",
     },
-    upcoming: "Próximos",
-    upcomingEmpty: "Nada marcado pela frente.",
-    /** The side panel's list of whose items are in view, each with a box that shows or hides them. */
-    owners: "Agentes e pessoas",
-    showOwner: "Mostrar {{name}}",
-    viewZone: "Fuso do calendário",
     miniMonth: "Escolher dia",
     new: "Novo evento",
-    eventAria: "{{title}}, {{time}}",
-    allDayAria: "{{title}}, dia todo",
     deadline: "#{{number}} {{title}}",
     proposal: "Proposta de evento",
     proposes: "<0>{{name}}</0> propõe um horário",
     proposalDetail: "{{when}} · {{people}}",
     confirm: "Confirmar e convidar",
+    /** A proposal's main button when it invites nobody but the person who confirms it. */
+    confirmAlone: "Confirmar",
     otherTime: "Outro horário",
     confirmed: "Evento criado e convites enviados.",
+    /** Said once a proposal that invites nobody is confirmed. */
+    confirmedAlone: "Evento criado.",
     proposalDismissed: "Proposta dispensada",
     proposalWaits: "{{name}} confirma este evento.",
+    organizer: "Organizado por {{name}}",
+    deleteAsk: "Apagar este evento?",
     rsvp: {
+      going: "Você vai?",
       accept: "Vou",
       decline: "Não vou",
       accepted: "vai",
       declined: "não vai",
-      mine: {
-        needs_action: "Você está entre os convidados deste evento.",
-        accepted: "Você vai.",
-        declined: "Você não vai.",
-      },
     },
-    deadlineDetail: "Prazo da tarefa.",
     reminderBy: "Criado por {{name}}",
     /** Under a reminder's title in its details; the agent that posts it is the line above. */
-    reminderPosted: "Lembrete · postado em {{target}}",
+    reminderPosted: "Postado em {{target}}",
     cancelReminder: "Cancelar lembrete",
     reminderCancelled: "Lembrete cancelado",
     openIssue: "Abrir tarefa",
-    /** An item's hover: its name, whose it is, when. */
-    runHint: "{{name}} · {{agent}} · {{time}}",
     upcomingMeta: "{{day}} · {{time}}",
-    emptyHint: "Nada marcado. Arraste para criar ou aperte N",
-    agendaEmpty: "Eventos e lembretes dos próximos 30 dias aparecem aqui.",
-    agendaEmptyTitle: "Agenda livre nos próximos 30 dias",
-    noResults: "Nada com esse filtro.",
-    more: "+{{count}} mais",
+    more: "Mais {{count}}",
     allDay: "Dia todo",
     now: "Agora",
     recurring: "Evento recorrente",
@@ -12885,7 +13145,6 @@ export const ptBR = {
     },
     form: {
       title: "Título",
-      titlePlaceholder: "Ex.: Planejamento da sprint",
       editTitle: "Editar evento",
       allDay: "Dia todo",
       startDate: "Data de início",
@@ -12894,15 +13153,20 @@ export const ptBR = {
       endTime: "Fim",
       timeInvalid: "O fim precisa ser depois do início.",
       repeat: "Repetição",
+      noRepeat: "Não repete",
+      customRepeat: "Repetição personalizada",
+      applyRepeat: "Aplicar repetição",
       participants: "Participantes",
+      addGuest: "Adicionar",
+      addLocation: "Adicionar local ou link",
+      addDescription: "Adicionar descrição",
       participantsSearch: "Buscar pessoas e agentes",
       participantsEmpty: "Ninguém com esse nome.",
-      participantsHelp: "Agentes participantes recebem a pauta e podem preparar um resumo antes.",
+      callIn: "Chamada em um canal",
+      noCall: "Tirar a chamada",
       location: "Local ou link",
       locationPlaceholder: "Sala, endereço ou link da chamada",
       description: "Descrição",
-      cancel: "Cancelar",
-      create: "Criar evento",
       created: "Evento criado.",
       save: "Salvar",
     },
@@ -12918,7 +13182,6 @@ export const ptBR = {
     emptyTitle: "Ensine uma vez, e todo agente sabe",
     emptyText: "Uma skill é um jeito de fazer que os agentes seguem sempre que o trabalho pede.",
     search: "Buscar skill",
-    noResults: "Nenhuma skill com “{{q}}”.",
     version: "v{{version}}",
     usedBy_zero: "nenhum agente usa",
     usedBy_one: "{{count}} agente usa",
@@ -13029,7 +13292,9 @@ export const ptBR = {
       others: "Pessoais de outras pessoas",
       of: "Pessoal de {{name}}",
       forWhom: "Para quem",
-      teamLocked: "Só quem gerencia agentes adiciona skills da equipe.",
+      askScope: "Quem pode ver e usar a skill {{name}}?",
+      teamLocked:
+        "Só quem gerencia agentes pode instalar skills para o time aqui. Pelo chat, qualquer pessoa pode pedir uma skill para o time.",
     },
     agentChange: "{{agent}} mudou {{when}}",
     undoAgentChange: "Desfazer mudança",
@@ -13207,7 +13472,6 @@ export const ptBR = {
       askLodi_female: "Pedir à {{name}}",
       askPlaceholder: "Diga o que mudar. Ex.: inclua as vendas por vendedor",
       askSend: "Pedir",
-      askHelp: "Nada muda até você aplicar.",
       proposal: "O {{name}} propõe uma mudança",
       proposal_female: "A {{name}} propõe uma mudança",
       proposalAsked: "Você pediu: “{{words}}”",
@@ -13285,7 +13549,6 @@ export const ptBR = {
   jev: {
     title: "Jev",
     about: "O {{brandName}} usa modelos de decisão para responder a perguntas rápidas, como quem deve responder.",
-    lead: "Ajuda os agentes a trabalhar em equipe.",
     how: "Como o Jev funciona",
     why: {
       route: "Escolhe quem responde",
@@ -13305,7 +13568,6 @@ export const ptBR = {
       openKeys: "Abrir as chaves de API",
       paste: "Cole aqui",
       placeholder: "A sua chave da TypeSafe",
-      sealed: "Cifrada neste servidor. Nunca mais aparece.",
       invalid: "A TypeSafe não aceitou esta chave. Copie de novo na página de chaves.",
       savedNoCredit: "Salva. Adicione crédito na TypeSafe e o Jev começa sozinho.",
     },
@@ -13370,19 +13632,50 @@ export const ptBR = {
       text: "Os agentes continuam trabalhando sem ele.",
     },
   },
-  /** "Contas de IA" (IA e uso's first tab), an account's permissions, the order of use, and the one "Quem pensa" picker. */
+  /** One flow to add an AI, choose who uses it and change it. */
+  aiFlow: {
+    title: "Adicionar IA",
+    who: "Quem usa {{name}}?",
+    selectAll: "Selecionar todos",
+    of: "{{count}} de {{total}}",
+    uses: "Já usa",
+    none: "Sem IA",
+    onlyYou: "Só na sua conversa",
+    onlyAi: "Não há outra IA para usar",
+    yours: "Sua IA",
+    /** The right hand on an API key: the workspace's AI for it. */
+    onKey: "Para quem não tem a própria IA",
+    spare: "Deixar de reserva",
+    spareSaved: "{{name}} ficou de reserva.",
+    connected: "{{name}} está conectada.",
+    choose: "Conectar uma IA",
+    use: "Usar",
+    useIt: "Usar {{name}}",
+    more: "Usar em mais agentes",
+    agents_one: "{{count}} agente",
+    agents_other: "{{count}} agentes",
+    tabs: {
+      accounts: "Contas",
+      agents: "Agentes",
+      usage: "Consumo",
+    },
+    limit: {
+      title: "Quando uma conta chega no limite",
+      next: "Passar para a próxima conta",
+    },
+    pass_one: "Passar {{count}} agente para {{name}}",
+    pass_other: "Passar {{count}} agentes para {{name}}",
+    noAgents: "Nenhum agente ainda.",
+    eachOwner: "Com esta IA, cada um responde só ao próprio dono.",
+    changeOf: "Mudar a IA de {{name}}, hoje {{ai}}",
+  },
+  /** "Contas" (IA e uso's first tab), an account's permissions, the order of use, and the one "Quem pensa" picker. */
   aiHub: {
-    tab: "Contas de IA",
-    usageTab: "Uso",
     accounts: "Contas",
     apiKey: "Chave de API",
     of: "de {{name}}",
     moreSpeed: "Velocidade e janela de contexto",
     whoThinks: "Quem pensa",
-    /** Under an account in Contas de IA: the agents that think with it (`names` lists them). */
-    thinks_one: "{{names}} pensa com ela",
-    thinks_other: "{{names}} pensam com ela",
-    thinksNone: "Nenhum agente pensa com ela",
     bulk: {
       sub: "Escolha a IA e depois os agentes que passam a usar.",
     },
@@ -13390,11 +13683,8 @@ export const ptBR = {
       workspace: "A do workspace",
       none: "Escolha uma conta",
       search: "Buscar por nome, IA, plano ou dono",
-      noMatch: "Nenhuma conta encontrada.",
-      noModel: "Nenhum modelo encontrado.",
       empty: "Nenhuma conta ainda.",
-      /** The account list's foot, under every row. */
-      add: "Adicionar conta",
+      /** The account list's foot, under every row: "Add AI" and what that is. */
       addLine: "Claude, ChatGPT, Gemini e outras, ou uma chave de API",
       manage: "Gerenciar contas",
       groups: {
@@ -13405,7 +13695,6 @@ export const ptBR = {
     },
     order: {
       title: "Ordem de uso",
-      tip: "Qual conta os agentes usam primeiro",
       sub: "No limite, os agentes passam para a próxima conta.",
       group: "{{maker}} · {{computer}}",
       signedOut: "Desconectado · pulada",
@@ -13470,15 +13759,14 @@ export const ptBR = {
   },
   aiAccounts: {
     addFlow: {
-      title: "Adicionar uma conta de IA",
       done: "{{label}} está conectada",
       another: "Adicionar outra conta {{brand}}",
     },
-    /** Claude put the account on hold or restricted it (`MachineAccount.hold`): no turn goes to it until it's back. */
+    /** Its provider put the account on hold or refused it (`MachineAccount.hold`): no turn goes to it until it's back. */
     held: {
       /** At a row's end, where its usage would be. */
       state: "Em espera",
-      /** `maker`: whose account it is ("Claude"). */
+      /** `maker`: who holds the account ("Claude", "Google" for a Gemini plan). */
       note: "O {{maker}} colocou esta conta em espera. Recorra, ou escolha outra conta para os agentes dela.",
       /** Opens the provider's appeal page. */
       appeal: "Recorrer",
@@ -13506,8 +13794,6 @@ export const ptBR = {
     share: {
       /** Off by default: the agent answers only its owner while it thinks with their plan. */
       switch: "Atende outras pessoas",
-      /** The same switch for every agent a plan's panel connects. */
-      switchAll: "Atendem outras pessoas",
       /** Under the switch, by its state: whom the agent answers and on which plan. `*All`: every agent of a panel. */
       line: {
         off: "O {{name}} só atende você, pelo seu {{plan}}.",
@@ -13565,7 +13851,6 @@ export const ptBR = {
       keyTitle: "Cole a chave aqui",
       keyLabel: "Chave do {{plan}}",
       keyShape: "Isso não parece uma chave do {{plan}}. Copie a chave inteira.",
-      keySafe: "A chave vai criptografada para o {{computer}} e\u00a0fica\u00a0só\u00a0lá.",
       keySendFailed: "Não deu para enviar a chave. Confira se ela está inteira e tente de novo.",
       keySending: "Enviando a chave ao {{computer}}…",
       keySent: "Chave enviada. O {{computer}} está terminando de entrar.",
@@ -13708,7 +13993,6 @@ export const ptBR = {
       stale: "números antigos, atualizados {{ago}}",
       lastRead: "{{windows}}: última leitura {{ago}}",
       notShared: "{{maker}} não mostra o uso por aqui.",
-      geminiNotShared: "O Google não mostra o uso por aqui. Veja no app do Antigravity.",
       offer: {
         use: "Usar {{label}} ({{pct}}%)",
         useUnknown: "Usar {{label}}",
@@ -13786,8 +14070,6 @@ export const ptBR = {
     onlyOwnerRoleForNow: "Só quem tem {{role}}, por enquanto",
     search: "Buscar cargos e pessoas",
     searchPeople: "Buscar pessoas",
-    noMatch: "Nenhum cargo ou pessoa com esse nome.",
-    noMatchPeople: "Ninguém com esse nome.",
     pickSomeone: "Escolha pelo menos uma pessoa ou cargo.",
     summary: {
       everyone: "Todos do workspace",
@@ -13891,7 +14173,7 @@ export const ptBR = {
       tipAttach: "anexar",
       tipAgent: "agente",
       tipCommand: "comando",
-      mention: "Chamar um agente",
+      mention: "Mencionar um agente",
     },
     format: {
       toolbar: "Formatação",
@@ -13910,7 +14192,6 @@ export const ptBR = {
   emoji: {
     dialog: "Emojis",
     search: "Buscar emoji",
-    noResults: "Nenhum emoji encontrado.",
     recent: "Usados recentemente",
     results: "Resultados",
     categories: {
@@ -13973,6 +14254,7 @@ export const ptBR = {
     blockedWeb: "O microfone está bloqueado. Libere pelo cadeado ao lado do endereço do site.",
     noMic: "Nenhum microfone encontrado.",
     failed: "Não deu para abrir o microfone. Tente de novo.",
+    asking: "O navegador está pedindo o microfone. Permita ao lado do endereço do site para começar a gravar.",
     noPlayback: "Não deu para tocar agora. Você ainda pode enviar ou continuar gravando.",
     cantPlay: "Não deu para tocar o áudio.",
     settings: {
@@ -13991,7 +14273,6 @@ export const ptBR = {
       keyPlaceholder: "Cole aqui",
       test: "Testar",
       tested: "Funcionou. Agora as mensagens de voz chegam aos agentes como texto.",
-      sealed: "Fica cifrada no seu servidor e nunca volta para a tela.",
       leaves: "O áudio das mensagens de voz vai para a {{name}} para virar texto.",
       invalid: "A chave salva não abre neste servidor. Cole de novo.",
     },
@@ -14104,6 +14385,8 @@ export const ptBR = {
     word: { gif: "GIF", sticker: "Figurinha" },
     /** The small mark on a GIF in a message. */
     gifMark: "GIF",
+    /** In a GIF's place, once its file no longer loads. */
+    gifGone: "GIF não está mais disponível",
     /** Where GIFs come from (the provider's name, as it writes it). */
     giphy: "GIPHY",
     gifTitled: "GIF: {{title}}",
@@ -14145,11 +14428,10 @@ export const ptBR = {
       results: "GIFs",
       loading: "Carregando GIFs",
       empty: "Nenhum GIF encontrado. Tente outra palavra.",
-      error: "Não deu para buscar GIFs agora.",
+      error: "Não deu para carregar os GIFs. Confira sua conexão.",
       retry: "Tentar de novo",
       /** The provider's credit, under the results. */
       attribution: "GIFs do GIPHY",
-      hint: "Um clique envia",
       categories: {
         celebrate: "Comemorar",
         thanks: "Obrigado",
@@ -14168,7 +14450,7 @@ export const ptBR = {
       search: "Buscar figurinhas",
       clear: "Limpar busca",
       empty: "Nenhuma figurinha encontrada.",
-      foot: "Feitas do visual de cada agente",
+      noAgents: "Adicione um agente para ter as figurinhas dele.",
     },
   },
   correctionAsk: {
@@ -14227,7 +14509,6 @@ export const ptBR = {
     createKeywords: "criar novo adicionar",
     appsKeywords:
       "app apps aplicativo aplicativos loja conectar conector conectores integração integrações mcp serviço",
-    empty: "Nada com “{{q}}”.",
   },
   /** Onde você esteve, em qualquer aparelho (`GET …/recents`): o card do Início, o de Conversas no celular e o ⌘K. */
   recents: {
@@ -14253,6 +14534,118 @@ export const ptBR = {
     },
     open: "Abrir",
   },
+  coding: {
+    app: "App de programação",
+    details: "Detalhes da programação",
+    branch: "Branch",
+    changes: "Alterações",
+    computer: "Computador",
+    projectName: "Projeto",
+    section: "Programação",
+    copyBranch: "Copiar nome da branch",
+    openThread: "Abrir thread",
+    followThread: "Acompanhar thread",
+    viewResult: "Ver resultado",
+    openThreads: "Threads abertas",
+    noOpenThreads: "Nenhuma thread aberta.",
+    acknowledge: "Vou dar uma olhada e te aviso na thread.",
+    sessions: "Sessões de código",
+    sessionIn: "Sessão no {{app}}",
+    workingIn: "{{agent}} está trabalhando no {{app}}",
+    waiting: "Aguardando resposta",
+    needsApp: "Ação necessária no {{app}}",
+    inApp: "Pendente no app",
+    reviewInApp: "Revisar no app",
+    connectionLost: "Conexão perdida. O trabalho pode continuar no {{app}}.",
+    checkConnection: "Verificar conexão",
+    retiring: "O modo Código será descontinuado.",
+    chat: "Use um app de programação pelo chat.",
+    project: "Projeto padrão",
+    automatic: "Deixar o agente escolher",
+    autoApp: "Automático",
+    autoHint: "{{agent}} escolhe entre os apps autorizados. Se quiser um em especial, é só pedir no chat.",
+    preference: "App preferido",
+    storeT3: "Trabalhe nos seus projetos do T3 Code pelo chat.",
+    storeOrca: "Trabalhe em repositórios locais no Orca pelo chat.",
+    storeMaestri: "Peça alterações pelo chat aos agentes dos seus espaços de trabalho no Maestri.",
+    storeCanMaestri: "Listar espaços de trabalho do Maestri",
+    maestriSetup:
+      "Na loja de apps, conecte o Maestri por um computador que você pareou e onde permitiu a execução de comandos.",
+    maestriCode: "Código de pareamento",
+    maestriPair:
+      "No Maestri, abra Settings → Wire. Ative o Wire e digite os seis números de Pairing. Escolha Full control sem acesso à tela.",
+    maestriAccess:
+      "O compartilhamento do computador e as permissões de execução de código definem quem pode usar esta conexão.",
+    maestriHost: "Endereço IPv4 do Tailscale (opcional)",
+    maestriKey: "Chave de segurança",
+    maestriKeyHint:
+      "Para usar outro computador, informe o IP dele no Tailscale e copie a chave de segurança em Settings → Wire → Manual no Maestri.",
+    maestriDisconnect:
+      "Desconectar o Maestri em {{computer}}? As novas mensagens deixarão de sincronizar. As tarefas em andamento podem continuar. Você também pode revogar o acesso em Settings → Wire → Devices no Maestri.",
+    maestriInvalidCode: "Confira os seis números ou gere um novo código em Wire → Pairing no Maestri.",
+    maestriUntrusted:
+      "Confira o IP do Tailscale e a chave de segurança no Maestri. Copie a chave completa, incluindo os dois-pontos.",
+    maestriReadOnly: "O Maestri liberou apenas a leitura. Pareie de novo com Full control para enviar instruções.",
+    maestriUnsupported: "Atualize o Maestri e o app do {{brandName}} no computador pareado e tente de novo.",
+    maestriUnavailable:
+      "Confira se o computador está online e se o Wire está ativo no Maestri. Verifique o endereço e a porta.",
+    maestriFailed: "Não foi possível conectar ao Maestri. Confira as configurações do Wire e tente de novo.",
+    storeOrcaSetup:
+      "Abra o repositório no Orca em um Mac ou computador com Linux. Conecte esse computador aqui e permita a execução de comandos. A CLI do Orca precisa ter suporte ao Orchestration.",
+    storeAfter: "Peça uma alteração no chat. Seu agente vai abrir uma thread para as perguntas e os resultados.",
+    storeManage: "Gerenciar conexão",
+    storeDevices: "Gerenciar computadores",
+    storeViaMcp: "Endereço MCP",
+    storeViaComputer: "Computador pareado",
+    storeWho: "Agentes autorizados",
+    storeCanT3: "Listar projetos do T3 Code",
+    storeCanOrca: "Listar repositórios abertos no Orca",
+    storeCanCode: "Pedir alterações no código e executar testes",
+    storeCanFollow: "Acompanhar o progresso e enviar instruções",
+    t3Setup:
+      "No T3 Code, abra Settings → Sharing & access e copie a MCP URL. Se o computador estiver em uma rede privada, ative o T3 Connect.",
+    t3Access:
+      "Conecte para a equipe e autorize o acesso supervisionado no T3 Code. Confira quais agentes podem usar a conexão e as ferramentas permitidas.",
+    askExample: "Use o {{app}} para corrigir o total do carrinho e testar o ajuste.",
+    askHint: "Exemplo de pedido no chat",
+    agentReply:
+      "Você conversa com {{agent}}, que envia seus pedidos ao {{app}} e traz as perguntas e os resultados para a thread.",
+    relayed: "Encaminhada do {{app}}",
+    via: "{{agent}} via {{app}}",
+    update: "Atualização do app",
+    setupAdmin: "Peça a quem gerencia os aplicativos para adicionar uma conexão da equipe.",
+    reviewAccess: "Revisar acesso",
+    startChat: "Abrir conversa",
+    setupNoProjects: "Nenhum projeto disponível. Abra um projeto no app e tente de novo.",
+    orcaSetup: "Conecte o agente a um computador com a CLI do Orca e permita que ele rode código.",
+    disconnected: "App desconectado",
+    openForDecision: "Abra o {{app}} para revisar o pedido.",
+    launch: {
+      worktree: "O {{app}} não conseguiu criar a worktree. A referência de base está ausente ou é inválida.",
+      chooseModel:
+        "O T3 Code está sem modelo padrão para {{project}}. Qual modelo você quer usar nesta sessão? Você pode digitar provedor/modelo.",
+      missingModel:
+        "O {{app}} não iniciou a sessão porque falta um modelo padrão. Escolha um nas configurações do projeto e tente de novo.",
+      parameters: "O {{app}} recusou os parâmetros da sessão. Confira a integração antes de tentar de novo.",
+      unconfirmed: "O {{app}} não confirmou se a sessão começou. Confira no app antes de tentar de novo.",
+    },
+    pr: {
+      open: "PR aberto",
+      merged: "PR integrado",
+      closed: "PR fechado",
+    },
+    ci: {
+      pending: "Verificações pendentes",
+      passed: "Verificações concluídas com sucesso",
+      failed: "Falha nas verificações",
+    },
+    audit: {
+      destination_changed: "Mudou o app de programação ou o projeto do agente",
+      started: "Iniciou uma tarefa de programação",
+      sent: "Enviou instruções para uma tarefa de programação",
+      stopped: "Parou uma tarefa de programação",
+    },
+  },
   /** Código (ADR 0215): sessões em que um pedido é trabalhado numa worktree própria no computador de um agente. */
   codeSessions: {
     /** The beta notice, once, the first time the Code page opens: what the mode is, as a diff. */
@@ -14264,10 +14657,6 @@ export const ptBR = {
         worktree: "Cada pedido na sua worktree, com Git, Arquivos, Tela e Terminal",
         anyAi: "Qualquer IA: Claude Code, Codex, OpenCode ou um modelo pela chave",
         beside: "Edite os arquivos e abra o terminal ao lado da conversa",
-      },
-      removed: {
-        paste: "Copiar e colar código entre o chat e o editor",
-        watch: "Ficar olhando o terminal até o agente terminar",
       },
     },
     title: "Código",
@@ -14495,7 +14884,6 @@ export const ptBR = {
       refresh: "Ler de novo",
       reading: "Lendo os arquivos no computador…",
       empty: "Nenhum arquivo ainda.",
-      noMatch: "Nenhum arquivo com “{{query}}”.",
       truncated_one: "Mostrando o primeiro {{formatted}} arquivo.",
       truncated_other: "Mostrando os primeiros {{formatted}} arquivos.",
       hasChanges: "Tem mudanças",
@@ -14891,6 +15279,10 @@ export const ptBR = {
     change: "Mudar aparência",
     parts: "Partes da aparência",
     use: "Usar esta aparência",
+    inUse: "Em uso",
+    position: "{{n}} de {{total}}",
+    previousOne: "Anterior",
+    nextOne: "Próximo",
     color: "Cor",
     eyes: "Olhos",
     accessory: "Acessório",
@@ -14929,6 +15321,65 @@ export const ptBR = {
   wiki: {
     title: "Wiki",
     subtitle: "O que a empresa sabe, em páginas ligadas.",
+    gitSync: {
+      open: "Sincronização com Git",
+      title: "Sincronizar a wiki com Git",
+      description:
+        "Os arquivos Markdown desta pasta entrarão na wiki. Todas as páginas sem restrições e desbloqueadas serão publicadas no repositório.",
+      noConnection: "Conecte uma conta Git da equipe em Conectores antes de configurar a sincronização.",
+      connection: "Conta Git",
+      chooseConnection: "Escolha uma conta da equipe",
+      repository: "Repositório",
+      repositoryExample: "Digite o caminho do repositório no provedor, por exemplo acme/manual.",
+      enterManually: "Digitar o caminho",
+      chooseFromList: "Escolher da lista",
+      branch: "Branch do Git",
+      directory: "Pasta",
+      directoryExample: "Use . para a raiz do repositório.",
+      interval: "Sincronização automática",
+      minutes: "A cada {{count}} min",
+      active: "Em dia",
+      paused: "Automática pausada",
+      lastSync: "Última sincronização em {{date}}",
+      syncFailed:
+        "A última sincronização falhou. Corrija a conexão ou as configurações do repositório e tente novamente.",
+      saved: "Configurações de sincronização salvas.",
+      finished: "Sincronização concluída. Recebidas {{pulled}}, enviadas {{pushed}}, conflitos {{conflicts}}.",
+      conflicts: "Precisa de revisão",
+      conflictDescription: "Compare as duas versões. Os outros arquivos continuam sincronizando.",
+      wikiVersion: "Versão da wiki",
+      gitVersion: "Versão do repositório",
+      gitDeletedPreview: "Este arquivo foi excluído do repositório.",
+      keepWiki: "Manter a versão da wiki",
+      keepGit: "Manter a versão do repositório",
+      acceptDeletion: "Mover página para a lixeira",
+      pause: "Pausar sincronização automática",
+      resume: "Retomar sincronização automática",
+      syncNow: "Sincronizar agora",
+      disconnect: "Desconectar repositório",
+      manual: "Somente manual",
+      running: "Sincronizando",
+      connect: "Conectar e sincronizar",
+      pending: "A enviar ({{count}})",
+      noChanges: "Nenhuma alteração local",
+      disconnectHint:
+        "As páginas da wiki e os arquivos do repositório serão mantidos. As revisões de conflitos pendentes serão descartadas.",
+      resolution: "Como resolver",
+      merge: "Combinar e editar",
+      base: "Última versão em comum",
+      resolve: "Resolver conflito",
+      branchError: "Confira o nome da branch e se ela existe.",
+      folderError: "Confira os nomes dos arquivos e da pasta. Caminhos ocultos ficam de fora.",
+      sizeError: "O limite é de 2.000 arquivos, 200 KB por arquivo e 20 MB no total.",
+      changed: "A página ou o arquivo mudou. Revise a versão atual e tente de novo.",
+      pushError:
+        "O Git recusou o envio. Confira a permissão de escrita e a proteção da branch, depois sincronize de novo.",
+      invalidRepository: "Digite só o caminho do repositório, por exemplo acme/manual.",
+      invalidMarkdown: "Use arquivos Markdown em UTF-8 sem conteúdo binário.",
+      frequency: "Alterar frequência",
+      chooseVersion: "Escolha uma versão",
+      finalVersion: "Texto final em Markdown",
+    },
     how: "Como a wiki funciona",
     nav: "Navegação da wiki",
     tree: "Páginas",
@@ -14937,9 +15388,33 @@ export const ptBR = {
     graphLabel_one: "Grafo com {{count}} página",
     graphLabel_other: "Grafo com {{count}} páginas",
     graphFilter: "Filtrar o grafo",
+    scene: {
+      views: "Vista do mapa",
+      brain: "Cérebro",
+      town: "Cidade",
+      lines: "Linhas",
+      shelves: "Estantes",
+      graph: "Grafo",
+      other: "Outras",
+      label_one: "{{view}} com {{count}} página",
+      label_other: "{{view}} com {{count}} páginas",
+      live: "Ao vivo",
+      read: "{{agent}} leu {{page}}",
+      edited: "{{agent}} editou {{page}}",
+      pause: "Pausar o movimento",
+      play: "Retomar o movimento",
+      reset: "Voltar à vista inicial",
+      keys: "Arraste ou use as setas para mover, a roda ou + e − para aproximar, 0 para voltar ao início",
+      keysBrain:
+        "Arraste ou use as setas para girar, Shift ou a roda pressionada para mover, a roda ou + e − para aproximar, 0 para voltar ao início",
+      linked_one: "{{count}} página ligada",
+      linked_other: "{{count}} páginas ligadas",
+      open: "Abrir página",
+      capped: "Mostrando as {{shown}} páginas mais ligadas de {{total}}",
+      unavailable: "Esta vista precisa de um servidor mais novo. Mostrando o grafo.",
+    },
     allPages: "Todas",
     search: "Buscar páginas",
-    noMatch: "Nenhuma página com esse nome.",
     tags: "Tags",
     recent: "Editadas recentemente",
     emptyTitle: "Guarde o que o time precisa saber",
@@ -14970,7 +15445,6 @@ export const ptBR = {
     edit: "Editar",
     editorLabel: "Texto de {{title}}",
     rename: "Renomear",
-    renameHelp: "Os links para ela acompanham o novo nome.",
     renamed: "Página renomeada.",
     aside: "Sobre a página",
     outline: "Nesta página",
@@ -14996,7 +15470,6 @@ export const ptBR = {
       folderPlaceholder: "Processos",
       title: "Título",
       folder: "Pasta (opcional)",
-      folderHelp: "Use / para subpastas: Processos/Vendas.",
       required: "Dê um título para a página.",
     },
     editor: {
@@ -15134,7 +15607,6 @@ export const ptBR = {
       restore: "Restaurar",
       restoreMany_one: "Restaurar {{count}}",
       restoreMany_other: "Restaurar {{count}}",
-      purge: "Apagar para sempre",
       empty: "Esvaziar Lixeira",
       emptyTitle_one: "Apagar {{count}} página para sempre?",
       emptyTitle_other: "Apagar {{count}} páginas para sempre?",
@@ -15160,7 +15632,6 @@ export const ptBR = {
     audienceRoleDetail: "Cargo",
     audienceAgentDetail: "Agente",
     audiencePeople: "Pessoas",
-    audienceNoMatch: "Ninguém com esse nome.",
     audienceSaved: "Acesso atualizado.",
     audienceOpened: "Todos podem ver e editar.",
     noAccessTitle: "Você não tem acesso a esta página",
@@ -15170,7 +15641,6 @@ export const ptBR = {
     deleteText:
       "Vai para a Lixeira da wiki por 30 dias, e dá para restaurar de lá. Enquanto isso, os links para ela viram “página para criar”.",
     deleted: "{{title}} foi para a lixeira.",
-    noBacklinksHint: "Nenhuma página aponta para esta ainda.",
     allVersions: "Ver as {{count}} versões",
     historyText: "Cada salvamento vira uma versão, com quem fez e a pedido de quem.",
     pickVersion: "Escolha uma versão para ver o que mudou.",
@@ -15184,7 +15654,6 @@ export const ptBR = {
       week_other: "{{count}} consultas na semana",
       last: "{{name}} usou {{when}}",
       lastIn: "{{name}} usou {{when}}, respondendo no #{{channel}}",
-      none: "Nenhum agente consultou ainda.",
     },
     editedWhen: "editou {{when}}",
     access: {
@@ -15457,10 +15926,8 @@ export const ptBR = {
       account: "Conta",
       /** The account part of the AI's control: what it says to a screen reader. */
       accountOf: "Conta: {{account}}",
-      connectAccount: "Conectar outra conta",
       /** The AIs it may think with, as a row of their marks. */
       ais: "IA",
-      connect: "Conectar uma IA",
       applies: "Vale a partir da próxima resposta.",
       more: "Mais opções",
       undo: "Desfazer",
@@ -15743,18 +16210,12 @@ export const ptBR = {
     },
   },
   access: {
-    matrixTitle: "Acesso dos agentes",
-    matrixHint:
-      "Por padrão, ações sensíveis (merge, deploy, compartilhar, pagar) pedem aprovação. Para ajustar ferramenta por ferramenta, abra o app em Aplicativos.",
-    matrixHow: "Clique numa célula para trocar o nível.",
     openConnectors: "Abrir Aplicativos",
-    kindLabel: "Mostrar",
     kind: { connectors: "Aplicativos", builtin: "Nativos" },
-    agentCol: "Agente",
     level: { none: "Sem acesso", read: "Ler", write: "Ler e escrever", custom: "Personalizado", files: "Só arquivos" },
     levelOf: "Nível em {{name}}",
-    cell: "{{agent}} em {{resource}}: {{level}}",
-    cellAsks: "{{agent}} em {{resource}}: {{level}}, ações sensíveis pedem aprovação",
+    /** A built-in tool's level just saved, said on its toast ("Ada em Drive: Ler"). */
+    levelNow: "{{agent}} em {{resource}}: {{level}}",
     /** What asks at this level, in one line: the actions, comma-separated. */
     asksList: "Pede aprovação: {{tools}}",
     asksMore_one: "e mais {{count}}",
@@ -15779,6 +16240,15 @@ export const ptBR = {
     noTools: "Nenhuma ferramenta ainda.",
     toolsMore_one: "{{tools}} e mais {{count}}",
     toolsMore_other: "{{tools}} e mais {{count}}",
+    /** What an agent's line in Agentes e acesso says of the workspace's apps, after its name and role. */
+    uses: {
+      none: "Nenhum app ainda",
+      all_one: "O {{count}} app",
+      all_other: "Todos os {{count}} apps",
+      /** `names`: apps, comma-separated; `count`: how many more. */
+      more_one: "{{names}} e mais {{count}}",
+      more_other: "{{names}} e mais {{count}}",
+    },
     noAgents: "Crie um agente para decidir os apps que ele usa e o que faz em cada um.",
     noAgentsTitle: "Dê a cada agente o acesso certo",
     noConnectors: "Conecte os apps do workspace uma vez e defina aqui o acesso de cada agente.",
@@ -15915,7 +16385,6 @@ export const ptBR = {
     linkCopied: "Link copiado.",
     close: "Fechar",
     history: "Versões",
-    viewing: "Vendo a v{{version}}. A mais recente é a v{{latest}}.",
     backToLatest: "Ver a mais recente",
     versionBy: "v{{version}} · {{name}} · {{when}}",
     latest: "Atual",
@@ -15982,13 +16451,19 @@ export const ptBR = {
     closed: "{{title}} · fechado",
     reopen: "Mostrar de novo",
     answeredBy: "{{name}} escolheu",
+    receipt_one: "Você respondeu {{count}} pergunta",
+    receipt_other: "Você respondeu {{count}} perguntas",
+    receiptBy_one: "{{name}} respondeu {{count}} pergunta",
+    receiptBy_other: "{{name}} respondeu {{count}} perguntas",
+    fold: "Recolher",
     failed: "Não deu para mandar sua escolha. Tente de novo.",
     /** After the message's size and limit, when a written answer makes the reply too long. */
     tooLongFix: "Encurte a resposta.",
+    recommended: "Recomendada",
+    goingWith: "Seguindo com esta",
   },
   drive: {
     title: "Drive",
-    subtitle: "Tudo o que pessoas e agentes criaram ou enviaram.",
     search: "Buscar arquivos",
     loadMore: "Carregar mais",
     kind: "Tipo",
@@ -16114,6 +16589,11 @@ export const ptBR = {
     uploadDone: "pronto",
     uploadFailed: "não foi",
     hideUploads: "Esconder envios",
+    /** The × of one file on its way up. */
+    cancelUpload: "Cancelar o envio de {{name}}",
+    /** Over the files that failed, each with "Try again". */
+    uploadsFailed_one: "{{count}} arquivo não foi enviado",
+    uploadsFailed_other: "{{count}} arquivos não foram enviados",
     dropText: "Imagens, PDFs, planilhas, qualquer arquivo. Para mandar num canal, solte na conversa.",
     trashNote: "Quem criou, quem pediu ao agente, o responsável pelo agente ou um admin pode restaurar.",
     trashEmptyText: "O que for apagado no Drive fica aqui por 30 dias.",
@@ -16151,7 +16631,6 @@ export const ptBR = {
     moveTitle_other: "Mover {{count}} itens",
     moveTo: "Pastas",
     moveSearch: "Buscar pastas",
-    moveEmpty: "Nenhuma pasta chamada “{{q}}”.",
     /** Beside the folder the items are in now. */
     moveHere: "Está aqui",
     moveToName: "Mover para {{name}}",
@@ -16195,9 +16674,11 @@ export const ptBR = {
     s3: "Seu próprio armazenamento",
     s3Text: "Cloudflare R2, Amazon S3, Backblaze B2 ou outro compatível com S3.",
     current: "Em uso",
+    split: { files: "Arquivos", computer: "Computador do workspace" },
     computer: {
       title: "Computador do workspace",
       used: "{{used}} de {{size}} em uso",
+      inUse: "{{used}} em uso",
       bar: "Disco do computador do workspace",
       measuring: "Medindo o que ocupa o espaço.",
       part: {
@@ -16211,7 +16692,9 @@ export const ptBR = {
       },
       full: "Quase cheio, restam {{free}}. Um agente pode limpar caches e arquivos temporários e apagar o que ninguém usa mais.",
       ask: "Libere espaço no computador do workspace: limpe caches e arquivos temporários (gerenciadores de pacotes, navegadores, ferramentas de build), pastas node_modules e imagens de contêiner que ninguém usa, e me diga o que mais ocupa espaço.",
-      bigger: "Outro plano vem com um disco de {{gb}} GB.",
+      bigger: "Outro plano vem com {{gb}} GB de armazenamento.",
+      agents: "Armazenamento por agente",
+      agentsAll: "Ver todos os {{count}}",
     },
     // What the option in use holds, no-break spaces inside each part: a narrow card breaks the line after its "·".
     usage: {
@@ -16267,7 +16750,6 @@ export const ptBR = {
       open: "Conectar um armazenamento",
       edit: "Editar conexão",
       pickTitle: "Onde fica o seu armazenamento?",
-      pickText: "Escolha o serviço. A gente mostra onde clicar lá e o que colar aqui.",
       provider: {
         r2: "Cloudflare R2",
         s3: "Amazon S3",
@@ -16826,7 +17308,6 @@ export const ptBR = {
     },
     label: "Em quais repositórios",
     all: "Todos os repositórios",
-    allLower: "todos os repositórios",
     none: "Nenhum repositório",
     noneChosen: "Nenhum repositório escolhido.",
     count_one: "{{count}} repositório",
@@ -16850,7 +17331,6 @@ export const ptBR = {
     dialogTitle: "Repositórios do {{name}}",
     dialogTitle_female: "Repositórios da {{name}}",
     search: "Buscar repositório",
-    noMatch: "Nenhum repositório com “{{q}}”",
     noMatchHelp:
       "Aparecem só os das contas conectadas ao GitHub. Se ele está em outra conta, instale o app do GitHub nela.",
     installOther: "Instalar em outra conta",
@@ -16916,6 +17396,13 @@ export const ptBR = {
       appEvents: "Faltam eventos no app",
       appLine: "App deste servidor",
       eventsLine: "Eventos",
+      /** The store's search (addendum of 2026-12-17): its suggestions, their groups, the last row, the results. */
+      suggestions: "Sugestões",
+      apps: "Apps",
+      seeResults_one: "Ver {{count}} resultado",
+      seeResults_other: "Ver os {{count}} resultados",
+      results_one: "{{count}} resultado para “{{q}}”",
+      results_other: "{{count}} resultados para “{{q}}”",
     },
     howShort: {
       oneClick: "Um clique",
@@ -16986,9 +17473,7 @@ export const ptBR = {
     addAccountName: "Adicionar outra conta do {{name}}",
     search: "Buscar apps",
     searchPlaceholder: "Buscar por nome ou o que faz",
-    empty: "Nenhum app com “{{q}}”",
     emptyText: "Você pode conectar qualquer serviço pelo endereço dele.",
-    none: "Os agentes passam a trabalhar nas suas ferramentas, só com o acesso que você liberar.",
     noneTitle: "Conecte os apps do seu time",
     noneTitlePersonal: "Conecte os seus apps",
     connectedFilter: "Conectados",
@@ -17106,6 +17591,10 @@ export const ptBR = {
       mixpanel: { "1": "Consultar eventos, relatórios e funis" },
       amplitude: { "1": "Ver gráficos e dashboards", "2": "Criar gráficos" },
       himetrica: { "1": "Ver visitas, funis e receita", "2": "Criar e editar funis" },
+      clarity: {
+        "1": "Ver tráfego e engajamento dos últimos 3 dias",
+        "2": "Achar cliques de raiva, cliques mortos e erros",
+      },
       meta_ads: {
         "1": "Ver campanhas e resultados",
         "2": "Criar e ajustar campanhas",
@@ -17266,7 +17755,6 @@ export const ptBR = {
     toolsName: "Ferramentas de {{name}}",
     connect: "Conectar",
     apiKey: "Chave de API",
-    apiKeyHelp: "Fica cifrada no servidor. Ninguém vê depois.",
     apiKeyInvalid: "Cole a chave de API (pelo menos 8 caracteres).",
     serverUrl: "Endereço do servidor MCP",
     serverUrlInvalid: "Use um endereço que comece com https://.",
@@ -17381,6 +17869,7 @@ export const ptBR = {
       mixpanel: "Eventos, relatórios e funis.",
       amplitude: "Gráficos, dashboards e experimentos.",
       himetrica: "Visitantes, funis, receita e busca orgânica.",
+      clarity: "Tráfego, engajamento e sinais de frustração de um projeto do Clarity nos últimos 3 dias.",
       meta_ads: "Campanhas e resultados de anúncios no Facebook e Instagram.",
       tiktok_ads: "Campanhas, grupos de anúncios e anúncios do TikTok, com os resultados.",
       klaviyo: "Campanhas, fluxos, listas e perfis.",
@@ -18237,6 +18726,12 @@ export const ptBR = {
       list_files: "Listar arquivos",
       search_files: "Buscar nos arquivos",
       run_code: "Rodar código",
+      coding_projects: "Listar projetos de programação",
+      import_coding_project: "Adicionar projeto",
+      start_coding_task: "Iniciar tarefa de programação",
+      coding_task_status: "Ver andamento da tarefa de programação",
+      send_coding_message: "Enviar instruções para uma tarefa de programação",
+      stop_coding_task: "Parar tarefa de programação",
       run_skill_script: "Rodar script da skill",
       start_task: "Iniciar tarefa no computador",
       keep_running: "Manter rodando no computador",
@@ -18269,6 +18764,9 @@ export const ptBR = {
       share_dashboard: "Compartilhar painel",
       create_widget: "Criar widget",
       update_widget: "Alterar widget",
+      read_widget: "Ler widget",
+      edit_widget: "Alterar widget",
+      refresh_widget: "Atualizar widget",
       load_skill: "Abrir skill",
       read_skill_file: "Ler arquivo da skill",
       update_skill: "Alterar skill",
@@ -18295,6 +18793,7 @@ export const ptBR = {
       ignore_usage_limit: "Ignorar o limite de uso",
       send_feedback: "Enviar feedback",
       offer_feedback: "Oferecer um relato de problema",
+      live_insights: "Ler o painel do Clarity",
       list_chats: "Listar conversas",
       read_messages: "Ler mensagens",
       get_chat: "Ver conversa",
@@ -18333,12 +18832,10 @@ export const ptBR = {
     title: "Revise o que o agente pode fazer sozinho",
     lead_one: "Classificamos a {{count}} ferramenta do {{name}}. O que não deu para saber pede sua aprovação.",
     lead_other: "Classificamos as {{count}} ferramentas do {{name}}. O que não deu para saber pede sua aprovação.",
-    catalogLead: "As ferramentas do {{name}} que os agentes podem receber. O que é sensível sempre pede aprovação.",
     all_one: "A {{count}} ferramenta, por assunto",
     all_other: "Todas as {{count}} ferramentas, por assunto",
     search: "Buscar ferramenta",
     clearSearch: "Limpar busca",
-    noMatch: "Nada encontrado para “{{q}}”.",
     noTools: "O servidor não ofereceu nenhuma ferramenta.",
     unreadable: "Não deu para ler as ferramentas do app: {{reason}}",
     refresh: "Buscar ferramentas novas",
@@ -18404,10 +18901,6 @@ export const ptBR = {
     },
     asks_one: "{{count}} ação pede sua aprovação antes",
     asks_other: "{{count}} ações pedem sua aprovação antes",
-    see: "Ver",
-    seeAsks: "Ver o que pede aprovação",
-    agentTitle: "O que {{name}} pode usar",
-    agentSub: "Por app e assunto. Por padrão, ações sensíveis pedem aprovação.",
     /** A server by address's own instructions (MCP's `instructions`), under its tools in the review. */
     instructions: {
       title: "Instruções do servidor",
@@ -18447,6 +18940,8 @@ export const ptBR = {
       done: "Pronto",
       /** The menu at the end of an agent's row: the level it has (`access.level.*`). */
       levelOf: "Acesso de {{name}}",
+      /** The check over "Escolher agentes"' list: every agent shown, on or off at once. */
+      all: "Selecionar todos",
     },
     adjust: "Ajustar",
     opening: "Abrindo a página do {{name}}…",
@@ -18480,7 +18975,6 @@ export const ptBR = {
     toolsTitle: "O que {{name}} faz",
     whoTitle: "Quem pode usar {{name}}",
     oauthHelp: "Você autoriza na página do {{name}} e volta para cá.",
-    urlHelp: "O endereço https do servidor.",
     name: "Nome",
     namePlaceholder: "Ex.: Suporte",
     continueIn: "Continuar no {{name}}",
@@ -18613,7 +19107,6 @@ export const ptBR = {
       undo: "Desfazer",
       refused: "O servidor não aceitou esses cabeçalhos. Confira os valores, ou conecte com uma chave de API.",
     },
-    nothingYet: "Os agentes não recebem nada até você escolher quem usa.",
     replace: "Substitui o login atual. Quem usa continua igual.",
     replaceUnchecked: "Entre na mesma conta de antes. A gente não consegue conferir qual é, e quem usa continua igual.",
     newAccountUnchecked: "Entre numa conta que ainda não está conectada, a gente não consegue conferir.",
@@ -18639,6 +19132,12 @@ export const ptBR = {
     done: {
       title: "{{name}} conectado",
       everyone: "Todos os agentes podem usar.",
+      /** Only the agents picked on connecting's last step have it: their names, said as a list. */
+      some_one: "{{names}} pode usar.",
+      some_other: "{{names}} podem usar.",
+      /** More agents than the sentence names: `count` is how many more (always 2 or more). */
+      someMore: "{{names}} e mais {{count}} podem usar.",
+      nobody: "Nenhum agente pode usar ainda.",
       asks_one: "{{count}} ação pede aprovação no chat.",
       asks_other: "{{count}} ações pedem aprovação no chat.",
       adjust: "Ajustar",
@@ -18679,6 +19178,7 @@ export const ptBR = {
         gitlab: "Só para um GitLab que a sua empresa mesma hospeda. Em branco, é o gitlab.com.",
         git: "Onde fica o servidor git, como https://git.empresa.com.",
       },
+      addressInvalid: "Use um endereço https:// ou um nome de host.",
       tokenHelp: {
         gitlab:
           "Um token de acesso do GitLab (pessoal, de grupo ou de projeto) com os escopos api e write_repository. Ele fica no servidor: os computadores dos agentes nunca o recebem.",
@@ -18686,6 +19186,11 @@ export const ptBR = {
           "Um token de acesso do workspace ou do repositório, com escrita em repositórios e em pull requests. Com o seu próprio token de API, escreva o seu email da Atlassian, dois-pontos e o token: voce@empresa.com:TOKEN.",
         git: "O token que o servidor aceita como senha do git. Se ele pede um usuário, escreva usuario:token.",
       },
+    },
+    clarity: {
+      token: "Token da API",
+      steps:
+        "No Clarity, abra o projeto, vá em Settings › Data Export e escolha Generate new API token. Copie o token e cole aqui. Cada token lê um projeto. O Clarity permite 10 leituras por dia por projeto.",
     },
     telegram: {
       token: "Token do bot",
@@ -18711,10 +19216,8 @@ export const ptBR = {
       render: "Render",
       other: "Outro servidor",
     },
-    nameHelp: "É como o banco aparece para você e para os agentes.",
     namePlaceholder: "Ex.: Produção",
     url: "Endereço do banco",
-    urlHelp: "Começa com postgres://. Fica cifrado. Ninguém vê depois, nem os agentes.",
     urlPlaceholder: "postgres://usuario:senha@host/banco",
     urlInvalid: "Cole um endereço que comece com postgres://, ou preencha os campos em Avançado.",
     scope: "Quais bancos",
@@ -18899,7 +19402,6 @@ export const ptBR = {
     addressInvalid: "Digite um email válido, como voce@empresa.com.br.",
     icloudHint: "Use o endereço do Mail do iCloud, como nome@icloud.com, mesmo que a sua Conta Apple use o {{name}}.",
     password: "Senha de app",
-    passwordHelp: "Fica cifrada no servidor. Ninguém vê depois.",
     passwordInvalid: "Cole a senha de app.",
     whatIs: "O que é uma senha de app?",
     whatIsText:
@@ -19093,7 +19595,6 @@ export const ptBR = {
     filter: "Tipo",
     all: "Tudo",
     kinds: { message: "Mensagens", context_item: "Contexto", action: "Ações do time" },
-    empty: "Nada encontrado com “{{q}}”.",
     hint: "Busca nos canais em que você está.",
     inChannel: "em #{{channel}}",
     count_one: "{{count}} resultado",
@@ -19138,8 +19639,6 @@ export const ptBR = {
     clearRecent: "Limpar",
     pickDate: "Data",
     dateHint: "Digite uma data: 2026-10-05, 2026-10 ou 2026",
-    noMatch: "Ninguém com esse nome aqui.",
-    noPlace: "Nenhum canal ou DM com esse nome.",
     sort: { label: "Ordenar", newest: "Mais recentes", oldest: "Mais antigas", relevance: "Mais relevantes" },
     searchHere: "Buscar nesta conversa",
     optionHint: { from: "nome", in: "canal", has: "link, arquivo, imagem ou cartão", mentions: "nome" },
@@ -19166,7 +19665,7 @@ export const ptBR = {
     uploaded: "“{{name}}” está no Drive.",
     uploadVersion: "Enviar nova versão",
     uploadingVersion: "Enviando…",
-    tooLarge: "“{{name}}” passa de {{max}} MB, o limite por arquivo.",
+    tooLarge: "“{{name}}” passa de {{max}}, o limite por arquivo.",
     dropHint: "Solte para enviar ao Drive",
     previewLoading: "Carregando a prévia…",
     previewFailed: "Não deu para mostrar a prévia. Baixe o arquivo para abrir.",
@@ -19213,9 +19712,6 @@ export const ptBR = {
       markOnPage: "Marcar: o clique comenta um elemento da página",
       hint: {
         image: "Clique para marcar um ponto ou arraste para marcar uma área",
-        video: "Clique no vídeo para comentar neste momento, ou arraste para marcar uma área",
-        pdf: "Clique numa página para marcar um ponto ou arraste para marcar uma área",
-        page: "Clique num elemento da página para comentar nele",
       },
       line: {
         image_one: "{{count}} comentário na imagem",
@@ -19276,14 +19772,51 @@ export const ptBR = {
       targetHasPlan: "Esse workspace já tem um plano. Recarregue para ver seus workspaces como estão agora.",
       targetDeleting: "Esse workspace está sendo apagado. Restaure antes, ou escolha outro.",
     },
+    meeting: {
+      forbidden: "Seu cargo não pode mandar o Lodi para reuniões de fora. Um admin pode permitir em Cargos.",
+      off: "O Lodi ainda não entra em reuniões de fora por aqui.",
+      platformOff: "O Lodi não consegue entrar neste tipo de reunião agora. Tente de novo mais tarde.",
+      alreadyThere: "O Lodi já está nesta reunião.",
+      otherWorkspace: "O Lodi já está nesta reunião, enviado de outro workspace. O resumo vai para quem o enviou.",
+      notFromHere:
+        "O Lodi não pode entrar nesta reunião por este workspace. Crie um novo link de reunião e mande esse.",
+      busy: "Todos os lugares do Lodi estão ocupados agora. Tente de novo em alguns minutos.",
+      workspaceFull:
+        "O Lodi já está em tantas reuniões quantas este workspace pode ter ao mesmo tempo. Encerre uma para mandar o Lodi para cá.",
+      callLive: "O Lodi já está ocupado nesta conversa. Encerre aquela reunião ou mande o link em outro canal.",
+      dailyLimit: "O Lodi pediu para entrar em reuniões demais neste workspace hoje. Tente de novo amanhã.",
+      voiceCapped: "Este workspace já usou o tempo de voz do mês.",
+      linkGone: "Mande o link da reunião de novo.",
+      notSender: "Só quem mandou o Lodi para esta reunião pode pedir de novo.",
+    },
     call: {
       ended: "Esta chamada terminou. Comece outra para conversar de novo.",
       unavailable: "As chamadas não estão ligadas neste workspace agora. Recarregue para ver como ele está agora.",
+      updateApp: "Atualize o app {{brandName}} neste celular para entrar em chamadas.",
       agentNotHere: "Só o agente desta conversa entra na chamada dela. Chame outros agentes nas conversas deles.",
       agentNotMember:
         "{{agentName}} não está neste canal, e só quem é dono dele ou um admin pode adicioná-lo. Peça para um deles adicionar antes.",
       personalAgent:
         "Um agente pessoal não entra em chamadas: ele só fala para quem é dono dele. Converse com ele na conversa dele.",
+      removeForbidden: "Só donos e admins podem tirar alguém de uma chamada.",
+      removeSelf: "Para sair da chamada, toque em Sair.",
+      muteForbidden: "Só donos e admins podem desligar o microfone de outra pessoa.",
+      personNotHere: "Só as pessoas desta conversa entram na chamada dela. Chame outras pessoas de um canal em comum.",
+      personNotMember:
+        "{{personName}} não está neste canal, e só quem o criou ou um admin pode adicionar pessoas. Peça para um deles adicionar {{personName}} antes.",
+      personSelf: "Você já está nesta chamada.",
+      personMayNot: "{{name}} não pode entrar em chamadas neste espaço.",
+      guestInvite: "Só quem está na conversa direta pode chamar outras pessoas ou mudar os agentes.",
+      notIn: "Entre na chamada antes para gravá-la.",
+      recording: {
+        forbidden: "Seu cargo não pode gravar chamadas. Um admin pode permitir em Cargos.",
+        busy: "Não dá para começar a gravar agora: muitas chamadas estão sendo gravadas. Tente de novo em alguns minutos.",
+        storageUnsupported:
+          "Gravar precisa de um armazenamento de arquivos que aceite envio direto. Um admin pode mudar em Configurações, Armazenamento.",
+        storageFull: "Não há mais espaço nos arquivos deste workspace para uma gravação. Libere espaço no Drive.",
+        off: "A gravação de chamadas não está ligada aqui.",
+        guest: "Só quem está na conversa direta pode gravar esta chamada.",
+      },
     },
     surface: {
       off: "A vinculação de apps de chat foi desligada. Recarregue para ver suas configurações como estão agora.",
@@ -19348,7 +19881,9 @@ export const ptBR = {
       fillIn: "Preencha o que falta e tente de novo.",
       checkAddress: "Confira o endereço e tente de novo.",
       privateNetwork:
-        "Este endereço está numa rede privada. Use um endereço público ou, num servidor próprio, libere-o com `OUTBOUND_ALLOW_CIDRS`.",
+        "Este endereço está numa rede privada. Use um endereço público ou, num servidor próprio, libere o host com `OUTBOUND_ALLOW_HOSTS` ou a faixa com `OUTBOUND_ALLOW_CIDRS`.",
+      hostNotFound:
+        "O servidor do {{brandName}} não conseguiu resolver este host. Confira o endereço. Se ele estiver numa rede privada, esse servidor precisa conseguir resolvê-lo, e o host ou a faixa precisam estar liberados com `OUTBOUND_ALLOW_HOSTS` ou `OUTBOUND_ALLOW_CIDRS`.",
       httpNotListed:
         "Use um endereço https://. Um servidor próprio só acessa http:// em hosts privados que quem o administra lista em `OUTBOUND_ALLOW_HOSTS` ou `OUTBOUND_ALLOW_CIDRS`.",
       tooLong: "Ficou longo demais. Encurte e tente de novo.",
@@ -19372,7 +19907,15 @@ export const ptBR = {
       nameTaken: "Esse nome já está em uso. Escolha outro.",
       deleteName: "Digite o nome do canal para apagar.",
       generalKept: "O #general não pode ser apagado.",
+      generalRename: "O #general não pode ser renomeado.",
       generalStays: "Todo mundo fica no #general.",
+      dmFixed: "Uma conversa direta não muda como um canal.",
+      rolesPrivate: "Só um canal privado pode ser limitado a funções. Torne o canal privado primeiro.",
+      rolesUnknown: "Uma dessas funções não está mais no workspace.",
+      rolesMax: "Um canal pode ser limitado a no máximo {{max}} funções.",
+      personUnknown: "Essa pessoa não está mais no workspace.",
+      permissionBoth: "Uma permissão pode ser liberada ou negada, não as duas coisas.",
+      overridesMax: "Um canal pode ter no máximo {{max}} exceções. Tire uma primeiro.",
       leadChannelOnly: "Só canais têm agente responsável.",
       leadNotMember: "O agente responsável precisa estar no canal.",
       groupNameInvalid: "Dê um nome de até 80 caracteres, numa linha só.",
@@ -19396,10 +19939,20 @@ export const ptBR = {
       testFirst: "Teste a conexão com estes dados antes de ligar.",
       voiceLength: "A gravação está longa ou curta demais.",
       sendAgain: "O arquivo não chegou inteiro. Envie de novo.",
+      tooManyUploads: "Há arquivos demais sendo enviados ao mesmo tempo. Espere alguns terminarem e tente de novo.",
       serverKey: "Esta chave está definida nas configurações do servidor.",
       input: "Não deu certo. Confira o que preencheu e tente de novo.",
+      card: "Este cartão não pode ser aplicado como está. Peça um novo ao agente.",
       conflict: "Não dá para fazer isso agora. Atualize e tente de novo.",
       computer: "O computador não conseguiu fazer isso agora. Confira se ele está ligado e tente de novo.",
+    },
+    emailDomain: {
+      invalid: "Digite um domínio seu, como example.com.",
+      taken: "Este domínio não pode ser usado aqui.",
+      hasEmail: "O e-mail deste domínio já vai para outro lugar. Use {{suggestion}}.",
+      exists: "Este workspace já tem o domínio {{domain}}. Remova-o primeiro.",
+      notReady: "Os registros do domínio ainda não estão todos lá.",
+      limit: "Já foram domínios novos demais hoje. Tente de novo amanhã.",
     },
     /** Setting up a GitHub or Sentry routine's webhook: `repo` is owner/name, `status` GitHub's HTTP status. */
     /** Uma sessão de código (ADR 0215): o que impede de começar uma, ou o painel de ler o computador do agente. */
@@ -19719,7 +20272,7 @@ export const ptBR = {
       answerForbidden: "Só quem pediu, o dono do agente ou um admin pode fazer isso.",
     },
     artifact: {
-      fileTooLarge: "O arquivo passa de {{max}} MB, o limite por arquivo.",
+      fileTooLarge: "O arquivo passa de {{max}}, o limite por arquivo.",
       notVersioned: "Imagem, vídeo ou gravação não tem versões. Envie como um arquivo novo.",
       fileRequired: "Escolha um arquivo para enviar.",
       fileNameRequired: "O arquivo precisa de um nome.",
@@ -19780,6 +20333,8 @@ export const ptBR = {
       invalidModel: "Essa IA não usa esse modelo. Escolha outro da lista.",
       invalidEffort: "Esse modelo não aceita esse nível de esforço. Escolha outro.",
       invalid: "Essa escolha de IA não está disponível. Escolha de novo na lista.",
+      workspaceNoAi:
+        "A IA do workspace ainda não consegue te responder: ela não tem chave de API nem um plano que te atenda. Fique com a sua IA ou adicione uma chave ou um plano antes.",
     },
     machine: {
       forbidden: "Só um admin, ou quem conectou o computador, pode fazer isso.",
@@ -19807,6 +20362,9 @@ export const ptBR = {
       proxySourceGone: "A mensagem com o endereço do proxy sumiu. Mande de novo.",
       accountMethodUnsupported:
         "Este computador ainda não conecta o Claude desse jeito. Atualize o programa do agentes.chat nele, ou use uma chave de API.",
+      signInCliMissing:
+        "O {{program}} não está instalado no {{computer}}. Atualize o programa do {{brandName}} lá, ou instale o {{program}} nele, e tente de novo.",
+      signInNoLink: "O {{program}} não abriu o login no {{computer}}. Atualize o {{program}} lá e tente de novo.",
       windowsOneGemini:
         "No Windows, um computador usa uma conta do Gemini por vez. Remova a outra conta do Gemini deste computador para entrar com esta.",
       signedInAsGone: "{{email}} não está mais conectada naquele computador. Entre de novo.",
@@ -19862,6 +20420,8 @@ export const ptBR = {
     agentGroup: {
       notFound: "Este setor não existe mais.",
       tooMany: "Este workspace já tem {{max}} setores. Exclua um antes.",
+      nameTaken: "Já existe um setor chamado {{name}}.",
+      mergeSelf: "Escolha outro setor para juntar.",
       /** `agent_group.ambiguous`: a card names a department two of them are called; renaming one decides. */
       ambiguous: "Dois setores se chamam {{name}}. Renomeie um deles e tente de novo.",
     },
@@ -19870,6 +20430,7 @@ export const ptBR = {
       permanent:
         "O braço direito faz parte do workspace e fica fora dos canais. Uma @menção o chama em qualquer um deles.",
       computer: "Cada pessoa escolhe onde o seu braço direito trabalha, em Computador na página dele.",
+      name: "O braço direito mantém o nome e o @, para todo mundo o encontrar do mesmo jeito no app e nos chats conectados.",
       updateApp: "Este app é antigo demais para aplicar este card. Atualize o app ou faça a mudança nas Configurações.",
       nobodyNew:
         "Todo mundo deste card já está aqui ou já foi convidado. Descarte o card ou reenvie um convite em Membros e convites.",
@@ -19883,6 +20444,7 @@ export const ptBR = {
       ownerBoth: "O responsável é uma pessoa ou um cargo, não os dois. Escolha um.",
       /** `agent.owner_role_unknown`: the role picked as owner is gone. */
       ownerRoleUnknown: "Esse cargo não existe mais neste workspace. Escolha outro responsável.",
+      archiveSuccessor: "Escolha um agente do time para quem você pode passar isso.",
     },
     personalAgent: {
       disabled: "Os agentes pessoais estão desligados neste workspace. Peça a um admin para ligar.",
@@ -20057,23 +20619,27 @@ export const ptBR = {
       late: "está levando um pouco mais que o previsto",
       slower: "pode ficar mais lento enquanto isso",
       slowerFor: "pode ficar mais lento por cerca de {{time}}",
-      why: {
-        moving: "Estamos mudando ele para um novo servidor.",
-        copying: "Estamos copiando os arquivos dele para um novo servidor enquanto ele trabalha.",
-        handover: "Estamos passando as últimas mudanças dele para o novo servidor.",
-        restarting: "Estamos reiniciando ele.",
-        unresponsive: "Ele parou de responder, então reiniciamos automaticamente.",
-        updating: "Estamos atualizando o software dele.",
-        converting: "Estamos passando o disco dele para um armazenamento mais rápido.",
-        host_maintenance: "O servidor onde ele roda está em manutenção.",
-        reconnecting: "A conexão dele caiu por um instante. Ela volta sozinha.",
-        other: "Estamos fazendo uma manutenção nele.",
+      tip: {
+        away: {
+          moving: "O computador está mudando de servidor, os agentes esperam e seguem sozinhos quando ele voltar",
+          restarting: "O computador está reiniciando, os agentes esperam e seguem sozinhos quando ele voltar",
+          unresponsive:
+            "O computador parou de responder e está reiniciando, os agentes esperam e seguem sozinhos quando ele voltar",
+          updating: "O computador está atualizando, os agentes esperam e seguem sozinhos quando ele voltar",
+          converting: "O computador está melhorando o disco, os agentes esperam e seguem sozinhos quando ele voltar",
+          host_maintenance:
+            "O servidor do computador está em manutenção, os agentes esperam e seguem sozinhos quando ele voltar",
+          reconnecting: "O computador está reconectando, os agentes esperam e seguem sozinhos quando ele voltar",
+          other: "O computador está em manutenção, os agentes esperam e seguem sozinhos quando ele voltar",
+        },
+        working: {
+          copying:
+            "O computador está sendo copiado para um novo servidor, os agentes continuam trabalhando enquanto isso",
+          other: "O computador está em manutenção, os agentes continuam trabalhando enquanto isso",
+        },
+        eta: "Previsão: {{time}}",
+        late: "Está levando um pouco mais que o previsto",
       },
-      since: "Desde {{time}}",
-      expectedBack: "Previsão de volta por volta de {{time}}",
-      expectedDone: "Previsão de término por volta de {{time}}",
-      meanwhile: "As mensagens para os agentes dele esperam e seguem sozinhas quando ele voltar.",
-      working: "Os agentes dele continuam trabalhando enquanto isso.",
       about: "O que está acontecendo",
     },
     online: "Online",
@@ -20348,6 +20914,20 @@ export const ptBR = {
       none: "Nenhum agente autorizado",
       empty: "Para um agente aparecer aqui, permita o uso do navegador nas configurações dele.",
       remove: "Os agentes perderão o acesso a este navegador. Para reconectar, gere outro código.",
+      on: "Chrome em {{computer}}",
+      mine: "Meu navegador",
+      others: "Outros navegadores",
+      runsOn: "Roda em",
+      otherComputer: "Outro computador",
+      agentCount_one: "{{count}} agente",
+      agentCount_other: "{{count}} agentes",
+      noAgents: "Nenhum agente",
+    },
+    workFailed: {
+      title_one: "{{count}} agente não consegue rodar nada em {{computer}}",
+      title_other: "{{count}} agentes não conseguem rodar nada em {{computer}}",
+      next: "Comandos, tarefas e o navegador não abrem lá. Reinicie o computador e, se continuar, atualize o {{brandName}} nele.",
+      said: "O que ele disse: {{error}}",
     },
     permission: {
       title: "Aguardando {{permission}} em {{computer}}",
@@ -20365,8 +20945,6 @@ export const ptBR = {
         automation: "Automação",
       },
     },
-    leadCloud: "Onde seus agentes trabalham: o computador do workspace e os dispositivos que as pessoas conectam.",
-    lead: "Seus agentes podem trabalhar nos computadores, celulares e navegadores conectados.",
     connect: "Conectar um dispositivo",
     connectPhone: "Conectar um celular",
     connectComputer: "Conectar um computador",
@@ -20397,6 +20975,13 @@ export const ptBR = {
     renameTitle: "Renomear o dispositivo",
     name: "Nome",
     nameHelp: "Como as pessoas e os agentes o veem.",
+    description: {
+      title: "Descrição",
+      hint: "Para que ele serve, para os agentes escolherem o certo. Eles leem como descrição, nunca como instrução.",
+      none: "Sem descrição",
+      placeholder: "Ex.: Servidor de testes, só para apps em homologação",
+      saved: "Descrição salva.",
+    },
     remove: "Remover",
     removeTitle: "Remover {{name}}?",
     removeText: "Os agentes deixam de usá-lo. Para conectar de novo, é preciso um novo link.",
@@ -20520,6 +21105,9 @@ export const ptBR = {
       controlFailed:
         "Não deu para assumir o controle de {{name}}. Tente de novo ou reinicie o app do agentes.chat no {{host}}.",
       typeLabel: "Digitar em {{name}}",
+      /** Um Android só digita o que o `adb shell input text` tem nas teclas. */
+      plainOnly:
+        "Daqui só chegam a {{name}} letras de A a Z sem acento, números e símbolos comuns. Digite o resto no próprio celular.",
     },
     status: {
       ready: "Pronto",
@@ -20596,6 +21184,7 @@ export const ptBR = {
       wifi_asleep: "O iPhone não respondeu pelo Wi-Fi",
       tunnel_down: "A ligação pelo Wi-Fi com o iPhone caiu",
       wifi_untrusted: "O iPhone não confia neste Mac",
+      work_failed: "Os agentes não conseguem rodar nada lá",
       other: "Ele precisa de algo no dispositivo",
       iosTooOld: "Ele usa o iOS {{version}}, os agentes precisam do iOS 17 ou mais novo",
     },
@@ -20625,6 +21214,7 @@ export const ptBR = {
       wifi_asleep: "Acorde e desbloqueie o iPhone",
       tunnel_down: "Deixe perto do Mac ou conecte o cabo",
       wifi_untrusted: "Conecte uma vez e toque em Confiar",
+      work_failed: "Reinicie o computador",
       other: "Veja do que ele precisa",
     },
     facts: {
@@ -20684,7 +21274,6 @@ export const ptBR = {
       text: "Conecte um computador, celular ou navegador para seus agentes usarem.",
       phonesTitle: "Nenhum celular ainda",
       phonesText: "Conecte um Android a um computador conectado, ou um iPhone a um Mac.",
-      searchTitle: "Nenhum dispositivo com esse nome",
       searchText: "Tente outro nome.",
     },
     choose: {
@@ -20717,6 +21306,7 @@ export const ptBR = {
       noApp: "Não dá para instalar o app nele? Use uma linha no terminal",
     },
     thisApp: {
+      already: "Já conectado: {{name}}.",
       text: "O app do agentes.chat conecta com um clique, e pergunta a você antes.",
       open: "Abrir o app do agentes.chat",
       browserAsks: "O navegador pergunta se pode abrir: escolha Abrir, e Sempre permitir se ele oferecer.",
@@ -20891,10 +21481,8 @@ export const ptBR = {
       xcodeCommandLineTools: "O Mac ainda usa as Command Line Tools. Rode isto no Terminal, ele pede a senha do Mac.",
       xcodeLicense: "O Xcode em {{mac}} espera você aceitar a licença. Rode isto no Terminal, ele pede a senha do Mac.",
       xcodeFix: {
-        commandLineTools:
-          "O Mac ainda usa as Command Line Tools. Corrigir pede a senha do Mac, numa janela que abre nesse Mac.",
-        license:
-          "O Xcode em {{mac}} espera você aceitar a licença. Corrigir pede a senha do Mac, numa janela que abre nesse Mac.",
+        commandLineTools: "O Mac ainda usa as Command Line Tools.",
+        license: "O Xcode em {{mac}} espera você aceitar a licença.",
         fix: "Corrigir para mim",
         update: "Atualizar para mim",
         terminal: "Prefiro rodar no Terminal",
@@ -21036,6 +21624,7 @@ export const ptBR = {
         movedOn: "Seguiu sem ele",
         allowed: "{{owner}} deixou usar {{deviceName}}",
         allowedAny: "Pode usar {{deviceName}}",
+        permissionAllowed: "Permitido: {{permission}} em {{deviceName}}",
         denied: "{{owner}} não deixou usar {{deviceName}}",
         deniedAny: "Não pode usar {{deviceName}}",
         gaveUp: "Parou de esperar {{deviceName}} depois de um dia",
@@ -21114,8 +21703,6 @@ export const ptBR = {
     },
     dialog: {
       title: "Trocar o computador",
-      text_one: "O {{name}} está desconectado. Escolha onde {{names}} passa a trabalhar.",
-      text_other: "O {{name}} está desconectado. Escolha onde {{names}} passam a trabalhar.",
       where: "Para onde",
       whereLabel: "Novo computador",
       who: "Quem troca",
@@ -21176,10 +21763,8 @@ export const ptBR = {
     code: "Código",
     warning: "Só confirme se você acabou de abrir isso no seu computador.",
     movesAway: "Este computador está conectado a outro workspace. Conectar aqui tira ele de lá.",
-    asked: "Pediu {{when}}",
     near: "Perto de {{place}}",
     org: "Workspace",
-    orgHelp: "Os agentes dela vão poder usar este computador, depois que alguém escolher.",
     noOrgsTitle: "Você não pode conectar computadores",
     noOrgsAsk: "Peça a um admin do workspace para conectar ou para liberar você.",
     confirm: "Conectar",
@@ -21393,8 +21978,12 @@ export const ptBR = {
     agentSource: "O próprio token e as mensagens",
     connectionSource: "Conectado como ele: {{name}}",
     meter: {
-      requests: { minute: "Requisições por minuto", day: "Requisições por dia" },
-      posts: { minute: "Mensagens por minuto", day: "Mensagens por dia" },
+      requests: {
+        minute: "Requisições por minuto",
+        tenMinutes: "Requisições a cada 10 minutos",
+        day: "Requisições por dia",
+      },
+      posts: { minute: "Mensagens por minuto", tenMinutes: "Mensagens a cada 10 minutos", day: "Mensagens por dia" },
     },
     amount: "{{used}} de {{limit}}",
     limited: "Limite atingido",
@@ -21676,28 +22265,19 @@ export const ptBR = {
       asAgentNote: "O app lê e posta como {{name}}. As pessoas mencionam, escrevem e recebem as respostas dele.",
       asNewPersonal: "+ Novo agente pessoal",
       asNewPersonalNote: "Um agente pessoal chamado {{app}} é criado para você.",
-      signedInAs: "Entrando como {{name}} ({{email}})",
       switchAccount: "Trocar de conta",
       workspace: "Workspace",
       paused: "{{name}} (pausado)",
-      access: "Acesso",
       write: "Ler e mandar tarefas aos agentes",
       writeHelp: "Manda mensagens em seu nome e lê as respostas.",
       manage: "Tudo o que você pode fazer",
       manageHelp: "Também muda agentes, rotinas, canais e configurações por você, só onde as suas permissões deixam.",
       read: "Só ler",
       readHelp: "Vê agentes, canais, páginas da wiki e respostas, sem mandar nada.",
-      can: "Pode",
-      canSee: "Ver os agentes, os canais e as páginas da wiki que você vê.",
-      canSend: "Mandar mensagens como você, marcadas com via {{app}}.",
-      canSendNameless: "Mandar mensagens como você.",
-      canRead: "Ler as respostas e o que os agentes estão fazendo.",
-      canManage:
-        "Fazer as mudanças que você pode fazer no agentes.chat, como você: agentes, rotinas, canais, aplicativos e configurações, cada uma registrada com o nome deste app.",
-      never: "Nunca",
       neverApprove: "Decidir uma aprovação que você não poderia decidir.",
       neverSettings: "Mudar o que as suas permissões não deixam.",
       neverHidden: "Ver o que você não vê.",
+      neverLine: "Nunca mais do que você mesmo pode fazer.",
       startedNow: "Continue só se você começou esta conexão agora.",
       startedIn: "Continue só se você acabou de pedir isto no {{app}}.",
       returnsTo: "Volta para {{place}}",
@@ -21828,6 +22408,7 @@ export const ptBR = {
       accentChanged: "Mudou a cor de destaque do workspace",
       quotaResetAgent: "Zerou a cota de um agente externo",
       quotaResetApp: "Zerou a cota de um app de integração",
+      routineScriptUndone: "Devolveu uma rotina ao agente",
       pattern: "{{verb}} {{area}}",
       approval: {
         approved: "Aprovou um pedido",
@@ -21970,11 +22551,9 @@ export const ptBR = {
       secretDelivered: "Entregue",
       secretDeclined: "Recusado",
       someone: "alguém",
-      when: "Quando",
       sent: "O que foi enviado",
       details: "Detalhes",
       hidden: "escondido",
-      sentHint: "Senhas e chaves nunca ficam guardadas aqui. Textos longos aparecem cortados.",
       tech: "Detalhe técnico",
       techAction: "Ação",
       techTool: "Ferramenta",
@@ -21991,6 +22570,21 @@ export const ptBR = {
   settings: {
     notOpen: "{{section}} não abre com o seu cargo neste workspace. Quem gerencia os cargos pode liberar para você.",
     nav: "Seções das configurações",
+    sounds: {
+      title: "Sons",
+      style: "Estilo",
+      volume: "Volume",
+      volumeQuiet: "Baixo",
+      volumeNormal: "Normal",
+      volumeLoud: "Alto",
+      group: {
+        messages: "Mensagens e avisos",
+        ringing: "Toque de chamada",
+        calls: "Início e fim da chamada",
+        people: "Alguém entra, sai ou levanta a mão na chamada",
+        mic: "Microfone ligado e desligado",
+      },
+    },
     // In the desktop app: this computer's own settings, opened in the app (ADR 0265 §2).
     thisDevice: {
       title: "Este {{device}}",
@@ -22011,6 +22605,7 @@ export const ptBR = {
       account: "Sua conta",
       appearance: "Aparência",
       notifications: "Notificações",
+      links: "Contas vinculadas",
       download: "Apps do agentes.chat",
       general: "Geral",
       right_hand: "Braço direito",
@@ -22021,6 +22616,7 @@ export const ptBR = {
       access: "Agentes e acesso",
       connectors: "Aplicativos",
       skills: "Skills",
+      captcha: "Recuperação de desafios",
       storage: "Armazenamento",
       computers: "Computadores",
       devices: "Dispositivos",
@@ -22038,8 +22634,13 @@ export const ptBR = {
       approvals: "Aprovações",
       about: "Sobre o agentes.chat",
       generalPersonal: "Sobre você",
-      keysPersonal: "IA e apps",
       membersPersonal: "Pessoas",
+    },
+    captcha: {
+      enabled: "Resolução automática de CAPTCHA",
+      disclosureText:
+        "As tentativas podem compartilhar a URL da página, a chave pública de verificação do site e a ação de verificação. Quando necessário, também compartilham o user agent retornado pelo provedor. Credenciais e respostas do provedor nunca aparecem aqui.",
+      saveFailed: "Não deu para salvar a verificação automática. Tente de novo.",
     },
     advanced: "Avançado",
     tab: { account: "Perfil" },
@@ -22049,6 +22650,7 @@ export const ptBR = {
       account: "Seu perfil, e-mail, fuso horário e idioma.",
       appearance: "Como o app e as conversas ficam para você.",
       notifications: "O que chega como aviso neste workspace. A caixa guarda tudo.",
+      links: "Suas contas em outros apps que falam com o seu assistente.",
       download: "O mesmo workspace no computador e no celular, com a sua conta.",
       general: "Nome, fuso e o que todo agente sabe do workspace.",
       right_hand: "O assistente de cada pessoa.",
@@ -22059,6 +22661,8 @@ export const ptBR = {
       access: "O que cada agente pode usar: um nível por app.",
       connectors: "Apps e servidores MCP, conectados para a equipe ou só para você.",
       skills: "Instruções que os agentes abrem quando precisam.",
+      captcha:
+        "Recuperação automática de verificações no navegador em sites HTTPS, sua franquia e os dados compartilhados.",
       storage: "Onde ficam os arquivos do workspace.",
       usage: "As contas de IA do workspace, e quanto cada pessoa e agente usa.",
       audit: "O que os agentes fizeram fora da conversa e o que as pessoas mudaram.",
@@ -22113,7 +22717,7 @@ export const ptBR = {
       activityFailed: "Não deu para salvar. Tente de novo.",
       usage: "Enviar dados de uso",
       usageHelp:
-        "Ajuda a melhorar o app: como você o usa, junto com o seu e-\u2060mail, nunca o que você escreve. Vale em todos os seus aparelhos.",
+        "Ajuda a melhorar o app: como você o usa, junto com o seu e-\u2060mail. Vale em todos os seus aparelhos.",
       /** Yours in this workspace, for every agent (ADR 0147). */
       chat: {
         title: "Conversa",
@@ -22133,10 +22737,11 @@ export const ptBR = {
         bubbles: "Bolhas",
         compact: "Compacta",
         toneDms: "Minhas mensagens nas DMs",
-        toneDmsHelp: "Na cor do agente com quem você fala",
+        toneDmsHelp: "Neutra ou na cor do agente",
         toneChannels: "Minhas mensagens nos canais",
         toneChannelsPersonal: "Minhas mensagens nos grupos",
-        toneChannelsHelp: "Em azul",
+        toneChannelsHelp: "Neutra ou azul",
+        toneInk: "Neutra",
         toneLight: "Clara",
         toneStrong: "Forte",
         openAt: "Ao abrir uma conversa, me leve para",
@@ -22147,6 +22752,9 @@ export const ptBR = {
         textSizeHelp: "Das mensagens, em todas as conversas e nos seus aparelhos",
         fullMessages: "Mostrar mensagens completas",
         fullMessagesHelp: "Mostra mensagens longas sem “Ver mais”, em todas as conversas e nos seus aparelhos",
+        dockRequests: "Pedidos acima do campo de mensagem",
+        dockRequestsHelp:
+          "Aprovações e perguntas que esperam você ficam acima do campo de mensagem, com uma linha na conversa",
         /** On the phone, under the text size slider: the choice sizes the whole app, on top of the system's own setting. */
         textSizePhone: "Vale para o app todo, junto com o tamanho de texto do celular",
         textXs: "Menor",
@@ -22182,7 +22790,6 @@ export const ptBR = {
           title: "Fundo",
           help: "Muda só para você, em todos os seus aparelhos",
           rowHelp: "Atrás de todas as conversas, só para você, a não ser que uma conversa tenha o seu pelo menu dela.",
-          rowSub: "Só para você, em todas as conversas",
           onlyHere: "Só em {{name}}, só para você",
           none: "Sem fundo",
           sameAsOthers: "Igual às outras conversas",
@@ -22303,9 +22910,7 @@ export const ptBR = {
     personalKeysUsage: "Neste mês com suas chaves: {{tokens}} tokens, {{cost}}",
     personalKeyRemoval: "Os agentes que usam esta chave precisarão de uma nova para continuar.",
     keysTitle: "Chaves de provedor",
-    keysSubtitle: "Ficam cifradas no servidor e nunca aparecem de novo. Os agentes usam a chave que você escolher.",
     keyEndsIn: "Termina em {{hint}}",
-    keyAdded: "Adicionada {{when}}",
     makeDefault: "Tornar padrão",
     addKey: "Adicionar chave",
     addKeyTitle: "Adicionar chave de API",
@@ -22364,7 +22969,6 @@ export const ptBR = {
       "{{agents}} pensa com esta chave e não tem outra. Sem ela, para de responder até você conectar outra IA.",
     removeUsedNone_other:
       "{{agents}} pensam com esta chave e não têm outra. Sem ela, param de responder até você conectar outra IA.",
-    noKeys: "Com uma chave de API, você paga direto ao provedor e escolhe os modelos.",
     platformAvailable: "A chave do Claude deste servidor também está disponível.",
     usageTitle: "Gastos da API por tipo",
     usageAgentLine: "{{spent}} de {{budget}}",
@@ -22418,7 +23022,6 @@ export const ptBR = {
           openSite: "Abrir o GIPHY Developers",
           paste: "Cole a chave aqui",
           placeholder: "A sua chave do GIPHY",
-          sealed: "Cifrada neste servidor. Nunca mais aparece.",
         },
         state: { off: "Desligado", on: "Ligado", invalid: "Chave inválida" },
         line: {
@@ -22443,7 +23046,6 @@ export const ptBR = {
       channels: "Canais e pessoas na barra lateral",
       roles: "Convidar pessoas, com cargos para o que cada uma pode fazer",
       admin: "Aprovar pelos outros e a auditoria, de volta nas Configurações",
-      stays: "Seus agentes, conversas, rotinas e arquivos continuam como estão.",
       name: "Nome do workspace",
       confirm: "Mudar para time",
       done: "{{name}} agora é um workspace de time.",
@@ -22457,7 +23059,6 @@ export const ptBR = {
       bubbles: "As conversas abrem em balões",
       others_one: "A outra pessoa daqui também vê assim",
       others_other: "As outras {{count}} pessoas daqui também veem assim",
-      stays: "Nada se perde: agentes, conversas, rotinas, arquivos e o acesso de cada um continuam como estão.",
       confirm: "Mudar para pessoal",
       done: "Este workspace agora é pessoal.",
     },
@@ -22475,6 +23076,30 @@ export const ptBR = {
   usageOverview: {
     title: "Quanto foi usado",
     situation: "Situação",
+    /** The account picker at the top of Uso: every account, or one (ADR 0296, addendum of 2026-12-14). */
+    pick: { label: "Conta", all: "Todas as contas" },
+    /** Under the answer in the view of every account: opens the view of the account it speaks of. */
+    details: "Ver detalhes",
+    /** The view of one account: its windows now, under its chart. */
+    limits: "Limites agora",
+    /** The bars of the list by account: what is left of each window and when it renews, the time left marked. */
+    bar: {
+      /** Every bar of one account, for a screen reader. */
+      label: "Limites de {{name}}",
+      left: "{{percent}} livre",
+      /** The API's month against the budgets of its agents. */
+      budget: "Orçamento",
+      renews: "renova em {{time}}",
+      /** How long until it renews, in the tag at the end of a bar. */
+      minutes: "{{m}} min",
+      hours: "{{h}} h",
+      hoursMinutes: "{{h}} h {{m}} min",
+      days: "{{d}} d",
+      daysHours: "{{d}} d {{h}} h",
+    },
+    removedNote: "Esta conta não está mais em nenhum computador. O uso dela continua contado aqui.",
+    oldNote: "Uso de antes de registrarmos as contas, então não dá para saber por qual conta foi.",
+    apiNone: "Nenhum agente pensa pela API agora.",
     state: { short: "Vai faltar", at: "No limite", ok: "Tudo certo" },
     verdict: {
       planShort: "{{name}} chega ao limite {{day}}, por volta das {{time}}.",
@@ -22496,7 +23121,7 @@ export const ptBR = {
     },
     day: { today: "hoje", tomorrow: "amanhã", weekday: "{{day}}", date: "em {{date}}" },
     daysHours: "{{days}} e {{hours}}",
-    connect: "Conectar outra conta",
+    connect: "Adicionar IA",
     chart: {
       label: "{{name}} até agora e no ritmo de hoje",
       apiLabel: "O gasto do mês na API até agora e no ritmo de hoje",
@@ -22509,13 +23134,10 @@ export const ptBR = {
       /** What a bar of the chart added: its day or week, and how much of the limit it used. */
       added: "{{when}}: +{{value}}",
     },
-    others: "Outras contas",
     /** Who used a window so far, under the chart and an account's bar. */
     parts: "Quem usou até agora",
     /** The part of agents the viewer may not see. */
     otherAgents: "outros agentes",
-    /** The heading over the accounts no agent thinks with now. */
-    idle: "Sem agentes agora",
     usedBy: "usada por {{names}}",
     usedByCount_one: "usada por {{count}} agente",
     usedByCount_other: "usada por {{count}} agentes",
@@ -22525,12 +23147,6 @@ export const ptBR = {
     /** The API's month at this pace, after what it spent. */
     apiPace: "~{{value}} no fim do mês",
     apiPaceShort: "passa do orçamento {{day}}",
-    total: {
-      month: "tokens em {{month}}",
-      last7: "tokens nos últimos 7 dias",
-      last30: "tokens nos últimos 30 dias",
-      lastMonth: "tokens em {{month}}",
-    },
     responses_one: "{{n}} resposta",
     responses_other: "{{n}} respostas",
     change: {
@@ -22544,34 +23160,127 @@ export const ptBR = {
       last30: "que nos 30 dias antes",
       lastMonth: "que em {{month}}",
     },
-    cost: {
-      mixed: "{{total}} pelo preço da API: {{billed}} pagos pela chave, o resto já vem nos planos.",
-      billed: "{{billed}} cobrados pela chave de API.",
-      plans: "{{total}} pelo preço da API, que os planos já cobrem.",
-    },
     days: {
       label: "Tokens por dia e por modelo",
-      average: "média de dia útil · {{value}}",
-      ahead: "os dias que faltam, no ritmo de hoje",
+      byAccount: "Tokens por dia e por conta",
+      byAgent: "Tokens por dia e por agente",
       today: "hoje",
       soFar: "até agora",
     },
     byModel: "Por modelo",
     byAgent: "Por agente",
+    byAccount: "Por conta",
+    /** The heading over the accounts the period didn't use, in the list by account. */
+    notUsed: "Sem uso nesse período",
     otherModels_one: "Outro modelo",
     otherModels_other: "Outros {{count}} modelos",
+    otherAccounts_one: "Outra conta",
+    otherAccounts_other: "Outras {{count}} contas",
     kinds: {
       label: "Tokens por tipo",
       input: "Entrada",
-      inputHint: "o que os modelos leram de novo",
       cacheRead: "Lido do cache",
-      cacheReadHint: "{{percent}} de tudo que leram",
       cacheWrite: "Gravado no cache",
-      cacheWriteHint: "para reaproveitar depois",
       output: "Saída",
-      outputHint: "o que os modelos escreveram",
+    },
+    /** Over the period's number while the month goes on: "Dezembro até agora". */
+    soFar: "{{month}} até agora",
+    /** Under the number: the tokens, and the answers they made ("4.812 respostas"). */
+    tokensIn: "tokens em {{responses}}",
+    tokensOnly: "tokens",
+    /** One agent, model or account alone: its part of everything. */
+    shareOf: "{{percent}} do uso do time",
+    shareOfAccount: "{{percent}} do uso desta conta",
+    /** After "… chega ao limite hoje, por volta das 21:00.": the day the plan renews. */
+    renewsOnly: "Só renova {{day}}.",
+    /** What the chart and its list are by. */
+    by: { label: "Ver por", agents: "Agentes", models: "Modelos", accounts: "Contas" },
+    /** The first day a workspace uses AI. */
+    first: {
+      title: "Primeiro dia",
+      note: "Cada quadrado são {{tokens}} tokens. A cada dia o mês ganha uma coluna.",
+    },
+    /** The row of numbers under the chart. */
+    facts: {
+      label: "Em números",
+      record: "Dia recorde",
+      night: "Da meia-noite às 7h",
+      each: "Por resposta",
+      tokens: "{{n}} tokens",
+      price: "Preço na API",
+      billed: "Cobrado na API",
+      /** Beside the price: what the API keys charged of it. */
+      keys: "{{billed}} pagos pela chave",
+    },
+    /** The week by hour. */
+    when: {
+      title: "Quando o time trabalha",
+      titleOf: "Quando {{name}} trabalha",
+      /** `peak`: the busiest hour ("terça-feira, 15:00"). */
+      line: "Pico: {{peak}}. {{percent}} das respostas saem fora do horário comercial.",
+      label: "Respostas por dia da semana e hora",
+    },
+    /** What the tokens were: read from the cache, new, kept for later, written. */
+    inside: {
+      title: "Por dentro dos tokens",
+      saved: "Pelo preço da API, o cache poupou cerca de {{usd}}.",
+      cached: "{{percent}} do que os modelos leram veio do cache.",
     },
     empty: "Nenhum uso de IA nesse período.",
+  },
+  /** The pictures of the usage people share, and the month told as a story (ADR 0296). */
+  usageShare: {
+    title: "Compartilhar",
+    picture: "Imagem",
+    pictures: { city: "Cidade", team: "Time", night: "Madrugada", receipt: "Recibo" },
+    format: "Formato",
+    formats: { post: "Post", story: "Story", wide: "Paisagem" },
+    light: "Luz",
+    day: "Dia",
+    dark: "Noite",
+    workspace: "Nome do workspace",
+    names: "Nome dos agentes",
+    cost: "Valor em dólar",
+    toChat: "Mandar numa conversa",
+    search: "Buscar conversa",
+    sent: "Imagem enviada.",
+    failed: "Não deu para criar a imagem. Tente de novo.",
+    recap: "Retrospectiva",
+    shareThis: "Compartilhar esta",
+    previous: "Anterior",
+    next: "Próxima",
+    pause: "Pausar",
+    play: "Continuar",
+  },
+  /** The words on those pictures. */
+  usagePoster: {
+    /** Under the total, as in "53,6 mi / tokens na conta do nosso time de IA". */
+    unit: "tokens na conta do nosso time de IA",
+    /** `responses`: "4.812 respostas"; `count`: the days. */
+    line_one: "{{responses}} em {{count}} dia",
+    line_other: "{{responses}} em {{count}} dias",
+    /** The agent that used the most. */
+    lead: "{{name}} carregou o time nas costas.",
+    leadAnonymous: "Um agente carregou o time nas costas.",
+    leadLine: "{{n}} das {{total}} respostas do time",
+    /** An agent whose name the person left out. */
+    agent: "Agente {{n}}",
+    others: "Outros",
+    /** Under a large number: the answers given from midnight to 7. */
+    night_one: "resposta enquanto a gente dormia.",
+    night_other: "respostas enquanto a gente dormia.",
+    /** The month as a shop's receipt, in capitals where the paper is. */
+    receipt: {
+      title: "RECIBO",
+      bill: "A conta do nosso time de IA.",
+      agent: "AGENTE",
+      responses: "RESP.",
+      tokens: "TOKENS",
+      night: "Na madrugada",
+      sleep: "Horas de sono",
+      total: "TOTAL",
+      thanks: "obrigado, volte sempre",
+    },
   },
   /** Usage per person (ADR 0141): Orçamento e uso › Pessoas, a person's month, Limites, Seu uso and the at-limit card. */
   peopleUsage: {
@@ -22727,11 +23436,6 @@ export const ptBR = {
       onlyYou: "Só você usa",
       only: "Só {{name}} usa",
       someone: "o dono",
-      label: "Quem usa",
-      all: "Todos do workspace",
-      me: "Só eu",
-      savedEveryone: "Agora todos do workspace usam este plano.",
-      savedOwner: "Agora só você usa este plano.",
     },
     /** One row for several logins of one account. */
     logins_one: "{{count}} login",
@@ -22874,8 +23578,6 @@ export const ptBR = {
     },
     line: {
       working: "Em segundo plano · {{duration}}",
-      next: "próximo update em ~{{minutes}} min",
-      nextSoon: "próximo update a qualquer momento",
       queued: "Na fila · começa quando um dos trabalhos de {{agent}} terminar ({{position}}º na fila)",
       waitingApprovalYou: "Aguardando sua aprovação",
       waitingApproval: "Aguardando aprovação",
@@ -22893,6 +23595,19 @@ export const ptBR = {
     stop: "Parar",
     result: "Ver resultado",
     whatHappened: "Ver o que aconteceu",
+    resumed: "O trabalho foi retomado.",
+    failure: {
+      provider_rate_limit: "Pedidos demais para {{provider}} agora.",
+      provider_down: "A IA de {{provider}} está fora do ar ou sobrecarregada.",
+      provider_timeout: "Sem resposta de {{provider}} a tempo.",
+      provider_unreachable: "A conexão do nosso servidor com {{provider}} falhou.",
+    },
+    continueInThread: "Continuar em uma thread",
+    continueInThisThread: "Continuar nesta thread",
+    backToMain: "Continuar no chat principal",
+    moveFailed: "Não foi possível mover esta tarefa agora.",
+    viewQuestion: "Ver pergunta",
+    viewApproval: "Ver pedido",
     openThread: "Abrir thread",
     plan: "Plano do agente",
     planProgress: "{{done}} de {{total}}",
@@ -23230,14 +23945,14 @@ export const ptBR = {
       title: "{{from}} ⇄ {{to}}",
       where: "#{{channel}} · conversa entre agentes",
       whereDm: "Conversa entre agentes",
-      messages_one: "{{count}} mensagem",
-      messages_other: "{{count}} mensagens",
       readOnly: "Só leitura.",
       steer: "Para mudar o rumo, fale com o {{name}}.",
       steer_female: "Para mudar o rumo, fale com a {{name}}.",
       talk: "Falar com o {{name}}",
       talk_female: "Falar com a {{name}}",
       missing: "Essa conversa não está mais aqui.",
+      /** Under it: why (the server answers the same for both, so neither is told apart). */
+      missingWhy: "Foi apagada, ou você não vê mais onde ela foi pedida.",
       /** On a card the consulted agent posted where the person asked. */
       helping: "ajudando o {{name}}",
       helping_female: "ajudando a {{name}}",
@@ -23266,8 +23981,8 @@ export const ptBR = {
       /** Who joined the channel (`who`: their names as one list), and who added them. */
       joined_one: "{{who}} entrou no canal",
       joined_other: "{{who}} entraram no canal",
-      joinedBy_one: "{{who}} entrou no canal · {{by}} adicionou",
-      joinedBy_other: "{{who}} entraram no canal · {{by}} adicionou",
+      joinedBy_one: "{{by}} adicionou {{who}} ao canal",
+      joinedBy_other: "{{by}} adicionou {{who}} ao canal",
       /** Who left the channel, or was taken out of it. */
       left: "{{who}} saiu do canal",
       wakeSkipped: "A menção de {{name}} não chamou {{agents}}",
@@ -23405,6 +24120,12 @@ export const ptBR = {
           vault: "Confira em Configurações, Cofre se a chave está compartilhada com este agente.",
         },
       },
+      toolsCapped: {
+        line: "Esta IA aceita no máximo {{max}} ferramentas por pedido: viu {{max}} das {{total}} deste agente e busca as outras quando precisa de uma.",
+        lineNoTotal:
+          "Esta IA aceita no máximo {{max}} ferramentas por pedido: as outras ferramentas do agente ficam para ela buscar quando precisar.",
+        choose: "Escolher ferramentas",
+      },
       error: "erro",
       seconds: "{{n}} s",
       step: {
@@ -23450,6 +24171,9 @@ export const ptBR = {
         listingTasks: "Viu as tarefas",
         checkingTask: "Conferiu uma tarefa",
         cancelingTask: "Cancelou uma tarefa",
+        listingProjects: "Listou os projetos",
+        addingProject: "Adicionou um projeto",
+        sendingInstructions: "Enviou instruções",
         keepingRunning: "Manteve um programa rodando",
         uploadingArtifact: "Mandou um arquivo para o Drive",
         gettingContext: "Consultou o contexto",
@@ -23511,9 +24235,18 @@ export const ptBR = {
         sendingDm: "Enviou uma mensagem direta",
         settingStatus: "Atualizou o próprio status",
         settingReplyStyle: "Ajustou como responde",
+        settingVoice: "Mudou a própria voz",
+        sharingScreen: "Mudou o compartilhamento de tela na chamada",
+        joiningMeeting: "Foi a uma reunião de fora",
+        leavingMeeting: "Saiu da reunião de fora",
+        speakingInMeeting: "Falou na reunião de fora",
+        showingInMeeting: "Mudou o que a reunião de fora vê",
+        answeringMeetingAsk: "Passou uma resposta à reunião de fora",
+        invitingToCall: "Chamou alguém para a chamada",
         settingCommitLine: "Ajustou a linha dos agentes nos commits",
         sendingFeedback: "Pediu para enviar um feedback",
         offeringFeedback: "Ofereceu relatar um problema",
+        offeringContact: "Ofereceu o Fale conosco",
         deletingRoutine: "Apagou uma rotina",
         runningRoutine: "Rodou uma rotina agora",
         proposingTeam: "Propôs um time",
@@ -23577,6 +24310,9 @@ export const ptBR = {
       listingTasks: "vendo as tarefas",
       checkingTask: "conferindo uma tarefa",
       cancelingTask: "cancelando uma tarefa",
+      listingProjects: "listando os projetos",
+      addingProject: "adicionando um projeto",
+      sendingInstructions: "enviando instruções",
       keepingRunning: "mantendo um programa rodando",
       uploadingArtifact: "mandando um arquivo para o Drive",
       gettingContext: "consultando o contexto",
@@ -23639,9 +24375,18 @@ export const ptBR = {
       sendingDm: "enviando uma mensagem direta",
       settingStatus: "atualizando o próprio status",
       settingReplyStyle: "ajustando como responde",
+      settingVoice: "mudando a própria voz",
+      sharingScreen: "mudando o compartilhamento de tela na chamada",
+      joiningMeeting: "indo a uma reunião de fora",
+      leavingMeeting: "saindo da reunião de fora",
+      speakingInMeeting: "falando na reunião de fora",
+      showingInMeeting: "mudando o que a reunião de fora vê",
+      answeringMeetingAsk: "passando uma resposta à reunião de fora",
+      invitingToCall: "chamando alguém para a chamada",
       settingCommitLine: "ajustando a linha dos agentes nos commits",
       sendingFeedback: "preparando um feedback",
       offeringFeedback: "preparando um relato",
+      offeringContact: "oferecendo o Fale conosco",
       deletingRoutine: "apagando uma rotina",
       runningRoutine: "rodando uma rotina agora",
       proposingTeam: "propondo um time",
@@ -23721,8 +24466,13 @@ export const ptBR = {
         "Terminei isto no T3 Code, mas não foi possível trazer minha resposta. Abra a conversa lá para ler.",
       t3_send_lost:
         "Não consegui confirmar se esta mensagem chegou ao T3 Code. Procure por ela na conversa lá e envie de novo se não estiver.",
+      call_recording: "Gravação da chamada: {{name}}",
+      call_meeting: "{{name}}: reunião de fora",
+      meeting_invite: "{{name}}: convite para uma reunião",
       call_voice_capped:
         "O tempo de voz deste mês acabou. Os agentes nesta chamada continuam ouvindo, anotando e respondendo aqui no chat. A voz volta em {{date}}.",
+      routine_declined: "Ok, desta vez não vou rodar. Ela roda de novo {{when}}.",
+      routine_declinedNoNext: "Ok, desta vez não vou rodar.",
       lodi_slowed:
         "Notei que os resumos diários não estão ajudando, então vou escrever menos. Quando algo precisar de você, aviso no mesmo dia.",
       weekly_check_stopped:
@@ -23792,10 +24542,9 @@ export const ptBR = {
       provider_back: "Minha IA voltou.",
       confidential_removed: "Removido: texto confidencial fica guardado por {{days}} dias.",
       brain_queued: "Ainda estou na fila. Respondo assim que chegar a minha vez.",
-      brain_interrupted: "O {{brain}} parou antes de terminar. Peça de novo para continuar.",
-      brain_interrupted_timeout:
-        "O {{brain}} passou do tempo limite e parou antes de terminar. Peça de novo para continuar.",
-      brain_interrupted_computer: "O computador parou o {{brain}} antes de terminar. Peça de novo para continuar.",
+      brain_interrupted: "O {{brain}} parou antes de terminar.",
+      brain_interrupted_timeout: "O {{brain}} passou do tempo limite e parou antes de terminar.",
+      brain_interrupted_computer: "O computador parou o {{brain}} antes de terminar.",
       plan_limit_cut: "Parei no limite do plano do {{plan}}. Continuo de onde parei {{when}}, quando ele renovar.",
       plan_limit_cut_unknown: "Parei no limite do plano do {{plan}}. Continuo de onde parei assim que ele renovar.",
       plan_limit_wait:
@@ -23855,8 +24604,9 @@ export const ptBR = {
       no_ai_cli_failed: "Agora não consigo responder: a IA do meu plano parou com um erro.",
       no_ai_cli_failedWhy: "Agora não consigo responder: a IA do meu plano parou com um erro ({{why}}).",
       no_ai_plan_limit: "Agora não consigo responder: o plano com que eu penso chegou ao limite.",
+      /** `owner`: quem o plano atende, o dono do agente ("Atende outras pessoas" desligado). */
       no_ai_plan_not_shared:
-        "Não consigo te responder pelo plano do workspace: ele só atende o próprio dono. Conecte o seu plano e eu respondo.",
+        "Eu penso com o plano de {{owner}}, que só atende {{owner}}. {{owner}} ou um admin pode ligar “Atende outras pessoas” na minha página, ou conecte o seu plano e eu respondo.",
       no_ai_plans_not_yours: "O {{plan}} daqui é só de {{owner}}. Conecte o seu e eu respondo.",
       no_ai_plan_unattended:
         "Não respondi: o pedido não veio de uma pessoa, e o plano do workspace só atende o próprio dono.",
@@ -23871,7 +24621,7 @@ export const ptBR = {
       no_ai_plan_inactive:
         "Não consigo responder: o OpenCode Go não está ativo na conta do OpenCode da minha chave. Confira a assinatura do Go no OpenCode, ou conecte uma chave da conta que tem o Go.",
       no_ai_commands_off: "Agora não consigo responder: os comandos estão desligados no computador do meu plano.",
-      no_ai_account_on_hold: "Ainda não consigo responder: o Claude colocou em espera a conta com que eu penso.",
+      no_ai_account_on_hold: "Ainda não consigo responder: a conta com que eu penso está em espera.",
       no_ai_cli_missing: "Ainda não consigo responder: o programa da minha IA não está instalado no meu computador.",
       no_ai_plan_hold:
         "Guardei a sua mensagem. Eu respondo aqui quando o workspace tiver um plano do agentes.chat e uma IA conectada.",
@@ -23925,6 +24675,7 @@ export const ptBR = {
       surfaceAnswerAgain: "Não consegui responder sua mensagem anterior. Mande de novo e eu respondo aqui.",
       surfaceSecretSaved: "Salvei {{title}} no Cofre. O valor não passou por esta conversa.",
       surfaceConnected: "{{name}} está conectado. Nada do que você digitou lá passou por esta conversa.",
+      surfaceMeeting: "{{line}}",
       done: "Pronto.",
       no_reply:
         "A IA terminou a vez dela sem escrever uma resposta. O que ela mudou está abaixo. Peça de novo a resposta.",
@@ -23949,7 +24700,7 @@ export const ptBR = {
         updated: "Memória atualizada: {{text}}",
         remembered: "Memória atualizada: {{text}}",
       },
-      interrupted: "Interrompida porque o servidor reiniciou. Peça de novo para continuar.",
+      interrupted: "Interrompida porque o servidor reiniciou.",
       step_limit: "Meus passos acabaram antes de eu terminar.",
       stuck: "Travei e parei antes de terminar.",
     },
@@ -24170,7 +24921,11 @@ export const ptBR = {
     },
     create_skill: {
       label: "Criar skill",
-      description: "Transforma o que fez numa skill própria quando uma pessoa pede. Aparece em Skills, com Desfazer.",
+      description: "Cria uma skill pessoal ou para todo o time, conforme o pedido.",
+    },
+    change_skill_scope: {
+      label: "Mudar quem pode usar a skill",
+      description: "Move uma skill entre pessoal e do time a pedido de quem a criou.",
     },
     schedule_reminder: {
       label: "Criar lembrete",
@@ -24407,6 +25162,10 @@ export const ptBR = {
     browser_ask_person: {
       label: "Pedir ajuda no navegador",
       description: "Pede para uma pessoa fazer algo na página (como entrar numa conta) e espera ela terminar.",
+    },
+    browser_solve: {
+      label: "Resolver CAPTCHA",
+      description: "Pede ao provedor configurado do workspace para resolver o CAPTCHA atual e lê a página de novo.",
     },
     browser_close: {
       label: "Fechar o navegador",
@@ -24812,11 +25571,23 @@ export const ptBR = {
       drag: "Arrastando",
       wait: "Esperando",
       open: "Abrindo site",
+      solve: "Verificando",
     },
     watch: {
       title: "No navegador",
       live: "Ao vivo",
       takeover: "Assumir",
+      /** Automatic verification on the browser card: open, then how it ended. */
+      captcha: {
+        solving: "Resolvendo a verificação…",
+        sent: "Formulário enviado. Conferindo a resposta do site…",
+        passed: "Verificação aprovada e o formulário foi enviado.",
+        needsPerson: "Uma pessoa precisa concluir a verificação.",
+        cancelled: "Verificação cancelada.",
+        failed: "A verificação não passou.",
+      },
+      captchaCancelFailed: "Não deu para cancelar a verificação automática.",
+      captchaCancelRefused: "O provedor não cancelou esta tentativa. Você pode assumir o navegador.",
       stop: "Parar",
       stopAsk: "Parar o {{name}}?",
       stopAsk_female: "Parar a {{name}}?",
@@ -24844,6 +25615,7 @@ export const ptBR = {
         browser_make_password: "Criou uma senha",
         browser_wait: "Esperou a página",
         browser_screenshot: "Tirou um print",
+        browser_solve: "Verificação automática",
         browser_ask_person: "Pediu ajuda",
         browser_close: "Fechou o navegador",
         browser_profile: "Trocou para o perfil {{detail}}",
@@ -24864,8 +25636,7 @@ export const ptBR = {
     agentPaused: "Este agente está pausado por enquanto.",
     onHold: "Este workspace está em espera: {{reason}}",
     suspendedFor: "Este workspace está suspenso: {{reason}}",
-    bannerSub: "Dá para ler e escrever normalmente. Os agentes estão pausados.",
-    bannerSubPaused: "Dá para ler e escrever normalmente.",
+    bannerSub: "Os agentes estão pausados.",
     label: "Status do workspace",
     /** Beside a suspended workspace's name in a list of workspaces. */
     row: "Indisponível",
@@ -25112,12 +25883,16 @@ export const ptBR = {
     opening: "Abrindo…",
     failed: "Não deu para abrir agora. Tente de novo em instantes.",
     adminsOnly: "Só quem é dono ou admin do workspace cuida do plano do agentes.chat.",
+    platformAiRefused:
+      "As pequenas decisões da IA estão falhando: a IA da plataforma deste mês acabou e a sua chave de IA recusou {{name}}. Aumente a IA da plataforma em Plano e cobrança ou libere {{name}} na sua chave.",
+    platformAiRefusedPhone:
+      "As pequenas decisões da IA estão falhando: a IA da plataforma deste mês acabou e a sua chave de IA recusou {{name}}. Libere {{name}} na sua chave.",
     seeOptions: "Ver opções",
     plan: "Plano",
     planMonth: "{{plan}}, mensal",
     planYear: "{{plan}}, anual",
     people: "Pessoas",
-    files: "Arquivos",
+    storage: "Armazenamento",
     usedOf: "{{used}} de {{limit}}",
     /** Under the people meter, when it counts against the plan's top rather than the seats paid for. */
     seatsPaid_one: "{{count}} vaga paga",
@@ -25141,15 +25916,15 @@ export const ptBR = {
       fullAdmin: "Aumente o plano para trazer mais gente.",
       /**
        * To whoever manages billing when no one pays: a plan the agentes.chat team set up, which only the team changes.
-       * Followed by the "Fale com a gente" button that opens the support chat.
+       * Followed by the "Fale conosco" button that opens the support chat.
        */
       fullTeam:
-        "O plano deste workspace foi liberado pelo time da agentes.chat. Para trazer mais gente, fale com a gente.",
+        "O plano deste workspace foi liberado pelo time da {{brandName}}. Para trazer mais gente, fale conosco.",
       /** The billing button beside a full workspace, to whoever pays for its plan. */
       upgrade: "Aumentar o plano",
       /** On a request to join that can't be approved in a full workspace, to whoever manages billing and pays. */
       approveUpgrade: "Para aprovar, aumente o plano.",
-      /** The same when no one pays (a plan the agentes.chat team set up). Followed by "Fale com a gente". */
+      /** The same when no one pays (a plan the agentes.chat team set up). Followed by "Fale conosco". */
       approveTeam: "Para aprovar, peça mais vagas para a gente.",
       /** The same when someone else pays: only the payer changes the plan. */
       approveAskPayer: "Para aprovar, peça a {{payer}}, que paga este workspace.",
@@ -25212,7 +25987,7 @@ export const ptBR = {
     /** The ⓘ on the computer's name. */
     users: "Um usuário para cada agente: cada um tem a própria pasta.",
     specs:
-      "{{cpus}}\u00a0CPUs\u00a0· {{memoryGb}}\u00a0GB\u00a0de\u00a0memória\u00a0· {{diskGb}}\u00a0GB\u00a0de\u00a0disco",
+      "{{cpus}}\u00a0CPUs\u00a0· {{memoryGb}}\u00a0GB\u00a0de\u00a0memória\u00a0· {{storage}}\u00a0de\u00a0armazenamento",
     chip: {
       preparing: "Sendo preparado",
       capacity: "Na fila",
@@ -25582,7 +26357,7 @@ export const ptBR = {
     pictureNow: "Agora há pouco",
     choose: "Escolher um computador",
     status: {
-      available: "Disponível · ninguém usando agora",
+      available: "Disponível",
       working: "Trabalhando · {{now}}",
       workingPlain: "Trabalhando",
       needsYou: "Precisa de você · {{ask}}",
@@ -25647,7 +26422,7 @@ export const ptBR = {
       outdated_female: "Atualize o agentes no {{computer}} para ver a tela da {{name}}.",
       noScreen: "O {{name}} não tem tela para mostrar aqui",
       noScreen_female: "A {{name}} não tem tela para mostrar aqui",
-      noScreenHelp: "Libere a tela ou o navegador em Ferramentas e acesso.",
+      noScreenHelp: "Libere a tela ou o navegador em Aplicativos.",
       noComputer: "Escolha um computador para o {{name}}.",
       noComputer_female: "Escolha um computador para a {{name}}.",
       browserOff: "O navegador do {{name}} está desligado no {{computer}}",
@@ -25657,7 +26432,7 @@ export const ptBR = {
     },
     closeAsk: "O {{name}} espera 2 min você voltar.",
     closeAsk_female: "A {{name}} espera 2 min você voltar.",
-    openAccess: "Abrir Ferramentas e acesso",
+    openAccess: "Abrir Aplicativos",
     kept: {
       title: "Mantido rodando",
       meta: "{{name}} · desde {{since}} · {{until}}",
@@ -25791,8 +26566,6 @@ export const ptBR = {
       computerWait: "Esperando o computador",
       computerWaitNext: "Volta quando ele estiver pronto",
       computerOfflineNext: "Volta quando ele ligar",
-      okNext: "Segue quando alguém aprovar",
-      answerNext: "Segue quando alguém responder",
       back: "Volta {{when}}",
       whenRenews: "quando renovar",
       whenSoon: "em instantes",
@@ -25900,14 +26673,12 @@ export const ptBR = {
     },
     cards: { label: "Agentes", previous: "Agentes anteriores", next: "Mais agentes" },
     table: "Tarefas",
-    noResults: "Nenhuma tarefa com essa busca.",
     toggleAgent: "Mostrar ou esconder as tarefas de {{name}}",
     using: "Usando {{names}}",
     panel: { steps: "Passos", noSteps: "Nenhum passo ainda." },
     agentPanel: {
       now_one: "{{count}} agora",
       now_other: "{{count}} agora",
-      wells: { now: "Agora", waiting: "Esperam você", done: "Feitas hoje" },
       none: "{{name}} está livre agora.",
     },
   },
@@ -25927,6 +26698,7 @@ export const ptBR = {
       status: "Saúde",
       funnel: "Funil",
       share: "Partes do todo",
+      custom: "Livre",
     },
     schedules: {
       half: "A cada 30 min",
@@ -25965,9 +26737,57 @@ export const ptBR = {
     /** In a card's foot while its agent works and no step is known, after its name ("Ada montando…"). */
     doing: { building: "montando…", updating: "atualizando…" },
     /** Words some kinds draw with: a funnel step's share that went on from the one before, the ends of the days' key. */
-    kindWords: { went: "{{pct}} seguiram", fewer: "menos", more: "mais" },
+    kindWords: {
+      went: "{{pct}} seguiram",
+      fewer: "menos",
+      more: "mais",
+      leftDays: "dias",
+      leftHours: "horas",
+      leftMinutes: "min",
+      leftSeconds: "seg",
+      leftDone: "Agora",
+      stars: "{{value}} de 5",
+      checked: "{{done}} de {{total}}",
+    },
+    look: {
+      label: "Visual",
+      standard: "Padrão",
+      hint: "Este fundo aparece ao abrir o widget ou fixá-lo na tela inicial do celular. Escolha Colorido para vê-lo também no seu painel neste dispositivo.",
+      ground: "Fundo",
+      voice: "Letra",
+      texture: "Textura",
+      layout: "Layout",
+      layouts: { agent: "Agente", score: "Placar", simple: "Simples" },
+      grounds: {
+        paper: "Papel",
+        graphite: "Grafite",
+        night: "Noite",
+        sea: "Mar",
+        leaf: "Folha",
+        lime: "Lima",
+        sun: "Sol",
+        clay: "Barro",
+        plum: "Ameixa",
+        sand: "Areia",
+      },
+      voices: { sans: "Sans", display: "Display", mono: "Mono", dots: "Pontos" },
+      textures: { plain: "Lisa", dots: "Pontilhada" },
+    },
+    press: {
+      button: "{{name}} apertou “{{label}}”",
+      ticked: "{{name}} marcou “{{item}}”",
+      unticked: "{{name}} desmarcou “{{item}}”",
+      someone: "Alguém",
+    },
     failure: {
       resolve: "Resolver",
+      allow: {
+        action: "Permitir",
+        title: "Deixar {{name}} usar isto sem perguntar?",
+        body: "Este widget se atualiza sozinho, sem ninguém por perto para aprovar. Se você permitir, {{name}} para de pedir isto, nas conversas também.",
+        tool: "“{{tool}}” em {{app}}",
+        changes: "{{app}} não marca isto como só leitura, então também pode mudar coisas lá.",
+      },
       /** A failed widget's card, in its agent's balloon on one line (the reason is on the widget's screen). */
       said: "Não consegui atualizar",
       saidNoAi: "Preciso de uma IA para atualizar",
@@ -26070,6 +26890,16 @@ export const ptBR = {
       sent: "{{name}} está refazendo o widget.",
       updated: "Atualizado",
       rename: "Renomear",
+      edit: "Editar widget",
+      editShort: "Editar",
+      preview: "Prévia",
+      expanded: "Aberto",
+      boardStyle: "No meu painel",
+      clean: "Clean",
+      colorful: "Colorido",
+      showColor: "Deixar colorido",
+      showClean: "Voltar ao modo clean",
+      onBoard: "No painel",
       titleLabel: "Título do widget",
     },
     notice: {
@@ -26127,8 +26957,6 @@ export const ptBR = {
   agentPicker: {
     search: "Buscar agente",
     list: "Agentes",
-    empty: "Nenhum agente com “{{q}}”",
-    noConnectors: "Sem apps",
     more: "+{{count}}",
   },
   // Painéis (ADR 0135).
@@ -26152,7 +26980,6 @@ export const ptBR = {
       unlink: "Remover deste painel",
     },
     title: "Painéis",
-    subtitle: "Números e gráficos que os agentes mantêm em dia.",
     new: "Novo painel",
     back: "Painéis",
     home: "Meu Início",
@@ -26169,6 +26996,13 @@ export const ptBR = {
     resetDirectory: "Limpar filtros",
     onHome: "No Início",
     onHomeDone: "O Início agora mostra este painel",
+    switch: "Trocar painel",
+    seeAllBoards: "Ver todos os painéis",
+    workspaceDefault: "Padrão do workspace",
+    makeDefault: "Definir como padrão para todos",
+    clearDefault: "Remover padrão para todos",
+    defaultHint: "Membros atuais e novos veem este painel no Início, a menos que escolham outro.",
+    clearDefaultHint: "Quem segue o padrão do workspace voltará a ver o Meu Início.",
     groups: {
       workspace: "Do workspace",
       roles: "Dos seus cargos",
@@ -26316,7 +27150,6 @@ export const ptBR = {
       stillWorking: "Ainda trabalhando. Dados de verdade podem levar um ou dois minutos.",
       failedTitle: "{{name}} não conseguiu montar",
       whoButton: "Quem cuida: {{name}}",
-      whoHint: "Quem cuida monta o widget com o que lê pelos apps dele.",
       alert: "Aviso",
       alertOn: "Avisa",
       alertDone: "Pronto",
@@ -26346,6 +27179,7 @@ export const ptBR = {
         status: "Como cada serviço está, com as últimas checagens",
         funnel: "Etapas que perdem gente pelo caminho",
         share: "As partes de um todo",
+        custom: "Partes e botões do jeito que você pedir",
       },
     },
     pinTop: "Fixar no topo",
@@ -26382,6 +27216,10 @@ export const ptBR = {
       promptRequired: "Diga o que o widget deve mostrar.",
       notTested: "Teste antes: o widget é criado quando o teste dá certo.",
       needsAi: "{{agentName}} ainda não consegue atualizar este widget. O widget diz por quê.",
+      invalidLook: "Esse visual não é um dos que um widget tem.",
+      pressInvalid: "Este widget mudou enquanto isso. Tente de novo.",
+      pressNotReady: "Espere o widget ficar pronto e aperte de novo.",
+      allowChanged: "O que este widget precisa mudou. Confira de novo.",
     },
     // end of dashboards
   },
@@ -26507,7 +27345,6 @@ export const ptBR = {
     adminsPersonal: "Quem cuida daqui também vê.",
     tied: "Segue quem está na conversa, até você mudar.",
     search: "Buscar pessoa",
-    noMatch: "Ninguém com esse nome",
     moreOptions: "Mais opções",
     limited: "acesso limitado",
     rolesToo: "Os cargos que já estão nesta página continuam vendo.",
@@ -26516,27 +27353,24 @@ export const ptBR = {
   agentPackage: {
     how: "Como criar um arquivo .agentes",
     apps: "Conexões MCP",
-    later: "Depois da instalação, você escolhe quais apps conectar.",
-    guide:
-      "Escolha um app e entre na sua conta. Se ele pedir uma chave, use o campo da conexão. Nunca envie chaves no chat.",
     grant:
       "Sua conta é pessoal. Você libera leitura e escrita para {{agents}}. Ações sensíveis continuam pedindo aprovação.",
     access: "Revisar acesso",
-    complete: "Tudo conectado. Escolha um app para revisar o acesso.",
     progress: "{{ready}} de {{total}}",
     showApps: "Ver os {{total}} apps",
     fewer: "Mostrar menos",
     unavailable: "Indisponível",
+    pluginAsk: "Um admin instala",
+    installPlugin: "Instalar",
+    pluginsRunCode: "Instalar um plugin liga Rodar código no agente.",
     title: "Pacote de agentes",
     install: "Instalar pacote",
     review: "Conferir conteúdo",
+    reviewHint: "Desmarque o que não quiser e edite os agentes antes de instalar.",
     decline: "Descartar",
     installed: "{{name}} instalado",
     declined: "Pacote descartado. Nada foi instalado.",
     onlySender: "Só quem enviou o pacote pode decidir.",
-    trust: "Instale apenas pacotes de confiança. Os agentes começam sem apps conectados e sem acesso ao computador.",
-    scheduled:
-      "As rotinas serão ativadas nos horários indicados, com as permissões do agente. Os relatórios chegam por mensagem direta.",
     scripts: "Scripts incluídos · {{total}}. A instalação não os executa.",
     columns: "Colunas",
     daily: "Todos os dias",
@@ -26550,6 +27384,18 @@ export const ptBR = {
     conflict: "O nome “{{name}}” já está em uso. Nada foi instalado.",
     changed: "O pacote mudou. Envie-o novamente ao Lodi.",
     closed: "Este pacote já foi confirmado ou descartado.",
+    agents: "Agentes",
+    bring: "Incluir {{name}}",
+    showText: "Ver o texto de {{name}}",
+    edit: "Editar",
+    done: "Pronto",
+    name: "Nome",
+    role: "Função",
+    instructions: "Instruções",
+    skillsOf: "Skills: {{names}}",
+    withBoard: "Vem com o quadro",
+    nobody: "Sem responsável",
+    onlyWith: "Só vem com {{name}}",
   },
   publicLink: {
     title: "Link público",
@@ -26562,6 +27408,8 @@ export const ptBR = {
     renew: "Renovar por 24 h",
     changed: "Prazo do link atualizado",
     revoke: "Revogar link",
+    revokeTitle: "Revogar o link público?",
+    revokeText: "Quem tem o link não abre mais o arquivo. Um link novo tem outro endereço.",
     revoked: "Link revogado",
     created: "Link público criado",
     expiry: "Expira em {{when}}",
@@ -26583,6 +27431,9 @@ export const ptBR = {
     permission: "Qualquer pessoa poderá abrir “{{name}}” sem login por {{minutes}} min. Arquivos incluídos · {{total}}",
     permissionPeriod:
       "{{duration}} · Qualquer pessoa poderá abrir “{{name}}” sem login. Arquivos incluídos · {{total}}",
+    /** One file: its name says everything the count would. */
+    permissionOne: "Qualquer pessoa poderá abrir “{{name}}” sem login por {{minutes}} min.",
+    permissionPeriodOne: "{{duration}} · Qualquer pessoa poderá abrir “{{name}}” sem login.",
     replace: "Isso substitui o link atual.",
   },
   share: {
@@ -26595,15 +27446,12 @@ export const ptBR = {
     /** Para quem não está na DM e recebeu o arquivo por Compartilhar. */
     whereDmBetween: "A DM entre {{names}}",
     whereChannel: "Membros de #{{name}}",
-    noResults: "Ninguém com esse nome",
     groupPeople: "Pessoas",
     groupRoles: "Cargos",
     you: "{{name}} (você)",
     agent: "Agente",
     role: "Cargo",
     remove: "Tirar {{name}}",
-    admins: "Administradores sempre veem.",
-    adminsPersonal: "Quem cuida daqui também vê.",
     copyLink: "Copiar link",
     copied: "Link copiado.",
     /** Ao lado de Copiar link enquanto só uma conversa privada vê o arquivo. */
@@ -26936,12 +27784,12 @@ export const ptBR = {
     onYear: "Você está no plano {{plan}}, anual",
     /** What the plan gives, from its limits: seats (`{{people}}`, a written number) and room for files (`{{files}}`). */
     room: {
-      both_one: "Espaço para {{people}} pessoa e {{files}} de arquivos.",
-      both_other: "Espaço para {{people}} pessoas e {{files}} de arquivos.",
-      people_one: "Espaço para {{people}} pessoa, sem limite de arquivos.",
-      people_other: "Espaço para {{people}} pessoas, sem limite de arquivos.",
-      files: "Espaço para {{files}} de arquivos, sem limite de pessoas.",
-      none: "Sem limite de pessoas nem de arquivos.",
+      both_one: "Espaço para {{people}} pessoa e {{files}} de armazenamento.",
+      both_other: "Espaço para {{people}} pessoas e {{files}} de armazenamento.",
+      people_one: "Espaço para {{people}} pessoa, sem limite de armazenamento.",
+      people_other: "Espaço para {{people}} pessoas, sem limite de armazenamento.",
+      files: "Espaço para {{files}} de armazenamento, sem limite de pessoas.",
+      none: "Sem limite de pessoas nem de armazenamento.",
     },
     /** The workspace's own computer as it is now. `startingTold`: to its owners, who are told when it is on. */
     computer: {
@@ -27056,15 +27904,9 @@ export const ptBR = {
         word: "BETA",
         left_one: "Falta só uma coisa.",
         left_other: "Faltam {{count}} coisas.",
-        later: "Esta lista continua na sua conversa com o {{name}}.",
-        later_female: "Esta lista continua na sua conversa com a {{name}}.",
-        none: "Está tudo no lugar. Agora é só conversar com o time.",
-        nonePersonal: "Está tudo no lugar. Agora é só conversar com os seus agentes.",
         noAi: "O {{name}} ainda não tem uma IA para pensar. Conecte uma para a primeira entrega começar.",
         noAi_female: "A {{name}} ainda não tem uma IA para pensar. Conecte uma para a primeira entrega começar.",
-        beta: "Estamos em beta.",
-        betaText: "Melhora toda semana, e se algo falhar, o problema é nosso.",
-        feedback: "Conte o que faltar em {{where}}, no fim da barra lateral.",
+        feedback: "Conte o que faltar em {{where}}, no menu que abre no seu nome.",
         /** The first agent's first delivery, the list's first row (`useFirstDelivery`). */
         delivery: {
           done: "A primeira entrega do {{name}} está pronta",
@@ -27102,29 +27944,27 @@ export const ptBR = {
         },
       },
     },
-    stage: {
-      ready: "O seu time está pronto",
-      wake: "Só falta uma IA para ele acordar.",
-      morning: "Bom dia, time",
-      awake: "Todo mundo acordou e já pensa.",
-    },
     connect: {
       title: "Conecte uma IA para o seu time pensar",
-      text: "Use uma assinatura que você já tem. Nada muda no seu plano.",
       others: "Outro plano",
       free: "Começar grátis",
-      without: "Sem uma IA, os agentes não respondem.",
       later: "Agora não",
     },
   },
-  /** Chat with us: the support chat a server may offer (`AuthConfig.supportChat`). */
+  /** Contact us: the support chat a server may offer (`AuthConfig.supportChat`). */
   supportChat: {
-    open: "Fale com a gente",
+    open: "Fale conosco",
     failed: "O chat não abriu",
+    offer: "Uma pessoa do suporte pode ajudar com isso",
   },
-  /** The feedback form behind the Beta mark (ADR 0160): what the person writes goes by email. */
+  help: {
+    title: "Ajuda",
+    center: "Central de ajuda",
+    whatsNew: "Novidades",
+    keywords: "ajuda suporte contato dúvida documentação guia",
+  },
+  /** The feedback form, from the Help menu (ADR 0160): what the person writes goes by email. */
   feedback: {
-    mark: "Beta",
     open: "Enviar feedback",
     ask: "O que faltou, quebrou ou incomodou?",
     goesCloud:
@@ -27207,7 +28047,6 @@ export const ptBR = {
     type: {
       font: "Fonte",
       search: "Buscar fonte",
-      noResults: "Nenhuma fonte com esse nome",
       list: "Fontes",
       groups: {
         slides: "Nesta apresentação",
@@ -27630,9 +28469,6 @@ export const ptBR = {
       slides: "Apresentação",
       canvas: "Quadro",
       document: "Documento",
-      spreadsheetHint: "Números e fórmulas, em equipe",
-      slidesHint: "Slides para mostrar",
-      canvasHint: "Imagens, notas e ideias soltas",
       untitled: {
         spreadsheet: "Planilha sem título",
         slides: "Apresentação sem título",
@@ -28847,6 +29683,20 @@ export const ptBR = {
         "Uma conta de serviço do Google Cloud, com a chave em JSON, convidada no Play Console. As próximas telas mostram o e-mail que falta convidar.",
       done: "{{name}} vê os seus apps: {{account}}. Toda versão pede você.",
     },
+    heygen: {
+      name: "HeyGen",
+      text: "Um agente cria vídeos com avatares de IA na sua conta do HeyGen, a partir de um roteiro ou de uma ideia.",
+      how: "Entrando com um código, em um minuto",
+      asks: "Todo vídeo pede você",
+      can: {
+        "1": "Criar vídeos com avatar a partir de um roteiro ou de uma ideia",
+        "2": "Usar os seus avatares, vozes, estilos e modelos",
+        "3": "Achar os seus vídeos e baixar para compartilhar",
+        ask: "Criar, mudar ou apagar qualquer coisa no HeyGen sempre pede sua aprovação",
+      },
+      needs: "Uma conta do HeyGen. Você entra uma vez, digitando um código no site do HeyGen.",
+      done: "{{name}} já cria vídeos no HeyGen na conta {{account}}.",
+    },
     flow: {
       title: "{{plugin}} no {{name}}",
       title_female: "{{plugin}} na {{name}}",
@@ -28858,6 +29708,7 @@ export const ptBR = {
         scan: "Gerando o código",
         signIn: "Entrando na conta",
         ask: "Esperando o acesso",
+        device: "Entrando com um código",
         check: "Conferindo a conta",
       },
       goesOn: "Segue sozinho. Pode fechar esta janela.",
@@ -28867,6 +29718,7 @@ export const ptBR = {
       whenAllowed: "Segue sozinho quando você permitir na página do serviço.",
       whenInvited: "Segue sozinho quando o convite chegar.",
       whenApiOn: "Segue sozinho quando a API estiver ligada.",
+      whenTyped: "Segue sozinho quando você digitar o código.",
       continue: "Continuar",
       connect: "Conectar",
       tryAgain: "Tentar de novo",
@@ -28940,6 +29792,14 @@ export const ptBR = {
       apiText: "Falta um passo: ligar a API Google Play Developer Reporting no projeto da conta de serviço.",
       openApi: "Abrir no Google Cloud",
     },
+    deviceFlow: {
+      text: "Abra o {{plugin}}, entre na conta que o {{name}} vai usar e digite este código.",
+      text_female: "Abra o {{plugin}}, entre na conta que a {{name}} vai usar e digite este código.",
+      code: "Código para digitar no {{plugin}}",
+      open: "Abrir o {{plugin}}",
+      expired: "O código venceu.",
+      newCode: "Gerar outro código",
+    },
     state: {
       ready: "Em dia",
       installing: "Instalando",
@@ -28997,11 +29857,50 @@ export const ptBR = {
       check_failed: "A conta não respondeu. Confira a chave e o acesso e tente de novo.",
       signin_failed: "O login não terminou.",
       signin_refused: "O login foi recusado na página do serviço.",
+      whatsapp_unreachable:
+        "{{computer}} não conseguiu acessar o WhatsApp. Confira se ele abre web.whatsapp.com e tente de novo.",
+      whatsapp_proxy:
+        "O WhatsApp não respondeu pela internet que os agentes de {{computer}} usam: a de outro computador ou um proxy. Confira se ela abre web.whatsapp.com e tente de novo.",
       signed_out: "A conta saiu: entre de novo.",
       failed: "Algo deu errado na instalação.",
     },
   },
   call: {
+    background: {
+      title: "Fundo",
+      failed:
+        "Este navegador não consegue trocar seu fundo, então sua câmera fica como está. Um navegador atualizado consegue.",
+      choice: {
+        off: "Nenhum",
+        "blur-light": "Desfocar um pouco",
+        "blur-strong": "Desfocar muito",
+        sky: "Céu de dia",
+        night: "Céu à noite",
+        dusk: "Entardecer",
+        meadow: "Campo",
+        agents: "Agentes",
+        "agents-night": "Agentes à noite",
+      },
+    },
+    /** The camera's chevron in a call and its panel: my camera's preview, which camera, its backgrounds. */
+    camera: {
+      settings: "Configurações da câmera",
+      /** The preview's name for a screen reader. */
+      preview: "Prévia da sua câmera",
+      /** Over the preview while the camera is off in the call: nothing of it is sent. */
+      onlyYou: "Só você vê isto",
+      failed: "Sua câmera não conseguiu ligar",
+      /** The label of the select of this device's cameras. */
+      device: "Câmera",
+      /** A camera the browser gives no name: the n-th of the list. */
+      numbered: "Câmera {{n}}",
+    },
+    work: {
+      label: "{{name}} trabalhando em {{title}}",
+      open: "Abrir o arquivo",
+      follow: "Seguir {{name}}",
+      people: "Pessoas na chamada",
+    },
     callName: "Ligar para {{name}}",
     start: "Iniciar chamada",
     join: "Entrar",
@@ -29011,9 +29910,23 @@ export const ptBR = {
     mute: "Silenciar",
     cameraOff: "Desligar câmera",
     shareOn: "Compartilhar a tela",
-    invite: "Convidar um agente",
-    inviteNone: "Todos os agentes que você pode chamar já estão aqui.",
+    shareWithAgents: "Compartilhar a tela, os agentes da chamada também veem",
+    invite: "Convidar",
+    inviteTitle: "Convidar para a chamada",
+    inviteNone: "Todos que você pode chamar já estão aqui.",
+    inviteSearch: "Buscar pessoas e agentes",
+    inviteEmpty: "Nada encontrado com “{{q}}”.",
+    invitePeople: "Pessoas",
+    inviteAgents: "Agentes",
+    inviteJoins: "Ainda não está neste canal",
+    inviteGuest: "Não está nesta conversa, entra só na chamada",
+    guestName: "Chamada direta",
+    guestMark: "Não está nesta conversa",
+    guestChat: "Este chat, a transcrição e a gravação ficam na conversa direta.",
+    inviteIn: "Já está na chamada",
+    ringing: "Chamando",
     inProgress: "Chamada em andamento",
+    nobody: "Ninguém está na chamada",
     withName: "Chamada com {{name}}",
     people_one: "{{count}} na chamada",
     people_other: "{{count}} na chamada",
@@ -29021,23 +29934,131 @@ export const ptBR = {
     stage: "A chamada",
     connecting: "Conectando",
     reconnecting: "Reconectando",
-    chip: {
-      listening: "Ouvindo",
-      thinking: "Pensando",
-      speaking: "Falando",
+    voice: {
+      connected: "Conectado",
+      connecting: "Conectando…",
+      status: "Em chamada",
+      deafen: "Silenciar o que você ouve",
+      undeafen: "Ouvir a chamada de novo",
+      micOptions: "Opções do microfone",
+      micSettings: "Configurações do microfone",
+      soundOptions: "Opções de som",
+      input: "Dispositivo de entrada",
+      output: "Dispositivo de saída",
+      systemDefault: "Padrão do sistema",
+      micN: "Microfone {{n}}",
+      speakerN: "Alto-falante {{n}}",
+      outputSystemOnly: "Este navegador toca as chamadas pelo alto-falante do próprio computador.",
+      deviceFailed: "Esse dispositivo não iniciou. A chamada continua no anterior.",
+      deviceFellBack: "Esse microfone não iniciou. A chamada usa o microfone do sistema.",
+      noiseFailed: "A supressão forte de ruído não funciona aqui. A chamada usa a padrão.",
+      level: "Nível do microfone",
+      mutedSpeech: "Você está falando com o microfone desligado.",
+      unmute: "Ligar microfone",
+      /** How much of the room's noise the microphone takes out. */
+      noise: {
+        title: "Supressão de ruído",
+        standard: "Padrão",
+        strong: "Forte",
+        off: "Desligada",
+      },
+      camera: "Câmera",
+      quality: {
+        good: "Conexão boa, {{ms}} ms de ida e volta",
+        fair: "Conexão lenta, {{ms}} ms de ida e volta",
+        poor: "Conexão ruim, {{ms}} ms de ida e volta",
+      },
     },
-    joiningSoon: "{{name}} entra em instantes",
+    micTrouble: {
+      silent: "Não estamos ouvindo seu microfone.",
+      faint: "Seu microfone está muito baixo.",
+      body: "Escolha outro ou veja se ele não está mudo no próprio fone.",
+    },
+    drop: {
+      title: "Reconectando…",
+      body: "Você volta para onde estava.",
+      lost: "Não foi possível reconectar",
+      lostBody: "A conexão não voltou em 2 minutos.",
+    },
+    chip: {
+      thinking: "Pensando",
+      working: "Trabalhando",
+    },
+    page: {
+      people: "Pessoas",
+      chat: "Chat",
+      beside: "Ao lado da chamada",
+      fullScreen: "Tela cheia",
+      focus: "Modo foco",
+      inCall: "Na chamada",
+      hands: "Mãos levantadas",
+      agent: "Agente",
+      more_one: "Mais {{count}} na chamada",
+      more_other: "Mais {{count}} na chamada",
+    },
+    raiseHand: "Levantar a mão",
+    control: {
+      shared: "Você está no controle. Todos na chamada veem esta tela.",
+      alone: "Você está no controle. Só você vê esta tela.",
+      takenOver: "{{person}} agora controla o computador de {{agent}}",
+    },
+    popOut: "Abrir em janela",
+    backToApp: "Voltar para o app",
+    captionPending: "Anotando o que você diz",
+    captionPendingOf: "Anotando o que {{name}} diz",
+    quiet: "Parou de falar. {{name}} continua ouvindo e responde no chat.",
+    tile: {
+      actions: "Ações para {{name}}",
+      handRaised: "{{name}} levantou a mão",
+      handPlace: "{{name}} levantou a mão, número {{place}} da fila",
+      lowerHand: "Abaixar a mão",
+      stopSpeaking: "Parar de falar",
+      letSpeak: "Deixar falar de novo",
+      muteForMe: "Silenciar para mim",
+      unmuteForMe: "Ativar som para mim",
+      pin: "Fixar para mim",
+      unpin: "Desafixar",
+      pinName: "Fixar {{name}} para mim",
+      unpinName: "Desafixar {{name}}",
+      muteForAll: "Silenciar para todos",
+      mutedForYou: "Silenciado para você",
+      stopScreen: "Parar de compartilhar a tela de {{name}}",
+      poorLink: "Conexão instável",
+      weakLink: "A conexão de {{name}} está instável",
+      cameraStuck: "Os outros não veem sua câmera",
+      remove: "Tirar da chamada",
+    },
+    ai: {
+      notYou: "Não responde a você",
+      gettingReady: "Preparando",
+      failing: "IA sem resposta",
+      gettingReadyLine: "O computador de {{name}} está sendo preparado. Pergunte de novo em instantes.",
+      failingLine: "A IA de {{name}} não respondeu a tempo. Pergunte de novo em instantes.",
+      fixOwner: "{{owner}} ou um admin pode resolver.",
+      fixAdmins: "Só um admin pode resolver.",
+      details: "{{status}}. Por que {{name}} não está respondendo",
+    },
     capped:
       "O tempo de voz deste mês acabou. {{name}} continua ouvindo, anotando e respondendo no chat. A voz volta em {{date}}.",
     micOff: "Microfone desligado",
-    sharing: "{{name}} está compartilhando a tela",
+    cameraOffFor: "Desligar a câmera de {{name}}",
+    cameraOnFor: "Ligar a câmera de {{name}}",
+    cameraOf: "Câmera de {{name}}: {{scene}}",
+    roster: {
+      hand: "Mão levantada",
+      handPlace: "Mão levantada, número {{place}} da fila",
+      screen: "Compartilhando a tela",
+      camera: "Câmera ligada",
+      silenced: "Silenciado para você",
+      quiet: "Impedido de falar",
+    },
     captions: "Legendas",
+    captionsHeight: "Altura das legendas",
     ring: {
       title: "{{name}} está ligando",
       place: "Chamada de voz em {{place}}",
-      placeDm: "Chamada de voz",
+      dm: "Chamada de voz",
       decline: "Recusar",
-      reply: "Responder",
       answer: "Atender",
     },
     stillHere: {
@@ -29048,8 +30069,12 @@ export const ptBR = {
     ended: {
       idle: "A chamada terminou depois de 5 minutos em silêncio.",
       ended: "A chamada terminou.",
+      noAnswer: "{{name}} não atendeu",
       left: "Você saiu da chamada.",
+      moved: "Você entrou nesta chamada em outro dispositivo.",
+      removed: "Tiraram você da chamada.",
       again: "Ligar de novo",
+      joinHere: "Entrar aqui",
     },
     problem: {
       micBlocked:
@@ -29061,7 +30086,6 @@ export const ptBR = {
       service: "As chamadas não estão respondendo agora. Tente de novo em um minuto.",
       tryAgain: "Tentar de novo",
     },
-    members: "Na chamada",
     voiceWords: {
       clear: "Clara",
       warm: "Calorosa",
@@ -29077,12 +30101,157 @@ export const ptBR = {
       bold: "Marcante",
     },
     voiceNumbered: "{{word}} {{n}}",
+    spoken: {
+      question: "{{question}} Você pode responder no chat.",
+      approval: "Preciso do seu OK no chat para continuar.",
+      input: "Preciso de algo seu no chat para continuar.",
+      failed: "Não consegui terminar isso. Me peça de novo daqui a pouco.",
+      noAi: "Estou sem uma IA para trabalhar agora, então ainda não consigo fazer isso. O chat mostra o que falta.",
+      inTurn: "Estou terminando outra coisa antes. Faço isso logo em seguida.",
+      inChat: "A resposta está no chat.",
+      askInChat: "Deixei uma pergunta no chat.",
+      wait: {
+        plan: "Meu plano chegou ao limite. Faço isso assim que ele renovar.",
+        planAt: "Meu plano chegou ao limite. Faço isso {{when}}, quando ele renovar.",
+        budgetAt: "Meu orçamento do mês acabou. Faço isso {{when}}, quando ele renovar.",
+        computer: "Meu computador não está disponível agora. Faço isso assim que ele voltar.",
+        provider: "A IA que eu uso não está respondendo agora. Faço isso assim que ela voltar.",
+      },
+    },
+    aiSay: {
+      gettingReady: "Estou me preparando. Me pergunte de novo daqui a pouco.",
+      failing: "Não consegui responder a tempo. Pergunte de novo.",
+      outside: "Agora não consigo responder.",
+      budget: "Agora não consigo responder: meu orçamento do mês acabou.",
+      personLimit: "Agora não consigo responder a você: você chegou ao seu limite de uso deste mês.",
+      notYours: "Não consigo responder a você: aqui eu só respondo a algumas pessoas.",
+    },
+    outside: {
+      hello:
+        'Oi, eu sou {{name}}, uma IA, aqui a pedido de {{sender}}. Eu ouço esta reunião e escrevo um resumo dela para {{sender}}. Fico em silêncio, a menos que me chamem: diga "{{name}}" e pergunte. Para eu sair, diga "{{name}}, saia da reunião".',
+      helloNoSender:
+        'Oi, eu sou {{name}}, uma IA. Eu ouço esta reunião e escrevo um resumo dela para quem me enviou. Fico em silêncio, a menos que me chamem: diga "{{name}}" e pergunte. Para eu sair, diga "{{name}}, saia da reunião".',
+    },
+    record: "Gravar",
+    stopRecording: "Parar de gravar",
+    recording: "Gravando",
+    recordConfirm: {
+      title: "Gravar esta chamada?",
+      body: "Todos na chamada serão avisados e verão que está gravando. O vídeo fica salvo nesta conversa.",
+      record: "Gravar",
+    },
+    recordToast: {
+      youStarted: "Você começou a gravar",
+      started: "{{name}} começou a gravar",
+      youStopped: "Você parou de gravar",
+      stopped: "{{name}} parou de gravar",
+      callEnded: "A gravação parou: a chamada terminou",
+      maxLength: "A gravação parou no limite de 3 horas",
+      noStart: "A gravação não começou. Tente de novo em um minuto.",
+      recorder: "A gravação parou: o gravador teve um problema. Toque em Gravar para começar outra.",
+      disk: "A gravação parou: o servidor de gravação ficou sem espaço. Tente de novo em alguns minutos.",
+      ongoing: "Esta chamada está sendo gravada",
+    },
+  },
+  callRecording: {
+    title: "Gravação da chamada",
+    titleOf: "Gravação de {{title}}",
+    saving: "Salvando a gravação",
+    download: "Baixar",
+    open: "Abrir",
+    failed: {
+      recorder: "O gravador parou antes de o vídeo ser salvo.",
+      upload: "Não foi possível enviar o vídeo para os arquivos deste workspace.",
+      disk: "O servidor de gravação ficou sem espaço antes de o vídeo ser salvo.",
+      storage: "O armazenamento de arquivos deste workspace recusou o vídeo.",
+      other: "Não foi possível salvar o vídeo.",
+    },
+  },
+  callMeeting: {
+    starting: "O Lodi está a caminho",
+    waiting: "O Lodi está pedindo para entrar. Quem organiza precisa deixar o Lodi entrar.",
+    admitMeet:
+      "No Meet, abra a lista de pessoas. Lodi AI está no grupo de possíveis riscos: toque em ⋮ ao lado dele e permita a entrada.",
+    admitTeams: "No Teams, deixe Lodi AI entrar pela sala de espera. Olhe também na lista de suspeitos.",
+    in: "O Lodi está na reunião",
+    sees: "A reunião está vendo <b>{{what}}</b>",
+    screenOf: "Tela de {{name}}",
+    aFile: "um arquivo",
+    stopShowing: "Parar de mostrar",
+    asked: "Alguém na reunião pediu: “{{words}}”",
+    doIt: "Fazer",
+    notNow: "Agora não",
+    answerAsk: "Responda “Fazer” ou “Agora não”.",
+    askLong: "Este pedido é longo demais para fazer com um toque. Escreva ao Lodi o que você quer que ele faça.",
+    openIt: "Abrir",
+    askAgain: "Pedir de novo",
+    anotherLink: "Mandar outro link",
+    seeRecap: "Ver o resumo",
+    copySetting: "Copiar o nome da opção",
+    otherWorks: "Um link do {{platform}} funciona.",
+    ended: {
+      not_admitted: "Ninguém deixou o Lodi entrar",
+      refused_by_host: "Quem organiza disse não",
+      refused_by_platform: "O {{platform}} recusou o Lodi antes de quem organiza ver qualquer coisa",
+      sign_in_needed: "Esta reunião só aceita quem entrou com uma conta, então o Lodi não conseguiu entrar",
+      check_needed: "Esta reunião pediu uma verificação que só uma pessoa pode fazer, então o Lodi saiu",
+      bots_blocked: "Esta empresa não deixa convidados de IA entrarem. O admin do Teams de lá pode mudar isso.",
+      removed: "O Lodi foi removido",
+      meeting_ended: "A reunião terminou",
+      asked_to_leave: "Pediram para o Lodi sair",
+      alone: "Todo mundo saiu, então o Lodi saiu também",
+      quiet: "Ninguém falou por um tempo, então o Lodi saiu",
+      time_limit: "O Lodi saiu depois de 3 horas",
+      lost: "O Lodi perdeu a conexão",
+      page_changed: "O Lodi não consegue entrar no {{platform}} agora. Já estamos cuidando disso.",
+      left: "O Lodi saiu da reunião",
+      canceled: "Cancelado antes de o Lodi entrar",
+      other: "O Lodi não está mais na reunião",
+    },
+    outside: "Reunião de fora",
+    busy: "O Lodi está em uma reunião de fora, enviado daqui",
+    view: {
+      camera: "{{name}} · IA · ouvindo",
+      editing: "{{name}} está editando",
+      busy: "{{name}} está fazendo outra coisa",
+    },
+  },
+  meetingInvite: {
+    untitled: "Reunião sem título",
+    asked: {
+      organizer: "Você convidou o Lodi para <b>{{title}}</b>, {{when}}.",
+      guest: "O Lodi foi convidado para <b>{{title}}</b>, {{when}}, com organização de {{organizer}}.",
+    },
+    repeats: "Sua resposta vale para esta e para cada vez que ela se repetir.",
+    going: "Estarei lá, {{when}}.",
+    goingRepeats: "Estarei lá, {{when}} e cada vez que ela se repetir.",
+    goingAlways: "Estarei lá, {{when}} e nas próximas reuniões que você organizar.",
+    soon: "Vou entrar em <b>{{title}}</b> às {{time}}.",
+    declined: "Não vou.",
+    declinedRepeats: "Não vou a esta nem a nenhuma vez que ela se repetir.",
+    skipped: "Não vou entrar.",
+    changed: "O link ou o organizador mudou, então estou perguntando de novo.",
+    off: "<b>{{title}}</b> foi cancelada, então não vou.",
+    failed: "Não consegui entrar em <b>{{title}}</b>.",
+    failedHere: "Algo deu errado do meu lado. Me mande o link da reunião aqui e eu entro.",
+    past: "<b>{{title}}</b> já terminou.",
+    answer: {
+      yes: "Sim",
+      no: "Não",
+      always: "Sempre entrar nas reuniões que eu organizo",
+      undo: "Desfazer",
+      skip: "Pular",
+      ask_first: "Perguntar antes",
+    },
+    asksNext: "Vou perguntar antes das próximas.",
   },
   callRecap: {
     title: "{{title}} terminou",
     titleDm: "Chamada encerrada",
     minutes_one: "{{count}} minuto",
     minutes_other: "{{count}} minutos",
+    seconds_one: "{{count}} segundo",
+    seconds_other: "{{count}} segundos",
     joined_one: "{{count}} participou",
     joined_other: "{{count}} participaram",
     actionItems: "Próximos passos",
@@ -29095,5 +30264,17 @@ export const ptBR = {
     transcript: "Transcrição",
     noTranscript: "Esta chamada não tem transcrição.",
     due: "Prazo {{date}}",
+    writing: "Escrevendo o resumo",
+    failed: "Não foi possível escrever o resumo",
+    readTranscript: "Ler a transcrição",
+    downloadText: "Baixar texto",
+    downloadCsv: "Baixar CSV",
+    csvTime: "Hora",
+    csvSpeaker: "Quem falou",
+    csvText: "Fala",
+    recorded: "Gravada",
+    watch: "Assistir",
+    handUp: "(levantou a mão)",
+    handDown: "(abaixou a mão)",
   },
 } satisfies LocaleStrings;

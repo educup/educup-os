@@ -12,7 +12,7 @@ import {
   type RealtimeEvent,
   userTopic,
 } from "@agenteschat/adapters";
-import { eq, schema } from "@agenteschat/db";
+import { eq, schema, sql } from "@agenteschat/db";
 import { LOCALE_CODES } from "@agenteschat/i18n/locale";
 import { unplainLeaves } from "../../i18n/test/plain-marks";
 import {
@@ -20,13 +20,17 @@ import {
   approvalIsHighRisk,
   createJobHandlers,
   createLocalKeyWrapper,
+  createOrganization,
   deliverPush,
   drainOutbox,
   listMembers,
   listPushDevices,
+  machineNameIn,
+  managedMachineName,
   markChannelRead,
   markNotificationRead,
   type NotificationView,
+  notePhoneJoinsCalls,
   noticeCategoryOf,
   noticePrefsOf,
   noticePrefsView,
@@ -43,6 +47,9 @@ import {
   pushQuote,
   pushStandIn,
   pushStrings,
+  RING_AGAIN_MS,
+  RING_MS,
+  ROUTINE_STALLED_GATHER_MS,
   registerPushDevice,
   remindNotifications,
   renderPush,
@@ -308,6 +315,11 @@ describe("push text", () => {
     // The app's own message to a person of the workspace; a connected chat app's is still a send outside.
     expect(approvalIsHighRisk({ tool: "send_dm", scope: "" })).toBe(false);
     expect(approvalIsHighRisk({ tool: "slack_send_dm", scope: "" })).toBe(true);
+    // Read in the tool's own name: a connection named for sending does not make its draft a send.
+    const broadcast = { tool: "millionsend_create_broadcast", scope: "custom:c1:write" };
+    expect(approvalIsHighRisk(broadcast)).toBe(true);
+    expect(approvalIsHighRisk({ ...broadcast, prefix: "millionsend" })).toBe(false);
+    expect(approvalIsHighRisk({ ...broadcast, tool: "millionsend_send_broadcast", prefix: "millionsend" })).toBe(true);
   });
 });
 
@@ -665,6 +677,35 @@ describe("push delivery", () => {
     });
   });
 
+  test("a push names its workspace once the person has another one, or the phone another account or server", async () => {
+    f = await setup();
+    const { bia, push, drain } = await withPhone();
+    const mention = async (body: string) => {
+      await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: `@bia ${body}` });
+      await drain();
+      const sent = push.sent.splice(0);
+      return Object.fromEntries(sent.map((m) => [m.platform, m.workspace]));
+    };
+    // The only workspace there is: its name would say nothing.
+    expect(await mention("um")).toEqual({ ios: undefined });
+    // Another server, which only that phone knows.
+    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "pt-BR", elsewhere: true });
+    expect(await mention("dois")).toEqual({ ios: undefined, android: f.org.name });
+    // Signed out there: the phone says so as it registers again.
+    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "pt-BR" });
+    expect(await mention("três")).toEqual({ ios: undefined, android: undefined });
+    // Another account on this server.
+    await registerPushDevice(f.db, bia.id, {
+      token: FCM_BIA,
+      platform: "android",
+      locale: "pt-BR",
+      sharedWith: [f.owner.id],
+    });
+    expect(await mention("quatro")).toEqual({ ios: undefined, android: f.org.name });
+    await createOrganization(f.db, bia.id, { name: "Padaria do Zé" });
+    expect(await mention("cinco")).toEqual({ ios: f.org.name, android: f.org.name });
+  });
+
   test("the day's one reminder reaches the phone saying how many things still wait", async () => {
     f = await setup();
     const { bia, push, drain } = await withPhone();
@@ -867,6 +908,55 @@ describe("push delivery", () => {
     });
     expect(await pushJobs()).toEqual([]);
   });
+
+  test("routines waiting for one computer: one push says how many, naming it in the device's language", async () => {
+    f = await setup();
+    const { bia, push, drain } = await withPhone();
+    // The workspace's own computer, named in its first owner's English.
+    const [machine] = await f.db
+      .insert(schema.machines)
+      .values({ orgId: f.org.id, kind: "managed", name: managedMachineName(f.org.name, "en") })
+      .returning();
+    const stalled = (routineId: string) =>
+      notify(deps(), {
+        orgId: f.org.id,
+        userIds: [bia.id],
+        kind: "routine_stalled",
+        groupKey: `routine_stalled:${routineId}:${machine?.id}:none`,
+        source: { routineId, machineId: machine?.id, label: routineId },
+        latest: { title: routineId, text: machine?.name },
+      });
+    const later = (ms: number) =>
+      drain().then(() =>
+        drainOutbox(f.db, createJobHandlers({ ...f.jobDeps, push }), { now: new Date(Date.now() + ms) }),
+      );
+    await stalled("Backup check");
+    await stalled("Price watch");
+    await drain();
+    expect(push.sent).toEqual([]);
+    await later(ROUTINE_STALLED_GATHER_MS + 1_000);
+    expect(push.sent.map((p) => [p.to, p.title, p.body])).toEqual([
+      [TOKEN_BIA, "2 rotinas estão esperando o computador", "Elas rodam quando Computador da Acme voltar."],
+    ]);
+    // Another one while those still wait: no new push.
+    await stalled("Lunch poll");
+    await later(ROUTINE_STALLED_GATHER_MS + 1_000);
+    expect(push.sent).toHaveLength(1);
+    // Still open from an earlier outage (their runs never ended well): they don't silence a new one.
+    await f.db.update(schema.notifications).set({ createdAt: new Date(Date.now() - 3_600_000) });
+    // A name someone gave it stays as they wrote it.
+    await f.db.update(schema.machines).set({ name: "Build box" });
+    await stalled("Plant watering");
+    await later(ROUTINE_STALLED_GATHER_MS + 1_000);
+    expect(push.sent.slice(1).map((p) => [p.title, p.body])).toEqual([
+      ["Uma rotina está esperando o computador", "Ela roda quando Build box voltar."],
+    ]);
+    // In English, the workspace's own reads as an English reader calls it, in a personal workspace as its person's.
+    const given = { kind: "managed", name: managedMachineName("Acme", "pt-BR") };
+    expect(machineNameIn(given, "Acme", "en")).toBe("Acme's computer");
+    expect(machineNameIn(given, "Acme", "en", true)).toBe("Your agents' computer");
+    expect(machineNameIn({ kind: "connected", name: "Acme's computer" }, "Acme", "pt-BR")).toBe("Acme's computer");
+  });
 });
 
 describe("Android push (FCM)", () => {
@@ -897,6 +987,130 @@ describe("Android push (FCM)", () => {
     const sent = push.sent.map((m) => `${m.platform} ${m.to}`);
     expect(sent.slice(1).sort()).toEqual([`android ${FCM_BIA}`, `ios ${TOKEN_BIA}`]);
     expect(push.sent[1]).toMatchObject({ data: { orgId: f.org.id, kind: "mention", notificationId: id } });
+  });
+
+  test("a call that rings: Android's calls channel, an iPhone's Decline and Answer; a missed one is any push", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "en", appVersion: "0.1.30" });
+    await registerPushDevice(f.db, bia.id, { token: TOKEN_BIA, platform: "ios", locale: "en", appVersion: "0.1.34" });
+    // A phone app too old to join calls (or from before it sent its version) never rings: only told it missed one.
+    await registerPushDevice(f.db, bia.id, {
+      token: TOKEN_BIA_EN,
+      platform: "ios",
+      locale: "en",
+      appVersion: "0.1.29",
+    });
+    await registerPushDevice(f.db, bia.id, { token: `${FCM_BIA}-old`, platform: "android", locale: "en" });
+    const push = createFakePushSender();
+    const ringing = async (kind: "call_incoming" | "call_missed") => {
+      const [n] = await notify(deps(), {
+        orgId: f.org.id,
+        userIds: [bia.id],
+        kind,
+        groupKey: `${kind}:${crypto.randomUUID()}`,
+        waiting: kind === "call_incoming",
+        actor: { type: "user", id: f.owner.id },
+        source: { callId: crypto.randomUUID(), channelId: f.general.id },
+      });
+      push.sent.length = 0;
+      await deliverPush({ db: f.db, push }, n?.id ?? "");
+      return Object.fromEntries(push.sent.map((m) => [m.platform, m]));
+    };
+    const rung = await ringing("call_incoming");
+    expect(push.sent.map((m) => m.to).sort()).toEqual([FCM_BIA, TOKEN_BIA].sort());
+    expect(rung.android).toMatchObject({ ring: true, priority: "high" });
+    expect(rung.ios).toMatchObject({ category: "call_incoming", priority: "high" });
+    expect(rung.ios).not.toHaveProperty("ring");
+    const missed = await ringing("call_missed");
+    expect(push.sent).toHaveLength(4);
+    expect(missed.android).not.toHaveProperty("ring");
+    expect(missed.ios).not.toHaveProperty("category");
+
+    // Her phone app, updated since it last registered, asks something: every phone of hers rings again.
+    await notePhoneJoinsCalls(f.db, bia.id, "0.1.34");
+    await ringing("call_incoming");
+    expect(push.sent).toHaveLength(4);
+    const versions = (await listPushDevices(f.db, bia.id)).map((d) => d.appVersion);
+    expect(versions.sort()).toEqual(["0.1.30", "0.1.34", "0.1.34", "0.1.34"]);
+  });
+
+  test("a call rings the phones again every 5 s until it is answered or over; a browser hears it once", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const phone = { locale: "en", appVersion: "0.1.30" };
+    await registerPushDevice(f.db, bia.id, { ...phone, token: FCM_BIA, platform: "android" });
+    await registerPushDevice(f.db, bia.id, { ...phone, token: TOKEN_BIA, platform: "ios" });
+    await registerPushDevice(f.db, bia.id, webSubscription(BROWSER, await signIn(bia.id)));
+    const push = createFakePushSender();
+    const webPush = createFakeWebPushSender();
+    const ring = async () => {
+      const [n] = await notify(deps(), {
+        orgId: f.org.id,
+        userIds: [bia.id],
+        kind: "call_incoming",
+        groupKey: `call:${crypto.randomUUID()}`,
+        waiting: true,
+        actor: { type: "user", id: f.owner.id },
+        source: { callId: crypto.randomUUID(), channelId: f.general.id },
+      });
+      const id = n?.id ?? "";
+      const began = new Date(n?.createdAt ?? 0).getTime();
+      const jobs = async () =>
+        (await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "push.send")))
+          .filter((j) => j.payload.notificationId === id && j.payload.ring)
+          .sort((a, b) => a.nextAttemptAt.getTime() - b.nextAttemptAt.getTime());
+      /** The push due `afterMs` into the ring, the `nth` again (0: the first). */
+      const at = (afterMs: number, nth: number, sender: PushSender = push) =>
+        deliverPush({ db: f.db, push: sender, webPush, now: () => new Date(began + afterMs) }, id, { ring: nth });
+      return { id, began, jobs, at };
+    };
+
+    const rung = await ring();
+    await rung.at(0, 0);
+    expect(push.sent.map((m) => m.ttlSeconds)).toEqual([RING_MS / 1000, RING_MS / 1000]);
+    // Tried again by the outbox: the next one is still one.
+    await rung.at(0, 0);
+    const [next, ...more] = await rung.jobs();
+    expect(more).toEqual([]);
+    expect(next).toMatchObject({ payload: { notificationId: rung.id, ring: 1 }, maxAttempts: 1 });
+    expect(next?.nextAttemptAt.getTime()).toBe(rung.began + RING_AGAIN_MS);
+    expect(webPush.sent.map((m) => m.ttlSeconds)).toEqual([45, 45]);
+
+    push.sent.length = 0;
+    webPush.sent.length = 0;
+    for (let n = 1; n * RING_AGAIN_MS < RING_MS; n++) await rung.at(n * RING_AGAIN_MS, n);
+    expect(push.sent).toHaveLength(16);
+    expect(push.sent.at(-1)?.ttlSeconds).toBe(5);
+    expect(webPush.sent).toEqual([]);
+    expect((await rung.jobs()).map((j) => j.payload.ring)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    // Over, whoever comes late with it.
+    expect(await rung.at(RING_MS, 9)).toEqual({ sent: 0, removed: 0, failed: 0 });
+    expect(push.sent).toHaveLength(16);
+
+    // One the phones' senders fail isn't tried again by itself: the next one is on its way.
+    const second = await ring();
+    const down: PushSender = { id: "down", send: () => Promise.reject(new PushError("busy", true, 503)) };
+    expect(await second.at(5000, 1, down)).toMatchObject({ sent: 0, failed: 1 });
+    expect((await second.jobs()).map((j) => j.payload.ring)).toEqual([2]);
+
+    // As the outbox runs it: the phones alone, and the one after it.
+    await f.db
+      .update(schema.outbox)
+      .set({ nextAttemptAt: new Date(0) })
+      .where(eq(schema.outbox.dedupeKey, `push.send:${second.id}:ring:2`));
+    await f.db.delete(schema.outbox).where(sql`not ${schema.outbox.payload} ? 'ring'`);
+    await drainOutbox(f.db, createJobHandlers({ ...f.jobDeps, push, webPush }));
+    expect(push.sent).toHaveLength(18);
+    expect(webPush.sent).toEqual([]);
+    expect((await second.jobs()).map((j) => j.payload.ring)).toEqual(expect.arrayContaining([2, 3]));
+
+    // Answered: nothing more, nor another to come.
+    await f.db.update(schema.notifications).set({ doneAt: new Date() }).where(eq(schema.notifications.id, second.id));
+    push.sent.length = 0;
+    await second.at(10_000, 2);
+    expect(push.sent).toEqual([]);
+    expect(await second.jobs()).toHaveLength(2);
   });
 
   test("a server that sends no Android push: the phone stays registered, and it is no failure", async () => {
@@ -1072,6 +1286,15 @@ describe("web push delivery", () => {
     });
   });
 
+  test("in more than one workspace, the title ends with the one it is from", async () => {
+    f = await setup();
+    const { bia, webPush } = await withBrowser();
+    await createOrganization(f.db, bia.id, { name: "Padaria do Zé" });
+    await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@bia pode revisar?" });
+    await drainOutbox(f.db, createJobHandlers({ ...f.jobDeps, webPush }));
+    expect(webPush.sent[0]).toMatchObject({ payload: { title: `ana mencionou você · #general · ${f.org.name}` } });
+  });
+
   test("a subscription its push service says is gone is deleted; the phone still gets it", async () => {
     f = await setup();
     const { bia, webPush } = await withBrowser({ gone: [BROWSER_OLD] });
@@ -1165,6 +1388,44 @@ describe("web push delivery", () => {
     };
     await expect(deliverPush({ db: f.db, push: broken }, n?.id ?? "")).rejects.toMatchObject({ retryable: false });
     expect(await deliverPush({ db: f.db, push: broken, webPush }, n?.id ?? "")).toEqual({
+      sent: 1,
+      removed: 0,
+      failed: 1,
+    });
+  });
+
+  test("a phone that refuses its push for good (FCM's 400) fails the job with the status, unless a browser took it", async () => {
+    f = await setup();
+    const { bia, webPush } = await withBrowser();
+    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "pt-BR" });
+    const [n] = await notify(deps(), {
+      orgId: f.org.id,
+      userIds: [bia.id],
+      kind: "dm",
+      groupKey: "dm:refused",
+      actor: { type: "user", id: f.owner.id },
+      source: { channelId: f.general.id },
+      latest: { text: "oi" },
+    });
+    const refusing: PushSender = {
+      id: "refusing",
+      send: async (messages) =>
+        messages.map((m) => ({
+          token: m.to,
+          ok: false,
+          unregistered: false,
+          retryable: false,
+          status: 400,
+          error: "FCM answered 400 INVALID_ARGUMENT",
+        })),
+    };
+    await expect(deliverPush({ db: f.db, push: refusing }, n?.id ?? "")).rejects.toMatchObject({
+      retryable: false,
+      status: 400,
+      message: expect.stringContaining("INVALID_ARGUMENT"),
+    });
+    expect((await listPushDevices(f.db, bia.id)).map((d) => d.token)).toContain(FCM_BIA);
+    expect(await deliverPush({ db: f.db, push: refusing, webPush }, n?.id ?? "")).toEqual({
       sent: 1,
       removed: 0,
       failed: 1,

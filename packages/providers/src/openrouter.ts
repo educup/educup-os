@@ -144,12 +144,13 @@ const higher = (a: TokenPrices, b: TokenPrices): TokenPrices => ({
  * A model's prices, erring high: an override for long prompts becomes `longContext` (the lowest threshold, the
  * dearest prices), and any other (a time of day, weekdays) is folded in by taking each price's highest.
  */
-function pricingOf(raw: Raw): Pick<ModelInfo, "prices" | "longContext"> | undefined {
+function pricingOf(raw: Raw): Pick<ModelInfo, "prices" | "longContext" | "variablePrices"> | undefined {
   const pricing = obj(raw.pricing);
   const base = pricing && pricesOf(pricing);
   if (!pricing || !base) return undefined;
   let prices = base;
   let long: ModelInfo["longContext"];
+  let folded = false;
   for (const item of Array.isArray(pricing.overrides) ? pricing.overrides : []) {
     const o = obj(item);
     const at = o && pricesOf({ ...pricing, ...o });
@@ -162,9 +163,16 @@ function pricingOf(raw: Raw): Pick<ModelInfo, "prices" | "longContext"> | undefi
         aboveInputTokens: Math.min(long?.aboveInputTokens ?? from - 1, from - 1),
         prices: long ? higher(long.prices, at) : at,
       };
-    } else prices = higher(prices, at);
+    } else {
+      prices = higher(prices, at);
+      folded = true;
+    }
   }
-  return { prices, ...(long ? { longContext: { ...long, prices: higher(long.prices, prices) } } : {}) };
+  return {
+    prices,
+    ...(long ? { longContext: { ...long, prices: higher(long.prices, prices) } } : {}),
+    ...(folded ? { variablePrices: true as const } : {}),
+  };
 }
 
 /**
@@ -196,7 +204,12 @@ export function parseOpenRouterModels(body: unknown): Record<string, ModelInfo> 
     if (targetPricing) {
       const prices = higher(pricing.prices, targetPricing.prices);
       const long = pricing.longContext ?? targetPricing.longContext;
-      pricing = { prices, ...(long ? { longContext: { ...long, prices: higher(long.prices, prices) } } : {}) };
+      const variable = pricing.variablePrices || targetPricing.variablePrices;
+      pricing = {
+        prices,
+        ...(long ? { longContext: { ...long, prices: higher(long.prices, prices) } } : {}),
+        ...(variable ? { variablePrices: true as const } : {}),
+      };
     }
     const maxOut = obj(m.top_provider)?.max_completion_tokens;
     const reasoning = obj(m.reasoning);
@@ -217,6 +230,7 @@ export function parseOpenRouterModels(body: unknown): Record<string, ModelInfo> 
         ...pricing,
         contextWindow: window,
         ...(typeof maxOut === "number" && Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+        ...(strings(obj(m.architecture)?.input_modalities).includes("image") ? { images: true } : {}),
         serverSideFallback: false,
         ...(efforts.length > 0 ? { reasoning: true } : {}),
         ...(Array.isArray(listed) ? { efforts } : {}),
@@ -339,15 +353,24 @@ interface Usage {
   cost_details?: { upstream_inference_cost?: number | null };
 }
 
+interface ContentPart {
+  type?: string;
+  text?: string;
+  /** A `thinking` part's own text parts. */
+  thinking?: ContentPart[];
+}
+
 interface Chunk {
   model?: string;
   usage?: Usage;
   choices?: {
     finish_reason?: string | null;
     delta?: {
-      content?: string | null;
+      /** Mistral's reasoning models stream a list of parts while they think, up to the answer's first words. */
+      content?: string | ContentPart[] | null;
       tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[];
       reasoning_details?: Raw[];
+      reasoning_content?: string;
     };
   }[];
 }
@@ -364,7 +387,14 @@ type Message =
       content: string | null;
       tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
       reasoning_details?: unknown[];
+      reasoning_content?: string;
     };
+
+/** The text parts of a content list, joined; its other parts (thinking, references) are left out. */
+const textOf = (parts: unknown): string =>
+  Array.isArray(parts)
+    ? parts.map((p) => (obj(p)?.type === "text" && typeof p.text === "string" ? p.text : "")).join("")
+    : "";
 
 const isClaude = (model: string) => /^~?anthropic\//.test(model);
 
@@ -385,11 +415,30 @@ export function reasoningFor(
   return best ? { effort: best } : undefined;
 }
 
-/**
- * `pictures`: the model reads pictures (a workspace endpoint's model the admin marked, ADR 0146 §7). A `tool` message
- * takes text only, so a tool result's pictures follow its tool messages in one `user` message, with the turn's words.
- */
-function toMessages(request: ModelRequest, claude: boolean, pictures: boolean, vercel: boolean): Message[] {
+interface CompatibleEndpoint {
+  id: string;
+  baseURL: string;
+  /** Its model reads pictures (a workspace endpoint's model the admin marked, ADR 0146 §7). */
+  images?: boolean;
+  /** The full credential-qualified id, before the adapter stripped it for the wire. */
+  modelId?: string;
+  info?: ModelInfo;
+}
+
+/** How a conversation goes out: whose kept reasoning goes back (`scope`), and what this model takes. */
+interface Wire {
+  claude: boolean;
+  /**
+   * The model reads pictures (ADR 0146 §7). A `tool` message takes text only, so a tool result's pictures follow its
+   * tool messages in one `user` message, with the turn's words.
+   */
+  pictures: boolean;
+  vercel: boolean;
+  scope: string;
+  replay: boolean;
+}
+
+function toMessages(request: ModelRequest, { claude, pictures, vercel, scope, replay }: Wire): Message[] {
   const blocks = typeof request.system === "string" ? [{ text: request.system, cache: true }] : request.system;
   const system = blocks
     .filter((b) => b.text.length > 0)
@@ -404,7 +453,6 @@ function toMessages(request: ModelRequest, claude: boolean, pictures: boolean, v
         : {}),
     }));
   const out: Message[] = system.length > 0 ? [{ role: "system", content: system }] : [];
-  // ponytail: OpenRouter's own models get no pictures; send them once the catalog knows which of its models read them.
   for (const m of withoutImages(request.messages, request.model, pictures)) {
     const parts: ContentBlock[] = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content;
     const text = parts.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n");
@@ -415,16 +463,17 @@ function toMessages(request: ModelRequest, claude: boolean, pictures: boolean, v
           : [],
       );
       // Its own reasoning goes back unchanged, as OpenRouter asks; another provider's can't be replayed here.
-      const details = parts.flatMap((b) =>
-        !vercel && b.type === "opaque" && b.provider === "openrouter" && Array.isArray(b.data.details)
-          ? b.data.details
-          : [],
-      );
+      const opaque = vercel ? [] : parts.flatMap((b) => (b.type === "opaque" && b.provider === scope ? [b.data] : []));
+      const details = opaque.flatMap((d) => (Array.isArray(d.details) ? d.details : []));
+      const reasoning = replay
+        ? opaque.find((d) => typeof d.reasoning_content === "string")?.reasoning_content
+        : undefined;
       out.push({
         role: "assistant",
         content: text || (calls.length > 0 ? null : ""),
         ...(calls.length > 0 ? { tool_calls: calls } : {}),
         ...(details.length > 0 ? { reasoning_details: details } : {}),
+        ...(typeof reasoning === "string" ? { reasoning_content: reasoning } : {}),
       });
       continue;
     }
@@ -495,19 +544,19 @@ const STRUCTURED_OUTPUT = "structured_output";
 
 function toBody(
   request: ModelRequest,
-  compatible: boolean,
-  pictures: boolean,
+  compatible: CompatibleEndpoint | undefined,
+  wire: Pick<Wire, "pictures" | "scope" | "replay">,
   vercel?: VercelWireOptions,
   answerTool?: Record<string, unknown>,
 ) {
-  const claude = !compatible && isClaude(request.model);
+  const caching = !compatible && isClaude(request.model) && request.promptCache !== false;
   const reasoning = compatible ? undefined : reasoningFor(request.effort, modelInfo(request.model));
   // A workspace endpoint (#432): Chat Completions' own `reasoning_effort`, which OpenAI, vLLM, LiteLLM and most gateways
   // take. `none` is left out, since not every model can turn thinking off, and so is a request with no effort.
   const reasoningEffort = vercel
     ? vercel.reasoningEffort
     : compatible && request.effort && request.effort !== "none"
-      ? effortWithin(request.effort)
+      ? effortWithin(request.effort, compatible.info)
       : undefined;
   // The stable tools first: every model's prefix cache keeps them when a tool group loads.
   const tools = stableToolsFirst(request.tools ?? []).map((t) => ({
@@ -526,7 +575,7 @@ function toBody(
   }
   return {
     model: request.model,
-    messages: toMessages(request, claude, pictures, vercel !== undefined),
+    messages: toMessages(request, { ...wire, claude: caching, vercel: vercel !== undefined }),
     max_tokens: request.maxTokens,
     stream: true as const,
     ...(tools.length > 0 ? { tools } : {}),
@@ -547,7 +596,7 @@ function toBody(
     // Plain Chat Completions sends usage only when asked.
     ...(compatible ? { stream_options: { include_usage: true } } : {}),
     // Claude's automatic caching also covers the growing conversation of a tool loop.
-    ...(claude ? { cache_control: { type: "ephemeral" as const } } : {}),
+    ...(caching ? { cache_control: { type: "ephemeral" as const } } : {}),
   };
 }
 
@@ -641,7 +690,7 @@ export function createOpenRouterProvider(
      * OpenRouter attribution, routing, reasoning or cache markers, usage asked for, and its reported cost ignored.
      * `images`: its model reads pictures, so a tool result's pictures go to it (PDFs still go as their text).
      */
-    compatible?: { id: string; baseURL: string; images?: boolean };
+    compatible?: CompatibleEndpoint;
     vercel?: VercelWireOptions;
   } = {},
 ): ModelProvider {
@@ -650,7 +699,12 @@ export function createOpenRouterProvider(
     id: compatible?.id ?? "openrouter",
     async stream(input, { apiKey, onDelta }): Promise<ModelResult> {
       const request = laidOut(input);
-      const pictures = (vercel?.info.images ?? compatible?.images) === true;
+      // OpenRouter's own models: as its list says (`input_modalities`).
+      const reads =
+        compatible || vercel
+          ? (vercel?.info.images ?? compatible?.images ?? compatible?.info?.images)
+          : modelInfo(request.model)?.images;
+      const pictures = reads === true;
       // Workspace endpoints prove tool calling in their saved test; native JSON Schema is a separate capability.
       const answerTool = compatible?.id === "custom" ? request.outputSchema : undefined;
       const partial: PartialUsage = {
@@ -666,6 +720,12 @@ export function createOpenRouterProvider(
       let text = "";
       const calls: { id: string; name: string; args: string }[] = [];
       const details: Raw[] = [];
+      const scope = compatible?.modelId ?? compatible?.id ?? "openrouter";
+      // Any compatible endpoint that actually streams `delta.reasoning_content` during tool use expects it back on
+      // later turns (DeepSeek, OpenCode Go even before a `/models` refresh, vLLM, LiteLLM); endpoints that never
+      // stream it leave `reasoning` undefined and receive no extra field.
+      const replay = Boolean(compatible?.modelId && request.tools?.length);
+      let reasoning: string | undefined;
       try {
         const client = new OpenAI({
           apiKey,
@@ -675,11 +735,14 @@ export function createOpenRouterProvider(
           ...(vercel ? { logLevel: "off" as const } : {}),
         });
         // An effort the endpoint refused before goes out already mapped, so only the first turn pays for learning it.
-        const body = toBody(request, compatible !== undefined, pictures, vercel, answerTool) as unknown as Record<
+        const body = toBody(request, compatible, { pictures, scope, replay }, vercel, answerTool) as unknown as Record<
           string,
           unknown
         >;
-        const supportKey = compatible && !vercel ? `${compatible.baseURL}|${request.model}` : undefined;
+        const supportKey =
+          compatible && !vercel
+            ? `${compatible.baseURL}|${compatible.modelId ?? request.model}|${compatible.info?.efforts?.join(",") ?? ""}`
+            : undefined;
         const support = supportKey ? effortSupport.get(supportKey) : undefined;
         const asked = typeof body.reasoning_effort === "string" ? body.reasoning_effort : undefined;
         if (support && asked) {
@@ -711,10 +774,18 @@ export function createOpenRouterProvider(
           if (!choice) continue;
           if (choice.finish_reason) finish = choice.finish_reason;
           const delta = choice.delta;
-          if (typeof delta?.content === "string" && delta.content) {
-            text += delta.content;
-            partial.outputChars += delta.content.length;
-            onDelta(delta.content);
+          if (typeof delta?.reasoning_content === "string") {
+            if (replay) reasoning = (reasoning ?? "") + delta.reasoning_content;
+            partial.outputChars += delta.reasoning_content.length;
+          }
+          const said = typeof delta?.content === "string" ? delta.content : textOf(delta?.content);
+          if (said) {
+            text += said;
+            partial.outputChars += said.length;
+            onDelta(said);
+          }
+          if (Array.isArray(delta?.content)) {
+            for (const part of delta.content) partial.outputChars += textOf(obj(part)?.thinking).length;
           }
           for (const tc of delta?.tool_calls ?? []) {
             // Some compatible servers leave out `index`: a new id is a new call, else the last one goes on.
@@ -742,8 +813,9 @@ export function createOpenRouterProvider(
         }
         if (!finish) throw new ProviderError("could not read the model's reply: the stream ended early", true);
         const content: ContentBlock[] = [
-          ...(!vercel && details.length > 0
-            ? [{ type: "opaque" as const, provider: "openrouter", data: { details } }]
+          ...(!vercel && details.length > 0 ? [{ type: "opaque" as const, provider: scope, data: { details } }] : []),
+          ...(reasoning !== undefined && calls.length
+            ? [{ type: "opaque" as const, provider: scope, data: { reasoning_content: reasoning } }]
             : []),
           ...(text ? [{ type: "text" as const, text }] : []),
           ...calls.flatMap((c, i) => {

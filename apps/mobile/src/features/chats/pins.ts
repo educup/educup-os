@@ -1,4 +1,4 @@
-import { type SidebarPins, useChannels, useSetSidebarView, useSidebarView } from "@agenteschat/client";
+import { type SidebarPins, useChannels, useSetSidebarView, useSidebarViewQuery } from "@agenteschat/client";
 import { listsAgent } from "@agenteschat/client/lib/audience";
 
 import {
@@ -43,7 +43,7 @@ export function usePins(): {
   const dir = useDirectory();
 
   const channels = useChannels(orgId).data;
-  const view = useSidebarView(orgId);
+  const view = useSidebarViewQuery(orgId).data;
   const setView = useSetSidebarView(orgId);
   const kept = useRef<string[] | null>(null);
   const shown = useMemo(() => {
@@ -84,7 +84,7 @@ export function usePins(): {
       { key, action: at.shown.favorites.includes(key) ? "remove" : "add" },
     );
   }, []);
-  const chosen = view.favorites != null || view.pins != null;
+  const chosen = view?.favorites != null || view?.pins != null;
   return useMemo(
     () => ({
       favorites: shown.favorites,

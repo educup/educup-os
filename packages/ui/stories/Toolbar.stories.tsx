@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { Button } from "../src/components/Button";
 import { Kbd } from "../src/components/Kbd";
+import { Select } from "../src/components/Select";
 import { FilterToggle, SearchField, Toolbar } from "../src/components/Toolbar";
 
 const meta = {
@@ -80,7 +81,7 @@ export const LongSearchAndLabels: Story = {
     search: search("Quarterly planning notes from the Acme workspace shared by Walter and João"),
     children: (
       <FilterToggle pressed onPressedChange={fn()} count={1280}>
-        Everything that needs a decision from the Acme leadership team
+        Needs a decision from leadership
       </FilterToggle>
     ),
     actions,
@@ -94,7 +95,40 @@ export const LongSearchAndLabels: Story = {
   ],
 };
 
-const FIELD_BOX = { width: 320 };
+// A select whose chosen value is long (an account's name) stays a filter's width beside the next one, its value ending
+// in "…": never taking the row nor running past a phone's screen.
+export const LongChoice: Story = {
+  name: "Selects with a long choice",
+  args: {
+    size: "sm",
+    children: (
+      <>
+        <Select
+          size="sm"
+          aria-label="Account"
+          value="backup"
+          onValueChange={fn()}
+          options={[
+            { value: "all", label: "All accounts" },
+            { value: "backup", label: "Backup account for weekends, long holidays and delivery emergencies at Acme" },
+          ]}
+        />
+        <Select
+          size="sm"
+          aria-label="Period"
+          value="month"
+          onValueChange={fn()}
+          options={[
+            { value: "month", label: "This month" },
+            { value: "last30", label: "Last 30 days" },
+          ]}
+        />
+      </>
+    ),
+  },
+};
+
+const FIELD_BOX = { width: 320, maxWidth: "100%" };
 export const SearchFieldStates: Story = {
   name: "SearchField states",
   args: {},

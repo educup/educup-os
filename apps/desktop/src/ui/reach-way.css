@@ -38,12 +38,12 @@ svg.dk-way__mark {
   flex-direction: column;
 }
 .dk-way__text b {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
 }
 .dk-way__text small {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
   text-wrap: pretty;
@@ -75,7 +75,7 @@ svg.dk-way__mark {
 .dk-way__note,
 .dk-way__line {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
   text-wrap: pretty;
@@ -91,62 +91,24 @@ svg.dk-way__mark {
 }
 /* A command to copy inside a line: the line's own mono size. */
 .dk-way__note .dk-fr__cmd code {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
-/* Waiting for Tailscale: the app and Tailscale joined by the pixel trail, what it waits for, what to do there. */
+/* Waiting for Tailscale: what it waits for, with the spinner. */
 .dk-way__wait {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-}
-/* A drawing: its two 48 px tiles (ADR 0265 §6) with no shadow, the trail between them. */
-.dk-way__hop {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-2);
-}
-.dk-way__hoptile {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 14px 14px 14px 4px;
-  background: var(--tray, var(--sunken));
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.dk-way__trail {
-  display: inline-flex;
-  gap: var(--space-1);
-}
-.dk-way__trail i {
-  width: 6px;
-  height: 6px;
-  background: var(--agent2);
-}
-.dk-way__trail i:nth-child(2) {
-  opacity: 0.7;
-}
-.dk-way__trail i:nth-child(3) {
-  opacity: 0.4;
 }
 .dk-way__now {
   display: flex;
   align-items: center;
   gap: var(--space-2);
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   font-weight: 600;
   color: var(--ink2);
-}
-.dk-way__how {
-  margin: 0;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--muted);
-  text-wrap: pretty;
 }
 
 /* Where the tunnel points, under the address field, with Copy. */
@@ -156,9 +118,7 @@ svg.dk-way__mark {
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.dk-way__tunnel b {
-  color: var(--ink);
-  font-weight: 600;
+.dk-way__target {
   overflow-wrap: anywhere;
   -webkit-user-select: text;
   user-select: text;

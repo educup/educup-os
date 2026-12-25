@@ -6,23 +6,12 @@ import {
   useArtifact,
 } from "@agenteschat/client";
 import { whoSees } from "@agenteschat/client/lib/drive";
+import { formatPercent } from "@agenteschat/client/lib/format";
 import { Image } from "expo-image";
 import { memo, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Platform, Text as RNText, StyleSheet, View } from "react-native";
-import {
-  CHROME_MAX_SCALE,
-  Icon,
-  type IconName,
-  LineIcon,
-  PressScale,
-  SCREEN_X,
-  systemText,
-  Text,
-  useFontScale,
-  useTheme,
-  weights,
-} from "@/ui";
+import { IconButton, PressScale, SCREEN_X, systemText, Text, useFontScale, useInfoHint, useTheme, weights } from "@/ui";
 import { cropLine } from "@/ui/crop";
 import { useContentWidth } from "@/ui/pane";
 import { readableSide } from "@/ui/readable";
@@ -32,12 +21,13 @@ import { useOpenFile } from "../files/open";
 import { PdfCover, useInSight } from "../files/pdf-preview";
 import { pictureKey, useRemoteFile, useTilePicture } from "../files/source";
 import { VideoStill } from "../files/VideoPlayer";
-import { PresentFaces } from "../live-files/shared/HereFaces";
+import { PresentFaces, useInItNow } from "../live-files/shared/HereFaces";
 import { LiveCover } from "../live-files/shared/LiveCover";
 import { Face } from "../shared/Face";
 import { useMeId, useOrgId, useWhen } from "../shared/hooks";
 import { MONO, useSurface } from "../shared/parts";
 import { type CardPreview, cardPreview, cardShape, driveColumns, GRID_GAP, kindKey } from "./logic";
+import type { Uploading } from "./useDriveUpload";
 
 const CROP = cropLine();
 
@@ -55,17 +45,6 @@ export function useDriveGrid() {
   return { columns, points: columns === 1 ? width : (width - GRID_GAP) / 2 };
 }
 
-const KIND_ICON: Record<ReturnType<typeof kindKey>, IconName> = {
-  document: "doc",
-  table: "list",
-  diff: "code",
-  image: "image",
-  spreadsheet: "spreadsheet",
-  slides: "slides",
-  canvas: "canvas",
-  file: "file",
-};
-
 /** A Drive item as it's opened: at its version, its kind and name saying what it is before its details load. */
 export const driveRef = (a: Pick<Artifact, "id" | "kind" | "title" | "version">): FileRef => ({
   id: a.id,
@@ -77,11 +56,11 @@ export const driveRef = (a: Pick<Artifact, "id" | "kind" | "title" | "version">)
 /**
  * A Drive card: the real preview at the item's version (a document's first lines under its title, a table's first
  * rows, a diff's first changed lines, the picture itself, a PDF's first page, a file's type tile, a live file's grid,
- * first slide or canvas map) with a strip for the kind, then the name, who made it, when, and the faces of who is
- * in a live file now (`present`, asked for the whole grid at once); a private one, who sees it after a lock, on lines of
- * its own so it stays whole, as the web card's. A tap opens it as every file opens
- * (`openFile`): a picture or a video in the picture viewer, among the grid's (`siblings`, in the grid's order), a
- * live file on its own screen.
+ * first slide or canvas map), then the name, who made it, when, and the faces of who is in a live file now (`present`,
+ * asked for the whole grid at once); a private one, a lock beside who made it whose tap says who sees it (also in the
+ * card's accessibility label), as the web card's. The kind is only in that label: the preview shows it. A tap opens it
+ * as every file opens (`openFile`): a picture or a video in the picture viewer, among the grid's (`siblings`, in the
+ * grid's order), a live file on its own screen.
  */
 export const DriveCard = memo(function DriveCard({
   artifact: a,
@@ -107,7 +86,9 @@ export const DriveCard = memo(function DriveCard({
   const kind = kindKey(a);
   const author = dir.nameOf(a.createdBy);
   const who = whoSees(t, a, dir.nameOf, useMeId() ?? "");
+  const lock = useInfoHint({ name: who ?? "", text: who ?? "", icon: "lock", size: 12, variant: "footnote" });
   const open = useOpenFile();
+  const inItNow = useInItNow(present);
   return (
     // Opening it is navigation, as every file's: the card gives under the finger, no tap.
     <PressScale
@@ -117,7 +98,7 @@ export const DriveCard = memo(function DriveCard({
       onPress={() => void open(driveRef(a), siblings)}
       {...(onLongPress ? { onLongPress: () => onLongPress(a, () => void open(driveRef(a), siblings)) } : {})}
       accessibilityRole="button"
-      accessibilityLabel={[a.title, t(`mobile.drive.kind.${kind}`), author, who, when.short(a.updatedAt)]
+      accessibilityLabel={[a.title, t(`mobile.drive.kind.${kind}`), author, who, when.short(a.updatedAt), inItNow]
         .filter(Boolean)
         .join(", ")}
       style={styles.card}
@@ -134,19 +115,6 @@ export const DriveCard = memo(function DriveCard({
         <View style={styles.crop}>
           <Preview artifact={a} />
         </View>
-        {/* Keep the label clear of the last row of code or cells. A plain file already shows its type. */}
-        {kind === "file" ? null : (
-          <View style={[styles.kind, { backgroundColor: c.sunken, borderColor: c.line }]}>
-            <Icon name={KIND_ICON[kind]} size={14} color={c.ink2} />
-            <RNText
-              numberOfLines={1}
-              maxFontSizeMultiplier={CHROME_MAX_SCALE}
-              style={[styles.kindText, { color: c.ink2 }]}
-            >
-              {t(`mobile.drive.kind.${kind}`)}
-            </RNText>
-          </View>
-        )}
       </View>
       <Text variant="subhead" numberOfLines={wide ? 3 : 2} style={styles.name}>
         {a.title}
@@ -156,18 +124,10 @@ export const DriveCard = memo(function DriveCard({
         <Text variant="footnote" tone="faint" numberOfLines={wide ? 2 : 1} style={styles.grow}>
           {author ? t("mobile.drive.by", { name: author, when: when.short(a.updatedAt) }) : when.short(a.updatedAt)}
         </Text>
-        <PresentFaces present={present} ring={c.bg} />
+        {who ? lock.button : null}
+        <PresentFaces present={present} ring={c.bg} said />
       </View>
-      {who ? (
-        <View style={styles.who}>
-          <View style={styles.lock}>
-            <LineIcon name="lock" size={12} color={c.faint} variant="footnote" />
-          </View>
-          <Text variant="footnote" tone="faint" style={styles.grow}>
-            {who}
-          </Text>
-        </View>
-      ) : null}
+      {who ? lock.text : null}
     </PressScale>
   );
 });
@@ -227,7 +187,7 @@ function VideoPreview({ artifact: a, ext }: { artifact: Artifact; ext: string })
       onLayout={sight.seen ? undefined : sight.look}
       style={StyleSheet.absoluteFill}
       accessible={false}
-      importantForAccessibility="no-hide-descendants"
+      aria-hidden
     >
       <ContentPreview preview={{ kind: "file", ext }} />
       <VideoStill source={source} stillKey={pictureKey(a.id, a.version)} />
@@ -266,29 +226,34 @@ function ImagePreview({ artifact: a, detail }: { artifact: Artifact; detail?: Ar
 
 /**
  * A file on its way into the Drive, in a card's shape until it's there: a spinner where its preview goes, its name and
- * "Sending the file…".
+ * "Sending the file…", a large one's percentage once it moves, and the × that stops it.
  */
-export function UploadingCard({ name }: { name: string }) {
+export function UploadingCard({ file, onCancel }: { file: Uploading; onCancel: () => void }) {
+  const { name, percent } = file;
   const wide = useDriveGrid().columns === 1;
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { colors: c } = useTheme();
   const surface = usePreviewSurface();
   return (
-    <View
-      style={styles.card}
-      accessible
-      accessibilityLabel={t("mobile.chat.attach.sending", { name })}
-      accessibilityState={{ busy: true }}
-    >
+    <View style={styles.card}>
       <View style={[styles.preview, wide && styles.wide, styles.waiting, surface, { borderColor: c.line2 }]}>
         <ActivityIndicator color={c.faint} />
       </View>
       <Text variant="subhead" numberOfLines={wide ? 3 : 1} style={styles.name}>
         {name}
       </Text>
-      <Text variant="footnote" tone="faint" numberOfLines={wide ? 2 : 1} style={styles.sending}>
-        {t("mobile.chat.uploading")}
-      </Text>
+      <View style={styles.sending}>
+        <Text
+          variant="footnote"
+          tone="faint"
+          numberOfLines={wide ? 2 : 1}
+          style={styles.grow}
+          accessibilityLabel={t("mobile.chat.attach.sending", { name })}
+        >
+          {percent === null ? t("mobile.chat.uploading") : formatPercent(i18n.language, percent)}
+        </Text>
+        <IconButton small icon="x" label={t("drive.cancelUpload", { name })} onPress={onCancel} />
+      </View>
     </View>
   );
 }
@@ -452,22 +417,9 @@ const styles = StyleSheet.create({
   fileWrap: { flex: 1, alignItems: "center", justifyContent: "center", paddingBottom: 16 },
   fileTile: { width: 52, height: 62, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   fileExt: { ...systemText("caption", weights.bold) },
-  kind: {
-    minHeight: 28,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  kindText: { ...systemText("caption", weights.medium), flexShrink: 1 },
   name: { fontWeight: "600", marginTop: 8 },
   by: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
-  // The lock in the face's column, its words under the maker's: 14 + 8 = the face's 16 + 6.
-  who: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginTop: 4 },
-  lock: { width: 14, alignItems: "center" },
   grow: { flex: 1, minWidth: 0 },
   waiting: { alignItems: "center", justifyContent: "center" },
-  sending: { marginTop: 4 },
+  sending: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

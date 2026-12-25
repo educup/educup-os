@@ -8,10 +8,10 @@
 }
 /* A conversation's own header, a channel's or a DM's, stands as tall in both (a DM's face and its line, the glyphs with
    12 over and under them), so moving between them never moves the conversation, and the column's header beside it
-   (`SideHead`) keeps one height. A panel's header (`.thread-head`) keeps its own. */
+   (`SideHead`) keeps one height, while it loads too. A panel's header (`.thread-head`) keeps its own. */
 @media (min-width: 761px) {
-  .shell__main--chat > .channel__header:not(.thread-head) {
-    min-height: calc(var(--control-h-md) + 2 * var(--space-3));
+  :is(.shell__main--chat, .channel__skeleton) > .channel__header:not(.thread-head) {
+    min-height: var(--chat-head-h);
   }
 }
 /* A channel's or a DM's name and the header's glyphs (`.channel__acts`) are an action line: the glyphs share the
@@ -212,9 +212,7 @@ html .channel__icon.ac-btn:focus-visible:not([data-pointed]) {
 }
 .channel__search .search-box__field:focus-within {
   background: var(--field-bg);
-  box-shadow:
-    inset 0 0 0 1px var(--field-line),
-    var(--focus-ring);
+  box-shadow: var(--field-inset), var(--focus-ring);
 }
 .channel__search .search-box__icon {
   left: 10px;
@@ -223,7 +221,7 @@ html .channel__icon.ac-btn:focus-visible:not([data-pointed]) {
 .channel__search .search-box__input {
   min-width: 0;
   height: 26px;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
 }
 .channel__search .ac-token {
   flex: none;

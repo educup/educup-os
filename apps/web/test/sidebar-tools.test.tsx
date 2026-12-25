@@ -4,7 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { ApiError } from "@agenteschat/client";
-import { icons } from "@agenteschat/ui";
+import { icons, installTitleTips, TITLE_TIP_ID, TITLE_TIP_OPEN_MS } from "@agenteschat/ui";
 import { act, cleanup, createEvent, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -132,6 +132,31 @@ describe("the tools on top", () => {
     expect(within(column()).getByRole("link", { name: /^Caixa de entrada/ })).toBeTruthy();
   });
 
+  test("every entry of the column shows the kit's tip on hover, a tile with a count on it too", async () => {
+    const state = seedState({ unreadThreads: 3, waitingThreads: 2 });
+    state.unreadTasks = [{ issueId: "issue-1", unread: 1, mentions: 1 }];
+    await go(state);
+    await collapse();
+    const column = within(nav()).getByRole("toolbar", { name: "Ferramentas" });
+    const entries = [...column.querySelectorAll<HTMLElement>(":scope > a, :scope > button, .sidebar__tile")];
+    expect(entries.some((e) => e.querySelector(".ac-count"))).toBe(true);
+    const off = installTitleTips();
+    try {
+      for (const entry of entries) {
+        await act(async () => fireEvent.pointerOver(entry, { pointerType: "mouse" }));
+        await act(() => new Promise((r) => setTimeout(r, TITLE_TIP_OPEN_MS + 20)));
+        const tip = document.getElementById(TITLE_TIP_ID)?.textContent;
+        expect({ entry: entry.getAttribute("aria-label") ?? entry.className, tip: Boolean(tip?.trim()) }).toEqual({
+          entry: entry.getAttribute("aria-label") ?? entry.className,
+          tip: true,
+        });
+        await act(async () => fireEvent.pointerOut(entry, { pointerType: "mouse", relatedTarget: null }));
+      }
+    } finally {
+      off();
+    }
+  });
+
   test("↑ and ↓ move between the strip's tiles, Home and End to its ends", async () => {
     await go();
     await collapse();
@@ -181,6 +206,8 @@ describe("the tools on top", () => {
     // Approvals is no longer a tool (ADR 0218): the inbox lists them.
     expect(within(dialog).queryByRole("radiogroup", { name: "Aprovações" })).toBeNull();
     expect(offered("Wiki")).toEqual(["Sempre", "Em Mais"]);
+    // Routines is a tool of its own beside the calendar (DIVERGENCE.md).
+    expect(offered("Rotinas")).toEqual(["Sempre", "Em Mais"]);
     const reset = within(dialog).getByRole("button", { name: "Restaurar o padrão" }) as HTMLButtonElement;
     expect(reset.disabled).toBe(true);
 

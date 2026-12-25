@@ -79,7 +79,7 @@
     align-items: center;
     gap: 8px;
     padding: 0 4px;
-    font-size: 15px;
+    font-size: var(--text-base);
     font-weight: 650;
   }
   .shell__bar-name {
@@ -194,7 +194,7 @@
   .channel__title {
     display: block;
     min-width: 0;
-    font-size: 17px;
+    font-size: var(--text-h3);
     overflow-wrap: anywhere;
   }
   /* A DM's name, its pill 8 after it on its capitals, and under it when both don't fit. */
@@ -216,6 +216,13 @@
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent), var(--scroll-strip);
     mask-image: linear-gradient(to bottom, #000 calc(100% - 10px), transparent), var(--scroll-strip);
   }
+  /* As a dialog's (components.css): it ends past a small button's 44 target, the 10 and the 6 that target runs past
+     its 32 plate, or the last message's × (a failed run's) makes it scroll by a sliver. */
+  @media (pointer: coarse) {
+    .channel__messages {
+      padding-bottom: var(--space-4);
+    }
+  }
   .channel__messages .ac-msg:not([data-look="bubbles"], [data-look="compact"]) {
     --msg-lead: calc(var(--name-face) + 10px);
   }
@@ -234,16 +241,13 @@
     padding-inline: 12px;
     column-gap: 10px;
   }
-  /* No room left of a grouped row's receipt for its time here: the receipt's popover says when it went out. */
-  .channel__messages .ac-msg__gutter--aside > .ac-msg__gutter-time {
-    display: none;
-  }
   /* Still 4px short of the words across this narrower gap. */
   .channel__messages .ac-msg__gutter--aside > .ac-msg__aside {
     margin-right: calc(var(--space-1) - 10px);
   }
   .channel__composer {
-    padding: 0 10px calc(env(safe-area-inset-bottom, 0px) + 10px);
+    --composer-side: var(--space-2h);
+    padding: 0 var(--composer-side) calc(env(safe-area-inset-bottom, 0px) + 10px);
   }
   /* The keyboard covers the home bar: no gap above it. */
   :root[data-keyboard] .channel__composer {
@@ -310,13 +314,11 @@
 }
 @media (max-width: 760px), (pointer: coarse) {
   .wiki-editor__text {
-    font-size: 16px;
+    font-size: var(--text-lg);
   }
-  /* No keyboard hints on a touch screen or at phone width (the kit's own: components.css). A hint whose words only
-     follow its keys goes with them. */
+  /* No keyboard hints on a touch screen or at phone width (the kit's own: components.css). */
   .sidebar__goto-keys,
-  .wiki-suggest .ac-kbd,
-  .newag__hint:has(> .ac-kbd) {
+  .wiki-suggest .ac-kbd {
     display: none;
   }
 }
@@ -335,11 +337,11 @@
   .agp-cols {
     grid-template-columns: minmax(0, 1fr);
   }
-  /* The overview in one column: the Ficha between what it does and its recent work. */
+  /* The overview in one column, how it works after its apps. */
   .agp-overview {
     display: flex;
     flex-direction: column;
-    /* The grid's "start" would shrink every card to its content (and the Ficha, sized by its own width, to nothing). */
+    /* The grid's "start" would shrink every card to its content. */
     align-items: stretch;
     gap: 16px;
   }
@@ -386,18 +388,10 @@
     align-self: stretch;
     padding-top: 0;
   }
-  .agp-cell + .agp-cell::before {
-    top: -1px;
-    right: 12px;
-    bottom: auto;
-    left: 12px;
-    width: auto;
-    height: 1px;
-  }
   .agp-tabs .ac-tab {
     height: 44px;
     padding: 0 10px;
-    font-size: 13.5px;
+    font-size: var(--text-sm);
   }
   /* The tokens go on the time's line: beside the words they kept their one line and squeezed a failure's reason to a
      word a line. */
@@ -442,7 +436,7 @@
   .agp-overview {
     display: flex;
     flex-direction: column;
-    /* The grid's "start" would shrink every card to its content (and the Ficha, sized by its own width, to nothing). */
+    /* The grid's "start" would shrink every card to its content. */
     align-items: stretch;
     gap: 16px;
   }
@@ -488,18 +482,10 @@
     align-self: stretch;
     padding-top: 0;
   }
-  .agp-cell + .agp-cell::before {
-    top: -1px;
-    right: 12px;
-    bottom: auto;
-    left: 12px;
-    width: auto;
-    height: 1px;
-  }
   .agp-tabs .ac-tab {
     height: 44px;
     padding: 0 10px;
-    font-size: 13.5px;
+    font-size: var(--text-sm);
   }
   .agp-run {
     grid-template-columns: minmax(0, 1fr) auto;

@@ -3,15 +3,17 @@ import { loneEmojis } from "@agenteschat/client/lib/emoji-text";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { Fragment, memo, type RefObject, useContext, useMemo, useState } from "react";
 import { Pressable, Text as RNText, StyleSheet, View } from "react-native";
-import { Icon, Text } from "@/ui";
+import { type ChipLine, Icon, Text, useTextScale } from "@/ui";
+import { UNDRAWN } from "@/ui/palette";
 import { RADIUS } from "@/ui/radius";
 import { useColors } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 import { ChartCard } from "./ChartCard";
+import { useRowGrows } from "./ClippedMessage";
 import { CodeCard } from "./CodeCard";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { blockGap, blocksOf, CHAT_TEXT_MAX_SCALE, type ChatText, type Inline, loneEmojiText } from "./logic";
-import { useRowLook, WordsSurfaceContext } from "./look";
+import { chipLineOf, useRowLook, WordsSurfaceContext } from "./look";
 import { Spans } from "./MessageSpans";
 import { LitPassageContext, litBlocks } from "./passage-lit";
 import { TableCard } from "./TableCard";
@@ -33,6 +35,7 @@ export const MessageText = memo(function MessageText({
   mentionedAgentIds,
   mentionedUserIds,
   mentionedAt,
+  stamp,
 }: {
   body: string;
   /** The message's `mentionedAgentIds`: its @s name the agents it stored (a personal one too, ADR 0283 §4). */
@@ -62,6 +65,11 @@ export const MessageText = memo(function MessageText({
    * conversation's size; its headings only bolder.
    */
   card?: boolean;
+  /**
+   * The bubble's time, which stands at its end after the words (`MessageRow`): its words, unseen, end the last line
+   * (with room for a receipt's mark when `marks`), so that line breaks before the time rather than under it.
+   */
+  stamp?: { time: string; marks: boolean };
 }) {
   const c = useColors();
   const look = useRowLook();
@@ -81,27 +89,37 @@ export const MessageText = memo(function MessageText({
         ? loneEmojiText(sized, lone)
         : (sized ?? styles.line);
   const fit = sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
+  const textScale = useTextScale();
+  // The line a block's words stand in, for a chip in them (a message's link): a heading's own.
+  const chipLine = chipLineOf(sized, variant, line?.lineHeight, textScale);
+  const chipHead = sized
+    ? chipLineOf(headingOf(sized), variant, undefined, textScale)
+    : card
+      ? chipLine
+      : small
+        ? styles.headingSmall
+        : styles.headingBody;
   // A passage quoted elsewhere and gone to from there: its words on a plate for a moment.
   const passage = useContext(LitPassageContext);
   const passageText = passage?.text;
   const lit = useMemo(() => (passageText ? litBlocks(blocks, passageText) : null), [blocks, passageText]);
   /** The first block of it, which the row measures. */
   const litRef = <T,>(i: number) => (lit?.first === i ? (passage?.block as unknown as RefObject<T | null>) : undefined);
-  const spans = (inline: Inline[], i: number) => {
+  const spans = (inline: Inline[], i: number, at: ChipLine = chipLine) => {
     const runs = lit?.runs.get(i);
-    if (!runs) return words(inline);
+    if (!runs) return words(inline, at);
     return runs.map((run, n) => {
       const key = `run${n}`;
       return run.lit ? (
         <RNText key={key} style={{ backgroundColor: `${c.amber}${passage?.alpha}` }}>
-          {words(run.inline)}
+          {words(run.inline, at)}
         </RNText>
       ) : (
-        <Fragment key={key}>{words(run.inline)}</Fragment>
+        <Fragment key={key}>{words(run.inline, at)}</Fragment>
       );
     });
   };
-  const words = (inline: Inline[]) => (
+  const words = (inline: Inline[], at: ChipLine) => (
     <Spans
       inline={inline}
       channelRefs={channelRefs}
@@ -111,6 +129,7 @@ export const MessageText = memo(function MessageText({
       mentionedUserIds={mentionedUserIds}
       mentionedAt={mentionedAt}
       lone={lone > 0}
+      line={at}
     />
   );
   // A conversation's words in the near-black ink: the pure one read harsh on a bubble's gray, and left the name no
@@ -122,6 +141,14 @@ export const MessageText = memo(function MessageText({
     sized ? headingOf(sized) : card ? null : small ? styles.headingSmall : styles.headingBody,
     styles.heading,
   ];
+  // Nested Text is part of its parent's spoken text (accessibility props on it are ignored): the room is what a screen
+  // reader reads as the time, and the time drawn over it is hidden from them (`MessageRow`'s `stampOf`).
+  const room = (i: number) =>
+    stamp && i === blocks.length - 1 ? (
+      <Text variant="caption" style={styles.room}>
+        {`\u2002${stamp.time}${stamp.marks ? "\u2003\u2002" : ""}`}
+      </Text>
+    ) : null;
   return (
     <View style={styles.wrap}>
       {blocks.map((b, i) => {
@@ -155,7 +182,7 @@ export const MessageText = memo(function MessageText({
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
               <Text key={i} ref={litRef(i)} variant={variant} tone="ink" style={[line, headed, inked, above]} {...fit}>
-                {spans(b.inline, i)}
+                {spans(b.inline, i, chipHead)}
               </Text>
             );
           case "bullet":
@@ -174,6 +201,7 @@ export const MessageText = memo(function MessageText({
                 )}
                 <Text variant={variant} tone={tone} style={[line, styles.item, inked]} {...fit}>
                   {spans(b.inline, i)}
+                  {room(i)}
                 </Text>
               </View>
             );
@@ -212,6 +240,7 @@ export const MessageText = memo(function MessageText({
                 {...fit}
               >
                 {spans(b.inline, i)}
+                {room(i)}
               </Text>
             );
         }
@@ -280,6 +309,7 @@ function Details({
   // Opened, it comes back open when its row comes back into view (`keptOpen`), as the person left it.
   const keep = `details:${body}`;
   const [open, setOpen] = useState(() => keptOpen(keep));
+  const grows = useRowGrows();
   return (
     <View style={styles.details}>
       <Pressable
@@ -287,6 +317,7 @@ function Details({
         accessibilityState={{ expanded: open }}
         onPress={() => {
           tapHaptic();
+          grows?.(!open);
           keepOpen(keep, !open);
           setOpen(!open);
         }}
@@ -353,4 +384,5 @@ const styles = StyleSheet.create({
   chev: { marginTop: 4 },
   pressed: { opacity: 0.6 },
   flip: { transform: [{ rotate: "180deg" }] },
+  room: { color: UNDRAWN },
 });

@@ -10,6 +10,11 @@ import type { EmailWords } from "./index";
 export const words: EmailWords = {
   sentBy: (host) => (host ? atHost(`Inviata dal server ${brand.name}`, "su", host) : `Inviata da ${brand.name}.`),
   fallback: "Il pulsante non funziona? Copia questo indirizzo nel browser:",
+  help: {
+    replyOrApp: ["Domande? Rispondi a questa email o usa ", { b: "Contattaci" }, " nell'app."],
+    app: ["Domande? Usa ", { b: "Contattaci" }, " nell'app."],
+    write: (email) => ["Domande? Scrivi a ", { mail: email }, "."],
+  },
   role: { owner: "proprietario", member: "membro" },
   anAgent: "Un agente",
   someone: "Qualcuno",
@@ -157,7 +162,7 @@ export const words: EmailWords = {
       `${used} su ${size} in uso su ${computer} (${org}). Quando è pieno, gli agenti non possono salvare più nulla.`,
     fills:
       "Di solito lo riempiono: file e progetti degli agenti, cache di gestori di pacchetti, browser e strumenti di build, cartelle node_modules e immagini di container. Chiedi a un agente di svuotare cache e file temporanei e cancellare ciò che nessuno usa più.",
-    bigger: (gb) => `Un altro piano include un disco da ${gb}.`,
+    bigger: (gb) => `Un altro piano include ${gb} di archiviazione.`,
     button: "Vedi cosa occupa spazio",
     why: (org) => `Ricevi questa email perché sei proprietario o admin di ${org}.`,
   },
@@ -200,7 +205,6 @@ export const words: EmailWords = {
     headline: "Il computer dei tuoi agenti è pronto",
     computer: "Il computer dei tuoi agenti",
     body: (org) => ["Il computer di ", { b: org }, " è acceso e configurato, con un utente tutto suo per ogni agente."],
-    facts: { cpus: "CPU", memory: "Memoria", disk: "Disco" },
     next: "Prossimi passi",
     steps: {
       ai: [
@@ -683,8 +687,7 @@ export const words: EmailWords = {
         { b: display },
         ` su ${surface} ha chiesto di creare un account ${brand.name} con questo indirizzo. Se sei tu, scrivi questo codice nella chat lì.`,
       ],
-      onlyYou: "Non sei tu? Non dare questo codice a nessuno. Chi lo scrive ottiene un account con il tuo indirizzo.",
-      small: "Vale per 10 minuti. Se non sei stato tu, ignora questa email.",
+      small: "Vale per 10 minuti. Non darlo a nessuno. Se non sei stato tu, ignora questa email.",
       why: (surface) =>
         `Ricevi questa email perché qualcuno su ${surface} ha scritto questo indirizzo per creare un account ${brand.name}.`,
     },
@@ -692,10 +695,9 @@ export const words: EmailWords = {
       preheader: "Scrivilo nella chat per collegare il tuo account. Vale per 10 minuti.",
       body: (surface, display) => [
         { b: display },
-        ` su ${surface} ha chiesto di parlare con il tuo assistente a nome tuo. Se sei tu, scrivi questo codice nella chat lì. Viene creato il tuo spazio di lavoro e la chat viene collegata a esso.`,
+        ` su ${surface} ha chiesto di parlare con il tuo assistente a nome tuo. Se sei tu, scrivi questo codice nella chat lì.`,
       ],
-      onlyYou: "Non sei tu? Non dare questo codice a nessuno. Chi lo scrive parla con il tuo assistente a nome tuo.",
-      small: "Vale per 10 minuti. Se non sei stato tu, ignora questa email.",
+      small: "Vale per 10 minuti. Non darlo a nessuno. Se non sei stato tu, ignora questa email.",
       why: (surface) =>
         `Ricevi questa email perché qualcuno su ${surface} ha chiesto di collegare il tuo account ${brand.name}.`,
     },

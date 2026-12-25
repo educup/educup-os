@@ -719,7 +719,11 @@ function TaskList({
       </View>
       {sections.length === 0 ? (
         query ? (
-          <NoResults title={t("mobile.issues.noMatch")} label={t("filters.clearSearch")} onPress={() => setQ("")} />
+          <NoResults
+            title={t("common.noMatch", { q: q.trim() })}
+            label={t("filters.clearSearch")}
+            onPress={() => setQ("")}
+          />
         ) : narrowed ? (
           <NoResults icon="filter" title={t("issues.noResults")} label={t("filters.clearAll")} onPress={onAll} />
         ) : (
@@ -957,7 +961,6 @@ function Column({
   unread: ReadonlyMap<string, UnreadTask>;
 }) {
   const { t } = useTranslation();
-  const c = useColors();
   const columnLabel = useColumnLabel();
   const { acts, picked } = useContext(Picking);
   // A task that moves to another stage while the person watches leaves this column and fades into its new one;
@@ -972,7 +975,7 @@ function Column({
     });
   let card = 0;
   return (
-    <View style={[styles.column, { width, backgroundColor: c.sunken }]}>
+    <View style={[styles.column, { width }]}>
       <LayoutAnimationConfig skipEntering>
         {b.groups.length === 0 ? (
           <Animated.View {...fade}>

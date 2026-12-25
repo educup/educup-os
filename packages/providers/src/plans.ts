@@ -1,4 +1,5 @@
 import { AUTO_MODEL } from "./catalog";
+import { type ModelLimits, readModelLimits } from "./model-limits";
 /**
  * Coding plans that think through Claude Code on a computer with the key their
  * owner pastes ("key accounts", ADR 0059). Pure data, read by the runner (where
@@ -38,7 +39,7 @@ export type PlanModelTag = "cheap" | "fast" | "smart";
  */
 export type PlanModelNeed = "globalRegion" | "paidTraining" | "freeTraining";
 
-export interface PlanModel {
+export interface PlanModel extends Omit<ModelLimits, "reasoningContent"> {
   /** What Claude Code sends (`--model`, or `ANTHROPIC_DEFAULT_SONNET_MODEL` for its alias); `[1m]`: a 1M-token window. */
   id: string;
   label: string;
@@ -149,7 +150,12 @@ export const CODING_PLANS = {
     claudeCode: {
       baseUrl: "https://api.minimax.io/anthropic",
       tokenEnv: "ANTHROPIC_AUTH_TOKEN",
-      models: [{ id: "MiniMax-M3.1-Flash[1m]", label: "MiniMax M3.1 Flash", alias: "sonnet" }],
+      // Every M Plan tier has M4 (platform.minimax.io/docs/coding-plan/intro, read 2026-12-16). Its list
+      // (`/v1/models`) needs the key, which only the computer holds, so this table is the plan's whole list.
+      models: [
+        { id: "MiniMax-M3.1-Flash[1m]", label: "MiniMax M3.1 Flash", alias: "sonnet" },
+        { id: "MiniMax-M4[1m]", label: "MiniMax M4", alias: "opus", tag: "smart" },
+      ],
     },
   },
   opencode: {
@@ -355,8 +361,11 @@ export function readPlanModels(plan: CodingPlan, body: unknown): PlanModel[] {
     const needs = known?.needs ?? (maker === "deepseek" ? "globalRegion" : trains);
     const textOnly = known ? known.images === false : maker === "deepseek";
     const name = typeof raw.name === "string" ? raw.name.trim() : "";
+    // Whether it reads pictures is the table's or the maker's (`textOnly`), not the list's.
+    const { reasoningContent: _chatOnly, images: _listed, ...limits } = readModelLimits(raw);
     listed.set(id, {
       id,
+      ...limits,
       label: name && !/\p{C}/u.test(name) ? name.slice(0, 80) : id,
       maker,
       ...(known?.alias ? { alias: known.alias } : {}),

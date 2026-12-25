@@ -56,7 +56,7 @@ import { changeView, proposalWhy, removalOf, reviewWords, settingLineText } from
 import { Button, Icon } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AgentProposalCardView } from "@/components/ActionCard";
 import { ActorWho, AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { ChangeInChat } from "@/components/ChangeLine";
@@ -72,6 +72,7 @@ import { RemoveMemberDialog } from "@/components/RemoveMember";
 import { type RequestAnswer, RequestCard, RequestNote } from "@/components/RequestCard";
 import { DelegateNote, DelegateUndo, useDelegateLine } from "@/components/RightHandDelegate";
 import { useDirectory } from "@/hooks/useDirectory";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import { SETTINGS_SECTIONS } from "@/pages/settings-sections";
@@ -186,8 +187,9 @@ export function RuleChoiceCardView({ message, card }: { message: Message; card: 
           <Button
             key={`${c.key}:${c.line}`}
             size="sm"
-            // Versions that disagree weigh the same: each is a main action.
-            variant={c.key === "just" ? "default" : "primary"}
+            // A rule for every agent is the card's one main action. Versions that disagree weigh the same: keys of one
+            // look, as a question's choices, none of them the one strong button (ADR 0273, addendum's second round).
+            variant={c.key === "all" ? "primary" : "default"}
             disabled={decide.isPending}
             onClick={() => decide.mutate(ruleChoiceDecision(card, c), { onError: failed })}
           >
@@ -571,7 +573,6 @@ export function OpenPageCardView({ message, card }: { message: Message; card: Op
   const go = allowed && path ? () => void navigate({ href: `/org/${org.id}${path}` }) : undefined;
   const agent = dir.anyAgent(message.author.id ?? "");
   const { lead, button } = openPageWords(t, card, message, {
-    by: agent?.name ?? t("channel.unknownAgent"),
     screen,
     locale: i18n.language,
   });
@@ -614,8 +615,13 @@ export function WorkspaceActionCardView({
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const decide = useDecideActionCard(org.id, { ...where, action: card.params.action });
-  const toast = useToast();
-  const failed = (e: unknown) => toast.show(errorText(t, e), "error");
+  // Why a tap was refused, on the card itself: the field and the way out, never only a toast that fades.
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const failed = (e: unknown) => setRefusal(errorText(t, e));
+  const act = (what: "apply" | "dismiss" | "ask") => {
+    setRefusal(null);
+    decide.mutate(what, { onError: failed });
+  };
   const label = t("rightHand.action.title");
   const sentence = (
     <Trans
@@ -637,8 +643,9 @@ export function WorkspaceActionCardView({
     const receipt = actions?.find((a) => a.kind === "workspace.changed");
     const byMe = card.decidedByUserId === me.user.id;
     const name = dir.memberById.get(card.decidedByUserId ?? "")?.name ?? "";
-    const who =
-      card.state === "applied"
+    const who = card.params.stale
+      ? t("rightHand.card.alreadySo")
+      : card.state === "applied"
         ? byMe
           ? t("rightHand.card.appliedByYou")
           : t("rightHand.card.appliedBy", { name })
@@ -658,7 +665,7 @@ export function WorkspaceActionCardView({
         variant={actionCardDestroys(card) ? "danger" : "primary"}
         disabled={decide.isPending}
         loading={decide.isPending && decide.variables === "apply"}
-        onClick={() => decide.mutate("apply", { onError: failed })}
+        onClick={() => act("apply")}
       >
         {t(actionCardApplyKey(card))}
       </Button>
@@ -667,7 +674,7 @@ export function WorkspaceActionCardView({
         variant="ghost"
         disabled={decide.isPending}
         loading={decide.isPending && decide.variables === "dismiss"}
-        onClick={() => decide.mutate("dismiss", { onError: failed })}
+        onClick={() => act("dismiss")}
       >
         {t(mine ? "rightHand.card.dismiss" : "rightHand.card.decline")}
       </Button>
@@ -679,13 +686,7 @@ export function WorkspaceActionCardView({
     </span>
   ) : (
     mine && (
-      <Button
-        size="sm"
-        variant="primary"
-        icon="arrowUp"
-        loading={decide.isPending}
-        onClick={() => decide.mutate("ask", { onError: failed })}
-      >
+      <Button size="sm" variant="primary" icon="arrowUp" loading={decide.isPending} onClick={() => act("ask")}>
         {t("rightHand.action.ask")}
       </Button>
     )
@@ -707,6 +708,13 @@ export function WorkspaceActionCardView({
         title: sentence,
         ...(detail ? { detail } : {}),
       }}
+      body={
+        !answer && refusal ? (
+          <p className="rq__error" role="alert">
+            {refusal}
+          </p>
+        ) : undefined
+      }
       actions={(!answer && decision) || undefined}
       what={label}
       locked={decide.isPending}

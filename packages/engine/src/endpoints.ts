@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { OutboundAddressError } from "@agenteschat/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import {
   catalogWindowOf,
   customModelId,
@@ -13,9 +13,11 @@ import {
   listEndpointModels,
   type ModelInfo,
   parseCustomModel,
+  REASONING_EFFORTS,
   setCustomModels,
   type ToolSpec,
 } from "@agenteschat/providers";
+import { planOf } from "@agenteschat/providers/plans";
 import { recordAudit } from "./audit";
 import { caches } from "./cache";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
@@ -147,32 +149,26 @@ export function reviseEndpoint(before: StoredEndpoint, edit: StoredEndpoint): St
   };
 }
 
-/**
- * The window an endpoint's model runs with: the one an admin typed or its list named, else the catalog model's its id
- * names (a gateway's `cc/claude-opus-5-5` is `claude-opus-5-5`), else none (`DEFAULT_CONTEXT_WINDOW`).
- */
-export const endpointModelWindow = (m: Pick<EndpointModel, "id" | "contextWindow">) =>
-  m.contextWindow ?? catalogWindowOf(m.id);
+type EndpointRow = Pick<typeof schema.providerCredentials.$inferSelect, "id" | "label" | "options">;
 
-/** An endpoint model as the gateway and the pickers read it: endpoint structured output uses tools instead of a native JSON schema. */
-const infoOf = (endpointName: string, m: EndpointModel): ModelInfo => ({
-  provider: "custom",
-  label: m.label ?? m.id,
-  endpoint: endpointName,
-  ...(endpointModelWindow(m) ? { contextWindow: endpointModelWindow(m) } : {}),
-  prices: m.prices ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-  ...(m.prices ? {} : { unpriced: true as const }),
-  serverSideFallback: false,
-  structuredOutput: false,
-  ...(m.images !== undefined ? { images: m.images } : {}),
-});
+/** Keep limits across price and label edits. A different API or new selection needs a fresh reading. */
+export function withEndpoint(options: EndpointRow["options"], endpoint: StoredEndpoint) {
+  const before = options.endpoint;
+  const same =
+    before &&
+    before.style === endpoint.style &&
+    before.baseURL === endpoint.baseURL &&
+    endpoint.models.every((m) => before.models.some((old) => old.id === m.id));
+  return { ...options, endpoint, listed: same ? options.listed : undefined };
+}
 
-/**
- * Puts an organization's endpoint models in memory (`setCustomModels`) from its live `custom` credentials, read like
- * other credential rows (cached 30 s, dropped by `invalidateDefaults` on any key change).
- */
-export async function loadEndpointModels(db: Executor, orgId: string) {
-  const rows = (await caches.credentials.getOrLoad(`${orgId}:endpoints`, () =>
+/** The key still holds this endpoint. Its model list (`options.listed`) may have been read again meanwhile. */
+export const sameEndpoint = (endpoint: StoredEndpoint) =>
+  sql`${schema.providerCredentials.options}->'endpoint' = ${JSON.stringify(endpoint)}::jsonb`;
+
+/** Live endpoints, cached like credentials. Neither the secret nor an unselected model is needed to load the catalog. */
+export const endpointRows = (db: Executor, orgId: string) =>
+  caches.credentials.getOrLoad(`${orgId}:endpoints`, () =>
     db
       .select({
         id: schema.providerCredentials.id,
@@ -187,12 +183,61 @@ export async function loadEndpointModels(db: Executor, orgId: string) {
           isNull(schema.providerCredentials.revokedAt),
         ),
       ),
-  )) as { id: string; label: string; options: { endpoint?: StoredEndpoint } }[];
+  ) as Promise<EndpointRow[]>;
+
+/**
+ * The window an endpoint's model runs with: the one an admin typed or its list named, else the catalog model's its id
+ * names (a gateway's `cc/claude-opus-5-5` is `claude-opus-5-5`), else none (`DEFAULT_CONTEXT_WINDOW`).
+ */
+export const endpointModelWindow = (m: Pick<EndpointModel, "id" | "contextWindow">, listed?: number) =>
+  m.contextWindow ?? listed ?? catalogWindowOf(m.id);
+
+/**
+ * An endpoint model as the gateway and the pickers read it: endpoint structured output uses tools instead of a native
+ * JSON schema. Only the admin picks the models, names, prices and what reads pictures. Listings may supply limits for
+ * those exact ids, under a window the admin typed.
+ */
+function infoOf(row: EndpointRow, m: EndpointModel): ModelInfo {
+  const { listed, endpoint } = row.options;
+  const own = listed?.models.find((entry) => entry.id === m.id);
+  // Go's Anthropic list gives ids only. Its public plan list describes the same models on this exact address.
+  const go = planOf("opencode")?.claudeCode;
+  const plan =
+    endpoint?.style === "anthropic" && endpoint.baseURL === go?.baseUrl
+      ? go.models.find((entry) => entry.id === m.id)
+      : undefined;
+  const contextWindow = endpointModelWindow(m, own?.contextWindow ?? plan?.contextWindow);
+  const output = own?.maxOutputTokens ?? plan?.maxOutputTokens;
+  const maxOutputTokens = output && contextWindow ? Math.min(output, contextWindow) : output;
+  const efforts = own?.efforts ?? plan?.efforts;
+  // The admin's word, else the list's (ADR 0146): tools' pictures go to a model that reads them.
+  const images = m.images ?? own?.images;
+  return {
+    provider: "custom",
+    label: m.label ?? m.id,
+    endpoint: row.label,
+    prices: m.prices ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    ...(m.prices ? {} : { unpriced: true as const }),
+    ...(contextWindow ? { contextWindow } : {}),
+    ...(maxOutputTokens ? { maxOutputTokens } : {}),
+    ...(efforts ? { efforts } : {}),
+    ...(own?.reasoningContent ? { reasoningContent: true } : {}),
+    ...(images !== undefined ? { images } : {}),
+    ...(listed ? { endpointListed: true } : {}),
+    ...(m.images !== undefined ? { images: m.images } : {}),
+    serverSideFallback: false,
+    structuredOutput: false,
+  };
+}
+
+/** Puts an organization's selected endpoint models in memory, including the last known limits. */
+export async function loadEndpointModels(db: Executor, orgId: string) {
+  const rows = await endpointRows(db, orgId);
   setCustomModels(
     orgId,
     Object.fromEntries(
       rows.flatMap((r) =>
-        (r.options.endpoint?.models ?? []).map((m) => [customModelId(r.id, m.id), infoOf(r.label, m)] as const),
+        (r.options.endpoint?.models ?? []).map((m) => [customModelId(r.id, m.id), infoOf(r, m)] as const),
       ),
     ),
   );
@@ -221,7 +266,15 @@ export async function listEndpoint(
       input.apiKey?.trim() || ENDPOINT_NO_KEY,
       endpointFetch(net),
     );
-    return { baseURL, models };
+    return {
+      baseURL,
+      models: models.map(({ id, label, images, contextWindow }) => ({
+        id,
+        ...(label ? { label } : {}),
+        ...(images ? { images } : {}),
+        ...(contextWindow ? { contextWindow } : {}),
+      })),
+    };
   } catch (error) {
     if (error instanceof OutboundAddressError) throw internalAddress(new URL(baseURL).hostname);
     return { baseURL, models: [], error: redactCredentials(error instanceof Error ? error.message : String(error)) };
@@ -337,8 +390,8 @@ export async function checkEndpoint(
   // A test on the previous endpoint or secret must never certify the changed key.
   const [saved] = await db
     .update(credentials)
-    .set({ options: { ...row.options, endpoint: { ...endpoint, models } } })
-    .where(and(where, eq(credentials.secretCiphertext, row.secretCiphertext), eq(credentials.options, row.options)))
+    .set({ options: sql`${credentials.options} || ${JSON.stringify({ endpoint: { ...endpoint, models } })}::jsonb` })
+    .where(and(where, eq(credentials.secretCiphertext, row.secretCiphertext), sameEndpoint(endpoint)))
     .returning({ id: credentials.id });
   if (!saved) throw new ConflictError("The endpoint changed during the test. Test it again.", ENDPOINT_CHANGED);
   caches.credentials.delete(`${orgId}:${credentialId}`);
@@ -369,14 +422,8 @@ export async function updateEndpointModels(
   const next = reviseEndpoint(endpoint, { ...endpoint, models, backgroundTasks });
   const [saved] = await db
     .update(schema.providerCredentials)
-    .set({ options: { ...row.options, endpoint: next } })
-    .where(
-      and(
-        where,
-        eq(schema.providerCredentials.options, row.options),
-        eq(schema.providerCredentials.secretCiphertext, row.secretCiphertext),
-      ),
-    )
+    .set({ options: withEndpoint(row.options, next) })
+    .where(and(where, sameEndpoint(endpoint), eq(schema.providerCredentials.secretCiphertext, row.secretCiphertext)))
     .returning({ id: schema.providerCredentials.id });
   if (!saved) throw new ConflictError("The endpoint changed. Test it again.", ENDPOINT_CHANGED);
   await recordAudit(db, {
@@ -437,12 +484,17 @@ export const endpointPricesToUsd = (p: NonNullable<EndpointModel["prices"]>) => 
   cacheWrite: p.cacheWrite / 1000,
 });
 
-/** What the pickers add for an endpoint's model (ADR 0146): whose credential, its name, and whether it has prices. */
+/**
+ * What the pickers add for a model: the reasoning levels it takes where its row or list names them (the picker offers
+ * only those), and for an endpoint's model (ADR 0146) whose credential, its name, and whether it has prices.
+ */
 export function pickerEndpoint(id: string, info: ModelInfo) {
+  const efforts = info.efforts ? { efforts: REASONING_EFFORTS.filter((e) => info.efforts?.includes(e)) } : {};
   const credentialId = parseCustomModel(id)?.credentialId;
-  if (!credentialId) return {};
+  if (!credentialId) return efforts;
   return {
     endpoint: { credentialId, name: info.endpoint ?? "" },
+    ...efforts,
     ...(info.unpriced ? { unpriced: true } : {}),
   };
 }

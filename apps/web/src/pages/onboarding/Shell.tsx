@@ -22,6 +22,7 @@ import {
 import { type CSSProperties, type ReactNode, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { Trail } from "@/components/arrival/TeamScene";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { agentCoverOptions, facePool } from "@/components/Sky";
 import { reachOf } from "@/lib/look";
@@ -42,17 +43,6 @@ export interface ShellFace {
   name: string;
   look: AgentAppearance | undefined;
   asleep?: boolean;
-}
-
-/** The pixels between the team and a mark on the sky: still, walking while it waits, lit once done. */
-function Trail({ from, state }: { from: number; state: "walk" | "done" }) {
-  return (
-    <span className="team-scene__trail" data-state={state}>
-      {[4, 3, 2, 1, 0].map((n) => (
-        <i className="team-scene__step" key={n} style={{ "--n": from + n } as CSSProperties} />
-      ))}
-    </span>
-  );
 }
 
 /**
@@ -134,7 +124,7 @@ export function World({
                 {marks && marks.ids.length > 0 && (
                   <>
                     <Trail from={0} state={marks.state} />
-                    <span className="connect-scene__marks" aria-hidden="true">
+                    <span className="onbw__marks" aria-hidden="true">
                       {marks.ids.map((id) => (
                         <span key={id} className="team-scene__mark">
                           <ProviderLogo id={id} size="sm" />
@@ -288,10 +278,10 @@ export function Pass({
   cast: readonly ShellFace[];
   computer?: boolean;
 }) {
-  const options = useMemo(() => teamSky(day, 0), [day]);
+  const options = useMemo(() => teamSky(day), [day]);
   return (
     <div className="onb-pass" data-awake={awake ? "" : undefined} aria-hidden="true">
-      <div className="team-scene team-scene--band onb-pass__sky">
+      <div className="team-scene onb-pass__sky">
         <PixelSky options={options} />
         <div className="team-scene__row">
           <div className="team-scene__cast" data-awake={awake ? "" : undefined}>
@@ -455,7 +445,7 @@ export function Photo({
   person: { name: string; image: string | null };
   say?: string;
 }) {
-  const options = useMemo(() => teamSky(1, 0), []);
+  const options = useMemo(() => teamSky(1), []);
   const [lead, ...rest] = cast;
   const face = (a: ShellFace, i: number) => (
     <span
@@ -470,7 +460,7 @@ export function Photo({
   );
   return (
     <div className="onb-pass onb-photo" data-awake="" aria-hidden="true">
-      <div className="team-scene team-scene--band onb-pass__sky">
+      <div className="team-scene onb-pass__sky">
         <PixelSky options={options} />
         <Confetti />
         <div className="team-scene__row">

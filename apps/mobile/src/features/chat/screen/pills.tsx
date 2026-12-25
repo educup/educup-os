@@ -1,29 +1,32 @@
-import type {
-  ChannelMember,
-  DirectMessage,
-  LiveConsult,
-  LiveRun,
-  RosterMember,
-  RunConsultation,
+import {
+  type DirectMessage,
+  type LiveConsult,
+  type LiveRun,
+  type RunConsultation,
+  type ThreadState,
+  useCodingTask,
 } from "@agenteschat/client";
 import { activityVerb } from "@agenteschat/client/lib/activity";
 import { capitalize } from "@agenteschat/client/lib/format";
+import type { GroupFaceMembers } from "@agenteschat/client/lib/group-conversations";
+import type { TFunction } from "i18next";
 import { memo, type ReactNode, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { LivePause } from "@/agent/live";
 import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
-import { Icon, type IconName, Text } from "@/ui";
+import { Icon, type IconName, ProviderLogo, Text } from "@/ui";
+import { type CodingRoot, codingStatus } from "../../coding/logic";
 import { AgentFace, Face } from "../../shared/Face";
 import { GroupFace } from "../../shared/GroupFace";
-import { useColors, useDirectory } from "../../shared/hooks";
+import { useColors, useDirectory, useOrgId } from "../../shared/hooks";
 import { useDmStatusLine } from "../../status/hooks";
 import { type StatusWords, wordsOf } from "../../status/logic";
 import { HeaderPill, LEAD, LEAD_AURA, LEAD_RADIUS } from "../HeaderPill";
 import { workingEntries } from "../logic";
-import { DmBody, DmPersonFace, MembersRow, NamePill } from "./HeaderWho";
+import { DmBody, DmPersonFace, NamePill } from "./HeaderWho";
 import { useValueOf, type ValueStore } from "./hooks";
-import { MEMBER_TILE } from "./who-logic";
+import { BAR_ROW, FRONT_TILE } from "./who-logic";
 import { useLineConsults } from "./work-line";
 
 const ANDROID = Platform.OS === "android";
@@ -54,25 +57,70 @@ interface PillHands {
  * conversation redrawing (an agent's step, someone typing) handed the header a new element each time. Each redraws
  * when what it shows changes.
  */
-export const ThreadPill = memo(function ThreadPill({
-  title,
-  subtitle,
-  label,
-  icon = "reply",
-  ...hands
-}: PillHands & {
+interface ThreadWords extends PillHands {
   title: string;
   subtitle: string | undefined;
   label: string;
   extraActions: number;
   /** Its mark: a thread's reply, a code session's code (ADR 0215), whose pill opens its code. */
   icon?: IconName;
-}) {
+}
+
+export const ThreadPill = memo(function ThreadPill({
+  coding,
+  readOnly = false,
+  state,
+  ...props
+}: ThreadWords & { coding?: CodingRoot | null | undefined; readOnly?: boolean; state?: ThreadState | undefined }) {
+  return coding ? (
+    <CodingThreadPill root={coding} readOnly={readOnly} state={state} {...props} />
+  ) : (
+    <ThreadWordsPill {...props} />
+  );
+});
+
+/** The line opens with "Closed" or "Archived": at the end, a narrow phone's pill cut it off. */
+export const stateLed = (t: TFunction, state: ThreadState | undefined, line: string) =>
+  state && state !== "open" ? `${t(`threads.status.${state}`)} · ${line}` : line;
+
+function CodingThreadPill({
+  root,
+  readOnly,
+  state,
+  ...props
+}: ThreadWords & { root: CodingRoot; readOnly: boolean; state: ThreadState | undefined }) {
+  const { t } = useTranslation();
+  const { data, task } = useCodingTask(useOrgId(), root.id);
+  const name = useDirectory().agentById.get(root.agentId)?.name;
+  if (!data || data.id !== root.id || data.threadId !== root.threadId || task.isError)
+    return <ThreadWordsPill {...props} />;
+  const subtitle = stateLed(t, state, codingStatus(t, data, readOnly, name));
+  return (
+    <ThreadWordsPill
+      {...props}
+      subtitle={subtitle}
+      provider={data.provider}
+      label={t("mobile.chat.headerChannel", { who: who(props.title, subtitle) })}
+    />
+  );
+}
+
+function ThreadWordsPill({
+  title,
+  subtitle,
+  label,
+  icon = "reply",
+  provider,
+  ...hands
+}: ThreadWords & { provider?: string }) {
   if (PERF_BENCH) markChatOpening("pill");
   const c = useColors();
-  const lead = useMemo(() => <Icon name={icon} size={18} color={c.muted} />, [c.muted, icon]);
+  const lead = useMemo(
+    () => (provider ? <ProviderLogo id={provider} size="xs" /> : <Icon name={icon} size={18} color={c.muted} />),
+    [c.muted, icon, provider],
+  );
   return <HeaderPill lead={lead} title={title} subtitle={subtitle} label={label} {...hands} />;
-});
+}
 
 /** What a DM's header is handed to say how the other side is and what the agent does here. */
 interface DmWordsOf {
@@ -244,7 +292,7 @@ export const ChannelPill = memo(function ChannelPill({
   subtitle,
   label,
   group,
-  roster,
+  face,
   extraActions,
   locked = false,
   ...hands
@@ -255,48 +303,26 @@ export const ChannelPill = memo(function ChannelPill({
   locked?: boolean;
   label: string;
   group: { agentIds: string[]; count: number } | null;
-  roster: RosterMember[] | undefined;
+  face: GroupFaceMembers | null;
   extraActions: number;
 }) {
   if (PERF_BENCH) markChatOpening("pill");
   const c = useColors();
-  // A group's "+N" and empty tiles take the sunken tone, which in light is the bars' tone too: on Android's opaque bar
-  // they take the tonal step off it instead, as the kit's fills on a bar do.
-  const tile = Platform.OS === "android" ? c.tonal : undefined;
   // Android: the channel's "#" (a lock when private) is part of its name in the title, muted (`ChannelMark`); iOS's
   // pill leads with it.
   const lead = useMemo(
     () =>
       group ? (
-        <GroupFace agentIds={group.agentIds} count={group.count} size={32} tile={tile} />
+        <GroupFace agentIds={group.agentIds} count={group.count} size={32} />
       ) : ANDROID ? undefined : (
         <Icon name={locked ? "lock" : "hash"} size={18} color={c.muted} />
       ),
-    [c.muted, group, tile, locked],
+    [c.muted, group, locked],
   );
   const mark = useMemo(() => (!group && ANDROID ? <ChannelMark locked={locked} /> : undefined), [group, locked]);
   const trailing = useMemo(
-    () =>
-      !group && roster && roster.length > 0 ? (
-        <View style={styles.faces}>
-          {roster.slice(0, 3).map((r, i) => (
-            // Every face the same size and shape box, ringed in the pill's glass: an agent in its tile
-            // (its body alone stood lower than a person's circle), a person in a circle.
-            <View
-              key={`${r.type}:${r.id}`}
-              style={[
-                styles.pillFace,
-                i > 0 && styles.pillOverlap,
-                { borderColor: c.glassSolid },
-                r.type !== "agent" && styles.round,
-              ]}
-            >
-              <Face who={r} size={20} live={false} />
-            </View>
-          ))}
-        </View>
-      ) : undefined,
-    [group, roster, c.glassSolid],
+    () => (!group && !ANDROID && face ? <GroupFace {...face} size={32} /> : undefined),
+    [group, face],
   );
   return (
     <HeaderPill
@@ -401,32 +427,15 @@ export const DmName = memo(function DmName({
   );
 });
 
-/**
- * A channel's portraits behind its glass name on iOS. Working agents keep their aura. A personal workspace's
- * group conversation (ADR 0159) keeps its own group face on the navigation bar.
- */
-export const ChannelWho = memo(function ChannelWho({
-  roster,
-  group,
-  runs,
-  label,
-  onPress,
-}: WhoHands & {
-  roster: (ChannelMember | null)[] | undefined;
-  group: { agentIds: string[]; count: number } | null;
-  runs: LiveRun[];
-  label: string;
-}) {
+/** A single picture behind the glass name on iOS. Working agents keep their aura. */
+export const ChannelWho = memo(function ChannelWho({ face, runs }: { face: GroupFaceMembers | null; runs: LiveRun[] }) {
   if (PERF_BENCH) markChatOpening("pill");
-  const working = useMemo(() => new Set(runs.map((r) => r.agentId)), [runs]);
-  if (group)
-    return (
-      <Pressable onPress={onPress} accessible={false} accessibilityElementsHidden>
-        <GroupFace agentIds={group.agentIds} count={group.count} size={40} />
-      </Pressable>
-    );
-  if (!roster || roster.length === 0) return null;
-  return <MembersRow roster={roster} working={working} tile={MEMBER_TILE.ios} label={label} onPress={onPress} />;
+  const working = useMemo(() => runs.map((r) => r.agentId), [runs]);
+  return (
+    <View style={styles.portrait}>
+      {face ? <GroupFace {...face} size={FRONT_TILE} working={working} header /> : null}
+    </View>
+  );
 });
 
 /** An iOS channel's name under the bar (`NamePill`): its "#" or lock, its name, and how many are in it ("10 members"). */
@@ -470,10 +479,7 @@ export const ChannelName = memo(function ChannelName({
 });
 
 const styles = StyleSheet.create({
-  pillFace: { borderWidth: 2, borderRadius: 8 },
-  pillOverlap: { marginLeft: -6 },
-  faces: { flexDirection: "row" },
-  round: { borderRadius: 12 },
+  portrait: { height: BAR_ROW, alignItems: "center", justifyContent: "center" },
   // Android's title: the "#" a space's width before the name, in the name's line.
   barMark: { fontWeight: "400", letterSpacing: 0, marginRight: 4 },
   barMarkIcon: { marginRight: 4 },

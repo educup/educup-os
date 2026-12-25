@@ -1,11 +1,12 @@
 import type { Message, TeamCheck } from "@agenteschat/client";
 import { targetKind, teamChecksOf } from "@agenteschat/client/lib/team-checks";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
-import { EventPill, Icon, type IconName, Tip, useMorph } from "@agenteschat/ui";
+import { EventPill, EventPillAction, Icon, type IconName, Tip, useMorph } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { useRef } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useAgo } from "@/hooks/useAgo";
+import { Trans } from "@/i18n/Trans";
 import { useOrg } from "./org-context";
 import "@/chat/agent-talk.css";
 
@@ -23,11 +24,11 @@ const ICONS: Record<ReturnType<typeof targetKind>, IconName> = {
  * line (`EventPill`), what it found and where in a tip.
  */
 export function TeamChecks({ message }: { message: Message }) {
-  const list = teamChecksOf(message.meta);
-  return message.author.type === "agent" && list.length > 0 ? <CheckLines message={message} list={list} /> : null;
+  const list = teamChecksOf(message.meta, message.author.id);
+  return message.author.type === "agent" && list.length > 0 ? <CheckLines list={list} /> : null;
 }
 
-function CheckLines({ message, list }: { message: Message; list: TeamCheck[] }) {
+function CheckLines({ list }: { list: TeamCheck[] }) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   useMorph(box);
@@ -35,13 +36,13 @@ function CheckLines({ message, list }: { message: Message; list: TeamCheck[] }) 
     // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
     <div ref={box} className="ag-lines" role="group" aria-label={t("teamChecks.group")}>
       {list.map((c) => (
-        <TeamCheckRow key={c.id} check={c} selfId={message.author.id} />
+        <TeamCheckRow key={c.id} check={c} />
       ))}
     </div>
   );
 }
 
-function TeamCheckRow({ check, selfId }: { check: TeamCheck; selfId: string | null }) {
+function TeamCheckRow({ check }: { check: TeamCheck }) {
   const { t } = useTranslation();
   const ago = useAgo();
   const { org } = useOrg();
@@ -51,28 +52,22 @@ function TeamCheckRow({ check, selfId }: { check: TeamCheck; selfId: string | nu
   const when = ago(match.at);
   const values = { target, when, who: match.agentName ?? "" };
   // Whoever it was can't be shown: a personal workspace (ADR 0159) has no team to name.
-  const key = !match.agentId
-    ? modeKey(org, "teamChecks.someone")
-    : match.agentId === selfId
-      ? "teamChecks.self"
-      : "teamChecks.teammate";
+  const key = !match.agentId ? modeKey(org, "teamChecks.someone") : "teamChecks.teammate";
   const detail = [match.summary, match.channelName ? t("teamChecks.inChannel", { channel: match.channelName }) : null]
     .filter(Boolean)
     .join(" · ");
   const sentence = <Trans i18nKey={key as "teamChecks.teammate"} values={values} components={{ b: <b /> }} />;
   return (
     <EventPill
-      className="cn-pill cn-pill--part"
+      className="cn-pill cn-pill--part ac-eventpill--start"
       mark={<Icon name={ICONS[targetKind(target)]} size={14} />}
       actions={
         match.channelId ? (
-          <Link
-            to="/org/$orgId/c/$channelId"
-            params={{ orgId: org.id, channelId: match.channelId }}
-            className="ac-eventpill__action"
-          >
-            {t("teamChecks.open")}
-          </Link>
+          <EventPillAction asChild>
+            <Link to="/org/$orgId/c/$channelId" params={{ orgId: org.id, channelId: match.channelId }}>
+              {t("teamChecks.open")}
+            </Link>
+          </EventPillAction>
         ) : undefined
       }
     >

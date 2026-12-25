@@ -448,7 +448,11 @@ export function externalAgentRoutes(deps: AppDeps) {
       return c.json(await revokeExternalToken(d, c.get("user").id, orgId, agentId), 200);
     },
   );
-  const quotaDeps = { db: deps.db, rateLimiter: deps.adapters.rateLimiter };
+  const quotaDeps = {
+    db: deps.db,
+    rateLimiter: deps.adapters.rateLimiter,
+    mcpCallsPer10Min: deps.config.APPS_MCP_CALLS_PER_10_MIN,
+  };
   app.openapi(
     createRoute({
       method: "get",

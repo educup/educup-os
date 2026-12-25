@@ -8,6 +8,7 @@ import {
   type ChatTone,
   chatLookOf,
   DEFAULT_TEXT_SIZE,
+  dockRequestsOf,
   facesShown,
   openAtOf,
   textSizeOf,
@@ -46,7 +47,7 @@ import { wallpaperVars } from "@/lib/wallpaper-paint";
 /**
  * Aparência › Conversa (ADR 0159 addendum of 2026-12-13): how conversations look to me, on every device. Channels and
  * DMs side by side as they look now, drawn by the conversation's own code over the background, then one control for
- * each choice: each kind's style (a DM has two speakers, so bubbles say who spoke) and in Bolhas its Clara or Forte,
+ * each choice: each kind's style (a DM has two speakers, so bubbles say who spoke) and in Bolhas its tone,
  * the size of the words, the background, whole messages, where a conversation opens and how agents talk to me. The
  * phone's twin is Você › Aparência › Conversa.
  */
@@ -75,6 +76,7 @@ export function ChatLookSettings() {
   };
   const styles = CHAT_STYLES.map((s) => ({ value: s, label: names[s] }));
   const tones = [
+    { value: "ink", label: t("settings.account.chat.toneInk") },
     { value: "light", label: t("settings.account.chat.toneLight") },
     { value: "strong", label: t("settings.account.chat.toneStrong") },
   ];
@@ -220,6 +222,13 @@ export function ChatLookSettings() {
         >
           <Switch checked={prefs?.fullMessages === true} onCheckedChange={(on) => save({ fullMessages: on })} />
         </SettingRow>
+        <SettingRow
+          id="look-dock"
+          title={t("settings.account.chat.dockRequests")}
+          hint={t("settings.account.chat.dockRequestsHelp")}
+        >
+          <Switch checked={dockRequestsOf(prefs)} onCheckedChange={(on) => save({ dockRequests: on })} />
+        </SettingRow>
         <SettingRow id="look-open-at" title={t("settings.account.chat.openAt")}>
           <Select
             size="sm"
@@ -281,9 +290,9 @@ function LookPreview({
   const faces = facesShown(style, dm);
   const look = { style, tone, mine: agentGradient(dm ? SAMPLE_AGENT.color : "sky")[1], names: !dm, faces };
   const talk: SampleLine[] = [
-    { who: "me", text: t("settings.account.chat.sample.ask"), time: "14:30" },
-    { who: "agent", text: t("settings.account.chat.sample.answer"), time: "14:31" },
-    { who: "me", text: t("settings.account.chat.sample.go"), time: "14:32" },
+    { who: "me", text: t("settings.account.chat.sample.ask") },
+    { who: "agent", text: t("settings.account.chat.sample.answer") },
+    { who: "me", text: t("settings.account.chat.sample.go") },
   ];
   return (
     <figure className="chat-look__preview">

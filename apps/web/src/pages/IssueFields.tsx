@@ -313,7 +313,6 @@ export function ParentField({
       labels={{
         search: t("issues.after.search"),
         searchPlaceholder: t("issues.after.search"),
-        noResults: t("issues.after.noResults"),
         list: label,
       }}
     />

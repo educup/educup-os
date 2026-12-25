@@ -1,5 +1,11 @@
 import type { ThreadActor, ThreadInfo } from "@agenteschat/client";
-import { useChannels, useMarkAllThreadsRead, useThreadList, useUnreadThreads } from "@agenteschat/client";
+import {
+  useChannels,
+  useMarkAllThreadsRead,
+  useTasksUnread,
+  useThreadList,
+  useUnreadThreads,
+} from "@agenteschat/client";
 import { threadWorkState } from "@agenteschat/client/lib/agent-work";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import type { InboxFilter } from "@agenteschat/client/lib/notifications";
@@ -22,7 +28,7 @@ import {
   PageHeader,
   Refreshing,
   SearchField,
-  Segmented,
+  Tabs,
   Toolbar,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -41,8 +47,8 @@ import { useAgo } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useRowAction } from "@/hooks/useRowAction";
 import { useRowPaint } from "@/hooks/useRowPaint";
-import { useDocumentTitle } from "@/lib/desktop";
 import { useOpenParam } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
 import "./notifications.css";
@@ -100,7 +106,7 @@ export function ThreadsPage({
       else next.add(key);
       return next;
     });
-  useDocumentTitle([t("notifications.title"), t("threads.title"), org.name].join(" · "));
+  usePageTitle([t("threads.title"), t("notifications.title")]);
   const filters = {
     tab,
     ...(channel[0] ? { channelId: channel[0] } : {}),
@@ -115,7 +121,8 @@ export function ThreadsPage({
   const groups = useMemo(() => byPlace(threads), [threads]);
   const controls = useThreadControls();
   const toast = useToast();
-  const unread = useUnreadThreads(org.id).data?.count ?? 0;
+  // The button reads the tasks' conversations too, so it stays while one has something unread.
+  const unread = (useUnreadThreads(org.id).data?.count ?? 0) + useTasksUnread(org.id).unread;
   const markAllRead = useMarkAllThreadsRead(org.id);
   const selected = threads.filter((x) => picked.has(x.id));
   const filtered = Boolean(channel.length || agent.length || needsYou || mine || query);
@@ -193,17 +200,17 @@ export function ThreadsPage({
           }
           actions={markAll}
         />
-        <div className="threads-tabs">
-          <Segmented
-            label={t("threads.tabsLabel")}
-            value={tab}
-            onValueChange={(v) => {
-              setTab(v);
-              setOpenId(null);
-            }}
-            options={THREAD_TABS.map((v) => ({ value: v, label: t(`threads.tabs.${v}`) }))}
-          />
-        </div>
+        <Tabs
+          label={t("threads.tabsLabel")}
+          value={tab}
+          onValueChange={(v) => {
+            setTab(v);
+            setOpenId(null);
+          }}
+          items={THREAD_TABS.map((v) => ({ value: v, label: t(`threads.tabs.${v}`) }))}
+        >
+          {null}
+        </Tabs>
         {!nothingYet && (
           <Toolbar
             search={
@@ -236,7 +243,6 @@ export function ThreadsPage({
                       clearLabel={copy.clearOf(t("threads.filterChannel"))}
                       searchLabel={copy.searchLabel}
                       searchPlaceholder={copy.searchPlaceholder}
-                      noResults={copy.noResults}
                     />
                   ),
                 },
@@ -254,7 +260,6 @@ export function ThreadsPage({
                       clearLabel={copy.clearOf(t("threads.filterAgent"))}
                       searchLabel={copy.searchLabel}
                       searchPlaceholder={copy.searchPlaceholder}
-                      noResults={copy.noResults}
                     />
                   ),
                 },
@@ -664,9 +669,7 @@ function ThreadsEmpty({
             </Button>
           )
         }
-      >
-        {t("threads.empty.all")}
-      </EmptyState>
+      />
     );
   }
   return (

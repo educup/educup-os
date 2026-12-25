@@ -2,6 +2,9 @@ export function canModerate(org: { role?: string; permissions?: readonly string[
   return org?.role === "owner" || org?.permissions?.includes("administrator") === true;
 }
 
+/** What a report is about: a message (its author when a person) or a person. */
+export type ReportTarget = { messageId: string; personId: string | null } | { userId: string };
+
 export function reportTarget(
   message: {
     id: string;

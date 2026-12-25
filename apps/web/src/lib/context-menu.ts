@@ -11,7 +11,8 @@ import { STORAGE_KEYS, storage } from "./storage";
  */
 export type MenuEntry =
   | { kind: "item"; id: string; label: string; icon?: IconName; danger?: boolean; disabled?: boolean; run: () => void }
-  | { kind: "header"; label: string }
+  /** `plain`: a line about what the menu is of, under its name, as it is written. */
+  | { kind: "header"; label: string; plain?: boolean }
   | { kind: "separator" }
   | {
       kind: "reactions";
@@ -81,11 +82,13 @@ export function toSystem(entries: MenuEntry[]): { items: SystemItem[]; runs: Map
 
 /**
  * Where the system's menu keeps its place: typing (spelling, paste) and, in the browser, links, images, video and
- * code (open in a new tab, copy the address, save the image).
+ * code (open in a new tab, copy the address, save the image). Not inside something whose own menu is its whole point
+ * (`data-own-menu`: a call's tile, whose face is a picture and whose camera is a video).
  */
 export function keepsSystemMenu(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (inTextField(target)) return true;
+  if (target.closest("[data-own-menu]")) return false;
   return !inDesktopApp() && Boolean(target.closest("a[href], img, video, pre, code"));
 }
 

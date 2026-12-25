@@ -2,6 +2,7 @@ import {
   AGENT_MEDIA_LEVELS,
   AGENT_SORTS,
   AGENT_STYLES,
+  agentCamera,
   agentDetail,
   agentRights,
   agentView,
@@ -106,6 +107,7 @@ import {
   setShowActivity,
   setStartPage,
   setWorkspaceApprovalsLevel,
+  setWorkThread,
   sidebarPlaceAllowed,
   speakerOf,
   speechOwnerIn,
@@ -120,6 +122,7 @@ import {
 } from "@agenteschat/engine";
 import { contextWindowOf, nanoUsdToUsd, PROVIDERS, pricesAt, usdToNanoUsd } from "@agenteschat/providers";
 import { createRoute, z } from "@hono/zod-openapi";
+import { CallPace } from "./call-schemas";
 import {
   type AppDeps,
   body,
@@ -152,6 +155,7 @@ import {
   StartChoice,
   Wallpaper,
   WorkState,
+  WorkView,
 } from "./schemas";
 
 const usd = (nano: number | null) => (nano === null ? null : nanoUsdToUsd(nano));
@@ -495,6 +499,10 @@ const AgentDetail = z
     }),
     callLook: z.enum(["calm", "natural", "expressive"]).openapi({
       description: "How lively its face is in calls: how often it nods and glances.",
+    }),
+    callPace: CallPace.openapi({ description: "How fast it speaks in calls." }),
+    cameraScene: z.string().nullable().openapi({
+      description: "The room its camera shows in calls: the one in use (its default when nobody chose one).",
     }),
   })
   .openapi("AgentDetail");
@@ -911,8 +919,7 @@ export function managementRoutes(deps: AppDeps) {
               description: "Open proposals the viewer can see and decide (`GET …/proposals`, `canDecide`).",
             }),
             code: z.boolean().openapi({
-              description:
-                "Whether Code has anything for the viewer (ADR 0215): an agent that programs on a computer, or an open session they take part in. The apps offer Code only then.",
+              description: "Whether the viewer takes part in an open legacy code session (ADR 0342).",
             }),
           }),
         ),
@@ -1828,7 +1835,11 @@ export function managementRoutes(deps: AppDeps) {
       const d = await agentDetail(db, userId, orgId, agentId);
       const [display] = await withAgentMarks(db, orgId, [d.agent]);
       const v = agentView(display ?? d.agent);
-      const [seesCost, viewer] = await Promise.all([canViewCost(db, userId, orgId), getMembership(db, userId, orgId)]);
+      const [seesCost, viewer, camera] = await Promise.all([
+        canViewCost(db, userId, orgId),
+        getMembership(db, userId, orgId),
+        agentCamera(db, orgId, agentId),
+      ]);
       const seesDetails = seesAgentDetails(d.agent, userId, viewer);
       // A private agent's link opens nothing for who sees neither its details nor its facts.
       if (hidesAgentPage(d.agent, userId, viewer)) throw new NotFoundError("Agent not found");
@@ -1881,6 +1892,8 @@ export function managementRoutes(deps: AppDeps) {
           wakeOnReply: v.wakeOnReply,
           voiceId: v.voiceId,
           callLook: v.callLook,
+          callPace: v.callPace,
+          cameraScene: camera?.scene ?? null,
           channels: d.channels,
           createdAt: v.createdAt.toISOString(),
           createdByUserId: seesUsage ? d.createdByUserId : null,
@@ -2162,13 +2175,44 @@ export function managementRoutes(deps: AppDeps) {
   app.openapi(
     createRoute({
       method: "post",
+      path: "/organizations/{orgId}/runs/{runId}/work-thread",
+      tags: ["Usage"],
+      security,
+      summary: "Continue a live job in its progress card's thread or return it to the main conversation",
+      description:
+        "Only the requester. Open questions and approvals follow the work. Setting the same destination twice is safe.",
+      request: { params: OrgParams.extend({ runId: z.uuid() }), body: body(z.object({ inThread: z.boolean() })) },
+      responses: {
+        200: json(
+          z.object({
+            work: WorkView,
+            messageIds: z.array(z.uuid()),
+            threadAfterReturn: z.object({ replyCount: z.number().int(), idle: z.boolean() }).nullable().optional(),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, runId } = c.req.valid("param");
+      const { inThread } = c.req.valid("json");
+      return c.json(
+        await setWorkThread({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, runId, inThread),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
       path: "/organizations/{orgId}/runs/{runId}/continue",
       tags: ["Usage"],
       security,
       summary:
-        "Continue a run a person stopped, or one that reached its step limit or stopped because it got stuck (same people as stopping it): a new run of the agent picks up where it stopped",
+        "Continue a run a person stopped, or one that reached its step limit or stopped because it got stuck, or an answer cut off midway (same people as stopping it): a new run of the agent picks up where it stopped",
       description:
-        "Only for a run stopped by a person while it worked, one that ended at its step limit (its reply has `meta.stepLimit`, with `stuck: true` when it stopped because it went in circles), or a catch-up skipped as already handled (\"Responder mesmo assim\" on its note, `meta.usageWait.closed`, ADR 0136: also anyone who asked in it, for 7 days; the new run reads the catch-up and can't pass, and that conversation isn't skipped again for 7 days); once per reply (`meta.canceled.continuedRunId`, `meta.stepLimit.continuedRunId`, `meta.usageWait.continuedRunId`). 409 `run.not_continuable` otherwise, 409 `run.agent_busy` while the agent already works in that conversation. The channel hears `run.continued`.",
+        "Only for a run stopped by a person while it worked, one that ended at its step limit (its reply has `meta.stepLimit`, with `stuck: true` when it stopped because it went in circles), an answer its AI's program or a server restart cut off midway (`continuable` in its `meta.brainInterrupted` or `meta.interrupted`), or a catch-up skipped as already handled (\"Responder mesmo assim\" on its note, `meta.usageWait.closed`, ADR 0136: also anyone who asked in it, for 7 days; the new run reads the catch-up and can't pass, and that conversation isn't skipped again for 7 days); once per reply (`meta.canceled.continuedRunId`, `meta.stepLimit.continuedRunId`, `meta.usageWait.continuedRunId`). 409 `run.not_continuable` otherwise, 409 `run.agent_busy` while the agent already works in that conversation. The channel hears `run.continued`.",
       request: { params: OrgParams.extend({ runId: z.uuid() }) },
       responses: { 200: json(z.object({ runId: z.uuid() })), ...errors },
     }),

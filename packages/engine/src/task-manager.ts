@@ -378,7 +378,8 @@ const CARD_OF_RUN = sql`(case when r.status in ('waiting_approval', 'waiting_inp
  * room, not a background run), as `anchorsSql`'s `handed_at`. An agent's line counts that work from there.
  */
 // Built when first asked, not as the module loads: `agent-work` may still be loading then (an import cycle).
-const handedAt = () => sql`(case when not r.background and ${agentsOnlyIn("c")} and c.dm_key not like 'routine|%' then (
+const handedAt = () => sql`(case when not r.background and ${agentsOnlyIn("c")} and c.dm_key not like 'routine|%'
+  and c.dm_key not like 'mail|%' then (
     select max(ac.created_at) from ${agentConsultations} ac where ac.org_id = r.org_id and ac.target_run_id = r.id) end)`;
 
 /** The runs the caller sees, by status (`active`: still on; else ended since `since`). */
@@ -660,11 +661,12 @@ export function waitModel(wait: Pick<StoredWait, "scope" | "plan" | "model">) {
 }
 
 /** Why a run waits. How far a pause got is on its step, written even for a parked run with no card (a routine's). */
-async function waitOf(db: Database, orgId: string, r: Row): Promise<TaskWait | null> {
+async function taskWaitOf(db: Database, orgId: string, r: Row): Promise<TaskWait | null> {
   const wait = parsed(r.wait);
   if (r.status !== "waiting_input" || !wait?.code) return null;
   const pause = parsed(r.wait_pause);
-  const maintenance = waitMaintenance(r, wait.moving);
+  // A wait for its computer that began before we said what we do to it (a reconnect, then our word) says it too.
+  const maintenance = waitMaintenance(r, wait.moving || wait.code === "machine_offline");
   return {
     code: wait.code,
     key: str(wait.waitKey),
@@ -690,7 +692,7 @@ async function waitOf(db: Database, orgId: string, r: Row): Promise<TaskWait | n
   };
 }
 
-/** The wait began away for what we do to its computer (`wait.moving`) and that is still said (`shownMaintenance`). */
+/** The wait is for its computer, away for what we do to it, and that is still said (`shownMaintenance`). */
 function waitMaintenance(r: Pick<Row, "machine_said_at" | "machine_maintenance">, moving: boolean | undefined) {
   if (!moving || !r.machine_said_at) return null;
   // Away: the wait began so, and the runs' own wake tells it when it is back.
@@ -786,7 +788,7 @@ export async function taskManager(
       canStop: truthy(r.manages) || r.requester_id === userId || ownsAgent(ownerOfRow(r), userId, membership.roleIds),
       held: heldOf(r),
       line: null,
-      wait: await waitOf(db, orgId, r),
+      wait: await taskWaitOf(db, orgId, r),
       work: workOf(r),
     })),
   );

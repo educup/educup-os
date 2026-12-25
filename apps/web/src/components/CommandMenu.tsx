@@ -5,6 +5,7 @@ import {
   useRecents,
   useSetChatPrefs,
   useSidebarItems,
+  useSurfaceLinks,
   useWikiTitles,
 } from "@agenteschat/client";
 import { AGENT_SECTIONS, AGENT_TABS, PERSONAL_AGENT_TABS } from "@agenteschat/client/lib/agent-edit";
@@ -18,6 +19,7 @@ import { settingsSectionNameKey } from "@agenteschat/client/lib/personal-view";
 import { recentFace, recentName, recentTarget, recentWhere } from "@agenteschat/client/lib/recents";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { offersCode } from "@agenteschat/client/lib/sidebar-items";
+import { linksShown } from "@agenteschat/client/lib/surface-links";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { Avatar, CommandPalette, Icon, type PaletteItem } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
@@ -25,6 +27,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { useAppStore } from "@/components/app-store-context";
+import { useHelpItems } from "@/components/Help";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { goToTarget } from "@/components/NotificationOpen";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
@@ -90,6 +93,8 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
   const channels = useChannels(org.id);
   const setPrefs = useSetChatPrefs(org.id);
   const server = useAuthConfig().data;
+  // Linked accounts only for an account some bridged surface lets link, as in the settings list.
+  const links = linksShown(useSurfaceLinks().data);
   // Code only where it has anything for me, as in the sidebar (ADR 0215 §12).
   const code = offersCode(useOverview(org.id).data?.code, useSidebarItems(org.id).data);
   const navigate = useNavigate();
@@ -100,6 +105,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
   // The wiki only when the palette is open (no request on every page).
   const wiki = useWikiTitles(org.id, true);
   const recents = useRecents(org.id, true);
+  const help = useHelpItems();
 
   const goTo = t("palette.goTo");
   const items = useMemo(() => {
@@ -212,6 +218,60 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
         mark: <Icon name="plus" size={16} />,
         onSelect: () => void navigate({ to: "/org/$orgId/wiki", params: { orgId }, search: { new: "" } }),
       });
+    // Before the agents' options: a section's name an agent's tab shares ("Aplicativos") finds the section first.
+    const settingsGroup = t("palette.settingsGroup");
+    for (const s of SETTINGS_SECTIONS) {
+      if (!s.allowed(org, server) || (s.id === "links" && !links)) continue;
+      // Every section, by the name its settings list shows (a personal workspace's About you, ADR 0159), found by its
+      // usual name too, and by what it holds ("time zone", "key").
+      const label = t(settingsSectionNameKey(org, s.id));
+      const usual = t(`settings.section.${s.id}`);
+      list.push({
+        key: `s:${s.id}`,
+        group: settingsGroup,
+        label,
+        keywords: [
+          s.id,
+          label === usual ? "" : usual,
+          t("palette.settingsKeywords"),
+          t(`settings.sectionText.${s.id}`, { defaultValue: "" }),
+          s.id === "usage" ? t("palette.keysKeywords") : "",
+          s.id === "account" ? t("palette.accountKeywords") : "",
+          s.id === "vault" ? t("palette.vaultKeywords") : "",
+        ].join(" "),
+        mark: s.id === "account" ? <MyFace size="xs" /> : <Icon name={s.icon} size={16} />,
+        onSelect: () => void navigate({ to: "/org/$orgId/settings/$section", params: { orgId, section: s.id } }),
+      });
+    }
+    // The theme, changed right here (the one not in use now).
+    const themes: [ThemePreference, string][] = [
+      ["system", t("shell.themeSystem")],
+      ["light", t("shell.themeLight")],
+      ["dark", t("shell.themeDark")],
+    ];
+    for (const [value, name] of themes) {
+      if (value === theme.preference) continue;
+      list.push({
+        key: `th:${value}`,
+        group: settingsGroup,
+        label: t("palette.themeOption", { theme: name }),
+        keywords: [t("palette.themeKeywords"), t("palette.settingsKeywords")].join(" "),
+        mark: <Icon name="bulb" size={16} />,
+        onSelect: () => theme.setPreference(value),
+      });
+    }
+    // The view filter, one click either way, only for whoever sees channels as an administrator.
+    if ((channels.data ?? []).some((c) => c.seenAsAdmin)) {
+      const hide = !hidesAdminChannels(org.chatPrefs);
+      list.push({
+        key: "do:hide-admin-channels",
+        group: settingsGroup,
+        label: t(hide ? "shell.hideAdminChannels" : "shell.showAdminChannels"),
+        keywords: [t("palette.hideAdminChannelsKeywords"), t("palette.settingsKeywords")].join(" "),
+        mark: <Icon name={hide ? "eyeOff" : "eye"} size={16} />,
+        onSelect: () => setPrefs.mutate({ hideAdminChannels: hide }),
+      });
+    }
     // Each agent's own options, only for a typed query ("ada model", "instructions"), and worked out only then: some
     // twenty for each agent.
     const agentOptions = () => {
@@ -285,61 +345,8 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
       }
       return own;
     };
-    // After them: the settings and what can be done from here.
+    // After them: what can be done from here.
     const rest: PaletteItem[] = [];
-    const settingsGroup = t("palette.settingsGroup");
-    for (const s of SETTINGS_SECTIONS) {
-      if (!s.allowed(org, server)) continue;
-      // Every section, by the name its settings list shows (a personal workspace's About you, ADR 0159), found by its
-      // usual name too, and by what it holds ("time zone", "key").
-      const label = t(settingsSectionNameKey(org, s.id));
-      const usual = t(`settings.section.${s.id}`);
-      rest.push({
-        key: `s:${s.id}`,
-        group: settingsGroup,
-        label,
-        keywords: [
-          s.id,
-          label === usual ? "" : usual,
-          t("palette.settingsKeywords"),
-          t(`settings.sectionText.${s.id}`, { defaultValue: "" }),
-          s.id === "usage" ? t("palette.keysKeywords") : "",
-          s.id === "account" ? t("palette.accountKeywords") : "",
-          s.id === "vault" ? t("palette.vaultKeywords") : "",
-        ].join(" "),
-        mark: s.id === "account" ? <MyFace size="xs" /> : <Icon name={s.icon} size={16} />,
-        onSelect: () => void navigate({ to: "/org/$orgId/settings/$section", params: { orgId, section: s.id } }),
-      });
-    }
-    // The theme, changed right here (the one not in use now).
-    const themes: [ThemePreference, string][] = [
-      ["system", t("shell.themeSystem")],
-      ["light", t("shell.themeLight")],
-      ["dark", t("shell.themeDark")],
-    ];
-    for (const [value, name] of themes) {
-      if (value === theme.preference) continue;
-      rest.push({
-        key: `th:${value}`,
-        group: settingsGroup,
-        label: t("palette.themeOption", { theme: name }),
-        keywords: [t("palette.themeKeywords"), t("palette.settingsKeywords")].join(" "),
-        mark: <Icon name="bulb" size={16} />,
-        onSelect: () => theme.setPreference(value),
-      });
-    }
-    // The view filter, one click either way, only for whoever sees channels as an administrator.
-    if ((channels.data ?? []).some((c) => c.seenAsAdmin)) {
-      const hide = !hidesAdminChannels(org.chatPrefs);
-      rest.push({
-        key: "do:hide-admin-channels",
-        group: settingsGroup,
-        label: t(hide ? "shell.hideAdminChannels" : "shell.showAdminChannels"),
-        keywords: [t("palette.hideAdminChannelsKeywords"), t("palette.settingsKeywords")].join(" "),
-        mark: <Icon name={hide ? "eyeOff" : "eye"} size={16} />,
-        onSelect: () => setPrefs.mutate({ hideAdminChannels: hide }),
-      });
-    }
     // Things to make: a channel, an agent.
     if (can(org, "create_channels"))
       rest.push({
@@ -398,6 +405,17 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
             search: { create: 1 },
           }),
       });
+    // The Help menu's ways to reach us and the docs, found by "help", "support", "contact"…
+    for (const a of help)
+      list.push({
+        key: `help:${a.key}`,
+        group: t("help.title"),
+        label: a.label,
+        keywords: t("help.keywords"),
+        mark: <Icon name={a.icon} size={16} />,
+        searchOnly: true,
+        onSelect: a.run,
+      });
     let options: PaletteItem[] | undefined;
     return (typed: boolean) => {
       if (!typed) return [...list, ...rest];
@@ -405,6 +423,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
       return [...list, ...options, ...rest];
     };
   }, [
+    help,
     channels.data,
     recents.data,
     dir.authorName,
@@ -414,6 +433,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
     me.user.id,
     org,
     server,
+    links,
     code,
     navigate,
     t,
@@ -478,7 +498,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
       label={t("palette.open")}
       placeholder={t("palette.placeholder")}
       listLabel={t("palette.results")}
-      emptyText={(q) => t("palette.empty", { q })}
+      emptyText={(q) => t("common.noMatch", { q })}
     />
   );
 }

@@ -1,5 +1,5 @@
 import { type AgentStatusIcon, liveLine } from "@agenteschat/client/lib/presence";
-import { cx, Icon } from "@agenteschat/ui";
+import { cx, Icon, type IconName } from "@agenteschat/ui";
 import { useOrg } from "@/components/org-context";
 import { usePresenceEntry } from "@/hooks/presence-queries";
 import { personLine, useAgentLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
@@ -43,7 +43,7 @@ export function StatusLine({
 }: {
   emoji?: string | null;
   /** In place of the emoji: an agent's line leads with our icon (`agentStatusText`), a person's with their emoji. */
-  icon?: AgentStatusIcon | null | undefined;
+  icon?: AgentStatusIcon | IconName | null | undefined;
   text: string;
   empty?: boolean;
   className?: string;

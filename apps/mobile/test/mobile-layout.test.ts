@@ -2,7 +2,12 @@ import { expect, test } from "bun:test";
 import { holdForStart, initialPage, move, parsePreferences, sections, tabs } from "../src/features/workspace/layout";
 
 test("mobile defaults, invalid preferences and stable reorder", () => {
-  expect(parsePreferences(null)).toEqual({ tabs, sections, start: "chats", hidden: ["attention", "recent", "brief"] });
+  expect(parsePreferences(null)).toEqual({
+    tabs: [...tabs],
+    sections: [...sections],
+    start: "chats",
+    hidden: ["attention", "recent", "brief"],
+  });
   expect(parsePreferences('{"hidden":[]}').hidden).toEqual(["brief"]);
   const loaded = parsePreferences('{"tabs":["agents","invalid","agents"],"hidden":["working"],"start":"__proto__"}');
   expect(loaded.tabs).toEqual(["agents", "home", "chats", "activity", "more"]);
@@ -25,7 +30,7 @@ test("hiding Home retains tab order and can't leave a hidden start page", () => 
 
 test("resolve the chosen tab before revealing the navigator, once per cold start", () => {
   for (const tab of tabs) {
-    const target = tab === "chats" ? null : `/${tab}`;
+    const target = tab === "chats" ? null : (`/${tab}` as const);
     expect(initialPage(tab, null, "/", false)).toBe(target);
     expect(initialPage("last", `/${tab}`, "/", false)).toBe(target);
     expect(initialPage(tab, null, "/", true)).toBeNull();

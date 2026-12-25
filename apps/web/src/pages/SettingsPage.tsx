@@ -1,16 +1,16 @@
-import { useAuthConfig, useComputerSetup, useJoinRequests } from "@agenteschat/client";
+import { useAuthConfig, useJoinRequests, useSurfaceLinks } from "@agenteschat/client";
 import { selfHosted, showsAbout } from "@agenteschat/client/lib/about";
-import { computerEdition } from "@agenteschat/client/lib/computer";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { settingsSectionNameKey, settingsSectionTextKey } from "@agenteschat/client/lib/personal-view";
 import { settingsTabs } from "@agenteschat/client/lib/settings-nav";
+import { linksShown } from "@agenteschat/client/lib/surface-links";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Alert, Icon, PageHeader, TabPanel, Tabs, useCentreCurrent, useScrollSides } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
-import { LoadingLine, LoadingList } from "@/components/Loading";
+import { LoadingList } from "@/components/Loading";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { PagePart } from "@/components/PagePart";
@@ -19,10 +19,11 @@ import { SettingsHeadSlot } from "@/components/SettingsHead";
 import { ThisDeviceSettingsGroup } from "@/components/ThisMac";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import type { RoleTab } from "@/lib/hub-tabs";
+import { usePageTitle } from "@/lib/page-title";
 import {
   AboutSection,
-  AccessMatrixSection,
   AccountSection,
+  AgentsAccessSection,
   AiAppsSection,
   AppearanceSection,
   ApprovalsSection,
@@ -38,6 +39,7 @@ import {
   ImportExportSection,
   IntegrationAppsSection,
   InvitesPage,
+  LinkedAccountsSection,
   MediaSettingsSection,
   MembersPage,
   NoticePrefsSection,
@@ -57,6 +59,7 @@ import {
   settingsNavEntry,
   settingsNavModel,
   settingsShort,
+  type UsageTab,
 } from "./settings-sections";
 
 /**
@@ -102,8 +105,8 @@ function Settings({
   agent?: string;
   /** Orçamento e uso › Pessoas: the person whose month opens (a limit's notice). */
   person?: string;
-  /** IA e uso: Contas de IA opens in place of Uso (a link about the accounts, ADR 0296). */
-  usageTab?: "accounts";
+  /** IA e uso: the tab a link opens (Contas by default). */
+  usageTab?: UsageTab;
   /** Cargos › one cargo (its id, `everyone` or `owner`) and its tab (`/settings/roles/{role}?tab=`). */
   role?: string;
   tab?: RoleTab;
@@ -115,7 +118,10 @@ function Settings({
   const { t } = useTranslation();
   const { org } = useOrg();
   const server = useAuthConfig().data;
-  const visible = SETTINGS_SECTIONS.filter((s) => s.allowed(org, server));
+  // Linked accounts, for an account some bridged surface lets link: while its list loads, only when it is the one open.
+  const links = useSurfaceLinks().data;
+  const linksOpen = links ? linksShown(links) : section === "links";
+  const visible = SETTINGS_SECTIONS.filter((s) => s.allowed(org, server) && (s.id !== "links" || linksOpen));
   // A section a link names that this person can't open: their first one, their account, saying why. Opening the
   // settings with no section named has nothing to explain. Billing where no billing service runs, or Sobre and Voz on
   // agentes.chat Cloud, isn't about their role.
@@ -123,10 +129,9 @@ function Settings({
   const serverLacks =
     (section === "billing" && !server?.billingUrl) ||
     (section === "about" && !showsAbout(server)) ||
-    (section === "voice" && !selfHosted(server));
+    (section === "voice" && !selfHosted(server)) ||
+    section === "links";
   const refused = section && current !== section && !serverLacks ? section : null;
-  const setup = useComputerSetup(org.id);
-  const edition = computerEdition(setup.data);
   // One short list of entries, each a page whose tabs are the sections it holds, every other section under Advanced
   // (a personal workspace's own short list, ADR 0159 §3). A section's own address marks its entry.
   const personal = isPersonal(org);
@@ -158,6 +163,8 @@ function Settings({
   // section they open on.
   const entryName = (id: SettingsSection) =>
     [...nav.main, ...nav.advanced].find((e) => e.id === id)?.label ?? sectionName(id);
+  // "Convites · Configurações · Acme": the entry shown, by its tab's name when another of its tabs is open.
+  usePageTitle([current === marked ? entryName(marked) : sectionName(current), t("settings.title")]);
   const navigate = useNavigate();
   const link = (s: SettingsNavItem) => (
     <li key={s.id}>
@@ -176,21 +183,12 @@ function Settings({
   // Plan and billing stands on AI and usage's page: its own address opens that page at it, so the entry the list marks
   // is the page shown.
   const page = current === "billing" ? "usage" : current;
-  // An entry without tabs keeps its one line under its title; one with tabs has none, so a tab never moves them.
-  const lead =
-    page !== "devices" ? (
-      t(settingsSectionTextKey(org, page))
-    ) : edition ? (
-      t(edition === "cloud" ? "devices.leadCloud" : "devices.lead")
-    ) : setup.isError ? null : (
-      // Never one edition's words before the server says which this is (the section says if it couldn't).
-      <LoadingLine width={320} />
-    );
   const sections = (
     <>
       {current === "account" && <AccountSection />}
       {current === "appearance" && <AppearanceSection />}
       {current === "notifications" && <NoticePrefsSection />}
+      {current === "links" && <LinkedAccountsSection />}
       {current === "download" && <AppsDownloadSection />}
       {current === "approvals" && <ApprovalsSection />}
       {current === "apps" && <AiAppsSection />}
@@ -202,7 +200,7 @@ function Settings({
       {current === "audit" && <AuditSection agent={agent} />}
       {current === "media" && <MediaSettingsSection />}
       {current === "voice" && <VoiceSettingsSection />}
-      {current === "access" && <AccessMatrixSection />}
+      {current === "access" && <AgentsAccessSection agent={agent} />}
       {current === "integrations" && <IntegrationAppsSection />}
       {current === "external" && <ExternalAgentsSection />}
       {current === "channels" && (
@@ -216,7 +214,7 @@ function Settings({
       {current === "personal_agents" && (
         <>
           <div className="muted">
-            {tabs.length > 0 && t(settingsSectionTextKey(org, "personal_agents"))}{" "}
+            {t(settingsSectionTextKey(org, "personal_agents"))}{" "}
             <Link className="ac-link" to="/org/$orgId/agents" params={{ orgId: org.id }}>
               {t("agentHubWeb.browse")}
             </Link>
@@ -315,7 +313,6 @@ function Settings({
         <PageHeader
           level={2}
           title={entryName(marked)}
-          meta={tabs.length > 0 ? undefined : lead}
           actions={<span ref={setHeadActs} className="settings__head-acts ac-acts" />}
         />
         <SettingsHeadSlot.Provider value={headActs}>

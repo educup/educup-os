@@ -5,6 +5,7 @@ import {
   ANTIGRAVITY_WINDOWS_PROTOCOL,
   BRAIN_PROFILES_PROTOCOL,
   BRAIN_PROTOCOL,
+  type BrainEffort,
   type BrainTurnRequest,
   brainTopic,
   CLI_COPIES_PROTOCOL,
@@ -503,6 +504,7 @@ export class CodexBrain implements Brain {
       ...(this.deps.keepAlive === false ? { keepAlive: false } : {}),
       ...(freeTier ? { freeTier } : {}),
       ...(turn.personWaiting ? { personWaiting: true } : {}),
+      ...(turn.inCall ? { inCall: true } : {}),
       ...(turn.timeZone ? { timeZone: turn.timeZone } : {}),
       // Each answer the turn finishes before it goes on is its own message (ADR 0112).
       answers: "each",

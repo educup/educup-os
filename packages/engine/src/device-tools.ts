@@ -50,10 +50,11 @@ import {
 import { refuseHeldFileOnComputer } from "./personal-agents/files";
 import { heldReached } from "./personal-agents/reach";
 import { lineLocale } from "./requester";
+import { machineScope } from "./right-hand-seats";
 import type { ArtifactCapture } from "./run-tools";
 import { runnerUpdateWay } from "./runner-update";
 import { replyThreadOf } from "./runs";
-import { SANDBOX_SCOPE, truncateOutput, withConnectedMachine } from "./sandbox";
+import { SANDBOX_SCOPE, SandboxUnavailableError, truncateOutput, withConnectedMachine } from "./sandbox";
 import { sessionFolder, sessionPathOn, shownPath } from "./session-paths";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
@@ -217,21 +218,24 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
         "device.stopped",
       );
     }
-    const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
     // A personal agent's run keeps what it chose (an app, a flow's name) out of the host's own log (ADR 0283, R1).
     const log = await hostLog(ctx.db, ctx, host.id, status.protocol);
     if (log.refusal) return refusal(log.refusal, "device.runner_outdated");
+    // The right hand's requests go to the seat its run works in, as on any computer (ADR 0175).
+    let scope: Reached["scope"];
+    try {
+      // Nothing read yet: `phoneOp` holds a personal agent's run to its owner as it reads the phone.
+      scope = await machineScope(hub, ctx, host.id, false);
+    } catch (error) {
+      if (error instanceof SandboxUnavailableError) return refusal(error.message, "device.unavailable");
+      throw error;
+    }
     return {
       phone,
       host,
       target,
       requester: check.requester,
-      scope: {
-        id: ctx.agentId,
-        handle: agent?.handle ?? "agent",
-        ...(agent?.name ? { name: agent.name } : {}),
-        ...(log.quiet ? { quiet: true } : {}),
-      },
+      scope,
       ...(sessionId && session
         ? {
             session: {
@@ -880,6 +884,7 @@ async function waitForDevice(deps: DeviceToolDeps, ctx: ToolContext, asked: stri
     target,
     reason,
     detail,
+    requestId: check.ok ? null : check.requestId,
     holder,
     requester: check.requester,
     note,

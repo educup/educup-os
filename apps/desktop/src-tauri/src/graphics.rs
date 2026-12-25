@@ -346,7 +346,7 @@ fn webkit_version() -> (u32, u32, u32) {
 }
 
 /// What a Linux computer says about how it draws.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub struct System {
     pub distro: String,
@@ -384,17 +384,24 @@ impl System {
 
 #[cfg(target_os = "linux")]
 pub fn system() -> Option<System> {
-    let var = |name: &str| std::env::var(name).unwrap_or_default();
-    let (major, minor, micro) = webkit_version();
-    Some(System {
-        distro: std::fs::read_to_string("/etc/os-release").map(|t| distro_of(&t)).unwrap_or_default(),
-        session: session_of(&var("XDG_SESSION_TYPE"), &var("XDG_CURRENT_DESKTOP")),
-        webkit: format!("{major}.{minor}.{micro}"),
-        gpu: gpus(),
-        renderer: renderer(),
-        renderer_why: why().as_str(),
-        bundle: if std::env::var_os("APPIMAGE").is_some() { "AppImage" } else { "package" },
-    })
+    static CACHED: OnceLock<System> = OnceLock::new();
+    Some(
+        CACHED
+            .get_or_init(|| {
+                let var = |name: &str| std::env::var(name).unwrap_or_default();
+                let (major, minor, micro) = webkit_version();
+                System {
+                    distro: std::fs::read_to_string("/etc/os-release").map(|t| distro_of(&t)).unwrap_or_default(),
+                    session: session_of(&var("XDG_SESSION_TYPE"), &var("XDG_CURRENT_DESKTOP")),
+                    webkit: format!("{major}.{minor}.{micro}"),
+                    gpu: gpus(),
+                    renderer: renderer(),
+                    renderer_why: why().as_str(),
+                    bundle: if std::env::var_os("APPIMAGE").is_some() { "AppImage" } else { "package" },
+                }
+            })
+            .clone(),
+    )
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -661,6 +668,18 @@ mod tests {
         let educup: serde_json::Value = serde_json::from_str(include_str!("../tauri.educup.conf.json")).unwrap();
         assert_eq!(legacy["identifier"], LEGACY_IDENTIFIER);
         assert_eq!(educup["identifier"], crate::servers::EDUCUP_IDENTIFIER);
+    }
+
+    #[test]
+    fn the_popover_keeps_its_timers_running_while_hidden() {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let popover = config["app"]["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|window| window["label"] == "popover")
+            .unwrap();
+        assert_eq!(popover["backgroundThrottling"], "disabled");
     }
 
     #[cfg(target_os = "linux")]

@@ -31,7 +31,6 @@ import {
   type IconName,
   Meter,
   randomAppearance,
-  Select,
   SettingNote,
   SettingRow,
   Switch,
@@ -40,6 +39,7 @@ import {
 } from "@agenteschat/ui";
 import { type CSSProperties, type ReactNode, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { CameraCard } from "@/calls/CameraCard";
 import { VoiceCallsCard } from "@/calls/VoiceCallsCard";
 import { AudienceChoice, EditorsChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -58,6 +58,7 @@ import { AgentImageButton } from "@/components/AgentImage";
 import { AgentSecretsList } from "@/components/AgentSecrets";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { SectorSelect } from "@/components/SectorSelect";
 import { agentLightGround } from "@/components/Sky";
 import { ReportsList, ReportsToField } from "@/components/team/ReportsTo";
 import { useComputerEdition } from "@/components/WorkspaceComputer";
@@ -75,6 +76,7 @@ import { withImageOf } from "@/lib/look";
 import { BLANK_LOOK, cleanHandle } from "@/lib/new-agent";
 import { useToast } from "@/lib/toast";
 import { BrakesCard } from "./BrakesCard";
+import { CodingSettings } from "./CodingSettings";
 import { PersonalReachSlot } from "./ConversationAccess";
 import { CardHead, useAgentEdit, WasLine } from "./context";
 import { DataSharing } from "./DataSharing";
@@ -121,7 +123,7 @@ const SECTION_ICON: Record<AgentSection, IconName> = {
   editors: "edit",
   channels: "channel",
   computer: "computer",
-  danger: "archive",
+  danger: "archiveBox",
 };
 
 /** A section of Configurações: a card with its head and, when changed, the outline. */
@@ -406,17 +408,13 @@ export function SettingsTab({
               </div>
               {/* Under the face and its two lines, the card's width theirs (a face never owns a column beside them). */}
               <div className="agp-id__more">
-                {/* Only once the workspace has groups (ADR 0083); they are made in the sidebar. */}
+                {/* Only once the workspace has groups (ADR 0083); they are made on Equipe › Setores. */}
                 {groups.length > 0 && can("group") ? (
                   <div className="agp-field">
                     <Field label={t("agentPage.fields.group")} id="agp-group">
-                      <Select
-                        value={draft.group}
-                        onValueChange={(v) => set("group", v)}
-                        options={[
-                          { value: NO_GROUP, label: t("agentGroups.none") },
-                          ...groups.map((g) => ({ value: g.id, label: g.name })),
-                        ]}
+                      <SectorSelect
+                        value={draft.group === NO_GROUP ? null : (draft.group ?? null)}
+                        onChange={(id) => set("group", id ?? NO_GROUP)}
                       />
                     </Field>
                     <WasLine changeKey="group" />
@@ -512,6 +510,7 @@ export function SettingsTab({
           {personalAgent && !agent.external && (ownPersonal || admin) && part !== "basic" && (
             <DataSharing agentId={agent.id} />
           )}
+          {part !== "basic" && <CameraCard agent={agent} editable={can("look")} />}
           {has("computer") && (
             <Section id="computer" title={t("computer.title", g)} fields={["machine"]}>
               {!ownsOrManages(viewer) ? (
@@ -536,6 +535,7 @@ export function SettingsTab({
                   }
                 />
               )}
+              {admin && !agent.external && !isPersonalAgent(agent) && <CodingSettings key={agent.id} />}
               <AgentSecretsList agent={agent} editable={admin} />
             </Section>
           )}
@@ -547,7 +547,7 @@ export function SettingsTab({
                   <b>{t("agentPage.archive.action", g)}</b>
                   <span>{t("agentPage.archive.help")}</span>
                 </span>
-                <Button icon="archive" onClick={onArchive}>
+                <Button icon="archiveBox" onClick={onArchive}>
                   {t("agentPage.archive.button")}
                 </Button>
               </div>

@@ -120,7 +120,7 @@ describe("a mention in a message: one resolver, one directory (chip, fold, row, 
     const dot = { id: "p1", name: "Dot", handle: "dot", scope: "personal" as const, cededHandles: ["walter"] };
     const walter = { userId: "u-walter", name: "Walter", handle: "walter" };
     const find = directory([dot], [], [walter]);
-    const legacy = { body: "@walter oi" };
+    const legacy: Parameters<typeof mentionHitIn>[1] & Parameters<typeof mentionsReader>[0] = { body: "@walter oi" };
     expect(mentionHitIn("walter", legacy, find)).toBeNull();
     expect(mentionsReader(legacy, "walter", find, "u-walter")).toBe(false);
     // Not ceded: my chip and my row, alike.

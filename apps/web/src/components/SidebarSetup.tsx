@@ -250,7 +250,6 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
       open={open}
       onOpenChange={(next) => !next && onClose()}
       title={t("shell.customizeSidebar")}
-      description={t("shell.sidebarSetup.description")}
       closeLabel={t("common.close")}
     >
       <DialogBody>

@@ -4,6 +4,7 @@ import type { FakeReply } from "@agenteschat/providers/testing";
 import {
   activeRunsIn,
   addRunStep,
+  continueRun,
   createOutboxPump,
   decideApproval,
   drainLocalRuns,
@@ -13,6 +14,7 @@ import {
   insertMessage,
   type JobHandler,
   listMessages,
+  moveToBackground,
   postPersonMessage,
   processOutbox,
   RESUME_MAX_AGE_MS,
@@ -136,6 +138,32 @@ const until = async (done: () => boolean) => {
   }
 };
 
+/** A sweep that comes once every call made so far is older than `RUN_STALE_MS`. */
+const sweepLater = () =>
+  recoverStaleRuns({ db: f.db, pubsub: f.pubsub }, { now: new Date(Date.now() + 2 * RUN_STALE_MS) });
+
+const call = (run: { id: string; orgId: string }, id: string, more: Record<string, unknown> = {}) =>
+  addRunStep(f.db, run, "tool_call", { toolUseId: id, name: "long_task", input: {}, ...more });
+const answer = (run: { id: string; orgId: string }, id: string, more: Record<string, unknown> = {}) =>
+  addRunStep(f.db, run, "tool_result", { toolUseId: id, name: "other_task", isError: false, content: "ok", ...more });
+
+/** An orphan whose turn a computer brain (Claude Code) ran. */
+async function orphanOnComputer() {
+  const { run } = await interruptedRun();
+  await orphan(run.id);
+  await f.db
+    .update(schema.agentRuns)
+    .set({
+      brain: "claude_code",
+      transcript: sql`${schema.agentRuns.transcript} || '{"turnPrompt": "faz a tarefa longa"}'::jsonb`,
+    })
+    .where(eq(schema.agentRuns.id, run.id));
+  return run;
+}
+
+const promptAgain = async (runId: string) =>
+  ((await runRow(runId))?.transcript as { interruptedTurn?: { prompt: string } } | undefined)?.interruptedTurn?.prompt;
+
 /** How many times a sweep recovered the run. */
 const recoveries = async (runId: string) =>
   (await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.runId, runId))).filter(
@@ -191,7 +219,7 @@ describe("server restarts", () => {
       .returning();
     const events = f.listen(f.general.id);
 
-    expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).failed).toEqual([run.id]);
+    expect((await sweepLater()).failed).toEqual([run.id]);
     const [row] = await f.db
       .select()
       .from(schema.secretRequests)
@@ -474,7 +502,7 @@ describe("server restarts", () => {
     expect(f.provider.calls).toHaveLength(1);
     expect((await jobOf(run.id))?.status).toBe("processing");
 
-    expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).failed).toEqual([run.id]);
+    expect((await sweepLater()).failed).toEqual([run.id]);
     await drainOutbox(f.db, f.handlers);
     expect(f.provider.calls).toHaveLength(1);
     expect(ran.long_task).toBe(1);
@@ -523,7 +551,7 @@ describe("server restarts", () => {
       .set({ threadRootId: crypto.randomUUID() })
       .where(eq(schema.agentRuns.id, run.id));
 
-    expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).failed).toEqual([run.id]);
+    expect((await sweepLater()).failed).toEqual([run.id]);
     expect(await runRow(run.id)).toMatchObject({ status: "failed", error: INTERRUPTED_BY_RESTART });
     const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
     expect(timeline.at(-1)).toMatchObject({ threadId: null });
@@ -555,6 +583,32 @@ describe("server restarts", () => {
     });
     await drainOutbox(f.db, f.handlers);
     expect(f.provider.calls).toHaveLength(1);
+  });
+
+  test("a lost background worker leaves one failure at home and never publishes its unfinished draft", async () => {
+    const { run } = await interruptedRun();
+    const job = await moveToBackground({ db: f.db, pubsub: f.pubsub }, run.id, {
+      how: "agent",
+      title: "A campanha",
+      say: "Vou preparar a campanha.",
+    });
+    if (!job) throw new Error("no work");
+    await orphan(run.id);
+    await f.db
+      .update(schema.agentRuns)
+      .set({
+        heartbeatAt: new Date(Date.now() - RESUME_MAX_AGE_MS - 60_000),
+        transcript: sql`${schema.agentRuns.transcript} || '{"workDraft":"An unfinished report"}'::jsonb`,
+      })
+      .where(eq(schema.agentRuns.id, run.id));
+    expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).failed).toEqual([run.id]);
+    const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    const ends = timeline.filter((m) => m.meta?.workEnd || m.meta?.interrupted);
+    expect(ends).toHaveLength(1);
+    expect(ends[0]?.threadId).toBeNull();
+    expect(ends[0]?.meta?.workEnd).toMatchObject({ id: job.work.id, status: "failed" });
+    expect(ends[0]?.body).not.toContain("An unfinished report");
+    expect(await f.db.select().from(schema.threads)).toHaveLength(0);
   });
 
   test("an orphan cut while it wrote again a reply held for its wording posts that reply with the notice", async () => {
@@ -614,7 +668,7 @@ describe("server restarts", () => {
     });
     const events = f.listen(f.general.id);
 
-    expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).failed).toEqual([run.id]);
+    expect((await sweepLater()).failed).toEqual([run.id]);
     expect(await runRow(run.id)).toMatchObject({ status: "failed", error: INTERRUPTED_BY_RESTART });
     expect(INTERRUPTED_BY_RESTART).toBe("Interrupted by a server restart");
     const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
@@ -624,6 +678,88 @@ describe("server restarts", () => {
     expect((await f.db.select().from(schema.approvals))[0]?.status).toBe("canceled");
     await drainOutbox(f.db, f.handlers);
     expect(f.provider.calls).toHaveLength(1);
+
+    // Continuar goes on from it, and never says the cut call didn't run.
+    const { runId } = await continueRun({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, run.id);
+    expect((await listMessages(f.db, f.owner.id, f.org.id, f.general.id)).at(-1)?.meta.interrupted).toMatchObject({
+      continuedRunId: runId,
+    });
+    const next = JSON.stringify((await runRow(runId))?.transcript);
+    expect(next).toContain("You were cut off by a server restart");
+    expect(next).not.toContain("a person stopped you before it ran");
+  });
+
+  test("a call begun after the worker's last beat keeps its run out of the sweep until it is answered", async () => {
+    const run = await orphanOnComputer();
+    await call(run, "live");
+    const alone = { resumed: [], failed: [], requeued: [] };
+    expect(await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).toEqual(alone);
+    expect((await runRow(run.id))?.status).toBe("running");
+    await answer(run, "live");
+    expect(await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).toEqual({ ...alone, resumed: [run.id] });
+    expect(await promptAgain(run.id)).toBe("faz a tarefa longa");
+  });
+
+  test("a call begun after the last beat and never answered fails its run once it is too old", async () => {
+    const run = await orphanOnComputer();
+    await call(run, "live");
+    expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).failed).toEqual([]);
+    expect((await sweepLater()).failed).toEqual([run.id]);
+  });
+
+  test("a call never answered that the computer's agent went on from doesn't fail the run, and is told as unknown", async () => {
+    const run = await orphanOnComputer();
+    await call(run, "lost", { name: "send_report" });
+    for (const id of ["next-1", "next-2"]) {
+      await call(run, id);
+      await answer(run, id);
+    }
+    // Begun seconds ago, it may still be carried out beside the others: its turn is not sent again meanwhile.
+    expect(await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).toEqual({ resumed: [], failed: [], requeued: [] });
+    expect((await runRow(run.id))?.status).toBe("running");
+    expect((await sweepLater()).resumed).toEqual([run.id]);
+    const prompt = await promptAgain(run.id);
+    expect(prompt).toStartWith("faz a tarefa longa\n\n");
+    expect(prompt).toContain("no result recorded: send_report.");
+  });
+
+  test("a call left open by a turn that ended doesn't fail the run later", async () => {
+    const { run } = await interruptedRun();
+    await orphan(run.id);
+    await call(run, "lost");
+    await addRunStep(f.db, run, "model_call", { turn: 2, stopReason: "tool_use" });
+    await call(run, "next");
+    await answer(run, "next");
+    expect((await sweepLater()).resumed).toEqual([run.id]);
+  });
+
+  test("a parallel call still open beside answered ones fails the run", async () => {
+    const run = await orphanOnComputer();
+    for (const id of ["first", "cut", "last"]) await call(run, id);
+    await answer(run, "first");
+    await answer(run, "last");
+    expect((await sweepLater()).failed).toEqual([run.id]);
+  });
+
+  test("a model's own turn is past a call only when it ends: a second batch of reads beside it proves nothing", async () => {
+    const { run } = await interruptedRun();
+    await orphan(run.id);
+    await call(run, "cut");
+    for (const id of ["read-1", "read-2"]) {
+      await call(run, id);
+      await answer(run, id);
+    }
+    expect((await sweepLater()).failed).toEqual([run.id]);
+  });
+
+  test("the reads of a script don't prove the agent went past the call that runs it", async () => {
+    const run = await orphanOnComputer();
+    await call(run, "script");
+    for (const id of ["read-1", "read-2"]) {
+      await call(run, id, { byScript: true });
+      await answer(run, id, { byScript: true });
+    }
+    expect((await sweepLater()).failed).toEqual([run.id]);
   });
 });
 

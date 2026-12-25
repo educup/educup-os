@@ -47,7 +47,7 @@ import { fileHeldLocked } from "./personal-agents/files";
 import { publicUsageBody } from "./personal-agents/plan-quotas";
 import { personalScopeOf } from "./personal-agents/reach";
 import { rightHandId } from "./right-hand";
-import { isRoutineRoomKey, routineInstructionSql } from "./routine-brief";
+import { isHiddenRoomKey, isRoutineRoomKey, routineInstructionSql } from "./routine-brief";
 import { openOrg } from "./standing";
 import { adminChannelSql, artifactCol, fileSeenSql, fileSharedSql, taskSeenSql } from "./task-access";
 import { visibleWikiPageIds } from "./wiki-links";
@@ -77,9 +77,10 @@ export function registerDocumentBuilder(kind: SearchKind, builder: DocumentBuild
 }
 
 registerDocumentBuilder("message", async (db, orgId, id) => {
-  const [m] = await db
-    .select()
+  const [row] = await db
+    .select({ m: messages, channelDeletedAt: channels.deletedAt })
     .from(messages)
+    .innerJoin(channels, eq(channels.id, messages.channelId))
     .where(
       and(
         eq(messages.id, id),
@@ -88,9 +89,11 @@ registerDocumentBuilder("message", async (db, orgId, id) => {
         not(routineInstructionSql(sql`${messages.authorType}`, sql`${messages.meta}`)),
       ),
     );
+  if (!row || row.channelDeletedAt) return null;
+  const { m } = row;
   // A notice only its agent reads, or one written for the agent that is never news, is nobody's to find. Nor is a
   // message of a confidential thread (ADR 0190): the job that asks for it deletes what was indexed before the mark.
-  if (!m || isQuietNotice(m.meta) || isConfidential(m.meta)) return null;
+  if (isQuietNotice(m.meta) || isConfidential(m.meta)) return null;
   if (await threadIsConfidential(db, orgId, m.threadId ?? m.id)) return null;
   return {
     orgId,
@@ -445,9 +448,8 @@ async function loadAgentChannels(db: Database, orgId: string, agentId: string) {
  * DMs it belongs to stay out, so a question in one place can't pull private
  * conversations from another. A routine's room (ADR 0053 §4) is read only by
  * that routine's own runs: never by another routine's run or a conversation's.
- * A routine's run also reads the conversation it reports to, private or a DM,
- * while its creator is still in it (`routineReportChannel`); `files: true` leaves that conversation out, since a
- * routine never holds its creator's files (ADR 0053 §2).
+ * A routine's run also reads the conversation it reports to, private or a DM, its files included, while its creator
+ * is still in it (`routineReportChannel`): everyone who reads its report reads them already (ADR 0053 §2).
  */
 export async function agentSearchChannels(
   db: Database,
@@ -455,10 +457,8 @@ export async function agentSearchChannels(
   agentId: string,
   currentChannelId: string,
   {
-    files = false,
     runId,
   }: {
-    files?: boolean;
     /**
      * The run reading: a personal agent consulted in the agents' DM reads for where its chain began
      * (`personalScopeOf`). Without it, there it reads that DM alone.
@@ -482,13 +482,13 @@ export async function agentSearchChannels(
       .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.agentId, agentId), isNull(channels.archivedAt))),
   )) as { id: string; visibility: string; kind: string; dmKey: string | null }[];
   const room = rows.find((r) => r.id === currentChannelId && isRoutineRoomKey(r.dmKey));
-  const reports = room?.dmKey && !files ? await routineReportChannel(db, orgId, agentId, room.dmKey) : null;
+  const reports = room?.dmKey ? await routineReportChannel(db, orgId, agentId, room.dmKey) : null;
   return rows
     .filter(
       (r) =>
         r.id === currentChannelId ||
         r.id === reports ||
-        (r.visibility === "public" && r.kind === "channel" && !isRoutineRoomKey(r.dmKey)),
+        (r.visibility === "public" && r.kind === "channel" && !isHiddenRoomKey(r.dmKey)),
     )
     .map((r) => r.id);
 }
@@ -749,20 +749,20 @@ export async function searchVisible(
   // A list by date ranks by no vector: no embedding to pay for. A provider that fails or is slow leaves the words.
   const embedded =
     !input.wordsOnly && input.text.trim() && (input.sort ?? "relevance") === "relevance"
-      ? await (input.queryEmbedding?.() ??
-          deps.gateway
-            .embed({
-              orgId: input.orgId,
-              agentId: input.source?.agentId,
-              runId: input.source?.runId,
-              channelId: input.source?.channelId,
-              threadRootId: input.source?.threadRootId,
-              texts: [input.text],
-              inputType: "query",
-              kinds: input.messages ? ["message"] : input.kinds,
-            })
-            .catch(() => null))
-      : null;
+      ? (input.queryEmbedding?.() ??
+        deps.gateway
+          .embed({
+            orgId: input.orgId,
+            agentId: input.source?.agentId,
+            runId: input.source?.runId,
+            channelId: input.source?.channelId,
+            threadRootId: input.source?.threadRootId,
+            texts: [input.text],
+            inputType: "query",
+            kinds: input.messages ? ["message"] : input.kinds,
+          })
+          .catch(() => null))
+      : undefined;
   const index = await deps.search.forOrg(input.orgId);
   // A held file is in no shared index (ADR 0283 §13): a stale document of one (indexed before a producer reached
   // something private, or before a reached run added a picture) never ranks, for anyone, in its audience or not
@@ -777,8 +777,7 @@ export async function searchVisible(
       sql`not exists (select 1 from context_items sx_ci where sx_ci.id = ${itemId}
         and ${standingReadableSql("sx_ci")})`,
     text: input.text,
-    embedding: embedded?.vectors[0] ?? null,
-    embeddingModel: embedded?.model,
+    embedded,
     visibleChannelIds: input.visibleChannelIds,
     visibleIssueScopes: input.visibleIssueScopes,
     visibleFileScopes: input.visibleFileScopes,

@@ -3,6 +3,7 @@ import { and, type Database, desc, type Executor, eq, gt, isNull, lt, or, rowsOf
 import {
   contextWindowOf,
   costNanoUsd,
+  currentImageModelId,
   customModelId,
   customModelOf,
   customModelsOf,
@@ -77,7 +78,13 @@ import { type Agent, getAgent } from "./agents";
 import { agentOwnerIds } from "./audience";
 import { caches, TtlCache } from "./cache";
 import { confidentialThreadSql, threadIsConfidential } from "./confidential";
-import { decryptCredential, loadListedModels, usableCredentialRow } from "./credentials";
+import {
+  decryptCredential,
+  loadLearnedModels,
+  loadListedModels,
+  modelInfoFor,
+  usableCredentialRow,
+} from "./credentials";
 import { isPersonalDm } from "./dms";
 import { EndpointSourceError, type EndpointSources, endpointSourcesAllowed } from "./endpoint-sources";
 import { loadEndpointModels, systemEndpointAllows } from "./endpoints";
@@ -192,6 +199,10 @@ export interface GatewayCall {
   /** A note the model wrote between its calls, apart from its text (`StreamOptions.onNote`). */
   onNote?(text: string): void;
   signal?: AbortSignal;
+  /** `voice`: a spoken answer in a call on the agent's own AI (ADR 0298), recorded apart; absent: `agent`. */
+  kind?: "agent" | "voice";
+  /** Only the workspace's own keys: with none for the model, no AI, and never the platform's key. */
+  ownKeyOnly?: boolean;
 }
 
 /**
@@ -207,7 +218,15 @@ export interface OrgCall {
   interactive?: true;
   /** Verifiable provenance of the content passed to a workspace endpoint. */
   sources?: EndpointSources;
-  /** `voice`: an agent's spoken answer in a call (ADR 0298), recorded with the agent and never held to its budget. */
+  /**
+   * Plain text for a run, sent to the endpoint model that run thinks with: what it holds went there already, so it
+   * needs neither the endpoint's permission for background tasks nor its sources checked.
+   */
+  ownModel?: true;
+  /**
+   * `voice`: an agent's spoken answer in a call on the server's key (ADR 0298), recorded with the agent and never held
+   * to its budget.
+   */
   kind: "router" | "summary" | "voice";
   model: string;
   system: SystemPrompt;
@@ -537,6 +556,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     agentCredentialId?: string | null,
     /** The personal agent's owner the call is for: their own key opens only for it (ADR 0283 §8). */
     owner: string | null = null,
+    ownKeyOnly = false,
   ): Promise<Key> {
     if (agentCredentialId) {
       const credential = await decryptCredential(db, deps.keyWrappers, orgId, agentCredentialId, owner);
@@ -555,7 +575,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const credential = await decryptCredential(db, deps.keyWrappers, orgId, defaultId);
       if (credential && credential.provider === provider) return keyOf(credential, defaultId) as Key;
     }
-    const platform = await deps.platformCredentials.resolve(orgId, provider);
+    const platform = ownKeyOnly ? null : await deps.platformCredentials.resolve(orgId, provider);
     if (!platform) throw noKey(provider);
     return { apiKey: platform.apiKey, workspaceId: platform.workspaceId, credentialId: null, owner: null };
   }
@@ -602,9 +622,9 @@ export function createModelGateway(deps: ModelGatewayDeps) {
 
   /** A workspace endpoint's model names its own credential (ADR 0146): that key, whatever the agent's. */
   const pinnedKey = (model: string) => parseCustomModel(model)?.credentialId ?? null;
-  const agentKey = async (agent: Agent, provider: string) => {
+  const agentKey = async (agent: Agent, provider: string, ownKeyOnly?: boolean) => {
     if (agent.scope === "personal") return personalKey(agent, provider);
-    return resolveKey(agent.orgId, provider, pinnedKey(agent.model) ?? agent.credentialId);
+    return resolveKey(agent.orgId, provider, pinnedKey(agent.model) ?? agent.credentialId, null, ownKeyOnly);
   };
 
   /**
@@ -719,12 +739,15 @@ export function createModelGateway(deps: ModelGatewayDeps) {
   }
   const orgKey = (orgId: string, provider: string, model: string) => resolveKey(orgId, provider, pinnedKey(model));
 
-  /** A model's provider; one only the workspace's keys list (estimated) is looked up in their lists first. */
+  /**
+   * A model's provider; one this process doesn't know yet (learned by another, or only the workspace's keys list it)
+   * is looked up after loading those first.
+   */
   async function providerOf(orgId: string, model: string) {
     const known = modelProvider(model);
     if (known) return known;
     await loadListedModels(db, orgId);
-    return estimatedModelOf(orgId, model)?.provider;
+    return modelProvider(model) ?? estimatedModelOf(orgId, model)?.provider;
   }
 
   /**
@@ -740,14 +763,22 @@ export function createModelGateway(deps: ModelGatewayDeps) {
   }
 
   /**
+   * A model's entry, a learned one as `learned_models` holds it now: another process may have withdrawn it, and its
+   * cache entry is cleared on every process at once (30 s at most when that notice is lost).
+   */
+  async function freshInfo(model: string) {
+    if (modelInfo(model)?.learned) await loadLearnedModels(db);
+    return modelInfo(model);
+  }
+
+  /**
    * A model's entry from the catalog, OpenRouter's list (read first when due) or the workspace's keys' lists, or why
    * there is none. Called once its key resolved: no key, no read of OpenRouter's list. A model priced by estimate runs
    * only on the workspace's own key: the platform's is never billed on a guess.
    */
   async function infoFor(orgId: string, model: string, key: Key): Promise<ModelInfo> {
     if (isCustomModel(model)) {
-      await loadEndpointModels(db, orgId);
-      const own = customModelOf(orgId, model);
+      const own = await modelInfoFor(db, model, orgId);
       if (own) return own;
       throw new ValidationError(
         "This model was removed from its endpoint. Pick another model in the agent's settings.",
@@ -766,10 +797,13 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       throw outage;
     }
     if (isOpenRouterModel(model)) await ensureOpenRouterModels(model);
-    const info = modelInfo(model);
+    const info = await freshInfo(model);
     if (info && !info.estimated) return info;
     if (!isOpenRouterModel(model)) {
       await loadListedModels(db, orgId);
+      // Learned by another process since this one last loaded (`loadLearnedModels`).
+      const learned = modelInfo(model);
+      if (learned?.learned) return learned;
       const listed = estimatedModelOf(orgId, model);
       if (!listed) throw unknownModel(model);
       if (key.credentialId === null)
@@ -841,7 +875,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     // Also for a model its row knows: a refusal may have said the row is wrong for this key.
     await loadLimit(at, key, model);
     signal?.throwIfAborted();
-    if (!info.maxOutputTokens && !learnedLimits.has(at) && provider.outputLimit) {
+    if (!info.endpointListed && !info.maxOutputTokens && !learnedLimits.has(at) && provider.outputLimit) {
       const told = await provider
         .outputLimit(model, { apiKey: key.apiKey, ...(key.endpoint ? { endpoint: key.endpoint } : {}), signal })
         .catch(() => null);
@@ -1177,10 +1211,10 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     gatewayUsage?: VercelUsage;
     vercelRouting?: VercelRouting;
     /**
-     * `image`: pictures (ADR 0197) and `video`: clips (ADR 0293), recorded at the model asked for; absent: a model call
-     * (`agent`).
+     * `image`: pictures (ADR 0197) and `video`: clips (ADR 0293), recorded at the model asked for; `voice`: a spoken
+     * answer; absent: a model call (`agent`).
      */
-    kind?: "agent" | "image" | "video";
+    kind?: "agent" | "image" | "video" | "voice";
     requestedModel?: string;
     /**
      * A personal agent's call on the workspace's key (ADR 0283 §8): its cost also counts in the person's spend on
@@ -1369,10 +1403,11 @@ export function createModelGateway(deps: ModelGatewayDeps) {
      * own, neither of them "no AI". Used by the computer brains' fallback
      * (ADR 0032 §5 "Fallback, by what exists") and the AI status (`ai-status.ts`).
      * No call is made and no key is decrypted: a page load must not unwrap every
-     * key (a network call per key with a KMS wrapper).
+     * key (a network call per key with a KMS wrapper). `ownKeyOnly`: as the call's, never the platform's key.
      */
     async hasModelCredential(
       agent: Pick<Agent, "orgId" | "model" | "credentialId"> & Partial<Pick<Agent, "scope" | "ownerUserId">>,
+      ownKeyOnly = false,
     ): Promise<boolean> {
       const provider = await providerOf(agent.orgId, agent.model).catch(() => undefined);
       if (!provider || !deps.providers[provider]) return false;
@@ -1392,7 +1427,9 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         if (own) return await usable(own);
         const defaultId = await orgDefaultCredentialId(agent.orgId, provider);
         if (defaultId && (await usable(defaultId))) return true;
-        // An estimated model never runs on the platform's key (`infoFor`).
+        if (ownKeyOnly) return false;
+        // An estimated model never runs on the platform's key (`infoFor`), nor a learned one since withdrawn.
+        await freshInfo(agent.model);
         if (!isKnownModel(agent.model) && !isOpenRouterModel(agent.model)) return false;
         const platform = deps.platformCredentials;
         return platform.available
@@ -1416,7 +1453,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const providerId = await providerOf(agent.orgId, agent.model);
       if (!providerId) throw unknownModel(agent.model);
       const provider = providerFor(providerId);
-      const key = await agentKey(agent, providerId);
+      const key = await agentKey(agent, providerId, call.ownKeyOnly);
       // Its owner's own key (ADR 0283 §8): their money, so none of the workspace's brakes on money apply to it.
       const owned = key.owner !== null;
       const info = await infoFor(agent.orgId, agent.model, key);
@@ -1511,7 +1548,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
               const record = await recordUsage(tx, {
                 orgId: call.orgId,
                 agentId: agent.id,
-                kind: "agent",
+                kind: call.kind ?? "agent",
                 runId: call.runId,
                 personId,
                 credentialId: key.credentialId,
@@ -1539,7 +1576,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         const record = await recordUsage(db, {
           orgId: call.orgId,
           agentId: agent.id,
-          kind: "agent",
+          kind: call.kind ?? "agent",
           runId: call.runId,
           personId,
           credentialId: key.credentialId,
@@ -1568,6 +1605,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         settleCall({
           agent,
           reservation,
+          ...(call.kind ? { kind: call.kind } : {}),
           runId: call.runId,
           personId,
           credentialId: key.credentialId,
@@ -1609,7 +1647,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
      */
     async generateImages(call: ImageCall): Promise<ImageGatewayResult> {
       await assertCanWork(db, call.orgId, call.agentId);
-      const model = call.request.model;
+      const model = currentImageModelId(call.request.model);
       const info = imageModelInfo(model);
       if (!info) throw new ValidationError(`Image model ${model} is not in the catalog`, "images.model_unavailable");
       let endpointPrices: { input: number; output: number } | undefined;
@@ -1954,12 +1992,18 @@ export function createModelGateway(deps: ModelGatewayDeps) {
      * recorded like every call, with its kind and provider, billed to the server's own key (`platform`).
      */
     async recordExternalUsage(input: {
+      /** The row's own id, given by a caller that may report the same usage twice: the second is a no-op. */
+      id?: string;
       orgId: string;
       /** The agent and run the call was for (recorded, not billed to its budget). */
       agentId?: string | null;
       runId?: string;
-      /** `agent`: a tool's own service for an agent's run (web search), never billed to its budget. */
-      kind: "router" | "agent";
+      /**
+       * `agent`: a tool's own service for an agent's run (web search), never billed to its budget. `voice`: a call's
+       * hosted voice, billed to the workspace like its spoken answers and counted by the voice service's own cap,
+       * never by the platform AI's.
+       */
+      kind: "router" | "agent" | "voice";
       provider: string;
       model: string;
       /** What was asked for, when it isn't the model: a Jev call's judgment (`auto_model`), so spend per judgment shows. */
@@ -1971,6 +2015,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const [row] = await db
         .insert(usageRecords)
         .values({
+          ...(input.id ? { id: input.id } : {}),
           orgId: input.orgId,
           agentId: input.agentId ?? null,
           runId: input.runId,
@@ -1982,9 +2027,10 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           inputTokens: input.inputTokens,
           outputTokens: input.outputTokens,
           costNanoUsd: input.costNanoUsd,
-          billedTo: "platform",
+          billedTo: input.kind === "voice" ? "org" : "platform",
           createdAt: now(),
         })
+        .onConflictDoNothing({ target: usageRecords.id })
         .returning({ id: usageRecords.id });
       return row?.id ?? null;
     },
@@ -2179,7 +2225,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           ? await personalWorkspaceKey(call.orgId, providerId, model)
           : await orgKey(call.orgId, providerId, model);
       const priced = (usage: ModelUsage) => (server ? tokensCost(server.prices, usage) : undefined);
-      const background = isEndpoint && !call.endpointCheck && !call.interactive;
+      const background = isEndpoint && !call.endpointCheck && !call.interactive && !call.ownModel;
       const parsed = isEndpoint ? parseCustomModel(model) : null;
       if (background && (!parsed || !systemEndpointAllows(key.endpointSettings, parsed.model)))
         throw new MissingCredentialError("This endpoint is not ready for workspace background tasks");
@@ -2199,6 +2245,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         ...(call.tools ? { tools: call.tools } : {}),
         outputSchema: call.outputSchema,
         effort: call.effort,
+        ...(call.kind === "summary" ? { promptCache: false as const } : {}),
         signal,
       };
       const base = {

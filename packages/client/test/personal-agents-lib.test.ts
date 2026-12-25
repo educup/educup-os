@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { QueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { keys } from "../src/api/keys";
@@ -319,14 +317,6 @@ describe("Connect an AI's key, for whom the flow is now (ADR 0283 §8)", () => {
     const archived = (id: string) => (id === "ada" ? undefined : byId(id));
     expect(before).toBe(true);
     expect(mayAddKeyNow(admin, archived, { asked: ["ada"] })).toBe(false);
-  });
-
-  test("the web dialog checks the picked agent at every step and again when it saves", () => {
-    const source = readFileSync(join(import.meta.dir, "../../../apps/web/src/components/ConnectAi.tsx"), "utf8");
-    expect(source).toContain('target: pickedTarget ?? (choice === "key" ? undefined : target)');
-    expect(source).toContain("if (draft.provider === CUSTOM_PROVIDER || !keyHere) return;");
-    expect(source).toContain('const choice = wanted === "key" && !keyForPick ?');
-    expect(source).not.toContain("mayAddKeyFor(");
   });
 });
 

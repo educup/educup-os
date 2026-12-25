@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { MessageLookContext } from "@agenteschat/ui";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { ChoicesCard } from "@/components/blocks/ChoicesCard";
 import { ADA_ID, createFakeApi } from "./fake-api";
@@ -76,7 +77,6 @@ test("drawn as an agent's question: Pergunta, the question at a message's size, 
   // An option's description: a quiet line under its words.
   expect(document.querySelector(".rq__choice .rq__choice-detail")?.textContent).toBe("A de hoje");
   expect(document.querySelector(".rq__choice--other")?.textContent).toBe("Outra resposta");
-  expect(document.querySelector(".rq__keys")?.textContent).toBe("Tecle 1–2 para responder");
   // A number key answers.
   option().focus();
   await key("2");
@@ -295,4 +295,65 @@ test("a mixed form waits for Send, accepts notes and leaves optional fields blan
     [[0, 1], [], []],
   ]);
   expect(notes[2]?.value).toBe("ok");
+});
+
+test("the agent's recommended option says so on its quiet line; a card it went on with says it is going with it", async () => {
+  const concepts = [
+    {
+      question: "Qual capa?",
+      options: [{ label: "Clara", description: "Fundo branco", recommended: true as const }, { label: "Escura" }],
+    },
+  ];
+  await card(concepts);
+  expect(text(".rq__choice[data-choice] .rq__choice-detail")).toEqual(["Recomendada · Fundo branco"]);
+  cleanup();
+  const api = createFakeApi();
+  api.artifacts.get = async (_orgId, id) =>
+    ({
+      id,
+      title: "Capa",
+      kind: "choices",
+      createdBy: { type: "agent", id: ADA_ID },
+      shownVersion: 1,
+      content: { kind: "choices", questions: concepts, goOn: true },
+    }) as unknown as ArtifactDetail;
+  await renderPage(<ChoicesCard id="card-2" />, { api, org: true });
+  await settle(6);
+  expect(text(".rq__choice[data-choice] .rq__choice-detail")).toEqual(["Seguindo com esta · Fundo branco"]);
+});
+
+test("answered in a conversation it folds to one line, how many and when; a click opens it and its chevron folds it", async () => {
+  const api = createFakeApi();
+  api.artifacts.get = async (_orgId, id) =>
+    ({
+      id,
+      title: "Revisão",
+      kind: "choices",
+      createdBy: { type: "agent", id: ADA_ID },
+      shownVersion: 1,
+      content: { kind: "choices", questions: QUESTIONS },
+    }) as unknown as ArtifactDetail;
+  await renderPage(
+    <MessageLookContext.Provider value={{ style: "comfortable", tone: "ink", mine: "#0a7", names: true }}>
+      <ChoicesCard id="card-1" />
+    </MessageLookContext.Provider>,
+    { api, org: true },
+  );
+  await settle(6);
+  await act(async () => fireEvent.click(option()));
+  await settle(4);
+  await act(async () => fireEvent.click(option()));
+  await settle(6);
+  const line = document.querySelector(".rq__receipt") as HTMLButtonElement;
+  expect(line.getAttribute("aria-expanded")).toBe("false");
+  expect(document.querySelector(".rq__receipt-words")?.textContent).toStartWith("Você respondeu 2 perguntas");
+  expect(document.querySelector(".choices__summary")).toBeNull();
+  await act(async () => fireEvent.click(line));
+  await settle(2);
+  expect(text(".choices__asked")).toEqual(["Quando?", "Quem revisa?"]);
+  const fold = document.querySelector('.rq__chev[aria-label="Recolher"]') as HTMLButtonElement;
+  expect(fold.getAttribute("aria-expanded")).toBe("true");
+  await act(async () => fireEvent.click(fold));
+  await settle(2);
+  expect(document.querySelector(".rq__receipt")).toBeTruthy();
 });

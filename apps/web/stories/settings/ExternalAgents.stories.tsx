@@ -137,13 +137,13 @@ export const UsageLimits: StoryObj = settingsScreen(path, {
           kind: "agent",
           id: null,
           name: null,
-          meters: fakeMeters({ requests: [120, 5_000], posts: [30, 2_000] }, { resetsAt }),
+          meters: fakeMeters({ requests: [120, 1_000], posts: [30, 2_000] }, { resetsAt }, "day"),
         },
         {
           kind: "connection",
           id: "grant-1",
           name: "ChatGPT",
-          meters: fakeMeters({ requests: [120, 5_000], posts: [0, 0] }).filter((m) => m.what === "requests"),
+          meters: fakeMeters({ requests: [120, 1_000], posts: [0, 0] }).filter((m) => m.what === "requests"),
         },
       ],
     });

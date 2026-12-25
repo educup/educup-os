@@ -20,6 +20,9 @@ import { approvalsLevelOf, asksOf } from "./tools/run-policy";
  */
 export function computerTurnPermissions(db: Database) {
   return async (turn: BrainTurn): Promise<BrainTurnRequest["permissions"]> => {
+    // A routine's answer about its script, its firing's work done: our tools alone (ADR 0317 §1), which the gateway
+    // keeps to reads and the script.
+    if (turn.scriptAnswer) return RIGHT_HAND_TURN;
     const agent = await getAgentCached(db, turn.orgId, turn.agentId);
     const lock = await turnLock(db, agent, { ...turn, machineId: turn.session?.machineId, computer: true });
     const asks = () => approvalsLevelOf(db, turn.orgId, turn.agentId).then(asksOf);

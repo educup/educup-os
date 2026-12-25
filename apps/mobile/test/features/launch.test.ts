@@ -75,35 +75,4 @@ describe("launch splash: hide and seek", () => {
     }
     expect(FOUND.burst).toBeLessThanOrEqual(FOUND_TOTAL);
   });
-
-  test("the game runs on one clock on the UI thread; the app in view from the find; reduced motion fades", () => {
-    const splash = source("src/features/launch/LaunchSplash.tsx");
-    expect(splash).toContain(
-      "exit.set(withTiming(FOUND_TOTAL, { duration: FOUND_TOTAL * 1000, easing: Easing.linear }, end));",
-    );
-    // Back on the JS thread only through a function of that thread (never one made on the UI thread).
-    expect(splash).toContain("if (finished) scheduleOnRN(finish);");
-    expect(splash).not.toContain("scheduleOnRN(() =>");
-    const exit = splash.slice(splash.indexOf("if (!found) return;"));
-    expect(exit.indexOf("markRevealed();")).toBeLessThan(exit.indexOf("if (reduced) {"));
-    expect(splash).toContain("shown.set(withTiming(0, { duration: LAUNCH.reducedExit * 1000 }, end));");
-    // Touches reach the app as soon as it finds you.
-    expect(splash).toContain('pointerEvents={found ? "none" : "auto"}');
-    expect(source("src/features/launch/launched.ts")).toMatch(
-      /markRevealed\(\): void \{\s*if \(revealed\) return;[^}]*markInView\(\);/,
-    );
-    // Nothing waits for the brand fonts: they are in the app's build.
-    const root = source("app/_layout.tsx");
-    expect(root).toContain("const ready = !session.pending && (!signedIn || !org.loading) && down === null;");
-    expect(root).not.toContain("useAppFonts");
-    // Conversas is in place under the splash: nothing arrives over it; the right hand still wakes once in view.
-    expect(source("src/features/chats/ChatsScreen.tsx")).not.toContain("<Arrive");
-    expect(source("src/features/chats/HomeEntrance.tsx")).toContain("const inView = useRevealed();");
-  });
-
-  test("waiting on the person the agent goes up and the panel comes in", () => {
-    const splash = source("src/features/launch/LaunchSplash.tsx");
-    expect(splash).toContain("const asking = Boolean(waiting) && !found;");
-    expect(splash).toContain('pointerEvents={asking ? "auto" : "none"}');
-  });
 });

@@ -136,7 +136,7 @@ describe("Compartilhar (ADR 0157, 0202)", () => {
     api.artifacts.inspectLink = async () => {
       throw new ApiError(400, "drive.too_many_files", "Share a smaller folder", { limit: 5000 });
     };
-    await click(screen().getByRole("button", { name: "Compartilhar" }));
+    await pick(document.querySelector(".ac-pagehead") as HTMLElement, "Mais opções", "Compartilhar");
     await settle(4);
     const dialog = within(shareDialog("Drive"));
     const alert = dialog.getByRole("alert");
@@ -182,7 +182,13 @@ describe("Compartilhar (ADR 0157, 0202)", () => {
     expect(state.calls.findLast((c) => c.method === "artifacts.changeLink")?.args.at(-1)).toBe(1440);
     expect(dialog.textContent).toContain("Expira em");
     expect(address).toHaveProperty("value", copied[0]);
+    // A revoked link never comes back: asked first, and Cancel keeps it.
     await click(button("Revogar link"));
+    const asked = () => within(screen().getByRole("dialog", { name: "Revogar o link público?" }));
+    await click(asked().getByRole("button", { name: "Cancelar" }));
+    expect(state.calls.some((c) => c.method === "artifacts.revokeLink")).toBe(false);
+    await click(button("Revogar link"));
+    await click(asked().getByRole("button", { name: "Revogar link" }));
     await settle(4);
     expect(button("Criar link por 24 h")).toBeTruthy();
     expect(setAccessCalls(state)).toHaveLength(0);
@@ -207,6 +213,11 @@ describe("Compartilhar (ADR 0157, 0202)", () => {
     expect(lifetime().getAttribute("aria-checked")).toBe("true");
     expect(dialog().queryByRole("button", { name: /Renovar/ })).toBeNull();
     await click(dialog().getByRole("button", { name: "Revogar link" }));
+    await click(
+      within(screen().getByRole("dialog", { name: "Revogar o link público?" })).getByRole("button", {
+        name: "Revogar link",
+      }),
+    );
     await settle(4);
     expect(lifetime().getAttribute("aria-checked")).toBe("false");
     expect(dialog().queryByRole("button", { name: "Copiar link público" })).toBeNull();

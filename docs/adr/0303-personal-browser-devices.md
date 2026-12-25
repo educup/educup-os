@@ -3,6 +3,8 @@
 - Status: Proposed
 - Date: 2026-12-12
 - Builds on ADR 0025 (connected computers), ADR 0040 (the agent's browser), ADR 0110 (shared profiles) and ADR 0250 (who wrote a message)
+- Amended by: ADR 0304, addendum of 2026-12-14 (§5: every site is the installation's own, and local origin approval
+  only asks for a site the person keeps from the extension in the browser)
 
 ## Context
 
@@ -44,3 +46,23 @@ The browser must be running and able to reach the server. A local install can us
 connections require HTTPS. The browser keeps the site's login. Content the person authorizes the agent to read
 may reach the workspace backend and its configured AI provider. A person who wants to keep a page private
 leaves that tab unshared.
+
+## Addendum 2026-12-22: allowed from the chat in one click
+
+- A person's paired, unpaused browser that an agent may be given but isn't is offered by `request_permission` as
+  `personal-browser:<id>`, only on that person's own request in their DM with the agent (`browsersForRun` with
+  `granted` false). Anywhere else it isn't listed.
+- Its card is theirs alone (`ownerApprovers`, `required` and `personal`): no admin, owner role or cover decides it.
+  Allow writes the grant, the same row the Devices page writes, and the run goes on with `personal_browser`; Not now
+  leaves it off with no reason asked. Who the personal browser serves is unchanged.
+
+## Addendum 2026-12-22: a browser belongs under the computer it runs on
+
+A browser may name one of its owner's own computers as the one it runs on (`browser_devices.machine_id`, null when
+unknown). Only a computer its owner paired qualifies: never someone else's, a server running as a system service, the
+workspace's computer or this server's own. At pairing the server guesses it from the request's platform
+(`Sec-CH-UA-Platform`, else the User-Agent), and only when the owner has exactly one such computer of that system. The
+owner changes it in the browser's settings. A browser with a computer and no name of its own is shown as "Chrome on
+<that computer>" in the apps; the extension and the agent's `personal_browser` devices list get that computer's name, and
+a removed computer's name is no longer used. The devices list nests it under that computer, as a phone is, and lists the other browsers after
+every computer. The computer link changes nothing about who may use the browser: §1 and §2 still decide that.

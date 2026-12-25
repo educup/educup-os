@@ -156,8 +156,11 @@ fn lock(app: &AppHandle) -> std::sync::MutexGuard<'_, ServerFile> {
 }
 
 /// Seed EducUp's server before the first start. Later, the saved list and current selection are the person's.
+/// Only writes back if no file existed yet or sanitization changed it.
 pub fn load(app: &AppHandle) {
-    let file = read(app).unwrap_or_else(|| {
+    let loaded = read(app);
+    let write_back = loaded.is_none();
+    let file = loaded.unwrap_or_else(|| {
         let mut file = ServerFile::default();
         if app.config().identifier == EDUCUP_IDENTIFIER {
             file.choose(default_server(app));
@@ -165,7 +168,9 @@ pub fn load(app: &AppHandle) {
         file
     });
     *lock(app) = file.clone();
-    write(app, &file);
+    if write_back {
+        write(app, &file);
+    }
     for origin in &file.servers {
         grant(app, origin);
     }
@@ -173,6 +178,11 @@ pub fn load(app: &AppHandle) {
 
 pub fn get(app: &AppHandle) -> ServerFile {
     lock(app).clone()
+}
+
+/// Checks whether `origin` is in the server list without cloning the whole `Vec<String>`.
+pub fn contains(app: &AppHandle, origin: &str) -> bool {
+    lock(app).servers.iter().any(|s| s == origin)
 }
 
 pub fn current(app: &AppHandle) -> Option<Url> {

@@ -3,12 +3,13 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { keys, type Message } from "@agenteschat/client";
+import { keys, type Message, outbox } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import * as React from "react";
+import { JUMP_TO_MESSAGE } from "@/components/NotificationOpen";
 import { REST_MS } from "@/lib/ahead";
 import { ADA_ID, createFakeApi, GENERAL_ID, NOW, ORG_ID, seedState } from "./fake-api";
-import { layOutRows } from "./fake-layout";
+import { layOutList, layOutRows } from "./fake-layout";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -47,7 +48,7 @@ const quoting = (count: number, id: string) => {
   state.messages = [...old, ...state.messages, last];
   return state;
 };
-const lit = (list: HTMLElement) => list.querySelector<HTMLElement>(".ac-msg--focus")?.dataset.messageId;
+const lit = (list: HTMLElement) => list.querySelector<HTMLElement>("[data-message-focus]")?.dataset.messageId;
 
 describe("conversations load fast", () => {
   test("hovering a channel in the sidebar loads its messages before the click", async () => {
@@ -88,8 +89,13 @@ describe("conversations load fast", () => {
         pages.push({ before: options?.before, limit: options?.limit });
       return real(orgId, channelId, options);
     };
+    const outboxListener = spyOn(outbox, "subscribe");
     const { services } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
     await settle(8);
+    // A delivered row cannot be waiting for a connection. Only the app's sender needs this subscription.
+    const subscriptions = outboxListener.mock.calls.length;
+    outboxListener.mockRestore();
+    expect(subscriptions).toBeLessThan(3);
     expect(document.body.textContent).toContain("Mensagem antiga 129");
     expect(document.body.textContent).not.toContain("Mensagem antiga 29");
     // The cache calls every listener on every event, each observer a row adds included: one per row makes a long
@@ -118,14 +124,24 @@ describe("conversations load fast", () => {
         keys.people(ORG_ID),
         keys.agentStatus(ORG_ID),
         keys.aiStatus(ORG_ID),
+        keys.artifact(ORG_ID, ""),
       ].map((queryKey) => services.queryClient.getQueryCache().find({ queryKey })?.getObserversCount() ?? 0);
     const observers = sharedObservers();
     const list = screen().getByRole("region", { name: "Mensagens" });
-    await act(async () => {
-      fireEvent.wheel(list);
-      fireEvent.scroll(list, { target: { scrollTop: 0 } });
-    });
-    await settle(6);
+    const translations = spyOn(services.i18n, "t");
+    try {
+      await act(async () => {
+        fireEvent.wheel(list);
+        fireEvent.scroll(list, { target: { scrollTop: 0 } });
+      });
+      await settle(6);
+      // Paging in more rows never prepares the actions inside their closed menus.
+      const translated = translations.mock.calls.map(([key]) => key);
+      expect(translated).not.toContain("contextMenu.copyText");
+      expect(translated).not.toContain("emoji.dialog");
+    } finally {
+      translations.mockRestore();
+    }
     expect(pages.at(-1)).toEqual({ before: history(130)[30]?.createdAt, limit: 50 });
     expect(document.body.textContent).toContain("Mensagem antiga 29");
     expect(document.body.textContent).toContain("Mensagem antiga 129");
@@ -206,7 +222,7 @@ describe("conversations load fast", () => {
     }
   }, 15_000);
 
-  test("Safari measures the batch before letting WebKit skip offscreen rows", async () => {
+  test("Safari keeps a short page drawn and measures the batch before it can grow into a long history", async () => {
     const supports = spyOn(Object.getPrototypeOf(CSS) as typeof CSS, "supports").mockImplementation(
       (property: string) => property !== "overflow-anchor",
     );
@@ -228,6 +244,7 @@ describe("conversations load fast", () => {
       await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
       await settle();
       const list = screen().getByRole("region", { name: "Mensagens" });
+      expect(list.dataset.manualAnchor).toBe("page");
       const rows = Array.from(list.children) as HTMLElement[];
       const resize = observed.get(rows[0] as HTMLElement);
       if (!resize || rows.length < 2) throw new Error("missing row observer");
@@ -270,6 +287,76 @@ describe("conversations load fast", () => {
       globalThis.ResizeObserver = native;
     }
   });
+
+  test("going to a message above the last rows lights it, with no page asked for", async () => {
+    const state = seedState();
+    state.messages = [...history(130), ...state.messages];
+    const api = createFakeApi(state);
+    const around: string[] = [];
+    const real = api.chat.messages;
+    api.chat.messages = (orgId, channelId, options) => {
+      if (options?.around) around.push(options.around);
+      return real(orgId, channelId, options);
+    };
+    const ownLayout = layOutList(300);
+    // The highlight lasts a couple of seconds: seen at any point, not only at the end (a slow CI).
+    let highlighted = false;
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('[data-message-id="h-60"][data-message-focus]')) highlighted = true;
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true });
+    try {
+      await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
+      await settle(8);
+      // A notification of this conversation opened while it is on screen.
+      await act(async () => void window.dispatchEvent(new CustomEvent(JUMP_TO_MESSAGE, { detail: "h-60" })));
+      await settle(6);
+      expect(document.querySelector('[data-message-id="h-60"]')).not.toBeNull();
+      expect(highlighted).toBe(true);
+      expect(around).toEqual([]);
+    } finally {
+      watch.disconnect();
+      ownLayout();
+    }
+  }, 15_000);
+
+  test("wheeling up where the list can't scroll further, the rows above come and then the page before, with no scroll", async () => {
+    const state = seedState();
+    state.messages = [...history(230), ...state.messages];
+    const api = createFakeApi(state);
+    const pages: { before?: string }[] = [];
+    const real = api.chat.messages;
+    api.chat.messages = (orgId, channelId, options) => {
+      if (channelId === GENERAL_ID && !options?.threadId) pages.push({ before: options?.before });
+      return real(orgId, channelId, options);
+    };
+    const ownLayout = layOutList(300);
+    try {
+      await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api });
+      await settle(8);
+      const list = screen().getByRole("region", { name: "Mensagens" });
+      list.scrollTop = 20;
+      for (let i = 0; i < 10 && !pages.some((p) => p.before); i++) {
+        await act(async () => fireEvent.wheel(list, { deltaY: -60 }));
+        await settle(2);
+      }
+      expect(list.querySelector('[data-message-id="h-130"]')).not.toBeNull();
+      expect(pages.at(-1)?.before).toBe(history(230)[130]?.createdAt);
+      await settle(6);
+      // A wheel and the scroll it brings, in one frame: one page asked for, not one each.
+      await act(async () => {
+        fireEvent.wheel(list, { deltaY: -60 });
+        fireEvent.scroll(list, { target: { scrollTop: 0 } });
+      });
+      await settle(6);
+      expect(pages.filter((p) => p.before).map((p) => p.before)).toEqual([
+        history(230)[130]?.createdAt,
+        history(230)[80]?.createdAt,
+      ]);
+    } finally {
+      ownLayout();
+    }
+  }, 15_000);
 
   test("Safari: an older page still on its way at the first scroll up lands above the same row too", async () => {
     const state = seedState();
@@ -433,6 +520,13 @@ describe("conversations load fast", () => {
     // Something above grew and the browser moved the scroll: not the person, so it stays pinned.
     list.scrollTop = 1200;
     await act(async () => fireEvent.scroll(list));
+    // A new row changes both the page's timestamp and its last key in one commit.
+    const pins: number[] = [];
+    Object.defineProperty(list, "scrollTop", {
+      configurable: true,
+      get: () => pins.at(-1) ?? 1200,
+      set: (top: number) => pins.push(top),
+    });
     await act(async () =>
       socket.push({
         type: "event",
@@ -456,6 +550,7 @@ describe("conversations load fast", () => {
     );
     await settle(4);
     expect(list.scrollTop).toBe(3000);
+    expect(pins).toEqual([3000]);
   });
 
   test("?m= (a copied link): pages back to the message, scrolls to it, centres it again once the rows around it are drawn, and highlights it", async () => {
@@ -496,7 +591,7 @@ describe("conversations load fast", () => {
     // The highlight lasts a couple of seconds: seen at any point, not only at the end (a slow CI).
     let highlighted = false;
     const watch = new MutationObserver(() => {
-      if (document.querySelector('[data-message-id="h-10"].ac-msg--focus')) highlighted = true;
+      if (document.querySelector('[data-message-id="h-10"][data-message-focus]')) highlighted = true;
     });
     watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
     try {

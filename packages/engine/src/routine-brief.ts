@@ -30,6 +30,31 @@ export const routineAccessOf = (_value?: unknown): RoutineAccess => "act";
 /** A stored or sent report policy, read safely: anything but `always` is `when_new`. */
 export const routineReportOf = (value: unknown): RoutineReport => (value === "always" ? "always" : "when_new");
 
+/** A model picked for a routine (`routines.model`, ADR 0352) and the brain it was picked for: another one ignores it. */
+export interface RoutineModel {
+  brain: string;
+  model: string;
+}
+
+/** A stored or sent routine's model, when well formed. */
+export function routineModelOf(value: unknown): RoutineModel | null {
+  const m = value as Partial<RoutineModel> | null | undefined;
+  if (!m || typeof m !== "object" || typeof m.brain !== "string" || typeof m.model !== "string") return null;
+  return m.brain && m.model ? { brain: m.brain, model: m.model } : null;
+}
+
+/**
+ * The agent with the routine's model in place of its own while it thinks with the brain that model was picked for.
+ * Automático picks the effort too, as in the agent's settings; a fixed model keeps the agent's.
+ */
+export function withRoutineModel<
+  A extends { brain?: string | null; brainModel?: string | null; model: string; brainEffort?: string | null },
+>(agent: A, own: RoutineModel | null | undefined): A {
+  if (!own || (agent.brain || "model") !== own.brain) return agent;
+  const auto = own.model === "auto" ? { brainEffort: "auto" } : {};
+  return own.brain === "model" ? { ...agent, ...auto, model: own.model } : { ...agent, ...auto, brainModel: own.model };
+}
+
 /** What a routine's background run carries on its brief (`meta.routineBrief`), set by the server when it fires. */
 export interface RoutineBrief {
   routineId: string;
@@ -75,6 +100,16 @@ export interface RoutineBrief {
    * the work up (`rightHandWorkAi`); null: the workspace's, for nobody. Absent: nothing picked.
    */
   aiUserId?: string | null;
+  /** The model its people picked for it (`routines.model`, ADR 0352), as it fired; absent: its agent's. */
+  model?: RoutineModel;
+  /**
+   * Its people allow it a script (`routines.scripts_allowed`, ADR 0317) and it is of a kind that takes one, as it
+   * fired. Absent, nothing of scripts runs in this firing, nor reads the database: the switch is read with the routine
+   * that fires, never again by its run.
+   */
+  scripts?: true;
+  /** Fingerprint of the assignment when scripts were enabled, checked again before committing their work. */
+  scriptWork?: string;
 }
 
 /** The brief of a message's meta (`meta.routineBrief`), when well formed; null for any other message. */
@@ -84,6 +119,7 @@ export function routineBriefOf(meta: Record<string, unknown> | null | undefined)
   const to = b.deliverTo as Partial<RoutineBrief["deliverTo"]> | undefined;
   if (typeof b.routineId !== "string" || typeof b.routineRunId !== "string") return null;
   if (!to || typeof to.channelId !== "string") return null;
+  const model = routineModelOf(b.model);
   return {
     routineId: b.routineId,
     routineRunId: b.routineRunId,
@@ -100,6 +136,8 @@ export function routineBriefOf(meta: Record<string, unknown> | null | undefined)
     dueAt: typeof b.dueAt === "string" ? b.dueAt : "",
     ...widgetOf(b.widget),
     ...(typeof b.aiUserId === "string" || b.aiUserId === null ? { aiUserId: b.aiUserId } : {}),
+    ...(model ? { model } : {}),
+    ...(b.scripts === true && typeof b.scriptWork === "string" ? { scripts: true, scriptWork: b.scriptWork } : {}),
   };
 }
 
@@ -133,3 +171,18 @@ export function routineInstructionSql(author: SQL, meta: SQL): SQL {
     )
   ))`;
 }
+
+export const MAIL_ROOM_PREFIX = "mail|";
+
+/**
+ * The key of the room where an agent works on one email thread of its own address: the agent alone, like a routine's.
+ */
+export const mailRoomKey = (agentId: string, threadId: string) => `${MAIL_ROOM_PREFIX}a:${agentId}|t:${threadId}`;
+
+export const isMailRoomKey = (dmKey: string | null | undefined) => Boolean(dmKey?.startsWith(MAIL_ROOM_PREFIX));
+
+/**
+ * A room only its agent's own runs work in, a routine's or an email thread's: no person opens it, no other run reads
+ * it.
+ */
+export const isHiddenRoomKey = (dmKey: string | null | undefined) => isRoutineRoomKey(dmKey) || isMailRoomKey(dmKey);

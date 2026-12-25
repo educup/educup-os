@@ -79,8 +79,13 @@ export function usePairBrowser(orgId: string) {
 }
 export function useUpdateBrowser(orgId: string) {
   const api = useApi();
-  return useDevicesMutation(orgId, ({ id, ...patch }: Pick<PersonalBrowser, "id" | "name" | "agentIds">) =>
-    api.devices.updateBrowser(orgId, id, patch),
+  return useDevicesMutation(
+    orgId,
+    ({
+      id,
+      ...patch
+    }: Pick<PersonalBrowser, "id"> & Partial<Pick<PersonalBrowser, "name" | "agentIds" | "machineId">>) =>
+      api.devices.updateBrowser(orgId, id, patch),
   );
 }
 export function useRemoveBrowser(orgId: string) {
@@ -94,10 +99,11 @@ export function useUpdateComputer(orgId: string) {
     orgId,
     ({ id, ...input }: ComputerDeviceInput & { id: string }) => api.devices.updateComputer(orgId, id, input),
     // Its name, who may use it, whose it is, its limit and its help show at once.
-    ({ id, name, audience, belongsToWorkspace, maxTasks, spill }) => [
+    ({ id, name, description, audience, belongsToWorkspace, maxTasks, spill }) => [
       computerEdit(orgId, id, (c) => ({
         ...c,
         ...(name !== undefined ? { name } : {}),
+        ...(description !== undefined ? { description } : {}),
         ...(audience !== undefined ? { audience } : {}),
         ...(belongsToWorkspace !== undefined ? { belongsToWorkspace } : {}),
         ...(maxTasks !== undefined ? { maxTasks } : {}),
@@ -122,10 +128,11 @@ export function useUpdatePhone(orgId: string) {
   return useDevicesMutation(
     orgId,
     ({ id, ...input }: PhoneDeviceInput & { id: string }) => api.devices.updatePhone(orgId, id, input),
-    ({ id, name, audience }) => [
+    ({ id, name, description, audience }) => [
       phoneEdit(orgId, id, (p) => ({
         ...p,
         ...(name !== undefined ? { name } : {}),
+        ...(description !== undefined ? { description } : {}),
         ...(audience !== undefined ? { audience } : {}),
       })),
     ],

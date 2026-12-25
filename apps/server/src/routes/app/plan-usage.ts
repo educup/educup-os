@@ -131,6 +131,21 @@ const Priced = {
   estimate: z.boolean().optional().openapi({ description: "Part of `usd` is that estimate." }),
 };
 
+/** What the period, a model, an agent or an account was made of, so the app can show any of them alone. */
+const UsagePart = {
+  responses: z.number().openapi({ description: "The runs that called a model." }),
+  kinds: z.object({ input: z.number(), output: z.number(), cacheRead: z.number(), cacheWrite: z.number() }),
+  hours: z.array(z.number()).openapi({
+    description:
+      "Those runs by when they started, on the `zone` clock: 7 days of 24 hours, Sunday's midnight first. In one account's view the other `sources` have none.",
+  }),
+  savedUsd: z
+    .number()
+    .nullable()
+    .optional()
+    .openapi({ description: "`view_usage` only: what the cache spared at the API's price; null: no price." }),
+};
+
 const UsageOverview = z
   .object({
     period: z.enum(USAGE_OVERVIEW_PERIODS),
@@ -138,12 +153,23 @@ const UsageOverview = z
     to: z.string().openapi({ description: "Its last day: this month's last, the days after `today` still to come." }),
     today: z.string().openapi({ description: "The last day used so far: today, or `to` for a period that ended." }),
     money: z.boolean().openapi({ description: "The caller sees money (`view_usage`)." }),
-    days: z.array(z.object({ date: z.string(), tokens: z.record(z.string(), z.number()) })).openapi({
-      description: "Every day from `from` to `today`: tokens by model key.",
+    account: z.string().nullable().openapi({
+      description: "The account the view is narrowed to (a `sources` key); null: every account.",
     }),
+    days: z
+      .array(
+        z.object({
+          date: z.string(),
+          tokens: z.record(z.string(), z.number()),
+          sources: z.record(z.string(), z.number()).openapi({ description: "Tokens by `sources` key." }),
+          agents: z.record(z.string(), z.number()).openapi({
+            description: "Tokens by agent, only the ones the caller sees: the rest is what they leave of the day.",
+          }),
+        }),
+      )
+      .openapi({ description: "Every day from `from` to `today`: tokens by model key, by source and by agent." }),
     tokens: z.number(),
-    kinds: z.object({ input: z.number(), output: z.number(), cacheRead: z.number(), cacheWrite: z.number() }),
-    responses: z.number().openapi({ description: "The runs that called a model." }),
+    ...UsagePart,
     before: z
       .number()
       .nullable()
@@ -155,11 +181,15 @@ const UsageOverview = z
         key: z.string(),
         label: z.string().nullable().openapi({ description: "The catalog's name; null for a model it doesn't know." }),
         provider: z.string().openapi({ description: "Its maker, or the program that ran it, for the logo." }),
+        agents: z
+          .array(z.uuid())
+          .openapi({ description: "The agents that used it, biggest first: only the seen ones." }),
         tokens: z.number(),
+        ...UsagePart,
         ...Priced,
       }),
     ),
-    agents: z.array(Named.extend({ tokens: z.number(), ...Priced })),
+    agents: z.array(Named.extend({ tokens: z.number(), ...UsagePart, ...Priced })),
     outlook: z
       .object({
         kind: z.enum(["plan", "api"]),
@@ -222,7 +252,43 @@ const UsageOverview = z
             "Who spent it so far: each agent's spend against the budgets, only the agents whose spend the caller sees.",
         }),
       })
-      .nullable(),
+      .nullable()
+      .openapi({ description: "Every account's view only." }),
+    sources: z
+      .array(
+        z.object({
+          key: z.string().openapi({
+            description:
+              "What `account` takes: the account's key (one seat's logins as its first login's), `api`, or `plan:<kind>` (before accounts were recorded).",
+          }),
+          type: z.enum(["plan", "api"]),
+          kind: AccountKind.nullable(),
+          account: PlanAccountInfo.nullable(),
+          removed: z.boolean().openapi({ description: "A plan account that is no longer there." }),
+          logins: z.number().openapi({ description: "How many logins of one seat it stands for." }),
+          agents: z.array(Named).openapi({ description: "The agents that think with it now." }),
+          usage: PartedUsage.nullable().openapi({
+            description: "A plan's windows as last reported (a seat's newest), each with who used it so far.",
+          }),
+          budget: z
+            .object({
+              percent: z.number(),
+              ends: z.number(),
+              full: z.string().nullable(),
+              spentUsd: z.number().optional(),
+              budgetUsd: z.number().optional(),
+            })
+            .nullable()
+            .openapi({ description: "The API's month against the budgets of the agents on it." }),
+          tokens: z.number(),
+          ...UsagePart,
+          ...Priced,
+        }),
+      )
+      .openapi({
+        description:
+          "Every account the workspace has and the API, in every view: the period's biggest first, then the ones it didn't use.",
+      }),
   })
   .openapi("UsageOverview");
 
@@ -256,14 +322,29 @@ export function planUsageRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "Will the agents' AI last until it renews, and how much was used over a period by day, model and agent",
-      request: { params: OrgParams, query: z.object({ period: z.enum(USAGE_OVERVIEW_PERIODS).optional() }) },
+      request: {
+        params: OrgParams,
+        query: z.object({
+          period: z.enum(USAGE_OVERVIEW_PERIODS).optional(),
+          account: z.string().min(1).max(200).optional().openapi({
+            description: "A `sources` key: the view narrowed to that account (or the API). None: every account.",
+          }),
+          zone: z.string().min(1).max(64).optional().openapi({
+            description: "The reader's time zone (IANA), for `hours`. None, or one the server doesn't know: UTC.",
+          }),
+        }),
+      },
       responses: { 200: json(UsageOverview), ...errors },
     }),
-    async (c) =>
-      c.json(
-        await orgUsageOverview(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("query").period),
+    async (c) => {
+      const { period, account, zone } = c.req.valid("query");
+      const { orgId } = c.req.valid("param");
+      const gateway = deps.extras?.context?.gateway;
+      return c.json(
+        await orgUsageOverview(db, c.get("user").id, orgId, period, undefined, account ?? null, gateway, zone),
         200,
-      ),
+      );
+    },
   );
 
   app.openapi(

@@ -1,45 +1,52 @@
+import "./background-work.css";
 import {
   type Issue,
   type Message,
   useChannels,
   useRoutineAction,
   useRoutineRun,
+  useSetWorkThread,
   type WorkView,
+  workRunOf,
 } from "@agenteschat/client";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { type ConsultPairItem, workPairItem } from "@agenteschat/client/lib/consult-group";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { upperFirst } from "@agenteschat/client/lib/format";
 import { heldBack } from "@agenteschat/client/lib/issues";
 import {
   handedLine,
   handedRows,
-  nextUpdateLine,
+  inWorkThread,
   type WorkTone,
+  workDestination,
+  workIsOver,
   workLine,
   workPlanProgress,
+  workThreadAction,
   workWaitsOnPerson,
 } from "@agenteschat/client/lib/long-work";
 import { can } from "@agenteschat/client/lib/permissions";
 import { type RoutineRunRef, routineRunLine, routineRunsOf } from "@agenteschat/client/lib/routine-run-line";
 import { isRunAtWork } from "@agenteschat/client/lib/routine-view";
 import { talkStateOfWork } from "@agenteschat/client/lib/talk-line";
-import { agentGradient, WorkLine, WorkLineAction, WorkPlan } from "@agenteschat/ui";
+import { workNow } from "@agenteschat/client/lib/work";
+import { Button, Icon, WorkLine, WorkLineAction, WorkPlan } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type CSSProperties, type ReactNode, useContext, useState } from "react";
+import { type ReactNode, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentTalkLine } from "@/chat/AgentTalkLine";
-import { AgentAvatar } from "@/components/AgentAvatar";
 import { useChannelActions } from "@/components/channel-actions";
 import { OpenDetailsContext } from "@/components/details-link";
 import { useNow } from "@/components/missions/MissionBits";
 import { useOrg } from "@/components/org-context";
-import { colorOf } from "@/components/Sky";
 import { StopTaskButton } from "@/components/tasks/TaskBits";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
+import { useStreams } from "@/realtime/context";
 
 /** The line of a long work (ADR 0121) and its actions, the same under the anchor and on the card. */
 function useWorkLine(work: WorkView, inUpdatesThread = false) {
@@ -75,7 +82,7 @@ function useWorkLine(work: WorkView, inUpdatesThread = false) {
     inUpdatesThread,
   };
   const view = workLine(t, work, context);
-  return { view, handed: () => handedLine(t, work, context), agent, stop, t, now };
+  return { view, handed: () => handedLine(t, work, context), stop, t, now };
 }
 
 /**
@@ -187,40 +194,90 @@ export function MessageWorkLine({
   message,
   threaded,
   inThread,
+  readOnly,
 }: {
   message: Message;
   threaded?: boolean;
   inThread?: boolean;
+  readOnly?: boolean;
 }) {
   const work = message.longWork;
   if (!work) return null;
-  return <AnchorLine work={work} threaded={Boolean(threaded)} inThread={Boolean(inThread)} />;
+  return (
+    <AnchorLine
+      work={work}
+      threaded={Boolean(threaded)}
+      inThread={Boolean(inThread)}
+      readOnly={readOnly || !!message.threadId || !!message.meta?.confidential}
+    />
+  );
 }
 
-/**
- * The agent's own long work under its "Vou cuidar disso", as the phone draws it: the conversation's card (the hairline
- * and the cut corner, as the reply's tools) with the agent's face (in its aura while it works), "Em segundo plano" on
- * its top with the stop square at that line's end, its state as a badge with its facts and its ways in ("Trabalhando
- * 2 min  Tarefa #5") under it; under a hairline, what it asks or its last update, and when it says more. Its slot is
- * the body's width, which a narrow card reads.
- */
-function AnchorLine({ work, threaded, inThread }: { work: WorkView; threaded: boolean; inThread: boolean }) {
-  const { org } = useOrg();
+/** The work below a reply keeps its latest question or update alongside its progress and actions. */
+function AnchorLine({
+  work,
+  threaded,
+  inThread,
+  readOnly,
+}: {
+  work: WorkView;
+  threaded: boolean;
+  inThread: boolean;
+  readOnly: boolean;
+}) {
+  const { org, me } = useOrg();
+  const toast = useToast();
+  const move = useSetWorkThread(org.id, work.channelId);
   const { i18n } = useTranslation();
   const navigate = useNavigate();
   const actions = useChannelActions();
-  const { view, handed, agent, stop, t, now } = useWorkLine(work, inThread);
+  const { view, handed, stop, t } = useWorkLine(work, inThread);
   const state = handed();
-  const working = state.tone === "working";
-  const next = working ? nextUpdateLine(t, work, now, i18n.language) : null;
-  const question = view.question?.text ?? null;
+  const destination = workDestination(work, inThread);
+  const here = !view.threadId || inThread;
+  const movedAway = !inThread && inWorkThread(work);
+  const destinationChange =
+    !readOnly && actions?.canMoveWork && (inThread ? actions.openMain : actions.openThread)
+      ? workThreadAction(work, me.user.id, inThread, threaded)
+      : null;
+  const changePlace = async () => {
+    if (!destinationChange || move.isPending) return;
+    // The live event can regroup the messages and unmount this row before the HTTP response.
+    try {
+      const { work: fresh } = await move.mutateAsync(destinationChange);
+      const target = workDestination(fresh);
+      if (target.threadId) actions?.openThread?.(target.threadId, target.pending ?? undefined);
+      else actions?.openMain?.(target.pending ?? fresh.anchorMessageId);
+    } catch (error) {
+      toast.show(errorText(t, error), "error");
+    }
+  };
+  // An inline question already has its full card in this conversation. Keep just one copy of the question.
+  const question = movedAway || (here && destination.pending) ? null : (view.question?.text ?? null);
+  // At work: what it does now, from its run as this app hears it, in place of its last update (ADR 0121).
+  const working = work.status === "live" && work.state === "working";
+  const run = useStreams((s) => (working ? workRunOf(s, work.runId) : undefined));
+  const steps = working ? workNow(t, run, i18n.language) : null;
   const ways = [
-    view.threadId && (!threaded || workWaitsOnPerson(work)) && actions?.openThread && (
-      <WorkLineAction
-        key="thread"
-        onClick={() => actions.openThread?.(view.threadId as string, view.question?.messageId ?? undefined)}
-      >
-        {t("work.openThread")}
+    here && destination.pending && actions?.jumpTo && (
+      <WorkLineAction key="pending" onClick={() => actions.jumpTo?.(destination.pending as string)}>
+        {t(destination.label)}
+      </WorkLineAction>
+    ),
+    !inThread &&
+      view.threadId &&
+      (movedAway ? !workIsOver(work) : !threaded || workWaitsOnPerson(work)) &&
+      actions?.openThread && (
+        <WorkLineAction
+          key="thread"
+          onClick={() => actions.openThread?.(view.threadId as string, destination.pending ?? undefined)}
+        >
+          {t("work.openThread")}
+        </WorkLineAction>
+      ),
+    destinationChange && (
+      <WorkLineAction key="move" disabled={move.isPending || stop.isPending} onClick={changePlace}>
+        {t(destinationChange.label)}
       </WorkLineAction>
     ),
     view.task && (
@@ -237,7 +294,15 @@ function AnchorLine({ work, threaded, inThread }: { work: WorkView; threaded: bo
       </WorkLineAction>
     ),
     view.result && (
-      <WorkLineAction key="result" onClick={() => actions?.jumpTo?.(view.result?.messageId as string)}>
+      <WorkLineAction
+        key="result"
+        onClick={() => {
+          const id = view.result?.messageId;
+          if (!id) return;
+          if (work.homeThreadId && !inThread) actions?.openThread?.(work.homeThreadId, id);
+          else actions?.jumpTo?.(id);
+        }}
+      >
         {view.result.label}
       </WorkLineAction>
     ),
@@ -245,10 +310,8 @@ function AnchorLine({ work, threaded, inThread }: { work: WorkView; threaded: bo
   const facts = [state.why, ...state.facts].filter(Boolean).join(" · ");
   return (
     <WorkCard
-      agentId={work.agentId}
-      agentName={agent?.name ?? ""}
       tone={state.tone}
-      title={t("work.working")}
+      title={(work.threadId === work.homeThreadId && work.title) || t("work.working")}
       state={upperFirst(state.state, i18n.language)}
       facts={facts}
       ways={ways}
@@ -263,17 +326,14 @@ function AnchorLine({ work, threaded, inThread }: { work: WorkView; threaded: bo
           : null
       }
       detail={
-        question || view.update || next ? (
-          <>
-            {question ? (
-              <p className="work-card__question" title={question}>
-                {question}
-              </p>
-            ) : view.update ? (
-              <p className="work-card__update">{view.update}</p>
-            ) : null}
-            {next && <p className="work-card__next">{next}</p>}
-          </>
+        question ? (
+          <p className="work-card__question" title={question}>
+            {question}
+          </p>
+        ) : !movedAway && steps ? (
+          <WorkSteps now={steps.now ?? view.update} recent={steps.recent} />
+        ) : !movedAway && view.update ? (
+          <p className="work-card__update">{view.update}</p>
         ) : null
       }
     />
@@ -281,14 +341,38 @@ function AnchorLine({ work, threaded, inThread }: { work: WorkView; threaded: bo
 }
 
 /**
- * Work going on behind a reply, as the phone draws it: the conversation's card (the hairline and the cut corner, as the
- * reply's tools) with the agent's face (in its aura while it works), what the work is on its top with the stop square
- * at that line's end, its state as a badge with its facts and its ways in under it; under a hairline, `detail`. Its
- * slot is the body's width, which a narrow card reads. The agent's own long work and a routine it started draw it.
+ * A long work's live line: what it does now, changed in place as it goes, never a new message. With steps behind it,
+ * the line opens them under it, newest first.
  */
+function WorkSteps({ now, recent }: { now: string | null; recent: string[] }) {
+  const [open, setOpen] = useState(false);
+  if (!recent.length) return now ? <p className="work-card__update work-card__now">{now}</p> : null;
+  return (
+    <>
+      <Button
+        variant="bare"
+        className="work-card__update work-card__now work-card__now--opens"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span>{now ?? recent.at(-1)}</span>
+        <Icon name={open ? "chevronUp" : "chevronDown"} size={14} />
+      </Button>
+      {open && (
+        <ol className="work-card__steps">
+          {[...(now ? recent : recent.slice(0, -1))].reverse().map((step, i) => (
+            // Steps repeat ("Consultou o GitHub"), so their place is their key.
+            // biome-ignore lint/suspicious/noArrayIndexKey: a list rebuilt whole, never reordered
+            <li key={i}>{step}</li>
+          ))}
+        </ol>
+      )}
+    </>
+  );
+}
+
+/** The message identifies the speaker. Its work card shares the same text column, including on a narrow screen. */
 function WorkCard({
-  agentId,
-  agentName,
   tone,
   title,
   state,
@@ -297,8 +381,6 @@ function WorkCard({
   stop,
   detail,
 }: {
-  agentId: string;
-  agentName: string;
   tone: WorkTone;
   title: string;
   state: string;
@@ -307,41 +389,30 @@ function WorkCard({
   stop: { label: string; title: string; stopping: boolean; onStop: () => void } | null;
   detail?: ReactNode;
 }) {
-  const dir = useDirectory(useOrg().org.id);
-  const agent = dir.agentById.get(agentId);
-  const color = agent ? colorOf(agent) : undefined;
   return (
-    <div className="work-slot">
-      <div
-        className="work-card"
-        data-tone={tone}
-        role="status"
-        style={color ? ({ "--work-tone": agentGradient(color)[1] } as CSSProperties) : undefined}
-      >
-        <div className="work-card__row">
-          <span className="work-card__face">
-            <AgentAvatar agentId={agentId} name={agentName} running={tone === "working"} />
+    <div className="work-slot work-card ac-msgcard ac-msgcard--bubble" data-tone={tone} role="status">
+      <div className="work-card__body">
+        <p className="work-card__title">{title}</p>
+        <p className="work-card__state">
+          <span>
+            <span className="work-card__label">{state}</span>
+            {facts && <span className="work-card__facts">{` · ${facts}`}</span>}
           </span>
-          <p className="work-card__title ac-captop">{title}</p>
-          <p className="work-card__state">
-            <span className="work-card__badge">{state}</span>
-            {facts && <span className="work-card__facts">{facts}</span>}
-            {ways.length > 0 && <span className="work-card__ways">{ways}</span>}
-          </p>
-          {stop && (
-            <span className="work-card__end ac-captail ac-captop">
-              <StopTaskButton
-                compact
-                label={stop.label}
-                title={stop.title}
-                stopping={stop.stopping}
-                onClick={stop.onStop}
-              />
-            </span>
-          )}
-        </div>
-        {detail && <div className="work-card__detail">{detail}</div>}
+          {ways.length > 0 && <span className="work-card__ways">{ways}</span>}
+        </p>
+        {detail}
       </div>
+      {stop && (
+        <span className="work-card__stop">
+          <StopTaskButton
+            compact
+            label={stop.label}
+            title={stop.title}
+            stopping={stop.stopping}
+            onClick={stop.onStop}
+          />
+        </span>
+      )}
     </div>
   );
 }
@@ -349,7 +420,7 @@ function WorkCard({
 /**
  * Under the reply of an agent that started one of its routines (`meta.routineRuns`): each run's card, the same as its
  * own long work's. The routine works in its own room (ADR 0053 §4), so this card is all the conversation sees of it
- * until it reports: the face in its aura while it works, the routine's name, its state and time, Stop for who manages
+ * until it reports: the routine's name, its state and time, Stop for who manages
  * the routine, then how it ended and "See the result".
  */
 export function RoutineRunLines({ message }: { message: Message }) {
@@ -407,8 +478,6 @@ function RoutineRunCard({ routineRef, channelId }: { routineRef: RoutineRunRef; 
   ].filter(Boolean);
   return (
     <WorkCard
-      agentId={routine.agentId}
-      agentName={dir.anyAgent(routine.agentId)?.name ?? ""}
       tone={line.tone}
       title={t("channel.routineTag", { name: routine.name })}
       state={upperFirst(line.state, i18n.language)}
@@ -462,17 +531,18 @@ function CardBlock({ issue, work }: { issue: Issue; work: WorkView }) {
     work.requestedByUserId === me.user.id ||
     (issue.createdBy.type === "person" && issue.createdBy.id === me.user.id) ||
     can(org, "manage_agents");
+  const destination = workDestination(work);
   const openConversation = () =>
-    view.threadId
+    destination.threadId
       ? void navigate({
           to: "/org/$orgId/threads/$threadId",
-          params: { orgId: org.id, threadId: view.threadId },
-          search: view.question?.messageId ? { m: view.question.messageId } : {},
+          params: { orgId: org.id, threadId: destination.threadId },
+          search: destination.messageId ? { m: destination.messageId } : {},
         })
       : void navigate({
           to: "/org/$orgId/c/$channelId",
           params: { orgId: org.id, channelId: work.channelId },
-          search: { m: work.anchorMessageId },
+          search: { m: destination.messageId ?? work.anchorMessageId },
         });
   return (
     <div className="issue-work-block">
@@ -483,7 +553,7 @@ function CardBlock({ issue, work }: { issue: Issue; work: WorkView }) {
         question={view.question?.text}
         actions={
           <>
-            <WorkLineAction onClick={openConversation}>{t("work.openThread")}</WorkLineAction>
+            <WorkLineAction onClick={openConversation}>{t(destination.label)}</WorkLineAction>
             {view.stop && (
               <WorkLineAction danger disabled={stop.isPending} onClick={() => stop.mutate(view.stop?.runId as string)}>
                 {t("work.stop")}

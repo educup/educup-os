@@ -4,6 +4,8 @@ import { imageSize } from "@agenteschat/ui/image-size";
 import { useCallback, useSyncExternalStore } from "react";
 import { holdPage } from "@/lib/leave-guard";
 import { objectUrls } from "@/lib/object-urls";
+
+/** A file picked for the next message or comment: uploading, uploaded (with its Drive ref) or failed. */
 export interface PendingFile {
   key: string;
   name: string;
@@ -17,6 +19,13 @@ export interface PendingFile {
   ref?: ArtifactRef;
   /** Its way up, while it is on it: dropped when the file leaves the box. */
   upload?: { drop: () => void };
+  /**
+   * A video or a PDF as a local object URL, for its still or its first page on the card, while its box is on screen. A
+   * draft kept by conversation never has one: it would hold the whole file.
+   */
+  media?: { kind: "video" | "pdf"; url: string };
+  /** Sends it again, once it failed. */
+  again?: () => void;
 }
 
 const MAX_TAB_FILES = 20;

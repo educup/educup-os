@@ -7,10 +7,10 @@ import type { SettingsSection } from "./settings-sections";
  */
 
 export const AboutSection = lazyDialog(() => import("@/components/AboutSettings").then((m) => m.AboutSection));
-export const AccessMatrixSection = lazyDialog(() =>
-  import("@/components/AccessLevels").then((m) => m.AccessMatrixSection),
-);
 export const AccountSection = lazyDialog(() => import("@/components/AccountSettings").then((m) => m.AccountSection));
+export const AgentsAccessSection = lazyDialog(() =>
+  import("@/components/AgentsAccess").then((m) => m.AgentsAccessSection),
+);
 export const AiAppsSection = lazyDialog(() => import("@/components/AiApps").then((m) => m.AiAppsSection));
 export const AppearanceSection = lazyDialog(() =>
   import("@/components/AppearanceSettings").then((m) => m.AppearanceSection),
@@ -40,6 +40,9 @@ export const IntegrationAppsSection = lazyDialog(() =>
   import("@/components/IntegrationApps").then((m) => m.IntegrationAppsSection),
 );
 export const InvitesPage = lazyDialog(() => import("./InvitesPage").then((m) => m.InvitesPage));
+export const LinkedAccountsSection = lazyDialog(() =>
+  import("@/components/SurfaceLink").then((m) => m.LinkedAccountsSection),
+);
 export const MediaSettingsSection = lazyDialog(() =>
   import("@/components/MediaSettings").then((m) => m.MediaSettingsSection),
 );
@@ -58,7 +61,7 @@ export const VoiceSettingsSection = lazyDialog(() =>
   import("@/components/VoiceSettings").then((m) => m.VoiceSettingsSection),
 );
 
-const CODE: Partial<Record<SettingsSection, { preload: () => Promise<unknown> }>> = {
+const CODE: Partial<Record<SettingsSection, { load: () => Promise<unknown> }>> = {
   account: AccountSection,
   appearance: AppearanceSection,
   notifications: NoticePrefsSection,
@@ -71,7 +74,7 @@ const CODE: Partial<Record<SettingsSection, { preload: () => Promise<unknown> }>
   roles: RolesSection,
   vault: VaultSection,
   audit: AuditSection,
-  access: AccessMatrixSection,
+  access: AgentsAccessSection,
   connectors: ConnectorsSection,
   integrations: IntegrationAppsSection,
   external: ExternalAgentsSection,
@@ -88,6 +91,6 @@ const CODE: Partial<Record<SettingsSection, { preload: () => Promise<unknown> }>
 };
 
 /** Asks for a section's code ahead of its page. A failure is nobody's news: the page asks again and says it. */
-export const preloadSettingsSection = (section: SettingsSection) => Promise.allSettled([CODE[section]?.preload()]);
+export const preloadSettingsSection = (section: SettingsSection) => Promise.allSettled([CODE[section]?.load()]);
 /** The same for one device's page, under Devices. */
-export const preloadDevicePage = () => Promise.allSettled([DevicePage.preload()]);
+export const preloadDevicePage = () => Promise.allSettled([DevicePage.load()]);

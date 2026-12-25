@@ -11,6 +11,8 @@ import {
   useIssueAction,
   useTaskDevelopment,
   useTaskUnread,
+  useWikiTree,
+  type WikiPageSummary,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { capitalize, dueLabel, relativeTime } from "@agenteschat/client/lib/format";
@@ -21,6 +23,7 @@ import { ownPriority } from "@agenteschat/client/lib/issue-fields";
 import { conversationLine, isOpen, withoutOwnNumber } from "@agenteschat/client/lib/issues";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
+import { toggleTask } from "@agenteschat/client/lib/wiki";
 import { shownSteps } from "@agenteschat/client/lib/work";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -33,6 +36,7 @@ import {
   Button,
   Disclosure,
   EmptyState,
+  FacePile,
   GroupedHeader,
   type HeaderMenuItem,
   Icon,
@@ -51,7 +55,6 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { openConnectAi } from "../ai/NoAiCard";
-import { MessageText } from "../chat/MessageText";
 import { IssueWorkLine, useShareWork } from "../chat/WorkLine";
 import { openFile } from "../files/open";
 import { chatHref } from "../links/logic";
@@ -74,6 +77,8 @@ import {
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { TextArea } from "../shared/TextArea";
 import { useWhoSeesLabel } from "../shared/WhoSees";
+import { WikiDoc } from "../wiki/WikiDoc";
+import { openWikiLink } from "../wiki/WikiScreen";
 import { GithubComments } from "./GithubComments";
 import { GithubHealth, GithubPolicy } from "./GithubPolicy";
 import { IssueActivityFeed } from "./IssueActivity";
@@ -241,11 +246,11 @@ function ConversationRow({ issue, onOpen }: { issue: Issue; onOpen: () => void }
     >
       <Icon name="chat" size={18} color={c.muted} />
       {line ? (
-        <View style={styles.faces}>
+        <FacePile size={20} ground={surface.backgroundColor}>
           {line.people.map((p) => (
             <Face key={`${p.type}:${p.id}`} who={p} size={20} live={false} />
           ))}
-        </View>
+        </FacePile>
       ) : null}
       <Text variant="body" style={[styles.bold, styles.grow]} numberOfLines={1}>
         {label}
@@ -315,12 +320,15 @@ function Head({ issue: i }: { issue: Issue }) {
         </Text>
       ) : null}
       <View style={styles.chips}>
-        <PropChip
-          label={t("issues.projects.label")}
-          value={i.project?.name ?? t("issues.projects.none")}
-          leading={<ProjectDot color={i.project?.color} />}
-          onPress={pickers.pickProject}
-        />
+        {/* A default (no project, normal priority, no due date, everyone sees it) is no chip: the "…" sets it. */}
+        {i.project ? (
+          <PropChip
+            label={t("issues.projects.label")}
+            value={i.project.name}
+            leading={<ProjectDot color={i.project.color} />}
+            onPress={pickers.pickProject}
+          />
+        ) : null}
         {pickers.sprints.length > 0 ? (
           <PropChip
             label={t("issues.sprints.label")}
@@ -345,12 +353,16 @@ function Head({ issue: i }: { issue: Issue }) {
               : { icon: "person" as const })}
           onPress={pickers.pickAssignee}
         />
-        <PropChip
-          label={t("issues.form.priority")}
-          value={ownPriority(i)?.name ?? t(`issues.priority.${i.priority}`)}
-          {...(ownPriority(i) ? { leading: <ProjectDot color={ownPriority(i)?.color} /> } : { icon: "flag" as const })}
-          onPress={pickers.pickPriority}
-        />
+        {ownPriority(i) || i.priority !== "normal" ? (
+          <PropChip
+            label={t("issues.form.priority")}
+            value={ownPriority(i)?.name ?? t(`issues.priority.${i.priority}`)}
+            {...(ownPriority(i)
+              ? { leading: <ProjectDot color={ownPriority(i)?.color} /> }
+              : { icon: "flag" as const })}
+            onPress={pickers.pickPriority}
+          />
+        ) : null}
         {pickers.fields.map((f) => {
           const value = i.fields?.find((v) => v.id === f.id)?.value;
           return (
@@ -369,18 +381,17 @@ function Head({ issue: i }: { issue: Issue }) {
           icon="pin"
           onPress={pickers.pickLabels}
         />
-        <PropChip
-          label={t("issues.due")}
-          value={i.dueDate ? dueLabel(t, i18n.language, i.dueDate) : t("issues.noDue")}
-          icon="clock"
-          onPress={pickers.pickDue}
-        />
-        <PropChip
-          label={t("whoSees.label")}
-          value={whoSees(audience)}
-          icon={audience.mode === "people" ? "lock" : "globe"}
-          onPress={pickers.pickWhoSees}
-        />
+        {i.dueDate ? (
+          <PropChip
+            label={t("issues.due")}
+            value={dueLabel(t, i18n.language, i.dueDate)}
+            icon="clock"
+            onPress={pickers.pickDue}
+          />
+        ) : null}
+        {audience.mode === "people" ? (
+          <PropChip label={t("whoSees.label")} value={whoSees(audience)} icon="lock" onPress={pickers.pickWhoSees} />
+        ) : null}
         <PropChip
           label={t("issues.parent.label")}
           value={parent ? t("issues.parent.value", { number: parent.number }) : t("issues.parent.none")}
@@ -663,22 +674,60 @@ function WaitingCard({ issue: i }: { issue: Issue }) {
   );
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <View>
-      <GroupedHeader>{title}</GroupedHeader>
+      <GroupedHeader aside={aside}>{title}</GroupedHeader>
       {children}
     </View>
   );
 }
 
+/**
+ * The description as the wiki reads a page: headings, nested lists, and boxes that tick with a tap (the text goes back
+ * with that line changed). Editar writes it (`IssueDescriptionScreen`).
+ */
 function Description({ issue: i }: { issue: Issue }) {
   const { t } = useTranslation();
+  const orgId = useOrgId();
+  const action = useIssueAction(orgId);
+  const toast = useToast();
+  const tree = useWikiTree(orgId);
+  // A tick shows at once; the task comes back from the server with it.
+  const [sent, setSent] = useState<{ body: string; was: string } | null>(null);
+  const body = sent && sent.was === i.description ? sent.body : i.description;
+  // A closed task with none: no empty section on a record, as the web's.
+  if (!isOpen(i) && !body.trim()) return null;
+  const toggle = (line: number) => {
+    const next = toggleTask(body, line);
+    if (next === body) return;
+    setSent({ body: next, was: i.description });
+    action.mutate(
+      { type: "update", id: i.id, patch: { description: next } },
+      {
+        onError: () => {
+          setSent(null);
+          errorHaptic();
+          toast({ title: t("mobile.app.failed"), icon: "x" });
+        },
+      },
+    );
+  };
   return (
-    <Group title={t("issues.description")}>
+    <Group
+      title={t("issues.description")}
+      aside={
+        <Button
+          variant="ghost"
+          size="sm"
+          label={t("wiki.edit")}
+          onPress={() => router.push({ pathname: "/issue-description", params: { number: i.number } })}
+        />
+      }
+    >
       <View style={styles.desc}>
-        {i.description.trim() ? (
-          <MessageText body={i.description} />
+        {body.trim() ? (
+          <WikiDoc body={body} pages={tree.data ?? NO_PAGES} onOpenLink={openWikiLink} onToggleTask={toggle} />
         ) : (
           <Text variant="body" tone="faint">
             {t("issues.noDescription")}
@@ -688,6 +737,8 @@ function Description({ issue: i }: { issue: Issue }) {
     </Group>
   );
 }
+
+const NO_PAGES: WikiPageSummary[] = [];
 
 /** "Critérios de aceite · 0 de 3": a check box per criterion (anyone who can see the issue may check). */
 function Criteria({ issue: i }: { issue: Issue }) {
@@ -1062,6 +1113,8 @@ function useIssueMenu(i: Issue): HeaderMenuItem[] {
       onPress: pickers.pickColumn,
     },
     { label: t("mobile.issues.actions.priority"), icon: "flag", sf: "flag", onPress: pickers.pickPriority },
+    { label: t("issues.projects.label"), icon: "drive", sf: "folder", onPress: pickers.pickProject },
+    { label: t("issues.due"), icon: "calendar", sf: "calendar", onPress: pickers.pickDue },
     {
       label: t("mobile.issues.actions.assignee"),
       icon: "agent",
@@ -1202,5 +1255,4 @@ const styles = StyleSheet.create({
   scroll: { paddingBottom: 40 },
   talk: { marginHorizontal: 16, marginTop: 12, borderRadius: 14 },
   talkIn: { paddingHorizontal: 14, paddingVertical: 12, flexDirection: "row", alignItems: "center", gap: 10 },
-  faces: { flexDirection: "row", gap: 2 },
 });

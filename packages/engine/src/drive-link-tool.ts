@@ -39,7 +39,7 @@ export function createDriveLinkToolSource(deps: PublicLinkDeps): ToolSource {
   const tool: ToolDefinition = {
     name: "request_public_link",
     description:
-      "Ask the person for a public, read-only Drive URL. Anyone with it can open it without signing in. Use file_id for a direct file URL (e.g. a .jpg for a connector) and a separate viewer URL. Give the direct URL when asked for the file itself. Only when requested, an administrator may instead share a folder or the shared Drive's current workspace-wide files. A new URL replaces any existing link for this target.",
+      "Ask the person for a public, read-only Drive URL. Anyone with it can open it without signing in. Use file_id for a direct file URL (e.g. a .jpg for a connector) and a separate viewer URL. Give the direct URL when asked for the file itself. Only when requested, an administrator may instead share a folder or the shared Drive's current workspace-wide files. A new URL replaces any existing link for this target. Only the person whose message you answer decides, with their own access to it: when someone else wants to decide it, call this again in their turn, which replaces the request still waiting.",
     scope: "drive:write",
     sensitive: true,
     external: true,

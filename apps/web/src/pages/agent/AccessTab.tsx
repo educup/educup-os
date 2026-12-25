@@ -39,7 +39,7 @@ import { ToolServersCard } from "./ToolServersCard";
 type AccessFilter = "all" | "on" | "ask";
 
 /**
- * Ferramentas e acesso: one level per connector and built-in area (the skills' own too). Saved with the save bar. What
+ * Aplicativos: one level per connector and built-in area (the skills' own too). Saved with the save bar. What
  * the agent knows has a tab of its own (`SkillsTab`). In a personal workspace (ADR 0159 §3) it comes
  * in two parts: `basic` (its apps and mailboxes, the "Can use" tab) and `advanced` (built-in areas, databases and
  * rules, in the Advanced tab); what it knows is its Skills tab there too. Connections: the team's, then the
@@ -130,7 +130,7 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
         extra={
           note || changed ? (
             <>
-              {note && <span>{note}</span>}
+              {note && <span className="muted">{note}</span>}
               {changed && <WasLine changeKey={key} />}
             </>
           ) : undefined
@@ -161,7 +161,7 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
         </Button>
       }
     >
-      {needle ? t("agentPage.access.noMatch", { q }) : t("agentPage.access.noneHere")}
+      {needle ? t("common.noMatch", { q }) : t("agentPage.access.noneHere")}
     </EmptyState>
   );
   // The team's connectors at once: a personal one stays at what its person chose.
@@ -258,7 +258,7 @@ export function AccessTab({ part = "all" }: { part?: "all" | "basic" | "advanced
                   {viewer === "admin" && !needle && !noConnectors && (
                     <AppStoreLink className="newag__addrow ac-iconline">
                       <Icon name="plug" />
-                      {t("newAgent.connectOther")}
+                      {t("connectors.add")}
                     </AppStoreLink>
                   )}
                 </Card>

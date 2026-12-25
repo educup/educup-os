@@ -19,11 +19,6 @@
 .sk-faces {
   align-items: center;
 }
-.sk-faces__more {
-  margin-left: 6px;
-  font-size: 12.5px;
-  color: var(--ink-muted);
-}
 
 /* ── The Skills page ── */
 .sk-page {
@@ -59,7 +54,7 @@
 }
 .sk-colhead {
   padding: 4px 0 8px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 14px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -99,12 +94,12 @@
   align-items: baseline;
   column-gap: 8px;
   min-width: 0;
-  font-size: 15.5px;
+  font-size: var(--text-base);
   line-height: 21px;
 }
 .sk-row__name > b,
 .sk-row__link {
-  font-size: 15.5px;
+  font-size: var(--text-base);
   line-height: 21px;
   font-weight: 600;
   color: var(--ink);
@@ -130,7 +125,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   box-shadow: var(--focus-ring);
 }
 .sk-row__text small {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   color: var(--ink-muted);
   white-space: nowrap;
@@ -142,13 +137,13 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   align-items: center;
   gap: 4px;
   flex: none;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--ink-muted);
   white-space: nowrap;
 }
 .sk-num {
-  font-size: 15px;
+  font-size: var(--text-base);
   color: var(--ink2);
 }
 .sk-num[data-zero] {
@@ -171,7 +166,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   z-index: 1;
 }
 .sk-state {
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   white-space: nowrap;
   color: var(--ink-muted);
@@ -286,7 +281,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
 .sk-teach__said {
   margin: 0;
   gap: 10px;
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 21px;
   color: var(--ink2);
 }
@@ -306,18 +301,18 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
 }
 .sk-teach__head h3 {
   margin: 0;
-  font-size: 19px;
+  font-size: var(--text-h2);
   line-height: 25px;
   font-weight: 650;
   color: var(--ink);
 }
 .sk-teach__head > .ac-mediarow__body {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 21px;
 }
 .sk-teach__body {
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 22px;
 }
 .sk-teach__body > .md > :first-child,
@@ -330,7 +325,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
 .sk-teach__check {
   margin: 0;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   color: var(--ink-muted);
 }
@@ -345,7 +340,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--text-md);
   color: var(--ink-muted);
 }
 .sk-ask {
@@ -360,7 +355,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
 .sk-install-one [role="tablist"] {
   display: none;
 }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .sk-teach__pair {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -398,7 +393,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
 .sk-one__line {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: 16px;
+  font-size: var(--text-lg);
   line-height: 23px;
   color: var(--ink-muted);
   display: -webkit-box;
@@ -407,7 +402,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   overflow: hidden;
 }
 .sk-one__more {
-  font-size: 16px;
+  font-size: var(--text-lg);
   line-height: 23px;
 }
 .sk-one__about {
@@ -422,7 +417,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   align-items: center;
   gap: 8px;
   height: 34px;
-  font-size: 28px;
+  font-size: var(--text-h1);
   line-height: 34px;
 }
 .sk-strip {
@@ -446,7 +441,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   padding-left: 0;
 }
 .sk-strip dt {
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -457,7 +452,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 22px;
   font-weight: 600;
   color: var(--ink);
@@ -465,7 +460,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
 .sk-strip dd .ac-link,
 .sk-strip dd .muted {
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .sk-strip__names {
   white-space: nowrap;
@@ -494,13 +489,13 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
 }
 .sk-one__grid h2 {
   margin: 0 0 10px;
-  font-size: 17px;
+  font-size: var(--text-h3);
   line-height: 24px;
   font-weight: 650;
   color: var(--ink);
 }
 .sk-one__body {
-  font-size: 15.5px;
+  font-size: var(--text-base);
   line-height: 24px;
 }
 .sk-files {
@@ -509,7 +504,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 16px;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
 }
 .sk-files__one {
@@ -540,7 +535,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   padding: var(--space-3) var(--space-4);
   font-family: var(--font-mono);
   font-variant-ligatures: none;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 22px;
 }
 /* The preview in the field's box, read-only: the same border, corner and padding as the text beside it. */
@@ -562,12 +557,12 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
   gap: 8px;
 }
 .sk-askbox__label {
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
   color: var(--ink);
 }
 .sk-askbox small {
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 19px;
 }
 .sk-one__side {
@@ -585,7 +580,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
 /* A MediaRow (`.ac-mediarow--row`): the face or glyph on the first line, when and the actions under it at full width. */
 .sk-line {
   padding: 10px 0;
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 20px;
   border-bottom: 1px solid var(--line);
 }
@@ -605,7 +600,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
 }
 .sk-line__title,
 .sk-line__open {
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -614,7 +609,7 @@ html .sk-row__link:focus-visible:not([data-pointed])::after {
 .sk-line__open {
   all: unset;
   cursor: pointer;
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -630,7 +625,7 @@ html .sk-line__open:focus-visible:not([data-pointed]) {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 19px;
   color: var(--ink-muted);
 }
@@ -651,7 +646,7 @@ html .sk-line__open:focus-visible:not([data-pointed]) {
 .sk-choice__text {
   min-width: 0;
   gap: 8px;
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 22px;
   color: var(--ink);
 }
@@ -660,7 +655,7 @@ html .sk-line__open:focus-visible:not([data-pointed]) {
 }
 .sk-choice__text small {
   display: block;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 19px;
   color: var(--ink-muted);
 }
@@ -671,7 +666,7 @@ html .sk-line__open:focus-visible:not([data-pointed]) {
 }
 .sk-choice__two h3 {
   margin: 0 0 8px;
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 20px;
   font-weight: 600;
   color: var(--ink);
@@ -751,7 +746,7 @@ html .sk-line__open:focus-visible:not([data-pointed]) {
   max-width: 100%;
 }
 .sk-arow .sk-row__link {
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -800,14 +795,14 @@ html .sk-line__open:focus-visible:not([data-pointed]) {
 }
 .sk-agent__self label {
   display: block;
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 21px;
   font-weight: 600;
   color: var(--ink);
 }
 .sk-agent__self small {
   display: block;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   color: var(--ink-muted);
 }
