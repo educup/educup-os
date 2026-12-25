@@ -56,9 +56,9 @@ test("sign-in offers the source of the deployed server before signing in", async
 
 test("another language downloads when it's picked, and the page then reads in it", async () => {
   await renderPage(<LegalPage kind="terms" />, { api: signedOut() });
-  await pick(screen().getByRole("combobox"), "Deutsch");
-  expect(await screen().findByRole("heading", { level: 1, name: legalDocument("terms", "de").title })).toBeTruthy();
-  expect(screen().getByRole("link", { name: legalDocument("privacy", "de").title })).toBeTruthy();
+  await pick(screen().getByRole("combobox"), "Español");
+  expect(await screen().findByRole("heading", { level: 1, name: legalDocument("terms", "es").title })).toBeTruthy();
+  expect(screen().getByRole("link", { name: legalDocument("privacy", "es").title })).toBeTruthy();
 });
 
 describe("the Terms and the Privacy Policy", () => {
