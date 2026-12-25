@@ -1,4 +1,7 @@
 writer	flow or fingerprint	reason
+agent-mail/domains.ts#addOwnDomain checkedAt	723c56d7ebf9	The last look at an email domain's DNS records is unrelated to plan quota.
+agent-mail/domains.ts#checkDomain checkedAt	ed5eb9a37e2d	The last look at an email domain's DNS records is unrelated to plan quota.
+agent-mail/domains.ts#view checkedAt	a227131bd87c	The last look at an email domain's DNS records is unrelated to plan quota.
 agent-status.ts#loadAgentStatuses resetsAt	eb07d721cd11	Reads the internal wait into the publicReset projection or retains it only for a non-usage wait.
 agent-status.ts#loadAgentStatuses resetsAt	publicReset	The value flows from publicReset.
 agent-status.ts#statusRows resetsAt	db892cbf4d21	Internal wait read only. loadAgentStatuses applies publicReset to usage waits before projection.
@@ -94,6 +97,8 @@ server/operator/runs.ts#- usedPercent	dbf9cc06e4ec	Declares an API schema. The v
 server/operator/runs.ts#- waitResetsAt	ed4b82552fa8	Declares an API schema. The value is projected before serialization.
 server/operator/runs.ts#jobJson nextAttemptAt	90878eb436de	Serializes the nullable date from jobOf after deadline privacy is checked.
 server/operator/runs.ts#runJson waitResetsAt	661dcb745d96	Serializes the nullable date from runOf after reset privacy is checked.
+server/routes/app/agent-mail-domain.ts#- checkedAt	e3337a3039d5	Declares an API schema. The last look at an email domain's DNS records is unrelated to plan quota.
+server/routes/app/agent-mail-domain.ts#wire checkedAt	c41941d757af	The last look at an email domain's DNS records is unrelated to plan quota.
 server/routes/app/agents.ts#agentRoutes resetsAt	e3337a3039d5	Declares an API schema. The value is projected before serialization.
 server/routes/app/call-schemas.ts#- resetsAt	7920fc39d015	Declares an API schema. The value is projected before serialization.
 server/routes/app/dashboard-schemas.ts#- resetsAt	7be188fccbd8	Declares an API schema. The value is projected before serialization.
@@ -111,9 +116,9 @@ skill-updates.ts#mark checkedAt	04a4ad338c10	A linked skill's last check timesta
 skill-updates.ts#runSkillUpdates checkedAt	21184a973577	A linked skill's check cadence is unrelated to plan quota.
 skills.ts#view checkedAt	eb8491b3682b	Skill link check timestamp is unrelated to plan quota.
 spill.ts#nextAccountPlan resetsAt	7dfae7351414	Internal search chooses the earliest reset and its source account.
-task-manager.ts#waitOf percent	publicPercent	The value flows from publicPercent.
-task-manager.ts#waitOf resetsAt	4dc8ec9f1db7	Usage waits use publicReset. The other branch can carry a machine wait timestamp.
-task-manager.ts#waitOf resetsAt	f838abca7041	Usage waits use publicReset. The other branch can carry a machine wait timestamp.
+task-manager.ts#taskWaitOf percent	publicPercent	The value flows from publicPercent.
+task-manager.ts#taskWaitOf resetsAt	4dc8ec9f1db7	Usage waits use publicReset. The other branch can carry a machine wait timestamp.
+task-manager.ts#taskWaitOf resetsAt	f838abca7041	Usage waits use publicReset. The other branch can carry a machine wait timestamp.
 usage-pause.ts#continueUsagePause resetsAt	fc24bfb04781	Keeps a card date only with the existing public verification or the workspace budget.
 usage-pause.ts#joinUsageNote usageWait	53027c0f1c77	Adds joined run IDs without altering the note's projected date.
 usage-pause.ts#lineHeadLooks resetsAt	db892cbf4d21	Scheduler reads the current wait to decide which jobs to wake.
