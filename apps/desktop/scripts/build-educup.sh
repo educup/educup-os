@@ -79,6 +79,8 @@ case "$platform" in
   macos)
     bun run tauri icon app-icon.png
     bun scripts/dmg-art.ts
+    # The Dock's icon while the app is closed (ADR 0179): the bundle takes it from native/, signed ad hoc as the app is.
+    scripts/dock-tile.sh
     ;;
   windows)
     bun run tauri icon app-icon-tile.png
