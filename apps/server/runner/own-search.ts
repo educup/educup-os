@@ -1,9 +1,9 @@
 /**
  * Whether an agent's turn may search the web through its AI's own provider (Claude Code's WebSearch, Codex's live
- * search). Off on this fork until its owner decides (DIVERGENCE.md): words searched go out only to the search service
- * the server sets (`web_search`), and Codex keeps its own default.
+ * search), as upstream's: on since 2026-12-25. Off, words searched go out only to the search service the server sets
+ * (`web_search`), and Codex keeps its own default.
  */
-export const OWN_WEB_SEARCH: boolean = false;
+export const OWN_WEB_SEARCH: boolean = true;
 
 /**
  * Claude Code's own web search (ADR 0109, amended 2026-12-15): the provider's search, run on its side, is the agent's

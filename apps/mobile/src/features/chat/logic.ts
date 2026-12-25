@@ -2083,6 +2083,29 @@ export function deliveryCaption(
   return m.editedAt ? [t("messageHistory.edited"), status].filter(Boolean).join(" · ") : status;
 }
 
+/**
+ * `deliveryCaption` as it stands beside the time inside a bubble, in the web's marks: ✓ sent, ✓✓ delivered, "✓ 2" read
+ * by two in a channel, "Edited" before them. Nothing once a DM's message is read: the reader's face says it there.
+ */
+export function deliveryMark(
+  m: Pick<Message, "delivery" | "editedAt" | "local" | "deletedAt">,
+  direct: boolean,
+  t: TFunction,
+): string | null {
+  if (m.local || m.deletedAt) return null;
+  const delivery = m.delivery;
+  const status = direct
+    ? delivery?.readAt
+      ? null
+      : delivery?.deliveredAt
+        ? "✓✓"
+        : "✓"
+    : delivery?.readCount
+      ? `✓ ${delivery.readCount}`
+      : null;
+  return [m.editedAt ? t("messageHistory.edited") : null, status].filter(Boolean).join("\u2002") || null;
+}
+
 /** A pending send reserves the same time slot as the server copy. */
 export function outgoingTimePlacement(local: Message["local"], run: RunPosition, bubbled: boolean) {
   if (local === "failed") return null;

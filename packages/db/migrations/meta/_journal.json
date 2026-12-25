@@ -3851,6 +3851,13 @@
       "when": 1798107794121,
       "tag": "0554_device_description",
       "breakpoints": true
+    },
+    {
+      "idx": 555,
+      "version": "7",
+      "when": 1798177083923,
+      "tag": "0555_right_hand_any_computer",
+      "breakpoints": true
     }
   ]
 }

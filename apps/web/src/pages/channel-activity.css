@@ -106,6 +106,12 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Beside the time in a bubble: the time's letters, and only the gap the marks there have. */
+.ac-msg__in-time .channel-read-count {
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
 .channel-conversations small {
   display: flex;
   align-items: center;

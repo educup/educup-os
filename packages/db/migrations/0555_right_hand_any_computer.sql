@@ -1,0 +1,1 @@
+ALTER TABLE "organization_settings" ADD COLUMN "right_hand_any_computer" boolean DEFAULT false NOT NULL;

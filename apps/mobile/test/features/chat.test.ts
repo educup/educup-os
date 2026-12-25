@@ -27,6 +27,7 @@ import {
   buildRows,
   consultationsOf,
   deliveryCaption,
+  deliveryMark,
   eventLineOf,
   hangsUnder,
   hidesBody,
@@ -1583,4 +1584,13 @@ test("message captions distinguish DM delivery from channel readers and never ma
   expect(deliveryCaption({ ...sent, deletedAt: at(4) }, true, t)).toBeNull();
   expect(deliveryCaption({ ...sent, local: "pending" }, true, t)).toBeNull();
   expect(deliveryCaption({ ...sent, local: "failed" }, true, t)).toBeNull();
+  // Beside a bubble's time the same is a mark, and a read DM leaves it to the reader's face.
+  expect(deliveryMark(sent, true, t)).toBe("✓");
+  expect(deliveryMark({ ...sent, delivery: delivered }, true, t)).toBe("✓✓");
+  expect(deliveryMark({ ...sent, delivery: read }, true, t)).toBeNull();
+  expect(deliveryMark({ ...sent, delivery: delivered }, false, t)).toBeNull();
+  expect(deliveryMark({ ...sent, delivery: read, editedAt: at(3) }, false, t)).toBe(
+    `${t("messageHistory.edited")}\u2002✓ 2`,
+  );
+  expect(deliveryMark({ ...sent, local: "pending" }, true, t)).toBeNull();
 });

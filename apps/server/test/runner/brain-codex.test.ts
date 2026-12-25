@@ -1023,11 +1023,11 @@ test("a chat turn has no sub-agents: the catalog's collaboration tools are off",
   expect(overrides(work)).not.toContain("agents.enabled=false");
 });
 
-test("no turn turns Codex's live search on (`OWN_WEB_SEARCH`), a chat turn has none; each search is on the trail", () => {
+test("a plan or work turn searches the web with Codex's own live search, a chat turn never; each search is on the trail", () => {
   const overrides = (args: string[]) => args.flatMap((a, i) => (args[i - 1] === "-c" ? [a] : []));
   for (const profile of ["work", "plan"] as const) {
     const turn = codexTurnArgs({ cwd: "/c", lastFile: "/l.txt", runId: RUN, mcp: {}, profile });
-    expect(overrides(turn)).not.toContain(CODEX_LIVE_SEARCH);
+    expect(overrides(turn)).toContain(CODEX_LIVE_SEARCH);
   }
   const chat = overrides(codexTurnArgs({ cwd: "/c", lastFile: "/l.txt", runId: RUN, mcp: {}, chat: true }));
   expect(chat).toContain('web_search="disabled"');

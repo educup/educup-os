@@ -130,6 +130,9 @@ function Computer({ agentId, name }: { agentId: string; name: string }) {
   const view = useAgentComputer(agentId);
   const placeQ = useRightHandPlace(orgId);
   const setPlace = useSetRightHandPlace(orgId);
+  const others = useSettings(orgId).data?.rightHandAnyComputer;
+  const setOthers = useUpdateSettings(orgId);
+  const failed = useFailed();
   if (view.forbidden || !view.ready || !view.facts) return null;
   const none = rightHandNoComputer(view.desktopQ.data?.reason, selfHosted(auth.data));
   const place = rightHandPlaceFacts(placeQ.data);
@@ -239,6 +242,21 @@ function Computer({ agentId, name }: { agentId: string; name: string }) {
             onPress={() => move(null)}
           />
         )}
+        {/* The workspace's switch, for who configures it, on a server that has it. */}
+        {others !== undefined && can(org, "configure") ? (
+          <GroupedRow
+            icon="laptop"
+            label={t("rightHand.place.others")}
+            status={t("rightHand.settings.groupWorkspace")}
+            hint={{
+              name: t("common.about", { label: t("rightHand.place.others") }),
+              text: t("rightHand.place.othersHelp", g),
+            }}
+            toggle={setOthers.isPending ? (setOthers.variables?.rightHandAnyComputer ?? others) : others}
+            disabled={setOthers.isPending}
+            onPress={() => void setOthers.mutateAsync({ rightHandAnyComputer: !others }).catch(failed)}
+          />
+        ) : null}
       </GroupedList>
       <GroupedFooter>
         {place?.disabled ? (

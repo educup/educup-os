@@ -140,3 +140,27 @@ test("on a server from before the two cards, a stop and a start are saved in the
   expect(saved(state, "orgs.setTeamWeek").at(-1)).toEqual({ off: false, daily: false });
   expect(on(own, "Semana da equipe")).toBe("true");
 });
+
+test("work on other computers: the workspace's switch, off at first, only for who configures it and on a server that has it", async () => {
+  const name = "Trabalhar em outros computadores também";
+  const shown = async (change: (state: FakeState) => void = () => {}) => {
+    cleanup();
+    const state = withRightHand(seedState());
+    change(state);
+    await open(state);
+    return { state, all: within(document.body) };
+  };
+  const { state, all } = await shown();
+  expect(on(all, name)).toBe("false");
+  await flip(all, name);
+  expect(saved(state, "orgs.updateSettings")).toEqual([{ rightHandAnyComputer: true }]);
+  expect(on(all, name)).toBe("true");
+  const old = await shown((s) => {
+    s.rightHandAnyComputer = "absent";
+  });
+  expect(old.all.queryByRole("switch", { name })).toBeNull();
+  const member = await shown((s) => {
+    if (s.me?.organizations[0]) s.me.organizations[0].role = "member";
+  });
+  expect(member.all.queryByRole("switch", { name })).toBeNull();
+});

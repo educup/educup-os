@@ -298,6 +298,10 @@ const Settings = z
     welcomePeople: z.boolean().openapi({
       description: "The right hand greets each person who joins the workspace, once. On by default.",
     }),
+    rightHandAnyComputer: z.boolean().openapi({
+      description:
+        "The right hand works on any computer the person behind its run may use, in a place of that person's own there, and asks its owner when it isn't shared with them. Off by default: only on its own computer.",
+    }),
     memberCreationSteps: z.boolean().openapi({
       description:
         "People who join are guided to create their first agent (ADR 0264, addendum of 2026-12-14): a member who may create agents and has none lands on their own onboarding, and the right hand's greeting offers to build one. Off by default: they land in the workspace. Permissions don't change.",
@@ -832,6 +836,7 @@ export function managementRoutes(deps: AppDeps) {
             mode: z.enum(WORKSPACE_MODES).optional().openapi({ description: "`team` or `personal` (ADR 0159)." }),
             teamWatch: z.boolean().optional(),
             welcomePeople: z.boolean().optional(),
+            rightHandAnyComputer: z.boolean().optional(),
             memberCreationSteps: z.boolean().optional(),
             rightHandLearns: z.boolean().optional(),
           }),

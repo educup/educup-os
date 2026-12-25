@@ -307,8 +307,14 @@ describe("what never stops asking for", () => {
     expect(covers({ ...SENSITIVE, actions: () => null })).toBe(true);
   });
 
-  test("someone's mailbox, and our own tools that act", () => {
+  test("someone's mailbox, a push to someone else's branch, and our own tools that act", () => {
     expect(covers(MAILBOX)).toBe(true);
+    for (const name of ["request_branch_push", "gitlab_request_branch_push"]) {
+      const push = shopTool(name, name.startsWith("gitlab") ? "gitlab:git.write" : "github:git.write", true);
+      expect({ name, covers: covers(push) }).toEqual({ name, covers: true });
+      // Not where text from outside the team feeds the run: that write is refused.
+      expect(covers(push, { kind: "unattended", personId: null, reason: "app" })).toBe(false);
+    }
     expect(covers({ ...RUN_CODE, sensitive: true })).toBe(true);
     expect(covers(ours("desktop_do", "desktop:use", { sensitive: true }))).toBe(true);
   });
@@ -317,7 +323,6 @@ describe("what never stops asking for", () => {
     for (const name of ["request_approval", "request_permission", "send_feedback"]) {
       expect({ name, covers: covers(ours(name, "", { sensitive: true })) }).toEqual({ name, covers: false });
     }
-    expect(covers(shopTool("request_branch_push", "github:git.write", true))).toBe(false);
     // A connected app's tool that only shares one of those names is that app's action.
     expect(covers(shopTool("request_approval", "shop:orders.write", true))).toBe(true);
   });
@@ -736,7 +741,7 @@ describe("always", () => {
     expect(ps("New-Item notes.txt", true).message).toContain("run the same command with run_code");
   });
 
-  test("the computer's own shell: sudo and system changes stay refused at every level (`SUDO_FOLLOWS_LEVEL`), as obvious harm", () => {
+  test("the computer's own shell: sudo and system changes follow the level, obvious harm stays refused", () => {
     const scope = { cwd: "/home/ada/work", folders: ["/home/ada/work"], home: "/home/ada" };
     const prompt = (command: string, level: ApprovalsLevel) =>
       JSON.parse(runPermissionPrompt({ tool_name: "Bash", input: { command }, scope }, { canRun: true, level })) as {
@@ -749,10 +754,11 @@ describe("always", () => {
       "sudo systemctl restart nginx",
       "echo hi | sudo tee /etc/motd",
     ]) {
-      for (const level of ["never", "risky", "always"] as const) {
-        const refused = prompt(command, level);
-        expect(refused.behavior).toBe("deny");
-        expect(["privilege", "system"]).toContain(refused.code ?? "");
+      expect(prompt(command, "never").behavior).toBe("allow");
+      for (const level of ["risky", "always"] as const) {
+        const asked = prompt(command, level);
+        expect(asked).toMatchObject({ behavior: "deny", code: "asks" });
+        expect(asked.message).toContain("run the same command with run_code");
       }
     }
     for (const level of ["never", "risky", "always"] as const) {

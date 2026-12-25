@@ -148,6 +148,21 @@ describe("the right hand's settings", () => {
     await settings?.sent[0]?.answer(new ApiError(403, "forbidden", "Refused"));
     expect([isOn(watch), isOn(welcome)]).toEqual([true, false]);
   });
+
+  test("work on other computers is the workspace's switch: off at first, for who configures it", async () => {
+    const others = "Work on other computers too";
+    const state = team(["configure"]);
+    await show(screen, { state });
+    expect(isOn(others)).toBe(false);
+    await press(others);
+    await settle();
+    expect(state.calls.filter((c) => c.method === "orgs.updateSettings").map((c) => c.args[1])).toEqual([
+      { rightHandAnyComputer: true },
+    ]);
+    expect(isOn(others)).toBe(true);
+    await show(screen, { state: team([]) });
+    expect(offered(others)).toBe(false);
+  });
 });
 
 describe("the AI that answers me", () => {

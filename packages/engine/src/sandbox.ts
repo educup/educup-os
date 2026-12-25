@@ -40,7 +40,14 @@ import { requirePermission } from "./organizations";
 import { fencedSend, quietAgent, workspaceRefusal } from "./personal-agents/computer";
 import { place, placeName } from "./places";
 import { isRightHand } from "./right-hand";
-import { machineScope, NO_HOME_MESSAGE, type RunRef, type ScopeContext, toolMachineId } from "./right-hand-seats";
+import {
+  anyComputer,
+  machineScope,
+  noHomeMessage,
+  type RunRef,
+  type ScopeContext,
+  toolMachineId,
+} from "./right-hand-seats";
 import { runnerUpdateWay } from "./runner-update";
 import { SANDBOX_FILES_SCOPE, SANDBOX_SCOPE } from "./sandbox-scope";
 import { grantedScopeKeys, isAllowed, toolAccess, VAULT_LIST_TOOL, VAULT_READ_SCOPE } from "./tools/scopes";
@@ -229,7 +236,7 @@ export async function withSandbox<T>(
   if (agent && machineId) {
     return withMachine(deps, ctx, { machineId, handle: agent.handle, name: agent.name }, fn, options);
   }
-  if (isRightHand(agent)) throw new SandboxUnavailableError(NO_HOME_MESSAGE);
+  if (isRightHand(agent)) throw new SandboxUnavailableError(noHomeMessage(await anyComputer(deps.db, ctx.orgId)));
   const preparing = await computerPreparing(deps, ctx.orgId);
   throw new SandboxUnavailableError(preparing ? PREPARING_COMPUTER_MESSAGE : NO_COMPUTER_MESSAGE);
 }

@@ -3683,6 +3683,8 @@ export interface OrgSettings {
   teamWatch?: boolean;
   /** The right hand greets each person who joins, once. Absent from an older server: on. */
   welcomePeople?: boolean;
+  /** The right hand works on any computer the person may use, not only its own. Absent from an older server: off. */
+  rightHandAnyComputer?: boolean;
   /**
    * People who join are guided to create their first agent (ADR 0264, addendum of 2026-12-14): their own onboarding
    * and the right hand's offer. Off by default on this server; absent from an older server: on (it always did).

@@ -987,7 +987,7 @@ describe("commands the computer holds for a person (ADR 0053 §3)", () => {
     expect(await f.db.select().from(schema.approvals)).toEqual([]);
   });
 
-  describe("sudo and system changes in run_code", () => {
+  describe("sudo and system changes in run_code follow the approvals level", () => {
     const SUDO = { language: "bash", code: "sudo apt-get install -y jq" };
     const level = (approvalsLevel: "always" | "risky" | "never") =>
       f.db.update(schema.agents).set({ approvalsLevel }).where(eq(schema.agents.id, f.agent.id));
@@ -999,17 +999,40 @@ describe("commands the computer holds for a person (ADR 0053 §3)", () => {
     const invoke = (ctx: ToolContext, input: Record<string, unknown> = SUDO) =>
       f.tools?.invoke(ctx, { toolUseId: crypto.randomUUID(), name: "run_code", input });
 
-    // Held on this fork (`SUDO_FOLLOWS_LEVEL` in elevation.ts): only a person's approval of the very call runs it.
-    test('"Nunca perguntar" and the default level: refused, with no card and nothing run', async () => {
+    test('"Nunca perguntar": it runs with no card', async () => {
+      const execs = await world();
+      await level("never");
+      const ctx = await runCtx();
+      const out = await invoke(ctx);
+      expect(out?.type === "result" && out.output.isError).toBe(false);
+      expect(execs().map((e) => e.approved)).toEqual([true]);
+      expect(await f.db.select().from(schema.approvals)).toEqual([]);
+    });
+
+    test("the default level: a card, and approved it runs; Aprovar sempre keeps sudo and the program, then covers it", async () => {
       const execs = await world();
       const ctx = await runCtx();
-      for (const at of ["never", "risky"] as const) {
-        await level(at);
-        const out = await invoke(ctx);
-        expect(out?.type === "result" && out.output).toMatchObject({ isError: true, data: { refusal: "privilege" } });
-      }
+      const asked = await invoke(ctx, { ...SUDO, why: WHY });
+      if (asked?.type !== "approval") throw new Error(`expected an approval, got ${asked?.type}`);
+      expect(asked.approval.why).toBe(WHY);
+      expect(asked.approval.approveAlways).toEqual({ tool: "command", actions: ["sudo apt-get install"] });
       expect(execs()).toEqual([]);
-      expect(await f.db.select().from(schema.approvals)).toEqual([]);
+      await f.tools?.executeApproved(ctx, { ...asked.approval, status: "approved" });
+      expect(execs().map((e) => e.approved)).toEqual([true]);
+      await f.db.insert(schema.approvalRules).values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        connectionId: null,
+        tool: "command",
+        action: "sudo apt-get install",
+      });
+      const kept = await invoke(ctx, { language: "bash", code: "sudo apt-get install -y curl" });
+      expect(kept?.type === "result" && kept.output.isError).toBe(false);
+      expect(execs().map((e) => e.approved)).toEqual([true, true]);
+      // Another program under sudo isn't covered by it.
+      expect((await invoke(ctx, { language: "bash", code: "sudo systemctl restart nginx", why: WHY }))?.type).toBe(
+        "approval",
+      );
     });
 
     test('"Sempre perguntar": a card before it runs', async () => {

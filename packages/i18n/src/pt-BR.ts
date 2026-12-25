@@ -4279,6 +4279,11 @@ export const ptBR = {
         "O acesso ao computador está desativado nas suas mensagens diretas, mesmo se o workspace adicionar um computador.",
       savedWorkspace: "O {{name}} agora trabalha no computador do workspace.",
       savedWorkspace_female: "A {{name}} agora trabalha no computador do workspace.",
+      others: "Trabalhar em outros computadores também",
+      othersHelp:
+        "Diga o nome de outro computador que você pode usar e o {{name}} trabalha lá, em um lugar só seu. Quando não é compartilhado com você, o {{name}} pede antes a quem é o dono. Desligado, o {{name}} trabalha só no computador dele.",
+      othersHelp_female:
+        "Diga o nome de outro computador que você pode usar e a {{name}} trabalha lá, em um lugar só seu. Quando não é compartilhado com você, a {{name}} pede antes a quem é o dono. Desligado, a {{name}} trabalha só no computador dela.",
       open: "Abrir",
     },
     powers: {
@@ -10596,7 +10601,7 @@ export const ptBR = {
     gitlab_git_write: {
       label: "Enviar branches (git push)",
       description:
-        "Enviar commits para branches agentes/{agent}/…: nunca para o branch padrão, sem force push, sem tags. Apagar branches e enviar para o branch de outra pessoa pedem aprovação antes.",
+        "Enviar commits para branches agentes/{agent}/…: nunca para o branch padrão, sem force push, sem tags. Apagar branches e enviar para o branch de outra pessoa pedem aprovação antes, a não ser que o agente nunca pergunte.",
     },
     gitlab_pr_write: {
       label: "Abrir merge requests",
@@ -10610,7 +10615,7 @@ export const ptBR = {
     bitbucket_git_write: {
       label: "Enviar branches (git push)",
       description:
-        "Enviar commits para branches agentes/{agent}/…: nunca para o branch padrão, sem force push, sem tags. Apagar branches e enviar para o branch de outra pessoa pedem aprovação antes.",
+        "Enviar commits para branches agentes/{agent}/…: nunca para o branch padrão, sem force push, sem tags. Apagar branches e enviar para o branch de outra pessoa pedem aprovação antes, a não ser que o agente nunca pergunte.",
     },
     bitbucket_pr_write: {
       label: "Abrir pull requests",
@@ -10624,7 +10629,7 @@ export const ptBR = {
     git_git_write: {
       label: "Enviar branches (git push)",
       description:
-        "Enviar commits para branches agentes/{agent}/…: nunca para o branch padrão, sem force push, sem tags. Enviar para o branch de outra pessoa pede aprovação antes.",
+        "Enviar commits para branches agentes/{agent}/…: nunca para o branch padrão, sem force push, sem tags. Enviar para o branch de outra pessoa pede aprovação antes, a não ser que o agente nunca pergunte.",
     },
     github_git_read: {
       label: "Clonar repositórios (git)",
@@ -10634,7 +10639,7 @@ export const ptBR = {
     github_git_write: {
       label: "Enviar branches (git push)",
       description:
-        "Enviar commits para branches agentes/{agente}/…: nunca na branch principal, sem force push, sem tags. Apagar branches e enviar para a branch de outra pessoa pedem aprovação antes.",
+        "Enviar commits para branches agentes/{agente}/…: nunca na branch principal, sem force push, sem tags. Apagar branches e enviar para a branch de outra pessoa pedem aprovação antes, a não ser que o agente nunca pergunte.",
     },
     telegram_messages_read: {
       label: "Ler mensagens",
@@ -24229,7 +24234,7 @@ export const ptBR = {
         testingOnPhone: "Testou num celular",
         waitingForDevice: "Esperou um dispositivo",
         readingDashboards: "Olhou os painéis",
-        pushingBranch: "Pediu para enviar código",
+        pushingBranch: "Preparou o envio de código",
         deletingBranches: "Apagou branches",
         postingMessage: "Postou uma mensagem",
         sendingDm: "Enviou uma mensagem direta",
@@ -24369,7 +24374,7 @@ export const ptBR = {
       testingOnPhone: "testando num celular",
       waitingForDevice: "esperando um dispositivo",
       readingDashboards: "olhando os painéis",
-      pushingBranch: "pedindo para enviar código",
+      pushingBranch: "preparando o envio de código",
       deletingBranches: "apagando branches",
       postingMessage: "postando uma mensagem",
       sendingDm: "enviando uma mensagem direta",
