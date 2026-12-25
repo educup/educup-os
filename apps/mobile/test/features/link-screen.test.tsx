@@ -31,7 +31,8 @@ test("a link that finds no answer gives up, says so on Chats, and an answer that
   });
   expect(phone.opened).toEqual([]);
   expect(on().queryByRole("alert")).toBeNull();
-  await until(() => expect(phone.opened).toEqual(["/"]));
+  // Under the seconds shortened above: its own limit would otherwise run out together with the link's wait.
+  await until(() => expect(phone.opened).toEqual(["/"]), 4000);
   expect(words()).toMatch(/connection|network|reach/i);
   answer({ id: "t1", channelId: "c1" });
   await new Promise((r) => real(r, 20));
