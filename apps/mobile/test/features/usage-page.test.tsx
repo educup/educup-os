@@ -55,7 +55,7 @@ test("who may add an AI is offered one when the plan runs out, anyone else only 
 test("a press leaves one agent alone on the page, another press gives the page back", async () => {
   await open();
   expect(words()).toContain("so far");
-  const responses = () => Number(/tokens in (\d+) responses/.exec(words())?.[1]);
+  const responses = () => Number(/tokens in ([\d,]+) responses/.exec(words())?.[1]?.replace(",", ""));
   const all = responses();
   await press("Ada");
   expect(controls().filter((c) => /^(Ada|Atlas), /.test(c))).toHaveLength(2);

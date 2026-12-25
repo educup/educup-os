@@ -111,9 +111,9 @@ skill-updates.ts#mark checkedAt	04a4ad338c10	A linked skill's last check timesta
 skill-updates.ts#runSkillUpdates checkedAt	21184a973577	A linked skill's check cadence is unrelated to plan quota.
 skills.ts#view checkedAt	eb8491b3682b	Skill link check timestamp is unrelated to plan quota.
 spill.ts#nextAccountPlan resetsAt	7dfae7351414	Internal search chooses the earliest reset and its source account.
-task-manager.ts#waitOf percent	publicPercent	The value flows from publicPercent.
-task-manager.ts#waitOf resetsAt	4dc8ec9f1db7	Usage waits use publicReset. The other branch can carry a machine wait timestamp.
-task-manager.ts#waitOf resetsAt	f838abca7041	Usage waits use publicReset. The other branch can carry a machine wait timestamp.
+task-manager.ts#taskWaitOf percent	publicPercent	The value flows from publicPercent.
+task-manager.ts#taskWaitOf resetsAt	4dc8ec9f1db7	Usage waits use publicReset. The other branch can carry a machine wait timestamp.
+task-manager.ts#taskWaitOf resetsAt	f838abca7041	Usage waits use publicReset. The other branch can carry a machine wait timestamp.
 usage-pause.ts#continueUsagePause resetsAt	fc24bfb04781	Keeps a card date only with the existing public verification or the workspace budget.
 usage-pause.ts#joinUsageNote usageWait	53027c0f1c77	Adds joined run IDs without altering the note's projected date.
 usage-pause.ts#lineHeadLooks resetsAt	db892cbf4d21	Scheduler reads the current wait to decide which jobs to wake.
