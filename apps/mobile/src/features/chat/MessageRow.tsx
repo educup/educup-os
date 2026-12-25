@@ -116,6 +116,7 @@ import {
 import { AppMark } from "@/ui/AppMark";
 import { Shake } from "@/ui/auth/Shake";
 import { router } from "@/ui/navigation";
+import { UNDRAWN } from "@/ui/palette";
 import { RADIUS } from "@/ui/radius";
 import { BUBBLE_X, SPACE } from "@/ui/rhythm";
 import { InstructionProposals } from "../agents/InstructionProposalCard";
@@ -184,6 +185,7 @@ import {
   consultationsOf,
   DOUBLE_TAP_MS,
   deliveryCaption,
+  deliveryMark,
   endsInWords,
   HEADING_FACE,
   hangsUnder,
@@ -743,12 +745,30 @@ function RowBody({
     </>
   );
   const missionDecision = decision ? <DecisionCard missionId={decision.missionId} decisionId={decision.id} /> : null;
+  // In bubbles the time is the bubble's, after its words with the receipt beside it (where a phone's chat puts it),
+  // always seen: in every bubble whose typed words end it. On their last line when they keep its room (`endsInWords`),
+  // that line's height up; else on a line of its own. A picture, a GIF, a sticker or a file someone else sent with no
+  // words holds its own under it (`bareTime`). Anything else (a card, a voice message) keeps the pull.
+  const stamped =
+    TIME_IN_BUBBLE &&
+    bubbled &&
+    Boolean(body) &&
+    !voiceOf(meta) &&
+    !brainWait &&
+    !deviceWait &&
+    !choiceReply &&
+    !(isAgent && meta?.bodyCode === "no_internet") &&
+    m.local !== "failed";
   // Under everything: who resolved it (a comment on a file), the thread it started, its reactions and whether it went
   // out.
   const there = onRight && onGithub ? githubCommentLabel(t, onGithub) : null;
-  const caption = [deliveryCaption(m, showDelivery && mine, t), there].filter(Boolean).join(" · ");
-  // Keep delivery and edit state on the row's own inset rail, moving with swipe-to-reply.
-  // Use the time line when visible. Changing a receipt must not resize the bubble.
+  // What became of it: beside the bubble's time where it has one inside, else a line of its own, on the row's own inset
+  // rail, moving with swipe-to-reply (the time line when visible).
+  const direct = showDelivery && mine;
+  const inMark = stamped ? deliveryMark(m, direct, t) : null;
+  const { editedAt: _, ...unedited } = m;
+  const spokenMark = stamped ? deliveryCaption(unedited, direct, t) : null;
+  const caption = [stamped ? null : deliveryCaption(m, direct, t), there].filter(Boolean).join(" · ");
 
   const metadata = caption ? (
     <Text variant="caption" tone="muted" style={onRight ? styles.deliveryEnd : undefined}>
@@ -757,6 +777,7 @@ function RowBody({
   ) : null;
   const foot = (
     <>
+      {spokenMark ? <Text style={styles.spoken}>{spokenMark}</Text> : null}
       {!onRight && (grouped || (bubbled && !look.names)) ? metadata : null}
       {resolved ? <ResolvedLine resolved={resolved} end={onRight} /> : null}
       {coding ? (
@@ -868,23 +889,23 @@ function RowBody({
   const voiced = bubbled && Boolean(voiceOf(meta)) && !brainWait && !deviceWait && !choiceReply;
   const inBubble = (bubbled && Boolean(body) && !brainWait && !deviceWait && !choiceReply) || voiced;
   const quoteAbove = Boolean(quote && !inBubble);
-  // In bubbles the time is the bubble's, after its words with the receipt beside it (where a phone's chat puts it),
-  // always seen: in every bubble whose typed words end it. On their last line when they keep its room (`endsInWords`),
-  // that line's height up; else on a line of its own. A picture, a GIF, a sticker or a file someone else sent with no
-  // words holds its own under it (`bareTime`). Anything else (a card, a voice message) keeps the pull.
-  const stamped =
-    TIME_IN_BUBBLE &&
-    bubbled &&
-    Boolean(body) &&
-    !voiceOf(meta) &&
-    !brainWait &&
-    !deviceWait &&
-    !choiceReply &&
-    !(isAgent && meta?.bodyCode === "no_internet") &&
-    m.local !== "failed";
   const stampLift =
     stamped && endsInWords(body) ? (look.text?.lineHeight ?? 24) * Math.min(fontScale, CHAT_TEXT_MAX_SCALE) : 0;
-  const stampWords = stamped ? { time: when.time(m.createdAt), marks: Boolean(receipt || seenBy || mine) } : undefined;
+  // The room for the time's marks. A DM keeps the widest from the start, so ✓, ✓✓ and the reader's face never resize
+  // the bubble. A mark's own letters are spaces there, as wide: the words for a screen reader are `spokenMark`.
+  const readers = m.delivery?.readCount;
+  const stampWords = stamped
+    ? {
+        time: [
+          when.time(m.createdAt),
+          m.editedAt && !m.local ? t("messageHistory.edited") : null,
+          direct ? "\u2003\u2003" : readers && !m.local ? `\u2003 ${readers}` : null,
+        ]
+          .filter(Boolean)
+          .join("\u2002"),
+        marks: !direct && Boolean(receipt || seenBy || mine),
+      }
+    : undefined;
   const timeMark = (ownRow: boolean, spoken: boolean, ink?: string, alone = false) => (
     <View style={[styles.stamp, alone && styles.stampAlone]}>
       <Text
@@ -895,7 +916,7 @@ function RowBody({
           ? {}
           : { accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" as const })}
       >
-        {when.time(m.createdAt)}
+        {[when.time(m.createdAt), inMark].filter(Boolean).join("\u2002")}
       </Text>
       {receipt || seenBy || ownRow ? (
         <ReceiptMark message={m} mine={ownRow} receipt={receipt} seenBy={seenBy} {...(ink ? { ink } : {})} />
@@ -2299,6 +2320,8 @@ const styles = StyleSheet.create({
   // Under a picture or a file with no bubble to hold it, where they start, nearer to it than to the turn's next row.
   stampAlone: { alignSelf: "flex-start", marginLeft: 0, marginVertical: SPACE[1] },
   stampInk: { opacity: 0.75 },
+  // Words only a screen reader says: what became of a message, whose mark is drawn beside the time.
+  spoken: { position: "absolute", width: 1, height: 1, overflow: "hidden", color: UNDRAWN },
   meTime: {
     paddingHorizontal: 8,
     flexWrap: "wrap",
