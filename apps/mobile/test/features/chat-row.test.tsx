@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Message } from "@agenteschat/client";
 import type { ChatPrefs } from "@agenteschat/client/lib/chat-look";
-import { TIME_IN_BUBBLE } from "@agenteschat/client/lib/chat-look";
 import { act, fireEvent } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { seedDm, withChatPrefs } from "../../../web/test/fake-api";
 import { above, drag, layOut, message, openChat, pansOf, pass, say } from "../chat";
@@ -50,32 +49,28 @@ describe("the time of each message", () => {
     return { state, all: state.messages.map(timeOf) };
   }
 
-  // Held here: a bubble's time stays beside it (`TIME_IN_BUBBLE`, DIVERGENCE.md).
-  test.skipIf(!TIME_IN_BUBBLE)(
-    "in bubbles, words hold theirs; a pull to the left shows the others', their row out of its way",
-    async () => {
-      const { state, all } = talk({ channelStyle: "bubbles" });
-      await openChat({ state });
-      expect(times()).toEqual([all[0], all[2]]);
-      const pull = await drag(said("words of João"), -80);
-      expect(times()).toEqual(all);
-      const [mineBy] = [on().getByText("GIF"), said("said by me")].map(slid) as [number, number];
-      expect(mineBy).toBeLessThan(-60);
-      expect(["words of João", "my words", "said by me"].map((text) => slid(said(text)))).toEqual([0, 0, mineBy]);
-      // João's moves, his face with it, only when his bubble leaves the time no room.
-      const his = said("said by João");
-      const [bubble, area] = [...above(his)].filter((at) => given.get(at)?.onLayout) as [Element, Element];
-      layOut(area, { width: 300 });
-      layOut(bubble, { width: 300 });
-      expect(slid(his)).toBeLessThan(-20);
-      layOut(bubble, { width: 100 });
-      expect(slid(his)).toBe(0);
-      await pull?.lift();
-      expect(times()).toEqual([all[0], all[2]]);
-    },
-  );
+  test("in bubbles, words hold theirs; a pull to the left shows the others', their row out of its way", async () => {
+    const { state, all } = talk({ channelStyle: "bubbles" });
+    await openChat({ state });
+    expect(times()).toEqual([all[0], all[2]]);
+    const pull = await drag(said("words of João"), -80);
+    expect(times()).toEqual(all);
+    const [mineBy] = [on().getByText("GIF"), said("said by me")].map(slid) as [number, number];
+    expect(mineBy).toBeLessThan(-60);
+    expect(["words of João", "my words", "said by me"].map((text) => slid(said(text)))).toEqual([0, 0, mineBy]);
+    // João's moves, his face with it, only when his bubble leaves the time no room.
+    const his = said("said by João");
+    const [bubble, area] = [...above(his)].filter((at) => given.get(at)?.onLayout) as [Element, Element];
+    layOut(area, { width: 300 });
+    layOut(bubble, { width: 300 });
+    expect(slid(his)).toBeLessThan(-20);
+    layOut(bubble, { width: 100 });
+    expect(slid(his)).toBe(0);
+    await pull?.lift();
+    expect(times()).toEqual([all[0], all[2]]);
+  });
 
-  test.skipIf(!TIME_IN_BUBBLE).each([
+  test.each([
     ["a GIF", GIF],
     ["a sticker", { media: { kind: "sticker", agentId: ADA_ID, mood: "wave" } }],
     ["a file", { artifacts: [{ id: "file-1", version: 1, title: "plan.pdf", kind: "file" }] }],
@@ -131,7 +126,8 @@ describe("the mark of who read a message", () => {
         api.dms.reads = async () => [{ userId: "u-joao", lastReadAt: new Date().toISOString() }];
       },
     });
-    const mark = on().getByRole("button", { name: /Seen/ });
+    // In bubbles each message has its own beside its time: the last one's.
+    const mark = on().getAllByRole("button", { name: /Seen/ }).at(-1) as Element;
     return {
       mark,
       time: on()
@@ -156,7 +152,7 @@ describe("the mark of who read a message", () => {
     expect(corners[0]).toBe(corners[1] as number);
   });
 
-  test.skipIf(!TIME_IN_BUBBLE).each([
+  test.each([
     ["words", { body: "my words" }],
     ["a GIF", { body: "", meta: GIF }],
   ])("in bubbles, beside the time of %s", async (_what, last) => {

@@ -114,6 +114,7 @@ export function RightHandSettingsSection({ agent }: { agent: Agent }) {
       <Card id="agp-sec-computer">
         <SettingRows>
           <RightHandComputerRow agent={agent} />
+          <RightHandOthersRow name={agent.name} />
           <RightHandPowersRow />
         </SettingRows>
       </Card>
@@ -387,6 +388,36 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
         </Button>
       )}
       {!place?.disabled && !canOpen && none?.action}
+    </SettingRow>
+  );
+}
+
+/**
+ * "Work on other computers too": the workspace's switch for any computer the person asking may use, off unless who
+ * configures it turns it on. Only they see it, and only on a server that has it.
+ */
+function RightHandOthersRow({ name }: { name: string }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const on = useSettings(org.id).data?.rightHandAnyComputer;
+  const set = useUpdateSettings(org.id);
+  if (!can(org, "configure") || on === undefined) return null;
+  return (
+    <SettingRow
+      id="rh-computer-others"
+      title={t("rightHand.place.others")}
+      hint={t("rightHand.place.othersHelp", agentGrammar(name))}
+      value={t("rightHand.settings.groupWorkspace")}
+    >
+      <Switch
+        aria-label={t("rightHand.place.others")}
+        checked={on}
+        disabled={set.isPending}
+        onCheckedChange={(next) =>
+          set.mutate({ rightHandAnyComputer: next }, { onError: (e: unknown) => toast.show(errorText(t, e), "error") })
+        }
+      />
     </SettingRow>
   );
 }

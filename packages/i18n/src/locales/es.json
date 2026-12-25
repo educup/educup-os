@@ -4164,6 +4164,8 @@
       "disabled": "Sin computadora",
       "disabledNote": "El acceso a la computadora está desactivado en tus mensajes directos, incluso si el workspace agrega una computadora.",
       "savedWorkspace": "{{name}} ahora trabaja en la computadora del workspace.",
+      "others": "Trabajar también en otras computadoras",
+      "othersHelp": "Nombra otra computadora que puedas usar y {{name}} trabaja allí, en un lugar solo tuyo. Si no está compartida contigo, {{name}} le pide permiso antes a su dueño. Apagado, {{name}} trabaja solo en su propia computadora.",
       "open": "Abrir"
     },
     "powers": {

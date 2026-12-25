@@ -602,6 +602,11 @@ export const organizationSettings = pgTable("organization_settings", {
   /** "Dar boas-vindas a quem entra": the right hand greets each person who joins, once. On without a row too. */
   welcomePeople: boolean().notNull().default(true),
   /**
+   * The right hand works on any computer the person behind its run may use, in that run's seat, not only on its own
+   * (ADR 0175, amendment of 2026-12-19). Off without a row: EducUp's own default (DIVERGENCE.md).
+   */
+  rightHandAnyComputer: boolean().notNull().default(false),
+  /**
    * The guided first agent for people who join (ADR 0264, addendum of 2026-12-14): on, a member who may create agents
    * and has none lands on their own onboarding (`/welcome/$orgId`) and the right hand's greeting asks what they look
    * after to build one; off, they land in the workspace and nothing guides them to create an agent. Permissions don't

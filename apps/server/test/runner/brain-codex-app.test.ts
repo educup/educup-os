@@ -1132,9 +1132,9 @@ test.skipIf(!posix)(
   20_000,
 );
 
-test("the app-server doesn't turn the live search on (`OWN_WEB_SEARCH`), and each search is a WebSearch call on the trail", () => {
+test("the app-server searches the web live, and each search is a WebSearch call on the trail", () => {
   const args = codexAppServerArgs({ processId: "proc-0001" });
-  expect(args).not.toContain(CODEX_LIVE_SEARCH);
+  expect(args[args.indexOf(CODEX_LIVE_SEARCH) - 1]).toBe("-c");
   const m = new CodexAppMapper({ cwd: "" });
   expect(m.completed({ id: "w1", type: "webSearch", query: "preço do voo" }).events).toEqual([
     { type: "tool_call", id: "w1", name: "WebSearch", input: { query: "preço do voo" }, executed: { content: "" } },

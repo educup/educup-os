@@ -961,8 +961,10 @@ describe("folders and tools on the machine (protocol 10)", () => {
       managed: false,
       tools: { claude: true, codex: true, commands: true },
     });
-    // Held on this fork (`SUDO_FOLLOWS_LEVEL`): sudo doesn't follow the approvals level, so nobody is told it does.
-    for (const said of [connected, cloud]) expect(said).not.toContain("sudo");
+    expect(cloud).toContain("sudo doesn't work on this computer.");
+    expect(connected).toContain(
+      "sudo and changes to the system (services, /etc, system packages) follow your approvals",
+    );
     expect(text).not.toContain("sudo");
     expect(cloud.length).toBeLessThan(
       machineAccessText({ ...own, managed: false, tools: { claude: true, codex: true, commands: true } }).length,

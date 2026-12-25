@@ -736,7 +736,7 @@ describe("always", () => {
     expect(ps("New-Item notes.txt", true).message).toContain("run the same command with run_code");
   });
 
-  test("the computer's own shell: sudo and system changes stay refused at every level (`SUDO_FOLLOWS_LEVEL`), as obvious harm", () => {
+  test("the computer's own shell: sudo and system changes follow the level, obvious harm stays refused", () => {
     const scope = { cwd: "/home/ada/work", folders: ["/home/ada/work"], home: "/home/ada" };
     const prompt = (command: string, level: ApprovalsLevel) =>
       JSON.parse(runPermissionPrompt({ tool_name: "Bash", input: { command }, scope }, { canRun: true, level })) as {
@@ -749,10 +749,11 @@ describe("always", () => {
       "sudo systemctl restart nginx",
       "echo hi | sudo tee /etc/motd",
     ]) {
-      for (const level of ["never", "risky", "always"] as const) {
-        const refused = prompt(command, level);
-        expect(refused.behavior).toBe("deny");
-        expect(["privilege", "system"]).toContain(refused.code ?? "");
+      expect(prompt(command, "never").behavior).toBe("allow");
+      for (const level of ["risky", "always"] as const) {
+        const asked = prompt(command, level);
+        expect(asked).toMatchObject({ behavior: "deny", code: "asks" });
+        expect(asked.message).toContain("run the same command with run_code");
       }
     }
     for (const level of ["never", "risky", "always"] as const) {

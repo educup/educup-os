@@ -57,15 +57,23 @@ export const NO_SEAT_MESSAGE =
   "You have no computer for this: the person behind it is not a member of this workspace, or the call belongs to no conversation. Hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it), and never ask the person to try again here.";
 
 /**
- * Whether the right hand works on any computer it may use, as upstream's does since 2026-12-19 (ADR 0175). Held off in
- * this fork until its owner decides (DIVERGENCE.md): it works on the computer picked on its page and on no other.
+ * Whether the right hand works on any computer the person behind its run may use, in that run's seat there, as
+ * upstream's does since 2026-12-19 (ADR 0175). A setting of the workspace here, off until who configures it turns it
+ * on (DIVERGENCE.md): off, it works on the computer picked on its page and on no other.
  */
-export const RIGHT_HAND_ANY_COMPUTER: boolean = false;
+export async function anyComputer(db: Executor, orgId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ on: schema.organizationSettings.rightHandAnyComputer })
+    .from(schema.organizationSettings)
+    .where(eq(schema.organizationSettings.orgId, orgId));
+  return row?.on ?? false;
+}
 
-/** The workspace has no computer of its own connected: the right hand has none either. */
-export const NO_HOME_MESSAGE = RIGHT_HAND_ANY_COMPUTER
-  ? `You have no computer of your own here: this workspace has no computer of its own connected. Another computer computer_status lists as one you may use works when you name it with \`computer\`. Otherwise an admin connects one in ${place("devices")}, or makes one an admin connected there the workspace's own: on its page, "Belongs to the workspace" on and open to everyone in the workspace. Say so, and until then hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it) when one does; never ask the person to try again.`
-  : `You have no computer here: this workspace has no computer of its own connected. An admin connects one in ${place("devices")}, or makes one an admin connected there the workspace's own: on its page, "Belongs to the workspace" on and open to everyone in the workspace. Say so. Until then hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it) when one does, and never ask the person to try again.`;
+/** The workspace has no computer of its own connected: the right hand has none either. `any`: `anyComputer`. */
+export const noHomeMessage = (any: boolean) =>
+  any
+    ? `You have no computer of your own here: this workspace has no computer of its own connected. Another computer computer_status lists as one you may use works when you name it with \`computer\`. Otherwise an admin connects one in ${place("devices")}, or makes one an admin connected there the workspace's own: on its page, "Belongs to the workspace" on and open to everyone in the workspace. Say so, and until then hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it) when one does; never ask the person to try again.`
+    : `You have no computer here: this workspace has no computer of its own connected. An admin connects one in ${place("devices")}, or makes one an admin connected there the workspace's own: on its page, "Belongs to the workspace" on and open to everyone in the workspace. Say so. Until then hand this to an agent that has a computer (ask_agent, tell_agent, or create_issue assigned to it) when one does, and never ask the person to try again.`;
 
 /** Another computer of the workspace (one a person brought, a phone's host): the right hand has no seat there. */
 export const notHomeMessage = (computer: string) =>
@@ -406,16 +414,17 @@ async function seatOn(
   make = true,
 ): Promise<{ ok: true; scope: AgentScope | null } | { ok: false; reason: SeatRefusal; message: string }> {
   const place = await seatPlaceOf(db, agent.orgId, userId);
-  if (!machine || machine.orgId !== agent.orgId || (!RIGHT_HAND_ANY_COMPUTER && !place.machineId) || place.noComputer) {
+  const any = await anyComputer(db, agent.orgId);
+  if (!machine || machine.orgId !== agent.orgId || (!any && !place.machineId) || place.noComputer) {
     return {
       ok: false,
       reason: "no_home",
       message: place.noComputer
         ? "No computer is selected. Choose a computer in the assistant settings to run this task."
-        : NO_HOME_MESSAGE,
+        : noHomeMessage(any),
     };
   }
-  if (!RIGHT_HAND_ANY_COMPUTER && machine.id !== place.machineId)
+  if (!any && machine.id !== place.machineId)
     return { ok: false, reason: "not_home", message: notHomeMessage(machine.name) };
   const seat = await seatOf(db, agent.orgId, userId, make, place.own ? place.machineId : null);
   if (!seat) return make ? { ok: false, reason: "no_seat", message: NO_SEAT_MESSAGE } : { ok: true, scope: null };
@@ -570,20 +579,25 @@ type SeatRunRow = { orgId: string; agentId: string; channelId: string; id: strin
  * What a run of the right hand has of a computer, for what its prompt says: its `state`, and `oneUser` when the
  * workspace's computer runs every agent as one OS user, so a seat there is a folder the other agents' commands can
  * read. It makes no seat: the first request does. `none` too while every tool of a computer is off for it (its
- * grants, the workspace's switch for commands): a prompt never names a computer the run can't use.
+ * grants, the workspace's switch for commands): a prompt never names a computer the run can't use. `others`: it may
+ * use the workspace's other computers too (`anyComputer`).
  */
-export async function seatPlace(db: Database, run: SeatRunRow): Promise<{ state: SeatState; oneUser: boolean }> {
+export async function seatPlace(
+  db: Database,
+  run: SeatRunRow,
+): Promise<{ state: SeatState; oneUser: boolean; others?: true }> {
+  const others = (await anyComputer(db, run.orgId)) ? { others: true as const } : {};
   const owner = await runSeat({ db, ...run, runId: run.id });
   const place = await seatPlaceOf(db, run.orgId, owner);
   const machine = place.machineId ? await (await machines()).getMachine(db, run.orgId, place.machineId) : null;
-  if (!machine) return { state: "none", oneUser: false };
+  if (!machine) return { state: "none", oneUser: false, ...others };
   const oneUser = oneUserComputer(machine);
   const keys = await grantedScopeKeys(db, run.orgId, run.agentId);
   const has = (scope: string) => keys.has(grantKey(null, scope));
   const commands = has(SANDBOX_SCOPE) && (await (await sandbox()).getSandboxSettings(db, run.orgId)).enabled;
   if (!commands && !has(BROWSER_SCOPE) && !has(DESKTOP_SCOPE)) return { state: "none", oneUser };
-  if (place.own) return { state: "own", oneUser };
-  return { state: owner === SHARED_SEAT ? "shared" : "seat", oneUser };
+  if (place.own) return { state: "own", oneUser, ...others };
+  return { state: owner === SHARED_SEAT ? "shared" : "seat", oneUser, ...others };
 }
 
 /** `seatPlace`'s state alone. */

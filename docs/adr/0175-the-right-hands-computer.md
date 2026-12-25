@@ -565,3 +565,7 @@ any agent of theirs did the same work there. The owner decided the right hand ha
 - A person asks their right hand to work on their own connected computer, or on a server they connected, and it does,
   in its own folder or user there, with the same approvals as any of their agents.
 - Someone else's run that names a computer kept to its owner waits for that owner's answer, as any agent's does.
+
+## Addendum 2026-12-25 (EducUp OS): working on other computers is the workspace's choice
+
+The amendment of 2026-12-19 lets the right hand work on any computer the person behind its run may use. On this fork that is a switch of the workspace, "Work on other computers too", on its page on the web and the phone, for who configures the workspace (`organization_settings.right_hand_any_computer`, migration 0555). It is off without a row: a mistake of an agent that reaches every computer reaches further too, and the owner asked to have the choice before the behavior. Off, it works only on the computer picked on its page. On, everything the amendment says holds: the run's seat, the computer's own rule, and its owner asked when it isn't shared. The read is one row per request to a computer (`anyComputer`), and its prompt names other computers only while the switch is on.

@@ -797,6 +797,8 @@ export interface FakeState {
   teamWeek?: Partial<LodiPrefs>;
   /** The workspace's own switches of Lodi; unset: on. */
   lodiSwitches?: { teamWatch?: boolean; welcomePeople?: boolean };
+  /** Lodi works on any computer the person may use; unset: off, "absent": a server from before it. */
+  rightHandAnyComputer?: boolean | "absent";
   /** The workspace's approvals level (ADR 0173); unset: `risky`. */
   approvalsLevel?: "always" | "risky" | "never";
   memories: Memory[];
@@ -3187,6 +3189,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         autoModels: state.autoModels ?? {},
         teamWatch: state.lodiSwitches?.teamWatch ?? true,
         welcomePeople: state.lodiSwitches?.welcomePeople ?? true,
+        ...(state.rightHandAnyComputer === "absent"
+          ? {}
+          : { rightHandAnyComputer: state.rightHandAnyComputer ?? false }),
         memberCreationSteps: state.memberCreationSteps ?? false,
         approvalsLevel: state.approvalsLevel ?? "risky",
         ...mediaSettings(state),
@@ -3220,6 +3225,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (input.defaultAgentBudgetUsd !== undefined) state.defaultAgentBudgetUsd = input.defaultAgentBudgetUsd;
         if (input.actionCheck !== undefined) state.actionCheck = input.actionCheck;
         if (input.memberCreationSteps !== undefined) state.memberCreationSteps = input.memberCreationSteps;
+        if (input.rightHandAnyComputer !== undefined) state.rightHandAnyComputer = input.rightHandAnyComputer;
         if (input.teamWatch !== undefined || input.welcomePeople !== undefined)
           state.lodiSwitches = {
             ...state.lodiSwitches,
@@ -3253,6 +3259,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           autoModels: state.autoModels ?? {},
           teamWatch: state.lodiSwitches?.teamWatch ?? true,
           welcomePeople: state.lodiSwitches?.welcomePeople ?? true,
+          ...(state.rightHandAnyComputer === "absent"
+            ? {}
+            : { rightHandAnyComputer: state.rightHandAnyComputer ?? false }),
           memberCreationSteps: state.memberCreationSteps ?? false,
           ...mediaSettings(state),
           mode: personalOrg(orgId) ? "personal" : "team",

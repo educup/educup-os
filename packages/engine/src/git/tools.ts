@@ -14,7 +14,7 @@ import {
   markComputerRead,
 } from "../personal-agents/computer";
 import { isRightHand } from "../right-hand";
-import { machineScope, NO_HOME_MESSAGE, toolMachineId } from "../right-hand-seats";
+import { anyComputer, machineScope, noHomeMessage, toolMachineId } from "../right-hand-seats";
 import { replyThreadOf } from "../runs";
 import { NO_COMPUTER_MESSAGE, PREPARING_COMPUTER_MESSAGE, type SandboxDeps } from "../sandbox";
 import { APPROVAL_DETAIL_CHARS } from "../tools/gateway";
@@ -480,7 +480,8 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
                   isError: true,
                 };
               }
-              if (isRightHand(agent)) return { content: NO_HOME_MESSAGE, isError: true };
+              if (isRightHand(agent))
+                return { content: noHomeMessage(await anyComputer(c.db, c.orgId)), isError: true };
               const preparing = await computerPreparing({ ...deps.sandbox, db: c.db }, c.orgId);
               return { content: preparing ? PREPARING_COMPUTER_MESSAGE : NO_COMPUTER_MESSAGE, isError: true };
             } catch (error) {

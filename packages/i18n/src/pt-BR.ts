@@ -4279,6 +4279,11 @@ export const ptBR = {
         "O acesso ao computador está desativado nas suas mensagens diretas, mesmo se o workspace adicionar um computador.",
       savedWorkspace: "O {{name}} agora trabalha no computador do workspace.",
       savedWorkspace_female: "A {{name}} agora trabalha no computador do workspace.",
+      others: "Trabalhar em outros computadores também",
+      othersHelp:
+        "Diga o nome de outro computador que você pode usar e o {{name}} trabalha lá, em um lugar só seu. Quando não é compartilhado com você, o {{name}} pede antes a quem é o dono. Desligado, o {{name}} trabalha só no computador dele.",
+      othersHelp_female:
+        "Diga o nome de outro computador que você pode usar e a {{name}} trabalha lá, em um lugar só seu. Quando não é compartilhado com você, a {{name}} pede antes a quem é o dono. Desligado, a {{name}} trabalha só no computador dela.",
       open: "Abrir",
     },
     powers: {

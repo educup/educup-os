@@ -4570,6 +4570,10 @@ export const en = {
       disabled: "No computer",
       disabledNote: "Computer access is off for your direct messages, even if a workspace computer becomes available.",
       savedWorkspace: "{{name}} now works on the workspace's computer.",
+      /** The workspace's switch: any computer the person asking may use, not only the one above. */
+      others: "Work on other computers too",
+      othersHelp:
+        "Name another computer you may use and {{name}} works there, in a place of your own. When it isn't shared with you, {{name}} asks its owner first. Off, {{name}} works only on its own computer.",
       open: "Open",
     },
     /** "Workspace powers" on its page: what only the right hand does, one line each (`RIGHT_HAND_POWERS`). */
