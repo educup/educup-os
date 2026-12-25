@@ -5,6 +5,8 @@
 //! keeps the tray and "things that need you" current without the person opening the app's settings. What the app
 //! decides itself (reach, the nightly backup, updates) the popover reads from the server here's status and its prefs.
 
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
