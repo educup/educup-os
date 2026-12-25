@@ -58,20 +58,19 @@ describe("Drive", () => {
   const items = () => [...document.querySelectorAll<HTMLElement>(".drive-card, .drive-list > .drive-row")];
   const farItem = () => items().findLast((el) => watched.has(el)) as HTMLElement;
 
-  test("a card far down keeps its title, its box and who made it; its icon and face come when it is near", async () => {
+  test("a card far down keeps its title, its box and who made it; its picture comes when it is near", async () => {
     await open();
     const card = farItem();
     const title = card.querySelector(".drive-card__title")?.textContent ?? "";
     expect(within(card).getByRole("button", { name: title })).toBeTruthy();
     expect(within(card).getByRole("checkbox", { name: `Selecionar ${title}` })).toBeTruthy();
     expect(card.querySelector(".drive-card__name")?.textContent).not.toBe("");
-    expect(card.querySelector(".drive-card__kind svg")).toBeNull();
-    expect(card.querySelector(".ac-avatar")).toBeNull();
     // Its picture's box holds its place meanwhile.
-    expect(card.querySelector(".drive-pv")).toBeTruthy();
+    const held = card.querySelector(".drive-pv");
+    expect(held?.classList.contains("drive-pv--loading")).toBe(true);
     await comeNear(card);
-    expect(card.querySelector(".drive-card__kind svg")).toBeTruthy();
-    expect(card.querySelector(".ac-avatar")).toBeTruthy();
+    expect(card.querySelector(".drive-pv")).toBeTruthy();
+    expect(card.querySelector(".drive-pv")).not.toBe(held);
   });
 
   test("the whole list is picked at once, with the rows never drawn whole", async () => {

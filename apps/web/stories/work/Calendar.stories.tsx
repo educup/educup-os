@@ -1,7 +1,10 @@
-import type { ApiClient, CalendarEventInput } from "@agenteschat/client";
+import type { ApiClient, CalendarEventInput, CallView } from "@agenteschat/client";
+import { PHONE_QUERY } from "@agenteschat/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { ORG_ID, screen } from "../app";
+import { type FakeState, withRightHand } from "../../test/fake-api";
+import { fakeVoiceCalls } from "../../test/fakes/calls";
+import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen, storyI18n } from "../app";
 
 const meta = {
   title: "Web/Work/Calendar",
@@ -10,9 +13,18 @@ const meta = {
       route: "/org/$orgId/calendar",
       files: [
         "pages/CalendarPage.tsx",
-        "components/calendar/EventDialog.tsx",
-        "components/calendar/EventChip.tsx",
+        "components/calendar/CalendarHeader.tsx",
+        "components/calendar/Schedule.tsx",
+        "components/calendar/SmallMonth.tsx",
         "components/calendar/MonthView.tsx",
+        "components/calendar/WeekView.tsx",
+        "components/calendar/EventBlock.tsx",
+        "components/calendar/EventCard.tsx",
+        "components/calendar/EventForm.tsx",
+        "components/calendar/EventRepeat.tsx",
+        "components/calendar/JoinButton.tsx",
+        "components/calendar/Mark.tsx",
+        "components/calendar/ProposalCard.tsx",
         "components/calendar/SeriesPrompt.tsx",
       ],
     },
@@ -23,35 +35,55 @@ export default meta;
 const path = `/org/${ORG_ID}/calendar`;
 const page = () => within(document.body);
 
-/** The week: events, and the due dates of tasks. */
-export const Week: StoryObj = screen(path);
+/** What opens from the calendar: a row of the schedule, a block of the week, a line of the month. */
+async function openItem(title: string) {
+  const [item] = await page().findAllByText(title, {}, { timeout: 5000 });
+  await userEvent.click(item as HTMLElement);
+  return within(await page().findByRole("region", { name: title }, { timeout: 5000 }));
+}
+/** Edit or Delete, in the opened card's menu. */
+async function choose(context: { loaded: Record<string, unknown> }, title: string, what: "edit" | "delete") {
+  const { t } = storyI18n(context);
+  const card = await openItem(title);
+  await userEvent.click(card.getByRole("button", { name: t("common.more") }));
+  await userEvent.click(await page().findByRole("menuitem", { name: t(`calendar.${what}`) }));
+}
 
-/** A day with nothing on it. */
-export const QuietDay: StoryObj = screen(`${path}?day=2027-03-03`);
+/** The week: events by the hour, and the tasks due on top. */
+export const Week: StoryObj = screen(`${path}?view=week`);
 
-/** The side panel opened: an agent's event proposal above the month, on its day (a phone shows one day). */
-export const PanelWithProposal: StoryObj = screen(`${path}?day=2026-10-15`, {
-  play: async () => {
-    const [toggle] = await page().findAllByRole("button", { name: "Show panel" }, { timeout: 5000 });
-    await userEvent.click(toggle as HTMLElement);
-    await expect(await page().findByLabelText("Event proposal", {}, { timeout: 5000 })).toBeVisible();
+/** A new workspace: one short line and Create. */
+export const Empty: StoryObj = screen(path, {
+  prepare: (api) => {
+    api.calendar.range = async () => ({ events: [], reminders: [], routines: [], deadlines: [], proposals: [] });
   },
 });
 
-export const NewEventDialog: StoryObj = screen(path, {
-  play: async () => {
-    const [button] = await page().findAllByRole("button", { name: "New event" }, { timeout: 5000 });
-    await userEvent.click(button as HTMLElement);
-    await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+/** An agent's proposed time stands in its day, and is confirmed there. */
+export const Proposal: StoryObj = screen(`${path}?day=2026-10-15`, {
+  play: async (context) => {
+    const { t } = storyI18n(context);
+    const words = t("calendar.proposedBy", { name: "Fox" }).split("Fox")[0] as string;
+    const [who] = await page().findAllByText((text) => text.startsWith(words), {}, { timeout: 5000 });
+    await userEvent.click(who as HTMLElement);
+    await expect(await page().findByRole("dialog", { name: t("calendar.proposal") })).toBeVisible();
   },
 });
 
-/** Monday's standup opened (`?day=` puts a phone's day view on Monday). */
-export const EventDialog: StoryObj = screen(`${path}?day=2026-10-12`, {
+export const NewEvent: StoryObj = screen(path, {
+  play: async (context) => {
+    const { t } = storyI18n(context);
+    // On a phone the button is a plus alone, named by what it makes.
+    const create = (name: string) => [t("calendar.create"), t("calendar.new")].includes(name);
+    await userEvent.click(await page().findByRole("button", { name: create }, { timeout: 5000 }));
+    await expect(await page().findByRole("dialog", { name: t("calendar.new") })).toBeVisible();
+  },
+});
+
+/** Monday's standup opened. */
+export const EventCard: StoryObj = screen(`${path}?day=2026-10-12`, {
   play: async () => {
-    const [event] = await page().findAllByText("Product standup", {}, { timeout: 5000 });
-    await userEvent.click(event as HTMLElement);
-    await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+    await openItem("Product standup");
   },
 });
 
@@ -71,8 +103,72 @@ const event = (
 const add = (api: ApiClient, events: CalendarEventInput[]) =>
   Promise.all(events.map((e) => api.calendar.create(ORG_ID, e)));
 
-/** The month, and a busy Tuesday's "+N more" opened: every event of that day in one list. */
-export const MonthDayOverflow: StoryObj = screen(`${path}?day=2026-10-20`, {
+/** The selected day, with two meetings and a block of one's own. */
+async function workday(api: ApiClient) {
+  await add(api, [
+    event("Customer onboarding", "2026-10-14T09:00:00Z", "2026-10-14T09:30:00Z", {
+      location: "Studio 2",
+      participants: [
+        { type: "agent", id: ADA_ID },
+        { type: "agent", id: ATLAS_ID },
+      ],
+    }),
+    event("Launch review", "2026-10-14T14:00:00Z", "2026-10-14T14:45:00Z", {
+      location: "Google Meet",
+      participants: [{ type: "agent", id: ADA_ID }],
+    }),
+    event("Write the release notes", "2026-10-14T16:30:00Z", "2026-10-14T17:30:00Z"),
+  ]);
+}
+
+export const Schedule: StoryObj = screen(path, { prepare: workday });
+
+/** A call going on in a voice channel, with who is in it, beside a meeting held elsewhere that Lodi joins. */
+const onNow = (s: FakeState) => {
+  withRightHand(s);
+  const eng = s.channels.find((c) => c.id === ENG_ID);
+  if (eng) eng.voice = true;
+  const live: CallView = {
+    id: "call-eng",
+    channelId: ENG_ID,
+    kind: "channel",
+    state: "live",
+    startedAt: NOW.toISOString(),
+    endedAt: null,
+    endReason: null,
+    participants: [
+      { kind: "person", id: "u-maya", state: "in", voice: null },
+      { kind: "agent", id: ADA_ID, state: "in", voice: "on" },
+    ],
+  };
+  s.voiceCalls = fakeVoiceCalls({ live: [live], meetings: {} });
+  return s;
+};
+const meet = "https://meet.google.com/abc-defg-hij";
+const meetings = (api: ApiClient) =>
+  add(api, [
+    event("Launch review", "2026-10-14T13:30:00Z", "2026-10-14T14:15:00Z", {
+      call: true,
+      channelId: ENG_ID,
+      participants: [{ type: "agent", id: ADA_ID }],
+    }),
+    event("Customer kickoff", "2026-10-14T15:00:00Z", "2026-10-14T15:45:00Z", { location: meet }),
+  ]);
+
+export const CallOnNow: StoryObj = screen(path, { state: onNow, prepare: meetings });
+
+/** A meeting held elsewhere: the way in, and the switch that sends Lodi. */
+export const OutsideMeeting: StoryObj = screen(path, {
+  state: onNow,
+  prepare: meetings,
+  play: async () => {
+    const card = await openItem("Customer kickoff");
+    await expect(await card.findByRole("switch")).toBeVisible();
+  },
+});
+
+/** The month, and a busy Tuesday's "More" opened: every event of that day in one list. */
+export const MonthDayOverflow: StoryObj = screen(`${path}?day=2026-10-20&view=month`, {
   prepare: (api) =>
     add(api, [
       event("Hiring sync", "2026-10-20T12:00:00Z", "2026-10-20T12:30:00Z"),
@@ -81,10 +177,13 @@ export const MonthDayOverflow: StoryObj = screen(`${path}?day=2026-10-20`, {
       event("Release planning", "2026-10-20T18:00:00Z", "2026-10-20T19:00:00Z"),
       event("Team dinner", "2026-10-20T21:00:00Z", "2026-10-20T23:00:00Z"),
     ]),
-  play: async () => {
-    const [month] = await page().findAllByRole("radio", { name: "Month" }, { timeout: 5000 });
-    await userEvent.click(month as HTMLElement);
-    const [more] = await page().findAllByRole("button", { name: /^\+\d+ more$/ }, { timeout: 5000 });
+  play: async (context) => {
+    const { t } = storyI18n(context);
+    // The phone's month is the small one, each day's icons with no "More".
+    if (matchMedia(PHONE_QUERY).matches) return;
+    // Its count is the words' own number.
+    const words = new RegExp(`^${t("calendar.more", { count: 2 }).replace(/\d+/, "\\d+")}`);
+    const [more] = await page().findAllByRole("button", { name: words }, { timeout: 5000 });
     await userEvent.click(more as HTMLElement);
     await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
   },
@@ -99,12 +198,111 @@ export const DeleteRecurringEvent: StoryObj = screen(`${path}?day=2026-10-13`, {
         rule: { freq: "weekly", byWeekday: ["TU"], times: ["10:00"], timezone: "America/Sao_Paulo" },
       }),
     ]),
-  play: async () => {
-    const [chip] = await page().findAllByText("Weekly sync", {}, { timeout: 5000 });
-    await userEvent.click(chip as HTMLElement);
-    await userEvent.click(await page().findByRole("button", { name: "Delete" }, { timeout: 5000 }));
+  play: async (context) => {
+    await choose(context, "Weekly sync", "delete");
     await expect(
-      await page().findByRole("dialog", { name: "Delete recurring event" }, { timeout: 5000 }),
+      await page().findByRole("dialog", { name: storyI18n(context).t("calendar.series.deleteTitle") }),
     ).toBeVisible();
+  },
+});
+
+const onWednesday = `${path}?day=2026-10-14&view=week`;
+async function standup(api: ApiClient) {
+  const saved = await api.calendar.create(
+    ORG_ID,
+    event("Daily", "2026-10-14T12:30:00Z", "2026-10-14T13:00:00Z", {
+      timezone: "America/Sao_Paulo",
+      rule: { freq: "daily", times: ["09:30"], timezone: "America/Sao_Paulo" },
+      participants: [
+        { type: "person", id: "u-walter" },
+        { type: "agent", id: ADA_ID },
+        { type: "agent", id: ATLAS_ID },
+        { type: "person", id: "u-joao" },
+      ],
+    }),
+  );
+  await api.calendar.respond(ORG_ID, saved.id, "declined");
+}
+export const EventResponse: StoryObj = {
+  ...screen(onWednesday, { prepare: standup, play: async () => void (await openItem("Daily")) }),
+  tags: ["narrow", "long-text"],
+};
+
+/** Long notes and a meeting link still leave room to answer the invitation. */
+export const EventWithAgenda: StoryObj = {
+  ...screen(onWednesday, {
+    prepare: (api) =>
+      add(api, [
+        event("Quarterly planning and product review", "2026-10-14T12:30:00Z", "2026-10-14T13:15:00Z", {
+          location: "https://meet.example.com/planning/quarterly-review?room=product",
+          description:
+            "Welcome\nReview the previous quarter\nChoose priorities\nPlan the next customer interviews\nAssign follow-ups",
+          participants: [
+            { type: "person", id: "u-walter" },
+            { type: "person", id: "u-joao" },
+          ],
+        }),
+      ]),
+    play: async () => {
+      const card = await openItem("Quarterly planning and product review");
+      await expect(card.getByRole("link", { name: "meet.example.com" })).toBeVisible();
+    },
+  }),
+  tags: ["narrow"],
+};
+
+async function editStandup(context: { loaded: Record<string, unknown> }) {
+  const { t } = storyI18n(context);
+  await choose(context, "Daily", "edit");
+  await expect(await page().findByRole("dialog", { name: t("calendar.form.editTitle") })).toBeVisible();
+}
+
+export const EditEvent: StoryObj = {
+  ...screen(onWednesday, { prepare: standup, play: editStandup }),
+  tags: ["narrow", "long-text"],
+};
+
+async function openRepeats(context: { loaded: Record<string, unknown> }) {
+  await editStandup(context);
+  const { t } = storyI18n(context);
+  await userEvent.click(await page().findByRole("button", { name: /9:30/, expanded: false }));
+  await userEvent.click(
+    await page().findByRole("button", { name: (name) => name.startsWith(t("calendar.form.repeat")) }),
+  );
+  await expect(await page().findByRole("menuitem", { name: t("calendar.form.customRepeat") })).toBeVisible();
+}
+
+export const RepeatOptions: StoryObj = screen(onWednesday, { prepare: standup, play: openRepeats });
+
+export const CustomRepeat: StoryObj = {
+  ...screen(onWednesday, {
+    prepare: standup,
+    play: async (context) => {
+      await openRepeats(context);
+      const { t } = storyI18n(context);
+      await userEvent.click(await page().findByRole("menuitem", { name: t("calendar.form.customRepeat") }));
+      await userEvent.click(await page().findByRole("radio", { name: t("recurrence.mode.weekly") }));
+      await expect(await page().findByRole("dialog", { name: t("calendar.form.customRepeat") })).toBeVisible();
+    },
+  }),
+  tags: ["narrow", "long-text"],
+};
+
+export const EventGuests: StoryObj = screen(onWednesday, {
+  prepare: standup,
+  play: async (context) => {
+    await editStandup(context);
+    const { t } = storyI18n(context);
+    await userEvent.click(await page().findByRole("combobox", { name: t("calendar.form.participants") }));
+    await expect(await page().findByRole("listbox", { name: t("calendar.form.participantsSearch") })).toBeVisible();
+  },
+});
+
+export const DeleteSingleEvent: StoryObj = screen(onWednesday, {
+  prepare: workday,
+  play: async (context) => {
+    const { t } = storyI18n(context);
+    await choose(context, "Launch review", "delete");
+    await expect(await page().findByRole("dialog", { name: t("calendar.deleteAsk") })).toBeVisible();
   },
 });

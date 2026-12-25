@@ -63,7 +63,12 @@ describe("coding plans' models", () => {
       "K3 256K",
     ]);
     expect(aliases("kimi")).toEqual({ opus: "k3.1-pro", sonnet: "kimi-for-coding", haiku: "kimi-for-coding" });
-    expect(ids("minimax")).toEqual(["MiniMax-M3.1-Flash[1m]"]);
+    expect(ids("minimax")).toEqual(["MiniMax-M3.1-Flash[1m]", "MiniMax-M4[1m]"]);
+    expect(aliases("minimax")).toEqual({
+      opus: "MiniMax-M4[1m]",
+      sonnet: "MiniMax-M3.1-Flash[1m]",
+      haiku: "MiniMax-M3.1-Flash[1m]",
+    });
     expect(aliases("opencode")).toEqual({ opus: "minimax-m3", sonnet: "minimax-m3", haiku: "claude-haiku-5-5" });
     // All 32 of OpenCode Go's live list (2026-11-17). The ones that train on what they're sent say so, and those and
     // the free ones run only when chosen: "Automático" never picks one.
@@ -220,6 +225,25 @@ describe("a plan's public list of models", () => {
   };
 
   afterEach(() => learnPlanModels({ opencode: models("opencode") }));
+
+  test("the public plan carries limits and supported efforts, leaving Chat Completions transport fields out", () => {
+    const read = readPlanModels(go, {
+      data: [
+        listed("deepseek-v4.1-flash", "deepseek/v4.1", "Flash 1214", 1, {
+          limit: { context: 1_000_000, output: 384_000 },
+          capabilities: { reasoning: { effort: ["low", "high", "max"] } },
+          api: { "chat-completions": { compatibility: { reasoning_field: "reasoning_content" } } },
+        }),
+      ],
+    });
+    const flash = read.find((m) => m.id === "deepseek-v4.1-flash");
+    expect(flash).toMatchObject({
+      contextWindow: 1_000_000,
+      maxOutputTokens: 384_000,
+      efforts: ["low", "high", "max"],
+    });
+    expect(flash).not.toHaveProperty("reasoningContent");
+  });
 
   test("names, makers and prices come from the list, the table adds what only it knows", () => {
     const read = readPlanModels(go, list);

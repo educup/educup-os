@@ -5,13 +5,13 @@ import { ConnectorIcon } from "@/components/ConnectorIcon";
 
 /* A mailbox's mark, drawn far from where one is connected (`MailConnect`). */
 
-export function MailIcon({ choice, size = "md" }: { choice: MailChoice; size?: "md" | "lg" | "line" }) {
+export function MailIcon({ choice, size = "md" }: { choice: MailChoice; size?: "sm" | "md" | "lg" | "line" }) {
   const { t } = useTranslation();
   if (choice === "other" && size === "line") return <Icon name="mail" size={14} />;
   if (choice === "other") {
     return (
       <span
-        className={`connector-icon${size === "lg" ? " connector-icon--lg" : ""} connector-icon--mono`}
+        className={`connector-icon${size === "md" ? "" : ` connector-icon--${size}`} connector-icon--mono`}
         aria-hidden="true"
       >
         <Icon name="mail" />

@@ -14,6 +14,7 @@ const meta = {
       files: [
         "pages/DrivePage.tsx",
         "components/drive/DriveTrash.tsx",
+        "components/drive/DriveUploads.tsx",
         "components/live/NewFile.tsx",
         "components/artifacts/ArtifactViewer.tsx",
         "components/artifacts/ArtifactActions.tsx",
@@ -30,6 +31,12 @@ export default meta;
 
 const drive = `/org/${ORG_ID}/drive`;
 const page = () => within(document.body);
+/** Share and Trash: in the Drive header's more menu. */
+const fromHeadMenu = async (item: string) => {
+  const head = document.querySelector(".ac-pagehead") as HTMLElement;
+  await userEvent.click(await within(head).findByRole("button", { name: "More options" }, { timeout: 5000 }));
+  await press(item, "menuitem");
+};
 
 /** Everything the agents and people made, as cards. */
 export const Grid: StoryObj = screen(drive, {});
@@ -105,13 +112,10 @@ const privateFiles = {
   },
 };
 
-/**
- * Files only some people see, in Private: what it means behind its ⓘ, and who sees each file after a lock, which opens
- * Share.
- */
+/** Files only some people see, in Private: what it means behind its ⓘ, and a lock on each whose hint says who sees it. */
 export const PrivateFiles: StoryObj = { ...screen(drive, privateFiles), tags: ["long-text"] };
 
-/** The same in the list: who sees each in Where, and on the line under its name where Where folds away. */
+/** The same in the list: the lock in Where, and on the line under its name where Where folds away. */
 export const PrivateFilesList: StoryObj = {
   ...screen(drive, {
     ...privateFiles,
@@ -123,7 +127,7 @@ export const PrivateFilesList: StoryObj = {
   tags: ["long-text"],
 };
 
-/** A private file in the viewer: where it was sent and who sees it, both a long channel's name, wrap in its head. */
+/** A private file in the viewer: where it was sent, a long channel's name, wraps in its head; who sees it is its lock. */
 export const PrivateFileViewer: StoryObj = {
   ...screen(drive, {
     ...privateFiles,
@@ -131,9 +135,12 @@ export const PrivateFileViewer: StoryObj = {
       await privateFiles.play();
       await press("Quarter budget");
       const viewer = await dialogOpen();
-      await waitFor(() => expect(viewer.querySelector(".artifact-sheet__byline .ac-link--wrap")).not.toBeNull(), {
-        timeout: 5000,
-      });
+      await waitFor(
+        () => expect(viewer.querySelector(".artifact-sheet__byline .artifact-sheet__lock")).not.toBeNull(),
+        {
+          timeout: 5000,
+        },
+      );
     },
   }),
   tags: ["long-text"],
@@ -195,7 +202,7 @@ export const Trash: StoryObj = screen(drive, {
     if (file) await api.artifacts.remove(ORG_ID, file.id);
   },
   play: async () => {
-    await press("Trash");
+    await fromHeadMenu("Trash");
     await page().findByRole("button", { name: "Back to Drive" }, { timeout: 5000 });
   },
 });
@@ -265,7 +272,7 @@ export const FileCardMenu: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
 });
 
 const showSharing = async () => {
-  await press("Share");
+  await fromHeadMenu("Share");
   return within(await dialogOpen("Share “Drive”"));
 };
 
@@ -323,3 +330,54 @@ export const PublicFileUntilRevoked: StoryObj = screen(drive, {
     await sheet.findByRole("button", { name: "Revoke link" });
   },
 });
+
+/** Revoking asks first: the link never comes back. */
+export const RevokePublicLink: StoryObj = screen(drive, {
+  prepare: published(null),
+  play: async () => {
+    const sheet = await showSharing();
+    await userEvent.click(await sheet.findByRole("button", { name: "Revoke link" }));
+    await dialogOpen("Revoke the public link?");
+  },
+});
+
+/** Two files picked, the first with a long name; `upload` is what becomes of each. */
+const picked = (upload: ApiClient["artifacts"]["upload"], writes = 0) => ({
+  writes,
+  prepare: (api: ApiClient) => {
+    api.artifacts.upload = upload;
+  },
+  play: async () => {
+    await waitFor(() => expect(document.querySelector("input[data-upload-input]")).not.toBeNull(), { timeout: 5000 });
+    const input = document.querySelector("input[data-upload-input]") as HTMLInputElement;
+    const names = ["quarterly-all-hands-recording-with-the-leadership-team_final-cut.mp4", "site-photos.zip"];
+    await userEvent.upload(
+      input,
+      names.map((name) => new File(["x"], name)),
+    );
+    await waitFor(() => expect(document.querySelector(".drive-uploads__row")).not.toBeNull(), { timeout: 5000 });
+  },
+});
+
+/** Files on their way: how much of the one going up went, the next waiting, each with an × that stops it. */
+export const Uploading: StoryObj = {
+  ...screen(
+    drive,
+    picked((_org, _file, _options, upload) => {
+      upload?.onProgress?.(0.42);
+      return new Promise(() => {});
+    }, 1),
+  ),
+  tags: ["long-text"],
+};
+
+/** Files that didn't go: each says so and goes again. */
+export const UploadsFailed: StoryObj = {
+  ...screen(
+    drive,
+    picked(async () => {
+      throw new ApiError(500, "internal", "Server fallback");
+    }),
+  ),
+  tags: ["long-text"],
+};

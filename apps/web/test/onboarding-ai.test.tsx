@@ -119,9 +119,7 @@ describe("Connect an AI, after the first agent", () => {
     // Past the count: no step number over it, and no plan (self-hosted) to name.
     expect(eyebrow()).toBeUndefined();
     expect(heading()).toBe(CONNECT);
-    expect(document.querySelector(".onbx__lead")?.textContent).toBe(
-      "A Ada pensa com ela, sem custo a mais aqui. Assim que conectar, ela começa a primeira entrega.",
-    );
+    expect(document.querySelector(".onbx__lead")).toBeNull();
     // The first agent awake on the box's own header.
     expect(document.querySelector(".onbx .onb-pass[data-awake]")).not.toBeNull();
     expect(document.querySelector(".onbx .arrival-opts.ac-optlinks--flat")).not.toBeNull();
@@ -258,7 +256,7 @@ describe("Connect an AI, after the first agent", () => {
     // No AI step without a plan: the photo, its plan and AI still to do, the first delivery waiting.
     expect(router.state.location.pathname).toBe("/onboarding");
     expect(heading()).toBe(PHOTO);
-    expect(photoRows()).toEqual(["1Assinar um plano", "2Conectar a IA", "3A primeira entrega da Ada"]);
+    expect(photoRows()).toEqual(["1Assinar um plano", "2Conectar uma IA", "3A primeira entrega da Ada"]);
     const asked = arrivals(router);
     await click(button(/^Conhecer o workspace/), 16);
     await settle(8);
@@ -287,7 +285,7 @@ describe("a personal workspace (ADR 0159)", () => {
     await settle(16);
     expect(heading()).toBe(CONNECT);
     const box = () => document.querySelector(".onbx")?.textContent ?? "";
-    expect(box()).toContain("A Ada pensa com ela, sem custo a mais aqui.");
+    expect(box()).not.toContain("sem custo a mais aqui");
     expect(box()).not.toContain("time");
     await allThink(state, services);
     expect(heading()).toBe(CONNECT);
@@ -381,7 +379,7 @@ describe("each card opens Connect for the whole team on its own steps (ADR 0162)
     expect(within(dialog).queryByRole("combobox", { name: "Agentes que usam este plano" })).toBeNull();
   });
 
-  test("with no computer, a plan's panel never leaves for Computers, which the onboarding would send back here", async () => {
+  test("with no computer, a plan's panel connects one in place, over the dialog, or takes a key; never leaves the onboarding", async () => {
     const state = ownTeam();
     const api = createFakeApi(state);
     // A self-hosted workspace with no computer connected yet.
@@ -390,11 +388,15 @@ describe("each card opens Connect for the whole team on its own steps (ADR 0162)
     const { router } = await renderApp("/onboarding", { api });
     await settle(16);
     await click(within(body()).getByRole("button", { name: /^Claude/ }), 12);
-    const panel = within(screen().getByRole("dialog")).getByRole("region", { name: "Seu plano do Claude" });
-    expect(panel.textContent).toContain(
-      "As contas precisam de um computador, e este workspace ainda não tem. Dá para adicionar um assim que o workspace abrir.",
-    );
-    expect(within(panel).queryByRole("button", { name: "Conectar um computador" })).toBeNull();
+    const connect = screen().getByRole("dialog", { name: "Seu plano do Claude" });
+    const panel = within(connect).getByRole("region", { name: "Seu plano do Claude" });
+    expect(panel.textContent).toContain("As contas ficam num computador conectado.");
+    // Connect a device opens over the dialog: its chooser has the one line for a server, this one included.
+    await click(within(panel).getByRole("button", { name: "Conectar um computador" }), 8);
+    const pairing = screen().getByRole("dialog", { name: "Conectar um dispositivo" });
+    expect(within(pairing).getByRole("button", { name: /Um servidor ou VPS/ })).toBeTruthy();
+    await click(within(pairing).getByRole("button", { name: "Fechar" }), 6);
+    expect(screen().getByRole("dialog", { name: "Seu plano do Claude" })).toBe(connect);
     await click(within(panel).getByRole("button", { name: "Usar uma chave de API agora" }), 6);
     expect(router.state.location.pathname).toBe("/onboarding");
     expect(within(screen().getByRole("dialog")).getByRole("region", { name: "Chave de API" })).toBeTruthy();
@@ -415,7 +417,7 @@ describe("each card opens Connect for the whole team on its own steps (ADR 0162)
     expect(heading()).toBe(PHOTO);
   });
 
-  test("an AI connected through the dialog where the agents already think: the step answered at once, the photo", async () => {
+  test("an AI added through the dialog where the agents already think: who uses it, then the step answered, the photo", async () => {
     const state = ownTeam();
     state.aiStatus = { any: true, agents: state.agents.map((a) => ({ agentId: a.id, state: "ready" })) };
     await renderApp("/onboarding", { api: createFakeApi(state) });
@@ -423,14 +425,16 @@ describe("each card opens Connect for the whole team on its own steps (ADR 0162)
     expect(heading()).toBe(CONNECT);
     await click(within(body()).getByRole("button", { name: /^Chave de API/ }), 12);
     const dialog = screen().getAllByRole("dialog").at(-1) as HTMLElement;
-    const panel = within(dialog).getByRole("region", { name: "Chave de API" });
     await act(async () =>
-      fireEvent.change(within(panel).getByLabelText("Cole aqui"), {
+      fireEvent.change(within(dialog).getByLabelText("Cole aqui"), {
         target: { value: "sk-ant-api03-abcdefghijklmnop" },
       }),
     );
-    await click(within(panel).getByRole("button", { name: "Salvar chave" }), 16);
+    await click(within(dialog).getByRole("button", { name: "Salvar chave" }), 16);
     expect(calls(state, "agents.addCredential")).toHaveLength(1);
+    expect(within(dialog).getByRole("heading", { name: /^Quem usa / })).toBeTruthy();
+    expect(calls(state, "orgs.saveOnboarding")).toEqual([]);
+    await click(dialog.querySelector(".ac-dialog__foot .ac-btn--primary") as Element, 16);
     expect(calls(state, "orgs.saveOnboarding").map((c) => c.args)).toEqual([[ORG_ID, { step: "ai" }]]);
     expect(heading()).toBe(PHOTO);
   });

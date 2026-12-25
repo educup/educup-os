@@ -51,7 +51,7 @@ export async function registeredPersonalSurfaces(): Promise<RegisteredSurface[]>
       { db: t.db, config: t.config, version: "test", log: t.services.log ?? createLogger("error") },
       "operator-inventory",
     );
-    const bridge = createSurfaceApp(t.services, "surface-inventory", "test");
+    const bridge = createSurfaceApp(t.services, [], "test");
     // The voice service's way back in (ADR 0298), served by the operator listener behind its own token: its routes
     // only, never called here.
     const voice = createVoiceBridgeApp({} as never, "voice-inventory", "test");
@@ -102,4 +102,8 @@ export async function registeredPersonalSurfaces(): Promise<RegisteredSurface[]>
   }
 }
 
-if (import.meta.main) console.log(JSON.stringify(await registeredPersonalSurfaces()));
+if (import.meta.main) {
+  await Bun.write(Bun.stdout, `${JSON.stringify(await registeredPersonalSurfaces())}\n`);
+  // Under `bun test` the databases of the test helpers stay open for the next one (`pglite.ts`): nothing comes after.
+  process.exit(0);
+}

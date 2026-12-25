@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { initialViewerControls, viewerControls } from "../../src/features/files/logic";
 import {
   BAR_REST_MS,
   barParts,
+  canSeek,
   controlsRest,
   END_SLACK_S,
   firstPhase,
@@ -19,6 +18,7 @@ import {
   scrubTells,
   secondClock,
   steppedMoment,
+  tileAway,
   trackAt,
   unit,
   videoTap,
@@ -26,16 +26,21 @@ import {
 } from "../../src/features/files/video-controls";
 import { playableNow, TILE_LINK_MS } from "../../src/features/lightbox/link";
 
-const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
-
 describe("our video player's rules, the web's on a touch screen", () => {
-  test("a tap on a playing video brings its controls back first, the next one pauses", () => {
-    expect(videoTap("playing", false)).toBe("show");
-    expect(videoTap("playing", true)).toBe("pause");
-    // A new or paused video plays at once; an ended one plays again from the start.
-    expect(videoTap("idle", false)).toBe("play");
-    expect(videoTap("paused", true)).toBe("play");
-    expect(videoTap("ended", true)).toBe("replay");
+  test("a tap in the viewer toggles the bars without changing playback; a screen reader keeps them", () => {
+    expect(videoTap(true, false)).toBe("hide");
+    expect(videoTap(false, false)).toBe("show");
+    expect(videoTap(true, true)).toBe("show");
+  });
+
+  test("a tile keeps its player under the system's full screen, which Android opens as an activity of its own", () => {
+    expect(tileAway("no", true, true)).toBe(false);
+    expect(tileAway("no", false, true)).toBe(true);
+    expect(tileAway("no", true, false)).toBe(true);
+    expect(tileAway("in", true, false)).toBe(false);
+    expect(tileAway("in", false, false)).toBe(false);
+    // Closed before the app reads as in front again.
+    expect(tileAway("leaving", true, false)).toBe(false);
   });
 
   test("the controls rest out of sight only while it plays, never under a finger or with a screen reader on", () => {
@@ -79,12 +84,28 @@ describe("our video player's rules, the web's on a touch screen", () => {
     expect(videoTime(7, 0, false)).toBe("0:07");
   });
 
-  test("parts leave the bar as it narrows: the length first (never on a tile), then the sound, then the clock", () => {
-    expect(barParts(360, "viewer")).toEqual({ clock: true, length: true, sound: true });
-    expect(barParts(360, "tile")).toEqual({ clock: true, length: false, sound: true });
-    expect(barParts(300, "viewer")).toEqual({ clock: true, length: false, sound: true });
-    expect(barParts(240, "tile")).toEqual({ clock: true, length: false, sound: false });
-    expect(barParts(180, "tile")).toEqual({ clock: false, length: false, sound: false });
+  test("a narrow viewer preserves the timeline and sound ahead of longer clock labels", () => {
+    // A 320 point phone with two 16 point insets. The full clock still fits for a short clip.
+    expect(barParts(288, "viewer", 90, 1, 48)).toEqual({ clock: true, length: true, sound: true });
+    expect(barParts(288, "viewer", 90, 1.3, 48)).toEqual({ clock: true, length: false, sound: true });
+    expect(barParts(288, "viewer", 7200, 1, 44)).toEqual({ clock: true, length: false, sound: true });
+    expect(barParts(220, "viewer", 7200, 1.3, 44)).toEqual({ clock: false, length: false, sound: true });
+    expect(barParts(600, "viewer", 7200, 1.3, 44)).toEqual({ clock: true, length: true, sound: true });
+    expect(barParts(360, "viewer", 0, 1, 44).length).toBe(false);
+  });
+
+  test("a tile never shows the length and makes room for the scrubber first", () => {
+    expect(barParts(360, "tile", 90, 1, 44)).toEqual({ clock: true, length: false, sound: true });
+    expect(barParts(240, "tile", 90, 1, 48)).toEqual({ clock: true, length: false, sound: false });
+    expect(barParts(180, "tile", 90, 1, 48)).toEqual({ clock: false, length: false, sound: false });
+  });
+
+  test("a video resumed while loading cannot be scrubbed back to zero by accident", () => {
+    for (const duration of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(canSeek(duration)).toBe(false);
+      expect(barParts(600, "viewer", duration, 1, 44).length).toBe(false);
+    }
+    expect(canSeek(0.5)).toBe(true);
   });
 
   test("a touch on the timeline lands where the knob's middle would be, never past either end", () => {
@@ -152,76 +173,11 @@ describe("our video player's rules, the web's on a touch screen", () => {
 });
 
 describe("our video player in the app", () => {
-  const player = src("features/files/VideoPlayer.tsx");
-  const bar = src("features/files/VideoBar.tsx");
-
-  test("one live player at a time: taking the seat makes the one before give way, a voice message too", () => {
-    expect(player).toMatch(/seat = giveWay;\s*if \(before && before !== giveWay\) before\(\);/);
-    expect(player).toMatch(/takeSeat\(giveWay\);\s*stopPlayback\(\);/);
-    expect(player).toContain("onVoiceStarts(giveWayToVoice);");
-    // A tile mounts its player only once play is tapped, and lets it go with its screen or the app.
-    expect(player).toContain("const [live, setLive] = useState(false);");
-    expect(player).toContain("const focused = useIsFocused();");
-    expect(player).toContain("const active = useAppActive(INACTIVE_GRACE_MS);");
-    expect(player).toContain("const timer = setTimeout(() => releaseTo.current?.(), ENDED_REST_MS);");
-  });
-
-  test("in the viewer the controls are as tall as the conversation line under them", () => {
-    expect(bar).toContain('import { TALK_LINE_H } from "../live-files/talk/TalkLine";');
-    expect(bar).toContain('variant === "viewer" ? styles.barViewer : null,');
-    expect(bar).toContain("barViewer: { height: TALK_LINE_H, borderRadius: TALK_LINE_H / 2 },");
-    const viewer = src("features/files/ImageViewer.tsx");
-    expect(viewer).toContain("(VIDEO_SHADE_PAST + TALK_LINE_H / 2) / (VIDEO_SHADE_PAST + TALK_LINE_H + bottom)");
-  });
-
-  test("never the system's controls, full screen or Now Playing entry; the time from the player's reports", () => {
-    expect(player).toContain("nativeControls={false}");
-    expect(player).toContain("fullscreenOptions={{ enable: false }}");
-    expect(player).toContain("p.timeUpdateEventInterval = TIME_EVERY_S;");
-    expect(player).not.toContain("showNowPlayingNotification");
-    expect(player).not.toContain("enterFullscreen");
-  });
-
-  test("the timeline moves on the UI thread and seeks once, when the finger lifts", () => {
-    expect(bar).toContain("const gesture = useExclusiveGestures(pan, tap);");
-    expect(bar).toContain("scheduleOnRN(seekTo, momentAt(at, duration));");
-    // Transform only: the played part is the whole line scaled from its left edge.
-    expect(bar).not.toMatch(/\bwidth: (?:x|track\.value)/);
-    expect(bar).toContain('accessibilityRole="adjustable"');
-  });
-
-  test("the controls come only with a tap, and a video playing on its own is known to play", () => {
-    const player = src("features/files/VideoPlayer.tsx");
-    // A play from the player's setup reported before the listeners were on: the phase stayed new while it played, so
-    // its controls never rested and a tap never paused it. It starts in an effect after them.
-    expect(player).not.toContain("if (first.play) p.play();");
-    const listened = player.indexOf('useEventListener(player, "playingChange"');
-    const started = player.indexOf("    if (!first.play) return;");
-    expect(listened).toBeGreaterThan(0);
-    expect(started).toBeGreaterThan(listened);
-    expect(player).toContain("const [ownShown, setOwnShown] = useState(false);");
-    // Nothing brings them by itself but a screen reader: paused or ended, they stay only if a tap had brought them.
-    expect(player).toContain("if (reader) setShowing(true);");
-    expect(player).not.toContain('if (phase !== "playing" || reader) setShowing(true);');
-  });
-
-  test("only a known video starts without bars, and a tap brings them back", () => {
-    const playing = initialViewerControls("video");
-    expect(playing).toEqual({ chrome: false, zoomed: false, restore: false });
-    expect(viewerControls(playing, "tap")).toEqual(initialViewerControls("image"));
-    expect(initialViewerControls(undefined).chrome).toBe(true);
-  });
-
-  test("the controls sit on a shade that comes and goes with them", () => {
-    const viewer = src("features/files/ImageViewer.tsx");
-    // In the viewer: from well above the controls down to the screen's foot, over the bottom bar's own shade.
-    expect(viewer).toContain("colors={VIDEO_SHADE}");
-    expect(viewer).toContain("style={[styles.videoShade, { bottom: -bottom }]}");
-    expect(viewer).toContain('videoShade: { position: "absolute", left: 0, right: 0, top: -VIDEO_SHADE_PAST },');
-    // On a tile: one shade over it, in the same fade as its bar and its corner.
-    const player = src("features/files/VideoPlayer.tsx");
-    expect(player).toContain("colors={TILE_SHADE}");
-    const bar = player.indexOf("<ControlsFade visible={shown} style={styles.tileBar}>");
-    expect(player.indexOf("colors={TILE_SHADE}")).toBeLessThan(bar);
+  test("the first page and the next page both offer controls, even after a video rested", () => {
+    expect(initialViewerControls).toEqual({ chrome: true, zoomed: false, restore: false });
+    const rested = viewerControls(initialViewerControls, "hide");
+    expect(rested.chrome).toBe(false);
+    expect(viewerControls(rested, "page")).toEqual(initialViewerControls);
+    expect(viewerControls(viewerControls(rested, "zoom"), "page")).toEqual(initialViewerControls);
   });
 });

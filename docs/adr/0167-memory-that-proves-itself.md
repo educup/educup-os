@@ -44,7 +44,7 @@ judgment marked it done.
 2. **Team memory.** `remember` with `for: "team"`: one item no agent owns, in the person's words, for the whole
    workspace or (`everywhere: false`) one conversation. Who reviews memory saves it at once; anyone else's becomes an
    org-context card they accept. The team's rules and preferences for the workspace go in every run's cached prompt
-   under the org's context ("# Team memory", about 1,500 characters, the rest by title), so the right hand reads them
+   under the org's context ("# Team memory", about 6,000 characters, the rest by title), so the right hand reads them
    too; one conversation's come in every run there; team facts and decisions by search. Settings › General (web,
    phone) lists them with who and when, Editar and Remover; "Tornar do time" makes an agent's item the team's and
    archives the copies agents kept of it.
@@ -216,3 +216,11 @@ crowds the memory budget. A memory can now keep where the full, current version 
   `remember`'s field description, not its main text.
 - `update_memory` with `link: ""` removes the link. A person's edit in the app, "Tornar do time" and the nightly
   merges keep it.
+
+## Addendum (2026-12-16): one request over two messages
+
+People often write the request and then mention the agent in a second message ("from now on, answer X", then
+"@agent"). The run answers the mention alone, so after outside content `remember` refused the rule as text the person
+never wrote. `triggerPerson` (`requester.ts`) now reads the person's message as their own typed lines right before it,
+joined: same channel and thread, at most 2 minutes back, nobody else's message between, and none of those lines
+started a run of its own (that one was its own request). Every check that reads the person's words gets the same text.

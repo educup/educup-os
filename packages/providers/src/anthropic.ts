@@ -6,7 +6,7 @@ import type {
   BetaTextBlockParam,
   BetaTool,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
-import { effortWithin, MODEL_CATALOG } from "./catalog";
+import { effortWithin, listedEffort, MODEL_CATALOG } from "./catalog";
 import {
   type ContentBlock,
   deniedError,
@@ -75,8 +75,8 @@ const INTERRUPTED_NOTE = "This part of the response was interrupted before it fi
  * (each caches prompt prefixes by itself), fallbacks, eager input
  * streaming, `countTokens` and `output_config.format`. Structured output is a
  * `structured_output` tool, forced where `tool_choice: any` is honored, and
- * its input comes back as the reply's JSON text. Medium effort is sent as
- * `high`: Kimi and GLM take only low, high and max. Tool results' images are left out too, unless `compat.images`
+ * its input comes back as the reply's JSON text. An endpoint's listed effort levels take precedence. Otherwise
+ * medium goes as `high` for Kimi and GLM. Tool results' images are left out too, unless `compat.images`
  * says the model reads them (Claude served by Amazon Bedrock), or pictures alone where the model's row says `images`
  * or `compat.pictures` does (a workspace endpoint's model the admin marked, ADR 0146 §7).
  */
@@ -85,7 +85,7 @@ export function createAnthropicProvider(
     /** The provider's id in `PROVIDERS`. */
     id?: string;
     baseURL?: string;
-    compat?: { toolChoiceAny: boolean; images?: boolean; pictures?: boolean };
+    compat?: { toolChoiceAny: boolean; images?: boolean; pictures?: boolean; efforts?: readonly string[] };
     maxRetries?: number;
     vercel?: VercelWireOptions;
     /**
@@ -114,12 +114,13 @@ export function createAnthropicProvider(
     id,
     async stream(input, { apiKey, workspaceId, onDelta, onNote }): Promise<ModelResult> {
       const request = laidOut(input);
+      const caching = request.promptCache !== false;
       const info = vercel?.info ?? MODEL_CATALOG[request.model];
       const fallback = !compat && !vercel && info?.serverSideFallback === true;
       const format = compat ? undefined : request.outputSchema;
       const answerSchema = compat ? request.outputSchema : undefined;
       const tools = [
-        ...toTools(request.tools ?? [], !compat && !vercel, compat ? undefined : cacheControl(request)),
+        ...toTools(request.tools ?? [], !compat && !vercel, compat || !caching ? undefined : cacheControl(request)),
         ...(answerSchema
           ? [
               {
@@ -138,15 +139,16 @@ export function createAnthropicProvider(
       const thinkingOff =
         (vercel ? vercel.reasoningEffort === "none" : request.effort === "none" || forced) &&
         info?.leastThinking === "off";
-      const asked =
-        thinkingOff && compat ? undefined : request.effort === "none" ? "low" : effortWithin(request.effort, info);
+      const asked = thinkingOff && compat ? undefined : request.effort === "none" ? "low" : request.effort;
       const effort = vercel
         ? vercel.reasoningEffort === "none" || vercel.reasoningEffort === "minimal"
           ? undefined
           : (vercel.reasoningEffort as typeof asked)
-        : compat && asked === "medium"
-          ? "high"
-          : asked;
+        : compat?.efforts && asked
+          ? listedEffort(asked, compat.efforts)
+          : compat && asked === "medium"
+            ? "high"
+            : effortWithin(asked, info);
       const partial: PartialUsage = {
         inputTokens: null,
         cacheReadTokens: 0,
@@ -179,9 +181,9 @@ export function createAnthropicProvider(
             id,
             withThinking,
             // Anthropic behind a compatible endpoint refuses a 1-hour breakpoint after the system's 5-minute ones.
-            compat ? undefined : cacheControl(request),
+            !caching ? null : compat ? undefined : cacheControl(request),
           ),
-          ...(compat ? {} : { cache_control: { type: "ephemeral" as const } }),
+          ...(compat || !caching ? {} : { cache_control: { type: "ephemeral" as const } }),
           ...(tools.length > 0 ? { tools } : {}),
           ...(answerSchema && id === "custom"
             ? { tool_choice: { type: "tool" as const, name: STRUCTURED_OUTPUT } }
@@ -386,9 +388,9 @@ const room = (request: ModelRequest) => ({
  * within the 4 allowed). Without `breakpoints` (another company's endpoint) they stay plain 5-minute ones.
  */
 function toSystem(request: ModelRequest, breakpoints?: { control: CacheControl; max: number }): BetaTextBlockParam[] {
-  const control = breakpoints?.control ?? { type: "ephemeral" as const };
+  const control = request.promptCache === false ? null : (breakpoints?.control ?? { type: "ephemeral" as const });
   if (typeof request.system === "string") {
-    return [{ type: "text", text: request.system, cache_control: control }];
+    return [{ type: "text", text: request.system, ...(control ? { cache_control: control } : {}) }];
   }
   const blocks = request.system.filter((b) => b.text.length > 0);
   const marked = blocks.filter((b) => b.cache);
@@ -396,7 +398,7 @@ function toSystem(request: ModelRequest, breakpoints?: { control: CacheControl; 
   return blocks.map((b) => ({
     type: "text" as const,
     text: b.text,
-    ...(kept.has(b) ? { cache_control: control } : {}),
+    ...(control && kept.has(b) ? { cache_control: control } : {}),
   }));
 }
 
@@ -426,7 +428,7 @@ function toMessageParams(
   messages: ModelMessage[],
   provider: string,
   withThinking = true,
-  control: CacheControl = { type: "ephemeral" },
+  control: CacheControl | null = { type: "ephemeral" },
 ): BetaMessageParam[] {
   let from = 0;
   messages.forEach((m, i) => {
@@ -441,7 +443,7 @@ function toMessageParam(
   message: ModelMessage,
   provider: string,
   thinking: boolean,
-  control: CacheControl,
+  control: CacheControl | null,
 ): BetaMessageParam {
   if (typeof message.content === "string") return { role: message.role, content: message.content };
   return { role: message.role, content: message.content.flatMap((b) => toBlockParam(b, provider, thinking, control)) };
@@ -451,12 +453,12 @@ function toBlockParam(
   block: ContentBlock,
   provider: string,
   thinking: boolean,
-  control: CacheControl,
+  control: CacheControl | null,
 ): BetaContentBlockParam[] {
   switch (block.type) {
     case "text":
       // The history's end keeps the prompt's TTL: a message after a pause still reads the conversation (token-trim B8).
-      return [{ type: "text", text: block.text, ...(block.cache ? { cache_control: control } : {}) }];
+      return [{ type: "text", text: block.text, ...(control && block.cache ? { cache_control: control } : {}) }];
     case "tool_use":
       return [{ type: "tool_use", id: block.id, name: block.name, input: block.input }];
     case "tool_result":

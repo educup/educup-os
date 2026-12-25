@@ -209,3 +209,24 @@ device" below it. People couldn't find the theme under the pictures, and the car
 - **Your account keeps the person:** profile, e-mail, time zone and language (language joins the first card), what
   agents show under their replies, where the app opens, usage data, the phone, the password, plans and deleting the
   account.
+
+## Amendment (2026-12-15): one picture for a group
+
+The phone's conversation list and channel header use the same picture. The reader is outside the picture and
+included in the title's member total. Two participants share one portrait. Three fill a mosaic with a tall first
+column, four fill a two-by-two grid. Further participants count towards a badge on the picture, up to “99+”.
+The web uses the same layout for personal groups. Team channels on the web keep their `#`.
+
+On the phone, tapping the count in the list shows the participants outside the picture without opening the
+conversation. From there the full member list is one tap away. In the iPhone header, the name overlaps the bottom
+of the picture slightly, so its count moves to the upper right. The picture opens the other participants when there
+are any. The name always opens the full list.
+
+## Amendment (2026-12-22): a team's channel is named in any script
+
+A team's channel kept lower-case names of a-z only, so the name field dropped what a person typed in Korean, Japanese,
+Russian or Hindi. `CHANNEL_NAME` (`packages/tokens/src/channel-refs.ts`), one rule for the server and the apps, now also
+takes letters and digits of other scripts. Latin names are as before, ASCII and lower case ("Ação" → `acao`). Words may
+run on past a `#name` in a script that puts no space there ("#마케팅에서"): the longest channel name it starts with is the
+link and the rest stays text (`channelRefNames`). That holds for Hangul, Han, Hiragana, Katakana, Thai, Lao, Khmer and
+Myanmar. A word of any other script, Latin or Russian, is never cut.

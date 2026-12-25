@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import type { Agent, AgentSetupChecklist, AgentSetupStep, AudienceMode, ConnectorDef, SetupStep } from "../api/types";
 import type { Level } from "./access-levels";
 import { PERSONAL_STARTER_APPS, presetChannels, ROLE_DEFAULTS, ROLE_IDS, type RoleId } from "./new-agent";
-import { providerLabel } from "./providers";
+import { makerName } from "./providers";
 import { leadsWithPlan } from "./right-hand";
 
 /*
@@ -152,7 +152,7 @@ export function setupRow(t: TFunction, step: AgentSetupStep, done: boolean, f: S
     case "ai":
       return done
         ? { title: t("agentSetup.ai.done"), action: t("agentSetup.switch") }
-        : { title: t("agentSetup.ai.todo"), desc: t("agentSetup.ai.todoDesc"), action: t("agentSetup.ai.action") };
+        : { title: t("agentSetup.ai.todo"), action: t("agentSetup.ai.action") };
     case "apps":
       if (done) {
         return {
@@ -163,7 +163,6 @@ export function setupRow(t: TFunction, step: AgentSetupStep, done: boolean, f: S
       return f.suggested
         ? {
             title: t("agentSetup.apps.todo", { apps: f.suggested }),
-            desc: t("agentSetup.apps.todoDesc"),
             action: t("agentSetup.apps.action"),
           }
         : {
@@ -181,12 +180,10 @@ export function setupRow(t: TFunction, step: AgentSetupStep, done: boolean, f: S
       return f.firstChannel
         ? {
             title: t("agentSetup.where.todo", { channel: f.firstChannel }),
-            desc: t("agentSetup.where.todoDesc"),
             action: t("agentSetup.where.action"),
           }
         : {
             title: t("agentSetup.where.todoNone"),
-            desc: t("agentSetup.where.todoDesc"),
             action: t("agentSetup.choose"),
           };
     case "who":
@@ -370,7 +367,7 @@ export interface FirstRunRowFacts {
  * maker of the API it runs on ("Claude"), the workspace key's or its model's; null when unknown.
  */
 export const firstRunAiLabel = (thinks: { text: string; kind: string }, maker: string | null | undefined) =>
-  thinks.kind !== "agent" ? thinks.text : maker ? providerLabel(maker) : null;
+  thinks.kind !== "agent" ? thinks.text : makerName(maker);
 
 /**
  * The words a personal workspace's rows say differently (ADR 0159), each a `<key>Personal` sibling of the row's key:

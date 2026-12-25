@@ -12,11 +12,11 @@
  * loads, what happened when the person has something to do), one line, at most two buttons and a link.
  */
 
+import { clockHour } from "@agenteschat/client/lib/format";
 import { checkServer, isTailnet, serverHost } from "@agenteschat/client/lib/server";
 import { bootSky, startSky } from "@agenteschat/ui/sky/engine";
 import { invoke } from "@tauri-apps/api/core";
 import "@fontsource-variable/source-sans-3/index.css";
-import "../fonts.css";
 import "./cover.css";
 import { EDUCUP_SERVER, FORK_PRIVACY } from "@agenteschat/client/lib/fork-privacy";
 import { EDUCUP_RELEASES } from "../control/distribution";
@@ -31,9 +31,8 @@ import {
 } from "../control/local-server";
 import { platformOf } from "../control/platform";
 import { type ServerWorkspaces, serverName, type VersionProblem, versionProblem } from "../control/server";
-import { desktopStrings, systemLocale } from "../i18n";
-import { mountReportPanel } from "../report/panel";
-import { type CoverParts, coverReport, knownServers, type ReportFacts } from "../report/report";
+import { loadDesktopStrings, systemLocale } from "../i18n/strings";
+import type { CoverParts, ReportFacts } from "../report/report";
 import { TAILSCALE_MARK } from "../ui/tailscale-mark";
 import { elapsedClock, fillIn } from "../ui/time";
 import { type NetworkFix, networkFix, networkWords, privateTitle } from "./network";
@@ -47,7 +46,7 @@ if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) await import("../
 /** How long the cover waits before it asks whether the site can be reached, and how often after. */
 const CHECK_MS = 3000;
 
-const strings = desktopStrings(systemLocale());
+const strings = await loadDesktopStrings(systemLocale());
 const words = strings.cover;
 const platform = platformOf(navigator.userAgent);
 const device = strings.device[platform];
@@ -292,30 +291,22 @@ function sendReport() {
     host.remove();
   };
   void Promise.all([
-    invoke<CoverParts>("problem_report_parts"),
+    import("../report/panel"),
+    import("../report/report"),
+    invoke<CoverParts>("problem_report_parts").catch(() => null),
     // An app whose Rust is older than its page answers nothing: the report goes without this computer.
     invoke<ReportFacts>("problem_report_facts").catch(() => null),
     localStatus(),
     currentServer(),
-  ]).then(
-    ([parts, about, status, server]) => {
-      const known = knownServers([server, status?.url, status?.publicUrl]);
-      unmount = mountReportPanel(host, {
-        words: strings.report,
-        lead: strings.report.coverLead,
-        report: coverReport(parts, about, known, systemLocale()),
-        onClose: close,
-      });
-    },
-    () => {
-      unmount = mountReportPanel(host, {
-        words: strings.report,
-        lead: strings.report.coverLead,
-        report: null,
-        onClose: close,
-      });
-    },
-  );
+  ]).then(([{ mountReportPanel }, { coverReport, knownServers }, parts, about, status, server]) => {
+    if (!host.isConnected) return;
+    const known = knownServers([server, status?.url, status?.publicUrl]);
+    unmount = mountReportPanel(host, {
+      words: strings.report,
+      report: parts ? coverReport(parts, about, known, systemLocale()) : null,
+      onClose: close,
+    });
+  });
 }
 const report: Act = [strings.report.button, sendReport];
 
@@ -357,12 +348,26 @@ function showHere(state: NonNullable<ReturnType<typeof coverHere>>, status: Loca
       ? [[fillIn(words.openOther, { server: serverName(other) }), () => openServer(other)]]
       : [];
     buttons(others, [status.held ? words.startNow : words.start, start]);
+  } else if (state === "foreign") {
+    // Another app's database in its folder: never started there again. A folder of the app's own (the first run sets
+    // it up), or Quit to keep using the other app. That folder isn't touched either way.
+    title(fill(words.failing));
+    say(fillIn(strings.here.foreign, { folder: status.dir }));
+    buttons([[strings.tray.quit, quit]], [strings.here.newDatabase, newDatabase], report);
   } else {
     title(fill(words.failing));
     say("");
-    buttons([[words.copy, copyDiagnostics]], [words.retry, start], report);
+    // Its details go with the report (which copies them too): Try again, and the report as the link.
+    buttons([], [words.retry, start], report);
   }
 }
+
+const quit = () => void invoke("quit_app").catch(() => {});
+/** The server here in a folder of the app's own, then the first run to set it up there. */
+const newDatabase = () =>
+  void invoke("local_server_new_folder")
+    .then(() => invoke("layer_show", { route: { screen: "firstRun", mode: "owner" } }))
+    .catch(() => {});
 
 /** The first run, to pick another server or workspace (the main window's app layer, ADR 0265). */
 const otherWorkspace = () =>
@@ -474,7 +479,7 @@ async function check() {
     const state = coverHere(here, server);
     if (state) {
       hereWaiting = true;
-      unreachable = state === "stopped" || state === "failing";
+      unreachable = state === "stopped" || state === "failing" || state === "foreign";
       const other = state === "stopped" ? await otherServer(here) : null;
       if (signal.aborted) return;
       showHere(state, here, other);
@@ -544,7 +549,7 @@ async function askItself(server: string, signal: AbortSignal): Promise<"app" | "
   if (answer.as === "app") return "app";
   showing("notApp");
   title(fillIn(words.notAppTitle, { host: serverHost(server) }));
-  say(words.notAppLine);
+  say("");
   buttons(
     [another],
     [
@@ -588,7 +593,7 @@ function stuck(waited: number) {
 /** "15:32": the hour and minute in the person's own way. */
 function clockTime(ms: number): string {
   try {
-    return new Date(ms).toLocaleTimeString(systemLocale(), { hour: "2-digit", minute: "2-digit" });
+    return new Date(ms).toLocaleTimeString(systemLocale(), { hour: clockHour(systemLocale()), minute: "2-digit" });
   } catch {
     return new Date(ms).toLocaleTimeString();
   }

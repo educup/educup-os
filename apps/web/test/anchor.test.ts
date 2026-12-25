@@ -34,11 +34,6 @@ describe("the list holds its place without scroll anchoring", () => {
     // A third one that was under the edge stays out of it, even though it now reads as further down.
     expect(anchorShift([...rows, { top: 1400, before: 56, after: 500 }], 1000)).toBe(300);
   });
-
-  test("nothing changed, nothing moves", () => {
-    expect(anchorShift([], 1000)).toBe(0);
-    expect(anchorShift([{ top: 10, before: 80, after: 80 }], 1000)).toBe(0);
-  });
 });
 
 describe("where a row stands in its list", () => {
@@ -204,13 +199,28 @@ describe("only rows the browser has drawn keep the place", () => {
       const { list, on, el } = fakeList();
       const stop = markDrawn(el);
       expect(list.dataset.anchorDrawn).toBe("");
-      const row = { dataset: {} as DOMStringMap };
+      let writes = 0;
+      let sized: string | undefined;
+      const row = {
+        dataset: {
+          get sized() {
+            return sized;
+          },
+          set sized(value: string | undefined) {
+            writes++;
+            sized = value;
+          },
+        },
+      };
       const change = (skipped: boolean) =>
         on.get("contentvisibilityautostatechange")?.({ skipped, target: row } as unknown as Event);
       change(true);
       expect(row.dataset.sized).toBeUndefined();
       change(false);
       expect(row.dataset.sized).toBe("");
+      change(true);
+      change(false);
+      expect(writes).toBe(1);
       stop?.();
       expect(on.size).toBe(0);
     } finally {

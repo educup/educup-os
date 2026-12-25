@@ -3,7 +3,7 @@ import { useMailAccounts, useRoutineAction } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { toYmd } from "@agenteschat/client/lib/format";
 import { hasFired, isRunning, type RoutineFix, routineChannelOf } from "@agenteschat/client/lib/routine-view";
-import { onceParts, routineZoneNote } from "@agenteschat/client/lib/routines";
+import { onceParts, routineTitle, routineZoneNote } from "@agenteschat/client/lib/routines";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useActors } from "@/components/actors";
@@ -19,7 +19,7 @@ import { useToast } from "@/lib/toast";
  */
 
 /** A run of it is at work: working, waiting for a person or its computer, or paused near its plan's limit. */
-const isAtWork = (r: Routine) =>
+export const isAtWork = (r: Routine) =>
   isRunning(r) || r.state === "waiting_person" || r.state === "waiting_computer" || r.state === "usage_paused";
 
 /** A one-off that fired and whose run ended: shown muted, under "Concluídos" (while its run works, it is live). */
@@ -48,15 +48,7 @@ export function useWhen() {
   };
 }
 
-/** A title for the card: a routine made from a chat message may be named with its whole prompt. */
-export function routineTitle(r: Pick<Routine, "name" | "prompt">) {
-  const name = r.name.trim();
-  if (name !== (r.prompt ?? "").trim() && name.length <= 80) return name;
-  const first = (name.split("\n")[0] ?? name).trim();
-  if (first.length <= 60) return first;
-  const cut = first.slice(0, 60);
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).trimEnd()}…`;
-}
+export { routineTitle };
 
 /** "A cada 30 minutos" for a routine every N minutes (kept as cron `*\/N * * * *`, no rule); "" otherwise. */
 function everyMinutes(t: TFunction, cron: string) {

@@ -65,6 +65,8 @@ const APP: Record<string, [string[], string[]?]> = {
   "src/pages/DmPage.tsx": [["src/pages/ChannelPage.tsx"]],
   "src/components/agents/AgentSidebar.tsx": [[]],
   "src/components/missions/MissionHeader.tsx": [[]],
+  "src/components/code/CodingThread.tsx": [[]],
+  "src/components/code/CodingTaskCard.tsx": [[]],
   "src/components/ActionCard.tsx": [["src/components/live/document/DocumentEditor.tsx"]],
   "src/components/live/document/DocumentEditor.tsx": [[]],
   [`${UI}/composer.tsx`]: [[]],
@@ -126,7 +128,7 @@ describe("the opening's files (vite-opening-chunks.ts)", () => {
       ...["common-public-drive-screen-libs", "common-public-drive", "common-public-drive-later"],
       ...["start-libs", "start-under", "start-base", "start-client", "start-kit", "start"],
       ...["shared", "shell-kit", "shell-setup", "shell"],
-      ...["chat-live", "chat-kit", "chat-documents", "chat-cards", "chat-work", "chat"],
+      ...["chat-live", "chat-kit", "chat-documents", "chat-cards", "chat-work", "chat-coding", "chat"],
     ];
     const graph = graphOf(APP);
     for (const [id, name] of layers)

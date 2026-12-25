@@ -30,6 +30,7 @@ import {
   savedOneLine,
   type ToolItem,
   type ToolLine,
+  type ToolsCapped,
   toolApps,
   toolCalls,
   toolItemsLive,
@@ -37,6 +38,7 @@ import {
   toolLineHint,
   toolNow,
   toolPhrase,
+  toolsCappedLine,
   toolWhy,
   type Work,
   workApps,
@@ -55,6 +57,7 @@ import {
   type ToolBlockItem,
   type ToolBlockLine,
 } from "@agenteschat/ui";
+import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -188,7 +191,7 @@ function cliBlockLine(t: TFunction, locale: string, l: ToolLine, cli: CliLine): 
     label: cliVerbWord(t, cli.verb, l.state === "run" || l.state === "stop"),
     target: cli.target ?? null,
     hint: cli.about ?? null,
-    meta: cliMetaWords(t, cli.meta) ?? undefined,
+    meta: l.stopped ? t("run.canceled") : (cliMetaWords(t, cli.meta) ?? undefined),
     time: l.ms !== null && l.state !== "run" ? formatLineTime(locale, l.ms) : undefined,
     why: null,
     detail: l.result ? (
@@ -245,6 +248,7 @@ function blockLine(t: TFunction, locale: string, l: ToolLine, logo: ReactNode, p
     logo,
     label,
     hint: toolLineHint(t, l),
+    meta: l.stopped ? t("run.canceled") : undefined,
     time: l.ms !== null && l.state !== "run" ? formatLineTime(locale, l.ms) : undefined,
     count: l.count > 1 ? t("chat.work.times", { count: l.count }) : undefined,
     why: l.state === "fail" ? why : null,
@@ -289,7 +293,7 @@ export function LiveTools({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const items = toolItemsLive(work, stopped || done);
+  const items = toolItemsLive(work, stopped || done, stopped);
   const blockItems = useBlockItems(items);
   const logo = useCallLogo();
   const calls = toolCalls(items);
@@ -340,13 +344,49 @@ export function LiveTools({
       color={color}
       label={t("chat.work.block", agentGrammar(agentName))}
       one={one}
+      // Done, in its message: "O que ela fez" on the name's line (ADR 0273, addendum of 2026-12-14, second round).
+      quiet={done}
     />
   );
 }
 
-/** The agent's own MCP servers the run left out, a note each. */
-const leftOutNotes = (t: TFunction, work: Work): ToolBlockItem[] =>
-  work.leftOut.map((l) => ({ kind: "note", key: `left-out-${l.name}`, node: leftOutLine(t, l) }));
+/** The agent's own MCP servers the run left out, a note each; then its tools cut to what its AI takes, if they were. */
+const leftOutNotes = (t: TFunction, work: Work, agentId?: string): ToolBlockItem[] => [
+  ...work.leftOut.map((l): ToolBlockItem => ({ kind: "note", key: `left-out-${l.name}`, node: leftOutLine(t, l) })),
+  ...(work.toolsCapped
+    ? [
+        {
+          kind: "note" as const,
+          key: "tools-capped",
+          node: <ToolsCappedNote capped={work.toolsCapped} agentId={agentId} />,
+        },
+      ]
+    : []),
+];
+
+/** Why the agent looked tools up (`toolsCappedLine`), and where its tools are chosen. */
+function ToolsCappedNote({ capped, agentId }: { capped: ToolsCapped; agentId?: string }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  return (
+    <span>
+      {toolsCappedLine(t, capped)}
+      {agentId && (
+        <>
+          {" "}
+          <Link
+            className="ac-link"
+            to="/org/$orgId/agents/$agentId"
+            params={{ orgId: org.id, agentId }}
+            search={{ tab: "access" }}
+          >
+            {t("chat.work.toolsCapped.choose")}
+          </Link>
+        </>
+      )}
+    </span>
+  );
+}
 
 /**
  * A task's steps in the task manager's panel (ADR 0128): the same block and lines as a reply's, open, from the task's
@@ -360,7 +400,7 @@ export function TaskStepsBlock({
   color,
 }: {
   steps: RunStep[];
-  run: Pick<Run, "createdAt" | "finishedAt">;
+  run: Pick<Run, "createdAt" | "finishedAt"> & Partial<Pick<Run, "status">>;
   working: boolean;
   agentName: string;
   color?: AgentColor;
@@ -378,7 +418,7 @@ export function TaskStepsBlock({
   const toolItems = useBlockItems(items);
   const blockItems = [...leftOutNotes(t, work), ...toolItems];
   const calls = toolCalls(items);
-  if (calls === 0 && work.leftOut.length === 0) return null;
+  if (calls === 0 && work.leftOut.length === 0 && !work.toolsCapped) return null;
   const now = toolNow(items);
   const total = items.reduce((n, i) => n + (i.kind === "call" ? (i.line.ms ?? 0) : 0), 0);
   const head =
@@ -405,10 +445,11 @@ export function TaskStepsBlock({
 }
 
 /**
- * The tools of a saved reply: closed, "Usou 4 ferramentas · 12 s" with the apps' logos from `meta.work`; its
- * steps load from `GET …/runs/{id}` only when opened (one request per opened message). A single call is its own
- * line from `meta.work` ("Criou uma rotina"), opening on what it was given and answered. A run that answered on the
- * way lists under each reply only the work that led to it (`replySteps`).
+ * The tools of a saved reply: in its message, closed, a quiet "O que ela fez" on the name's line (the kit's `quiet`;
+ * elsewhere "Usou 4 ferramentas · 12 s" with the apps' logos from `meta.work`); its steps load from `GET …/runs/{id}`
+ * only when opened (one request per opened message). A single call says its own line from `meta.work` ("Criou uma
+ * rotina"), opening on what it was given and answered. A run that answered on the way lists under each reply only the
+ * work that led to it (`replySteps`).
  */
 export function SavedTools(props: SavedToolsProps) {
   const { org } = useOrg();
@@ -460,7 +501,7 @@ function ToolsOf({ runId, messageId, meta, agentName, color, skipScreens }: Save
   // It went on with another account, or left out some of its agent's own MCP servers: said here, never in the chat.
   const blockItems: ToolBlockItem[] = [
     ...(switched ? [{ kind: "note" as const, key: "account", node: <AccountSwitchLine move={switched} /> }] : []),
-    ...(work ? leftOutNotes(t, work) : []),
+    ...(work ? leftOutNotes(t, work, run.data?.run?.agentId) : []),
     ...toolItems,
   ];
   // No `meta.work` (a reply saved before it): a block that loads the run's steps when opened, gone if it called none.
@@ -487,6 +528,7 @@ function ToolsOf({ runId, messageId, meta, agentName, color, skipScreens }: Save
         label={t("chat.work.block", agentGrammar(agentName))}
         // Its steps stay once loaded: closing the line doesn't change what it says.
         onToggle={(o) => o && setOpen(true)}
+        quiet
       />
     );
   }
@@ -516,6 +558,8 @@ function ToolsOf({ runId, messageId, meta, agentName, color, skipScreens }: Save
       color={color}
       label={t("chat.work.block", agentGrammar(agentName))}
       onToggle={setOpen}
+      // In its message: "O que ela fez" on the name's line (ADR 0273, addendum of 2026-12-14, second round).
+      quiet
     />
   );
 }
@@ -609,7 +653,11 @@ export function LiveSubagents({
               logo,
               label: a.label,
               hint: [a.phase, doing].filter(Boolean).join(" · ") || null,
-              ...(a.calls ? { meta: t("chat.work.steps", { count: a.calls }) } : {}),
+              ...(state === "stop"
+                ? { meta: t("run.canceled") }
+                : a.calls
+                  ? { meta: t("chat.work.steps", { count: a.calls }) }
+                  : {}),
             },
           };
         });

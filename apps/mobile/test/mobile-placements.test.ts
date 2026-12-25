@@ -14,7 +14,7 @@ test("detaching a reference preserves the original dashboard, routine and histor
   expect(placementChange({ ...b, canEdit: false }, w, "add")).toBeNull();
 });
 test("only an editor refreshes idle originals, once each", () => {
-  const w = { id: "sample", dashboardId: "original", status: "ready" } as const;
+  const w = { id: "sample", dashboardId: "original", status: "ok" } as const;
   const b = {
     id: "original",
     canEdit: true,

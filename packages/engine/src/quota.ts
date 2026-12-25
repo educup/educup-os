@@ -1,18 +1,24 @@
 import type { RateLimiter } from "@agenteschat/adapters";
 
 /**
- * `/mcp`'s own limits per caller (ADR 0119 §8): an OAuth grant's, an external agent's own token's (ADR 0281 §4). The
- * server counts them under `mcp:m:<key>` and `mcp:d:<key>` (`mcpQuotaKeys`).
+ * `/mcp`'s own limits per caller (ADR 0119 §8 and its addendum of 2026-12-21): an OAuth grant's, an external agent's
+ * own token's (ADR 0281 §4). The server counts them under `mcp:m:<key>` and `mcp:t:<key>` (`mcpQuotaKeys`). The second
+ * window is ten minutes, never a day: a burst past it waits minutes at most, where a day counted from its first call
+ * could make it wait hours. How many calls it lets through is `mcpTenMinutes`.
  */
-export const MCP_RATE = {
-  minute: { limit: 120, windowMs: 60_000 },
-  day: { limit: 5_000, windowMs: 86_400_000 },
-} as const;
+export const MCP_RATE = { minute: { limit: 120, windowMs: 60_000 } } as const;
+const MCP_WINDOW_MS = 600_000;
+
+/** A caller's ten-minute rule: the workspace's own number (`limits.ts`), else the server's. */
+export const mcpTenMinutes = (workspace: number | null, server: number) => ({
+  limit: workspace ?? server,
+  windowMs: MCP_WINDOW_MS,
+});
 
 /** The rate limiter's keys of one `/mcp` caller: a grant's id, or `agent:<id>` for an external agent's own token. */
-export const mcpQuotaKeys = (caller: string) => ({ minute: `mcp:m:${caller}`, day: `mcp:d:${caller}` });
+export const mcpQuotaKeys = (caller: string) => ({ minute: `mcp:m:${caller}`, tenMinutes: `mcp:t:${caller}` });
 
-export type QuotaWindow = "minute" | "day";
+export type QuotaWindow = "minute" | "tenMinutes" | "day";
 
 /** One limit as an admin reads it (ADR 0281 addendum of 2026-12-14): what it counts, how much is used, when it ends. */
 export interface QuotaMeter {
@@ -58,12 +64,12 @@ export async function resetQuota(limiter: RateLimiter, list: readonly QuotaKey[]
   for (const { key } of list) await limiter.reset(key);
 }
 
-/** The `/mcp` minute and day keys of one caller, as `QuotaKey`s. */
-export const mcpQuota = (caller: string): QuotaKey[] => {
+/** The `/mcp` minute and ten-minute keys of one caller, as `QuotaKey`s; `tenMinutes` is `mcpTenMinutes`'s limit. */
+export const mcpQuota = (caller: string, tenMinutes: number): QuotaKey[] => {
   const keys = mcpQuotaKeys(caller);
   return [
     { key: keys.minute, what: "requests", window: "minute", limit: MCP_RATE.minute.limit },
-    { key: keys.day, what: "requests", window: "day", limit: MCP_RATE.day.limit },
+    { key: keys.tenMinutes, what: "requests", window: "tenMinutes", limit: tenMinutes },
   ];
 };
 

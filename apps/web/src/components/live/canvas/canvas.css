@@ -161,7 +161,7 @@ html .cnv__plane:focus-visible:not([data-pointed]) {
   background: var(--note-yellow);
   box-shadow: var(--e1);
   color: var(--ink);
-  font-size: 16px;
+  font-size: var(--text-lg);
   line-height: 1.4;
 }
 .cnv-note[data-color="pink"] {
@@ -354,7 +354,7 @@ html .cnv__plane:focus-visible:not([data-pointed]) {
   align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-4);
-  font-size: 15px;
+  font-size: var(--text-base);
   line-height: 1.35;
 }
 .cnv-pending[data-status="failed"] .cnv-pending__body {
@@ -382,7 +382,7 @@ html .cnv__plane:focus-visible:not([data-pointed]) {
    change. */
 .cnv-pending__who {
   color: var(--muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
 }
 
@@ -537,7 +537,7 @@ html .cnv__plane:focus-visible:not([data-pointed]) {
   overflow: hidden;
   padding: 2px 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 16px;
   white-space: nowrap;
@@ -733,7 +733,7 @@ html .cnv__plane:focus-visible:not([data-pointed]) {
 .cnv-over__label-input {
   height: 28px;
   padding: 0 var(--space-2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   pointer-events: auto;
 }
 .cnv-over__name-input {
@@ -966,7 +966,7 @@ html .cnv__plane:focus-visible:not([data-pointed]) {
   background: none;
   color: var(--muted);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   cursor: pointer;
 }
@@ -995,7 +995,7 @@ html :is(.cnv-bar__swatch, .cnv-bar__size):focus-visible:not([data-pointed]) {
 .cnv-bar__num {
   min-width: 12px;
   color: var(--ink2);
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .cnv-dot {
@@ -1101,7 +1101,7 @@ html .cnv-colors__swatch:focus-visible:not([data-pointed]) {
   border-radius: 6px;
   background: var(--action);
   color: var(--on-action);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 16px;
   white-space: nowrap;
@@ -1131,7 +1131,7 @@ html .cnv-colors__swatch:focus-visible:not([data-pointed]) {
     0 0 0 1px var(--line);
   color: var(--ink);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
   line-height: 1;
   transform: translate(0, -100%);
@@ -1185,7 +1185,7 @@ html .cnv-pin:focus-visible:not([data-pointed]) {
 }
 .cnv-layers__title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 650;
 }
 .cnv-layers__empty {
@@ -1210,7 +1210,7 @@ html .cnv-pin:focus-visible:not([data-pointed]) {
   padding-right: var(--space-1);
   border-radius: var(--radius-item);
   color: var(--ink2);
-  font-size: 13.5px;
+  font-size: var(--text-sm);
 }
 .cnv-layer:hover {
   background: var(--plate);
@@ -1334,7 +1334,7 @@ html .cnv-layer__pick:focus-visible:not([data-pointed]) {
 }
 .cnv-insp__title {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 600;
 }
 .cnv-insp__body {
@@ -1371,7 +1371,7 @@ html .cnv-layer__pick:focus-visible:not([data-pointed]) {
 }
 .cnv-insp__facts dt {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 .cnv-insp__facts dt:not(:first-child) {

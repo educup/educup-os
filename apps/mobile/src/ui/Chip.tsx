@@ -9,6 +9,8 @@ import { CHROME_MAX_SCALE, weights } from "./type-scale";
 const ANDROID = Platform.OS === "android";
 
 export interface ChipProps {
+  /** Compact category on the right of a list row. */
+  size?: "sm";
   /** Chips carry an icon, never a colored dot. */
   icon?: IconName;
   label: string;
@@ -42,9 +44,11 @@ const CORNER = ANDROID ? 8 : HEIGHT / 2;
  * ending in "…", its icon staying on the first line; on one line it is the 24 pill (on Android its corners are
  * Material's 8: it stays 24 tall, a tag nobody presses).
  */
-export function Chip({ icon, label, leading, trailing, tone = "neutral", color }: ChipProps) {
+export function Chip({ icon, label, leading, trailing, tone = "neutral", color, size }: ChipProps) {
   const { colors, scheme } = useTheme();
   const own = color === undefined ? null : chipTones(color, scheme);
+  const compact = size === "sm";
+  const height = compact ? 20 : HEIGHT;
   // The label's line as the system's text size draws it (chrome stops growing at CHROME_MAX_SCALE).
   const line = LINE * Math.min(useWindowDimensions().fontScale, CHROME_MAX_SCALE);
   const ink = own ? own.ink : tone === "wait" ? colors.amberInk : colors.muted;
@@ -54,10 +58,10 @@ export function Chip({ icon, label, leading, trailing, tone = "neutral", color }
         flexDirection: "row",
         alignItems: "flex-start",
         gap: 4,
-        minHeight: HEIGHT,
-        paddingHorizontal: 10,
-        paddingVertical: (HEIGHT - LINE) / 2,
-        borderRadius: CORNER,
+        minHeight: height,
+        paddingHorizontal: compact ? 6 : 10,
+        paddingVertical: (height - LINE) / 2,
+        borderRadius: compact ? 4 : CORNER,
         ...(own ? { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: own.line } : null),
         backgroundColor: own ? own.fill : tone === "wait" ? `${colors.amber}22` : colors.chip,
         alignSelf: "flex-start",

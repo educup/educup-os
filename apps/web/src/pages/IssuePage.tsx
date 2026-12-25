@@ -18,6 +18,7 @@ import { webUrl } from "@agenteschat/client/lib/guards";
 import { NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
 import { handedFinished, issueEventText } from "@agenteschat/client/lib/issues";
 import { can } from "@agenteschat/client/lib/permissions";
+import { toggleTask } from "@agenteschat/client/lib/wiki";
 import { foldSteps, shownSteps } from "@agenteschat/client/lib/work";
 import {
   Button,
@@ -37,7 +38,6 @@ import {
   Input,
   LimitLine,
   Locked,
-  limitShown,
   MenuItem,
   MenuSeparator,
   MoreMenu,
@@ -48,12 +48,11 @@ import {
   Select,
   TabPanel,
   Tabs,
-  useAutoGrow,
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { renderIdRef } from "@/chat/IdRef";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
@@ -75,10 +74,12 @@ import { SidePanel } from "@/components/SidePanel";
 import { TaskConversationButton, TaskConversationPanel, TaskConversationSummary } from "@/components/TaskConversation";
 import { IssueWhoSeesDialog, WhoSeesButton } from "@/components/WhoSees";
 import { renderWikiLink } from "@/components/WikiLinks";
+import { WikiRichEditor, type WikiRichEditorHandle } from "@/components/wiki/WikiRichEditor";
 import { useAgo, useWhenAt } from "@/hooks/useAgo";
 import { useOpenConversation } from "@/hooks/useOpenConversation";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import { Trans } from "@/i18n/Trans";
 import {
   columnIdOf,
   columnsOf,
@@ -94,6 +95,7 @@ import {
 } from "@/lib/issues";
 import { Markdown } from "@/lib/markdown";
 import { useOpenParam } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import { useIssueRealtime } from "@/realtime/context";
 import { GithubComments } from "./GithubComments";
@@ -117,6 +119,8 @@ export function IssuePage({ number }: { number: number }) {
   const status = (issue.error as { status?: number } | null)?.status;
   const gone = status === 404 || status === 403;
   const i = gone ? undefined : issue.data;
+  // "#131 Corrigir o login · Tarefas · Acme", as its menus name it.
+  usePageTitle([i && `#${i.number} ${i.title}`, t("issues.title")]);
   const navigate = useNavigate();
   return (
     <IssueDeleteProvider onDeleted={() => void navigate({ to: "/org/$orgId/issues", params: { orgId: org.id } })}>
@@ -375,23 +379,26 @@ export function IssueDetails({
           {i.backgroundWork?.how !== "handed" && <IssueWorkBlock issue={i} />}
           {!i.assignees.some((a) => a.type === "agent") && isOpen(i) && <AskAgent issue={i} />}
           <WaitingBox issue={i} />
-          <DetailsSection title={t("issues.description")}>
-            <IssueDescription issue={i} hasFiles={createdFiles.length > 0} onSaved={flashSaved} />
-            {createdFiles.length > 0 && (
-              <div className="artifact-cards issue-description__files">
-                {createdFiles.map((f) => (
-                  <ArtifactCard key={f.id} artifact={{ id: f.id }} />
-                ))}
-              </div>
-            )}
-            {pending.length > 0 && (
-              <div className="issue-files__grid issue-description__pending">
-                {pending.map((f) => (
-                  <PendingTile key={f.key} file={f} onRemove={() => adding.remove(f.key)} />
-                ))}
-              </div>
-            )}
-          </DetailsSection>
+          {/* A closed task with no description and no files: no empty section on a record. */}
+          {(isOpen(i) || i.description || createdFiles.length > 0 || pending.length > 0) && (
+            <DetailsSection title={t("issues.description")}>
+              <IssueDescription issue={i} hasFiles={createdFiles.length > 0} onSaved={flashSaved} />
+              {createdFiles.length > 0 && (
+                <div className="artifact-cards issue-description__files">
+                  {createdFiles.map((f) => (
+                    <ArtifactCard key={f.id} artifact={{ id: f.id }} />
+                  ))}
+                </div>
+              )}
+              {pending.length > 0 && (
+                <div className="issue-files__grid issue-description__pending">
+                  {pending.map((f) => (
+                    <PendingTile key={f.key} file={f} onRemove={() => adding.remove(f.key)} />
+                  ))}
+                </div>
+              )}
+            </DetailsSection>
+          )}
           <IssueCriteria issue={i} onSaved={flashSaved} />
           <SubTasks issue={i} edits={can(org, "post")} />
           <DetailsSection title={t("issues.conversation.button")}>
@@ -444,61 +451,90 @@ function IssueTitle({ issue: i, onSaved }: { issue: Issue; onSaved: () => void }
   );
 }
 
-/** The description, edited in place in the creation's box: leaving it, Esc or ⌘↵ saves it. */
+/**
+ * The description, edited in place in the wiki's visual editor (Markdown all the same: agents read and write it as
+ * ever): leaving it, Esc or ⌘↵ saves it. Read, its boxes tick where they are.
+ */
 function IssueDescription({ issue: i, hasFiles, onSaved }: { issue: Issue; hasFiles: boolean; onSaved: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const action = useIssueAction(org.id);
   const [draft, setDraft] = useState<string | null>(null);
+  const editor = useRef<WikiRichEditorHandle>(null);
   const sent = useSent<string>(i.description);
   const description = sent.pending ?? i.description;
-  const ref = useFocusAtEnd<HTMLTextAreaElement>(draft !== null);
-  // As tall as its text where the engine can't size it from CSS (`field-sizing`, which the Mac app's WebKit lacks).
-  useAutoGrow(ref, draft ?? "", draft !== null);
   const limit = useTextLimit(FIELD_LIMITS.issueDescription);
-  const save = () => {
-    // Past its limit it stays open, the line under it saying so: nothing is saved cut.
-    if (draft === null || overLimit(draft, limit)) return;
-    const next = draft.trim();
-    setDraft(null);
-    if (next === description.trim()) return;
+  const send = (next: string, failed?: () => void) => {
     sent.send(next);
     action.mutate(
       { type: "update", id: i.id, patch: { description: next } },
-      { onSuccess: onSaved, onError: sent.clear },
+      {
+        onSuccess: onSaved,
+        onError: () => {
+          sent.clear();
+          failed?.();
+        },
+      },
     );
+  };
+  const save = () => {
+    if (draft === null) return;
+    const text = editor.current?.markdown() ?? draft;
+    // Past its limit it stays open, the line under it saying so: nothing is saved cut.
+    if (overLimit(text, limit)) {
+      setDraft(text);
+      return;
+    }
+    const next = text.trim();
+    setDraft(null);
+    // Not saved: the box comes back with what was typed.
+    if (next !== description.trim()) send(next, () => setDraft((now) => now ?? next));
   };
   if (draft !== null)
     return (
-      <>
-        <div className="issue-new__editor" data-inplace="">
-          <textarea
-            ref={ref}
-            className="issue-new__text"
-            rows={4}
+      // biome-ignore lint/a11y/noStaticElementInteractions: Esc and ⌘↵ from the editor inside, which has the role
+      <div
+        className="issue-description issue-description--editing"
+        onBlur={(e) => {
+          // Into its toolbar or a menu of it: still editing.
+          const to = e.relatedTarget;
+          if (to instanceof Element && (e.currentTarget.contains(to) || to.closest('[role="menu"]'))) return;
+          save();
+        }}
+        onKeyDown={(e) => {
+          if (e.defaultPrevented) return;
+          if (e.key !== "Escape" && !(e.key === "Enter" && (e.metaKey || e.ctrlKey))) return;
+          e.preventDefault();
+          save();
+        }}
+      >
+        <div className="issue-new__editor issue-description__editor" data-inplace="">
+          <WikiRichEditor
+            ref={editor}
             value={draft}
-            aria-invalid={overLimit(draft, limit) || undefined}
-            aria-describedby={limitShown(draft, limit) ? `issue-description-${i.id}-limit` : undefined}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={save}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape" && !(e.key === "Enter" && (e.metaKey || e.ctrlKey))) return;
-              e.preventDefault();
-              e.currentTarget.blur();
-            }}
+            onChange={setDraft}
+            onSave={save}
+            label={t("issues.description")}
             placeholder={t("issues.form.descriptionPlaceholder")}
-            aria-label={t("issues.description")}
+            breaks
+            autoFocus
           />
         </div>
         <LimitLine id={`issue-description-${i.id}-limit`} value={draft} limit={limit} />
         <p className="issue-new__hint small muted">{t("issues.edit.hint")}</p>
-      </>
+      </div>
     );
   return (
     <EditInPlace label={t("issues.edit.description")} onEdit={() => setDraft(description)}>
       {description ? (
-        <div className="issue-description">
-          <Markdown source={description} variant="message" wikiLink={renderWikiLink} idRef={renderIdRef} />
+        <div className="issue-description wiki-prose">
+          <Markdown
+            source={description}
+            breaks
+            wikiLink={renderWikiLink}
+            idRef={renderIdRef}
+            onToggleTask={(line) => send(toggleTask(description, line))}
+          />
         </div>
       ) : (
         // With the files it was created with and no text, the files say it all; the pencil still opens the box.
@@ -529,6 +565,8 @@ function IssueCriteria({ issue: i, onSaved }: { issue: Issue; onSaved: () => voi
         return { id: c.id ?? `new-${k}`, text: c.text, done: kept?.done ?? false, doneBy: kept?.doneBy ?? null };
       })
     : i.criteria;
+  // A closed task with none: no empty section on a record.
+  if (!isOpen(i) && shown.length === 0) return null;
   const done = shown.filter((c) => c.done).length;
   const saveList = (list: { id?: string; text: string }[]) => {
     sent.send(list);
@@ -813,15 +851,9 @@ function AskAgent({ issue }: { issue: Issue }) {
     );
   };
   const g = agentGrammar(agent.name);
+  // The buttons say it all: no box, no sentence about how an agent works.
   return (
     <section aria-label={t("issues.askSection")} className="issue-ask">
-      <div className="issue-ask__row ac-mediarow ac-mediarow--row">
-        <span className="ac-mediarow__face">{avatar({ type: "agent", id: agent.id }, "sm")}</span>
-        <span className="ac-mediarow__head">
-          <b>{t("issues.askTitle", { context: g.context, name: agent.name })}</b>
-        </span>
-        <span className="ac-mediarow__body small muted">{t("issues.askText", g)}</span>
-      </div>
       <div className="issue-ask__actions">
         <Locked when={action.isPending}>
           <Button variant="agent" icon="agent" size="sm" loading={action.isPending} onClick={() => ask(agent)}>
@@ -935,7 +967,6 @@ function AfterField({ issue: i }: { issue: Issue }) {
       labels={{
         search: t("issues.after.search"),
         searchPlaceholder: t("issues.after.search"),
-        noResults: t("issues.after.noResults"),
         list: label,
       }}
     />

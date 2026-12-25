@@ -44,22 +44,28 @@ function Previews({ body, message }: { body: string; message: CardMessage }) {
     [body, suppressed],
   );
   const messageId = message.id;
+  // The cards ask for their pages once the message comes near the screen, as a file's cover does: a conversation opens
+  // with its last hundred messages, and asking for every link in them at once went past the server's limit. A GitHub
+  // card also rests while it is away (`near`).
   const { near, ref } = useGithubVisibility();
+  const [came, setCame] = useState(near);
+  if (near && !came) setCame(true);
   const githubLinks = all.filter((href) => githubRef(href));
   const { links, compact, grouped } = cardLinks(all, expanded === messageId);
   if (links.length === 0) return null;
   return (
-    <div className="link-previews" ref={githubLinks.length ? ref : undefined}>
-      {links.map((href) => (
-        <LinkPreviewCard
-          key={messageId + href + (message.editedAt ?? "")}
-          href={href}
-          message={message}
-          link={githubLinks.indexOf(href) + 1}
-          near={near}
-          compact={compact}
-        />
-      ))}
+    <div className="link-previews" ref={ref}>
+      {came &&
+        links.map((href) => (
+          <LinkPreviewCard
+            key={messageId + href + (message.editedAt ?? "")}
+            href={href}
+            message={message}
+            link={githubLinks.indexOf(href) + 1}
+            near={near}
+            compact={compact}
+          />
+        ))}
       {grouped && (
         <Button onClick={() => setExpanded(expanded === messageId ? null : messageId)}>
           {t(expanded === messageId ? "common.githubLess" : "common.showAllLinks")}
@@ -108,7 +114,7 @@ function LinkPreviewCard({
   const image = local !== broken ? local : null;
   return (
     <>
-      <a className="link-preview" href={href} target="_blank" rel="noopener noreferrer" title={href}>
+      <a className="link-preview ac-msgcard" href={href} target="_blank" rel="noopener noreferrer" title={href}>
         <span className="link-preview__words">
           <span className="link-preview__site ac-iconline">
             {github ? (
@@ -141,6 +147,7 @@ function LinkPreviewCard({
             src={image}
             alt=""
             loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             draggable={false}
             onError={() => setBroken(image)}

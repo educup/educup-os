@@ -40,14 +40,14 @@ export const Block: Story = { parameters: { layout: "padded" }, args: { block: t
 export const LongLabel: Story = {
   name: "Long label",
   render: (args) => (
-    <div style={{ width: 200 }}>
+    <div style={{ width: 200, maxWidth: "100%" }}>
       <Button {...args} />
     </div>
   ),
   args: { children: "Invite everyone from the Acme workspace to this channel right now" },
 };
 
-const ROW = { display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" as const };
+const ROW = { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" as const };
 
 export const Variants: Story = {
   parameters: { layout: "padded" },
@@ -121,19 +121,15 @@ export const VariantsLoading: Story = {
 export const Sizes: Story = {
   parameters: { layout: "padded" },
   render: (args) => (
-    <div style={ROW}>
-      <Button {...args} size="sm" icon="plus">
-        Small
-      </Button>
-      <Button {...args} size="md" icon="plus">
-        Medium
-      </Button>
-      <Button {...args} size="lg" icon="plus">
-        Large
-      </Button>
-      <Button {...args} size="sm" iconOnly icon="more" aria-label="More small" {...{ children: undefined }} />
-      <Button {...args} size="md" iconOnly icon="more" aria-label="More medium" {...{ children: undefined }} />
-      <Button {...args} size="lg" iconOnly icon="more" aria-label="More large" {...{ children: undefined }} />
+    <div style={{ display: "grid", gap: 16, justifyItems: "start" }}>
+      {(["sm", "md", "lg"] as const).map((size) => (
+        <div key={size} style={ROW}>
+          <Button {...args} size={size} icon="plus">
+            {{ sm: "Small", md: "Medium", lg: "Large" }[size]}
+          </Button>
+          <Button {...args} size={size} iconOnly icon="more" aria-label={`More ${size}`} {...{ children: undefined }} />
+        </div>
+      ))}
     </div>
   ),
 };
@@ -191,7 +187,7 @@ export const LongLabelWithIconAndKeys: Story = {
 export const UnbreakableLabel: Story = {
   name: "Unbreakable label",
   render: (args) => (
-    <div style={{ width: 160 }}>
+    <div style={{ width: 160, maxWidth: "100%" }}>
       <Button {...args} />
     </div>
   ),
@@ -243,7 +239,7 @@ export const LinkWrapsAName: Story = {
 export const SwapLabels: Story = {
   name: "Swap label",
   render: () => (
-    <div style={{ display: "flex", gap: 12 }}>
+    <div style={ROW}>
       <Button>
         <SwapLabel label="Copy link" alt="Copied" showAlt={false} icon="copy" altIcon="check" />
       </Button>
@@ -253,6 +249,9 @@ export const SwapLabels: Story = {
     </div>
   ),
 };
+// One under the other: a held button shrinks a little on purpose, which in a row would read as a gap and a height off.
+const STATES = { display: "grid", gap: 8, justifyItems: "start" } as const;
+
 /** Hover, keyboard focus and press, forced by the pseudo-states addon on the buttons each one names. */
 export const States: Story = {
   parameters: {
@@ -264,7 +263,7 @@ export const States: Story = {
     },
   },
   render: (args) => (
-    <div style={ROW}>
+    <div style={STATES}>
       <Button {...args} id="hover-default">
         Hover
       </Button>
@@ -279,6 +278,57 @@ export const States: Story = {
       </Button>
       <Button {...args} id="active-primary" variant="primary">
         Pressed
+      </Button>
+    </div>
+  ),
+};
+/** Toggles that are on (`aria-pressed`): a plain one pushed in, a ghost one on its plate, a main action on its face. */
+export const TogglesOn: Story = {
+  name: "Toggles on",
+  parameters: { layout: "padded" },
+  render: (args) => (
+    <div style={ROW}>
+      <Button {...args} icon="grid" aria-pressed>
+        Organize
+      </Button>
+      <Button {...args} variant="ghost" icon="grid" aria-pressed>
+        Organize
+      </Button>
+      <Button {...args} variant="primary" icon="check" aria-pressed>
+        Done
+      </Button>
+    </div>
+  ),
+};
+/** The same toggles under the pointer, then held down: each keeps its words readable on its face. */
+export const TogglesOnHoveredAndHeld: Story = {
+  name: "Toggles on, hovered and held",
+  parameters: {
+    layout: "padded",
+    pseudo: {
+      hover: ["#on-hover-default", "#on-hover-ghost", "#on-hover-primary"],
+      active: ["#on-held-default", "#on-held-ghost", "#on-held-primary"],
+    },
+  },
+  render: (args) => (
+    <div style={STATES}>
+      <Button {...args} id="on-hover-default" icon="grid" aria-pressed>
+        Hover
+      </Button>
+      <Button {...args} id="on-hover-ghost" variant="ghost" icon="grid" aria-pressed>
+        Hover
+      </Button>
+      <Button {...args} id="on-hover-primary" variant="primary" icon="check" aria-pressed>
+        Hover
+      </Button>
+      <Button {...args} id="on-held-default" icon="grid" aria-pressed>
+        Held
+      </Button>
+      <Button {...args} id="on-held-ghost" variant="ghost" icon="grid" aria-pressed>
+        Held
+      </Button>
+      <Button {...args} id="on-held-primary" variant="primary" icon="check" aria-pressed>
+        Held
       </Button>
     </div>
   ),

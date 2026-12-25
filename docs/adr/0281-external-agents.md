@@ -404,6 +404,8 @@ An external agent that worked a busy day ran out of `/mcp`'s 5,000 requests and 
 
 Rejected: raising the limits per agent (a setting nobody would remember to lower again; the reset is the escape hatch, and a limit that's always too small is a separate decision) and a reset that clears every key with the agent's id in it (a key's shape is the limiter's business: the list is explicit, so a new limit is added to it on purpose).
 
+**Amended 2026-12-24:** `/mcp`'s second window is ten minutes, no longer a day ([ADR 0119](0119-mcp-server.md), addendum of 2026-12-21): the meters read `mcp:t:<caller>`, against the workspace's own number (`mcpCallsPer10Min`) or `APPS_MCP_CALLS_PER_10_MIN`. An external agent's own token follows the same rule as a connection. Its posts keep their day (`external:pd:<id>`).
+
 ## Addendum (2026-12-14): a mirrored case's root may change
 
 Managed operations ([ADR 0307](0307-external-agent-operations.md)) refuse a request whose words were edited, and a thread whose root a person or an agent edited. A forum root an integration mirrors from its source is re-synced by design, so its edits don't refuse an operation in its thread: the person's request is still checked, and the operation's digest binds the exact target and arguments. Re-imports no longer mark the root edited at all, and migration `0472_integration_reimports_not_edits` clears the marks they left ([ADR 0295](0295-forum-layout.md#addendum-2026-12-14-re-imports-are-not-edits)).

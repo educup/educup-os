@@ -6,6 +6,40 @@
  * screen shifts. Safari has none: there the list is moved by hand, by what `anchorShift` says.
  */
 
+const centering = new WeakMap<HTMLElement, HTMLElement>();
+
+/**
+ * Rows outside the viewport can still have estimated heights. Lay out the list before the jump so
+ * Chromium can anchor it, then center again after the next frame has drawn the surrounding rows.
+ * A smooth scroll across skipped rows can stop at the old position, leaving the choices offscreen.
+ * Only glide to a target already overlapping the viewport. A newer jump wins on the same list.
+ */
+export function centerChatItem(list: HTMLElement, item: HTMLElement, smooth = false) {
+  void list.scrollHeight;
+  centering.delete(list);
+  if (smooth) {
+    const view = list.getBoundingClientRect();
+    const box = item.getBoundingClientRect();
+    if (box.bottom > view.top && box.top < view.bottom) {
+      item.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      return;
+    }
+  }
+  item.scrollIntoView?.({ block: "center" });
+  rememberPlace(list);
+  centering.set(list, item);
+  // Layout follows the frame callbacks. Wait for a task after the frame, as the card can grow then.
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      if (centering.get(list) !== item) return;
+      centering.delete(list);
+      if (!list.contains(item)) return;
+      item.scrollIntoView?.({ block: "center" });
+      rememberPlace(list);
+    }, 0),
+  );
+}
+
 /** A row whose height changed: its top now, in the list's content (0 = the content's top), and its height before and now. */
 export interface RowResize {
   top: number;
@@ -42,7 +76,10 @@ export const anchorsScroll = () =>
 export function markDrawn(list: HTMLElement) {
   if (typeof ContentVisibilityAutoStateChangeEvent === "undefined") return undefined;
   const drawn = (e: Event) => {
-    if (!(e as ContentVisibilityAutoStateChangeEvent).skipped) (e.target as HTMLElement).dataset.sized = "";
+    if ((e as ContentVisibilityAutoStateChangeEvent).skipped) return;
+    const row = e.target as HTMLElement;
+    // A row can cross the viewport many times. Rewriting the same attribute still invalidates styles in WebKit.
+    if (row.dataset.sized === undefined) row.dataset.sized = "";
   };
   list.dataset.anchorDrawn = "";
   // Captured: the event doesn't bubble.
@@ -122,6 +159,22 @@ export function forgetPlace(list: HTMLElement) {
 
 /** Where the list is scrolled to, laying nothing out when that is known. */
 export const placeOf = (list: HTMLElement) => places.get(list) ?? list.scrollTop;
+
+/**
+ * Whether the browser has a row on screen to keep the list's place by: one it may anchor to (`overflow-anchor`,
+ * layout.css). Rows that just came on screen aren't marked drawn yet (`markDrawn`): rows landing above them then push
+ * what is read down, the browser holding nothing. Read after the landing's layout.
+ */
+export function anchorOnScreen(list: HTMLElement) {
+  const box = list.getBoundingClientRect();
+  for (const row of list.children) {
+    const r = row.getBoundingClientRect();
+    if (r.bottom <= box.top) continue;
+    if (r.top >= box.bottom) break;
+    if (getComputedStyle(row).overflowAnchor !== "none") return true;
+  }
+  return false;
+}
 
 /** Where `row` stands in `list`'s content (0 = its top): what scrolling never changes, nor a held shift. */
 export const topInList = (list: HTMLElement, row: HTMLElement) =>

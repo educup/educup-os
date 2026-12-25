@@ -24,7 +24,7 @@ import {
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { joinNames, relativeTime } from "@agenteschat/client/lib/format";
-import { taskClock } from "@agenteschat/client/lib/task-manager";
+import { taskClock } from "@agenteschat/client/lib/task-clock";
 import {
   BuildingDither,
   Button,
@@ -216,7 +216,7 @@ function NewWidgetBody({
   const aiStatus = useAiStatusSince(orgId, needsAi);
   const aiBack = Boolean(draft && widgetAiReady(draft, aiStatus));
   const retested = useRef(false);
-  const aiWay = useWidgetAiWay(draft?.agentId, draft?.failure?.detail, { overDialog: true });
+  const aiWay = useWidgetAiWay(draft?.agentId, draft?.failure?.detail);
 
   // A draft nobody created is deleted when the dialog closes or another test replaces it (the server sweeps any
   // left behind after a day). `pending` is the draft still to delete; one being created is kept.
@@ -731,7 +731,7 @@ function NewWidgetBody({
           <span className="nw-fail__acts">
             {aiWay && "connect" in aiWay && (
               <Button size="sm" onClick={aiWay.connect}>
-                {t("noAi.action")}
+                {t("connectAi.title.any")}
               </Button>
             )}
             <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
@@ -1063,7 +1063,6 @@ function NewWidgetBody({
         value={agent?.id}
         onPick={pickAgent}
         title={t("dashboards.newWidget.who")}
-        description={t("dashboards.newWidget.whoHint")}
       />
     </form>
   );

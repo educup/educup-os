@@ -35,6 +35,7 @@ import {
   EMAIL_PICTURES,
   type EmailArt,
   type EmailDoc,
+  type EmailHelp,
   type EmailLocale,
   type Inline,
   type Look,
@@ -57,7 +58,7 @@ import { withoutTrailingSlashes } from "./url-text";
 import { budgetPercent } from "./usage";
 import { isPersonalWorkspace } from "./workspace-mode";
 
-export { EMAIL_DARK_HEAD, EMAIL_PICTURES, type EmailArt, type EmailLocale } from "./email/layout";
+export { EMAIL_DARK_HEAD, EMAIL_PICTURES, type EmailArt, type EmailHelp, type EmailLocale } from "./email/layout";
 
 const {
   users,
@@ -440,8 +441,6 @@ export type EmailTemplate =
       kind: "computer_ready";
       locale?: EmailLocale;
       orgName: string;
-      /** Its size, when the provisioner said it. */
-      specs: { cpus: number; memoryGb: number; diskGb: number } | null;
       /** No agent has an AI to think with yet: connecting one is a step. */
       needsAi: boolean;
       hasAgents: boolean;
@@ -656,9 +655,20 @@ function withoutQuery(url: string): string {
  * One email's content: our words in the subject, preheader, headline and buttons; what people typed or
  * agents wrote only in the body, made inert. `sender`: the self-hosted server's host, or null on agentes.chat.
  */
-function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
+function docOf(t: EmailTemplate, sender: string | null, help?: EmailHelp): EmailDoc {
   const lang = emailLocale(t.locale);
   const w = wordsFor(lang);
+  // Not where the body already says whom to write to (`support`), nor on an invite to an event, which may go outside.
+  const reach =
+    !help || "support" in t || t.kind === "calendar_invite"
+      ? null
+      : help.chat
+        ? help.replies
+          ? w.help.replyOrApp
+          : w.help.app
+        : help.email
+          ? w.help.write(help.email)
+          : null;
   const doc = (
     subject: string,
     preheader: string,
@@ -674,7 +684,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
     scene,
     blocks,
     // The logo says who sent it; a self-hosted server also names itself.
-    footer: sender ? [why, w.sentBy(sender)] : [why],
+    footer: [why, ...(reach ? [reach] : []), ...(sender ? [w.sentBy(sender)] : [])],
   });
   const fallback = (url: string): Block => ({ fallback: w.fallback, url });
   switch (t.kind) {
@@ -914,24 +924,12 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
       const url = { ai: `${t.keptUrl ?? home}?connect=ai`, task: t.keptUrl ?? home, create: `${home}/agents/new` }[
         first
       ];
-      const num = (v: number) => v.toLocaleString(lang, { maximumFractionDigits: 1 });
       return doc(
         c.subject,
         c.preheader[first],
         c.headline,
         [
           { p: c.body(org) },
-          ...(t.specs
-            ? [
-                {
-                  facts: [
-                    [c.facts.cpus, num(t.specs.cpus)],
-                    [c.facts.memory, `${num(t.specs.memoryGb)} GB`],
-                    [c.facts.disk, `${num(t.specs.diskGb)} GB`],
-                  ] as [string, string][],
-                },
-              ]
-            : []),
           // One step is the button's own: it needs no list.
           ...(order.length > 1 ? [{ h2: c.next }, { steps: order.map((s) => c.steps[s]) }] : []),
           { button: c.button[first], url },
@@ -1157,7 +1155,7 @@ function docOf(t: EmailTemplate, sender: string | null): EmailDoc {
         w.joinCode.subject(t.code),
         c.preheader,
         w.joinCode.headline,
-        [{ p: c.body(t.surface, inertSender(t.display)) }, { code: t.code }, { note: c.onlyYou }, { small: c.small }],
+        [{ p: c.body(t.surface, inertSender(t.display)) }, { code: t.code }, { small: c.small }],
         c.why(t.surface),
       );
     }
@@ -1453,7 +1451,7 @@ export function renderEmail(
   art: EmailArt = emailArtAt(t.url && URL.canParse(t.url) ? new URL(t.url).origin : ""),
 ) {
   const sender = URL.canParse(art.home) && !isAgentesCloud(art.home) ? new URL(art.home).host : null;
-  const doc = docOf(t, sender);
+  const doc = docOf(t, sender, art.help);
   return { subject: doc.subject, preheader: doc.preheader, ...renderDoc(doc, art) };
 }
 

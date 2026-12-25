@@ -244,6 +244,31 @@ test("a routine fires in its own room: the brief by its creator, the agent alone
   expect(new Set((await briefs(f)).map((b) => b.channelId))).toEqual(new Set([brief.channelId]));
 });
 
+test("a firing never reads an earlier firing's work as done", async () => {
+  const prompts: string[] = [];
+  f = await setup({
+    issueTools: true,
+    reply: (req: ModelRequest) => {
+      if (JSON.stringify(req.messages.at(-1)?.content).includes("tool_result")) return { chunks: ["Conferi."] };
+      prompts.push(systemText(req.system ?? ""));
+      return { chunks: [], toolUses: [{ name: "list_issues", input: {} }] };
+    },
+  });
+  const routine = await channelRoutine(f);
+  const firing = async () => {
+    await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+    await drainOutbox(f.db, f.handlers);
+    return prompts.at(-1) ?? "";
+  };
+  await firing();
+  // The next day's: the first one named in the routine's history, not its calls under "This really happened".
+  const next = await firing();
+  expect(prompts).toHaveLength(2);
+  expect(next).toContain("# Routine history");
+  expect(next).toContain("Previous routine run");
+  expect(next).not.toContain("@dev list_issues →");
+});
+
 test("a routine's room is read only by its own runs: other runs' searches never reach it", async () => {
   f = await setup();
   const routine = await channelRoutine(f);
@@ -472,7 +497,7 @@ test("a manual run of a paused routine is live: its report is delivered", async 
     handOff: true,
     reply: (req) => {
       if (!isRoutine(req)) return { chunks: ["Aviso dado."] };
-      if (seen(req).includes("Handed off")) return { chunks: ["ok"] };
+      if (seen(req).includes("Posted.")) return { chunks: ["ok"] };
       return { chunks: [], toolUses: [{ name: "hand_off", input: { message: "Achei 1 erro novo." } }] };
     },
   });

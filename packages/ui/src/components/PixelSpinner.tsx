@@ -2,6 +2,7 @@ import { type CSSProperties, useEffect, useRef } from "react";
 import { bodyTones } from "../agent/engine.js";
 import { canvasLoop } from "../canvas-loop";
 import { cx } from "../cx";
+import { onThemeChange } from "../theme";
 import type { AgentColor } from "./AgentLook";
 
 /**
@@ -45,6 +46,24 @@ export function orbitShades(head: number): number[] {
   return ORBIT_RING.map((_, i) => Math.min(3, (((head - i) % n) + n) % n));
 }
 
+/** Each neutral spinner's text color, read once: a new theme reads it again, before the loop redraws for it. */
+let inks = new WeakMap<HTMLCanvasElement, string>();
+let themeWatched = false;
+function inkOf(canvas: HTMLCanvasElement): string {
+  if (!themeWatched) {
+    themeWatched = true;
+    onThemeChange(() => {
+      inks = new WeakMap();
+    });
+  }
+  let ink = inks.get(canvas);
+  if (ink === undefined) {
+    ink = getComputedStyle(canvas).color || "#151514";
+    inks.set(canvas, ink);
+  }
+  return ink;
+}
+
 const orbit = canvasLoop<{ canvas: HTMLCanvasElement; color: AgentColor | undefined }>(
   ({ canvas, color }, seconds) => {
     const step = orbit.reduced() ? 0 : Math.floor((seconds * 1000) / ORBIT_STEP_MS);
@@ -61,7 +80,7 @@ function paint(canvas: HTMLCanvasElement, color: AgentColor | undefined, at: num
   const cell = w / 3;
   const gap = Math.max(1, Math.round(cell * 0.14));
   const tones = color ? bodyTones(color) : null;
-  const ink = tones ? "" : getComputedStyle(canvas).color || "#151514";
+  const ink = tones ? "" : inkOf(canvas);
   ctx.clearRect(0, 0, w, w);
   orbitShades(at).forEach((shade, i) => {
     const [x, y] = ORBIT_RING[i] ?? [0, 0];

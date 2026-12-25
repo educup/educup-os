@@ -4,7 +4,7 @@ import { z } from "@hono/zod-openapi";
 export const QuotaMeter = z
   .object({
     what: z.enum(["requests", "posts"]).openapi({ description: "`requests`: calls; `posts`: messages written." }),
-    window: z.enum(["minute", "day"]),
+    window: z.enum(["minute", "tenMinutes", "day"]),
     used: z.number().int().openapi({ description: "Used in the open window, at most `limit`." }),
     limit: z.number().int(),
     limited: z.boolean().openapi({ description: "Spent: calls are refused until `resetsAt`." }),

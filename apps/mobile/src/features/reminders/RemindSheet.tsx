@@ -14,6 +14,7 @@ import { StyleSheet, View } from "react-native";
 import { Button, Card, Disclosure, Filters, IconButton, type IconName, Locked, Text, useToast } from "@/ui";
 import { Face } from "../shared/Face";
 import { useOrgId, useWhen } from "../shared/hooks";
+import { useKeptText } from "../shared/kept-text";
 import { previewOf } from "../shared/logic";
 import { SheetTitle } from "../shared/PromptForm";
 import { ActionList, successHaptic, Tile, useSurface } from "../shared/parts";
@@ -146,7 +147,11 @@ export function RemindSheet({
   const surface = useSurface();
   const whenLabel = useWhenLabel();
   const remind = useCreateReminder({ channelId, threadId, message });
-  const [text, setText] = useState(initialText);
+  const { text, write, forget } = useKeptText(`reminder:${threadId ?? channelId}:${message?.id ?? ""}`, initialText);
+  const done = () => {
+    forget();
+    sheet.close();
+  };
   // The quick times are fixed while the sheet is open.
   const now = useMemo(() => new Date(), []);
   const presets = useMemo(() => reminderPresets(now), [now]);
@@ -181,7 +186,7 @@ export function RemindSheet({
         <Locked when={remind.pending}>
           <TextArea
             value={text}
-            onChangeText={setText}
+            onChangeText={write}
             placeholder={t("mobile.remind.placeholder")}
             accessibilityLabel={t("mobile.remind.what")}
             minHeight={64}
@@ -196,7 +201,7 @@ export function RemindSheet({
             label: t(`mobile.remind.preset.${preset}`),
             hint: whenLabel(at, now),
             disabled: !ready || remind.pending,
-            onPress: () => remind.submit(at, text, sheet.close),
+            onPress: () => remind.submit(at, text, done),
           })),
           {
             key: "custom",
@@ -212,6 +217,7 @@ export function RemindSheet({
                   message={message}
                   text={text}
                   what={text.trim() || what}
+                  onDone={done}
                 />,
               ),
           },
@@ -242,6 +248,7 @@ function RemindAt({
   message,
   text,
   what,
+  onDone,
 }: {
   channelId: string;
   threadId: string | null;
@@ -250,9 +257,10 @@ function RemindAt({
   text: string;
   /** What is remembered, under the title. */
   what: string;
+  /** Once it is set. */
+  onDone: () => void;
 }) {
   const { t } = useTranslation();
-  const sheet = useSheet();
   const whenLabel = useWhenLabel();
   const { locale } = useWhen();
   const remind = useCreateReminder({ channelId, threadId, message });
@@ -314,7 +322,7 @@ function RemindAt({
         label={t("mobile.remind.submit")}
         loading={remind.pending}
         disabled={check !== "ok"}
-        onPress={() => remind.submit(at, text, sheet.close)}
+        onPress={() => remind.submit(at, text, onDone)}
       />
     </>
   );

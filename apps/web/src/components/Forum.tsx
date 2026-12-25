@@ -48,7 +48,7 @@ import {
   Textarea,
   Toolbar,
 } from "@agenteschat/ui";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "./Loading";
 import { MessageHistoryDialog, useReopensEdit } from "./MessageHistory";
@@ -198,7 +198,8 @@ export function Controls({ items }: { items: Control[] }) {
     }
   });
 }
-export function SettingsFold(props: ComponentProps<typeof Disclosure>) {
+type FoldProps = Extract<ComponentProps<typeof Disclosure>, { children: ReactNode }>;
+export function SettingsFold(props: FoldProps) {
   const [open, setOpen] = useState(props.defaultOpen ?? false);
   return <Disclosure {...props} open={open} onOpenChange={setOpen} />;
 }

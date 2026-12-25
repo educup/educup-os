@@ -3494,6 +3494,363 @@
       "when": 1798080649614,
       "tag": "0503_task_views",
       "breakpoints": true
+    },
+    {
+      "idx": 504,
+      "version": "7",
+      "when": 1798107744121,
+      "tag": "0504_search_fold_tsv",
+      "breakpoints": true
+    },
+    {
+      "idx": 505,
+      "version": "7",
+      "when": 1798107745121,
+      "tag": "0505_server_process_external",
+      "breakpoints": true
+    },
+    {
+      "idx": 506,
+      "version": "7",
+      "when": 1798107746121,
+      "tag": "0506_process_hellos_busy",
+      "breakpoints": true
+    },
+    {
+      "idx": 507,
+      "version": "7",
+      "when": 1798107747121,
+      "tag": "0507_widget_read_recipes",
+      "breakpoints": true
+    },
+    {
+      "idx": 508,
+      "version": "7",
+      "when": 1798107748121,
+      "tag": "0508_dashboard_workspace_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 509,
+      "version": "7",
+      "when": 1798107749121,
+      "tag": "0509_agent_voice_source",
+      "breakpoints": true
+    },
+    {
+      "idx": 510,
+      "version": "7",
+      "when": 1798107750121,
+      "tag": "0510_brain_model_not_image",
+      "breakpoints": true
+    },
+    {
+      "idx": 511,
+      "version": "7",
+      "when": 1798107751121,
+      "tag": "0511_call_participant_media",
+      "breakpoints": true
+    },
+    {
+      "idx": 512,
+      "version": "7",
+      "when": 1798107752121,
+      "tag": "0512_oauth_client_retired",
+      "breakpoints": true
+    },
+    {
+      "idx": 513,
+      "version": "7",
+      "when": 1798107753121,
+      "tag": "0513_approvals_always_off",
+      "breakpoints": true
+    },
+    {
+      "idx": 514,
+      "version": "7",
+      "when": 1798107754121,
+      "tag": "0514_routing_dropped",
+      "breakpoints": true
+    },
+    {
+      "idx": 515,
+      "version": "7",
+      "when": 1798107755121,
+      "tag": "0515_call_stage",
+      "breakpoints": true
+    },
+    {
+      "idx": 516,
+      "version": "7",
+      "when": 1798107756121,
+      "tag": "0516_call_recordings",
+      "breakpoints": true
+    },
+    {
+      "idx": 517,
+      "version": "7",
+      "when": 1798107757121,
+      "tag": "0517_agent_camera_scene",
+      "breakpoints": true
+    },
+    {
+      "idx": 518,
+      "version": "7",
+      "when": 1798107758121,
+      "tag": "0518_agent_share_office",
+      "breakpoints": true
+    },
+    {
+      "idx": 519,
+      "version": "7",
+      "when": 1798107759121,
+      "tag": "0519_recording_started_by_agent",
+      "breakpoints": true
+    },
+    {
+      "idx": 520,
+      "version": "7",
+      "when": 1798107760121,
+      "tag": "0520_routine_scripts",
+      "breakpoints": true
+    },
+    {
+      "idx": 521,
+      "version": "7",
+      "when": 1798107761121,
+      "tag": "0521_wiki_git_sync",
+      "breakpoints": true
+    },
+    {
+      "idx": 522,
+      "version": "7",
+      "when": 1798107762121,
+      "tag": "0522_skill_scope_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 523,
+      "version": "7",
+      "when": 1798107763121,
+      "tag": "0523_captcha_recovery",
+      "breakpoints": true
+    },
+    {
+      "idx": 524,
+      "version": "7",
+      "when": 1798107764121,
+      "tag": "0524_outbox_open_created",
+      "breakpoints": true
+    },
+    {
+      "idx": 525,
+      "version": "7",
+      "when": 1798107765121,
+      "tag": "0525_connected_coding",
+      "breakpoints": true
+    },
+    {
+      "idx": 526,
+      "version": "7",
+      "when": 1798107766121,
+      "tag": "0526_call_utterance_mark",
+      "breakpoints": true
+    },
+    {
+      "idx": 527,
+      "version": "7",
+      "when": 1798107767121,
+      "tag": "0527_surface_link_avatar",
+      "breakpoints": true
+    },
+    {
+      "idx": 528,
+      "version": "7",
+      "when": 1798107768121,
+      "tag": "0528_captcha_outcome_days",
+      "breakpoints": true
+    },
+    {
+      "idx": 529,
+      "version": "7",
+      "when": 1798107769121,
+      "tag": "0529_mcp_calls_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 530,
+      "version": "7",
+      "when": 1798107770121,
+      "tag": "0530_machine_connector_pairings",
+      "breakpoints": true
+    },
+    {
+      "idx": 531,
+      "version": "7",
+      "when": 1798107771121,
+      "tag": "0531_widget_looks",
+      "breakpoints": true
+    },
+    {
+      "idx": 532,
+      "version": "7",
+      "when": 1798107772121,
+      "tag": "0532_surface_call_routed",
+      "breakpoints": true
+    },
+    {
+      "idx": 533,
+      "version": "7",
+      "when": 1798107773121,
+      "tag": "0533_cli_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 534,
+      "version": "7",
+      "when": 1798107774121,
+      "tag": "0534_learned_models",
+      "breakpoints": true
+    },
+    {
+      "idx": 535,
+      "version": "7",
+      "when": 1798107775121,
+      "tag": "0535_cli_tool_steps_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 536,
+      "version": "7",
+      "when": 1798107776121,
+      "tag": "0536_file_uploads",
+      "breakpoints": true
+    },
+    {
+      "idx": 537,
+      "version": "7",
+      "when": 1798107777121,
+      "tag": "0537_browser_desktop_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 538,
+      "version": "7",
+      "when": 1798107778121,
+      "tag": "0538_call_screen_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 539,
+      "version": "7",
+      "when": 1798107779121,
+      "tag": "0539_agent_run_browser_machine",
+      "breakpoints": true
+    },
+    {
+      "idx": 540,
+      "version": "7",
+      "when": 1798107780121,
+      "tag": "0540_browser_device_machine",
+      "breakpoints": true
+    },
+    {
+      "idx": 541,
+      "version": "7",
+      "when": 1798107781121,
+      "tag": "0541_handoff_call",
+      "breakpoints": true
+    },
+    {
+      "idx": 542,
+      "version": "7",
+      "when": 1798107782121,
+      "tag": "0542_call_meetings",
+      "breakpoints": true
+    },
+    {
+      "idx": 543,
+      "version": "7",
+      "when": 1798107783121,
+      "tag": "0543_meeting_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 544,
+      "version": "7",
+      "when": 1798107784121,
+      "tag": "0544_machine_account_missing_since",
+      "breakpoints": true
+    },
+    {
+      "idx": 545,
+      "version": "7",
+      "when": 1798107785121,
+      "tag": "0545_run_foreign_key_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 546,
+      "version": "7",
+      "when": 1798107786121,
+      "tag": "0546_call_participant_ai",
+      "breakpoints": true
+    },
+    {
+      "idx": 547,
+      "version": "7",
+      "when": 1798107787121,
+      "tag": "0547_routine_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 548,
+      "version": "7",
+      "when": 1798107788121,
+      "tag": "0548_search_and_usage_upkeep",
+      "breakpoints": true
+    },
+    {
+      "idx": 549,
+      "version": "7",
+      "when": 1798107789121,
+      "tag": "0549_push_devices_elsewhere",
+      "breakpoints": true
+    },
+    {
+      "idx": 550,
+      "version": "7",
+      "when": 1798107790121,
+      "tag": "0550_agent_mail",
+      "breakpoints": true
+    },
+    {
+      "idx": 551,
+      "version": "7",
+      "when": 1798107791121,
+      "tag": "0551_calendar_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 552,
+      "version": "7",
+      "when": 1798107792121,
+      "tag": "0552_call_guests_and_pace",
+      "breakpoints": true
+    },
+    {
+      "idx": 553,
+      "version": "7",
+      "when": 1798107793121,
+      "tag": "0553_agent_mail_domains",
+      "breakpoints": true
+    },
+    {
+      "idx": 554,
+      "version": "7",
+      "when": 1798107794121,
+      "tag": "0554_device_description",
+      "breakpoints": true
     }
   ]
 }

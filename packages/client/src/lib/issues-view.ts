@@ -50,7 +50,7 @@ export const ISSUE_COLUMN_WIDTHS: Readonly<Record<IssueListColumn, { base: numbe
   criteria: { base: 88, min: 72, max: 220 },
   pullRequest: { base: 116, min: 80, max: 320 },
   assignee: { base: 160, min: 120, max: 360 },
-  stage: { base: 116, min: 80, max: 320 },
+  stage: { base: 124, min: 80, max: 320 },
   sprint: { base: 112, min: 80, max: 320 },
   fields: { base: 120, min: 80, max: 360 },
 };
@@ -105,6 +105,7 @@ export const ISSUES_VIEW_DEFAULT: IssuesView = {
   project: "",
   github: "",
   assignees: [],
+  assignedToMe: false,
   priorities: [],
   labels: [],
   sprints: [],
@@ -146,6 +147,7 @@ export function isDefaultIssuesView(view: IssuesView) {
     view.done === d.done &&
     view.hideEmpty === d.hideEmpty &&
     view.assignees.length === 0 &&
+    !view.assignedToMe &&
     view.priorities.length === 0 &&
     view.labels.length === 0 &&
     view.sprints.length === 0 &&
@@ -159,8 +161,18 @@ export function isDefaultIssuesView(view: IssuesView) {
 export const issueAssigneeKeys = (issue: { assignees: readonly { type: string; id: string }[] }): string[] =>
   issue.assignees.length === 0 ? ["none"] : issue.assignees.map((a) => `${a.type}:${a.id}`);
 
+/** The view as this person reads it: "Assigned to me" is them, one more of its assignees. */
+export const viewFor = (view: IssuesView, meId: string | null): IssuesView =>
+  view.assignedToMe && meId ? { ...view, assignees: [...new Set([...view.assignees, `person:${meId}`])] } : view;
+
+/** `issues` with the ones of `mine` it lacks: a long list stops before some of a person's own tasks. */
+export function withMine<T extends { id: string }>(issues: readonly T[], mine: readonly T[]): T[] {
+  const known = new Set(issues.map((i) => i.id));
+  return [...issues, ...mine.filter((i) => !known.has(i.id))];
+}
+
 /**
- * Whether the view shows this task, by its filters and by what it hides: an assignee, a priority, a label or a sprint
+ * Whether the view (`viewFor` the person reading it) shows this task, by its filters and by what it hides: an assignee, a priority, a label or a sprint
  * filter (`marks`: where each sprint is from today, `sprintMarks`) it doesn't match, a canceled task unless asked, a finished one hidden or (`recent`) last changed more than
  * `DONE_RECENT_DAYS` days ago. `assigneeKeys`: the task's assignees as the filter names them (`issueAssigneeKeys`);
  * one of them matching is enough.

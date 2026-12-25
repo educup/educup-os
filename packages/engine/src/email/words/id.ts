@@ -9,6 +9,11 @@ import type { EmailWords } from "./index";
 export const words: EmailWords = {
   sentBy: (host) => (host ? atHost(`Dikirim oleh server ${brand.name}`, "di", host) : `Dikirim oleh ${brand.name}.`),
   fallback: "Tombolnya tidak berfungsi? Salin alamat ini ke browser kamu:",
+  help: {
+    replyOrApp: ["Ada pertanyaan? Balas email ini atau gunakan ", { b: "Hubungi kami" }, " di aplikasi."],
+    app: ["Ada pertanyaan? Gunakan ", { b: "Hubungi kami" }, " di aplikasi."],
+    write: (email) => ["Ada pertanyaan? Tulis ke ", { mail: email }, "."],
+  },
   role: { owner: "pemilik", member: "anggota" },
   anAgent: "Seorang agen",
   someone: "Seseorang",
@@ -154,7 +159,7 @@ export const words: EmailWords = {
       `${used} dari ${size} terpakai di ${computer} (${org}). Kalau penuh, agen tidak bisa menyimpan apa pun.`,
     fills:
       "Yang biasanya memenuhinya: file dan proyek agen, cache dari pengelola paket, browser dan alat build, folder node_modules, dan image kontainer. Minta agen mengosongkan cache dan file sementara serta menghapus yang sudah tidak dipakai siapa pun.",
-    bigger: (gb) => `Paket lain punya disk ${gb}.`,
+    bigger: (gb) => `Paket lain punya penyimpanan ${gb}.`,
     button: "Lihat yang memakai ruang",
     why: (org) => `Anda menerima email ini karena Anda pemilik atau admin ${org}.`,
   },
@@ -188,7 +193,6 @@ export const words: EmailWords = {
     headline: "Komputer agen-agenmu sudah siap",
     computer: "Komputer agen-agenmu",
     body: (org) => ["Komputer ", { b: org }, " sudah menyala dan siap, dengan pengguna tersendiri untuk tiap agen."],
-    facts: { cpus: "CPU", memory: "Memori", disk: "Disk" },
     next: "Langkah berikutnya",
     steps: {
       ai: [
@@ -648,9 +652,7 @@ export const words: EmailWords = {
         { b: display },
         ` di ${surface} meminta membuat akun ${brand.name} dengan alamat ini. Kalau itu kamu, ketik kode ini di chat sana.`,
       ],
-      onlyYou:
-        "Bukan kamu? Jangan berikan kode ini kepada siapa pun. Siapa pun yang mengetiknya mendapat akun dengan alamatmu.",
-      small: "Berlaku 10 menit. Kalau bukan kamu, abaikan email ini.",
+      small: "Berlaku 10 menit. Jangan berikan ke siapa pun. Kalau bukan kamu, abaikan email ini.",
       why: (surface) =>
         `Kamu menerima email ini karena seseorang di ${surface} mengetik alamat ini untuk membuat akun ${brand.name}.`,
     },
@@ -658,11 +660,9 @@ export const words: EmailWords = {
       preheader: "Ketik di chat untuk menautkan akunmu. Berlaku 10 menit.",
       body: (surface, display) => [
         { b: display },
-        ` di ${surface} meminta bicara dengan asistenmu atas namamu. Kalau itu kamu, ketik kode ini di chat sana. Ruang kerjamu dibuat dan chat ditautkan ke sana.`,
+        ` di ${surface} meminta bicara dengan asistenmu atas namamu. Kalau itu kamu, ketik kode ini di chat sana.`,
       ],
-      onlyYou:
-        "Bukan kamu? Jangan berikan kode ini kepada siapa pun. Siapa pun yang mengetiknya bicara dengan asistenmu atas namamu.",
-      small: "Berlaku 10 menit. Kalau bukan kamu, abaikan email ini.",
+      small: "Berlaku 10 menit. Jangan berikan ke siapa pun. Kalau bukan kamu, abaikan email ini.",
       why: (surface) =>
         `Kamu menerima email ini karena seseorang di ${surface} meminta menautkan akun ${brand.name} kamu.`,
     },

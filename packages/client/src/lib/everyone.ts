@@ -37,6 +37,7 @@ export const isEveryoneMention = (meta: Record<string, unknown> | null | undefin
  * stored people (whom the server told), the reader among them, whatever its words say now. An older server's message
  * stored nobody: its `@handle` of the reader's as the one resolver reads it (`mentionAt` with `find`): an agent it stored
  * that had that handle, or a handle a personal agent gave up, is never the reader's, as on its chip.
+ * Never an agent's note to itself (`meta.notice`), whoever it names.
  */
 export const mentionsReader = (
   message: {
@@ -50,6 +51,7 @@ export const mentionsReader = (
   find?: MentionFind<MentionedAgent, { userId: string; joinedAt?: string }>,
   readerId?: string | null,
 ) => {
+  if (message.meta?.notice) return false;
   if (message.meta?.mentionsEveryone === true) return true;
   if (readerId && Array.isArray(message.mentionedUserIds)) return message.mentionedUserIds.includes(readerId);
   if (!handle || !mentionsHandle(message.body, handle)) return false;

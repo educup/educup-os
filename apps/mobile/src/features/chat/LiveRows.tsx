@@ -14,6 +14,7 @@ import {
   markFaced,
   someoneTypes,
 } from "@agenteschat/client/lib/activity";
+import type { WorkBelow } from "@agenteschat/client/lib/long-work";
 import { barApp, barStep, type ToolLine } from "@agenteschat/client/lib/work";
 import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -41,11 +42,23 @@ import Animated, {
 } from "react-native-reanimated";
 import { useLivePaused } from "@/agent/live";
 import { loopStyle } from "@/agent/loop";
-import { CHROME_MAX_SCALE, haptics, Icon, PixelStop, Text, TOUCH, useReducedMotion, useTheme } from "@/ui";
-import { FIELD_COLUMNS } from "@/ui/Composer";
+import {
+  CHROME_MAX_SCALE,
+  FacePile,
+  haptics,
+  Icon,
+  liquidHere,
+  PixelStop,
+  Text,
+  TOUCH,
+  useReducedMotion,
+  useTheme,
+} from "@/ui";
+import { ComposerBackdrop, FIELD_COLUMNS } from "@/ui/Composer";
+import { composerGlass } from "@/ui/field-surface";
 import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
-import { AgentFace, AgentWho, Face } from "../shared/Face";
+import { AgentFace, AgentWho } from "../shared/Face";
 import { useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import {
@@ -83,8 +96,8 @@ export function browsingRuns(runs: LiveRun[]): LiveRun[] {
  * under its last message and scrolling with it, as a reply on its way (above the composer only while there is no
  * conversation yet): a bare line on the conversation's ground, as wide as the composer whatever it says (no glass, no
  * shadow, no band behind it: the faces and the words say it);
- * the one at work leading in its aura, with the app it is in now as a mark on its face's corner (`barApp`); a few small
- * faces popping in, each agent at work in its own aura; one line with names in ink, crossfading whenever it changes
+ * the one at work leading in its aura, with the app it is in now as a mark on its face's corner (`barApp`); the others
+ * at work a little over it one after another (`FacePile`), each in its own aura; one line with names in ink, crossfading whenever it changes
  * ("Theo e mais 2 estão trabalhando…"); the clock of a question that is out. One agent on its own: its face, its step after its name ("escrevendo…" while it writes) with
  * its time right after it ("16 s"), then "Parar" (the phone's one stop while the rows are out of view). One agent that
  * asked another or handed it work: two lines (`consultLines`), whoever does the work now and its time over its step,
@@ -94,15 +107,21 @@ export function browsingRuns(runs: LiveRun[]): LiveRun[] {
  */
 export function WorkingLine({
   runs,
+  works = NO_WORKS,
   consults,
   onOpenBrowser,
   onSeeConsult,
+  onSeeWork,
   stop,
   rest = null,
   style,
 }: {
   runs: LiveRun[];
+  /** Long work whose card is further up (`worksBelow`): the line speaks for it as for a run. Its stop is the card's. */
+  works?: readonly WorkBelow[];
   consults: ConsultWithDetails[];
+  /** "Ver" on that work: goes to its card. */
+  onSeeWork?: (anchorId: string) => void;
   /** "Ver" on a question or hand-off out from here: the two agents' talk (ADR 0095 addendum). */
   onSeeConsult?: (consultationId: string) => void;
   /** An agent in its browser: tapping the line opens its card in the conversation. */
@@ -126,7 +145,8 @@ export function WorkingLine({
   const reduced = useReducedMotion();
   const piece = useLinePiece();
   const agentName = (id: string) => dir.liveAgentName(id) ?? t("channel.unknownAgent");
-  const entries = workingEntries(runs, consults, agentName);
+  const atIt = works.length > 0 ? [...works, ...runs] : runs;
+  const entries = workingEntries(atIt, consults, agentName);
   const asking = barAsking(entries);
   const agents = entries.filter((e) => e.type === "agent");
   const lead = agents[0];
@@ -141,9 +161,10 @@ export function WorkingLine({
   const talk = consultLines(t, i18n.language, entries, now);
   const leadFace = talk ? TALK_FACE : LEAD_FACE;
   // The one agent it speaks for; a question it asks keeps its own phrase.
-  const away = awayRun(entries, runs);
+  const away = awayRun(entries, atIt);
+  const work = away && works.find((w) => w.runId === away.runId);
   const step = away && lead && !lead.consult ? barStep(t, away, i18n.language, now, lead.name) : null;
-  const took = away && !talk ? barElapsed(t, entries, runs, now) : null;
+  const took = away && !talk ? barElapsed(t, entries, atIt, now) : null;
   // The app it is in now, as a mark on its face (`barApp`): only for the one agent the line speaks for.
   const app = away && step !== null ? barApp(away, now) : null;
   const awayWords = [`${markName(lead?.name ?? "")} ${step}`, took];
@@ -162,14 +183,13 @@ export function WorkingLine({
   const consultTime = talk ? null : barConsultTime(i18n.language, asking, now);
   const talkId = talk ? talk.id : asking?.id;
   const seeConsult = talkId && onSeeConsult ? () => onSeeConsult(talkId) : undefined;
+  const see = seeConsult ?? (work && step !== null && onSeeWork ? () => onSeeWork(work.anchorId) : undefined);
   // "Ver" in the words' size: the two lines' 15 points, the one line's 14.
   const seeLine = talk ? TALK_LINE : SEE_LINE;
   const pop = reduced ? undefined : FACE_POP;
-  // People's faces sit on a plate in the page's colour, overlapping; agents' stand bare and apart, each in its aura.
-  const plate = [styles.tok, { backgroundColor: c.bg }];
   // The agents at work open the line with their faces. Whoever does the work leads, in its aura while it works: the
   // agent at work, or the one a question or hand-off went to (its own wait holds it still). The words name both and no
-  // face repeats: the stack's faces are the others.
+  // face repeats: the pile's faces after it are the others.
   const worker = talk ? talk.worker : asking ? { id: asking.to, name: asking.toName } : lead;
   const atWork = talk ? talk.atWork : asking ? !asking.yours && !asking.wait : Boolean(lead);
   const faces = talk ? [] : barFaces(entries).filter((e) => e !== lead);
@@ -189,42 +209,26 @@ export function WorkingLine({
         style={styles.pill}
         accessibilityLiveRegion="polite"
       >
-        {/* The agent at work leads, in its aura, the app it is in now on its corner; the stack's faces are the others.
-            Its column is the field's "+" under it (`FIELD_COLUMNS`), the face in its middle. Sized for its aura
-            (`auraSize`), the face keeps one frame as the aura comes and goes. */}
+        {/* The agent at work leads, in its aura, the app it is in now on its corner; the others at work stand over it,
+            and only the words move as they come and go. Its column is the field's "+" under it (`FIELD_COLUMNS`), the
+            face in its middle. Sized for its aura (`auraSize`), the face keeps one frame as the aura comes and goes. */}
         {worker ? (
-          <Animated.View key={`w:${worker.id}`} entering={pop} style={styles.lead}>
-            <View>
-              <AgentFace
-                agentId={worker.id}
-                size={leadFace}
-                framed
-                mode={atWork ? (asking ? "think" : "run") : "idle"}
-                auraSize={leadFace}
-              />
-              {app ? <AppBadge key={app.service ?? app.app} app={app} reduced={reduced} /> : null}
-            </View>
-          </Animated.View>
-        ) : null}
-        {faces.length > 0 ? (
-          <View style={styles.stack} importantForAccessibility="no-hide-descendants">
-            {/* Agents in their sky tile, standing in its middle: bare, a body sits at its box's foot under the room kept
-                for a hat, so two faces with different hats looked uneven and low beside the words. */}
-            {faces.map((e, i) => {
-              const gap = i > 0 ? styles.overlap : undefined;
-              const apart = i > 0 ? styles.apart : undefined;
-              if (e.type === "person")
-                return (
-                  <Animated.View key={`p:${e.id}`} entering={pop} style={[plate, gap]}>
-                    <Face who={{ type: "person", id: e.id }} size={18} />
-                  </Animated.View>
-                );
-              return (
-                <Animated.View key={`a:${e.id}`} entering={pop} style={apart}>
-                  <AgentFace agentId={e.id} size={18} framed mode="run" />
-                </Animated.View>
-              );
-            })}
+          <View style={{ paddingHorizontal: (FIELD_COLUMNS.button - leadFace) / 2 }}>
+            <FacePile size={leadFace} ground={c.bg} atWork={[atWork, ...faces.map(() => true)]} entering={pop}>
+              <View key={worker.id}>
+                <AgentFace
+                  agentId={worker.id}
+                  size={leadFace}
+                  framed
+                  mode={atWork ? (asking ? "think" : "run") : "idle"}
+                  auraSize={leadFace}
+                />
+                {app ? <AppBadge key={app.service ?? app.app} app={app} reduced={reduced} /> : null}
+              </View>
+              {faces.map((e) => (
+                <AgentFace key={e.id} agentId={e.id} size={leadFace} framed mode="run" />
+              ))}
+            </FacePile>
           </View>
         ) : null}
         {/* The words, read as one (its "Ver" is a button of its own). An agent in its browser:
@@ -270,9 +274,9 @@ export function WorkingLine({
             · {consultTime}
           </Text>
         ) : null}
-        {seeConsult ? (
+        {see ? (
           <Pressable
-            onPress={seeConsult}
+            onPress={see}
             accessibilityRole="button"
             // A word about 20 wide on its line: what its line leaves above and below and 12 at its sides make the 44
             // a finger needs.
@@ -299,6 +303,8 @@ export function WorkingLine({
   );
 }
 
+const NO_WORKS: readonly WorkBelow[] = [];
+
 /** A style handed to an animated view (the line's sides, at rest narrower with the field's). */
 type AnimatedViewStyle = ComponentProps<typeof Animated.View>["style"];
 
@@ -311,7 +317,7 @@ const LINE_VARIANT = "subhead";
 const LINE_LINE = 20;
 const LINE_TEXT: TextStyle | null = os === "ios" ? { fontSize: 14, lineHeight: LINE_LINE, letterSpacing: -0.15 } : null;
 
-/** The agent at work's face on the line, in points: a little larger than the stack's, its aura around it. */
+/** An agent at work's face on the line, in points, its aura around it. */
 const LEAD_FACE = 24;
 /** The face beside two lines (an agent's question or hand-off): as tall as their 40 points, less its aura. */
 const TALK_FACE = 28;
@@ -348,7 +354,7 @@ function AppBadge({ app, reduced }: { app: ToolLine; reduced: boolean }) {
 /** The "View" word's line: the one line's words. */
 const SEE_LINE = LINE_LINE;
 /**
- * A face coming in on its plate: from 0.9 and fading, on the line's ease-out, never from nothing (a face growing out of
+ * A face coming in: from 0.9 and fading, on the line's ease-out, never from nothing (a face growing out of
  * a point read as a pop, many times a day).
  */
 const FACE_POP: EntryExitAnimationFunction = () => {
@@ -497,7 +503,9 @@ function useLinePiece(): LinePiece {
 export function TypingLine({ typing, style }: { typing: TypingWho[]; style?: StyleProp<ViewStyle> }) {
   const { t } = useTranslation();
   const dir = useRowDirectory();
-  const { colors: c } = useTheme();
+  const theme = useTheme();
+  const glass = composerGlass(liquidHere, theme);
+  const c = theme.colors;
   const reduced = useReducedMotion();
   const piece = useLinePiece();
   const entries = workingEntries(
@@ -513,11 +521,12 @@ export function TypingLine({ typing, style }: { typing: TypingWho[]; style?: Sty
       <Animated.View
         entering={reduced ? undefined : LINE_IN}
         exiting={reduced ? undefined : LINE_OUT}
-        style={[styles.pill, styles.typingPill]}
+        style={[styles.pill, glass ? styles.typingGlass : styles.typingPill]}
         accessible
         accessibilityLiveRegion="polite"
         accessibilityLabel={activitySentence(t, entries)}
       >
+        {glass ? <ComposerBackdrop radius={16} /> : null}
         {someoneTypes(entries) && !bothAtIt(entries) ? <TypingDots color={c.muted} /> : null}
         <TurningWords entries={entries} piece={piece} reduced={reduced} />
       </Animated.View>
@@ -742,7 +751,7 @@ const trailing = (i: number, lag: number) => i * lag - MARK_ROUND_MS;
  * the dots are for typing. They loop on the UI thread (a CSS animation: no render per frame while someone records),
  * hold while the screen isn't showing (`LivePause`), and stand still with Reduce Motion.
  */
-function RecordingBars({ color }: { color: string }) {
+export function RecordingBars({ color }: { color: string }) {
   const reduced = useReducedMotion();
   const paused = useLivePaused();
   return (
@@ -808,15 +817,9 @@ const styles = StyleSheet.create({
   },
   // People typing: one line of words, as the web's 20px (the agents' line is 28 for its faces).
   typingPill: { minHeight: 20 },
-  stack: { flexDirection: "row", alignItems: "center", flexShrink: 0 },
-  // The field's "+" column, the face (and its aura) in its middle.
-  lead: { width: FIELD_COLUMNS.button, alignItems: "center", flexShrink: 0 },
+  typingGlass: { alignSelf: "flex-start", maxWidth: "100%", paddingHorizontal: 12, paddingVertical: 4 },
   // On the face's corner, a little past it, as the web's.
   app: { position: "absolute", right: -6, bottom: -5, padding: APP_RING, borderRadius: 5 },
-  tok: { padding: 1.5, borderRadius: 7 },
-  overlap: { marginLeft: -6 },
-  // Agents' faces apart, so each one's aura has its room.
-  apart: { marginLeft: 8 },
   dots: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 0 },
   dot: { width: 4, height: 4, borderRadius: 2 },
   bars: { flexDirection: "row", alignItems: "center", gap: 2, height: 12, flexShrink: 0 },

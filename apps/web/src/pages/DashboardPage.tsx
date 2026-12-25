@@ -29,9 +29,10 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDefaultDashboardAction } from "@/components/dashboards/DefaultDashboard";
 import { NewWidgetDialog } from "@/components/dashboards/NewWidgetDialog";
 import { ProposalBanner } from "@/components/dashboards/ProposalBanner";
-import { BoardFacts, VisibilityChip } from "@/components/dashboards/parts";
+import { useBoardInfo } from "@/components/dashboards/parts";
 import { ShareDashboardDialog } from "@/components/dashboards/ShareDialog";
 import { ErrorState, LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -41,6 +42,7 @@ import { WidgetPanel } from "@/components/widgets/WidgetPanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { useOpenParam } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import "./dashboards.css";
 
@@ -58,6 +60,7 @@ export function DashboardPage({ dashboardId }: { dashboardId: string }) {
   const query = useDashboard(org.id, dashboardId);
   const [widgetId, setWidgetId] = useOpenParam("widget");
   const board = query.data;
+  usePageTitle([board && (board.kind === "home" ? t("dashboards.home") : board.title), t("dashboards.title")]);
   const list = useDashboards(org.id);
   // A person's home board is their Home page: its widgets open there, unless Início shows another board (ADR 0135
   // §18); then "My Home" is a page like any board's.
@@ -149,6 +152,7 @@ function Board({
     }
   };
   const count = board.widgets.length;
+  const info = useBoardInfo(board, count);
   const empty = count === 0;
   // The empty state's agent: who made the board when an agent did, else the first one.
   const artAgent = dir.anyAgent(board.owner?.kind === "agent" ? board.owner.id : (dir.agents[0]?.id ?? ""));
@@ -160,6 +164,7 @@ function Board({
   const title = isHome ? t("dashboards.home") : board.title;
   const list = useDashboards(org.id);
   const setHome = useSetHomeDashboard(org.id);
+  const workspaceDefault = useDefaultDashboardAction(board, list.data);
   const onHome = isHome ? !list.data?.homeDashboardId : list.data?.homeDashboardId === board.id;
   const toggleHome = () =>
     setHome.mutate(onHome || isHome ? null : board.id, {
@@ -174,7 +179,8 @@ function Board({
         <BackCrumb />
         <PageHeader
           title={title}
-          meta={board.about || t("dashboards.subtitle")}
+          hint={info}
+          {...(board.about ? { meta: board.about } : {})}
           actions={
             <>
               {board.canManage && !isHome && (
@@ -218,6 +224,11 @@ function Board({
                     {onHome ? t("dashboards.stopOnHome") : t("dashboards.useOnHome")}
                   </MenuItem>
                 )}
+                {workspaceDefault && (
+                  <MenuItem icon="globe" onSelect={workspaceDefault.ask}>
+                    {workspaceDefault.label}
+                  </MenuItem>
+                )}
                 {board.canEdit && !isHome && (
                   <MenuItem icon="edit" onSelect={() => setRenaming(true)}>
                     {t("dashboards.rename")}
@@ -237,12 +248,7 @@ function Board({
               </MoreMenu>
             </>
           }
-        >
-          <div className="db-meta">
-            <VisibilityChip board={board} />
-            <BoardFacts owner={board.owner} mine={board.mine} widgets={count} updatedAt={board.updatedAt} />
-          </div>
-        </PageHeader>
+        />
       </div>
       <ProposalBanner board={board} />
       {empty ? (
@@ -266,10 +272,15 @@ function Board({
           board={board}
           arranging={arranging}
           onOpen={(id) => onWidget(id)}
-          onChangeSchedule={(id) => onWidget(id)}
+          openId={widgetId}
         />
       )}
-      <WidgetPanel orgId={org.id} widgetId={widgetId} onClose={() => onWidget(null)} />
+      <WidgetPanel
+        orgId={org.id}
+        widgetId={widgetId}
+        onClose={() => onWidget(null)}
+        onArrange={board.canEdit && board.widgets.some((w) => w.id === widgetId) ? () => setArranging(true) : undefined}
+      />
       <NewWidgetDialog
         orgId={org.id}
         open={adding}
@@ -277,6 +288,7 @@ function Board({
         dashboardId={isHome ? null : board.id}
       />
       <ShareDashboardDialog board={board} open={sharing} onClose={() => setSharing(false)} />
+      {workspaceDefault?.dialog}
       <RenameDialog board={board} open={renaming} onClose={() => setRenaming(false)} />
       <DeleteDialog board={board} open={deleting} onClose={() => setDeleting(false)} />
     </div>

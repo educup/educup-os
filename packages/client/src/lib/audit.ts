@@ -96,10 +96,16 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   // "Reset quota" (ADR 0281 and 0251 addenda of 2026-12-14): whose rate limits started again from zero.
   if (row.action === "external_agent.quota_reset") return t("audit.change.quotaResetAgent");
   if (row.action === "integration_app.quota_reset") return t("audit.change.quotaResetApp");
+  // A person sent a routine back to its agent, retiring its script (ADR 0317).
+  if (row.action === "routine.script_undone") return t("audit.change.routineScriptUndone");
   if (row.action === "agent.merged_without_asking") {
     return t("audit.change.mergedWithoutAsking", { repo: row.target.id ?? "" });
   }
   const [area = "", rest = ""] = row.action.split(".");
+  if (area === "coding") {
+    const what = (["destination_changed", "started", "sent", "stopped"] as const).find((s) => s === rest);
+    if (what) return t(`coding.audit.${what}`);
+  }
   if (area === "approval") {
     const status = (["approved", "refused", "expired"] as const).find((s) => s === rest);
     if (status) return t(`audit.change.approval.${status}`);

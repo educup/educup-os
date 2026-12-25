@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useCalls } from "@/calls/CallProvider";
 import { usePersonalView } from "@/hooks/usePersonalView";
-import { ChannelAccessChoice, channelNameError, toChannelName, toGroupName } from "./ChannelAccessChoice";
+import { ChannelAccessChoice, channelNameError, typedName } from "./ChannelAccessChoice";
 import { LayoutChoice } from "./Forum";
 import { GroupFace } from "./GroupFace";
 import { memberOf, PeoplePicker, type PickKey } from "./MemberPicker";
@@ -125,7 +125,8 @@ export function NewChannelDialog({
     >
       <Input
         value={name}
-        onChange={(e) => setName(personal ? toGroupName(e.target.value) : toChannelName(e.target.value))}
+        onChange={(e) => setName(typedName(e.target.value, e.nativeEvent, personal))}
+        onCompositionEnd={(e) => setName(typedName(e.currentTarget.value, null, personal))}
         placeholder={t(modeKey(org, "newChannel.namePlaceholder"))}
         maxLength={personal ? 80 : undefined}
         autoFocus
@@ -191,7 +192,7 @@ export function NewChannelDialog({
             <PeoplePicker
               label={t(modeKey(org, "newChannel.members"))}
               searchLabel={t("newChannel.membersSearch")}
-              emptyText={(q) => t("newChannel.membersEmpty", { q })}
+              emptyText={(q) => t("common.noMatch", { q })}
               selected={selected}
               onChange={setSelected}
               channel

@@ -6,6 +6,7 @@ import {
   useChannels,
   useDms,
   useMarkAllThreadsRead,
+  useTasksUnread,
   useThreadList,
   useThreadMutation,
 } from "@agenteschat/client";
@@ -61,22 +62,27 @@ const LIVE_ROWS = 8;
  * section. What waits on you is in Caixa, not repeated here. Loading: rows of its own shape. Empty: the sky with the
  * team, and the way to the conversations. One pane on every screen: a row pushes its thread or mission, on a large
  * screen too (ADR 0212), where the list keeps to the readable column. With replies unread, the bar's "Marcar tudo como
- * lido" reads every thread the count counts. "Selecionar" lists the open threads I may close, each a check, with a strip
+ * lido" reads every thread the count counts and the tasks' conversations. "Selecionar" lists the open threads I may
+ * close, each a check, with a strip
  * over them: "Selecionar todas" and "Fechar", which asks first whether to stop work still running, as the web does.
  */
 export function ThreadsScreen({
   inbox,
+  missions = false,
 }: {
+  /** The agents' missions alone, a screen of their own: no tabs of threads over them. */
+  missions?: boolean;
   inbox?: Pick<LargeTitleScreenProps, "left" | "actions"> & { tabs: ReactNode };
 } = {}) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const orgId = useOrgId();
   const markAllRead = useMarkAllThreadsRead(orgId);
+  const unreadTasks = useTasksUnread(orgId).unread;
   // Rows kept while nothing in them changes, their words worked out once here: a row redraws only when its own did.
-  const params = useLocalSearchParams<{ tab?: string; channel?: string }>();
+  const params = useLocalSearchParams<{ channel?: string }>();
   const [tab, setTab] = useState<NonNullable<ThreadFilters["tab"]>>(
-    params.tab === "missions" ? "missions" : params.channel ? "all" : "following",
+    missions ? "missions" : params.channel ? "all" : "following",
   );
   const [query, search] = useState("");
   const [channelId, setChannel] = useState(params.channel ?? "");
@@ -128,7 +134,6 @@ export function ThreadsScreen({
   const pull = usePullRefresh(() => list.refetch());
   const bulk = useBulkClose();
   // The rows' threads as the server sent them: who may close each, and whether work runs there.
-
   const infos = useMemo(
     () => new Map((threadData?.pages.flatMap((p) => p.threads) ?? []).map((x) => [x.id, x])),
     [threadData],
@@ -159,7 +164,7 @@ export function ThreadsScreen({
   const actions: HeaderAction[] = picked
     ? [{ icon: "check", sf: "checkmark", label: t("mobile.common.done"), onPress: () => setPicked(null) }]
     : [
-        ...(unreadThreadCount(list.rows) > 0 || markAllRead.isPending
+        ...(unreadThreadCount(list.rows) + unreadTasks > 0 || markAllRead.isPending
           ? [
               {
                 icon: "checks",
@@ -256,16 +261,18 @@ export function ThreadsScreen({
             placeholder={t("mobile.tabs.search")}
             accessibilityLabel={t("mobile.tabs.search")}
           />
-          <Segmented
-            size="page"
-            value={tab}
-            wide
-            items={["following", "all", "closed", "archived"].map((key) => ({
-              key,
-              label: t(`mobile.workspace.${key}`),
-            }))}
-            onChange={(key) => setTab(key as typeof tab)}
-          />
+          {!missions && (
+            <Segmented
+              size="page"
+              value={tab}
+              wide
+              items={["following", "all", "closed", "archived"].map((key) => ({
+                key,
+                label: t(`mobile.workspace.${key}`),
+              }))}
+              onChange={(key) => setTab(key as typeof tab)}
+            />
+          )}
           <View style={styles.controlsRow}>
             <Button
               size="sm"
@@ -308,7 +315,7 @@ export function ThreadsScreen({
             <SkeletonList rows={3} />
           </CollapsibleSection>
         </>
-      ) : list.failed && rows.length === 0 ? (
+      ) : list.failed && !threadData && rows.length === 0 ? (
         // Nothing kept to read: the list's error, with the way to ask again.
         <LoadFailed onRetry={() => void list.refetch()} size="page" />
       ) : rows.length === 0 ? (
@@ -366,7 +373,7 @@ export function ThreadsScreen({
   return (
     <PushedLargeTitle
       rows={cells}
-      title={t("mobile.threads.title")}
+      title={t(missions ? "shell.missions" : "mobile.threads.title")}
       {...(actions.length > 0 ? { actions } : {})}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
@@ -384,8 +391,9 @@ function useBulkClose() {
   const mutation = useThreadMutation(orgId);
   return (threads: ThreadInfo[], done: () => void) => {
     const close = async (stop: boolean) => {
+      if (stop && !(await stopThreadWork(api, orgId, threads)))
+        return toast({ title: t("agentComputer.kept.stopFailed"), icon: "x" });
       done();
-      if (stop) await stopThreadWork(api, orgId, threads);
       const closed = await Promise.all(
         threads.map((thread) =>
           mutation.mutateAsync({ type: "action", thread, action: "close" }).then(

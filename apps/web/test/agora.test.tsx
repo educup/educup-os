@@ -31,7 +31,7 @@ const click = async (el: Element) => {
 /** A row's ⋯ (a kit menu opens on the pointer's press). */
 const openMenu = async (row: HTMLElement) => {
   await act(async () =>
-    fireEvent.pointerDown(row.querySelector(".agora-row__more") as HTMLElement, { button: 0, ctrlKey: false }),
+    fireEvent.pointerDown(row.querySelector(":scope > .agora-row__more") as HTMLElement, { button: 0, ctrlKey: false }),
   );
   await settle(4);
 };
@@ -522,19 +522,6 @@ describe("the list", () => {
 });
 
 describe("the rail and the Mac app", () => {
-  test("its box is the collapse's: 32 beside ⌘K, the rail's 40px tile, 40 under a finger; the Mac app hides only the collapse", () => {
-    const css = readFileSync(join(import.meta.dir, "../src/layout.css"), "utf8");
-    expect(css).toContain(":is(.sidebar__collapse, .sidebar__agora).ac-btn {");
-    expect(css).toContain('.sidebar[data-rail="true"] :is(.sidebar__collapse, .sidebar__agora).ac-btn {');
-    expect(css).toContain('.sidebar:not([data-rail="true"]) :is(.sidebar__collapse, .sidebar__agora).ac-btn {');
-    const desktop = readFileSync(join(import.meta.dir, "../src/desktop.css"), "utf8");
-    expect(desktop).toContain(
-      "html[data-desktop] :is(.sidebar__collapse, .sidebar__head-collapse) {\n  display: none;",
-    );
-    expect(desktop).not.toContain(".sidebar__jump-row");
-    expect(desktop).not.toContain(".sidebar__agora");
-  });
-
   test("collapsed, the column stays: Agora a tile at its foot, the toggle under it", async () => {
     await go(seedState());
     await click(within(nav()).getByRole("button", { name: "Minimizar barra lateral" }));

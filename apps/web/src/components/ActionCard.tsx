@@ -64,7 +64,6 @@ import { AskAdminButton } from "@/components/AdminAsk";
 import { AUDIENCE_ICON } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentPackageCard } from "@/components/AgentPackageCard";
-import { brainLinkFor, useAgentBrainOpener } from "@/components/agent-brain-opener";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ConnectorIcon, hasOwnMark } from "@/components/ConnectorIcon";
 import { CostlyProposalCardView } from "@/components/CostlyProposalCard";
@@ -118,7 +117,6 @@ export function ActionCard({ message }: { message: Message }) {
   const dir = useDirectory(org.id);
   const status = useAiStatus(org.id);
   const connect = useConnectAi();
-  const brainOf = useAgentBrainOpener();
   const card = actionCardOf(message.meta);
   if (!card) return null;
   if (card.kind === "agent_package") return <AgentPackageCard message={message} card={card} />;
@@ -167,11 +165,8 @@ export function ActionCard({ message }: { message: Message }) {
       </RequestDone>
     );
   }
-  // One agent the person may change: its own "Who thinks", on the step asked. A key named for no agent is the
-  // workspace's: "Add account" on its key, as in Settings. Several agents (or any of the person's): Connect, which gives
-  // each one an AI and says what each person may do.
-  const one = card.agentIds.length === 1 ? card.agentIds[0] : undefined;
-  const toBrain = brainOf(one, brainLinkFor(card.what, card.provider));
+  // A key named for no agent is the workspace's: "Add AI" on its key, as in Settings. Else Connect, which gives each
+  // agent an AI and says what each person may do.
   const orgKey = card.agentIds.length === 0 && card.what === "api_key" && can(org, "manage_credentials");
   return (
     <RequestOpen
@@ -183,19 +178,17 @@ export function ActionCard({ message }: { message: Message }) {
         connect ? (
           <EventPillAction
             primary
-            onClick={
-              toBrain ??
-              (() =>
-                connect.open(
-                  orgKey
-                    ? { account: true, start: "key", ...(card.provider ? { provider: card.provider } : {}) }
-                    : {
-                        intent: card.what,
-                        provider: card.provider,
-                        agentIds: card.agentIds,
-                        agentId: card.agentIds[0],
-                      },
-                ))
+            onClick={() =>
+              connect.open(
+                orgKey
+                  ? { account: true, start: "key", ...(card.provider ? { provider: card.provider } : {}) }
+                  : {
+                      intent: card.what,
+                      provider: card.provider,
+                      agentIds: card.agentIds,
+                      agentId: card.agentIds[0],
+                    },
+              )
             }
           >
             {t("actionCard.connect")}

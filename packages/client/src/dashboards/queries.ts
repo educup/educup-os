@@ -1,24 +1,20 @@
+import { pressCustom } from "@agenteschat/ui/widgets/custom";
+import { widgetLookOf } from "@agenteschat/ui/widgets/look";
 import { sizeToLayout } from "@agenteschat/ui/widgets/spec";
-import {
-  type Query,
-  type QueryClient,
-  queryOptions,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type Query, type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
 import { useAiStatusSince } from "../api/queries";
 import { type CacheEdit, edit, editWhere, optimistic } from "../lib/optimistic";
 import { busyWidgets, widgetAiReady, widgetNeedsAi, widgetStoppedForAi } from "./lib";
+import { dashboardListQuery, dashboardQuery } from "./reads";
 import type {
   ConfirmWidgetInput,
   CreateDashboardInput,
   CreateWidgetInput,
+  CustomPress,
   Dashboard,
   DashboardLayoutInput,
   DashboardList,
@@ -143,16 +139,6 @@ function widgetBoardEdits(orgId: string, widgetId: string, change: (widget: Widg
 
 // ── Reads ────────────────────────────────────────────────────────────────────
 
-/** The boards' queries, also for what asks ahead of their pages. */
-export const dashboardListQuery = (api: ApiClient, orgId: string) =>
-  queryOptions({ queryKey: keys.dashboardList(orgId), queryFn: () => api.dashboards.list(orgId), staleTime: 30_000 });
-export const dashboardQuery = (api: ApiClient, orgId: string, dashboardId: string) =>
-  queryOptions({
-    queryKey: keys.dashboard(orgId, dashboardId),
-    queryFn: () => api.dashboards.get(orgId, dashboardId),
-    staleTime: 30_000,
-  });
-
 /** The Dashboards page, the phone's Dashboards list and its row on the home. */
 export function useDashboards(orgId: string, enabled = true) {
   const api = useApi();
@@ -255,17 +241,45 @@ export function useSetHomeDashboard(orgId: string) {
     meta: { silent: true },
     mutationFn: (dashboardId: string | null) => api.dashboards.setHome(orgId, dashboardId),
     ...optimistic(qc, (dashboardId: string | null) => [
-      edit<DashboardList>(keys.dashboardList(orgId), (list) => ({ ...list, homeDashboardId: dashboardId })),
+      edit<DashboardList>(keys.dashboardList(orgId), (list) => ({
+        ...list,
+        homeDashboardId: dashboardId === "default" ? (list.defaultDashboardId ?? null) : dashboardId,
+        followsDefault: dashboardId === "default",
+      })),
     ]),
-    onSuccess: ({ homeDashboardId }) => {
-      qc.setQueryData<DashboardList>(keys.dashboardList(orgId), (list) => (list ? { ...list, homeDashboardId } : list));
+    onSuccess: ({ homeDashboardId }, choice) => {
+      qc.setQueryData<DashboardList>(keys.dashboardList(orgId), (list) =>
+        list ? { ...list, homeDashboardId, followsDefault: choice === "default" } : list,
+      );
+      void qc.invalidateQueries({ queryKey: keys.dashboardList(orgId) });
+    },
+  });
+}
+
+/** The workspace default changes only the Home of someone following it. */
+export function useSetDefaultDashboard(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: (dashboardId: string | null) => api.dashboards.setDefault(orgId, dashboardId),
+    onSuccess: ({ defaultDashboardId }) => {
+      qc.setQueryData<DashboardList>(
+        keys.dashboardList(orgId),
+        (list) =>
+          list && {
+            ...list,
+            defaultDashboardId,
+            homeDashboardId: list.followsDefault ? defaultDashboardId : list.homeDashboardId,
+          },
+      );
       void qc.invalidateQueries({ queryKey: keys.dashboardList(orgId) });
     },
   });
 }
 
 /**
- * What Início shows (ADR 0135 §18): the board chosen for it while I still see it, else my own home board. `chosen`
+ * What Início shows (ADR 0135 §24): my choice, the workspace default, or my own home board. `chosen`
  * is the board (null on my own home); `loading` until the list (and the chosen board) came.
  */
 export function useHomeBoard(orgId: string, enabled = true) {
@@ -274,12 +288,14 @@ export function useHomeBoard(orgId: string, enabled = true) {
   const chosen = useDashboard(orgId, enabled ? chosenId : null);
   const own = useHomeDashboard(orgId, enabled);
   return {
+    list: list.data,
     chosenId,
     /** The chosen board's title from the list, before the board itself came. */
     chosenTitle: list.data?.dashboards.find((d) => d.id === chosenId)?.title ?? null,
     chosen: chosenId ? (chosen.data ?? null) : null,
     own: own.data ?? null,
-    board: chosenId ? (chosen.data ?? null) : (own.data ?? null),
+    board: !list.data ? null : chosenId ? (chosen.data ?? null) : (own.data ?? null),
+    error: (!list.data && list.error) || (chosenId ? !chosen.data && chosen.error : !own.data && own.error),
     loading: list.isPending || (chosenId ? chosen.isPending : own.isPending),
     refetch: async () => {
       await Promise.all([list.refetch(), own.refetch(), ...(chosenId ? [chosen.refetch()] : [])]);
@@ -345,11 +361,17 @@ export function useDeleteDashboard(orgId: string) {
     mutationFn: (dashboardId: string) => api.dashboards.remove(orgId, dashboardId),
     // Out of the list at once (and off Início when it was shown there); a refusal puts it back.
     ...optimistic(qc, (dashboardId: string) => [
-      edit<DashboardList>(keys.dashboardList(orgId), (list) => ({
-        ...list,
-        dashboards: list.dashboards.filter((d) => d.id !== dashboardId),
-        homeDashboardId: list.homeDashboardId === dashboardId ? null : list.homeDashboardId,
-      })),
+      edit<DashboardList>(keys.dashboardList(orgId), (list) => {
+        const defaultDashboardId = list.defaultDashboardId === dashboardId ? null : list.defaultDashboardId;
+        const removed = list.homeDashboardId === dashboardId;
+        return {
+          ...list,
+          dashboards: list.dashboards.filter((d) => d.id !== dashboardId),
+          defaultDashboardId,
+          homeDashboardId: removed ? (defaultDashboardId ?? null) : list.homeDashboardId,
+          followsDefault: removed || list.followsDefault,
+        };
+      }),
     ]),
     onSuccess: (_, dashboardId) => {
       qc.removeQueries({ queryKey: keys.dashboard(orgId, dashboardId) });
@@ -473,6 +495,7 @@ export function useUpdateWidget(orgId: string) {
         ...(patch.schedule !== undefined ? { schedule: patch.schedule } : {}),
         ...(patch.alert !== undefined ? { alert: patch.alert } : {}),
         ...(patch.size !== undefined ? { layout: { ...w.layout, ...sizeToLayout(patch.size) } } : {}),
+        ...(patch.look !== undefined ? { look: widgetLookOf(patch.look) } : {}),
         ...(patch.dashboardId !== undefined ? { dashboardId: patch.dashboardId } : {}),
       });
       return [
@@ -504,6 +527,20 @@ export function useRefreshWidget(orgId: string) {
     meta: { silent: true },
     mutationFn: (widgetId: string) => api.dashboards.refreshWidget(orgId, widgetId),
     onSuccess: (widget) => cacheWidget(qc, orgId, widget),
+  });
+}
+
+/** "Allow" on a failed widget: what its agent needs (`failure.allow`), then it is redone. */
+export function useAllowWidget(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ widgetId, keys }: { widgetId: string; keys: string[] }) =>
+      api.dashboards.allowWidget(orgId, widgetId, keys),
+    onSuccess: (widget) => cacheWidget(qc, orgId, widget),
+    // What it needs changed since it was read: the widget as it is now.
+    onError: (_e, { widgetId }) => void qc.invalidateQueries({ queryKey: keys.widget(orgId, widgetId) }),
   });
 }
 
@@ -542,6 +579,38 @@ export function useWidgetLacksAi(orgId: string, widget: Widget | null | undefine
   const stopped = Boolean(widget && widgetStoppedForAi(widget));
   const status = useAiStatusSince(orgId, stopped);
   return Boolean(widget && (widgetNeedsAi(widget) || (stopped && !widgetAiReady(widget, status))));
+}
+
+/**
+ * A custom widget's button or tick (ADR 0346 §5). What it changes shows at once by the widget's own rule
+ * (`pressCustom`), but a pick, whose name the server draws; the answer replaces it, a refusal puts it back.
+ */
+export function usePressWidget(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: ({ widgetId, press }: { widgetId: string; press: CustomPress }) =>
+      api.dashboards.pressWidget(orgId, widgetId, press),
+    ...optimistic(qc, ({ widgetId, press }: { widgetId: string; press: CustomPress }) => {
+      const change = (w: Widget): Widget => {
+        if (w.spec?.kind !== "custom") return w;
+        const button = "button" in press ? w.spec.buttons?.[press.button] : undefined;
+        if (button && "pick" in button.action) return w;
+        const out = pressCustom(w.spec, press);
+        return out.ok ? { ...w, spec: out.spec } : w;
+      };
+      return [
+        ...widgetBoardEdits(orgId, widgetId, change),
+        edit<WidgetDetail>(keys.widget(orgId, widgetId), (detail) => ({ ...detail, ...change(detail) })),
+      ];
+    }),
+    onSuccess: (widget) => {
+      cacheWidget(qc, orgId, widget);
+      // Its history now has the press.
+      void qc.invalidateQueries({ queryKey: keys.widget(orgId, widget.id) });
+    },
+  });
 }
 
 /** "Ask for a change" (the widget panel's composer). */

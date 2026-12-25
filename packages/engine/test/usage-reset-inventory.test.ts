@@ -46,7 +46,7 @@ function writes(node: ts.Node, scope: string): { field: string; value: ts.Node }
     const field = propertyName(node.name);
     const value = ts.isPropertyAssignment(node) ? node.initializer : node.name;
     const pauseField =
-      ((scope === "postUsagePauseCard" || scope === "waitOf") && field === "percent") ||
+      ((scope === "postUsagePauseCard" || scope === "taskWaitOf") && field === "percent") ||
       (scope === "waitForUsage" && field === "used");
     if (field && (fields.has(field) || pauseField) && value) return { field, value };
   }

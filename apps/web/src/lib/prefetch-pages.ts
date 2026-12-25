@@ -33,22 +33,28 @@ import {
   wikiTreeQuery,
 } from "@agenteschat/client";
 import { seesDetails } from "@agenteschat/client/lib/audience";
+import { startOfDay } from "@agenteschat/client/lib/calendar";
 import { isPreviewImage, previewKind } from "@agenteschat/client/lib/files";
 import type { membershipIn } from "@agenteschat/client/lib/guards";
 import { tasksOpenOn } from "@agenteschat/client/lib/issue-views";
 import type { InboxFilter } from "@agenteschat/client/lib/notifications";
 import { readsMemoryOf } from "@agenteschat/client/lib/personal-agents";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
+import { localeInfo } from "@agenteschat/i18n/locale";
+import { matchesNow, PHONE_QUERY } from "@agenteschat/ui";
 import type { QueryClient } from "@tanstack/react-query";
 import { preloadArtifactViewer } from "@/components/artifacts/viewer-context";
 import { askLiveState } from "@/components/live/state-ahead";
+import { savedLocale } from "@/i18n";
 import { ahead } from "@/lib/ahead";
+import type { CalendarSearch } from "@/lib/calendar-search";
 import { type AgentTab, shownAgentTab } from "@/lib/hub-tabs";
 import { pdfJs } from "@/lib/pdf";
 import { preloadAgentTab } from "@/pages/agent/tab-code";
 import {
+  calendarDays,
   calendarOpensOn,
-  calendarReads,
+  calendarViewKey,
   driveFilters,
   inboxOpensOn,
   inboxReads,
@@ -91,11 +97,13 @@ function opening<Code>(
 
 export const prefetchThreads = (route: Ask, search: { tab?: ThreadsTab; channel?: string }) =>
   opening(route, (qc, api, orgId) => {
-    const opens = threadsOpenOn(search);
-    if (opens.tab === "missions") {
-      void qc.prefetchQuery(ahead(missionListQuery(api, orgId, { status: "open" })));
-      void qc.prefetchQuery(ahead(missionListQuery(api, orgId, { status: "closed" })));
-    } else void qc.prefetchInfiniteQuery(ahead(threadListQuery(api, orgId, opens)));
+    void qc.prefetchInfiniteQuery(ahead(threadListQuery(api, orgId, threadsOpenOn(search))));
+  });
+
+export const prefetchMissions = (route: Ask) =>
+  opening(route, (qc, api, orgId) => {
+    void qc.prefetchQuery(ahead(missionListQuery(api, orgId, { status: "open" })));
+    void qc.prefetchQuery(ahead(missionListQuery(api, orgId, { status: "closed" })));
   });
 
 export const prefetchTasks = (route: Ask, search: { project?: string; view?: string; scope?: "mine" }) =>
@@ -103,8 +111,11 @@ export const prefetchTasks = (route: Ask, search: { project?: string; view?: str
     // The view that opens says which tasks: known at once where this device has the views, else once they are read.
     const views = issueViewsQuery(api, orgId);
     const tasks = () => {
-      const { project, github } = tasksOpenOn(qc.getQueryData(views.queryKey) ?? [], search);
-      void qc.prefetchQuery(ahead(issueListQuery(api, orgId, github, project, search.scope === "mine")));
+      const { project, github, assignedToMe } = tasksOpenOn(qc.getQueryData(views.queryKey) ?? [], search);
+      // The same lists the page reads: everyone's, unless a link asks for mine alone, and mine where the view does.
+      const mine = search.scope === "mine";
+      if (!mine) void qc.prefetchQuery(ahead(issueListQuery(api, orgId, github, project)));
+      if (mine || assignedToMe) void qc.prefetchQuery(ahead(issueListQuery(api, orgId, github, project, true)));
     };
     const known = qc.getQueryData(views.queryKey) !== undefined;
     if (known) tasks();
@@ -134,13 +145,13 @@ export const prefetchDrive = (route: Ask, search: { folder?: string; in?: string
     });
   });
 
-export const prefetchCalendar = (route: Ask, search: { day?: string }) =>
+export const prefetchCalendar = (route: Ask, search: CalendarSearch) =>
   opening(route, (qc, api, orgId) => {
-    const now = new Date();
-    const { view, focus } = calendarOpensOn(search.day, now);
-    const { range, soon } = calendarReads(view, focus, now);
-    void qc.prefetchQuery(ahead(calendarQuery(api, orgId, ...range)));
-    void qc.prefetchQuery(ahead(calendarQuery(api, orgId, ...soon)));
+    const userId = qc.getQueryData<Me | null>(keys.me)?.user.id;
+    if (!userId) return;
+    const { view, focus } = calendarOpensOn(search, calendarViewKey(orgId, userId), startOfDay(new Date()));
+    const { from, to } = calendarDays(view, focus, matchesNow(PHONE_QUERY), localeInfo(savedLocale()).weekStart);
+    void qc.prefetchQuery(ahead(calendarQuery(api, orgId, from.toISOString(), to.toISOString())));
   });
 
 export const prefetchInbox = (
@@ -220,7 +231,7 @@ export const prefetchFile = (route: Ask, fileId: string, version?: number) =>
 
 /**
  * The settings: the code of the section that opens, beside the page's own, and its lists where it has them. `search`:
- * the part of Uso the address opens, whose own tabs read other lists than the workspace's month.
+ * the part of Uso the address opens; only its usage tab reads the workspace's month.
  */
 export const prefetchSettings = (
   route: Ask,
@@ -235,7 +246,7 @@ export const prefetchSettings = (
       void qc.prefetchQuery(ahead(aiAccountsQuery(api, orgId)));
       void qc.prefetchQuery(ahead(planUsageQuery(api, orgId)));
       void qc.prefetchQuery(ahead(composioUsageQuery(api, orgId)));
-      if (!search.tab && !search.person) void qc.prefetchQuery(ahead(usageOverviewQuery(api, orgId)));
+      if (search.tab === "usage" && !search.person) void qc.prefetchQuery(ahead(usageOverviewQuery(api, orgId)));
     }
     return code;
   });

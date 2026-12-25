@@ -23,6 +23,8 @@ import type {
   WidgetUpdate,
 } from "@agenteschat/client";
 import { ApiError } from "@agenteschat/client";
+import { checksOf, customHeadline, pressCustom } from "@agenteschat/ui/widgets/custom";
+import { widgetLookOf } from "@agenteschat/ui/widgets/look";
 import {
   chartBlockToWidgetSpec,
   defaultSize,
@@ -37,8 +39,9 @@ export interface FakeDashboards {
   client: ApiClient["dashboards"];
   /** Every board, homes included (`kind: "home"`, `ownerUserId` the person). */
   boards: Dashboard[];
-  /** The board Início shows instead of my own home ("Use on Home"); null = my own. */
-  homeDashboardId: string | null;
+  /** A board id, null for My Home, undefined to follow the workspace. */
+  homeDashboardId: string | null | undefined;
+  defaultDashboardId: string | null;
   history: Map<string, WidgetUpdate[]>;
   suggestions: Map<string, WidgetSuggestions>;
   pinnable: PinnableBlock[];
@@ -217,7 +220,8 @@ export function createFakeDashboards(
 
   const fake: FakeDashboards = {
     boards: [],
-    homeDashboardId: null,
+    homeDashboardId: undefined,
+    defaultDashboardId: null,
     drafts: [],
     holdDrafts: false,
     agentsWithoutAi: new Set(),
@@ -258,16 +262,25 @@ export function createFakeDashboards(
     client: {
       list: async () => {
         const mine = fake.boards.find((x) => x.kind === "home" && x.ownerUserId === me());
+        const followsDefault = fake.homeDashboardId !== null && !fake.boards.some((x) => x.id === fake.homeDashboardId);
         return {
           home: mine ? summary(mine) : null,
           dashboards: fake.boards.filter((x) => x.kind === "board").map(summary),
-          homeDashboardId: fake.boards.some((x) => x.id === fake.homeDashboardId) ? fake.homeDashboardId : null,
+          homeDashboardId: followsDefault ? fake.defaultDashboardId : (fake.homeDashboardId ?? null),
+          defaultDashboardId: fake.defaultDashboardId,
+          followsDefault,
         };
       },
       setHome: async (orgId, dashboardId) => {
         log("dashboards.setHome", orgId, dashboardId);
-        fake.homeDashboardId = dashboardId;
-        return { homeDashboardId: dashboardId };
+        fake.homeDashboardId = dashboardId === "default" ? undefined : dashboardId;
+        return { homeDashboardId: dashboardId === "default" ? fake.defaultDashboardId : dashboardId };
+      },
+      setDefault: async (orgId, dashboardId) => {
+        log("dashboards.setDefault", orgId, dashboardId);
+        if (dashboardId && board(dashboardId).audience !== "workspace") throw notFound("dashboard");
+        fake.defaultDashboardId = dashboardId;
+        return { defaultDashboardId: dashboardId };
       },
       // `home` is My Home's own address on the server (`GET …/dashboards/home`).
       get: async (_orgId, dashboardId) => clone(dashboardId === "home" ? home() : board(dashboardId)),
@@ -295,12 +308,14 @@ export function createFakeDashboards(
         log("dashboards.share", orgId, dashboardId, input);
         const d = board(dashboardId);
         const { audience, roleIds, editPolicy, editRoleIds = [] } = input;
+        if (audience !== "workspace" && fake.defaultDashboardId === dashboardId) fake.defaultDashboardId = null;
         Object.assign(d, { audience, roleIds, editPolicy, editRoleIds, proposal: null });
         return touch(d);
       },
       remove: async (orgId, dashboardId) => {
         log("dashboards.remove", orgId, dashboardId);
         board(dashboardId);
+        if (fake.defaultDashboardId === dashboardId) fake.defaultDashboardId = null;
         fake.boards = fake.boards.filter((x) => x.id !== dashboardId);
       },
       saveLayout: async (orgId, dashboardId, input) => {
@@ -415,8 +430,10 @@ export function createFakeDashboards(
       updateWidget: async (orgId, widgetId, patch) => {
         log("dashboards.updateWidget", orgId, widgetId, patch);
         const { d, w } = find(widgetId);
-        const { size, dashboardId, ...rest } = patch;
+        const { size, dashboardId, look, ...rest } = patch;
         Object.assign(w, rest, { updatedAt: at() });
+        // A look as the server keeps it (ADR 0346 §1): its voice and texture filled in, `null` the standard one.
+        if (look !== undefined) w.look = widgetLookOf(look);
         if (size) w.layout = { ...w.layout, ...sizeToLayout(size) };
         if (dashboardId && dashboardId !== d.id) {
           const to = board(dashboardId);
@@ -426,6 +443,43 @@ export function createFakeDashboards(
           to.widgets.push(w);
           touch(to);
         }
+        touch(d);
+        return clone(w);
+      },
+      // As the server (ADR 0346 §5): a custom widget's own data changes by its spec's rule, kept in its history with
+      // who pressed. `pick` takes the first name it may (never the last one chosen again).
+      pressWidget: async (orgId, widgetId, press) => {
+        log("dashboards.pressWidget", orgId, widgetId, press);
+        const { d, w } = find(widgetId);
+        if (w.status === "building" || w.spec?.kind !== "custom") {
+          throw new ApiError(409, "widget.press_not_ready", "The widget is being built");
+        }
+        const out = pressCustom(w.spec, press, () => 0);
+        if (!out.ok) throw new ApiError(400, "widget.press_invalid", "That press doesn't match the widget");
+        const before = w.spec;
+        const pressed =
+          "check" in press
+            ? (() => {
+                const item = checksOf(press.check.key, out.spec.data)[press.check.index];
+                return { check: item?.text ?? "", done: item?.done ?? false };
+              })()
+            : { button: before.buttons?.[press.button]?.label ?? "" };
+        Object.assign(w, { spec: out.spec, updatedAt: at() });
+        const id = me();
+        fake.history.set(widgetId, [
+          {
+            id: mockId("upd"),
+            at: at(),
+            status: "ok",
+            summary: customHeadline(out.spec),
+            alert: null,
+            failureCode: null,
+            change: null,
+            costUsd: null,
+            press: { by: id ? { id, name: "você" } : null, ...pressed },
+          },
+          ...(fake.history.get(widgetId) ?? []),
+        ]);
         touch(d);
         return clone(w);
       },
@@ -439,6 +493,13 @@ export function createFakeDashboards(
         const { d } = find(widgetId);
         d.widgets = d.widgets.filter((x) => x.id !== widgetId);
         touch(d);
+      },
+      allowWidget: async (orgId, widgetId, keys) => {
+        log("dashboards.allowWidget", orgId, widgetId, keys);
+        const { w } = find(widgetId);
+        if (!w.failure?.allow?.length) throw new ApiError(409, "widget.allow_changed", "What it needs changed");
+        Object.assign(w, { status: "updating", failure: null, updatedAt: at() });
+        return clone(w);
       },
       refreshWidget: async (orgId, widgetId, auto) => {
         log("dashboards.refreshWidget", orgId, widgetId, ...(auto ? [auto] : []));

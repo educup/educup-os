@@ -1,4 +1,4 @@
-import type { PubSub } from "@agenteschat/adapters";
+import { hasSecretLabel, type PubSub } from "@agenteschat/adapters";
 import {
   BROWSER_RISKS,
   type BrowserAction,
@@ -11,7 +11,7 @@ import { ownerApprovers } from "../personal-use";
 import type { ToolDefinition, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
 import { browsersForRun, callPersonalBrowser } from "./device-link";
-import { browserDeviceView } from "./devices";
+import { browserDeviceView, shownName } from "./devices";
 import { BROWSER_SCOPE, PERSONAL_BROWSER } from "./types";
 
 const handle = { type: "string", maxLength: 64 };
@@ -57,10 +57,12 @@ export function createPersonalBrowserToolSource(options: { pubsub: PubSub; secre
         approvers: (_, call, requestedBy) => ownerApprovers(call.db, call.orgId, ownerUserId, requestedBy, true),
         async execute(input, call) {
           const available = (await browsersForRun(call.db, call)).filter((r) => r.device.ownerUserId === ownerUserId);
-          const devices = available.map(({ device }) => {
-            const { id, name, paused, online } = browserDeviceView(device, []);
-            return { id, name, paused, online };
-          });
+          const devices = await Promise.all(
+            available.map(async ({ device }) => {
+              const { id, paused, online } = browserDeviceView(device, []);
+              return { id, name: await shownName(call.db, device), paused, online };
+            }),
+          );
           if (!devices.length) return { isError: true, content: "No personal browser is available here." };
           const choices = untrustedBlock("personal browsers", JSON.stringify(devices));
           if (input.action === "devices") return { content: choices };
@@ -75,6 +77,12 @@ export function createPersonalBrowserToolSource(options: { pubsub: PubSub; secre
               isError: true,
               content:
                 "Check the action and its required fields. Use a web URL, and get tab and ref handles from tabs and read.",
+            };
+          if (command.action === "fill" && hasSecretLabel(command.text))
+            return {
+              isError: true,
+              content:
+                "`[secret:…]` is only a secret's label, not its value, so nothing was typed. Here the person types passwords and codes themselves; browser_type_secret types a secret in your own browser.",
             };
           const result = await callPersonalBrowser({ db: call.db, ...options }, call, picked.id, command);
           return {

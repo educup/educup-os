@@ -11,7 +11,7 @@ test("an inbox preview uses chat emphasis without making the row's content actio
   expect(spans).toContainEqual({ kind: "bold", text: "now" });
   expect(spans).toContainEqual({ kind: "code", text: "**code**" });
   expect(spans.every((s) => ["code", "text", "bold", "italic"].includes(s.kind))).toBe(true);
-  expect(spans.map((s) => s.text).join("")).toBe("Ready now **code** site @ada #general", String);
+  expect(spans.map((s) => s.text).join("")).toBe("Ready now **code** site @ada #general");
 });
 
 test("a document by itself and a document with text keep the scope of the notification", async () => {

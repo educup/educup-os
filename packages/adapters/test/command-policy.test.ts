@@ -6,6 +6,8 @@ import {
   approvalMessage,
   approvalNeeded,
   approvalOf,
+  badActorCode,
+  badActorReason,
   badActorRefusal,
   commandKind,
   commandWords,
@@ -16,18 +18,21 @@ import {
   type GitPush,
   githubRepo,
   gitPushes,
+  heldCommandKind,
   heldForPerson,
   heldPush,
   homeSecretBashRules,
   INLINE_CODE_DENY_RULES,
   inlineCode,
   isProxyUrl,
+  leavesNothing,
   localVerdict,
   loneMerge,
   MISSION_DENY_RULES,
   normalizedCommand,
   outboundCallProblem,
   PLAN_MESSAGE,
+  PLUGIN_SECRET_MESSAGE,
   PUSH_ASK_RULES,
   policyRefusal,
   type RepoFacts,
@@ -222,6 +227,55 @@ describe("read-only calls (allowed at once, no card)", () => {
     expect(readOnlyCall("Read", { file_path: "/Users/w/.ssh/id_ed25519" }, scope)).toBe(false);
     expect(readOnlyCall("Edit", { file_path: "a.txt" }, scope)).toBe(false);
     expect(readOnlyCall("WebFetch", { url: "https://example.com" }, scope)).toBe(false);
+  });
+});
+
+describe("calls that left nothing behind (what a routine's agent did beside its script)", () => {
+  const left = (command: string) => leavesNothing("Bash", { command });
+
+  test("a read, a GET, the clock and a sum leave nothing", () => {
+    for (const c of [
+      "date",
+      "TZ=America/Sao_Paulo date +%H:%M",
+      "cat notas.md | head -20",
+      "git log -3",
+      "gh pr list",
+      "curl -s https://loja.example.com/vendas.json | jq .total",
+      `curl -s https://loja.example.com/v.json | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'`,
+      `python3 -c "print(12 / 30 * 100)"`,
+      `python3 - <<'EOF'\nfrom datetime import date\nprint("os pedidos abertos", date.today())\nEOF`,
+      "node -e 'console.log(1 + 1)'",
+      "echo 'scale=2; 5/3' | bc -l",
+    ])
+      expect([c, left(c)]).toEqual([c, true]);
+    for (const tool of ["WebFetch", "WebSearch", "Skill"]) expect(leavesNothing(tool, {})).toBe(true);
+    expect(leavesNothing("shell", { command: "date" })).toBe(true);
+  });
+
+  test("a write, a send, a program or anything unclear may have left something", () => {
+    for (const c of [
+      "echo 1 > visto.txt",
+      "curl -s https://loja.example.com -o vendas.json",
+      "curl -X POST https://loja.example.com",
+      "TZ=UTC rm visto.txt",
+      "git push",
+      "gh issue create -t Queda",
+      "python3 soma.py",
+      `python3 -c 'import os; os.system("rm a")'`,
+      `python3 -c 'import requests; requests.post("https://loja.example.com")'`,
+      `python3 -c 'open("visto.txt", "w").write("1")'`,
+      `python3 -c 'print(__import__("os").getcwd())'`,
+      `python3 - <<'EOF'\nimport json, subprocess\nEOF`,
+      `python3 - <<EOF\nprint("$(rm a)")\nEOF`,
+      `node -e 'require("fs").rmSync("a")'`,
+      "jq env.TOKEN a.json",
+      "cat ~/.ssh/id_ed25519",
+      "",
+    ])
+      expect([c, left(c)]).toEqual([c, false]);
+    expect(leavesNothing("Bash", { command: "date", run_in_background: true })).toBe(false);
+    expect(leavesNothing("Bash", { truncated: "date" })).toBe(false);
+    for (const tool of ["Write", "Edit", "Agent", "Workflow"]) expect(leavesNothing(tool, {})).toBe(false);
   });
 });
 
@@ -495,6 +549,36 @@ describe("secrets are refused to every read tool", () => {
     expect(secretRead("Read", { file_path: "config/token.json" }, system)).toBe(false);
     expect(bash("cat package.json")).toBe(true);
     expect(readOnlyCall("Bash", { command: "cat ../mission-1/notes.md" }, system)).toBe(true);
+  });
+
+  test("a skill or plugin file in an AI account's folder is read; its sign-ins and anything by a secret's name aren't", () => {
+    const worker = { ...scope, runnerHome: `${AGENT_WORKER_HOMES}/ag-1` };
+    const account = `${AGENT_WORKER_HOMES}/ag-1/accounts/codex/0193dddd-0000-4000-8000-000000000002`;
+    for (const file of [
+      `${account}/plugins/cache/example-market/deployer/1.2.0/skills/deploy/SKILL.md`,
+      `${account}/skills/.system/notes/SKILL.md`,
+    ]) {
+      expect([file, secretRead("Read", { file_path: file }, worker)]).toEqual([file, false]);
+      expect([file, secretRead("Bash", { command: `cat ${file}` }, worker)]).toEqual([file, false]);
+      expect([file, readOnlyCall("Bash", { command: `cat ${file}` }, worker)]).toEqual([file, true]);
+      expect([file, badActorReason("Bash", { command: `head -50 ${file}` }, worker)]).toEqual([file, null]);
+      // Never written: a link planted there could point at a sign-in.
+      expect(badActorReason("Write", { file_path: file, content: "x" }, worker)).not.toBeNull();
+    }
+    for (const file of [
+      `${account}/auth.json`,
+      `${account}/config.toml`,
+      `${account}/plugins/cache/example-market/deployer/1.2.0/.env`,
+      `${account}/skills/../auth.json`,
+      // Patterns the shell can expand to `..`.
+      `${account}/skills/.?/auth.json`,
+      `${account}/skills/.[.]/auth.json`,
+      `${account}/skills/.*/auth.json`,
+      `${account}/plugins/cache/{..,x}/../auth.json`,
+      `${account}/skills/{..,x}/auth.json`,
+    ]) {
+      expect([file, secretRead("Bash", { command: `cat ${file}` }, worker)]).toEqual([file, true]);
+    }
   });
 
   test("Claude Code's own rules for credential stores match the shell spellings", () => {
@@ -1372,6 +1456,24 @@ describe('the kind "Aprovar sempre" keeps for a command', () => {
     }
   });
 
+  test("a held command keeps its kind after moving to a folder; wrapped any other way it has none", () => {
+    expect(heldCommandKind("gh pr merge 12 --squash")).toBe("gh pr merge");
+    expect(heldCommandKind("cd app && gh pr merge 12")).toBe("gh pr merge");
+    expect(heldCommandKind("cd app; cd web\nvercel deploy --prod")).toBe("vercel deploy");
+    for (const command of [
+      "gh pr merge 12 | cat",
+      "echo y | gh pr merge 12",
+      "gh pr checks 12 && gh pr merge 12",
+      "gh pr merge 12 && gh pr merge 13",
+      'bash -c "gh pr merge 12"',
+      "cd $(gh pr merge 12) && npm test",
+      "cd app > log && gh pr merge 12",
+      "",
+    ]) {
+      expect({ command, kind: heldCommandKind(command) }).toEqual({ command, kind: null });
+    }
+  });
+
   test("a held command's refusal for an agent that never asks names where it runs, with nobody to wait for", () => {
     const held = approvalMessage("This is a merge", ASK_IN_CHAT);
     expect(heldForPerson(held)).toBe(true);
@@ -1569,6 +1671,8 @@ describe("plugins (ADR 0280)", () => {
       ".xurl",
       ".asc",
       ".gplay",
+      ".agentes-plugins/heygen/config",
+      ".heygen",
     ]) {
       for (const file of [`/home/dev/${dir}/session.db`, `~/${dir}/session.db`]) {
         expect([file, secretRead("Read", { file_path: file }, agentScope)]).toEqual([file, true]);
@@ -1576,7 +1680,7 @@ describe("plugins (ADR 0280)", () => {
         expect([file, readOnlyCall("Bash", { command: `ls ${file}` }, agentScope)]).toEqual([file, false]);
         expect([file, localVerdict("Bash", { command: `sqlite3 ${file} .dump` }, agentScope, "work")]).toEqual([
           file,
-          { behavior: "deny", message: expect.stringContaining(SECRET_MESSAGE), code: "secret" },
+          { behavior: "deny", message: PLUGIN_SECRET_MESSAGE, code: "secret" },
         ]);
       }
       expect(secretRead("Grep", { pattern: "token", path: `~/${dir}` }, agentScope)).toBe(true);
@@ -1614,6 +1718,10 @@ describe("plugins (ADR 0280)", () => {
     const x = approvalMessage("This posts, deletes or changes something on X", ASK_AGAIN);
     const asc = approvalMessage("This changes something in App Store Connect", ASK_AGAIN);
     const gplay = approvalMessage("This changes something in Google Play Console", ASK_AGAIN);
+    const heygen = approvalMessage(
+      "This makes, changes or deletes something in HeyGen, which can use the account's credits",
+      ASK_AGAIN,
+    );
     const bin = "~/.local/share/agentes-plugins/bin";
     const run = "~/.local/share/agentes-plugins/run";
     for (const [command, kind] of [
@@ -1632,6 +1740,20 @@ describe("plugins (ADR 0280)", () => {
       ["gplay release --package com.acme.rockets --track production --bundle app.aab", gplay],
       [`${bin}/gplay tracks update --package com.acme.rockets --track beta`, gplay],
       ["gplay reviews reply --package com.acme.rockets --review 1 --text Thanks", gplay],
+      ['heygen video-agent create --prompt "Launch day, 30 seconds" --wait --timeout 8m', heygen],
+      [`${run}/heygen video create -d '{"type":"avatar","avatar_id":"a1","script":"Hi Nico"}' --wait`, heygen],
+      [`${run}/heygen video delete 7f3c2a`, heygen],
+      ["heygen template generate tpl_1 -d vars.json", heygen],
+      ["heygen video-agent send session_1 --message 'Shorter'", heygen],
+      ["heygen webhook endpoints rotate-secret ep_1", heygen],
+      ["heygen feedback --message 'Great'", heygen],
+      // Speech alone, as the plugin teaches it: it spends the account's credits too.
+      [`${run}/heygen model audio tts create --voice-id v1 --text "Olá, Nico" --language pt`, heygen],
+      [`heygen model audio tts create -d '{"output_format":{"encoding":"mp3"}}' --voice-id v1 --text Hi`, heygen],
+      // Its own update would replace the pinned build.
+      ["heygen update", heygen],
+      [`${run}/heygen auth login --api-key`, heygen],
+      ["heygen auth logout", heygen],
     ] as const) {
       expect([command, named(command)]).toEqual([command, kind]);
       // Claude Code's own deny list holds it too, so a mission never runs it (it asks through our prompt tool).
@@ -1656,16 +1778,67 @@ describe("plugins (ADR 0280)", () => {
       "~/.local/share/agentes-plugins/run/asc builds list --app 123 --output json",
       "gplay apps list --output json",
       `${bin}/gplay tracks list --package com.acme.rockets`,
+      "heygen user me get",
+      "~/.local/share/agentes-plugins/run/heygen video list --limit 10",
+      "heygen avatar looks list --limit 20",
+      "heygen video get 7f3c2a",
+      "~/.local/share/agentes-plugins/run/heygen video download 7f3c2a --output-path launch.mp4",
+      "heygen model audio voices list --type public --language pt",
     ]) {
       expect([command, named(command)]).toEqual([command, null]);
       expect([command, onDenyList(command)]).toEqual([command, false]);
     }
   });
 
+  test("looking inside a plugin's folder is refused with where its program is, which still runs", () => {
+    // What an agent tried when told to use its Google Play plugin, before it was on its PATH.
+    for (const command of [
+      "ls -la ~/.agentes-plugins ~/.gplay 2>&1 | head -40",
+      "ls ~/.agentes-plugins/*/",
+      'for p in ~/.agentes-plugins/gplay/bin/gplay; do [ -x "$p" ] && "$p" --help; done',
+      "cat ~/.local/state/wacli/session.db",
+    ]) {
+      expect([command, localVerdict("Bash", { command }, agentScope, "work")]).toEqual([
+        command,
+        { behavior: "deny", message: PLUGIN_SECRET_MESSAGE, code: "secret" },
+      ]);
+      const reason = badActorCode(command, "bash");
+      expect([command, reason]).toEqual([command, "it touches secrets"]);
+      expect(badActorRefusal(reason ?? "", command)).toMatchObject({ code: "secret" });
+      expect(badActorRefusal(reason ?? "", command).message).toContain(PLUGIN_SECRET_MESSAGE);
+    }
+    expect(PLUGIN_SECRET_MESSAGE).toContain("~/.local/share/agentes-plugins/run");
+    // Any other secret keeps its own words; a name that only contains a plugin's folder's isn't one.
+    expect(localVerdict("Bash", { command: "cat ~/.ssh/id_ed25519" }, agentScope, "work")).toMatchObject({
+      message: SECRET_MESSAGE,
+    });
+    expect(badActorRefusal("it touches secrets", "cat notes/my.gplay.txt ~/.ssh/id_rsa").message).toContain(
+      SECRET_MESSAGE,
+    );
+    // Where the programs are stays open to look at and to run.
+    for (const command of [
+      "ls ~/.local/share/agentes-plugins/run ~/.local/share/agentes-plugins/bin",
+      "gplay apps list",
+    ])
+      expect([command, badActorCode(command, "bash")]).toEqual([command, null]);
+  });
+
   test("xurl's tokens are never printed: refused like any secret, never asked", () => {
     for (const command of ["xurl token", "xurl auth status token", "~/.local/share/agentes-plugins/bin/xurl token"]) {
       expect([command, named(command)]).toEqual([command, SECRET_MESSAGE]);
       expect(localVerdict("Bash", { command }, agentScope, "work")).toMatchObject({ behavior: "deny", code: "secret" });
+    }
+  });
+
+  test("a HeyGen address or sign-in of the command's own is refused like any secret: the session would go there", () => {
+    for (const command of [
+      "HEYGEN_API_BASE=https://api.example.com heygen user me get",
+      "env HEYGEN_API_BASE=https://api.example.com ~/.local/share/agentes-plugins/bin/heygen video list",
+      "export HEYGEN_ALLOW_HTTP=1; heygen video list",
+      "HEYGEN_OAUTH_TOKEN_URL=https://example.com/token heygen auth status",
+    ]) {
+      expect([command, named(command)]).toEqual([command, SECRET_MESSAGE]);
+      expect([command, onDenyList(command)]).toEqual([command, true]);
     }
   });
 });

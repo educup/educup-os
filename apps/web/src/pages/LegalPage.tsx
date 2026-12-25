@@ -2,29 +2,47 @@ import { useAuthConfig } from "@agenteschat/client";
 import { supportLineOf } from "@agenteschat/client/lib/errors";
 import { brand } from "@agenteschat/i18n/brand";
 import { DOCS_SITE } from "@agenteschat/i18n/docs";
-import { type LegalBlock, type LegalKind, legalDocument, legalInline } from "@agenteschat/i18n/legal";
+import { type LegalBlock, type LegalKind, legalEn, legalInline, loadLegal } from "@agenteschat/i18n/legal/load";
 import { Button, Disclosure, Logo, PHONE_QUERY, Select, useMatchMedia } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import { Fragment, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { Fragment, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { NoticeScreen } from "@/components/ErrorScreen";
 import { SourceCodeLink } from "@/components/SourceCodeLink";
 import { SupportLine } from "@/components/Standing";
 import { type LocaleCode, locales, savedLocale, usePageT } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { useDocumentTitle } from "@/lib/desktop";
+import { useToast } from "@/lib/toast";
 import { educupPrivacy, privacyContact } from "./educup-privacy";
 import "./legal.css";
 
 /**
  * agentes.chat Cloud's Terms of Use and Privacy Policy (`/terms`, `/privacy` on the Cloud): public pages, the same
- * text as the landing page's (`@agenteschat/i18n/legal`). They open in the reader's app language, and the
- * switch shows Portuguese here only.
+ * text as the landing page's (`@agenteschat/i18n/legal`). They open in the reader's app language, which is downloaded as
+ * any other one picked, with the English pages shown meanwhile.
  */
 export function LegalPage({ kind, educup = false }: { kind: LegalKind; educup?: boolean }) {
-  const [lang, setLang] = useState<LocaleCode>(() => savedLocale());
+  const [{ lang, pages }, setShown] = useState<{ lang: LocaleCode; pages: typeof legalEn }>(() => ({
+    lang: educup ? savedLocale() : "en",
+    pages: legalEn,
+  }));
+  const [loading, setLoading] = useState<LocaleCode | null>(null);
   const t = usePageT(lang);
-  const doc = educup ? educupPrivacy(lang) : legalDocument(kind, lang);
-  const other = legalDocument(kind === "terms" ? "privacy" : "terms", lang);
+  const toast = useToast();
+  const show = (picked: LocaleCode) => {
+    setLoading(picked);
+    loadLegal(picked)
+      .then((pages) => setShown({ lang: picked, pages }))
+      .catch(() => toast.show(t("common.loadFailed"), "error"))
+      .finally(() => setLoading(null));
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, for the language the app opened in
+  useEffect(() => {
+    if (savedLocale() !== "en") show(savedLocale());
+  }, []);
+  const doc = educup ? educupPrivacy(lang) : pages[kind];
+  const other = pages[kind === "terms" ? "privacy" : "terms"];
   const updated = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" }).format(
     new Date(`${doc.updated}T00:00:00Z`),
   );
@@ -63,8 +81,9 @@ export function LegalPage({ kind, educup = false }: { kind: LegalKind; educup?: 
         <Select
           size="sm"
           aria-label={t("shell.language")}
-          value={lang}
-          onValueChange={(v) => setLang(v as LocaleCode)}
+          value={loading ?? lang}
+          disabled={loading !== null}
+          onValueChange={(v) => show(v as LocaleCode)}
           options={locales.map((l) => ({ value: l.code, label: l.label }))}
         />
       </header>

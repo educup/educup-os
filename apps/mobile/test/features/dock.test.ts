@@ -39,6 +39,7 @@ import { landsOnRoot } from "../../src/features/links/landing";
 import { ALONG_LINE, ALONG_OVER_TOOLBAR, TOOLBAR_RISE } from "../../src/features/work-along/logic";
 import { mobileEn } from "../../src/i18n/keys.en";
 import { mobilePtBR } from "../../src/i18n/keys.pt-BR";
+import { SF_SYMBOLS } from "../../src/ui/icons.sf";
 import { TOOLBAR_SPACING, TOOLBAR_TOP } from "../../src/ui/toolbar-glass";
 
 const APP = join(import.meta.dir, "../..");
@@ -282,8 +283,10 @@ describe("the iPhone's bar: the system's bottom toolbar at each tab root's foot"
     expect(bar).toContain("onPress={() => open(to)}");
     expect(bar).toContain("<Stack.Toolbar.Menu inline>");
     expect(bar).toContain('<Stack.Toolbar.MenuAction icon="person.2" onPress={() => open("members")}>');
-    // The app store right after Inbox, as on the web's sidebar; Apps itself is Settings' (and You's through the store).
-    expect(bar).toContain('<Stack.Toolbar.MenuAction icon="powerplug" onPress={() => open("store")}>');
+    // The app store right after Inbox, as on the web's sidebar and with its icon, never the plug; Apps itself is
+    // Settings' (and You's through the store).
+    expect(bar).toContain('<Stack.Toolbar.MenuAction icon="square.grid.2x2" onPress={() => open("store")}>');
+    expect(SF_SYMBOLS.apps?.sf).toBe("square.grid.2x2");
     expect(bar.indexOf("{MENU_SECTIONS.map(")).toBeLessThan(bar.indexOf('open("store")'));
     expect(bar.indexOf('open("store")')).toBeLessThan(bar.indexOf('open("members")'));
     expect(bar).not.toContain('open("connectors")');
@@ -638,7 +641,7 @@ describe("the app's screens twice: under the sheets, and inside a section sheet"
     const sheet = read("src/features/dock/SectionSheet.tsx");
     // Held from the first frame (a layout effect, before any screen in it follows a link) until it is gone, with how
     // it closes: back down to its navigator's base route, every sheet over it closing.
-    expect(sheet).toMatch(/useLayoutEffect\(\s*\(\) =>\s*holdSectionSheet\(\(\) => \{/);
+    expect(sheet).toMatch(/useLayoutEffect\(\s*\(\) =>\s*holdSectionSheet\(\(go\) =>/);
     expect(sheet).toContain('if (base) latest.current.dispatch({ type: "POP_TO", payload: { name: base } });');
     expect(sheet).toContain("sheet.setOptions({ backgroundColor: background } as never);");
     expect(sheet).toContain("follow(backgroundOf(screenOptions({ route: props.route })));");
@@ -727,8 +730,8 @@ describe("the app's screens twice: under the sheets, and inside a section sheet"
     const sheet = read("src/features/dock/SectionSheet.tsx");
     expect(sheet).not.toContain("scrollableRef:");
     expect(sheet).not.toContain("scrollableOptions");
-    // The one option set from inside the sheet is its color, which follows the screen in front.
-    expect(sheet.match(/\.setOptions\(/g)).toHaveLength(1);
+    // From inside the sheet: its color, which follows the screen in front, and whether a flick closes it.
+    expect(sheet.match(/\.setOptions\(/g)).toHaveLength(2);
     expect(read("app/(app)/_layout.tsx")).toContain("full: sheet([1]),");
     const kit = read("src/ui/Sheet.tsx");
     const route = kit.slice(
@@ -840,7 +843,7 @@ describe("the router follows a link where it lives on this phone", () => {
     const up = { docked: true, sheetUp: true };
     const c1 = { channelId: "c1", threadId: null };
     const t1 = { channelId: "c1", threadId: "t1" };
-    const pushed = (path: string) => ({ kind: "leave", path, push: true });
+    const pushed = (path: string) => ({ kind: "leave" as const, path, push: true as const });
     expect(CONVERSATION_ROUTE).toBe("chat/[channelId]");
     expect(existsSync(join(APP, SHARED, `${CONVERSATION_ROUTE}.tsx`))).toBe(true);
     // In one action only TrueSheet's navigator gets the link's push: expo-router reaches the stack under it with a
@@ -867,7 +870,7 @@ describe("the router follows a link where it lives on this phone", () => {
     const up = { docked: true, sheetUp: true };
     const c1 = { channelId: "c1", threadId: null };
     const t1 = { channelId: "c1", threadId: "t1" };
-    const back = (path: string) => ({ kind: "base", path });
+    const back = (path: string) => ({ kind: "base" as const, path });
     // The same channel and thread: the sheet closes as it lands there, the conversation taking the link's params (a
     // message to open at, a request's card); a thread that is the channel's own id is the channel, as `chatHref` says.
     for (const href of ["/chat/c1", "/chat/c1?m=x", "/chat/c1?handoff=h1", "/chat/c1?thread=c1"])
@@ -936,7 +939,7 @@ describe("the router follows a link where it lives on this phone", () => {
     // The link is followed once the sheet is gone, pushed whatever it asked.
     const nav = read("src/ui/navigation.tsx");
     expect(nav).toMatch(
-      /const then = place\.push \? "push" : how;\s*afterSheets\(\(\) => FOLLOW\[then\]\(href, options\)\);/,
+      /const then = place\.push \? "push" : how;\s*leaveSectionSheet\(\(close\) => \{\s*afterSheets\(\(\) => FOLLOW\[then\]\(href, options\)\);/,
     );
   });
 
@@ -975,15 +978,18 @@ describe("the router follows a link where it lives on this phone", () => {
     );
     // A tab's root: the sheet closes, and the same link is followed from the screens under it once it is gone.
     expect(nav).toMatch(
-      /if \(place\.kind === "leave"\) \{\s*leaveSectionSheet\(\);[^}]*const then = place\.push \? "push" : how;\s*afterSheets\(\(\) => FOLLOW\[then\]\(href, options\)\);/,
+      /if \(place\.kind === "leave"\) \{[^}]*const then = place\.push \? "push" : how;\s*leaveSectionSheet\(\(close\) => \{\s*afterSheets\(\(\) => FOLLOW\[then\]\(href, options\)\);/,
     );
-    expect(nav).toContain('const to = place.kind === "base" ? (withPath(href as AnyHref, place.path) as Href) : href;');
+    expect(nav).toContain(
+      'if (place.kind === "base") leaveSectionSheet(() => open(withPath(href as AnyHref, place.path) as Href));',
+    );
     // A link from outside (a universal link, the app's scheme, the agents' island) is placed the same way.
     const intent = read("app/+native-intent.tsx");
     expect(intent).toContain("if (island) return placed(island);");
     // As a link from outside, a tab's root opens under the sheet at once: expo-router goes back down to it.
-    expect(intent).toContain(
-      'if (place.kind === "base" || place.kind === "leave") return String(withPath(href, place.path));',
+    // With something not saved in the sheet, it asks first.
+    expect(intent).toMatch(
+      /if \(place\.kind === "base" \|\| place\.kind === "leave"\) \{\s*if \(!somethingHeld\(\)\) return String\(withPath\(href, place\.path\)\);/,
     );
     expect(intent).toContain("return placed(link.href);");
     expect(intent).toContain("const there = own === null ? null : placed(own);");
@@ -1024,15 +1030,16 @@ describe("the router follows a link where it lives on this phone", () => {
 
   test("a link that leaves the sheet closes the latest one up", () => {
     const closed: string[] = [];
-    const first = holdSectionSheet(() => closed.push("first"));
-    const second = holdSectionSheet(() => closed.push("second"));
-    leaveSectionSheet();
+    const first = holdSectionSheet((go) => go(() => closed.push("first")));
+    const second = holdSectionSheet((go) => go(() => closed.push("second")));
+    const leave = () => leaveSectionSheet((close) => close());
+    leave();
     expect(closed).toEqual(["second"]);
     second();
-    leaveSectionSheet();
+    leave();
     expect(closed).toEqual(["second", "first"]);
     first();
-    leaveSectionSheet();
+    leave();
     expect(closed).toEqual(["second", "first"]);
     expect(sectionSheetUp()).toBe(false);
   });

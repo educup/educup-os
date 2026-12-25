@@ -4,6 +4,7 @@ import {
   type NotificationCounts,
   type NotificationFilter,
   type Routine,
+  savedScope,
   useAiStatus,
   useAllAgents,
   useApprovals,
@@ -18,12 +19,14 @@ import {
   useSetChatPrefs,
   useWorkingRuns,
 } from "@agenteschat/client";
+import { stretchPauseMessageOf } from "@agenteschat/client/lib/action-cards";
 import { approvalLines } from "@agenteschat/client/lib/approval-card";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { approvalDoing, approvalTitle } from "@agenteschat/client/lib/approval-words";
 import { computerOutageLine, isComputerOutage } from "@agenteschat/client/lib/computer-outage";
 import { errorText, restrictionLine } from "@agenteschat/client/lib/errors";
 import { dateFormat, formatTime, upperFirst } from "@agenteschat/client/lib/format";
+import { inboxBrief } from "@agenteschat/client/lib/inbox-brief";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
 import {
@@ -48,6 +51,8 @@ import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import {
   Button,
+  Chip,
+  FacePile,
   type HeaderAction,
   type HeaderMenuItem,
   type IconName,
@@ -84,6 +89,7 @@ import {
   notificationHref,
   notificationWebPath,
   routineHref,
+  waitingHref,
 } from "../links/logic";
 import { openWebPath } from "../links/open-web";
 import { useWarm } from "../links/warm";
@@ -93,13 +99,14 @@ import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed, NoResults } from "../shared/FirstUse";
 import { GroupFace } from "../shared/GroupFace";
-import { useColors, useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { Tile, useLatest } from "../shared/parts";
 import { useWaitingApprovals } from "../shared/queries";
 import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
 import { useTabHeader } from "../shared/tabHeader";
 import { UsageLimitActions } from "../usage/people";
+import { ActivitySummary } from "./ActivitySummary";
 import { InboxImprovements } from "./InboxImprovements";
 import { InboxSaved } from "./InboxSaved";
 import { InboxText } from "./InboxText";
@@ -123,8 +130,10 @@ import {
   subtitleOf,
   upcomingDay,
   waitingCardOf,
+  waitingRowWords,
 } from "./logic";
 import { useNoticeTitle } from "./noticeTitle";
+import { StretchContinueNotice } from "./StretchContinue";
 import { useInboxReminder } from "./useInboxReminder";
 
 /**
@@ -143,7 +152,9 @@ export function ActivityScreen() {
   const orgId = useOrgId();
   // Links and the menu select the same filter, including when this tab is already open.
   const params = useLocalSearchParams<{ filter?: string; scope?: string; library?: string }>();
-  const { filter, library, scope } = activityLocation(params);
+  const at = activityLocation(params);
+  const { filter, library } = at;
+  const scope = filter === "saved" ? savedScope(at.scope) : at.scope;
   const setFilter = (filter: ActivityFilter) => router.setParams({ filter, library: "" });
   const historyView = isHistoryFilter(filter);
   const listFilter = inboxListFilter(filter);
@@ -153,7 +164,7 @@ export function ActivityScreen() {
   const sources = useChannels(orgId).data;
   const options = [
     { value: "", label: t("filters.clearAll") },
-    { value: "tracked", label: t("notifications.filter.tracked") },
+    ...(filter === "saved" ? [] : [{ value: "tracked", label: t("notifications.filter.tracked") }]),
     { value: "threads", label: t("threads.title") },
     { value: "user", label: t("members.people") },
     { value: "agent", label: t("members.agents") },
@@ -180,7 +191,7 @@ export function ActivityScreen() {
   };
   const list = useNotifications(orgId, listFilter, historyView ? "" : scope);
   const proposals = useProposals(orgId, filter === "proposals");
-  const saved = useSavedMessages(orgId, filter === "saved");
+  const saved = useSavedMessages(orgId, filter === "saved", scope);
   const approvals = useApprovals(orgId);
   const liveDir = useDirectory();
   const focused = useIsFocused();
@@ -208,9 +219,13 @@ export function ActivityScreen() {
   const { heads, related } = useMemo(() => inboxConversations(items), [items]);
   const counts = list.data?.pages[0]?.counts;
   const grouped = ACTIVITY_TABS.includes(filter);
-  const { waiting, days } = activitySections(grouped ? heads : items, filter);
+  const { waiting, days } = activitySections(grouped ? heads : items, filter, new Date(useNow(60_000)));
   const toast = useToast();
   const waitingCount = scope ? waiting.length : Math.max(waiting.length, counts?.waiting ?? waiting.length);
+  const brief =
+    filter === "all" && !scope && !list.isPlaceholderData && (waiting.length || days.length)
+      ? inboxBrief(waiting, days, waitingCount, list.hasNextPage)
+      : null;
   const pull = usePullRefresh(
     filter === "proposals"
       ? proposals.refetch
@@ -239,7 +254,7 @@ export function ActivityScreen() {
   const approvalById = useMemo(() => new Map((approvals.data ?? []).map((a) => [a.id, a])), [approvals.data]);
   // The filters, then what acts on the whole list: one menu in the bar (the system's on iOS, a sheet on Android).
   const menu: HeaderMenuItem[] = [
-    ...(!historyView && !library
+    ...((!historyView || filter === "saved") && !library
       ? [
           {
             icon: FILTERS_ICON,
@@ -327,6 +342,17 @@ export function ActivityScreen() {
       />
     </View>
   );
+  // The source picked, with its way off.
+  const scopeChip = scope ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      wrap
+      hint={t("filters.clearAll")}
+      label={`${options.find((o) => o.value === scope)?.label ?? t("filters.clearAll")} ×`}
+      onPress={() => setScope("")}
+    />
+  ) : null;
   if (library)
     return (
       <ThreadsScreen
@@ -352,7 +378,8 @@ export function ActivityScreen() {
     return (
       <LargeTitleScreen collapsed title={t("mobile.activity.title")} {...header} pull={pull}>
         {tabs}
-        <InboxSaved saved={saved} />
+        {scopeChip && <View style={styles.filters}>{scopeChip}</View>}
+        <InboxSaved saved={saved} {...(scope ? { onClear: () => setScope("") } : {})} />
       </LargeTitleScreen>
     );
   if (historyView)
@@ -486,16 +513,7 @@ export function ActivityScreen() {
               onPress={() => setFilter("all")}
             />
           )}
-          {!!scope && (
-            <Button
-              variant="secondary"
-              size="sm"
-              wrap
-              hint={t("filters.clearAll")}
-              label={`${options.find((o) => o.value === scope)?.label ?? t("filters.clearAll")} ×`}
-              onPress={() => setScope("")}
-            />
-          )}
+          {scopeChip}
           {!historyView && nextPending && (
             <Button
               variant="secondary"
@@ -526,6 +544,23 @@ export function ActivityScreen() {
       })}
       {!scope && (filter === "forYou" || filter === "all" || filter === "waiting") ? <SharingInbox /> : null}
       <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
+        {brief ? (
+          <ActivitySummary
+            brief={brief}
+            approvals={approvalById}
+            onWaiting={() => setFilter("waiting")}
+            onSelect={(n) => {
+              const href = n.waiting ? waitingHref(n, ai) : notificationHref(n, ai);
+              const web = href ? null : notificationWebPath(n, orgId);
+              if (!href && !web) {
+                if (n.waiting) setFilter("waiting");
+                return;
+              }
+              if (!n.readAt) act({ type: "read", item: n, read: true });
+              openActivityLink(href, web);
+            }}
+          />
+        ) : null}
         {waiting.length > 0 ? (
           <>
             <SectionHeader title={t("mobile.home.waiting")} count={waitingCount} />
@@ -679,19 +714,20 @@ const WaitingRow = memo(function WaitingRow({
         ? join.text
         : card.kind === "limit" || found
           ? notice.title
-          : (dash?.title ?? card.title);
+          : card.kind === "approval"
+            ? t("notifications.source.approval")
+            : (dash?.title ?? card.title);
   // A routine's trouble opens the routine; the computer being ready, Connect an AI while no agent has one.
 
   // A question is answered on its own screen; a card of several requests opens where they are.
-  const href: AppHref | null =
-    card.kind === "question" && n.source.questionId ? (`/question/${n.id}` as AppHref) : notificationHref(n, ai);
+  const href = waitingHref(n, ai);
   // No screen of its own in the app (the workspace's billing hold): its page on the web, so a tap is never a dead end.
   const web = href ? null : notificationWebPath(n, orgId);
 
   // When it was asked (an approval: when the agent asked), never the time left.
   const asked = card.kind === "approval" ? (request?.createdAt ?? n.createdAt) : n.updatedAt;
   const unread = n.readAt === null;
-  const sub = [title, placeOf(n)].filter(Boolean).join(" · ");
+  const words = waitingRowWords(t, n, i18n.language, name, title, wants);
   const open = () => {
     if (unread) act({ type: "read", item: n, read: true });
     openActivityLink(href, web);
@@ -699,14 +735,12 @@ const WaitingRow = memo(function WaitingRow({
   const leading = who ? (
     <Face who={who} size={LIST_AVATAR} mode="idle" live={false} />
   ) : join ? (
-    <View style={styles.faces}>
+    <FacePile size={JOIN_FACE} ground={c.bg}>
       {join.faces.map((face, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: two names at most, and two people can share one
-        <View key={`${i}-${face}`} style={i > 0 ? styles.overlap : undefined}>
-          <PersonAvatar name={face} size={JOIN_FACE} />
-        </View>
+        <PersonAvatar key={`${i}-${face}`} name={face} size={JOIN_FACE} />
       ))}
-    </View>
+    </FacePile>
   ) : (
     <Tile icon="bell" size={LIST_AVATAR} />
   );
@@ -717,14 +751,15 @@ const WaitingRow = memo(function WaitingRow({
         onPress={href || web ? open : undefined}
         onTouchStart={href ? () => warm(href) : undefined}
         accessibilityRole="button"
-        accessibilityLabel={[wants?.whole ?? name, wants ? placeOf(n) : sub].filter(Boolean).join(", ")}
+        accessibilityLabel={words.label}
         unread={unread}
         leading={leading}
         {...(!who && join ? { leadingSize: JOIN_FACE } : {})}
-        title={wants?.title || name || title}
+        title={words.title}
         titleLines={2}
         time={when.short(asked)}
-        sub={name ? sub || null : placeOf(n) || null}
+        trailing={<Chip size="sm" label={words.badge} tone="wait" />}
+        sub={words.sub || null}
       />
       {/* A person asks for more (ADR 0141): raised or refused right here, under the row. */}
       {card.kind === "limit" ? (
@@ -961,14 +996,12 @@ export const ActivityRow = memo(function ActivityRow({
     return tt(w.key, { ...w.values, defaultValue: w.fallback ? tt(w.fallback) : otherwise });
   };
   // An approval whose request is known says what the agent wants to do: "Ada" over "Wants to update …" (ADR 0273),
-  // and under it only who asked while nobody watched (its title is that line now).
+  // and under it who asked while nobody watched, then the agent's why (as the web's row).
   const wants = approval ? approvalDoingLine(t, names, approvalDoing(t, approval, i18n.language), i18n.language) : null;
   const origin = wants ? approvalOriginWords({ origin: n.latest.origin }) : null;
   // A GIF or a sticker with no words says which (ADR 0091).
   const line = wants
-    ? origin
-      ? say(origin)
-      : ""
+    ? [origin ? say(origin) : "", n.latest.text ?? ""].filter(Boolean).join(" · ")
     : subtitleOf(
         n,
         say,
@@ -1137,6 +1170,12 @@ export const ActivityRow = memo(function ActivityRow({
           <TalkRequestActions n={n} />
         </View>
       ) : null}
+      {/* Agents paused to check with the person: they go on from here. */}
+      {stretchPauseMessageOf(n) ? (
+        <View style={styles.change}>
+          <StretchContinueNotice n={n} />
+        </View>
+      ) : null}
       {/* A person asks for more (ADR 0141): raised or refused right here. */}
       {n.kind === "usage_limit" && n.latest.statusTo === "request" && !n.doneAt ? (
         <View style={styles.change}>
@@ -1182,8 +1221,6 @@ const styles = StyleSheet.create({
   cards: { paddingHorizontal: 16, paddingVertical: 6 },
   // What is decided right under a row starts at the row's words (the text column at 80), not under its face.
   change: { paddingLeft: LIST_INSET, paddingRight: 16, paddingBottom: 12 },
-  faces: { flexDirection: "row" },
-  overlap: { marginLeft: -6 },
   divider: { position: "absolute", top: 0, left: LIST_INSET, right: 0, height: StyleSheet.hairlineWidth },
   more: { alignItems: "center", paddingTop: 20, paddingBottom: 8 },
 });

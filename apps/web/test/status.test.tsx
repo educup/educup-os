@@ -6,6 +6,7 @@ setupDom();
 import { type AgentStatus, keys, type StatusInput } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
+import { pinClockInDescribe } from "./clock";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { renderApp, renderPage, screen, settle } from "./render";
 
@@ -34,14 +35,14 @@ const press = async (el: Element, key: string) => {
   await settle(2);
 };
 /**
- * The account menu (Enter on the row, focus on my face, ↓ to "Definir status") → its menu beside (→) → what I'm up
- * to: "O que você está fazendo?", or my line once I wrote one.
+ * The account menu (Enter on the row puts focus on its first option, "Definir status") → its menu beside (→) → what
+ * I'm up to: "O que você está fazendo?", or my line once I wrote one.
  */
 const openDialog = async () => {
   const row = account();
   await act(async () => row.focus());
   await press(row, "Enter");
-  await press(document.activeElement as HTMLElement, "ArrowDown");
+  expect(document.activeElement?.textContent).toContain("Definir status");
   await press(document.activeElement as HTMLElement, "ArrowRight");
   const status = screen().getAllByRole("menu")[1] as HTMLElement;
   await click(within(status).getByRole("menuitem"));
@@ -60,7 +61,7 @@ describe("Definir status", () => {
     expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Disponível");
     expect(badgeOf(account())).toBe("online");
     const dialog = await openDialog();
-    expect(dialog.textContent).toContain("Como as pessoas te veem");
+    expect(dialog.textContent).not.toContain("Como as pessoas te veem");
     expect(
       within(dialog)
         .getByRole("radio", { name: /^Online/ })
@@ -78,11 +79,8 @@ describe("Definir status", () => {
         .getAttribute("aria-checked"),
     ).toBe("true");
     expect(within(dialog).getByRole("combobox", { name: "Limpar depois de" }).textContent).toContain("1 hora");
-    // The preview: how the others will see you.
-    const preview = dialog.querySelector(".status-preview");
-    expect(preview?.textContent).toContain("📅");
-    expect(preview?.textContent).toContain("Em reunião");
-    expect(badgeOf(preview)).toBe("busy");
+    // No preview of yourself: the field and the choice say it.
+    expect(dialog.querySelector(".status-preview")).toBeNull();
 
     const before = Date.now();
     await click(within(dialog).getByRole("button", { name: "Salvar" }));
@@ -135,11 +133,16 @@ describe("Definir status", () => {
     expect(account().querySelector(".sidebar__user-line")?.textContent).toBe("Disponível");
   });
 
-  test("Aparecer como alone: hidden, the preview says others see you offline; the toast, how you appear", async () => {
+  test("Aparecer como alone: hidden, its tip says others see you offline; the toast, how you appear", async () => {
     const { state } = await go(`c/${ENG_ID}`);
     const dialog = await openDialog();
     await click(within(dialog).getByRole("radio", { name: /^Oculto/ }));
-    expect(dialog.querySelector(".status-preview")?.textContent).toContain("Para os outros você está offline");
+    expect(
+      within(dialog)
+        .getByRole("radio", { name: /^Oculto/ })
+        .closest("label")
+        ?.getAttribute("title"),
+    ).toBeTruthy();
     await click(within(dialog).getByRole("button", { name: "Salvar" }));
     await settle(4);
     expect(setStatusCalls(state)).toEqual([[ORG_ID, { availability: "hidden", status: null }]]);
@@ -200,6 +203,9 @@ test("repeated faces share the presence queries and only the changed agent redra
 });
 
 describe("where a status shows", () => {
+  // A status ending at 23:59 today must still be active in the last minute of a CI day.
+  pinClockInDescribe();
+
   test("a hidden person reads offline to everyone else: the badge, the row, the card", async () => {
     const state = seedState();
     state.online.add("u-joao");

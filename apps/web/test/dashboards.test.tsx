@@ -12,13 +12,15 @@ import {
   createFakeApi,
   type FakeState,
   fakeDashboardsOf,
+  meWithRole,
   NOW,
   ORG_ID,
   seedState,
   withRightHand,
 } from "./fake-api";
 import type { FakeDashboards } from "./fakes/dashboards";
-import { renderApp, screen, settle } from "./render";
+import { pick } from "./new-agent-flow";
+import { openRoutine, renderApp, routineRow, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -104,7 +106,7 @@ describe("Dashboards: in the sidebar's More, and the list (ADR 0135 §14)", () =
     const home = within(section("Meu Início")).getByRole("link", { name: /Meu Início/ });
     expect(home.getAttribute("href")).toBe(`/org/${ORG_ID}/home`);
     const workspace = section("Do workspace");
-    // Its heading is its name and count: who sees it is the group's name already.
+    // Its heading is its name: who sees it is the group's name already.
     expect(workspace.textContent).not.toContain("todo mundo vê");
     expect(within(workspace).getByRole("link", { name: "Acme hoje" }).textContent).toContain("Criado por você");
     const roles = section("Dos seus cargos");
@@ -118,16 +120,6 @@ describe("Dashboards: in the sidebar's More, and the list (ADR 0135 §14)", () =
     expect(tiles).toHaveLength(1);
     expect((tiles[0] as HTMLElement).style.gridColumn).toBe("span 4");
     expect(document.querySelector(".db-group__only")).toBeNull();
-  });
-
-  test("a thumbnail's tiles stay inside the picture: an empty board's dashed tile fills it, a third row fits", async () => {
-    const css = (await Bun.file(new URL("../src/pages/dashboards.css", import.meta.url).pathname).text()).replace(
-      /\/\*[\s\S]*?\*\//g,
-      "",
-    );
-    // 96px tall with 12px of padding: two 26px rows and a gap leave 16px, too little for a third whole one.
-    expect(css).toMatch(/\.db-thumb \{[^}]*grid-auto-rows: minmax\(0, 26px\);/);
-    expect(css).toMatch(/\.db-thumb:has\(> \.db-thumb__tile--empty\) \{\s*grid-auto-rows: 1fr;/);
   });
 
   test("only My Home: under it the right hand says what a dashboard is, with Novo painel and an ask to it", async () => {
@@ -166,9 +158,12 @@ describe("a board's page", () => {
         owner: { kind: "person", id: "u-walter", name: "Walter" },
       });
     });
-    expect(screen().getByRole("heading", { name: "Metas", level: 1 })).toBeTruthy();
+    const title = screen().getByRole("heading", { name: "Metas", level: 1 });
+    // Visibility follows the title in its own line of type, outside the heading's accessible name.
+    const visibility = screen().getByRole("button", { name: "Quem vê" });
+    expect(title.nextElementSibling).toBe(visibility);
     expect(screen().getByText("O que importa neste trimestre.")).toBeTruthy();
-    const meta = document.querySelector(".db-meta") as HTMLElement;
+    const meta = document.getElementById(visibility.getAttribute("aria-describedby") ?? "") as HTMLElement;
     expect(meta.textContent).toContain("Todo o workspace");
     expect(meta.textContent).toContain("Criado por você");
     // Portuguese counts 0 as one ("0 widget").
@@ -361,8 +356,8 @@ describe("a board on Início (ADR 0135 §18)", () => {
     expect(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Tirar do Início" })).toBeTruthy();
   });
 
-  test("Início shows the board, Painéis in its header; Dashboards marks it and My Home is a page", async () => {
-    await open(`/org/${ORG_ID}/home`, (fake) => {
+  test("Home shows the board with a switcher leading to the full list and My Home", async () => {
+    const { router } = await open(`/org/${ORG_ID}/home`, (fake) => {
       metas(fake);
       fake.homeDashboardId = "dash-m";
     });
@@ -374,15 +369,90 @@ describe("a board on Início (ADR 0135 §18)", () => {
     expect(grids[0]?.textContent).toContain("Esperando você");
     expect(grids[0]?.textContent).toContain("Receita hoje");
     const head = document.querySelector(".ac-pagehead__actions") as HTMLElement;
-    expect(within(head).getByRole("link", { name: "Painéis" }).getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
-    cleanup();
-    await open(`/org/${ORG_ID}/dashboards`, (fake) => {
-      metas(fake);
-      fake.homeDashboardId = "dash-m";
-    });
+    const picker = within(head).getByRole("combobox", { name: "Trocar painel" });
+    expect(picker.textContent).toContain("Metas");
+    await pick(picker, "Ver todos os painéis");
+    await settle(6);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dashboards`);
     const home = within(section("Meu Início")).getByRole("link", { name: /Meu Início/ });
     expect(home.getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards/home`);
     expect(within(section("Só seus")).getByRole("link", { name: "Metas" }).textContent).toContain("No Início");
+  });
+
+  const switcher = () => screen().getByRole("combobox", { name: "Trocar painel" });
+  const team = (fake: FakeDashboards) => {
+    metas(fake);
+    fake.addBoard({ id: "team", title: "Vendas", audience: "workspace" });
+    fake.addWidget("team", { agentId: ADA_ID, title: "Pedidos", layout: { position: 0, w: 4, h: 2 } });
+    fake.defaultDashboardId = "team";
+  };
+
+  test("switch between the default, a personal dashboard and My Home without leaving Home", async () => {
+    const { fake, router } = await open(`/org/${ORG_ID}/home`, team);
+    expect(section("Vendas").textContent).toContain("Pedidos");
+    await click(screen().getByRole("button", { name: "Organizar" }));
+    await pick(switcher(), /^Metas/);
+    await settle(4);
+    expect(section("Metas").textContent).toContain("Receita hoje");
+    expect(screen().getByRole("button", { name: "Organizar" })).toBeTruthy();
+    expect(fake.homeDashboardId).toBe("dash-m");
+    await pick(switcher(), /^Meu Início/);
+    await settle(4);
+    expect(fake.homeDashboardId).toBeNull();
+    expect(switcher().textContent).toContain("Meu Início");
+    expect(screen().queryByText("Receita hoje")).toBeNull();
+    await pick(switcher(), /^Padrão do workspace/);
+    await settle(4);
+    expect(fake.homeDashboardId).toBeUndefined();
+    expect(section("Vendas").textContent).toContain("Pedidos");
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/home`);
+  });
+
+  test("an administrator confirms setting and clearing a shared default, preserving a personal choice", async () => {
+    const { fake } = await open(`/org/${ORG_ID}/home`, (f) => {
+      team(f);
+      f.defaultDashboardId = null;
+      f.homeDashboardId = "team";
+    });
+    const set = "Definir como padrão para todos";
+    const clear = "Remover padrão para todos";
+    const confirm = () => within(screen().getByRole("dialog", { name: "Vendas" }));
+    await pick(switcher(), set);
+    expect(fake.defaultDashboardId).toBeNull();
+    await click(confirm().getByRole("button", { name: "Cancelar" }));
+    expect(fake.defaultDashboardId).toBeNull();
+    for (const action of [set, clear]) {
+      await pick(switcher(), action);
+      await click(confirm().getByRole("button", { name: action }));
+      await settle(4);
+      expect(fake.defaultDashboardId).toBe(action === set ? "team" : null);
+      expect(fake.homeDashboardId).toBe("team");
+      expect(section("Vendas").textContent).toContain("Pedidos");
+    }
+  });
+
+  test("a member can choose a board but cannot change the workspace default", async () => {
+    const member = seedState();
+    meWithRole(member, []);
+    await open(`/org/${ORG_ID}/home`, team, member);
+    await key(switcher(), "Enter");
+    const menu = within(screen().getByRole("listbox"));
+    expect(menu.queryByRole("option", { name: /para todos/ })).toBeNull();
+    expect(menu.getByRole("option", { name: /^Metas/ })).toBeTruthy();
+  });
+
+  test("a failed personal choice restores the previous board and the picker", async () => {
+    const { api } = setup(team);
+    api.dashboards.setHome = async () => {
+      throw new Error("Offline");
+    };
+    await renderApp(`/org/${ORG_ID}/home`, { api });
+    await settle(6);
+    await pick(switcher(), /^Metas/);
+    await settle(6);
+    expect(switcher().textContent).toContain("Vendas");
+    expect(section("Vendas").textContent).toContain("Pedidos");
+    expect(screen().queryByText("Receita hoje")).toBeNull();
   });
 });
 
@@ -419,7 +489,7 @@ const routine = (over: Partial<Routine> & Pick<Routine, "id" | "name">): Routine
 });
 
 describe("Routines: a widget's routine", () => {
-  test("reads as its widget, tagged; Open widget instead of Edit; no copy; its fields stay as they are", async () => {
+  test("reads as its widget; Open widget instead of Edit; no copy; its fields stay as they are", async () => {
     const s = setup();
     const list = [
       routine({
@@ -431,14 +501,11 @@ describe("Routines: a widget's routine", () => {
     const api = { ...s.api, routines: { ...s.api.routines, list: async () => structuredClone(list) } };
     const view = await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    const card = screen().getByRole("article", { name: "PRs esperando revisão" });
-    // Two lines: its name, then when it runs; no "Widget" chip (the trigger's icon is the widget's grid).
-    expect(card.textContent).toContain("A cada hora");
-    expect(card.querySelector(".ac-chip")).toBeNull();
-    expect(card.textContent).not.toContain("Drive");
-    const trigger = within(card).getByRole("button", { name: "Mais ações: PRs esperando revisão" });
-    trigger.focus();
-    await key(trigger, "Enter");
+    const row = routineRow("PRs esperando revisão");
+    expect(row.textContent).toContain("A cada hora");
+    expect(row.querySelector(".ac-chip")).toBeNull();
+    expect(row.textContent).not.toContain("Drive");
+    await act(async () => fireEvent.contextMenu(row));
     const menu = screen().getByRole("menu");
     expect(within(menu).queryByRole("menuitem", { name: "Editar" })).toBeNull();
     expect(within(menu).queryByRole("menuitem", { name: "Duplicar" })).toBeNull();
@@ -460,13 +527,7 @@ describe("Routines: a widget's routine", () => {
     const api = { ...s.api, routines: { ...s.api.routines, list: async () => structuredClone(list) } };
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(
-      within(screen().getByRole("article", { name: "PRs esperando revisão" })).getByRole("button", {
-        name: "PRs esperando revisão",
-      }),
-    );
-    await settle(6);
-    const page = screen().getByRole("dialog", { name: "PRs esperando revisão" });
+    const page = await openRoutine("PRs esperando revisão");
     expect(page.textContent).toContain("O widget “PRs esperando revisão”");
     expect(page.textContent).toContain("Atualiza o widget dela, sem mensagem");
     expect(page.textContent).toContain("O que mostra, quando atualiza e quem cuida mudam pelo widget.");

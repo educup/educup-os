@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { createAnthropicProvider } from "./anthropic";
 import { endpointWindowWithin, modelInfo, parseCustomModel } from "./catalog";
+import { type ModelLimits, readModelLimits } from "./model-limits";
 import { openAIImages } from "./openai";
 import { createOpenRouterProvider } from "./openrouter";
 import { type Endpoint, type ModelProvider, type ModelResult, ProviderError } from "./types";
@@ -17,11 +18,10 @@ const MODEL_ID = /^[\w.:/@+-]{1,200}$/;
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : null);
 
-/** A model an endpoint lists, with its context window when the list names one. */
-export interface EndpointListedModel {
+/** A model an endpoint lists, with its context window and other limits when the list names them. */
+export interface EndpointListedModel extends Omit<ModelLimits, "images"> {
   id: string;
   label?: string;
-  contextWindow?: number;
   images?: true;
 }
 
@@ -36,7 +36,6 @@ function listedReadsImages(r: Raw): boolean {
   if (obj(obj(r.model_spec)?.capabilities)?.supportsVision === true) return true;
   return r.supports_vision === true;
 }
-
 /**
  * The model ids an endpoint lists: `{ data: [{ id }] }` (OpenAI's and Anthropic's `GET /v1/models`, LiteLLM, vLLM,
  * LM Studio, Ollama's `/v1`), or Ollama's own `{ models: [{ model | name }] }`, with `images` where the row says the
@@ -53,39 +52,19 @@ export function parseEndpointModels(body: unknown): EndpointListedModel[] {
     const id = r && [r.id, r.model, r.name].find((v): v is string => typeof v === "string");
     if (!id || !MODEL_ID.test(id) || seen.has(id)) continue;
     seen.add(id);
-    const name = r.display_name;
-    const window = windowOfRow(r);
+    const name = r.display_name ?? (id !== r.name ? r.name : undefined);
+    const { contextWindow, images: _listed, ...limits } = readModelLimits(r);
+    const window = endpointWindowWithin(contextWindow) ?? endpointWindowWithin(obj(r.top_provider)?.context_length);
     out.push({
       id,
       ...(typeof name === "string" && name.trim() && name.length <= 120 ? { label: name.trim() } : {}),
+      ...limits,
       ...(window ? { contextWindow: window } : {}),
       ...(listedReadsImages(r) ? { images: true as const } : {}),
     });
     if (out.length >= MAX_LISTED) break;
   }
   return out;
-}
-
-const positive = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : undefined);
-
-/**
- * The context window a model list's row names: `context_length` (OpenRouter, LiteLLM, many gateways),
- * `context_window`, vLLM's `max_model_len`, `max_context_length`, Google's `inputTokenLimit`, LiteLLM's
- * `max_input_tokens`, or the same under `top_provider`. Undefined when it names none in range.
- */
-function windowOfRow(row: Raw): number | undefined {
-  const top = obj(row.top_provider);
-  return [
-    row.context_length,
-    row.context_window,
-    row.max_model_len,
-    row.max_context_length,
-    row.inputTokenLimit,
-    row.max_input_tokens,
-    top?.context_length,
-  ]
-    .map(endpointWindowWithin)
-    .find((v) => v !== undefined);
 }
 
 /**
@@ -99,24 +78,12 @@ export function endpointOutputLimit(body: unknown, model: string): number | null
   const rows = Array.isArray(root?.data) ? root.data : Array.isArray(root?.models) ? root.models : [];
   const row = rows.map(obj).find((r) => r && [r.id, r.model, r.name].includes(model));
   if (!row) return null;
-  const out =
-    positive(row.max_output_tokens) ??
-    positive(row.max_completion_tokens) ??
-    positive(obj(row.top_provider)?.max_completion_tokens) ??
-    positive(row.max_tokens) ??
-    positive(row.output_token_limit) ??
-    positive(row.outputTokenLimit);
-  if (out) return out;
-  const window =
-    positive(row.context_length) ??
-    positive(row.context_window) ??
-    positive(row.max_model_len) ??
-    positive(row.max_context_length);
-  return window ? Math.floor(window / 4) : null;
+  const { contextWindow, maxOutputTokens } = readModelLimits(row);
+  return maxOutputTokens ?? (contextWindow ? Math.max(1, Math.floor(contextWindow / 4)) : null);
 }
 
 /** A response's body as JSON, read up to `max` bytes: a longer one fails. */
-async function cappedJson(res: Response, max: number): Promise<unknown> {
+export async function cappedJson(res: Response, max: number): Promise<unknown> {
   const reader = res.body?.getReader();
   if (!reader) return null;
   const chunks: Uint8Array[] = [];
@@ -262,6 +229,7 @@ export function createCustomProvider(
       const { endpoint } = streamOptions;
       const parsed = parseCustomModel(request.model);
       if (!endpoint || !parsed) throw new ProviderError("this model has no endpoint", false);
+      const info = modelInfo(request.model);
       const extra = endpointHeaders(endpoint.baseURL, streamOptions.session ?? crypto.randomUUID(), options.version);
       const http = extra ? withHeaders(bounded, extra) : bounded;
       // The admin marked this model as one that reads pictures (ADR 0146 §7): a tool result's pictures go to it.
@@ -275,12 +243,19 @@ export function createCustomProvider(
                 toolChoiceAny: false,
                 images: pictures === undefined && /claude/i.test(parsed.model),
                 pictures,
+                efforts: info?.efforts,
               },
               fetch: http,
               maxRetries: options.maxRetries,
             })
           : createOpenRouterProvider({
-              compatible: { id: "custom", baseURL: endpoint.baseURL, images: pictures },
+              compatible: {
+                id: "custom",
+                baseURL: endpoint.baseURL,
+                images: pictures,
+                modelId: request.model,
+                info,
+              },
               fetch: http,
               maxRetries: options.maxRetries,
             });

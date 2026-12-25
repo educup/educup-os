@@ -19,13 +19,9 @@ test("with reduced motion nothing moves: every animation in the app's sheets sit
   }
 });
 
-test("a side panel slides in on the drawer curve and out faster, its scrim fading with it", async () => {
-  const css = uncommented(await read("src/components/threads/threads.css"));
-  const motion = [...css.matchAll(NO_PREFERENCE)].map(([block]) => block).join("\n");
-  expect(motion).toContain("animation: thread-panel-in var(--dur-panel) var(--drawer)");
-  expect(motion).toContain("animation: thread-panel-out var(--dur-base) var(--out) forwards");
-  expect(motion).toContain("animation: thread-scrim-in var(--dur-panel) var(--out)");
-  expect(motion).toMatch(/\[data-swap\][^{]*\{\s*animation: none/);
-  // From past the window's right edge, opaque the whole way (a card sliding in, not a fade).
-  expect(css).toMatch(/@keyframes thread-panel-in \{\s*from \{\s*transform: translateX\(calc\(100% \+ 10px\)\);\s*\}/);
+test("docking the members panel moves nothing and keeps its grip under reduced motion", async () => {
+  const css = uncommented(await read("src/components/side-column.css"));
+  const still = css.replace(/@media [^{]*prefers-reduced-motion: no-preference[^{]*\{[\s\S]*?\n\}/g, "");
+  expect(still).not.toMatch(/animation:\s*side-sheet/);
+  expect(still).not.toMatch(/\[data-entering\]\s*\+\s*\.side-col-grip/);
 });

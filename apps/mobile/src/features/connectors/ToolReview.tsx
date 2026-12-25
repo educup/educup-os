@@ -129,7 +129,6 @@ export function ConnectionTools({
       ) : (
         <ToolGroups tools={tools} levelOf={(x) => x.level} />
       )}
-      {target.kind === "catalog" ? <GroupedFooter>{t("toolReview.catalogLead", { name })}</GroupedFooter> : null}
     </>
   );
 }
@@ -486,7 +485,7 @@ function ToolGroups({
         </View>
       ))}
       {groups.length === 0 && query ? (
-        <GroupedFooter>{t("toolReview.noMatch", { q: query })}</GroupedFooter>
+        <GroupedFooter>{t("common.noMatch", { q: query })}</GroupedFooter>
       ) : anyNew ? (
         <GroupedFooter>{t("mobile.connectors.review.newHelp")}</GroupedFooter>
       ) : null}
@@ -612,7 +611,7 @@ function ToolList({
       <View>
         {rows.length > 0 ? <GroupedList>{rows.map(row)}</GroupedList> : null}
         {rows.length === 0 && searching ? (
-          <GroupedFooter>{t("toolReview.noMatch", { q: query.trim() })}</GroupedFooter>
+          <GroupedFooter>{t("common.noMatch", { q: query.trim() })}</GroupedFooter>
         ) : anyNew ? (
           <GroupedFooter>{t("mobile.connectors.review.newHelp")}</GroupedFooter>
         ) : null}

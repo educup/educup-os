@@ -212,7 +212,7 @@ async function main() {
   };
 
   // ── The browser ──
-  browser = await launch(findChrome(), join(work, "chrome"), false, true);
+  browser = await launch(findChrome(), join(work, "chrome"), false, false);
   const { send, on } = browser;
   const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });

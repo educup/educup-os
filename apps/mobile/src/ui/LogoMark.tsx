@@ -7,7 +7,7 @@ export function LogoMark({ size }: { size: number; sky?: SkyPair }) {
       source={require("../../assets/images/splash-icon.png")}
       style={{ width: size, height: size }}
       accessibilityElementsHidden
-      importantForAccessibility="no"
+      importantForAccessibility="no-hide-descendants"
     />
   );
 }

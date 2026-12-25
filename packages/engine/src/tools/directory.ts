@@ -2,6 +2,7 @@ import type { MissingConnector } from "../connectors/listing";
 import { cutText } from "../format";
 import { oneLine } from "../mail/text";
 import { place } from "../places";
+import { findPlugins } from "../plugins/context";
 import { PASS_TOOL } from "../reply-policy";
 import { type DirectoryRole, directoryRole, registerDirectoryRole } from "./directory-roles";
 import type { JsonSchema } from "./json-schema";
@@ -27,8 +28,15 @@ export const DIRECTORY_MAX_CHARS = 100_000;
 /** Matches `find_tools` returns by default, and at most. */
 export const FIND_DEFAULT = 8;
 export const FIND_MAX = 20;
-/** A match's input schema in the result, at most (characters). */
+/** A match's description and input schema in the result, at most (characters). */
+const SAID_CHARS = 300;
 const SCHEMA_CHARS = 1_500;
+/**
+ * The same for the best match, the one most likely called next: whole. A cut schema loses its last fields, and an agent
+ * that never saw them finds them out by failing (`browser_do`'s steps, 4,000 characters, took it five calls).
+ */
+const BEST_SAID_CHARS = 3_000;
+export const WHOLE_SCHEMA_CHARS = 9_000;
 /** Listed tools whose input an `EVERY_TOOL` search shows: the best matches only, so an answer stays small. */
 const EVERY_INPUTS = 3;
 
@@ -141,6 +149,10 @@ function unknownTool(
   all: ReadonlyMap<string, ToolDefinition>,
   within: DirectoryRole | null,
 ) {
+  const find = within?.prefix ? directoryName(within.prefix, "find") : ON_DEMAND_FIND;
+  // A use_tool call that named no tool by any key it is read by (`useToolInput`): how to name one.
+  if (within && !name)
+    return `Name the tool in "tool" and give its input in "arguments". Find the exact name with ${find}.`;
   const head = within ? `No ${within.label} tool named "${name}".` : `Unknown tool ${name}`;
   const near = nearNames(name, [...all.keys(), ...shown.filter((t) => Boolean(directoryRole(t))).map((t) => t.name)]);
   const via = (exact: string) => {
@@ -153,9 +165,38 @@ function unknownTool(
   const end = within ? "" : ".";
   if (near.length === 1) return `${head}${end} The exact name is ${near[0]}${via(near[0] as string)}.`;
   if (near.length > 1) return `${head}${end} Exact names close to it: ${near.join(", ")}.`;
-  return within
-    ? `${head} Find the exact name with ${within.prefix ? directoryName(within.prefix, "find") : ON_DEMAND_FIND}.`
-    : head;
+  return within ? `${head} Find the exact name with ${find}.` : head;
+}
+
+/** The keys a `use_tool` call names its tool by: ours first, then how models spell it when they guess. */
+const TOOL_KEYS = ["tool", "ToolName", "toolName", "tool_name", "name"] as const;
+/** The keys a `use_tool` call gives the tool's input by, the same way. */
+const ARGUMENT_KEYS = ["arguments", "Arguments", "args", "input", "parameters"] as const;
+
+const objectOf = (value: unknown): Record<string, unknown> | null => {
+  if (typeof value === "string" && value.trim().startsWith("{")) {
+    try {
+      return objectOf(JSON.parse(value));
+    } catch {
+      return null;
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+};
+
+/**
+ * The tool a `use_tool` call names and its input. Models don't all spell the schema's keys (`{"ToolName": …,
+ * "Arguments": {…}}`), nor give the input as an object (a JSON string of one): read as the call meant it, never as a
+ * tool named "".
+ */
+export function useToolInput(input: Record<string, unknown>): { named: string; args: Record<string, unknown> } {
+  const key = TOOL_KEYS.find((k) => typeof input[k] === "string" && (input[k] as string).trim());
+  const named = key ? (input[key] as string).trim() : "";
+  for (const k of ARGUMENT_KEYS) {
+    const args = objectOf(input[k]);
+    if (args) return { named, args };
+  }
+  return { named, args: {} };
 }
 
 /**
@@ -184,14 +225,13 @@ export function resolveCall<C extends { name: string; input: Record<string, unkn
       return { call: listed.name === current.name ? current : { ...current, name: listed.name }, find: listed };
     }
     if (hop === 3) break;
-    const named = typeof current.input.tool === "string" ? current.input.tool : "";
+    const { named, args } = useToolInput(current.input);
     const spelled = spellings(role, named);
-    const args = current.input.arguments;
     current = {
       ...current,
       // The directory's own first, then any tool by those names: one the agent may not use is refused as itself.
       name: resolveDirectoryTool(role, named)?.name ?? spelled.find((n) => all.has(n)) ?? (spelled[0] as string),
-      input: args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {},
+      input: args,
     };
     within = role;
   }
@@ -286,13 +326,14 @@ function directoryTools(
  * and the loaded ones go as they are; the rest sit behind one directory of
  * their own, `find_tools` / `use_tool`, at the end of the list. Without
  * `loaded` every tool goes. `blocked`: what that `find_tools` also names as
- * not allowed yet (the gateway's, when it runs a call).
+ * not allowed yet (the gateway's, when it runs a call); null: that search names these tools alone, no plugin and no
+ * teammate either.
  */
 export function presentTools(
   tools: ToolDefinition[],
   sensitive: IsSensitive = (t) => t.sensitive === true,
   loaded?: readonly string[] | null,
-  blocked?: BlockedTools,
+  blocked?: BlockedTools | null,
 ): ToolDefinition[] {
   if (loaded?.includes(EVERY_TOOL)) {
     if (tools.length === 0) return [];
@@ -319,7 +360,7 @@ export function presentTools(
   }
   const byConnection = new Map<string, ToolDefinition[]>();
   for (const t of tools) {
-    if (!t.connectionId) continue;
+    if (!t.connectionId || t.wraps) continue;
     const group = byConnection.get(t.connectionId) ?? [];
     group.push(t);
     byConnection.set(t.connectionId, group);
@@ -340,7 +381,7 @@ export function presentTools(
   const out: ToolDefinition[] = [];
   const placed = new Set<string>();
   for (const t of tools) {
-    const pair = t.connectionId ? big.get(t.connectionId) : undefined;
+    const pair = t.connectionId && !t.wraps ? big.get(t.connectionId) : undefined;
     if (!pair) out.push(t);
     else if (t.connectionId && !placed.has(t.connectionId)) {
       placed.add(t.connectionId);
@@ -397,10 +438,12 @@ export const RARE_TOOLS: ReadonlySet<string> = new Set([
   "offer_install_skill",
   "update_skill_from_source",
   "create_skill",
+  "change_skill_scope",
   "read_conversation",
   "read_call_transcript",
   "send_feedback",
   "offer_feedback",
+  "offer_contact_us",
 ]);
 const RARE_GROUP = "more";
 
@@ -410,8 +453,11 @@ const RARE_GROUP = "more";
  */
 export const DASHBOARD_TOOLS: ReadonlySet<string> = new Set([
   "list_dashboards",
+  "read_widget",
   "create_dashboard",
   "create_widget",
+  "edit_widget",
+  "refresh_widget",
   "share_dashboard",
 ]);
 const DASHBOARD_GROUP = "dashboards";
@@ -513,6 +559,38 @@ export const listsEveryTool = (ctx: { loadedGroups?: readonly string[] | null })
   ctx.loadedGroups?.includes(EVERY_TOOL) === true;
 
 /**
+ * The groups a run lists so its tools fit `max`, a provider's cap on tools per request: `loaded` itself when they fit
+ * (null too), else its groups dropped from the last (a judge's choice lists the ones the conversation used and its
+ * best picks first), the rest behind `find_tools`. No groups chosen (null, or every tool) counts as every group in the
+ * order they come. When the core groups alone are over, `[]`: `capTools` cuts the rest.
+ */
+export function groupsWithin(
+  tools: ToolDefinition[],
+  sensitive: IsSensitive = (t) => t.sensitive === true,
+  loaded: readonly string[] | null | undefined,
+  max: number,
+): readonly string[] | null | undefined {
+  if (presentTools(tools, sensitive, loaded).length <= max) return loaded;
+  const groups = loaded && !loaded.includes(EVERY_TOOL) ? [...loaded] : deferrableGroups(tools).map((g) => g.key);
+  while (groups.length > 0) {
+    groups.pop();
+    if (presentTools(tools, sensitive, groups).length <= max) return groups;
+  }
+  return groups;
+}
+
+/**
+ * At most `max` of a run's tools, as a provider takes them: `find_tools` / `use_tool` kept, then the others in order.
+ * One cut still runs when called by its name: the gateway resolves a call among every granted tool (`resolveCall`).
+ */
+export function capTools<T extends { name: string }>(tools: T[], max: number): T[] {
+  if (tools.length <= max) return tools;
+  const pair = tools.filter((t) => t.name === ON_DEMAND_FIND || t.name === ON_DEMAND_USE);
+  const rest = tools.filter((t) => t.name !== ON_DEMAND_FIND && t.name !== ON_DEMAND_USE);
+  return [...rest.slice(0, Math.max(0, max - pair.length)), ...pair];
+}
+
+/**
  * The directory of a run's tools not loaded yet: `find_tools` searches them
  * (BM25, no model call) and `use_tool` runs one by its name, through the
  * gateway like any direct call. Its description names every group, so the
@@ -525,7 +603,7 @@ function onDemandTools(
   tools: ToolDefinition[],
   sensitive: IsSensitive,
   loaded: ToolDefinition[],
-  blocked?: BlockedTools,
+  blocked?: BlockedTools | null,
   /** Every tool is listed (`EVERY_TOOL`): the groups the agent has, named the same in every run. */
   every?: string[],
 ): ToolDefinition[] {
@@ -534,11 +612,13 @@ function onDemandTools(
   const label = "other";
   // Its search lists a person's own connection's tools (only ever in that person's runs): its call is theirs to read.
   const personal = [...tools, ...loaded].find((t) => t.ownerUserId)?.ownerUserId;
+  const search =
+    "Search by task, or by service or program for plugins. Shows tool names, inputs, approvals and how to request access. Search before saying you can't do something.";
   const find: ToolDefinition = {
     name: ON_DEMAND_FIND,
     description: every
-      ? `Search all your tools${every.length ? ` (the conversation's and ${every.join(", ")})` : ""} by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Call one directly, or with \`${ON_DEMAND_USE}\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`
-      : `More tools you have, loaded when you need them: ${areas.join(", ")}. Find them by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Then run one with \`${ON_DEMAND_USE}\` ({"tool": its name, "arguments": its input}). It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`,
+      ? `Search all your tools${every.length ? ` (the conversation's and ${every.join(", ")})` : ""}. ${search} Call one directly or with \`${ON_DEMAND_USE}\`.`
+      : `More tools available on demand: ${areas.join(", ")}. ${search} Run one with \`${ON_DEMAND_USE}\` ({"tool": its name, "arguments": its input}).`,
     inputSchema: {
       type: "object",
       properties: {
@@ -558,30 +638,38 @@ function onDemandTools(
     },
     scope: "",
     ...(personal ? { ownerUserId: personal } : {}),
-    execute: async (input, ctx) => ({
-      content: findTools(
-        tools,
-        "",
-        label,
-        input,
-        sensitive,
-        every ?? groups.map((g) => g.label),
-        ON_DEMAND_USE,
-        loaded,
-        await blocked?.(),
-        await (async () => {
-          const names = new Set([...tools, ...loaded].map((t) => t.name));
-          const teammates = reachesTeammates(names)
-            ? await import("../team").then((m) => m.teammateMeans(ctx)).catch(() => [])
-            : [];
-          const personal = await import("../workspace-mode")
-            .then((m) => m.isPersonalWorkspace(ctx.db, ctx.orgId))
-            .catch(() => false);
-          return turnMeans(names, teammates, personal);
-        })(),
-        every ? EVERY_INPUTS : 0,
-      ),
-    }),
+    execute: async (input, ctx) => {
+      const names = new Set([...tools, ...loaded].map((t) => t.name));
+      const team =
+        blocked !== null && reachesTeammates(names)
+          ? await import("../team").then((m) => m.reachableTeam(ctx)).catch(() => null)
+          : null;
+      const personal = await import("../workspace-mode")
+        .then((m) => m.isPersonalWorkspace(ctx.db, ctx.orgId))
+        .catch(() => false);
+      const plugins =
+        blocked === null
+          ? ""
+          : await findPlugins(ctx, String(input.query ?? ""), names, team?.agents ?? []).catch(
+              () => "Plugin availability could not be checked. Don't infer that a plugin is missing.",
+            );
+      return {
+        content: findTools(
+          tools,
+          "",
+          label,
+          input,
+          sensitive,
+          every ?? groups.map((g) => g.label),
+          ON_DEMAND_USE,
+          loaded,
+          await blocked?.(),
+          turnMeans(names, team?.labels ?? [], personal),
+          every ? EVERY_INPUTS : 0,
+          plugins,
+        ),
+      };
+    },
   };
   const use: ToolDefinition = {
     name: ON_DEMAND_USE,
@@ -626,7 +714,7 @@ function docOf(t: ToolDefinition, prefix: string) {
   return [...words(name), ...words(name), ...words(t.description), ...words(input)].map(stem);
 }
 
-/** BM25 ranking of the connector's tools for a query (best first, only tools that match). */
+/** BM25 ranking of the connector's tools for a query (best first, only tools that match); one it names in full leads. */
 export function rankTools(tools: ToolDefinition[], prefix: string, query: string): ToolDefinition[] {
   const terms = [...new Set(words(query).map(stem))];
   if (terms.length === 0) return [];
@@ -634,6 +722,12 @@ export function rankTools(tools: ToolDefinition[], prefix: string, query: string
   const avg = docs.reduce((n, d) => n + d.length, 0) / Math.max(docs.length, 1);
   const df = new Map<string, number>();
   for (const d of docs) for (const w of new Set(d)) df.set(w, (df.get(w) ?? 0) + 1);
+  const named = new Set(
+    query
+      .toLowerCase()
+      .split(/[^a-z0-9_]+/)
+      .filter((w) => w.includes("_")),
+  );
   const k1 = 1.2;
   const b = 0.75;
   const scored = docs.map((d, i) => {
@@ -649,14 +743,19 @@ export function rankTools(tools: ToolDefinition[], prefix: string, query: string
   });
   return scored
     .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name))
+    .sort(
+      (a, b) =>
+        Number(named.has(b.tool.name.toLowerCase())) - Number(named.has(a.tool.name.toLowerCase())) ||
+        b.score - a.score ||
+        a.tool.name.localeCompare(b.tool.name),
+    )
     .map((s) => s.tool);
 }
 
 /** A tool's input schema, short enough for a search result: `required` first, so the cut never takes it. */
-export function compactSchema(schema: JsonSchema) {
+export function compactSchema(schema: JsonSchema, max = SCHEMA_CHARS) {
   const text = JSON.stringify({ required: schema.required, ...schema });
-  return text.length > SCHEMA_CHARS ? `${cutText(text, SCHEMA_CHARS)}…` : text;
+  return text.length > max ? `${cutText(text, max)}…` : text;
 }
 
 /** How a person gets a connector the agent lacks, with the place in the app. */
@@ -706,6 +805,7 @@ function findTools(
   blocked: Awaited<ReturnType<BlockedTools>> = { tools: [], ask: null },
   means: string[] = [],
   listedInputs = 0,
+  plugins = "",
 ) {
   const query = typeof input.query === "string" ? input.query : "";
   const limit = Math.min(Math.max(Number(input.limit) || FIND_DEFAULT, 1), FIND_MAX);
@@ -720,18 +820,26 @@ function findTools(
     weak && means.length > 0
       ? `General means you have for "${query}", whatever the words:\n${means.map((m) => `- ${m}`).join("\n")}`
       : "";
-  if (matches.length === 0 && notAllowed.length === 0) {
+  if (matches.length === 0 && notAllowed.length === 0 && !plugins) {
     return `No ${label} tool matches "${query}". Try other words (${areas.slice(0, 12).join(", ")}).${general ? `\n\n${general}` : ""}${toGet ? `\n\n${toGet}` : ""}`;
   }
   const listed = new Set(loaded);
   const lead = matches.findIndex((t) => !listed.has(t));
   const ready = lead < 0 ? matches : matches.slice(0, lead);
   const more = matches.slice(ready.length);
-  const parts: string[] = [];
+  const parts: string[] = plugins ? [plugins] : [];
   const withInput = new Set(matches.slice(0, listedInputs));
-  const listedInput = (t: ToolDefinition) => (withInput.has(t) ? `\n  input: ${compactSchema(t.inputSchema)}` : "");
+  const best = matches[0];
+  const said = (t: ToolDefinition) => cutText(t.description, t === best ? BEST_SAID_CHARS : SAID_CHARS);
+  let cut = false;
+  const inputOf = (t: ToolDefinition) => {
+    const schema = compactSchema(t.inputSchema, t === best ? WHOLE_SCHEMA_CHARS : SCHEMA_CHARS);
+    if (t !== best && schema.endsWith("…")) cut = true;
+    return `\n  input: ${schema}`;
+  };
+  const listedInput = (t: ToolDefinition) => (withInput.has(t) ? inputOf(t) : "");
   if (ready.length > 0) {
-    const names = ready.map((t) => `- ${t.name}: ${cutText(t.description, 300)}${listedInput(t)}`);
+    const names = ready.map((t) => `- ${t.name}: ${said(t)}${listedInput(t)}`);
     // A computer brain's harness may still list what it had when it started: `use_tool` runs these too.
     const them = ready.length > 1 ? "them" : "it";
     parts.push(
@@ -741,14 +849,16 @@ function findTools(
   if (more.length > 0) {
     const lines = more.map((t) =>
       listed.has(t)
-        ? `- ${t.name} (already in your tool list: call it directly): ${cutText(t.description, 300)}${listedInput(t)}`
-        : `- ${t.name}${t.alwaysApproved ? " (always approved: runs without asking)" : sensitive(t) ? " (asks a person's approval; its input includes why)" : ""}: ${cutText(t.description, 300)}\n  input: ${compactSchema(t.inputSchema)}`,
+        ? `- ${t.name} (already in your tool list: call it directly): ${said(t)}${listedInput(t)}`
+        : `- ${t.name}${t.alwaysApproved ? " (always approved: runs without asking)" : sensitive(t) ? " (asks a person's approval; its input includes why)" : ""}: ${said(t)}${inputOf(t)}`,
     );
     // The exact call: a CLI with a `use_tool` of its own (Grok Build) takes a bare "use_tool" for its own.
     parts.push(
       `${label} tools for "${query}" (run one with ${useName}: {"tool": "<its name>", "arguments": {…}}):\n${lines.join("\n")}`,
     );
   }
+  if (cut)
+    parts.push("An input that ends in … is cut: search for that tool's name to see all of it before you call it.");
   // What it does in one sentence, never its input: nothing here is a way to call it.
   const named = (t: ToolDefinition) => `- ${t.name}: ${oneLine(t.description.split(/(?<=[.!?])\s/)[0] ?? "", 200)}`;
   const byPermission = new Map<string, string[]>();

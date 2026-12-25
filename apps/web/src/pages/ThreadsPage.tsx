@@ -2,14 +2,13 @@ import type { ThreadActor, ThreadInfo } from "@agenteschat/client";
 import {
   useChannels,
   useMarkAllThreadsRead,
-  useMissionList,
+  useTasksUnread,
   useThreadList,
   useUnreadThreads,
 } from "@agenteschat/client";
 import { threadWorkState } from "@agenteschat/client/lib/agent-work";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import type { InboxFilter } from "@agenteschat/client/lib/notifications";
-import { can } from "@agenteschat/client/lib/permissions";
 import { threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
 import {
   AvatarStack,
@@ -29,7 +28,7 @@ import {
   PageHeader,
   Refreshing,
   SearchField,
-  Segmented,
+  Tabs,
   Toolbar,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -40,8 +39,6 @@ import { useActors } from "@/components/actors";
 import { useActorFilterOptions, useFilterCopy } from "@/components/filters";
 import { ErrorState, LoadingConversation, LoadingList } from "@/components/Loading";
 import { MissionStatusChip, missionSummaryStatusKey } from "@/components/missions/MissionBits";
-import { NewMissionDialog } from "@/components/missions/MissionDialogs";
-import { MissionsTab } from "@/components/missions/MissionList";
 import { useOrg } from "@/components/org-context";
 import { UnreadCount } from "@/components/Sidebar";
 import { SidePanel } from "@/components/SidePanel";
@@ -50,13 +47,12 @@ import { useAgo } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useRowAction } from "@/hooks/useRowAction";
 import { useRowPaint } from "@/hooks/useRowPaint";
-import { useDocumentTitle } from "@/lib/desktop";
 import { useOpenParam } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
 import "./notifications.css";
 import { threadsOpenOn } from "./opens-on";
-import { TaskViews } from "./TaskViews";
 import { THREAD_TABS, type ThreadsTab } from "./thread-tabs";
 import "./threads.css";
 
@@ -101,7 +97,6 @@ export function ThreadsPage({
   // The thread open in the panel beside the list, in the URL (`?open=…`).
   const [openId, setOpenId] = useOpenParam();
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
-  const [newMission, setNewMission] = useState(false);
   // Channel groups folded by the person (this visit only).
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const toggleGroup = (key: string) =>
@@ -111,13 +106,7 @@ export function ThreadsPage({
       else next.add(key);
       return next;
     });
-  const missions = tab === "missions";
-  useDocumentTitle(missions ? undefined : [t("notifications.title"), t("threads.title"), org.name].join(" · "));
-  // The server's rule. With none yet, the empty state holds the button (the same two lists it reads, unfiltered).
-  const opensMissions = can(org, "post") && can(org, "assign_work");
-  const openMissions = useMissionList(org.id, { status: "open" }, missions);
-  const closedMissions = useMissionList(org.id, { status: "closed" }, missions);
-  const noMissions = missions && openMissions.data?.missions.length === 0 && closedMissions.data?.missions.length === 0;
+  usePageTitle([t("threads.title"), t("notifications.title")]);
   const filters = {
     tab,
     ...(channel[0] ? { channelId: channel[0] } : {}),
@@ -126,13 +115,14 @@ export function ThreadsPage({
     ...(mine ? { mine: true } : {}),
     ...(query ? { q: query } : {}),
   };
-  const list = useThreadList(org.id, filters, !missions);
+  const list = useThreadList(org.id, filters);
 
   const threads = useMemo(() => list.data?.pages.flatMap((p) => p.threads) ?? [], [list.data]);
   const groups = useMemo(() => byPlace(threads), [threads]);
   const controls = useThreadControls();
   const toast = useToast();
-  const unread = useUnreadThreads(org.id).data?.count ?? 0;
+  // The button reads the tasks' conversations too, so it stays while one has something unread.
+  const unread = (useUnreadThreads(org.id).data?.count ?? 0) + useTasksUnread(org.id).unread;
   const markAllRead = useMarkAllThreadsRead(org.id);
   const selected = threads.filter((x) => picked.has(x.id));
   const filtered = Boolean(channel.length || agent.length || needsYou || mine || query);
@@ -184,70 +174,43 @@ export function ThreadsPage({
     if (targets.length > 0) controls.request(targets, action);
   };
 
-  const markAll = !missions && (unread > 0 || markAllRead.isPending) && (
+  const markAll = (unread > 0 || markAllRead.isPending) && (
     <Button variant="default" icon="checks" loading={markAllRead.isPending} onClick={() => markAllRead.mutate()}>
       {t("unreads.markAll")}
-    </Button>
-  );
-  const newMissionButton = missions && opensMissions && !noMissions && (
-    <Button
-      variant={missions ? "primary" : "default"}
-      icon={missions ? "plus" : "flag"}
-      onClick={() => setNewMission(true)}
-    >
-      {t("missions.new.open")}
     </Button>
   );
 
   return (
     <div className="page page--list threads">
-      <div className={cx("threads__main ac-bulkbar-room", !missions && "threads__main--inbox")}>
+      <div className="threads__main ac-bulkbar-room">
         <PageHeader
-          title={missions ? t("missions.title") : t("notifications.title")}
+          title={t("notifications.title")}
           meta={
-            missions ? (
-              t("missions.subtitle")
-            ) : (
-              <Link
-                className="ib-threads"
-                to="/org/$orgId/notifications"
-                params={{ orgId: org.id }}
-                search={{
-                  filter: returnFilter ?? (tab === "following" ? "following" : "all"),
-                  scope: returnFilter ? returnScope : channel[0] ? `channel:${channel[0]}` : undefined,
-                }}
-              >
-                {t("threads.title")} <Icon name="close" size={14} />
-              </Link>
-            )
-          }
-          actions={
-            (markAll || newMissionButton) && (
-              <>
-                {markAll}
-                {newMissionButton}
-              </>
-            )
-          }
-        />
-        <div className="threads-tabs">
-          {missions ? (
-            <TaskViews value="missions" />
-          ) : (
-            <Segmented
-              label={t("threads.tabsLabel")}
-              value={tab}
-              onValueChange={(v) => {
-                setTab(v);
-                setOpenId(null);
+            <Link
+              className="ib-threads"
+              to="/org/$orgId/notifications"
+              params={{ orgId: org.id }}
+              search={{
+                filter: returnFilter ?? (tab === "following" ? "following" : "all"),
+                scope: returnFilter ? returnScope : channel[0] ? `channel:${channel[0]}` : undefined,
               }}
-              options={THREAD_TABS.filter((v) => v !== "missions").map((v) => ({
-                value: v,
-                label: t(`threads.tabs.${v}`),
-              }))}
-            />
-          )}
-        </div>
+            >
+              {t("threads.title")} <Icon name="close" size={14} />
+            </Link>
+          }
+          actions={markAll}
+        />
+        <Tabs
+          label={t("threads.tabsLabel")}
+          value={tab}
+          onValueChange={(v) => {
+            setTab(v);
+            setOpenId(null);
+          }}
+          items={THREAD_TABS.map((v) => ({ value: v, label: t(`threads.tabs.${v}`) }))}
+        >
+          {null}
+        </Tabs>
         {!nothingYet && (
           <Toolbar
             search={
@@ -256,13 +219,7 @@ export function ThreadsPage({
                 onChange={(e) => setQ(e.target.value)}
                 onClear={() => setQ("")}
                 clearLabel={copy.clearSearch}
-                placeholder={
-                  tab === "archived"
-                    ? t("threads.searchArchived")
-                    : missions
-                      ? t("missions.search")
-                      : t("threads.search")
-                }
+                placeholder={t(tab === "archived" ? "threads.searchArchived" : "threads.search")}
                 aria-label={t("threads.search")}
               />
             }
@@ -286,7 +243,6 @@ export function ThreadsPage({
                       clearLabel={copy.clearOf(t("threads.filterChannel"))}
                       searchLabel={copy.searchLabel}
                       searchPlaceholder={copy.searchPlaceholder}
-                      noResults={copy.noResults}
                     />
                   ),
                 },
@@ -304,32 +260,27 @@ export function ThreadsPage({
                       clearLabel={copy.clearOf(t("threads.filterAgent"))}
                       searchLabel={copy.searchLabel}
                       searchPlaceholder={copy.searchPlaceholder}
-                      noResults={copy.noResults}
                     />
                   ),
                 },
-                ...(missions
-                  ? []
-                  : [
-                      {
-                        key: "needsYou",
-                        active: needsYou,
-                        node: (
-                          <FilterToggle icon="waiting" pressed={needsYou} onPressedChange={setNeedsYou}>
-                            {t("threads.needsYou")}
-                          </FilterToggle>
-                        ),
-                      },
-                      {
-                        key: "mine",
-                        active: mine,
-                        node: (
-                          <FilterToggle icon="person" pressed={mine} onPressedChange={setMine}>
-                            {t("threads.mine")}
-                          </FilterToggle>
-                        ),
-                      },
-                    ]),
+                {
+                  key: "needsYou",
+                  active: needsYou,
+                  node: (
+                    <FilterToggle icon="waiting" pressed={needsYou} onPressedChange={setNeedsYou}>
+                      {t("threads.needsYou")}
+                    </FilterToggle>
+                  ),
+                },
+                {
+                  key: "mine",
+                  active: mine,
+                  node: (
+                    <FilterToggle icon="person" pressed={mine} onPressedChange={setMine}>
+                      {t("threads.mine")}
+                    </FilterToggle>
+                  ),
+                },
               ]}
             />
           </Toolbar>
@@ -348,88 +299,75 @@ export function ThreadsPage({
             <span>{t("threads.notes.closed")}</span>
           </p>
         )}
-        {missions && (
-          <MissionsTab
-            filters={{
-              q: query,
-              ...(agent[0] ? { agentId: agent[0].slice("agent:".length) } : {}),
-              ...(channel[0] ? { channelId: channel[0] } : {}),
-            }}
-            onNew={() => setNewMission(true)}
-            onClear={clearFilters}
-          />
-        )}
-        {!missions && (
-          <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
-            {list.isPending && <LoadingList count={5} />}
-            {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
-            {list.isSuccess && threads.length === 0 && (
-              <ThreadsEmpty tab={tab} filtered={filtered} onClear={clearFilters} onAll={() => setTab("all")} />
-            )}
-            {threads.length > 0 && (
-              <div className="ac-groups threads-groups" data-selecting={picked.size > 0 || undefined}>
-                {groups.map((group) => {
-                  const shut = collapsed.has(group.key);
-                  const label = group.dm ? t("threads.dms") : `#${group.name}`;
-                  const ids = group.threads.map((x) => x.id);
-                  const inGroup = ids.filter((id) => picked.has(id)).length;
-                  return (
-                    <section key={group.key} className="threads-group" aria-label={label}>
-                      <GroupHeading
-                        className="threads-group__head"
-                        title={
-                          <button type="button" aria-expanded={!shut} onClick={() => toggleGroup(group.key)}>
-                            <Icon name="chevronDown" size={14} className="threads-group__chev" />
-                            <Icon name={group.dm ? "person" : "channel"} size={14} />
-                            {group.dm ? label : group.name}
-                          </button>
-                        }
-                        count={group.threads.length}
-                        aside={
-                          // While picking, each place picks its own threads at once.
-                          picked.size > 0 && (
-                            <Checkbox
-                              className="threads-group__all"
-                              checked={inGroup === ids.length ? true : inGroup > 0 ? "indeterminate" : false}
-                              onCheckedChange={() =>
-                                setPicked((prev) => {
-                                  const next = new Set(prev);
-                                  for (const id of ids) {
-                                    if (inGroup === ids.length) next.delete(id);
-                                    else next.add(id);
-                                  }
-                                  return next;
-                                })
-                              }
-                              aria-label={t("threads.selectGroup", { place: label, count: ids.length })}
-                            />
-                          )
-                        }
-                      />
-                      {!shut && (
-                        <div className="list-card">
-                          {group.threads.map((thread) => (
-                            <ThreadRow
-                              key={thread.id}
-                              thread={thread}
-                              open={thread.id === openId}
-                              picked={picked.has(thread.id)}
-                              openRow={openRow}
-                              goRow={goRow}
-                              pickRow={pickRow}
-                              actRow={actRow}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </section>
-                  );
-                })}
-              </div>
-            )}
-          </Refreshing>
-        )}
-        {!missions && list.hasNextPage && (
+        <Refreshing busy={list.isPlaceholderData} label={t("common.loading")}>
+          {list.isPending && <LoadingList count={5} />}
+          {list.isError && !list.data && <ErrorState error={list.error} onRetry={() => void list.refetch()} />}
+          {list.isSuccess && threads.length === 0 && (
+            <ThreadsEmpty tab={tab} filtered={filtered} onClear={clearFilters} onAll={() => setTab("all")} />
+          )}
+          {threads.length > 0 && (
+            <div className="ac-groups threads-groups" data-selecting={picked.size > 0 || undefined}>
+              {groups.map((group) => {
+                const shut = collapsed.has(group.key);
+                const label = group.dm ? t("threads.dms") : `#${group.name}`;
+                const ids = group.threads.map((x) => x.id);
+                const inGroup = ids.filter((id) => picked.has(id)).length;
+                return (
+                  <section key={group.key} className="threads-group" aria-label={label}>
+                    <GroupHeading
+                      className="threads-group__head"
+                      title={
+                        <button type="button" aria-expanded={!shut} onClick={() => toggleGroup(group.key)}>
+                          <Icon name="chevronDown" size={14} className="threads-group__chev" />
+                          <Icon name={group.dm ? "person" : "channel"} size={14} />
+                          {group.dm ? label : group.name}
+                        </button>
+                      }
+                      count={group.threads.length}
+                      aside={
+                        // While picking, each place picks its own threads at once.
+                        picked.size > 0 && (
+                          <Checkbox
+                            className="threads-group__all"
+                            checked={inGroup === ids.length ? true : inGroup > 0 ? "indeterminate" : false}
+                            onCheckedChange={() =>
+                              setPicked((prev) => {
+                                const next = new Set(prev);
+                                for (const id of ids) {
+                                  if (inGroup === ids.length) next.delete(id);
+                                  else next.add(id);
+                                }
+                                return next;
+                              })
+                            }
+                            aria-label={t("threads.selectGroup", { place: label, count: ids.length })}
+                          />
+                        )
+                      }
+                    />
+                    {!shut && (
+                      <div className="list-card">
+                        {group.threads.map((thread) => (
+                          <ThreadRow
+                            key={thread.id}
+                            thread={thread}
+                            open={thread.id === openId}
+                            picked={picked.has(thread.id)}
+                            openRow={openRow}
+                            goRow={goRow}
+                            pickRow={pickRow}
+                            actRow={actRow}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+          )}
+        </Refreshing>
+        {list.hasNextPage && (
           <Button className="threads-more" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
             {t("threads.loadMore")}
           </Button>
@@ -482,14 +420,6 @@ export function ThreadsPage({
         </SidePanel>
       )}
       {controls.dialog}
-      {newMission && (
-        <NewMissionDialog
-          open={newMission}
-          onOpenChange={setNewMission}
-          initialChannelId={channel[0]}
-          initialAgentId={agent[0]?.slice("agent:".length)}
-        />
-      )}
     </div>
   );
 }
@@ -739,9 +669,7 @@ function ThreadsEmpty({
             </Button>
           )
         }
-      >
-        {t("threads.empty.all")}
-      </EmptyState>
+      />
     );
   }
   return (

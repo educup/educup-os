@@ -25,7 +25,7 @@ import {
   viewerScope,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
-import { fakeRunner, pairMachine } from "./machine-fixtures";
+import { fakeRunner, pairMachine, RUNNER } from "./machine-fixtures";
 
 /**
  * The right hand's computer (ADR 0175): one agent answers everyone, so each person has their own seat on the
@@ -83,7 +83,7 @@ async function home(system = true, kind: "host" | "connected" = "host") {
 async function lodiRun(
   lodiId: string,
   userId: string,
-  options: { channelId?: string; routine?: boolean } = {},
+  options: { channelId?: string; routine?: boolean; nobody?: boolean } = {},
 ): Promise<ToolContext> {
   const place = options.channelId ?? (await openPersonAgentDm(f.db, f.org.id, userId, lodiId)).id;
   const routineBrief = {
@@ -100,7 +100,10 @@ async function lodiRun(
   const trigger = await insertMessage(f.db, {
     orgId: f.org.id,
     channelId: place,
-    author: { type: "person", userId },
+    // `nobody`: a run no person asked for (one the agent woke itself to).
+    author: options.nobody
+      ? { type: "agent", agentId: lodiId, runId: null, hop: 1, stretchId: null }
+      : { type: "person", userId },
     body: "run it",
     ...(options.routine ? { meta: { background: true, routineBrief } } : {}),
   });
@@ -231,6 +234,42 @@ test("a channel mention works in the shared seat, a routine in its creator's own
   expect((await runCode(routine)).isError).toBeFalsy();
   expect(await seatState(f.db, { ...routine, id: routine.runId })).toBe("seat");
   expect(ran.map((r) => r.agent)).toEqual([shared, await seatId(f.owner.id)]);
+});
+
+// `RIGHT_HAND_ANY_COMPUTER` is held on this fork: on, it works there in the run's seat when the computer's rule lets
+// the person, and its owner is asked when not.
+test("another computer is out of the right hand's reach, its person's own too: nothing is sent there", async () => {
+  const { hub, lodi, ran } = await home();
+  const bia = await addMember(f.db, f.org.id, "member", "Bia");
+  // Bia's own computer, kept to her (the default): not the right hand's place, a computer a run names.
+  const laptop = await pairMachine({ db: f.db, pubsub: f.pubsub }, bia.id, f.org.id, {
+    name: "Bia's laptop",
+    ...RUNNER,
+    os: "darwin",
+  });
+  const ranThere: (string | undefined)[] = [];
+  const laptopRunner = fakeRunner(hub, {
+    exec(req) {
+      ranThere.push(req.agent?.id);
+      return { exitCode: 0, stdout: "ok\n", stderr: "" };
+    },
+  });
+  await laptopRunner.hello(laptop.token);
+  const onLaptop = (ctx: ToolContext) =>
+    call(ctx, "run_code", { language: "bash", code: "uname -a", computer: "Bia's laptop" });
+
+  const hers = await lodiRun(lodi.id, bia.id);
+  const own = await onLaptop(hers);
+  expect(own.isError).toBe(true);
+  expect(ranThere).toEqual([]);
+  expect(ran).toEqual([]);
+  expect((await runCode(hers)).isError).toBeFalsy();
+  expect(ran.map((r) => r.agent)).toEqual([await seatId(bia.id)]);
+
+  // Someone else's run neither: nothing is sent.
+  const mine = await lodiRun(lodi.id, f.owner.id);
+  expect((await onLaptop(mine)).isError).toBe(true);
+  expect(ranThere).toEqual([]);
 });
 
 test("a computer that runs every agent as one user gives each person a place there, driven only by who connected it", async () => {

@@ -30,6 +30,7 @@ const isRound = (size: number, radius: number | undefined) => radius !== undefin
 export function Face({
   who,
   size,
+  height,
   mode = "idle",
   live = true,
   framed,
@@ -39,6 +40,8 @@ export function Face({
 }: {
   who: { type: string; id: string | null } | null | undefined;
   size: number;
+  /** A person's column in a group tile. */
+  height?: number;
   mode?: AgentMode;
   live?: boolean;
   /** Agents only: the sky tile (default by size, see AgentAvatar). */
@@ -64,7 +67,7 @@ export function Face({
         radius={radius}
       />
     );
-  const face = <PersonAvatar name={dir.nameOf(who) || "?"} size={size} photo={photo} radius={radius} />;
+  const face = <PersonAvatar name={dir.nameOf(who) || "?"} size={size} height={height} photo={photo} radius={radius} />;
   if (!presence || !who?.id) return face;
   return (
     <PresentPersonFace userId={who.id} size={size} ring={ring} round={isRound(size, radius)}>
@@ -164,6 +167,8 @@ export function AgentFace({
   aura = mode === "run" || mode === "think",
   auraSize,
   ground,
+  nodKey,
+  nodAmp,
 }: {
   agentId: string | null | undefined;
   size: number;
@@ -192,6 +197,9 @@ export function AgentFace({
   auraSize?: number | undefined;
   /** Unframed, what it stands on when that is not the screen (see `AgentAvatar`). */
   ground?: "light" | "dark" | undefined;
+  /** A call's nods (see `AgentAvatar`). */
+  nodKey?: number | undefined;
+  nodAmp?: number | undefined;
 }) {
   const dir = useRowDirectory();
   const look = agentLook(agentId ? dir.anyAgent(agentId) : undefined);
@@ -222,6 +230,7 @@ export function AgentFace({
       {...(expression ? { expression } : {})}
       {...(bodyless ? { bodyless } : {})}
       {...(ground ? { ground } : {})}
+      {...(nodKey ? { nodKey, ...(nodAmp ? { nodAmp } : {}) } : {})}
       radius={radius}
     />
   );
@@ -230,16 +239,14 @@ export function AgentFace({
 
 /** A channel or group member stands on its own, with its work aura only while it is busy. */
 export function AgentPortrait({
-  agentId,
+  look,
   size,
   working = false,
 }: {
-  agentId: string;
+  look: AgentLookInput;
   size: number;
   working?: boolean;
 }) {
-  const dir = useRowDirectory();
-  const look = agentLook(dir.anyAgent(agentId));
   const face = <AgentAvatar agent={look} size={size} framed={false} portrait live={false} />;
   if (!working) return face;
   return (

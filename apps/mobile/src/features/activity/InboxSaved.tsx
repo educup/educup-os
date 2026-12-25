@@ -12,7 +12,7 @@ import { useWarm } from "../links/warm";
 import { useWhenLabel } from "../reminders/RemindSheet";
 import { chooseAction } from "../settings/parts";
 import { Face } from "../shared/Face";
-import { LoadFailed } from "../shared/FirstUse";
+import { LoadFailed, NoResults } from "../shared/FirstUse";
 import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
 
 /**
@@ -20,7 +20,14 @@ import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
  * reminded of, and when. A tap opens the message where it was said, to read around it and answer; a hold lets it go or
  * takes its reminder back.
  */
-export function InboxSaved({ saved }: { saved: ReturnType<typeof useSavedMessages> }) {
+export function InboxSaved({
+  saved,
+  onClear,
+}: {
+  saved: ReturnType<typeof useSavedMessages>;
+  /** Only those from one source are listed: the way back to all of them. */
+  onClear?: () => void;
+}) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const dir = useDirectory();
@@ -32,7 +39,15 @@ export function InboxSaved({ saved }: { saved: ReturnType<typeof useSavedMessage
   if (saved.isPending) return <SkeletonList rows={3} />;
   if (!saved.items) return <LoadFailed onRetry={() => void saved.refetch()} size="page" />;
   if (saved.items.length === 0 && !saved.hasNextPage)
-    return (
+    return onClear ? (
+      <NoResults
+        size="page"
+        icon="filter"
+        title={t("notifications.noneHere")}
+        label={t("filters.clearAll")}
+        onPress={onClear}
+      />
+    ) : (
       <EmptyState
         size="page"
         icon="bookmark"

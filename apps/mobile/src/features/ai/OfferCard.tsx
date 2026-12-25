@@ -28,7 +28,8 @@ import {
   skillUpdateState,
 } from "@agenteschat/client/lib/action-cards";
 import { APP_PAGES, appPagePath } from "@agenteschat/client/lib/app-pages";
-import { slotText } from "@agenteschat/client/lib/calendar";
+import { proposalConfirmedText, proposalConfirmText, proposalDetail } from "@agenteschat/client/lib/calendar";
+import { proposalKind } from "@agenteschat/client/lib/calendar-kind";
 import { connectedItems, connectedSummary, itemName, personalServesAgents } from "@agenteschat/client/lib/connected";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatBytes } from "@agenteschat/client/lib/files";
@@ -41,6 +42,8 @@ import { View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, EventPillAction, EventPillText, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { useCallPlaces } from "../calendar/hooks";
+import { whereText } from "../calendar/logic";
 import { AskButtons, AskDone, AskFoot, AskNote, AskWaiting } from "../chat/asks";
 import { openWebPath } from "../links/open-web";
 import { openedFromCard } from "../settings/install-from-card";
@@ -320,7 +323,6 @@ function VoiceSetupOffer({ card }: { card: Extract<Card, { kind: "voice_setup" }
 function OpenScreen({ message, card }: { message: Message; card: Extract<Card, { kind: "open_page" }> }) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
-  const dir = useDirectory();
   const agents = useAgents(orgId);
   const channels = useChannels(orgId);
   const page = APP_PAGES[card.page];
@@ -335,7 +337,6 @@ function OpenScreen({ message, card }: { message: Message; card: Extract<Card, {
   const allowed = Boolean(here || web) && (!page.may || can(org, page.may));
   const agentId = message.author.id ?? "";
   const { lead, button } = openPageWords(t, card, message, {
-    by: dir.agentById.get(agentId)?.name ?? t("channel.unknownAgent"),
     screen,
     web: !here,
     locale: i18n.language,
@@ -373,7 +374,8 @@ function OpenScreen({ message, card }: { message: Message; card: Extract<Card, {
 
 /**
  * An agent's event proposal, as the web's card: who asked (or who configures the workspace) confirms it here, which
- * creates the event and invites the people, or asks for another time; anyone else reads who confirms it.
+ * creates the event and invites the people, or asks for another time; anyone else reads who confirms it. With nobody
+ * to invite, the button only confirms.
  */
 function CalendarProposalOffer({
   message,
@@ -387,10 +389,13 @@ function CalendarProposalOffer({
   const meId = useMeId();
   const dir = useDirectory();
   const toast = useToast();
+  const placeOf = useCallPlaces();
   const decide = useCalendarProposal(orgId, { channelId: message.channelId, messageId: message.id });
   const p = card.proposal;
   if (p.status !== "pending") {
-    const how = t(p.status === "confirmed" ? "calendar.confirmed" : "calendar.proposalDismissed");
+    // Who confirmed isn't on the card: almost always who asked, whose calendar it went on.
+    const how =
+      p.status === "confirmed" ? proposalConfirmedText(t, p, p.requesterUserId) : t("calendar.proposalDismissed");
     return (
       <View>
         <AskDone done={p.status === "confirmed"} words={`${p.title} · ${how}`} />
@@ -404,6 +409,8 @@ function CalendarProposalOffer({
       { onError: (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }) },
     );
   const requester = p.requesterUserId ? dir.nameOf({ type: "person", id: p.requesterUserId }) : "";
+  const kind = proposalKind(p);
+  const where = kind === "event" && !p.location ? "" : whereText(t, kind, p.location, placeOf(p.callChannelId));
   return (
     <AskWaiting
       forMe={mine}
@@ -414,7 +421,7 @@ function CalendarProposalOffer({
           <>
             <EventPillAction
               primary
-              label={t("calendar.confirm")}
+              label={proposalConfirmText(t, p, meId)}
               disabled={decide.isPending}
               onPress={() => run("confirm")}
             />
@@ -428,15 +435,8 @@ function CalendarProposalOffer({
       }
       below={
         <EventPillText>
-          <Text variant="footnote">
-            {t("calendar.proposalDetail", {
-              when: slotText(i18n.language, p.start, p.end),
-              people: joinNames(
-                p.participants.map((a) => dir.nameOf(a)),
-                t,
-              ),
-            })}
-          </Text>
+          <Text variant="footnote">{proposalDetail(t, i18n.language, p, (a) => dir.nameOf(a))}</Text>
+          {where ? <Text variant="footnote">{where}</Text> : null}
           {p.note ? (
             <Text variant="footnote" tone="muted">
               {p.note}

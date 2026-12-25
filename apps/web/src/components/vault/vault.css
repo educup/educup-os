@@ -17,12 +17,6 @@
   gap: 12px;
   min-width: 0;
 }
-.vlt-tabnote {
-  gap: 6px;
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
 .vlt-kind {
   min-width: 150px;
 }
@@ -44,7 +38,7 @@
   height: 40px;
   border-radius: 12px;
 }
-/* A login's website icon (SiteIcon) on its paper, 4 in from the tile's edges, its corners the tile's less that. */
+/* A login's website icon (SiteIcon) on the tile's ground, 4 in from the tile's edges, its corners the tile's less that. */
 .vlt-tile > .brw-site-icon {
   width: calc(100% - 8px);
   height: calc(100% - 8px);
@@ -128,14 +122,14 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14.5px;
+  font-size: var(--text-md);
   font-weight: 650;
 }
 .vlt-row__sub {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .vlt-row__who {
@@ -143,7 +137,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -155,7 +149,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   color: var(--faint);
 }
 .vlt-row__used {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--faint);
   text-align: right;
   white-space: nowrap;
@@ -181,7 +175,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
     min-width: 0;
   }
   .vlt-row__used {
-    font-size: 13px;
+    font-size: var(--text-sm);
     text-align: left;
   }
   .vlt-row__used::before {
@@ -198,10 +192,10 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
 .vlt-mono {
   font-family: var(--font-mono);
   font-variant-ligatures: none;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
 }
 .vlt-mono.ac-input {
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 
 /* An item's dialog: the kind and scope under the title, the fields, the uses; the access in the aside. */
@@ -242,7 +236,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .vlt-scope > .vlt-access__lead {
   height: 20px;
@@ -251,13 +245,13 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .vlt-scope__text b {
   line-height: 20px;
 }
 .vlt-scope__text small {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 
@@ -281,7 +275,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
 .vlt-contact > .vlt-wide {
   grid-column: 1 / -1;
 }
-@media (max-width: 560px) {
+@media (max-width: 640px) {
   .vlt-contact {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -306,7 +300,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   display: inline-flex;
   align-items: baseline;
   gap: 10px;
-  font-size: 14px;
+  font-size: var(--text-md);
   overflow-wrap: anywhere;
 }
 .vlt-secret__value--none {
@@ -319,7 +313,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   user-select: none;
 }
 .vlt-secret__hint {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
   user-select: none;
 }
@@ -341,7 +335,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
 /* Recent uses: a face, what happened, for whom and when. */
 .vlt-uses__none {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .vlt-uses {
@@ -362,13 +356,13 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .vlt-use__text b {
   font-weight: 600;
 }
 .vlt-use__text small {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 
@@ -388,7 +382,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
 .vlt-aside > :where(p, ul, ol) {
   margin-block: 0;
 }
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   .vlt-aside {
     max-width: none;
   }
@@ -416,7 +410,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   align-items: center;
   column-gap: 10px;
   row-gap: 4px;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .vlt-access__lead {
   grid-area: lead;
@@ -430,7 +424,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
 .vlt-access__label {
   grid-area: label;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
 }
@@ -450,14 +444,6 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-/* What the lines mean, as plain words under them (nothing inside the dialog's section gets a fill of its own). */
-.vlt-access__sentence {
-  margin: 0;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--ink2);
-  text-wrap: pretty;
 }
 .vlt-access__follow {
   display: flex;
@@ -505,7 +491,7 @@ html .vlt-list .vlt-row:focus-visible:not([data-pointed]) {
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   text-align: center;
   cursor: pointer;
   transition:
@@ -523,7 +509,7 @@ html .vlt-drop__area:focus-visible:not([data-pointed]) {
 }
 .vlt-drop__area b {
   color: var(--ink);
-  font-size: 15px;
+  font-size: var(--text-base);
 }
 .vlt-drop__icon {
   display: grid;
@@ -561,7 +547,7 @@ html .vlt-drop__area:focus-visible:not([data-pointed]) {
 .vlt-import__done {
   gap: 8px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .vlt-import__file .ac-icon {
   color: var(--faint);
@@ -578,13 +564,13 @@ html .vlt-drop__area:focus-visible:not([data-pointed]) {
 }
 .vlt-stats__item b {
   display: block;
-  font-size: 28px;
+  font-size: var(--text-h1);
   line-height: 1;
   color: var(--ink);
 }
 .vlt-stats__item span {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 600;
 }
 .vlt-skipped {
@@ -594,7 +580,7 @@ html .vlt-drop__area:focus-visible:not([data-pointed]) {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .vlt-skipped li {
@@ -641,7 +627,7 @@ html .vlt-drop__area:focus-visible:not([data-pointed]) {
 }
 .vlt-env__state,
 .vlt-env__problem {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .vlt-env__choice {
@@ -654,7 +640,7 @@ html .vlt-drop__area:focus-visible:not([data-pointed]) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;
@@ -720,10 +706,10 @@ html .vlt-drop__area:focus-visible:not([data-pointed]) {
   align-items: flex-start;
   gap: 8px;
   margin-top: 12px;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 20px;
 }
-/* At the line's top, not the box's own 2px margin (made for a 22px line): measured, Source Sans 3's capitals at 13.5px
+/* At the line's top, not the box's own 2px margin (made for a 22px line): measured, Source Sans 3's capitals at 13px
    centre 0.8px above this 20px line's middle, so the 18px box's middle lands within 0.2px of theirs. */
 .vlt-save > .ac-check {
   margin-top: 0;

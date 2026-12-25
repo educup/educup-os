@@ -6,7 +6,14 @@ import type {
   PermissionNeed,
   PhoneDevice,
 } from "@agenteschat/client";
-import { useAuthConfig, useMachineOutages, useMachinePause, useMachines, useRunnerUpdates } from "@agenteschat/client";
+import {
+  codingApps,
+  useAuthConfig,
+  useMachineOutages,
+  useMachinePause,
+  useMachines,
+  useRunnerUpdates,
+} from "@agenteschat/client";
 import {
   deviceName,
   doctorShown,
@@ -26,6 +33,7 @@ import {
   SPILL_USES,
   shareInternetHint,
   shareInternetText,
+  shownStatus,
   spillOfUse,
   spillUseOf,
   statusLook,
@@ -35,6 +43,7 @@ import {
   taskLimitLine,
   tasksAutoText,
   terminalInstall,
+  workFailedLines,
 } from "@agenteschat/client/lib/devices";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { clockAt, joinNames } from "@agenteschat/client/lib/format";
@@ -87,6 +96,7 @@ import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ConnectDialog, type ConnectStart } from "./ConnectDialog";
 import { WifiIphoneOffer } from "./ConnectPhone";
+import { DescriptionRow } from "./DescriptionRow";
 import {
   DeviceRemoveDialog,
   DeviceRenameDialog,
@@ -313,6 +323,8 @@ const TOOL_MARK: Record<string, string> = {
   androidSdk: "android",
   adb: "android",
   xcode: "apple",
+  orca: "orca",
+  "orca-ide": "orca",
 };
 const TOOL_ORDER = ["java", "androidSdk", "adb", "git", "xcode", "node", "maestro", "scrcpy"];
 
@@ -333,7 +345,9 @@ function Toolchains({ tools }: { tools: Record<string, string> }) {
         const mark = TOOL_MARK[k];
         return (
           <Chip key={k} lead={mark ? <ProviderLogo id={mark} size="xs" /> : undefined}>
-            {say(`devices.tools.${TOOL_ORDER.includes(k) ? k : "other"}`, { version: shown, name: k }).trim()}
+            {mark === "orca"
+              ? codingApps.orca.label
+              : say(`devices.tools.${TOOL_ORDER.includes(k) ? k : "other"}`, { version: shown, name: k }).trim()}
           </Chip>
         );
       })}
@@ -355,6 +369,19 @@ function PermissionWait({ need, computer }: { need: PermissionNeed; computer: st
       <strong className="dv-permission__title">{words.title}</strong>
       {words.next}
       {words.asked && <small className="dv-permission__asked">{words.asked}</small>}
+    </Alert>
+  );
+}
+
+/** Agents that can't run anything here, though the computer is online: how many, what to do, and what it said. */
+function WorkFailed({ failed, computer }: { failed: NonNullable<ComputerDevice["workFailed"]>; computer: string }) {
+  const { t } = useTranslation();
+  const words = workFailedLines(t, failed, computer);
+  return (
+    <Alert tone="danger" className="dv-permission">
+      <strong className="dv-permission__title">{words.title}</strong>
+      {words.next}
+      {words.said && <small className="dv-permission__asked">{words.said}</small>}
     </Alert>
   );
 }
@@ -461,7 +488,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
           chips={
             <>
               <OwnerChip userId={d.belongsToWorkspace ? null : d.ownerUserId} />
-              <StatusPill status={status} />
+              <StatusPill status={shownStatus({ ...d, status })} />
             </>
           }
           onRename={d.mayManage ? () => setRenaming(target) : undefined}
@@ -503,6 +530,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
             })}
           </span>
         )}
+        {d.workFailed && status.kind !== "offline" && <WorkFailed failed={d.workFailed} computer={d.name} />}
         {(d.permissions ?? []).map((need) => (
           <PermissionWait key={need.permission} need={need} computer={d.name} />
         ))}
@@ -596,6 +624,15 @@ function ComputerPage({ machineId }: { machineId: string }) {
       {!d.mayManage && <ReadOnlyNote userId={d.ownerUserId} />}
       <Card aria-label={t("devices.sharing")}>
         <SettingRows>
+          {(d.mayManage || d.description) && (
+            <DescriptionRow
+              key={`${d.id}-about`}
+              id="dv-pc-about"
+              description={d.description}
+              editable={d.mayManage}
+              onSave={(description) => save({ id: d.id, description }, t("devices.description.saved"))}
+            />
+          )}
           <WhoCanUseRow
             key={d.id}
             idPrefix="dv-pc"
@@ -765,13 +802,6 @@ function ComputerPage({ machineId }: { machineId: string }) {
       )}
       {machine && <MachineAccessCards machine={machine} />}
       {machine && <AgentProxyCard machineId={machine.id} canChange={d.mayManage} />}
-      {d.mayManage && (
-        <div>
-          <Button size="sm" variant="danger" icon={host ? "block" : "trash"} onClick={() => setRemoving(target)}>
-            {removeWords}
-          </Button>
-        </div>
-      )}
       <DeviceRenameDialog target={renaming} onClose={() => setRenaming(null)} />
       <DeviceRemoveDialog
         target={removing}
@@ -912,6 +942,23 @@ function PhonePage({ phoneId }: { phoneId: string }) {
       <PhoneLiveCard key={p.id} phone={p} host={host.name} />
       <Card aria-label={t("devices.sharing")}>
         <SettingRows>
+          {(p.mayManage || p.description) && (
+            <DescriptionRow
+              key={`${p.id}-about`}
+              id="dv-phone-about"
+              description={p.description}
+              editable={p.mayManage}
+              onSave={(description) =>
+                update.mutate(
+                  { id: p.id, description },
+                  {
+                    onSuccess: () => toast.show(t("devices.description.saved")),
+                    onError: (err) => toast.show(errorText(t, err), "error"),
+                  },
+                )
+              }
+            />
+          )}
           {p.audience ? (
             <WhoCanUseRow
               key={p.id}
@@ -943,13 +990,6 @@ function PhonePage({ phoneId }: { phoneId: string }) {
           )}
         </SettingRows>
       </Card>
-      {p.mayManage && (
-        <div>
-          <Button size="sm" variant="danger" icon="trash" onClick={() => setRemoving(target)}>
-            {forgetWords}
-          </Button>
-        </div>
-      )}
       <DeviceRenameDialog target={renaming} onClose={() => setRenaming(null)} />
       <DeviceRemoveDialog target={removing} onClose={() => setRemoving(null)} onRemoved={back} />
       <ConnectDialog start={connect} onClose={() => setConnect(null)} />

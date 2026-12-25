@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDiskBlobStore } from "../src";
@@ -120,4 +120,26 @@ test("a write cut short leaves the object as it was: the same picture written ag
   expect(await store.list("agent-images/o1/a1/")).toEqual([key]);
   await store.deletePrefix?.("agent-images/o1/");
   expect(await readdir(join(dir, "agent-images"))).toEqual([]);
+});
+
+test("saving again swaps the file whole: whoever has the old one open still reads all of it", async () => {
+  const store = createDiskBlobStore(dir);
+  await store.put("orgs/o1/doc", bytes("the old file"), { contentType: "text/plain" });
+  const old = await open(join(dir, "orgs/o1/doc"));
+  try {
+    await store.put("orgs/o1/doc", bytes("new"), { contentType: "text/markdown" });
+    expect(await old.readFile("utf8")).toBe("the old file");
+  } finally {
+    await old.close();
+  }
+  expect(await store.get("orgs/o1/doc")).toEqual({ body: bytes("new"), contentType: "text/markdown" });
+});
+
+test("a save that fails leaves nothing at its key, nor a temporary file", async () => {
+  const store = createDiskBlobStore(dir);
+  // A folder where the content type goes.
+  await mkdir(join(dir, "orgs/o1/doc.type"), { recursive: true });
+  await expect(store.put("orgs/o1/doc", bytes("x"), { contentType: "text/plain" })).rejects.toThrow();
+  expect(await store.stream?.("orgs/o1/doc")).toBeNull();
+  expect(await readdir(join(dir, "orgs/o1"))).toEqual(["doc.type"]);
 });

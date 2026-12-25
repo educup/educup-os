@@ -22,7 +22,7 @@ import {
   useTakeConnectionOffAgent,
   useUsage,
 } from "@agenteschat/client";
-import { areaLevelText, levelWord } from "@agenteschat/client/lib/access-levels";
+import { levelWord } from "@agenteschat/client/lib/access-levels";
 import { hidesAgentPage, seesFactsOnly } from "@agenteschat/client/lib/agent-facts";
 import { approvalRuleServer, approvalRuleWords, approvalTitle } from "@agenteschat/client/lib/approval-words";
 import {
@@ -33,40 +33,28 @@ import {
   managesAgent,
   planKeepsOut,
   seesDetails,
+  startsDm,
   writesDm,
 } from "@agenteschat/client/lib/audience";
-import { brainLine, runCodeNote } from "@agenteschat/client/lib/brain";
+import { agentThinks, runCodeNote } from "@agenteschat/client/lib/brain";
 import { effortLevel } from "@agenteschat/client/lib/brain-advanced";
 import { computerNameOf, ownMcpSummary } from "@agenteschat/client/lib/computer";
 import { personalOfText } from "@agenteschat/client/lib/connected";
 import { modelUnpriced } from "@agenteschat/client/lib/endpoints";
 import { deliveryLabel } from "@agenteschat/client/lib/external-agents";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
-import { formatPercent } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { agentPlan, aiStateOf, planLabel, planOfAccount } from "@agenteschat/client/lib/no-ai";
+import { aiStateOf, planLabel, planOfAccount } from "@agenteschat/client/lib/no-ai";
 import { notebookPages } from "@agenteschat/client/lib/notebook";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isPersonalAgent } from "@agenteschat/client/lib/personal-agents";
-import { planMeterText, usageShown } from "@agenteschat/client/lib/plan-usage";
 import { memoryLine } from "@agenteschat/client/lib/proposals";
 import { apiModelName, autoMakerOf, isAuto } from "@agenteschat/client/lib/providers";
 import { isRightHand, tellsNameStory } from "@agenteschat/client/lib/right-hand";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { planLine } from "@agenteschat/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
 import { HeaderHeightContext } from "expo-router/react-navigation";
-import {
-  Children,
-  Fragment,
-  isValidElement,
-  type ReactNode,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Children, Fragment, isValidElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated, {
@@ -116,10 +104,10 @@ import { router } from "@/ui/navigation";
 import { useReadableSide } from "@/ui/pane";
 import { openPolicy } from "../agents/hub/PolicyScreen";
 import { openAgentAi } from "../ai/AgentAiScreen";
-import { BRAIN_LIST, opensAgentBrain } from "../ai/brain-flow";
-import { openAgentBrain, openConnectAi } from "../ai/NoAiCard";
+import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { SignedOutRows } from "../ai/SignedOutRows";
+import { useInCallText } from "../calls/entry";
 import { VoiceSection } from "../calls/VoiceSection";
 import { AgentPlanOwnerOnly } from "../chat/PlanOwnerOnly";
 import { AgentNoDm, LetMeTalkButton } from "../chat/ReachLines";
@@ -147,8 +135,9 @@ import {
   usePushEnded,
   useWhen,
 } from "../shared/hooks";
+import { useKeptText } from "../shared/kept-text";
 import { agentLook, genderOf } from "../shared/logic";
-import { ownerNameIn, ownerRoleOf } from "../shared/owner";
+import { changesAgentAi, ownerNameIn, ownerRoleOf } from "../shared/owner";
 import { SheetTitle } from "../shared/PromptForm";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { PushedHeader } from "../shared/parts";
@@ -163,7 +152,9 @@ import { openAgentEdit } from "./AgentEditScreen";
 import { AgentFacts } from "./AgentFacts";
 import { useAgentMailboxes } from "./AgentMailSection";
 import { openAgentTools } from "./AgentToolServersScreen";
+import { useAppLevels } from "./AppLevels";
 import { ApprovalsLevelRow } from "./ApprovalsLevelRow";
+import { CodingSettings } from "./CodingSettings";
 import {
   agoOf,
   byPlaybook,
@@ -175,8 +166,9 @@ import {
   othersPersonalOf,
   personalProfileParts,
   plainRole,
+  profileAiRows,
+  profileFormats,
   profileReads,
-  spendOf,
   statusCardShown,
   type UseLine,
   usesOf,
@@ -186,7 +178,7 @@ import { MonthPixels } from "./MonthPixels";
 import { openAgentMore } from "./more-link";
 import { PerformanceSection } from "./PerformanceSection";
 import { PersonalAgentGroup } from "./PersonalAgentGroup";
-import { useMemoryOriginText } from "./useMemoryOriginText";
+import { useMemoryRowOrigin } from "./useMemoryOriginText";
 import { agoShort, workTitle, workWhere } from "./work";
 
 const MEMORY_LIMIT = { max: FIELD_LIMITS.memory };
@@ -254,7 +246,7 @@ export function AgentProfileScreen({ id, view }: { id: string; view?: ProfileVie
 }
 
 function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const orgId = useOrgId();
   const api = useApi();
   const qc = useQueryClient();
@@ -356,6 +348,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   // Its presence (ADR 0084): the badge, and the card with what it does where nothing else here says it.
   const status = useAgentProfileStatus(id, name);
   const statusLine = usePresenceOf().agent(id)?.status?.status ?? null;
+  const inCall = useInCallText("agent", id);
   // Its owner or who manages it (the server's `canManage`: "Editar qualquer agente" where it reaches).
   const decides = mine || managesAgent(agent);
   // The request in the card above leaves the list, so it is said once.
@@ -365,6 +358,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   const memories = knownAboutMe(knows.data);
   const learned = byPlaybook(memories);
   const uses = usesOf(access.data);
+  // Who manages it changes a level right in its row and adds an app, saved at once with Undo (the web's overview).
+  const apps = useAppLevels(agent, access.data);
   // The MCP servers on its person's computer: a setting of their own, apart from Run code (ADR 0252 addendum).
   // Its computer and its week are its work: never asked for someone else's personal agent (ADR 0283 §9).
   const pc = privateReads.computer;
@@ -379,8 +374,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
     if (area === "browser" && noChromeOn) {
       return { sub: t("browser.chrome.notFound", { computer: noChromeOn }), subLines: 2 };
     }
-    const text = level === "some" ? "" : areaLevelText(t, area, level, agentGrammar(name));
-    return text ? { hint: { name: t("common.about", { label: areaName(area) }), text } } : {};
+    // What each level means is the area's own screen's to say: the row is its name and its level.
+    return {};
   };
   const connected = useConnectedById();
   const theirs = othersPersonalOf(privateReads.othersAccess.data, meId);
@@ -388,8 +383,14 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   const takeOff = useTakeConnectionOffAgent(orgId);
   // A computer brain: its maker's mark and the model by the plan that pays for it ("Sonnet pelo plano do Claude"; its
   // computer only where it tells two apart).
-  const thinks =
-    agent?.brain && agent.brain.kind !== "model" ? brainLine(t, agent.brain, "", { agents: dir.agents }) : null;
+  const aiSummary = agent
+    ? agentThinks(t, agent, {
+        agents: dir.agents,
+        models: models.data?.models ?? [],
+        ...(aiStatus.data ? { status: aiStatus.data } : {}),
+      })
+    : null;
+  const thinks = agent?.brain && agent.brain.kind !== "model" ? aiSummary : null;
   // As the web's cell: the plan as the row's name ("Pensa com" › "Claude"), the model under it, and its effort for who
   // sees it (its owner and admins) where the model is fixed (Automático picks the effort too).
   const effortView = useAgentBrain(orgId, id, decides && thinks !== null).data;
@@ -407,27 +408,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
       : null;
   const thinksSpeed = agent?.brain?.speed ? t("agentPage.work.brain.speeds.fast") : null;
   const thinksUnder = [thinksModel, thinksEffort, thinksSpeed].filter(Boolean).join(" · ");
-  // Absent on someone else's personal agent (ADR 0283 §9): no spend row at all.
-  const spend =
-    detail.data && detail.data.budgetUsedPercent !== undefined
-      ? spendOf({
-          budgetUsedPercent: detail.data.budgetUsedPercent,
-          monthlyBudgetUsd: detail.data.monthlyBudgetUsd ?? null,
-          ...(detail.data.defaultBudgetUsd !== undefined ? { defaultBudgetUsd: detail.data.defaultBudgetUsd } : {}),
-          usage: usage.data?.find((u) => u.agentId === id) ?? null,
-        })
-      : null;
-  // On a plan, its limits first and the budget only once it spent through the API (ADR 0063 §5).
-  const shown = usageShown(agent?.brain, detail.data?.budgetUsedPercent);
-  // Formatters are costly to build: one per language, not one per render.
-  const locale = i18n.language || "en";
-  const moneyFormat = useMemo(() => new Intl.NumberFormat(locale, { style: "currency", currency: "USD" }), [locale]);
-  const money = (v: number) => moneyFormat.format(v);
-  const monthFormat = useMemo(
-    () => new Intl.DateTimeFormat(when.locale, { month: "long", timeZone: "UTC" }),
-    [when.locale],
-  );
-  const originText = useMemoryOriginText();
+  const formats = profileFormats(when.locale);
+  const rowOrigin = useMemoryRowOrigin();
   // Forgetting is the list's swipe (as the system's lists delete), confirmed by a system alert that says what stays.
   const memoryAct = useMemoryAction(orgId, id);
   const forgetAsk = (m: Memory) =>
@@ -493,7 +475,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
       <GroupedRow
         label={m.summary ?? memoryLine(t, m)}
         labelLines={4}
-        sub={originText(m)}
+        sub={rowOrigin(m)}
         // The same screen Memória opens for it (one place to read, fix or forget a memory).
         chevron
         onPress={() => router.push(`/memory/${m.id}`)}
@@ -541,43 +523,24 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   const didSub = (l: DidLine) => when.short(l.at);
   const didHead = t("mobile.intentAgents.did.title", agentGrammar(name));
 
-  // "This month" in one row (ADR 0063 §5): the plan it thinks with, or its model, and how much of it is used; the
-  // budget once it spent through the API. The usage page has the rest.
-  const meter = planMeterText(t, i18n.language);
-  const planNow = shown.plan ? planLine(shown.plan.usage, meter, now) : null;
-  // The budget's share as the web says it ("<1%" for a little spent); money only where the API gives it (ADR 0026).
-  // A personal agent has no budget of its own (ADR 0283 §1): its plan's limits only, as on the web.
-  const budgetText = () => {
-    if (!spend || !shown.budget || !parts.budget) return null;
-    if (spend.kind === "money")
-      return t("settings.usageAgentLine", { spent: money(spend.spentUsd), budget: money(spend.budgetUsd) });
-    return `${formatPercent(i18n.language, spend.percent)} ${t("mobile.agent.ofMonthBudget")}`;
-  };
-  const budgetLine = budgetText();
-  // On Automático, the maker of the key it runs on ("Claude"), as the right hand's panel names its key.
-  const apiModel = !agent?.model
-    ? null
-    : apiModelName(t, agent.model, modelLabel(agent.model) ?? undefined, autoMakerOf(aiStatus.data, id));
-  const monthLabel =
-    shown.plan?.account ?? thinksPlan ?? thinks?.text ?? apiModel ?? t("usageViews.agent.title", agentGrammar(name));
-  // A plan's maker, or the maker Automático's models come from through the API.
-  const monthMark = thinks?.mark ?? agent?.brain?.maker;
-  // A short value fits on the right ("week 40%", "$3.20 of $50.00"); a sentence goes under the name.
-  const monthValue = planNow?.top
-    ? `${meter.short(planNow.top)} ${planNow.top.used}%`
-    : !shown.plan && spend?.kind === "money"
-      ? budgetLine
-      : null;
-  const budgetUnder = budgetLine !== null && monthValue !== budgetLine;
-  const monthSub = [
-    planNow?.alert ?? null,
-    budgetUnder ? budgetLine : null,
-    !budgetUnder && budgetLine && spend && spend.fraction >= 1 ? t(`mobile.agent.exhausted${g}`, { name }) : null,
-    // A model with no price can't count against the budget: said where the budget is.
-    budgetLine && agent && modelUnpriced(models.data?.models, agent.model) ? t("endpoint.budgetUnpriced") : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const ai = profileAiRows(t, formats, now, {
+    brain: agent?.brain,
+    fallback: aiSummary?.text ?? null,
+    name,
+    unpriced: Boolean(agent && modelUnpriced(models.data?.models, agent.model)),
+    // Absent on someone else's personal agent (ADR 0283 §9), and a personal agent has no budget of its own (§1): its
+    // plan's limits only, as on the web.
+    month:
+      parts.budget && detail.data && detail.data.budgetUsedPercent !== undefined
+        ? {
+            budgetUsedPercent: detail.data.budgetUsedPercent,
+            monthlyBudgetUsd: detail.data.monthlyBudgetUsd ?? null,
+            ...(detail.data.defaultBudgetUsd !== undefined ? { defaultBudgetUsd: detail.data.defaultBudgetUsd } : {}),
+            usage: usage.data?.find((u) => u.agentId === id) ?? null,
+          }
+        : null,
+  });
+  const maker = aiSummary?.mark;
 
   // What it is on now, each thing said once: the request waiting on you as its card (it leaves "What it did for
   // you"), its status card only where no job row or request says it, then the jobs themselves.
@@ -600,13 +563,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
               label={t("noAi.agent", agentGrammar(agent?.name ?? ""))}
               labelLines={3}
               chevron
-              // Its own "Thinks with" for who may change its AI (its accounts, "Add account" at their foot), as the
-              // web's "No AI"; anyone else Connect, which says who connects it.
-              onPress={() =>
-                opensAgentBrain(agent, meId, dir.memberById)
-                  ? openAgentBrain(id, BRAIN_LIST)
-                  : openConnectAi({ agentId: id, plan: agentPlan(agent) ?? undefined })
-              }
+              onPress={() => openConnectAi({ agentId: id })}
             />
           </GroupedList>
         </View>
@@ -623,6 +580,11 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
             onPress={review}
             accessibilityLabel={[t("ask.kind.approval"), approvalTitle(t, waitingNow)].join(", ")}
           />
+        </View>
+      ) : null}
+      {inCall ? (
+        <View style={styles.block}>
+          <StatusCard icon="call" text={inCall} />
         </View>
       ) : null}
       {showsStatus && status?.card ? (
@@ -666,21 +628,6 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
     </>
   );
 
-  // What it thinks with and how much of it is used this month, one row of Details (ADR 0063 §5): the plan or key as
-  // its value, the usage under it. The usage page has the rest.
-  const monthUnder = [monthValue, monthSub].filter(Boolean).join(" · ");
-  const monthRow = (
-    <GroupedRow
-      key="thinks"
-      {...(monthMark ? { leading: <ProviderLogo id={monthMark} size="row" /> } : { icon: "key" as const })}
-      label={t("mobile.intentAgents.thinks")}
-      value={monthLabel}
-      {...(monthUnder ? { sub: monthUnder, subLines: 2 } : {})}
-      chevron
-      onPress={() => openAgentUsage(id)}
-    />
-  );
-
   // What it did for you, on its own screen: its month day by day in its own tones (the web's Activity tab), then every
   // line. Its sections keep their place while its data loads the first time (`TabPage`).
   const didView = (
@@ -692,14 +639,14 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
             color={look.color}
             label={t("agentPage.activity.chartLabel", {
               count: detail.data.runsThisMonth,
-              month: monthFormat.format(new Date()),
+              month: formats.month.format(now),
             })}
           />
           {/* What the strip is, in sight under it (a strip of pixels alone read as a picture that failed). */}
           <Text variant="footnote" tone="muted" style={styles.pixelsCaption}>
             {t("agentPage.activity.chartLabel", {
               count: detail.data.runsThisMonth,
-              month: monthFormat.format(new Date()),
+              month: formats.month.format(now),
             })}
           </Text>
         </View>
@@ -727,18 +674,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
     </TabPage>
   );
 
-  // The approval rule under what it can use: in one sentence, naming whoever decides for it.
-  const asksNote = () => {
-    if (decides) return t("mobile.intentAgents.uses.asksYou");
-    if (ownerRole) return t("mobile.intentAgents.uses.asksOwnerRole", { role: ownerRole.name });
-    return owner ? t("mobile.intentAgents.uses.asksOwner", { name: owner }) : t("mobile.intentAgents.uses.asksAdmins");
-  };
-  const usesNote =
-    uses.lines.length === 0 && mailboxes.length === 0
-      ? t("mobile.intentAgents.uses.empty")
-      : uses.asks
-        ? asksNote()
-        : null;
+  // Who approves is the Approvals row's and the owner's line below: only an empty list gets a line.
+  const usesNote = uses.lines.length === 0 && mailboxes.length === 0 ? t("mobile.intentAgents.uses.empty") : null;
   // The right hand's AI is each person's, on its settings ("Sua IA"): its access shows only what it may use.
   const accessView = (
     <TabPage loading={access.isLoading} bones={2}>
@@ -746,8 +683,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
         <>
           <GroupedHeader>{t("mobile.intentAgents.thinks")}</GroupedHeader>
           <GroupedList>
-            {/* Its owner and admins change its AI and model on its AI page, pushed from this row (the only way in: the
-                conversation's bar has no button for it). Anyone else reads it. */}
+            {/* Its owner and admins change its AI and model on its AI page, pushed from here or the profile.
+                Anyone else reads it. */}
             <GroupedRow
               leading={thinks.mark ? <ProviderLogo id={thinks.mark} size="row" /> : undefined}
               label={thinksPlan ?? thinks.text}
@@ -761,18 +698,22 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
         <>
           <GroupedHeader>{t("mobile.agent.canUse")}</GroupedHeader>
           <GroupedList>
-            {uses.lines.map((u) =>
-              "area" in u.label ? (
+            {uses.lines.map((line) => {
+              const rowName = "area" in line.label ? areaName(line.label.area) : line.label.text;
+              // A tap picks its level in the app's picker, for who manages it (the value's up-down mark).
+              const { line: u, press } = apps.row(line, rowName);
+              return "area" in u.label ? (
                 <GroupedRow
                   key={u.key}
                   icon={AREA_ICON[u.label.area] ?? "doc"}
-                  label={areaName(u.label.area)}
+                  label={rowName}
                   {...areaHelp(u.label.area, u.level)}
                   value={
                     u.level === "read" && levelWord(u.label.area, "read") === "files"
                       ? t("access.level.files")
                       : t(`mobile.intentAgents.uses.level.${u.level}`)
                   }
+                  {...press}
                 />
               ) : (
                 <GroupedRow
@@ -781,24 +722,25 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                     <ConnectorIcon
                       def={(u.connectionId ? connected.get(u.connectionId)?.def : null) ?? null}
                       image={u.connectionId ? connected.get(u.connectionId)?.image : null}
-                      label={u.label.text}
+                      label={rowName}
                       size={ROW_TILE}
                     />
                   }
-                  label={u.label.text}
+                  label={rowName}
                   {...(u.personal
                     ? {
                         status: t("vault.tab.personal"),
                         hint: {
-                          name: t("common.about", { label: u.label.text }),
+                          name: t("common.about", { label: rowName }),
                           text: t("connectors.personal.worksWhenAsked"),
                         },
                       }
                     : {})}
                   value={t(`mobile.intentAgents.uses.level.${u.level}`)}
+                  {...press}
                 />
-              ),
-            )}
+              );
+            })}
             {/* Someone else's personal connection: whose it is and Desligar, never its tools or level. */}
             {reads.othersAccess
               ? theirs.map((c) => (
@@ -862,22 +804,21 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                 icon="plug"
                 label={t("agentPage.toolServers.title", { machine: ownMcpMachine })}
                 labelLines={2}
-                hint={{
-                  name: t("common.about", { label: t("agentPage.toolServers.title", { machine: ownMcpMachine }) }),
-                  text: t("access.ownMcp.note"),
-                }}
                 status={ownMcpSummary(t, ownMcp)}
                 subLines={2}
                 chevron
                 onPress={() => openAgentTools(id)}
               />
             ) : null}
-            {decides ? (
+            {apps.add ? (
+              // One of the workspace's apps it doesn't use yet, or the store, as the web overview's "Add an app".
+              <GroupedRow key="add" icon="plus" accent label={t("connectors.add")} onPress={apps.add} />
+            ) : decides ? (
               // A new app for this agent starts in the app store (who uses it is chosen as it connects).
               <GroupedRow
                 key="connect"
                 icon="plus"
-                label={t("mobile.connectors.fromAgent")}
+                label={t("connectors.add")}
                 chevron
                 onPress={() => router.push("/connectors/store")}
               />
@@ -889,6 +830,11 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
       {agent ? (
         <View style={styles.apart}>
           <ApprovalsLevelRow agent={agent} />
+        </View>
+      ) : null}
+      {managesAgent(agent) && !agent?.external && !isPersonalAgent(agent) ? (
+        <View style={styles.apart}>
+          <CodingSettings agentId={id} agentName={name} onChat={startsDm(org, agent) ? () => openDm() : undefined} />
         </View>
       ) : null}
       {/* Its voice and how it reacts on camera, where the workspace has calls (ADR 0297). */}
@@ -983,7 +929,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   // One part of the profile on its own screen (`openAgentView`), with the large title of the app's pushed lists.
   if (view) {
     const viewTitle =
-      view === "access" ? t("agentPage.fields.levels") : view === "memory" ? t("agentPage.tabs.memory") : didHead;
+      view === "access" ? t("agentPage.tabs.access") : view === "memory" ? t("agentPage.tabs.memory") : didHead;
     return (
       <PushedLargeTitle title={viewTitle} grouped>
         <View style={[styles.page, styles.viewPage]}>
@@ -1163,6 +1109,16 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
             ) : null}
             <GroupedHeader>{t("common.details")}</GroupedHeader>
             <GroupedList>
+              {/* What it may use first, as the web's overview shows its apps before anything else. */}
+              {parts.work && !agent?.external ? (
+                <GroupedRow
+                  key="access"
+                  icon="key"
+                  label={t("agentPage.tabs.access")}
+                  chevron
+                  onPress={() => openAgentView(id, "access")}
+                />
+              ) : null}
               {agent && decides && parts.work ? (
                 <GroupedRow
                   icon="key"
@@ -1171,15 +1127,18 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                   onPress={() => openPolicy(id)}
                 />
               ) : null}
-              {parts.work && !agent?.external ? monthRow : null}
               {parts.work && !agent?.external ? (
-                <GroupedRow
-                  key="access"
-                  icon="key"
-                  label={t("agentPage.fields.levels")}
-                  chevron
-                  onPress={() => openAgentView(id, "access")}
-                />
+                <>
+                  <GroupedRow
+                    key="thinks"
+                    {...(maker ? { leading: <ProviderLogo id={maker} size="row" /> } : { icon: "sparkle" as const })}
+                    {...ai.thinks}
+                    {...(!rightHand && changesAgentAi(dir.memberById, meId, agent)
+                      ? { chevron: true, onPress: () => openAgentAi(id) }
+                      : {})}
+                  />
+                  <GroupedRow key="usage" icon="chart" {...ai.usage} chevron onPress={() => openAgentUsage(id)} />
+                </>
               ) : null}
               {/* Someone else's personal agent: its configuration, never its memory (ADR 0283 §2). */}
               {memoryOff || agent?.external ? null : (
@@ -1360,7 +1319,7 @@ function GroupBones({ groups }: { groups: number }) {
 const BONES: number[][] = [[52, 38], [44], [58, 36]];
 
 /**
- * "Aprovado sempre", as on the web's Ferramentas e acesso: what the agent runs without asking, approved for good
+ * "Aprovado sempre", as on the web's Aplicativos: what the agent runs without asking, approved for good
  * from a request, by whom and when. Its owner and whoever decides approvals take one back with its ×, at once.
  * Shown only when there is something.
  */
@@ -1579,13 +1538,13 @@ function NotebookEdit({
   const toast = useToast();
   const failed = useErrorToast();
   const save = useSaveNotebook(orgId, agentId);
-  const [text, setText] = useState(page.content);
+  const { text, write, kept, forget } = useKeptText(`notebook:${agentId}:${which}`, page.content);
   const changed = text.trim() !== page.content.trim() && !overLimit(text, NOTEBOOK_LIMIT);
   return (
     <>
       <SheetTitle title={title} />
       <Locked when={save.isPending}>
-        <TextArea value={text} onChangeText={setText} autoFocus limit={NOTEBOOK_LIMIT} />
+        <TextArea value={text} onChangeText={write} accessibilityLabel={title} autoFocus limit={NOTEBOOK_LIMIT} />
       </Locked>
       <Button
         variant="primary"
@@ -1599,6 +1558,7 @@ function NotebookEdit({
             {
               onSuccess: () => {
                 toast({ title: t("agentPage.memory.notebook.saved"), agentId });
+                forget();
                 onDone();
               },
               onError: failed,
@@ -1606,6 +1566,18 @@ function NotebookEdit({
           )
         }
       />
+      {kept ? (
+        <Button
+          variant="ghost"
+          wide
+          label={t("mobile.agentEdit.discard")}
+          disabled={save.isPending}
+          onPress={() => {
+            forget();
+            onDone();
+          }}
+        />
+      ) : null}
     </>
   );
 }
@@ -1636,7 +1608,8 @@ export function MemoryFix({
   const c = useColors();
   const toast = useToast();
   const action = useMemoryAction(orgId, agentId);
-  const [text, setText] = useState(m.text);
+  const { text, write, kept, forget: drop } = useKeptText(`memory:${m.id}`, m.text);
+  const heading = title ?? t(`mobile.intentAgents.fix.title${g}`, { name: agentName });
   const changed = text.trim() !== "" && text.trim() !== m.text.trim() && !overLimit(text, MEMORY_LIMIT);
   const failed = useErrorToast();
   const save = () =>
@@ -1645,6 +1618,7 @@ export function MemoryFix({
       {
         onSuccess: () => {
           toast({ title: t("mobile.intentAgents.fix.saved"), agentId });
+          drop();
           onDone();
         },
         onError: failed,
@@ -1676,9 +1650,9 @@ export function MemoryFix({
     );
   return (
     <>
-      <SheetTitle title={title ?? t(`mobile.intentAgents.fix.title${g}`, { name: agentName })} />
+      <SheetTitle title={heading} />
       <Locked when={action.isPending}>
-        <TextArea value={text} onChangeText={setText} autoFocus limit={MEMORY_LIMIT} />
+        <TextArea value={text} onChangeText={write} accessibilityLabel={heading} autoFocus limit={MEMORY_LIMIT} />
       </Locked>
       <View style={styles.src}>
         <Icon name="chat" size={15} color={c.muted} />
@@ -1706,6 +1680,18 @@ export function MemoryFix({
         disabled={!changed || action.isPending}
         onPress={save}
       />
+      {kept ? (
+        <Button
+          variant="ghost"
+          wide
+          label={t("mobile.agentEdit.discard")}
+          disabled={action.isPending}
+          onPress={() => {
+            drop();
+            onDone();
+          }}
+        />
+      ) : null}
       <Button
         variant="ghost"
         wide

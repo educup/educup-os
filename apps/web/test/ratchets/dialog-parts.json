@@ -2,7 +2,7 @@
   "apps/web/src/components/arrival/arrival.css": 10,
   "apps/web/src/components/arrival/welcome-wizard.css": 8,
   "apps/web/src/components/computer-queue.css": 2,
-  "apps/web/src/components/computer/computer.css": 14,
+  "apps/web/src/components/computer/computer.css": 10,
   "apps/web/src/components/devices/devices.css": 1,
   "apps/web/src/components/hosting.css": 1,
   "apps/web/src/components/invite/invite.css": 1,
@@ -17,5 +17,5 @@
   "apps/web/src/pages/issues.css": 2,
   "apps/web/src/pages/onboarding/area-step.css": 1,
   "apps/web/src/pages/onboarding/shell.css": 6,
-  "apps/web/src/pages/routines.css": 2
+  "apps/web/src/pages/routines.css": 1
 }

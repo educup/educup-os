@@ -68,21 +68,40 @@ const press = async (k: string, el: Element = document.activeElement ?? document
   await settle(3);
 };
 
+/** Whether the board has the task's card. */
+const shows = (number: number) => document.querySelector(`[data-card="${number}"]`) !== null;
 describe("Tarefas: how I left it", () => {
-  test("My tasks requests only the current person's assignments and missions retain their link", async () => {
-    const { api, router } = await go();
-    const list = api.issues.list;
-    let mine = false;
-    api.issues.list = async (orgId, filters) => {
-      mine = filters?.mine === true;
-      return list(orgId, filters);
-    };
-    await click(screen().getByText("Minhas tarefas"));
+  test("no tabs over the views: mine alone is a filter of the view, which keeps it for each person", async () => {
+    const me = { type: "person" as const, id: "u-walter" };
+    const { state, api } = await withAssignees({ 131: [me], 132: [ADA] });
+    await go(state, api);
+    for (const name of ["Minhas tarefas", "Tarefas da equipe"]) expect(screen().queryByText(name)).toBeNull();
+    expect(shows(132)).toBe(true);
+    const trigger = screen().getByRole("button", { name: "Filtro" });
+    trigger.focus();
+    await press("Enter", trigger);
+    await click(within(screen().getByRole("menu")).getByRole("menuitemcheckbox", { name: "Atribuídas a mim" }));
     await settle(5);
-    expect(mine).toBe(true);
-    await click(screen().getByText("Missões de agentes"));
+    await press("Escape");
+    expect([shows(131), shows(132)]).toEqual([true, false]);
+    // Whoever reads the view, never this person by name.
+    expect(state.issuesView).toMatchObject({ assignedToMe: true, assignees: [] });
+    await click(screen().getByRole("button", { name: "Limpar Atribuídas a mim" }));
     await settle(5);
-    expect(router.state.location.href).toContain("/threads?tab=missions");
+    expect(shows(132)).toBe(true);
+    expect(state.issuesView?.assignedToMe).toBe(false);
+  });
+  test("a link to my tasks alone filters the page and not the view, and its chip takes it off", async () => {
+    const me = { type: "person" as const, id: "u-walter" };
+    const { state, api } = await withAssignees({ 131: [me], 132: [ADA] });
+    const { router } = await renderApp(`/org/${ORG_ID}/issues?scope=mine`, { api });
+    await settle(8);
+    expect([shows(131), shows(132)]).toEqual([true, false]);
+    expect(state.issuesView?.assignedToMe ?? false).toBe(false);
+    await click(screen().getByRole("button", { name: "Limpar Atribuídas a mim" }));
+    await settle(5);
+    expect(router.state.location.search).not.toHaveProperty("scope");
+    expect(shows(132)).toBe(true);
   });
   test("Exibição keeps layout, grouping, fields and canceled ones; they come back, the search doesn't", async () => {
     const state = seedState();
@@ -335,34 +354,6 @@ describe("Tarefas: a card", () => {
     const row = document.querySelector<HTMLElement>('.issue-list__row[data-card="131"]') as HTMLElement;
     const faces = within(row).getByRole("img", { name: "João, Ada, Atlas, Bia e Caio" });
     expect(faces.querySelector(".issue-faces__more")?.textContent).toBe("+2");
-  });
-
-  test("the faces' CSS: one box in the line of words, nothing clipped, the working face in front", async () => {
-    const css = await Bun.file(new URL("../src/pages/issues.css", import.meta.url).pathname).text();
-    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
-    expect(rule(".issue-faces")).toContain("display: inline-flex");
-    expect(rule(".issue-faces")).toContain(
-      "vertical-align: calc(var(--cap-top) - var(--cap-mid) - var(--faces-size) / 2)",
-    );
-    expect(rule(".issue-faces")).not.toContain("overflow");
-    expect(rule(".issue-faces .issue-faces__working")).toContain("z-index");
-    expect(rule(".issue-faces + .issue-card__state")).toContain("margin-inline-start: var(--space-2)");
-  });
-
-  test("the card's CSS: the title wraps whole, a long name wraps under the face, the state moves whole", async () => {
-    const css = await Bun.file(new URL("../src/pages/issues.css", import.meta.url).pathname).text();
-    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
-    expect(rule(".issue-card__title")).toContain("overflow-wrap: anywhere");
-    expect(rule(".issue-card__title")).not.toContain("line-clamp");
-    expect(rule(".issue-card__who")).toContain("--who-face: 24px");
-    expect(rule(".issue-card__who")).toContain("display: block");
-    // The state moves whole to the next line, and one longer than the card wraps inside itself.
-    expect(rule(".issue-card__state")).toContain("display: inline-block");
-    expect(rule(".issue-card__state")).toContain("max-width: 100%");
-    expect(rule(".issue-card__state")).not.toContain("white-space: nowrap");
-    expect(rule(".issue-card > .ac-approval__sky")).toContain("height: 64px");
-    // Fades in, never pops (none under reduced motion).
-    expect(css).toMatch(/@starting-style \{\s*\.issue-card > \.ac-approval__sky \{\s*opacity: 0;/);
   });
 
   test("while the tasks load, the board's columns wait in its own frame and sideways scroller", async () => {

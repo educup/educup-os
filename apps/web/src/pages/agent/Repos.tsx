@@ -19,6 +19,7 @@ import {
   repoExists,
   repoListOf,
   repoName,
+  reposText,
   toggleRepo,
 } from "@agenteschat/client/lib/repos";
 import {
@@ -44,7 +45,7 @@ import { ChangedTag, useAgentEdit, WasLine } from "./context";
 
 /*
  * Which GitHub repositories the agent may use:
- * under the GitHub row of Ferramentas e acesso, the chips and "Mudar"; the
+ * under the GitHub row of Aplicativos, the chips and "Mudar"; the
  * choice happens in a dialog. Changes go to the page's draft (save bar).
  */
 
@@ -276,7 +277,7 @@ function MergeRepoDialog({ chosen, onClose }: { chosen: string[]; onClose: () =>
             searchPlaceholder={t("repos.search")}
             listLabel={t("repos.merge.label")}
             isEmpty={shown.length === 0}
-            emptyText={query ? t("repos.noMatch", { q }) : t("repos.none")}
+            emptyText={query ? t("common.noMatch", { q }) : t("repos.none")}
           >
             {shown.map((name) => (
               <label key={name} htmlFor={id(name)} className="scope-row">
@@ -450,7 +451,7 @@ export function RepoDialog({
           isEmpty={!matches}
           emptyText={
             <span className="agp-repodialog__empty">
-              <b>{query ? t("repos.noMatch", { q }) : t("repos.none")}</b>
+              <b>{query ? t("common.noMatch", { q }) : t("repos.none")}</b>
               <span className="small muted">{t("repos.noMatchHelp")}</span>
               {canInstall && (
                 <Button
@@ -500,11 +501,11 @@ export function RepoDialog({
   );
 }
 
-/** "· 2 repositórios" / "· todos os repositórios" after GitHub's level in Visão geral. */
-export function useRepoSuffix() {
+/** GitHub's repositories under its name in Visão geral: "Todos os repositórios", "2 repositórios", "Nenhum repositório". */
+export function useRepoWords(): string | null {
   const { t } = useTranslation();
   const { saved } = useAgentEdit();
   const r = saved.repos;
-  if (!r) return "";
-  return ` · ${r.mode === "all" ? t("repos.allLower") : t("repos.count", { count: r.list.length })}`;
+  if (!r) return null;
+  return r.mode === "some" && r.list.length > 0 ? t("repos.count", { count: r.list.length }) : reposText(t, r);
 }

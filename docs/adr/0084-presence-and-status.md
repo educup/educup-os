@@ -125,9 +125,13 @@ now.
     one Skia shape on the UI thread) in "run" or "think" (or `aura`). Its "working" badge goes while it wears it. Still
     under reduced motion (the line alone, stronger); paused off screen. It replaces the ring and the halo.
 26. **One sign per agent.** A spinner, a turning chip or a band beside a face that already says it goes. In a group each
-    face wears its own, never one sign in the first agent's colour. Where an agent's work showed only as a spinner, its
-    face in its aura takes its place. What is no agent's work (sending a file, a button waiting, a page loading) keeps a
-    neutral loader.
+    face wears its own, never one sign in the first agent's colour. Agents at work together (the working row) stand as
+    every group of faces does (the web's `AvatarStack`, the phone's `FacePile`), each about a quarter over the one
+    before it: apart, two faces read as unrelated. Each keeps its tile, so the first looks the same alone and in the
+    group and only the words move as others come and go. A face's aura is part of it there: the overlap goes from aura
+    to aura and the cut starts past the light, so no light runs over another face and the eyes stay whole. Where an
+    agent's work showed only as a spinner, its face in its aura takes its place. What is no agent's work (sending a
+    file, a button waiting, a page loading) keeps a neutral loader.
 27. **The working row says only what the agent does now**: its face in its aura with the app it is in now as a mark on
     its corner (`barApp`: its last call to an app, held `BAR_APP_HOLD_MS` past its end so a burst of calls reads as
     one), then one line. No trail of past steps (its reply's block holds them, failures included) and, on the web, no
@@ -186,3 +190,28 @@ In the web's members column a person who wrote no line had an empty space under 
     before, reads as none and the line takes its kind's icon. The API sends it as the line's `icon` and `emoji` as
     null, so an older app shows its own fallback and never a name as text. A person's status keeps the emoji they
     picked.
+
+## Addendum (2026-12-14): access for good asks the agent's owner first
+
+A teammate saw "Esperando você" on another person's agent, and found no card for it: the agent had asked its owner, in
+their DM, to turn on a connector it lacked (`request_permission`, ADR 0126 addendum of 2026-11-02 §1). That kind of
+approval skipped §28's "the agent's owner first": everyone who may give access on the agent's page was asked, the owner
+and every admin alike, with an inbox item and a push each.
+
+35. **Access for good asks as every other approval does** (`askedOfSql`, `approverIds` for `notifiedIds`): the agent's
+    owner, or its owner role's holders, when they may give that access on its page (they hold its `decidingKeys` on
+    that agent, `managesAgentSql`); with nobody of theirs who may, everyone who may. Who may decide doesn't change: an
+    admin still turns it on from Aprovações and its card, untold. A cover still never reaches it (ADR 0139).
+
+## Addendum (2026-12-18): a work's line says whose approval it waits on
+
+A person asked an agent for work in a channel. Its approval went to the agent's owner, as §28 asks, yet the line under
+the work said "Esperando sua aprovação" to the person who asked: the work's line (ADR 0121) read an approval as theirs
+whenever the request was theirs. Nothing waited in their inbox or over their composer, so they searched every
+conversation for a card that was never theirs.
+
+36. **The work's line reads §28 too.** A work waiting on an approval carries who it was asked of (`WorkView.approval`,
+    `notifiedIds`), and the line under its anchor, a handed work's line and the agent talk card say "your approval"
+    only to them (`approvalWaitsOn`). Everyone else reads that it waits on an approval, without "your", and the talk
+    card keeps its amber for them alone. An older server sends no list, and the line reads the person who asked as
+    before.

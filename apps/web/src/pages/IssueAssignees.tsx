@@ -67,7 +67,7 @@ export function AssigneesPicker({ value, onChange }: { value: Actor[]; onChange:
     <PeoplePicker
       label={t("issues.assignees.people")}
       searchLabel={t("newChannel.membersSearch")}
-      emptyText={(q) => t("newChannel.membersEmpty", { q })}
+      emptyText={(q) => t("common.noMatch", { q })}
       selected={new Set(value.map(actorKey)) as Set<PickKey>}
       onChange={(next) => onChange([...next].flatMap((k) => actorFromKey(k) ?? []))}
       me

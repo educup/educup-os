@@ -253,15 +253,14 @@ export function AccountPage() {
       </GroupedList>
       <View style={styles.gapBig} />
       <GroupedList>
+        {/* Plain red words at the page's foot, as every destructive row of the settings; its page says what goes. */}
         <GroupedRow
-          icon="x"
           label={t("mobile.me.deleteAccount")}
           danger
-          chevron
+          centered
           onPress={() => router.push("/account-delete")}
         />
       </GroupedList>
-      <GroupedFooter>{t("deleteAccount.card.text")}</GroupedFooter>
     </Page>
   );
 }
@@ -681,7 +680,7 @@ function ZoneSheetRows({
       showsVerticalScrollIndicator={false}
       initialNumToRender={20}
       contentContainerStyle={styles.zoneSheetList}
-      ListEmptyComponent={<GroupedFooter>{t("mobile.me.zone.none")}</GroupedFooter>}
+      ListEmptyComponent={<GroupedFooter>{t("common.noMatch", { q: q })}</GroupedFooter>}
       renderItem={({ item, index }) =>
         "header" in item ? (
           // The sheet's rhythm between a header and its group, and before the next header.
@@ -763,7 +762,7 @@ function ZonePicker({
             )}
           </>
         }
-        ListEmptyComponent={<GroupedFooter>{t("mobile.me.zone.none")}</GroupedFooter>}
+        ListEmptyComponent={<GroupedFooter>{t("common.noMatch", { q: q })}</GroupedFooter>}
         renderItem={({ item, index }) =>
           "header" in item ? (
             <GroupedHeader>{item.header}</GroupedHeader>

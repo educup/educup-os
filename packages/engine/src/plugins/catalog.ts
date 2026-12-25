@@ -7,9 +7,19 @@
  * server talks to the bot (ADR 0170).
  */
 
-export const PLUGIN_IDS = ["whatsapp", "x-api", "telegram", "app-store-connect", "google-play"] as const;
+export const PLUGIN_IDS = ["whatsapp", "x-api", "telegram", "app-store-connect", "google-play", "heygen"] as const;
 export type PluginId = (typeof PLUGIN_IDS)[number];
 export const isPluginId = (v: unknown): v is PluginId => PLUGIN_IDS.some((id) => id === v);
+
+/** Service names for the agent's prompt and searches, including the name people use for X. */
+export const PLUGIN_NAMES: Record<PluginId, string> = {
+  whatsapp: "WhatsApp",
+  "x-api": "X API (Twitter)",
+  telegram: "Telegram",
+  "app-store-connect": "App Store Connect",
+  "google-play": "Google Play",
+  heygen: "HeyGen",
+};
 
 /** The computers a program has a build for, as `uname -s`-`uname -m` reads them (normalized). */
 export const PLUGIN_PLATFORMS = ["linux-x86_64", "linux-aarch64", "darwin-x86_64", "darwin-arm64"] as const;
@@ -35,9 +45,20 @@ export interface PluginProgram {
 /**
  * A step of the flow. The server does `program` (install), `configure` (gives the program its keys) and `check`;
  * a person does `keys` and `file` (a form), `token` (Telegram's), `scan` (a code to scan or type on the phone),
- * `signIn` (the service's own sign-in page) and `ask` (something to do in the service, checked until it works).
+ * `signIn` (the service's own sign-in page), `device` (a code to type on the service's own page, which the program
+ * asked for) and `ask` (something to do in the service, checked until it works).
  */
-export type PluginStep = "keys" | "file" | "token" | "program" | "configure" | "scan" | "signIn" | "ask" | "check";
+export type PluginStep =
+  | "keys"
+  | "file"
+  | "token"
+  | "program"
+  | "configure"
+  | "scan"
+  | "signIn"
+  | "device"
+  | "ask"
+  | "check";
 
 /** What a person fills in at `keys`, `file` or `token`. */
 export interface PluginField {
@@ -57,7 +78,7 @@ export interface PluginField {
 export interface PluginRecipe {
   id: PluginId;
   /** The store's category it sits in. */
-  category: "messaging" | "social" | "appStores";
+  category: "messaging" | "social" | "appStores" | "marketing";
   /** Its mark in the apps: `/connectors/<brand>.svg`, drawn in `brandColor` (the ink when null). */
   brand: string;
   brandColor: string | null;
@@ -72,6 +93,12 @@ export interface PluginRecipe {
    * (`plugins/tokens.ts`); the agent then runs the program through a launcher that sets it (`pluginCommand`).
    */
   serverToken?: { env: string };
+  /**
+   * A launcher the agent runs instead of the program, under its name in `PLUGIN_RUN`, put there with the program: the
+   * variables the program always runs with (`{dir}` is the plugin's own folder) and those it never takes from a
+   * command (an address that would send the account's token elsewhere).
+   */
+  launcher?: { set: Record<string, string>; clear: string[] };
   /** Folders under the agent's home where the program keeps its session and keys: secret to every read. */
   private: string[];
   /** The agent's context while it is ready (ADR 0017): how to use it, in the model's language; `{cmd}` is its program's path. */
@@ -82,28 +109,28 @@ const GH = "https://github.com";
 
 const WACLI: PluginProgram = {
   name: "wacli",
-  version: "0.27.0",
+  version: "0.28.0",
   source: `${GH}/openclaw/wacli`,
   license: "MIT",
   builds: {
     "linux-x86_64": {
-      url: `${GH}/openclaw/wacli/releases/download/v0.27.0/wacli_0.27.0_linux_amd64.tar.gz`,
-      sha256: "5ef2b0553c590454acc233fb0cfcd58fb712ece4ed33186ae341d69db877302c",
+      url: `${GH}/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_linux_amd64.tar.gz`,
+      sha256: "cda688e7381c047c7cb2d4ad1dcedb8f52c91ad3086ea8a5f3a7a2ba77f01e1d",
       archive: "tar.gz",
     },
     "linux-aarch64": {
-      url: `${GH}/openclaw/wacli/releases/download/v0.27.0/wacli_0.27.0_linux_arm64.tar.gz`,
-      sha256: "09de1740d88423f0d9efee61511b12b36416597da427edb8e0c77b1b3cf8b590",
+      url: `${GH}/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_linux_arm64.tar.gz`,
+      sha256: "3cd1781b70980b78e0f1086b11fed28db6193311870ccf1118520a6d87ee1521",
       archive: "tar.gz",
     },
     "darwin-x86_64": {
-      url: `${GH}/openclaw/wacli/releases/download/v0.27.0/wacli_0.27.0_darwin_amd64.tar.gz`,
-      sha256: "a896dbd4c3e50c905732115f490a941debdd9258386f672547584a215e85fa9d",
+      url: `${GH}/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_darwin_amd64.tar.gz`,
+      sha256: "0baa5e997cf5beb301379ec4423eacdfa9a70d383d4bc76ffb06301028cef60a",
       archive: "tar.gz",
     },
     "darwin-arm64": {
-      url: `${GH}/openclaw/wacli/releases/download/v0.27.0/wacli_0.27.0_darwin_arm64.tar.gz`,
-      sha256: "d15b4fdc8013a60202ca6e90c34a3768639c14dbb4c282d7a84400d0322327b5",
+      url: `${GH}/openclaw/wacli/releases/download/v0.28.0/wacli_0.28.0_darwin_arm64.tar.gz`,
+      sha256: "98ecb5ac8dfd7c12cc62d4ced25e15f43feac60df3b4e654646bd23b94eadec3",
       archive: "tar.gz",
     },
   },
@@ -196,6 +223,53 @@ const GPLAY: PluginProgram = {
   },
 };
 
+const HEYGEN: PluginProgram = {
+  name: "heygen",
+  version: "0.13.0",
+  source: `${GH}/heygen-com/heygen-cli`,
+  license: "Apache-2.0",
+  builds: {
+    "linux-x86_64": {
+      url: `${GH}/heygen-com/heygen-cli/releases/download/v0.13.0/heygen_v0.13.0_linux_amd64.tar.gz`,
+      sha256: "38b8e74f514dca2633f5c45cc180e42483a6105216d7abbe4cdf3e15a76b1016",
+      archive: "tar.gz",
+    },
+    "linux-aarch64": {
+      url: `${GH}/heygen-com/heygen-cli/releases/download/v0.13.0/heygen_v0.13.0_linux_arm64.tar.gz`,
+      sha256: "9388d9ea28e1257935ae472a5914e16502145f84c1a70776b223af76bd5e5799",
+      archive: "tar.gz",
+    },
+    "darwin-x86_64": {
+      url: `${GH}/heygen-com/heygen-cli/releases/download/v0.13.0/heygen_v0.13.0_darwin_amd64.tar.gz`,
+      sha256: "3fd1f2c0fd49fd04d496d0ae149cbdd8c7d0996aafb75e6918a7f33d84ba718d",
+      archive: "tar.gz",
+    },
+    "darwin-arm64": {
+      url: `${GH}/heygen-com/heygen-cli/releases/download/v0.13.0/heygen_v0.13.0_darwin_arm64.tar.gz`,
+      sha256: "8b5d068f1edbda62c2d0e3ab0ae69ae516d17fe6c5e1e5c02022db13f9cb756c",
+      archive: "tar.gz",
+    },
+  },
+};
+
+/**
+ * The variables that would point heygen at another address or another sign-in, and so send the account's token there,
+ * or swap the account for a key's: cleared by its launcher, refused in a command (`command-policy.ts`).
+ */
+export const HEYGEN_CLEARED = [
+  "HEYGEN_API_KEY",
+  "HEYGEN_API_BASE",
+  "HEYGEN_ALLOW_HTTP",
+  "HEYGEN_OAUTH_CLIENT_ID",
+  "HEYGEN_OAUTH_TOKEN_URL",
+  "HEYGEN_OAUTH_DEVICE_URL",
+  "HEYGEN_OAUTH_REVOKE_URL",
+  "HEYGEN_OAUTH_RESOURCE",
+] as const;
+
+/** What HeyGen registered the program's sign-in for, which its launcher names in place of the API's address. */
+export const HEYGEN_SIGN_IN_RESOURCE = "https://api2.heygen.com";
+
 /** The folder each plugin keeps its own files in, under the agent's home (`~/.agentes-plugins/<id>`). */
 export const PLUGIN_HOME = ".agentes-plugins";
 export const pluginDir = (id: PluginId) => `${PLUGIN_HOME}/${id}`;
@@ -243,6 +317,7 @@ export const PLUGIN_RECIPES: Record<PluginId, PluginRecipe> = {
     private: [".xurl", pluginDir("x-api")],
     teach: [
       "The X API, through `xurl` (run it as `{cmd}`; below it's written `xurl`), signed in to the person's account with their team's own X app. Every request is paid from that app's X credits: read what you need, no more.",
+      "- Use this program when asked for the X or Twitter plugin. Check that the requested feed is available. If it isn't, explain that limit and ask before spending credits on a different feed. Never ask for session cookies.",
       '- Read: `xurl /2/users/me`, `xurl "/2/tweets/search/recent?query=<words>&max_results=10"`, `xurl "/2/users/<id>/mentions?max_results=10"`, `xurl "/2/users/by/username/<handle>"`.',
       '- Write: `xurl -X POST /2/tweets -d \'{"text":"…"}\'` (a reply adds `"reply":{"in_reply_to_tweet_id":"…"}`), `xurl -X DELETE /2/tweets/<id>`, `xurl media upload <file>`. Every write asks a person first.',
       "- X only lets an app reply where the post's author mentioned the account, and never allows automated likes or unsolicited mentions.",
@@ -298,6 +373,45 @@ export const PLUGIN_RECIPES: Record<PluginId, PluginRecipe> = {
       "Google Play Console, through `gplay` (run it as `{cmd}`; below it's written `gplay`), with the team's service account. Its output is JSON.",
       "- Read: `gplay apps list`, `gplay tracks list --package <id>`, `gplay reviews list --package <id>`, `gplay vitals crashes --package <id>`.",
       "- Every write (a release to any track, a rollout, a promotion, a review reply, a listing) asks a person first. Run it with `--dry-run` first to show what would change.",
+    ].join("\n"),
+  },
+  heygen: {
+    id: "heygen",
+    category: "marketing",
+    brand: "heygen",
+    brandColor: null,
+    program: HEYGEN,
+    // The person signs in with HeyGen's own device sign-in (`auth login --device`): the code it asks for shows in the
+    // app, and they type it on HeyGen's page with their account (`signInStep` in `installs.ts`).
+    steps: ["program", "device", "check"],
+    fields: [],
+    notice: null,
+    // Its settings and session in the plugin's folder, never a person's own `~/.heygen`; the build is pinned; no usage
+    // reports, which a sign-in ties to the person's account; JSON whatever its settings say, which the check reads.
+    // HeyGen registered the program's sign-in for its API at `api2`, but 0.13.0 names the API's own address there and
+    // is refused ("Requested resource does not match"): the launcher names the registered one (only that sign-in reads
+    // it).
+    launcher: {
+      set: {
+        HEYGEN_CONFIG_DIR: "{dir}/config",
+        HEYGEN_NO_UPDATE_CHECK: "1",
+        HEYGEN_NO_ANALYTICS: "1",
+        HEYGEN_OUTPUT: "json",
+        HEYGEN_OAUTH_RESOURCE: HEYGEN_SIGN_IN_RESOURCE,
+      },
+      clear: [...HEYGEN_CLEARED],
+    },
+    private: [".heygen", pluginDir("heygen")],
+    // Speech without a video is HeyGen's too (`model audio tts create` in the pinned build): taught here, so an agent
+    // asked for a narration or a voice uses the account it has instead of proposing another voice service.
+    teach: [
+      "HeyGen, through `heygen` (run it as `{cmd}`; below it's written `heygen`), signed in to the person's HeyGen account for video and speech. What it makes uses that account's credits: make what was asked, never drafts of your own. Its output is JSON.",
+      "- Read: `heygen user me get` (the account and its credits), `heygen avatar list`, `heygen avatar looks list`, `heygen model audio voices list` (the account's own voices; `--type public --language pt` lists HeyGen's), `heygen video-agent styles list`, `heygen template list`, `heygen video list --limit 10`, `heygen video get <video id>` (its `status`, `video_url` and `video_page_url`).",
+      '- Make a video: `heygen video-agent create --prompt "<what the video says and shows>" --wait --timeout 8m` (HeyGen\'s agent picks the avatar, voice and scenes; `--avatar-id`, `--voice-id`, `--style-id` and `--orientation` pin them), or `heygen video create -d \'{"type":"avatar","avatar_id":"…","voice_id":"…","script":"…"}\' --wait --timeout 8m` for a given avatar, voice and script. Most videos take 1 to 5 minutes; past the timeout it prints where the video is, and `heygen video get <video id>` follows it.',
+      '- Make a voice alone (a narration, a voiceover, any speech without a video): `heygen model audio tts create --voice-id <voice id> --text "<what it says>" --language pt` (the text\'s language) answers with a WAV at `data.audio_url` (`-d \'{"output_format":{"encoding":"mp3"}}\'` makes an MP3); `heygen model audio --help` has the rest (voice clones, speech to speech). For narration, follow the team\'s choice of voice service.',
+      "- Every command that makes, changes or deletes something asks a person first.",
+      "- Deliver: `heygen video download <video id> --output-path <file>`, or a voice's `audio_url` with `curl -sSL -o <file> \"<audio_url>\"`; then share the file, or a video's `video_page_url`.",
+      "- Never sign it in or out yourself (the person does that from the plugin), never run `heygen update`, and never set a `HEYGEN_` variable.",
     ].join("\n"),
   },
 };

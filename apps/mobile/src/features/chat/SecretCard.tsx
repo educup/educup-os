@@ -9,6 +9,8 @@ import { formatTime } from "@agenteschat/client/lib/format";
 import { secretAad } from "@agenteschat/client/lib/secret-box";
 import {
   asksUsername,
+  CODE_DIGITS,
+  codeSendable,
   secretClosedBy,
   secretLabel,
   secretRefusalKey,
@@ -25,8 +27,8 @@ import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
 import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
-import { codeComplete, codeLength, secretToVaultInput, vaultSaveOffered } from "../vault/logic";
-import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore, useAskTint, useExpired } from "./asks";
+import { codeLength, secretToVaultInput, vaultSaveOffered } from "../vault/logic";
+import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore, useExpired } from "./asks";
 import { AskChoices } from "./cards";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
@@ -59,7 +61,6 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   const c = useColors();
   const toast = useToast();
   const asks = useAskStore();
-  const tint = useAskTint(request.agentId);
   const saveToVault = useSaveSecretToVault(orgId);
   // What this phone did to it (the message's copy changes only when the server says so).
   const [answered, setAnswered] = useState<SecretRequest | null>(null);
@@ -145,7 +146,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   };
   const send = async () => {
     const problem = code
-      ? codeComplete(value, code)
+      ? codeSendable(value)
         ? null
         : "mobile.vault.card.codeIncomplete"
       : secretValueProblem(value);
@@ -257,6 +258,8 @@ export function SecretCard({ request }: { request: SecretRequest }) {
                     picked={picked}
                     busy={busy !== null}
                     onPick={(i) => void share(i)}
+                    // Their last line, as the web's: typing another one instead, until its field is open.
+                    other={another ? null : { label: t("vault.card.another"), onPress: () => setAnother(true) }}
                   />
                 </>
               ) : null}
@@ -283,6 +286,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
               {!typing ? null : code ? (
                 <CodeInput
                   length={code}
+                  max={CODE_DIGITS.max}
                   value={value}
                   onChange={(v) => {
                     setValue(v);
@@ -358,7 +362,8 @@ export function SecretCard({ request }: { request: SecretRequest }) {
         foot={
           <AskFoot>
             {mine ? (
-              // The request cards' decision: "Send" in the agent's color, then "Decline" as words, each its own width.
+              // The request cards' decision: "Send", the card's one strong button, and "Decline" beside it; with what
+              // the Vault keeps to pick from, "Decline" alone.
               <AskButtons
                 request
                 primary={
@@ -366,22 +371,12 @@ export function SecretCard({ request }: { request: SecretRequest }) {
                     <Button
                       variant="primary"
                       size="ask"
-                      tint={tint}
                       label={t("secret.send")}
                       loading={busy === "send"}
                       disabled={busy !== null || looking}
                       onPress={() => void send()}
                     />
-                  ) : (
-                    <Button
-                      variant="text"
-                      size="ask"
-                      muted
-                      label={t("vault.card.another")}
-                      disabled={busy !== null}
-                      onPress={() => setAnother(true)}
-                    />
-                  )
+                  ) : null
                 }
                 secondary={
                   <Button

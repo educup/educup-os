@@ -31,18 +31,18 @@ import {
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AddPasswordDialog } from "@/components/AddPassword";
 import { PlanMoveLine } from "@/components/PlanMove";
 import { useLocalServerHere } from "@/components/ThisMac";
 import { ExportOutcome, useWorkspaceExport } from "@/components/WorkspaceExport";
 import { useDay } from "@/hooks/useAgo";
 import { useNow } from "@/hooks/useNow";
-import { thisMac } from "@/lib/desktop";
+import { Trans } from "@/i18n/Trans";
 import {
   forgetSignInOnThisMac,
-  saveReturnOnThisMac,
   signedInOnThisMacLately,
+  signInAgainOnThisMac,
   takeReturnOnThisMac,
 } from "@/lib/this-mac-proof";
 import "./deletion.css";
@@ -308,12 +308,10 @@ export function useDeletionProof(open: boolean, orgId: string | null, refused: u
     setSigningIn(true);
     setSignInFailed(false);
     const { pathname, searchStr } = router.state.location;
-    saveReturnOnThisMac(`${pathname}${searchStr}`);
     try {
       // The app moves this window to the sign-in it made, which comes back here: it stays pressed until then.
-      await thisMac.signIn();
+      await signInAgainOnThisMac(`${pathname}${searchStr}`);
     } catch {
-      takeReturnOnThisMac();
       setSignInFailed(true);
       setSigningIn(false);
     }

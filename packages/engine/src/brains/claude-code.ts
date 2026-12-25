@@ -13,6 +13,7 @@ import {
   CONVERSATION_PROTOCOL,
   FILES_TURN_PROTOCOL,
   HELD_TURN_PROTOCOL,
+  isContextTokens,
   LOCKED_BRAIN_PROTOCOL,
   type MachineReplies,
   type PubSub,
@@ -22,8 +23,10 @@ import {
   type WireBrainEvent,
 } from "@agenteschat/adapters";
 import { and, type Database, eq, schema } from "@agenteschat/db";
+import { listedEffort } from "@agenteschat/providers/catalog";
 import { CLI_FLOORS, CLI_UPDATE_COMMAND, cliVersionProblem, type FloorCli } from "@agenteschat/providers/cli-floors";
 import { autoContextFor } from "@agenteschat/providers/context-limits";
+import { planModel, planOf } from "@agenteschat/providers/plans";
 import { getAgentCached } from "../agents";
 import { isShutdown } from "../cancel";
 import { fetchesCli } from "../cli-fetch";
@@ -239,15 +242,24 @@ export function accountUnavailable(
   return null;
 }
 
+function modelOnPlan(turn: Pick<BrainTurn, "account" | "model">) {
+  const plan = planOf(turn.account?.provider);
+  return plan && planModel(plan, turn.model);
+}
+
 /** Sent only to a runner that knows accounts (protocol 13): older ones never see these fields. */
 export function accountFields(
   protocol: number | undefined,
-  turn: Pick<BrainTurn, "account" | "effort">,
+  turn: Pick<BrainTurn, "account" | "model" | "effort">,
 ): Pick<BrainTurnRequest, "account" | "effort"> {
   if (protocol !== undefined && protocol < ACCOUNTS_PROTOCOL) return {};
+  const levels = modelOnPlan(turn)?.efforts;
+  // `ultra` is Codex's alone.
+  const asked = turn.effort === "ultra" ? undefined : turn.effort;
+  const effort = levels && asked ? listedEffort(asked, levels) : asked;
   return {
     ...(turn.account ? { account: turn.account.id } : {}),
-    ...(turn.effort && turn.effort !== "ultra" ? { effort: turn.effort } : {}),
+    ...(effort ? { effort } : {}),
   };
 }
 
@@ -257,12 +269,13 @@ export function accountFields(
  */
 export function contextFields(
   protocol: number | undefined,
-  turn: Pick<BrainTurn, "contextTokens">,
+  turn: Pick<BrainTurn, "contextTokens" | "account" | "model">,
   kind: string,
 ): Pick<BrainTurnRequest, "contextTokens"> {
   const tokens = turn.contextTokens || autoContextFor(kind);
   if (!tokens || (protocol !== undefined && protocol < CONTEXT_LIMIT_PROTOCOL)) return {};
-  return { contextTokens: tokens };
+  const window = kind === "claude_code" && modelOnPlan(turn)?.contextWindow;
+  return { contextTokens: isContextTokens(window) ? Math.min(tokens, window) : tokens };
 }
 
 /** The turn's speed, sent only to a runner that knows it (`SPEED_PROTOCOL`). */
@@ -582,17 +595,18 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
   return {
     kind: "claude_code",
     // The launch the turn below sends (its folder before `prepare` moves it to a checkout), without its words.
-    async warm(turn: BrainTurn) {
+    async warm(asked: BrainTurn) {
+      const turn = skipRefusedModel("claude_code", asked);
       const session = turn.session;
       if (!session || deps.keepAlive === false) return false;
       const status = await deps.hub.status(session.machineId).catch(() => null);
       if (!status || status.protocol < BRAIN_WARM_PROTOCOL || claudeCodeAvailability(status, turn.account))
         return false;
       try {
-        const [agent, asked] = await Promise.all([deps.agentScope(turn), deps.permissions?.(turn)]);
+        const [agent, allowed] = await Promise.all([deps.agentScope(turn), deps.permissions?.(turn)]);
         // Locked down as its turn is (ADR 0137 §4), the same launch, so the turn takes this process. Every runner that
         // warms (`BRAIN_WARM_PROTOCOL`) locks the CLI down.
-        const held = heldPermissions(askingPermissions(asked, true), status.protocol);
+        const held = heldPermissions(askingPermissions(allowed, true), status.protocol);
         const { permissions } = held;
         const own: Pick<BrainTurnRequest, "personalMcp" | "localMcp"> | null = !held.ownMcp
           ? {}
@@ -708,6 +722,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...accountFields(status?.protocol, turn),
           ...contextFields(status?.protocol, turn, "claude_code"),
           ...(turn.personWaiting ? { personWaiting: true } : {}),
+          ...(turn.inCall ? { inCall: true } : {}),
           ...(turn.timeZone ? { timeZone: turn.timeZone } : {}),
           // Each answer the turn finishes before it goes on is its own message (ADR 0112).
           answers: "each",
@@ -782,8 +797,8 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
  * Records a computer brain's plan usage (source "plan"): tokens with the
  * run, agent and org, cost zero, billed to the owner's plan. The engine calls
  * it for each `usage` event with `source: "plan"` (the Model Gateway records
- * API usage itself), and the router for a plan that picked who answers
- * (kind `router`, no run).
+ * API usage itself), the router for a plan that picked who answers
+ * (kind `router`, no run), and a call for a spoken answer (kind `voice`, no run).
  */
 export async function recordPlanUsage(
   db: Database,
@@ -791,7 +806,7 @@ export async function recordPlanUsage(
     orgId: string;
     agentId: string;
     runId?: string;
-    kind?: "agent" | "router" | "summary";
+    kind?: "agent" | "router" | "summary" | "voice";
     /** The person behind the run (ADR 0141): the row names them and their month counts the API-equivalent. */
     personId?: string | null;
     /** `claude_code` or `codex`. */

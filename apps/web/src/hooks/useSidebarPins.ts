@@ -1,5 +1,5 @@
 import type { Channel, DirectMessage, SidebarPins } from "@agenteschat/client";
-import { channelsQuery, dmsQuery, useApi, useSetSidebarView, useSidebarView } from "@agenteschat/client";
+import { channelsQuery, dmsQuery, useApi, useSetSidebarView, useSidebarViewQuery } from "@agenteschat/client";
 import { dmHoldsMessages, hiddenAgentIds } from "@agenteschat/client/lib/audience";
 
 import {
@@ -8,6 +8,7 @@ import {
   favoritesOf,
   moveBy,
   parseFavorite,
+  SIDEBAR_VIEW_DEFAULT,
   toggleFavorite,
 } from "@agenteschat/client/lib/sidebar-view";
 import { useQuery } from "@tanstack/react-query";
@@ -34,7 +35,8 @@ export function useSidebarFavorites() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
-  const view = useSidebarView(org.id);
+  const { data: saved, isLoading } = useSidebarViewQuery(org.id);
+  const view = saved ?? SIDEBAR_VIEW_DEFAULT;
   const setView = useSetSidebarView(org.id);
   const dir = useDirectory(org.id);
   // Of the lists, only which conversations there are: every row's menu and the sidebar ask this, and a message moves
@@ -52,7 +54,7 @@ export function useSidebarFavorites() {
     channel: channels,
     person: dir.members.map((m) => m.userId),
   };
-  const list = favoritesOf(view, [], known);
+  const list = favoritesOf(saved, [], known);
   const save = (key: string, action: "add" | "remove" | "move", next: string[]) => {
     const before = next[next.indexOf(key) + 1] ?? null;
     setView((now) => ({ ...now, favorites: next }), { key, action, before: action === "move" ? before : null });
@@ -71,6 +73,7 @@ export function useSidebarFavorites() {
   const pins: SidebarPins = { agents: ids("agent"), channels: ids("channel"), people: ids("person") };
   return {
     view,
+    isLoading,
     setView,
     /** Favoritos as keys (`agent:<id>`…), in order. */
     list,

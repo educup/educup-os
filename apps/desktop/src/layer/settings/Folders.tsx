@@ -2,11 +2,11 @@ import { ALL_AGENTS, type RunnerFolderGrant } from "@agenteschat/adapters/machin
 import {
   Button,
   Checkbox,
-  CloseButton,
   Dialog,
   DialogFooter,
   Menu,
   MenuItem,
+  MoreMenu,
   Popover,
   Section,
   SettingRow,
@@ -41,9 +41,16 @@ export function Folders() {
   const add = async (home: Home) => {
     const path = await host.pickFolder().catch(() => null);
     if (!path) return;
+    // Every agent of the workspace uses it until the person narrows it in the list that opens next.
+    const agents = (home.status?.agents ?? []).map((a) => a.id);
     try {
-      await store.request(home.homeId, { type: "folders.add", path, agents: [] });
-      toast(t("desktop.prefs.folders.added", { folder: baseName(path) }), "drive");
+      await store.request(home.homeId, { type: "folders.add", path, agents });
+      toast(
+        agents.length > 0
+          ? t("desktop.tray.allowedAll", { folder: baseName(path) })
+          : t("desktop.prefs.folders.added", { folder: baseName(path) }),
+        "drive",
+      );
       setOpenFor(`${home.homeId} ${path}`);
     } catch (err) {
       toast(
@@ -173,10 +180,11 @@ function FolderRow({
 
   return (
     <SettingRow
-      title={name}
+      // Its whole path on hover: the folder's own name is what the person knows it by.
+      title={<span title={shortPath(folder.path)}>{name}</span>}
       status={
         <>
-          <span className="dk-path">{org ? `${shortPath(folder.path)} · ${org}` : shortPath(folder.path)}</span>
+          {org && <span>{org}</span>}
           <span className="dk-folder__agents">
             {using.length > 0 ? (
               <>
@@ -203,10 +211,17 @@ function FolderRow({
         align="end"
         open={open}
         onOpenChange={onOpenChange}
+        // The ⋯ only places the list: its Agents item opens it.
+        anchor
         trigger={
-          <Button size="sm" icon="members">
-            {t("desktop.prefs.folders.agents")}
-          </Button>
+          <MoreMenu label={name}>
+            <MenuItem icon="members" onSelect={() => onOpenChange(true)}>
+              {t("desktop.prefs.folders.agents")}
+            </MenuItem>
+            <MenuItem icon="trash" danger onSelect={onRemove}>
+              {t("desktop.common.remove")}
+            </MenuItem>
+          </MoreMenu>
         }
       >
         <div className="dk-drop">
@@ -229,7 +244,6 @@ function FolderRow({
           })}
         </div>
       </Popover>
-      <CloseButton label={t("desktop.prefs.folders.removeLabel", { folder: name })} onClick={onRemove} />
     </SettingRow>
   );
 }

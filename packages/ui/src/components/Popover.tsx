@@ -94,6 +94,11 @@ export interface PopoverProps {
    * object for good, filled by the time the card opens, not a new object each render.
    */
   placeBy?: RefObject<HTMLElement | null>;
+  /**
+   * Drawn in the dark look whatever the app's, as what it opens from is (the computer's full screen dock, an island over
+   * a dark room). Its card is on the page's floating layer, out of that island's tree, so it says so itself.
+   */
+  theme?: "dark";
 }
 
 /** What opens from the trigger, with all of Radix's around it: mounted the first time it opens. */
@@ -110,6 +115,7 @@ function PopoverLayer({
   sideOffset = 6,
   anchor = false,
   placeBy,
+  theme,
   stand,
 }: PopoverProps & { open: boolean; onOpenChange: (open: boolean) => void; stand: Stand }) {
   const moveFocus = asked ?? hover?.open !== "hover";
@@ -160,6 +166,7 @@ function PopoverLayer({
           collisionPadding={EDGE_ROOM}
           aria-label={label}
           role="dialog"
+          data-theme={theme}
           {...hover?.content}
           ref={fit}
           onOpenAutoFocus={(e) => {

@@ -30,6 +30,7 @@ const EXPECTED: Record<string, Counts> = {
   "agent-hub/operations.ts": { unlinked: ["fixed approval prompt for a person's request, with private card metadata"] },
   "agent-media.ts": { run: 1 },
   "agent-proposals.ts": { stamped: 1 },
+  "skills.ts": { stamped: 1 },
   "blocks.ts": { stamped: 1, linked: 1 },
   "brakes.ts": {
     run: 1,
@@ -42,14 +43,26 @@ const EXPECTED: Record<string, Counts> = {
   "calendar.ts": { run: 1 },
   // Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no reached run's words are spoken.
   "calls/bridge.ts": {
+    run: 1,
     unlinked: [
       "the right hand's voice-cap line: fixed text and a date",
       "an agent's written line in a call: the voice service's words, never a personal agent's",
+      "what a person asked out loud, handed to the agent they asked: that person's own words",
+    ],
+  },
+  "calls/meetings.ts": {
+    unlinked: [
+      "the right hand's card for an outside meeting: the platform, who sent it and its state",
+      "what someone in the meeting asked, approved by who sent the right hand: a stranger's words, marked as outside",
     ],
   },
   "calls/recap.ts": {
-    unlinked: ["a call's recap card: the voice service's transcript summary, never a personal agent"],
+    unlinked: [
+      "a call's recap card while it is written: who was in it and for how long, no words of the call",
+      "a call's recap card: the voice service's transcript summary, never a personal agent",
+    ],
   },
+  "calls/recordings.ts": { unlinked: ["a recording's card: who started it and for how long, no words of the call"] },
   "cancel.ts": { run: 1 },
   "channel-joins.ts": { unlinked: ["a join line: names", "a welcome's notice: names and the channel's own words"] },
   "channel-lead.ts": { unlinked: ["a work's report to the lead: an unheld result's body (a held one's is empty)"] },
@@ -67,12 +80,13 @@ const EXPECTED: Record<string, Counts> = {
       "a hand-off's trace: by its consultation's keys",
     ],
   },
+  "coding/tasks.ts": { unlinked: ["a coding app's own words, `forRunId` naming the run: closed to personal agents"] },
   "context/asked.ts": { run: 1, stamped: 1 },
   "context/proposals.ts": { stamped: 1 },
   "continuation.ts": { stamped: 2 },
   "delivery.ts": { unlinked: ["`deliverNotice` itself: its callers are listed"] },
   "device-waits.ts": { linked: 1 },
-  "executor.ts": { stamped: 1, run: 1 },
+  "executor.ts": { stamped: 1, run: 2 },
   // An outside agent's words: an answer to a question names the run here that handed it over (`producerRunIds`, phase
   // 4); a post that answers nothing was handed nothing by a run of ours.
   "external-agents/traffic.ts": { linked: 1 },
@@ -147,6 +161,7 @@ const EXPECTED: Record<string, Counts> = {
   "team-map.ts": { unlinked: ["a person's reason for a move"] },
   "team-proposals.ts": { run: 1, stamped: 1, unlinked: ["a template's text (runs pass their own id)"] },
   "team-templates.ts": { unlinked: ["a template's greeting"] },
+  "turn-thread.ts": { linked: 1 },
   "wiki-dm.ts": { linked: 1 },
   "workspace-actions.ts": { run: 1 },
   "works.ts": { run: 6, stamped: 1, unlinked: ["people's asks passed to ended work"] },

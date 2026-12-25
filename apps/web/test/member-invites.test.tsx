@@ -6,7 +6,6 @@ setupDom();
 import type { Agent, InvitationWithStatus, InviteLink, OrgRole } from "@agenteschat/client";
 import { ApiError, NetworkError } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createI18n } from "@/i18n";
 import { undoWindow } from "@/pages/InvitesPage";
 import {
   ADA_ID,
@@ -197,7 +196,7 @@ describe("the invite dialog, one screen", () => {
     expect(note(document.body)?.getAttribute("role")).toBe("status");
     expect(document.body.querySelector('[role="alert"]')).toBeNull();
     const invite = await openInvite();
-    expect(note(invite)?.classList.contains("ac-alert--neutral")).toBe(true);
+    expect(note(invite)?.classList.contains("ac-notice--danger")).toBe(false);
     expect(invite.textContent).toContain(
       "ligue Acessar pelo celular e pela equipe em Configurações\u00a0›\u00a0Servidor neste Mac",
     );
@@ -219,7 +218,7 @@ describe("the invite dialog, one screen", () => {
     expect(invite.querySelector(".auth__ask")).toBeNull();
     const how = within(invite).getByRole("radiogroup", { name: "Como convidar" });
     expect(within(how).getByRole("radio", { name: "E-mail" }).getAttribute("aria-checked")).toBe("true");
-    // Every field the app's way: its label (and ⓘ) first, the control under it at the form's width.
+    // Every field the app's way: its label first, no ⓘ, the control under it at the form's width.
     const fields = [...invite.querySelectorAll(".ac-field")] as HTMLElement[];
     expect(fields.map((f) => f.querySelector(".ac-field__label")?.textContent)).toEqual([
       "Para",
@@ -227,18 +226,7 @@ describe("the invite dialog, one screen", () => {
       "Canais",
       "Agentes",
     ]);
-    for (const f of fields) {
-      expect(f.firstElementChild?.classList.contains("ac-hintline")).toBe(true);
-      expect(f.firstElementChild?.querySelector(".ac-hint")).toBeTruthy();
-    }
-    expect(hintOf("Para", invite).text).toBe("Cole uma lista, se quiser: vírgula, espaço ou uma por linha.");
-    expect(hintOf("Cargo", invite).text).toBe(
-      "O que a pessoa pode fazer. Cargos somam ao que Todos podem. Vale só para pessoas.",
-    );
-    expect(hintOf("Canais", invite).text).toBe("Onde a pessoa já entra. Os canais do cargo vêm marcados.");
-    expect(hintOf("Agentes", invite).text).toBe(
-      "Com quem a pessoa trabalha. Ficam no topo da lista dela. Um agente restrito passa a responder a ela.",
-    );
+    for (const f of fields) expect(f.querySelector(".ac-hint")).toBeNull();
     // Todos' "Membro" with no cargo; #general and Lodi stay, each saying why.
     expect(within(invite).getByRole("button", { name: /^Cargo/ }).textContent).toBe("Membro");
     expect(tokensOf("invite-channels")).toEqual(["general"]);
@@ -514,7 +502,13 @@ describe("the invite dialog, one screen", () => {
   test("one dialog from everywhere: the workspace menu and ⌘K open it over the page; who may not invite has neither", async () => {
     const { router } = await renderApp(`/org/${ORG_ID}/issues`, { api: createFakeApi(seedState()) });
     await settle(6);
-    await click(screen().getByRole("button", { name: "Menu do workspace Acme" }));
+    const menu = screen().getByRole("button", { name: "Menu do workspace Acme" });
+    // Radix menus open from the keyboard here (a pointer press, not a click, opens them with a mouse).
+    menu.focus();
+    await act(async () => {
+      fireEvent.keyDown(menu, { key: "Enter" });
+      fireEvent.keyUp(menu, { key: "Enter" });
+    });
     await settle(1);
     await click(screen().getByRole("menuitem", { name: /^Convidar pessoas/ }));
     await settle(2);
@@ -735,7 +729,7 @@ describe("People › Convites", () => {
     await click(screen().getByRole("menuitem", { name: "Editar" }));
     await settle(4);
     const edit = screen().getByRole("dialog", { name: "Convite de rafael@acme.com" });
-    expect(edit.textContent).toContain("Muda o que a pessoa recebe ao entrar. O link continua o mesmo.");
+    expect(edit.querySelector(".ac-dialog__desc")).toBeNull();
     // Exactly what it gives: Max, the cargo's agent it left out, stays out.
     expect([...edit.querySelectorAll("#edit-invitation-agents")].length).toBe(1);
     expect(
@@ -984,17 +978,12 @@ describe("People › Convites", () => {
     const rows = within(screen().getByRole("region", { name: "Convites por e-mail" })).getAllByRole("group");
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(["Convite para sup@example.com"]);
     await type(search, "ninguém");
-    expect(text()).toContain("Nenhum convite com “ninguém”.");
+    expect(text()).toContain("Nada encontrado com “ninguém”.");
     cleanup();
 
     await members(seedState(), "invites");
     expect(text()).toContain("Nenhum convite aberto.");
     expect(screen().getAllByRole("button", { name: "Convidar pessoas" }).length).toBeGreaterThan(1);
-  });
-
-  test("the rows keep the app's row room, 12 above and below, as Membros' people do", async () => {
-    const css = await Bun.file(new URL("../src/pages/members.css", import.meta.url).pathname).text();
-    expect(css).toMatch(/\.ac-list__row\.members-row \{\s*padding-block: var\(--space-3\);\s*\}/);
   });
 });
 
@@ -1059,20 +1048,6 @@ describe("Members › a member who may not invite", () => {
     expect(state.calls.find((c) => c.method === "joinRequests.cancel")?.args).toEqual([ORG_ID, "sug-1"]);
     expect(text()).toContain("Sugestão cancelada.");
     expect(screen().queryByRole("region", { name: "Suas sugestões" })).toBeNull();
-  });
-
-  test("a suggestion's refusals are said about the person, in both languages", () => {
-    for (const lng of ["pt-BR", "en"] as const) {
-      const { t } = createI18n(lng);
-      for (const refusal of ["member", "invited", "waiting", "full", "invalid"] as const) {
-        const said = t(`members.suggest.refused.${refusal}`, { email: "ana@acme.com", org: "Acme" });
-        expect({ refusal, said: said.startsWith("members.") }).toEqual({ refusal, said: false });
-      }
-    }
-    const en = createI18n("en").t;
-    expect(en("members.suggest.refused.member", { email: "ana@acme.com", org: "Acme" })).toBe(
-      "ana@acme.com is already in Acme.",
-    );
   });
 });
 

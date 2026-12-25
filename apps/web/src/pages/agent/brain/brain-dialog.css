@@ -74,17 +74,6 @@
   }
 }
 
-/* The footer with a note and two buttons: the note takes the line over them, whole, the buttons at its end. */
-.bd .ac-dialog__foot.bd-foot--two {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
-}
-.bd .bd-foot--two > .ac-dialog__foot-acts {
-  display: flex;
-  justify-content: flex-end;
-}
-
 /* ---------- the account in use ---------- */
 .bd-use {
   display: flex;
@@ -94,7 +83,7 @@
 /* Under the account in use: it goes on with the next account of the order at a limit (ADR 0041 §6). */
 .bd-moves {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 20px;
   color: var(--muted);
 }
@@ -146,7 +135,7 @@
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: 14.5px;
+  font-size: var(--text-md);
   text-align: start;
   cursor: pointer;
 }
@@ -191,35 +180,6 @@
 .bd-line:enabled:hover :is(.bd-line__v, .bd-line__chev) {
   color: var(--ink);
 }
-/* "Add account": a mark before each name, and the other plans, folded open, start past the mark of their line. */
-.bd-line__k--mark {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.bd-line__mark {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  color: var(--ink);
-}
-.bd-line__mark > :is(.ac-brand, .ac-icon) {
-  width: 20px;
-  height: 20px;
-}
-.bd-line--inner > .bd-line__k--mark {
-  padding-left: 32px;
-}
-/* The folded plans sit in the lines' own grid. */
-.bd-lines__group {
-  display: contents;
-}
-.bd-lines--add > .bd-line:last-child {
-  border-bottom: 1px solid var(--line);
-}
 html .bd-line:focus-visible:not([data-pointed]) {
   outline: none;
   box-shadow: var(--focus-ring);
@@ -248,7 +208,7 @@ html .bd-line:focus-visible:not([data-pointed]) {
 .bd-fold__hint {
   margin: 0;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   text-wrap: pretty;
 }
@@ -266,7 +226,7 @@ html .bd-line:focus-visible:not([data-pointed]) {
 /* "Atende outras pessoas" reads like the switch lines around it: its words in the same size and weight, its terms
    under them. */
 .bd-row .plan-replies {
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 22px;
 }
 .bd-row .plan-replies > :first-child {
@@ -285,7 +245,7 @@ html .bd-line:focus-visible:not([data-pointed]) {
 .bd-step > p {
   margin: 0;
   max-width: 440px;
-  font-size: 17px;
+  font-size: var(--text-h3);
   font-weight: 600;
   line-height: 24px;
   text-wrap: pretty;
@@ -293,7 +253,7 @@ html .bd-line:focus-visible:not([data-pointed]) {
 .bd-step > span {
   max-width: 440px;
   color: var(--ink-muted);
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 21px;
   text-wrap: pretty;
 }

@@ -7,7 +7,8 @@ import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useBuildName } from "@/components/devices/parts";
-import { buildTarget, INSTALL_SYSTEMS, InstallSteps, type InstallSystem } from "@/components/install/guide";
+import { buildTarget, InstallSteps } from "@/components/install/guide";
+import { INSTALL_SYSTEMS, type InstallSystem } from "@/components/install/system";
 import { LanguageSelect } from "@/components/LanguageSelect";
 import { DownloadSky } from "@/components/Sky";
 import { SourceCodeFooter } from "@/components/SourceCodeLink";
@@ -32,6 +33,7 @@ export function DownloadPage({ initial, initialArm }: { initial?: Platform; init
   const target = buildTarget({ system, arm });
   const build = useDesktopLatest(target.target, target.arch);
   const release = build.data ?? null;
+  const steps = Boolean(release) || build.isPending;
   const name = buildName({ target: target.target, arm });
   const hero = useRef<HTMLElement>(null);
   const bar = useRef<HTMLElement>(null);
@@ -146,29 +148,18 @@ export function DownloadPage({ initial, initialArm }: { initial?: Platform; init
               <section className="dlp__why" aria-labelledby="dlp-why">
                 <h2 id="dlp-why">{t("install.page.whyTitle")}</h2>
                 <p>{t(system === "mac" ? "install.page.whyMac" : "install.page.whyWindows")}</p>
-                <ul className="dlp__marks">
-                  <li className="ac-iconline">
-                    <Icon name="check" size={16} />
-                    {t("install.page.openSource")}
-                  </li>
-                  <li className="ac-iconline">
-                    <Icon name="check" size={16} />
-                    {t("install.page.onlyHere")}
-                  </li>
-                  <li className="ac-iconline">
-                    <Icon name="check" size={16} />
-                    {t("install.page.signedUpdates")}
-                  </li>
-                </ul>
               </section>
             )}
 
-            <section aria-labelledby="dlp-steps">
-              <div className="dlp__guide-head">
-                <h2 id="dlp-steps">{t("install.page.installOn", { system: name })}</h2>
-              </div>
-              <InstallSteps key={`${system}-${arm}`} build={{ system, arm }} release={release} />
-            </section>
+            {/* No build for this system: the hero says so, nothing to install, only the tabs to pick another system. */}
+            {steps && (
+              <section aria-labelledby="dlp-steps">
+                <div className="dlp__guide-head">
+                  <h2 id="dlp-steps">{t("install.page.installOn", { system: name })}</h2>
+                </div>
+                <InstallSteps key={`${system}-${arm}`} build={{ system, arm }} release={release} />
+              </section>
+            )}
           </>
         )}
         <SourceCodeFooter />

@@ -27,6 +27,7 @@ import {
   type MachineReplies,
   type RunnerDesktopInfo,
 } from "@agenteschat/adapters/machine-protocol";
+import { DESKTOP_APT_PACKAGES, DESKTOP_PROGRAMS } from "@agenteschat/setup/src/programs";
 import type { Launcher } from "./agent-users";
 import { cpuTimes } from "./computer-now";
 import { BROWSER_SOCKET, closeBrowser, serveBrowser } from "./desktop-browser";
@@ -120,6 +121,8 @@ const STEP_MS = 10_000;
 const KILL_WAIT_MS = 3000;
 /** A running desktop takes a new look only after a minute without a request (its agent's steps come closer). */
 const REFRESH_IDLE_MS = 60_000;
+/** A call's tile that closed still counts this long: one that moves or reconnects opens again, and nothing flashes. */
+const CALL_LEFT_MS = 5000;
 /**
  * XFCE's session starts its programs one priority after another, each once the one before has registered (or
  * after 8 s): the window manager, the settings daemon, the panel (and the dock's own process), Thunar's daemon,
@@ -195,30 +198,11 @@ const SYSTEM_RUN_DIR = "/run/agentes-desktop";
 /** Where X servers keep their display locks and sockets. */
 const X_LOCK_DIR = "/tmp";
 
-/** A command each of the desktop's Debian packages installs, to tell which are missing. */
-const PACKAGES: readonly (readonly [command: string, pkg: string])[] = [
-  ["Xtigervnc", "tigervnc-standalone-server"],
-  ["xauth", "xauth"],
-  ["dbus-launch", "dbus-x11"],
-  ["xfce4-session", "xfce4-session"],
-  ["xfwm4", "xfwm4"],
-  ["xfce4-panel", "xfce4-panel"],
-  ["xfdesktop", "xfdesktop4"],
-  ["xfsettingsd", "xfce4-settings"],
-  ["thunar", "thunar"],
-  ["xfce4-terminal", "xfce4-terminal"],
-];
 /**
  * Without `--no-install-recommends` the desktop gets a screen locker nobody
  * can unlock, more daemons, and eight folders in every agent's home.
  */
-const INSTALL = `sudo apt install --no-install-recommends ${[
-  ...PACKAGES.map(([, pkg]) => pkg),
-  "adwaita-icon-theme",
-  "elementary-xfce-icon-theme",
-  "fonts-noto-core",
-  "fonts-noto-cjk",
-].join(" ")}`;
+const INSTALL = `sudo apt install --no-install-recommends ${DESKTOP_APT_PACKAGES.join(" ")} fonts-noto-cjk`;
 
 /**
  * Run as the agent: its desktop folder (0700), HOME and XFCE's settings
@@ -660,6 +644,8 @@ export interface DesktopSessionsOptions {
   now?: () => number;
   /** Tests: `STEP_MS`. */
   stepMs?: number;
+  /** Tests: `CALL_LEFT_MS`. */
+  callLeftMs?: number;
   /** Whether the agent's Chrome on its desktop is in use (its commands, its live view's viewers): never parked then. */
   inUse?: (agentId: string) => boolean;
   /** A viewer of the agent's desktop came or went (`status().streams`). */
@@ -702,6 +688,8 @@ interface Desktop extends Saved {
   lastUsed: number;
   /** Open viewers: a desktop being watched is never parked. */
   streams: number;
+  /** Of those, a live call's tiles, and the people in control. */
+  viewing: { call: number; control: number };
   /** Being stopped on purpose: its processes ending isn't a crash. */
   ending?: boolean;
   /** Its Browser's socket, while it listens. */
@@ -876,7 +864,7 @@ export class DesktopSessions {
         code: "runner_bun_old",
       };
     }
-    const missing = PACKAGES.filter(([command]) => !this.sys.which(command)).map(([, pkg]) => pkg);
+    const missing = DESKTOP_PROGRAMS.filter(([command]) => !this.sys.which(command)).map(([, pkg]) => pkg);
     if (missing.length > 0) {
       return {
         available: false,
@@ -1007,6 +995,19 @@ export class DesktopSessions {
     return procs.some((p) => pids.has(p.ppid));
   }
 
+  /**
+   * Whether an app's window is open on the agent's running desktop: a Terminal, or one its keeper listed. Undefined
+   * without the keeper's list of this session, as `holdsWork`: its windows are unknown.
+   */
+  hasWindow(agentId: string): boolean | undefined {
+    const d = this.desktops.get(agentId);
+    if (!d) return false;
+    if (this.terminalShells(d, this.sys.processes()).length > 0) return true;
+    const list = this.keeperList(d);
+    if (!list || this.keeperListAt(d) < d.startedAt) return undefined;
+    return list.browser === true || list.unkept === true || appsOf(list.apps).length > 0;
+  }
+
   /** When the keeper last wrote its list (ms), or 0. */
   private keeperListAt(d: Desktop) {
     try {
@@ -1049,11 +1050,18 @@ export class DesktopSessions {
     return { display, socket, xauthority, home, passwords };
   }
 
+  /** The people of a live call watch the agent's desktop, and nobody is in control of it. */
+  inCall(agentId: string): boolean {
+    const { call = 0, control = 0 } = this.desktops.get(agentId)?.viewing ?? {};
+    return call > 0 && control === 0;
+  }
+
   /** A viewer on the agent's desktop: it isn't parked until the returned release is called. */
-  hold(agentId: string): (() => void) | null {
+  hold(agentId: string, as?: "call" | "control"): (() => void) | null {
     const d = this.desktops.get(agentId);
     if (!d) return null;
     d.streams++;
+    if (as) d.viewing[as]++;
     d.lastUsed = this.now();
     this.opts.onViewers?.(agentId);
     let held = true;
@@ -1061,6 +1069,14 @@ export class DesktopSessions {
       if (!held) return;
       held = false;
       d.streams--;
+      if (as === "control") d.viewing.control--;
+      if (as === "call") {
+        const left = setTimeout(() => {
+          d.viewing.call--;
+          this.opts.onViewers?.(agentId);
+        }, this.opts.callLeftMs ?? CALL_LEFT_MS);
+        left.unref?.();
+      }
       d.lastUsed = this.now();
       this.opts.onViewers?.(agentId);
     };
@@ -1110,6 +1126,7 @@ export class DesktopSessions {
           file,
           lastUsed: Math.min(saved.usedAt ?? this.now(), this.now()),
           streams: 0,
+          viewing: { call: 0, control: 0 },
           refresh: { current: false, queued: false, params: false, look: false },
         };
         this.add(d);
@@ -1477,6 +1494,7 @@ export class DesktopSessions {
           file: path.join(this.dir, `${id8(agent)}.json`),
           lastUsed: saved.startedAt,
           streams: 0,
+          viewing: { call: 0, control: 0 },
           refresh: { current: true, queued: false, params: true, look: looked === 0 },
           untold: true,
         };

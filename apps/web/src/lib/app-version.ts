@@ -154,8 +154,8 @@ export function onVersionReload(watcher: () => void) {
 }
 
 /**
- * A page's code or styles from before a deploy are gone from the server (Vite's `vite:preloadError`): the app
- * reloads into the new version, at most once a minute. True when it reloads.
+ * A page's code or styles from before a deploy are gone from the server (`fileMissing`): the app reloads
+ * into the new version, at most once a minute. True when it reloads.
  */
 export function reloadForNewVersion(now = Date.now()): boolean {
   if (now - Number(sessionStore.get(STORAGE_KEYS.versionReload)) < VERSION_RELOAD_MS) return false;

@@ -9,6 +9,7 @@ The logos of the apps agents are imported from (the onboarding's "Bring your age
 - `hermes.png`, `hermes-dark.png`: `hermes.svg` and `hermes-dark.svg`
 - `openclaw.png`: `openclaw.svg`
 - `paperclip.png`, `paperclip-dark.png`: `paperclip.svg` and `paperclip-dark.svg`
+- `googlemeet.png`, `microsoftteams.png`: `googlemeet.svg` and `microsoftteams.svg`, on the calendar's meetings
 
 `soniox.png` is Soniox's mark for `ProviderLogo`, the web's file as is.
 
@@ -17,3 +18,5 @@ The logos of the apps agents are imported from (the onboarding's "Bring your age
 Each logo is a trademark of its owner, used only to name the project.
 
 Agent preset files in `agents/` match the web copies. See [sources and attribution](../../../../../apps/web/public/brands/README.md#agent-presets).
+
+`maestri.png` is the Maestri app icon from the web brand folder, unchanged. Its source is listed in the web README.

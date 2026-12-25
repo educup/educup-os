@@ -1,9 +1,12 @@
-import type { ChatStyle, ChatTextSize } from "@agenteschat/client/lib/chat-look";
-import { type AgentColor, Avatar, cx, Message, MessageLookContext, MessageText } from "@agenteschat/ui";
-import { type ReactNode, useContext } from "react";
+import { type ChatStyle, type ChatTextSize, TIME_IN_BUBBLE } from "@agenteschat/client/lib/chat-look";
+import { formatTime } from "@agenteschat/client/lib/format";
+import { type AgentColor, Avatar, cx, Message, MessageText } from "@agenteschat/ui";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { watchGaps } from "@/chat/row-gaps";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
+import "./chat-samples.css";
 
 /**
  * A few real rows of a conversation, drawn by its own code and scaled down: the previews of Settings › Aparência
@@ -16,7 +19,6 @@ export const SAMPLE_AGENT = { color: "green" as AgentColor, name: "Ada" };
 export interface SampleLine {
   who: "me" | "agent";
   text: string;
-  time: string;
   /** Its place in its author's run. */
   run?: "solo" | "start" | "mid" | "end";
 }
@@ -30,9 +32,10 @@ export function SampleRows({
   children?: (line: SampleLine, row: ReactNode) => ReactNode;
 }) {
   const { me } = useOrg();
-  // A DM's two speakers need no name in the bubble: the conversation's own rows wrap it to hide it, so do these.
-  const names = useContext(MessageLookContext)?.names !== false;
-  return lines.map((line) => {
+  const { i18n } = useTranslation();
+  return lines.map((line, i) => {
+    // A minute apart from 2:30 PM, in the reader's clock as the conversation writes it.
+    const time = formatTime(i18n.language, new Date(2026, 0, 5, 14, 30 + i).toISOString());
     const agent = line.who === "agent";
     const run = line.run ?? "solo";
     const row = (
@@ -49,16 +52,9 @@ export function SampleRows({
             <Avatar kind="person" name={me.user.name} imageUrl={me.user.image ?? undefined} />
           )
         }
-        author={
-          agent && !names ? (
-            <span className="ac-visually-hidden">{SAMPLE_AGENT.name}</span>
-          ) : agent ? (
-            SAMPLE_AGENT.name
-          ) : (
-            me.user.name
-          )
-        }
-        time={line.time}
+        author={agent ? SAMPLE_AGENT.name : me.user.name}
+        time={time}
+        timeText={TIME_IN_BUBBLE ? time : undefined}
       >
         <MessageText>
           <div className="md md--message">

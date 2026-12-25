@@ -152,6 +152,19 @@ export function gmailQueryFromFilter(filter: { from?: string[]; subject?: string
   return parts.length ? parts.join(" ") : null;
 }
 
+/**
+ * The Gmail trigger's config for a watched folder. Composio's `query` wins over `labelIds`, so the folder must ride
+ * in the query whenever there is one: `INBOX` as `in:inbox`, `ALL` as no `in:` at all (Gmail's search then covers
+ * All Mail, never Spam or Trash). A user label's search name isn't its id, so with a filter it is watched by
+ * `labelIds` alone and the filter applies on our side (`matchesMailFilter`), as for Outlook.
+ */
+function gmailTriggerConfig(folder: string, query: string | null): Record<string, string> {
+  if (folder === GMAIL_ALL) return { query: query ?? "-in:spam -in:trash" };
+  if (folder === "INBOX") return query ? { query: `in:inbox ${query}` } : { labelIds: "INBOX" };
+  // ponytail: unrelated mail under the label is a billed event; resolve the label's name into `label:` if that costs.
+  return { labelIds: folder };
+}
+
 /** A `MailQuery` as a Gmail search (folder goes in `label_ids`). Dates use epoch seconds, so they are exact. */
 export function gmailSearchQuery(query: MailQuery): string {
   const parts: string[] = [];
@@ -454,26 +467,12 @@ export function createComposioClient(options: ComposioClientOptions): ComposioCl
     },
 
     async createMailTrigger(input) {
-      let triggerConfig: Obj;
+      // Outlook's trigger takes `folder_id`: a folder id or a well-known name (its own default is `inbox`).
       const folder = input.folder.trim() || "INBOX";
-      if (input.toolkit === "gmail") {
-        const query = input.query?.trim();
-        if (folder.toUpperCase() === "INBOX") {
-          triggerConfig = query
-            ? { query: /\b(in|label):/i.test(query) ? query : `in:inbox ${query}` }
-            : { labelIds: "INBOX" };
-        } else if (folder === GMAIL_ALL) {
-          // All Mail: no label to watch, the spam and the trash left out.
-          triggerConfig = { query: query ? `-in:spam -in:trash ${query}` : "-in:spam -in:trash" };
-        } else {
-          // A query takes precedence over `labelIds` at Composio, and Gmail's search names labels, not their ids: with
-          // a filter the label is left to our own check (`ingestMail`), which never trusts the subscription.
-          triggerConfig = { labelIds: folder, ...(query ? { query } : {}) };
-        }
-      } else {
-        // Outlook's trigger takes `folder_id`: a folder id or a well-known name (its own default is `inbox`).
-        triggerConfig = { folder_id: folder.toUpperCase() === "INBOX" ? "inbox" : folder };
-      }
+      const triggerConfig: Obj =
+        input.toolkit === "gmail"
+          ? gmailTriggerConfig(folder.toUpperCase() === "INBOX" ? "INBOX" : folder, input.query?.trim() || null)
+          : { folder_id: folder.toUpperCase() === "INBOX" ? "inbox" : folder };
       const result = await request("POST", `/trigger_instances/${COMPOSIO_MAIL_TRIGGERS[input.toolkit]}/upsert`, {
         connected_account_id: input.connectedAccountId,
         // Checked against the connected account's owner on projects with 2FA on.

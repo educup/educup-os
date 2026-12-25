@@ -10,6 +10,7 @@ import {
   PASSWORD_CLASSES,
   PASSWORD_LENGTH,
   type PasswordClass,
+  PUSH_PARTS_PROTOCOL,
   permissionWaitText,
   policyRefusal,
   type SandboxProvider,
@@ -19,6 +20,7 @@ import {
   VAULT_PASSWORD_PROTOCOL,
   VAULT_PROTOCOL,
 } from "@agenteschat/adapters";
+import { UPLOAD_PART_BYTES } from "@agenteschat/tokens/files";
 import { ARTIFACT_LIMITS } from "./artifacts";
 import { ToolOffError } from "./errors";
 import { type MachineCaller, MachineRequestError, type MachineStatus } from "./machine-hub";
@@ -105,7 +107,7 @@ function explain(
     case "too_large":
       return said(
         tooLarge ??
-          `${path ?? "The file"} is too large to read here (max ${MB(MAX_INLINE_FILE_BYTES)}). upload_file sends it to the Drive, up to ${MB(ARTIFACT_LIMITS.fileBytes)}.`,
+          `${path ?? "The file"} is too large to read here (max ${MB(MAX_INLINE_FILE_BYTES)}). upload_file sends it to the Drive.`,
       );
     case "upload_failed":
       return said(`${path ?? "The file"} didn't reach the Drive. ${error.message}`);
@@ -245,7 +247,7 @@ export function createMachineSandboxProvider(
     async writeFile(id, path, data, options) {
       if (data.byteLength > MAX_INLINE_FILE_BYTES) {
         throw new Error(
-          `${path} is too large to write in one piece (max ${MB(MAX_INLINE_FILE_BYTES)}). A Drive file reaches the computer whole with import_file, up to ${MB(ARTIFACT_LIMITS.fileBytes)}.`,
+          `${path} is too large to write in one piece (max ${MB(MAX_INLINE_FILE_BYTES)}). A Drive file reaches the computer whole with import_file.`,
         );
       }
       await guard(
@@ -305,18 +307,35 @@ export function createMachineSandboxProvider(
       }
     },
     async pushFile(id, path, target) {
+      const status = await hub.status(id);
+      const inParts = !status || status.protocol >= PUSH_PARTS_PROTOCOL;
+      const maxBytes = inParts ? target.maxBytes : Math.min(target.maxBytes, ARTIFACT_LIMITS.fileBytes);
       return guard(
         id,
         () =>
           words(id, () =>
-            hub.call(id, {
-              agent,
-              op: "push",
-              path,
-              url: target.url,
-              uploadId: target.uploadId,
-              maxBytes: target.maxBytes,
-            }),
+            hub
+              .call(id, {
+                agent,
+                op: "push",
+                path,
+                url: target.url,
+                uploadId: target.uploadId,
+                maxBytes,
+                ...(inParts ? { partSize: UPLOAD_PART_BYTES } : {}),
+              })
+              .catch((error: unknown) => {
+                if (!(error instanceof MachineRequestError) || error.code !== "too_large") throw error;
+                if (status && maxBytes < target.maxBytes)
+                  throw new Error(vaultUpdateText(status, `send files over ${MB(maxBytes)}`), { cause: error });
+                // A folder goes as one .zip made in memory, with a lower limit.
+                const file = error.message.startsWith("The file ");
+                const most = MB(file ? maxBytes : Math.min(maxBytes, ARTIFACT_LIMITS.fileBytes));
+                throw new Error(
+                  `${path} is over the ${most} the Drive takes per file, so it stayed on the computer. Make it smaller (a video: re-encode it at a lower resolution or bitrate) or send it in parts under ${most}, then upload again.`,
+                  { cause: error },
+                );
+              }),
           ).catch((error: unknown) => {
             if (!(error instanceof MachineRequestError) || error.code !== "too_large") throw error;
             throw new Error(
@@ -325,7 +344,7 @@ export function createMachineSandboxProvider(
             );
           }),
         path,
-        `${path} is too large to send to the Drive (max ${MB(target.maxBytes)}).`,
+        `${path} is too large to send to the Drive (max ${MB(maxBytes)}).`,
       );
     },
     pullRefusal,

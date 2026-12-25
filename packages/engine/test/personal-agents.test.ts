@@ -1081,7 +1081,7 @@ test("catch-up snapshots include shared replies and exclude private personal car
     body: "Private card",
     meta: { approvalId: crypto.randomUUID() },
   });
-  const snapshot = await triageSnapshot(f.db, run, { createdAt: at }, f.agent.name, at.getTime());
+  const snapshot = await triageSnapshot(f.db, run, { createdAt: at, meta: {} }, f.agent.name, at.getTime());
   expect(snapshot.posts.map((p) => p.id)).toContain(reply.id);
   expect(snapshot.posts.map((p) => p.id)).not.toContain(card.id);
 });
@@ -1762,11 +1762,15 @@ test("workspace screen-control roles cannot see or drive another person's person
 test("personal agent skills have an owner in solo workspaces and legacy rows stay out of the workspace export", async () => {
   f = await setup();
   const { ctx } = await personalToolContext();
-  const skill = await createSkillAsAgent({ db: f.db }, ctx, {
+  // Asked for the team too: a personal agent's skill stays its owner's.
+  const { skill } = await createSkillAsAgent({}, ctx, {
     name: "secret-recipe",
     description: "Prepare the private report",
     body: "The private recipe",
-    on: false,
+    person: f.owner.id,
+    scope: "team",
+    split: false,
+    trusted: false,
   });
   expect(skill.ownerUserId).toBe(f.owner.id);
   // The older implementation used a team row in a workspace of one.

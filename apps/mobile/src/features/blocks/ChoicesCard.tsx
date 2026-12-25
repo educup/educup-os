@@ -2,6 +2,7 @@ import { useAnswerChoices, useArtifact, useChoices } from "@agenteschat/client";
 import {
   answeredFirst,
   type ChoiceDraft,
+  choiceDetail,
   choiceLetter,
   choiceSummary,
   emptyDraft,
@@ -30,11 +31,11 @@ import { useSheetIfAny } from "../shared/SheetHost";
 
 /**
  * An agent asks the person to pick (ADR 0124), as an agent's question reads (`QuestionCard`): the request card with
- * "Question" on its first line (with several, which one: "2 of 3"), the question at the conversation's size, then its
- * options numbered as full-width rows (`AskChoices`, what one adds a muted line under its words), and "Another answer"
- * under them, a line of words that opens a sheet to write the answer instead. One question at a time, Back and Next
- * among those words; Close puts the card away here (Show again brings it back). A tap answers at once, as the person's
- * own message to the agent, once every question has its pick.
+ * the question as its title (with several, which one after it: "2 of 3"), then its options numbered as full-width rows
+ * (`AskChoices`, what one adds a muted line under its words), and "Another answer" their last line, which opens a
+ * sheet to write the answer instead. One question at a time, Back and Next under them; the × at the first line's end
+ * puts the card away here (Show again brings it back). A tap answers at once, as the person's own message to the
+ * agent, once every question has its pick.
  *
  * Answered, the same card for everyone: the questions still its words, and one line with who picked what, and when.
  */
@@ -80,6 +81,9 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
           .join(" · "),
       ),
     );
+    const words = by
+      ? t("mobile.chat.question.answered", { name: by, answer: said })
+      : t("mobile.chat.question.answeredByYou", { answer: said });
     return (
       <AskCard
         id={id}
@@ -87,13 +91,15 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
         agentId={a.createdBy.id}
         waitsFor={null}
         lead={questions.length > 1 ? a.title : (questions[0]?.question ?? a.title)}
-        answer={{
-          done: true,
-          words: by
-            ? t("mobile.chat.question.answered", { name: by, answer: said })
-            : t("mobile.chat.question.answeredByYou", { answer: said }),
-          time: whenAt(t, i18n.language, answered.at),
-        }}
+        answer={{ done: true, words, time: whenAt(t, i18n.language, answered.at) }}
+        // In a conversation it folds to one line: what was picked for one question, how many for several, as the web's.
+        receipt={
+          questions.length > 1
+            ? by
+              ? t("choices.receiptBy", { name: by, count: questions.length })
+              : t("choices.receipt", { count: questions.length })
+            : words
+        }
       />
     );
   }
@@ -235,6 +241,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
         title={q.question}
         placeholder={t("mobile.chat.question.placeholder")}
         submitLabel={t("mobile.app.send")}
+        keep={`choice:${id}:${d.step}`}
         initial={d.others[d.step] ?? ""}
         limit={{ max: MAX_MESSAGE_LENGTH, fix: t("mobile.choices.tooLongFix") }}
         onSubmit={(text) => {
@@ -243,13 +250,14 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
         }}
       />,
     );
-  // Its options numbered. Back on a question answered in words, what was written shows after them, picked; pressed,
-  // the sheet opens again with it.
-  const written = d.picks[d.step] === other ? d.others[d.step] : null;
-  const options: AskOption[] = [
-    ...q.options.map((o, i) => ({ label: o.label, detail: o.description, mark: choiceLetter(i) })),
-    ...(written ? [{ label: written, mark: choiceLetter(other) }] : []),
-  ];
+  // Its options numbered, and "Another answer" their last line, as the web's: back on a question answered in words,
+  // what was written shows under it, picked; pressed, the sheet opens again with it.
+  const mark = t(a.content.goOn ? "choices.goingWith" : "choices.recommended");
+  const options: AskOption[] = q.options.map((o, i) => ({
+    label: o.label,
+    detail: choiceDetail(o, mark),
+    mark: choiceLetter(i),
+  }));
   return (
     <AskCard
       id={id}
@@ -258,66 +266,58 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
       waitsFor="you"
       kindNote={several ? t("mobile.choices.step", { step: d.step + 1, total: questions.length }) : undefined}
       lead={q.question}
-      foot={
-        <AskFoot>
-          {/* Not `Locked`: it closes the keyboard, and in a conversation that's the composer's. */}
-          <View style={answer.isPending && styles.sending}>
-            <AskChoices
-              options={options}
-              picked={d.picks[d.step] ?? null}
-              busy={answer.isPending}
-              onPick={(i) => (i === other ? write() : pick(i))}
-            />
-          </View>
-          {/* As a question's: "Another answer" under the options, then Back and Next with several, then Close, all
-              said as words. */}
-          <AskButtons
-            request
-            primary={
-              sheet ? (
-                <Button
-                  variant="text"
-                  size="ask"
-                  muted
-                  label={t("ask.otherAnswer")}
-                  disabled={answer.isPending}
-                  onPress={write}
-                />
-              ) : null
+      // Close puts the card away here, an × at its first line's end, as the web's.
+      close={{ label: t("mobile.choices.close"), onPress: () => setClosed(true) }}
+      body={
+        // Not `Locked`: it closes the keyboard, and in a conversation that's the composer's.
+        <View style={answer.isPending && styles.sending}>
+          <AskChoices
+            options={options}
+            picked={d.picks[d.step] ?? null}
+            busy={answer.isPending}
+            onPick={pick}
+            other={
+              sheet
+                ? {
+                    label: t("ask.otherAnswer"),
+                    onPress: write,
+                    picked: d.picks[d.step] === other,
+                    detail: d.picks[d.step] === other ? d.others[d.step] : null,
+                  }
+                : null
             }
-            secondary={
-              <>
-                {several ? (
-                  <>
-                    <Button
-                      variant="ghost"
-                      size="ask"
-                      muted
-                      label={t("mobile.choices.back")}
-                      disabled={d.step === 0}
-                      onPress={() => setDraft(moveStep(d, -1))}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="ask"
-                      muted
-                      label={t("mobile.choices.next")}
-                      disabled={d.step === questions.length - 1 || d.picks[d.step] === null}
-                      onPress={() => setDraft(moveStep(d, 1))}
-                    />
-                  </>
-                ) : null}
+          />
+        </View>
+      }
+      // With several questions, Back and Next, keys of one weight: a pick is what answers.
+      foot={
+        several ? (
+          <AskFoot>
+            <AskButtons
+              request
+              primary={
                 <Button
                   variant="ghost"
                   size="ask"
                   muted
-                  label={t("mobile.choices.close")}
-                  onPress={() => setClosed(true)}
+                  label={t("mobile.choices.next")}
+                  disabled={d.step === questions.length - 1 || d.picks[d.step] === null}
+                  onPress={() => setDraft(moveStep(d, 1))}
                 />
-              </>
-            }
-          />
-        </AskFoot>
+              }
+              secondary={
+                <Button
+                  variant="ghost"
+                  size="ask"
+                  muted
+                  label={t("mobile.choices.back")}
+                  disabled={d.step === 0}
+                  onPress={() => setDraft(moveStep(d, -1))}
+                />
+              }
+            />
+          </AskFoot>
+        ) : undefined
       }
     />
   );

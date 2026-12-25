@@ -15,11 +15,20 @@ import "./auth.css";
  * column, the logo on top, the language beside it (signed out: the next sign-in sends it) and the sky's horizon at
  * the bottom. `languages={false}` for a signed-in screen in that look, already in the person's language.
  */
-export function AuthShell({ children, languages = true }: { children: ReactNode; languages?: boolean }) {
+export function AuthShell({
+  children,
+  languages = true,
+  corner,
+}: {
+  children: ReactNode;
+  languages?: boolean;
+  /** A quiet control beside the language (which server, on the web's Cloud). */
+  corner?: ReactNode;
+}) {
   // A registered host (ADR 0194): its look in place of the product's, here only.
   const host = useAuthConfig().data?.host ?? null;
   return (
-    <AuthFrame host={host} languages={languages} sourceOffer>
+    <AuthFrame host={host} languages={languages} corner={corner} sourceOffer>
       {children}
     </AuthFrame>
   );
@@ -29,11 +38,13 @@ export function AuthShell({ children, languages = true }: { children: ReactNode;
 export function AuthFrame({
   host = null,
   languages = true,
+  corner,
   sourceOffer = false,
   children,
 }: {
   host?: HostLook | null;
   languages?: boolean;
+  corner?: ReactNode;
   sourceOffer?: boolean;
   children: ReactNode;
 }) {
@@ -51,6 +62,7 @@ export function AuthFrame({
       </span>
       {languages && (
         <span className="auth__lang" ref={lang}>
+          {corner}
           <LanguageSelect signedIn={false} align="end" />
         </span>
       )}

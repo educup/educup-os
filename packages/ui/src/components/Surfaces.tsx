@@ -2,6 +2,7 @@ import {
   type ButtonHTMLAttributes,
   type CSSProperties,
   type HTMLAttributes,
+  type ReactElement,
   type ReactNode,
   type Ref,
   useEffect,
@@ -41,8 +42,8 @@ export function CardHeader({
   hint,
 }: {
   icon?: IconName;
-  /** A provider's official logo (`ProviderLogo` id) in place of the icon. */
-  mark?: string;
+  /** An official logo in place of the icon: a provider's (`ProviderLogo` id), or a service's own mark. */
+  mark?: string | ReactElement;
   title: ReactNode;
   subtitle?: ReactNode;
   action?: ReactNode;
@@ -56,7 +57,11 @@ export function CardHeader({
       <div className={cx("ac-card__lead", (icon || mark) && "ac-iconline")}>
         {(icon || mark) && (
           <span className="ac-card__key" aria-hidden="true">
-            {mark ? <ProviderLogo id={mark} size="xs" /> : icon && <Icon name={icon} size={16} />}
+            {typeof mark === "string" ? (
+              <ProviderLogo id={mark} size="xs" />
+            ) : (
+              (mark ?? (icon && <Icon name={icon} size={16} />))
+            )}
           </span>
         )}
         <div className="ac-card__heading">
@@ -210,11 +215,11 @@ export function EmptyState({
   );
 }
 
-/** Inline error (or neutral notice) with an icon: `info` for a notice that suggests rather than warns. */
+/** A `Notice` of words alone, an error by default: `info` for a neutral one that suggests rather than warns. */
 export function Alert({
   tone = "danger",
   icon = "alert",
-  iconTone,
+  iconTone = tone === "neutral" ? "muted" : undefined,
   children,
   className,
 }: {
@@ -226,13 +231,9 @@ export function Alert({
   className?: string;
 }) {
   return (
-    <p
-      role={tone === "danger" ? "alert" : "status"}
-      className={cx("ac-alert ac-iconline", tone === "neutral" && "ac-alert--neutral", className)}
-    >
-      <Icon name={icon} tone={iconTone} />
-      <span>{children}</span>
-    </p>
+    <Notice tone={tone} icon={icon} iconTone={iconTone} className={cx("ac-alert", className)}>
+      {children}
+    </Notice>
   );
 }
 
@@ -244,6 +245,7 @@ export function Alert({
 export function Notice({
   tone = "neutral",
   icon,
+  iconTone,
   title,
   action,
   children,
@@ -252,6 +254,8 @@ export function Notice({
   tone?: "neutral" | "warn" | "danger";
   /** None where a sign beside the notice says its state already (a status pill). */
   icon?: IconName;
+  /** The icon's own tone; the notice's without it. */
+  iconTone?: IconTone;
   title?: ReactNode;
   /** One button, or a group of them in an `.ac-acts`. */
   action?: ReactNode;
@@ -264,7 +268,7 @@ export function Notice({
       className={cx("ac-notice ac-actline", tone !== "neutral" && `ac-notice--${tone}`, className)}
     >
       <p className={cx("ac-notice__text", icon && "ac-iconline")}>
-        {icon && <Icon name={icon} size={16} />}
+        {icon && <Icon name={icon} size={16} tone={iconTone} />}
         <span>
           {title && <b>{title}</b>}
           {title && children ? " " : null}
@@ -301,7 +305,7 @@ export function Meter({
   segments?: readonly MeterSegment[];
   /** The whole bar in colours of its own (one agent's, beside its face): `deep` on the light theme, `light` on the dark. */
   fill?: { light: string; deep: string };
-  /** `sm`: as thin as a compact plan meter's, for a row of them (Uso's other accounts and the API beside them). */
+  /** `sm`: as thin as a compact plan meter's, for a row of them (Uso's list by account, under each one's words). */
   size?: "sm" | "md";
 }) {
   const exact = max > 0 ? Math.min(100, (value / max) * 100) : 0;

@@ -277,9 +277,9 @@ describe("every pushed kind opens a real page", () => {
     expect(target).toEqual({ to: "/org/$orgId/c/$channelId", params: { channelId: "d1" } });
   });
 
-  test("a stopped mission without its thread opens the missions tab", () => {
+  test("a stopped mission without its thread opens the missions", () => {
     const target = openTarget(notification({ id: ID, kind: "mission_stopped", source: { missionId: "x1" } }));
-    expect(target).toEqual({ to: "/org/$orgId/threads", search: { tab: "missions" } });
+    expect(target).toEqual({ to: "/org/$orgId/missions" });
   });
 
   test("the inbox's own route is one too", () => {
@@ -325,10 +325,7 @@ describe("a pushed notification that can't be read", () => {
       to: "/org/$orgId/approvals",
       search: { open: "a1" },
     });
-    expect(fallbackTarget(data({ kind: "mission_stopped", missionId: "x1" }))).toEqual({
-      to: "/org/$orgId/threads",
-      search: { tab: "missions" },
-    });
+    expect(fallbackTarget(data({ kind: "mission_stopped", missionId: "x1" }))).toEqual({ to: "/org/$orgId/missions" });
   });
 
   test("names nothing: the inbox", () => {
@@ -400,7 +397,7 @@ const fakeWindow = (url: string): FakeWindow => ({
 async function loadWorker(windows: FakeWindow[]) {
   const source = await Bun.file(new URL("../public/sw.js", import.meta.url).pathname).text();
   const listeners = new Map<string, (event: unknown) => void>();
-  const shown: { title: string; options: { data: unknown; tag?: string } }[] = [];
+  const shown: { title: string; options: { data: unknown; tag?: string; requireInteraction?: boolean } }[] = [];
   const opened: string[] = [];
   const worker = {
     location: { origin: ORIGIN },
@@ -415,7 +412,10 @@ async function loadWorker(windows: FakeWindow[]) {
       },
     },
     registration: {
-      showNotification: async (title: string, options: { data: unknown; tag?: string }) => {
+      showNotification: async (
+        title: string,
+        options: { data: unknown; tag?: string; requireInteraction?: boolean },
+      ) => {
         shown.push({ title, options });
       },
       getNotifications: async () => [],
@@ -473,6 +473,13 @@ describe("the service worker", () => {
     await sw.push({ title: "z", url: "/api/app/me" });
     for (const { options } of sw.shown) await sw.click(options.data);
     expect(sw.opened).toEqual([`/org/${ORG}/routines`, "/", "/"]);
+  });
+
+  test("a call ringing stays on screen until it is answered or stops; other notices go away by themselves", async () => {
+    const sw = await loadWorker([]);
+    await sw.push({ ...PAYLOAD, data: { ...PAYLOAD.data, kind: "call_incoming" } });
+    await sw.push(PAYLOAD);
+    expect(sw.shown.map((n) => n.options.requireInteraction)).toEqual([true, undefined]);
   });
 
   test("ids that would leave the inbox's path are not trusted", async () => {

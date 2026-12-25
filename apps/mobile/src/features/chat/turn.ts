@@ -11,10 +11,10 @@ import { type ReplyStop, replyStopOf, type ToolItem, toolItemsLive } from "@agen
 /**
  * The run's work in order, as the tool block's items (the shared model): its calls, repeats folded (five
  * browser steps are one line), what it said between them and the messages it read. `over`: nothing more comes, so a
- * call that was running shows as stopped.
+ * call that was running shows as stopped, without the word: whether someone stopped the run isn't known here.
  */
 export function turnItems(r: Pick<LiveRun, "work" | "status">, over = r.status === "failed"): ToolItem[] {
-  return toolItemsLive(r.work ?? [], over);
+  return toolItemsLive(r.work ?? [], over, false);
 }
 
 /** What a saved reply's kept work depends on: a line's state and count, and how much of a line said has arrived. */
@@ -155,17 +155,6 @@ export function stepLimitOf(
   if (!c || typeof c !== "object") return null;
   const { continuedRunId: id, stuck } = c as Record<string, unknown>;
   return { continuedRunId: typeof id === "string" ? id : null, stuck: stuck === true };
-}
-
-/**
- * The reply's meta once it was continued (the `run.continued` event; also optimistic): `meta.canceled`,
- * `meta.stepLimit` on a reply at the step limit, or `meta.workEnd` on a long work's end.
- */
-export function withContinued(meta: Record<string, unknown> | undefined, newRunId: string): Record<string, unknown> {
-  const key = meta?.canceled ? "canceled" : meta?.stepLimit ? "stepLimit" : meta?.workEnd ? "workEnd" : "canceled";
-  const c = meta?.[key];
-  const base = c && typeof c === "object" ? (c as Record<string, unknown>) : {};
-  return { ...(meta ?? {}), [key]: { ...base, continuedRunId: newRunId } };
 }
 
 // ── A tool line's open view ──────────────────────────────────────────────────

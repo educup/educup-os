@@ -24,7 +24,14 @@ import { can, type Membership, requireChangePermission, requirePermission } from
 import { toolAllowScope, toolDenyScope } from "../tools/scopes";
 import { BROWSER_SCOPE, PERSONAL_BROWSER } from "./types";
 
-const { browserDevices: devices, browserDeviceGrants: grants, browserDeviceCalls: calls, agents, agentScopes } = schema;
+const {
+  browserDevices: devices,
+  browserDeviceGrants: grants,
+  browserDeviceCalls: calls,
+  agents,
+  agentScopes,
+  machines,
+} = schema;
 export type BrowserDeviceRow = typeof devices.$inferSelect;
 export const BROWSER_STALE_MS = 55_000;
 const PAIR_MS = 5 * 60_000;
@@ -41,14 +48,17 @@ export interface BrowserDeviceView {
   paused: boolean;
   online: boolean;
   lastSeenAt: string | null;
+  /** The owner's computer it runs on; null: not known. An empty `name` is "Chrome on <that computer>" in the apps. */
+  machineId: string | null;
 }
 
 export function browserDeviceView(device: BrowserDeviceRow, agentIds: string[], now = Date.now()): BrowserDeviceView {
-  const { id, name, lastSeenAt, paused } = device;
+  const { id, name, lastSeenAt, paused, machineId } = device;
   return {
     id,
     name,
     agentIds,
+    machineId,
     paused,
     online: !!lastSeenAt && lastSeenAt.getTime() > now - BROWSER_STALE_MS,
     lastSeenAt: lastSeenAt?.toISOString() ?? null,
@@ -57,6 +67,21 @@ export function browserDeviceView(device: BrowserDeviceRow, agentIds: string[], 
 
 const owner = (orgId: string, userId: string) =>
   and(eq(devices.orgId, orgId), eq(devices.ownerUserId, userId), isNull(devices.pairExpiresAt));
+
+/** Whether the person has a browser paired that this agent may use when they ask in their DM. */
+export async function hasPersonalBrowser(db: Database, orgId: string, agentId: string, userId: string) {
+  const [found] = await db
+    .select({ id: devices.id })
+    .from(devices)
+    .where(
+      and(
+        owner(orgId, userId),
+        sql`not exists (select 1 from ${agentScopes} where ${eq(agentScopes.orgId, orgId)} and ${eq(agentScopes.agentId, agentId)} and ${eq(agentScopes.scope, toolDenyScope(PERSONAL_BROWSER))})`,
+      ),
+    )
+    .limit(1);
+  return Boolean(found);
+}
 
 export const browserDeviceTopic = (id: string) => `browser-device:${id}`;
 
@@ -141,6 +166,50 @@ export async function listPersonalBrowsers(db: Database, orgId: string, userId: 
   };
 }
 
+/**
+ * The computers a browser may say it runs on: its owner's own, never a server, the workspace's or this server's
+ * computer. Mirrors `browserHostChoices` in packages/client/src/lib/devices.ts.
+ */
+const browserHosts = (orgId: string, userId: string) =>
+  and(
+    eq(machines.orgId, orgId),
+    eq(machines.pairedByUserId, userId),
+    eq(machines.kind, "connected"),
+    isNull(machines.deletedAt),
+    sql`${machines.executors}->>'mode' is distinct from 'system'`,
+  );
+
+/** A runner's `os` for the platform a browser's request names (`Sec-CH-UA-Platform`, else its User-Agent). */
+export function browserPlatformOs(headers: Headers): string | null {
+  const platform = headers.get("sec-ch-ua-platform")?.replaceAll('"', "").toLowerCase() ?? "";
+  const agent = headers.get("user-agent") ?? "";
+  if (platform === "macos" || (!platform && /Macintosh|Mac OS X/.test(agent))) return "darwin";
+  if (platform === "windows" || (!platform && /Windows/.test(agent))) return "windows";
+  if (platform === "linux" || (!platform && /Linux/.test(agent) && !/Android|CrOS/.test(agent))) return "linux";
+  return null;
+}
+
+/** The computer a newly paired browser runs on: only when its owner has exactly one of that system. */
+async function guessHost(db: Executor, orgId: string, userId: string, os: string | null) {
+  if (!os) return null;
+  const found = await db
+    .select({ id: machines.id })
+    .from(machines)
+    .where(and(browserHosts(orgId, userId), eq(machines.os, os)))
+    .limit(2);
+  return found.length === 1 ? (found[0]?.id ?? null) : null;
+}
+
+/** The name the extension and the agents see: the given one, else its computer's while that one isn't removed. */
+export async function shownName(db: Executor, device: Pick<BrowserDeviceRow, "name" | "machineId" | "orgId">) {
+  if (device.name || !device.machineId) return device.name || "Chrome";
+  const [host] = await db
+    .select({ name: machines.name })
+    .from(machines)
+    .where(and(eq(machines.orgId, device.orgId), eq(machines.id, device.machineId), isNull(machines.deletedAt)));
+  return host?.name || "Chrome";
+}
+
 export async function createBrowserPairing(db: Database, orgId: string, userId: string) {
   await requireChangePermission(db, userId, orgId, "pair_computers");
   const code = `acbp_${randomToken()}`;
@@ -182,10 +251,15 @@ function audit(db: Executor, device: BrowserDeviceRow, action: string, details?:
   });
 }
 
-export async function pairBrowser(deps: BrowserDeviceDeps, code: string, name: string) {
+/**
+ * `os`: the runner's name of the system the browser runs on (`browserPlatformOs`). When its owner has exactly one
+ * computer of that system, the browser is listed under it and named after it (an empty name), since the extension's
+ * own name is only a placeholder.
+ */
+export async function pairBrowser(deps: BrowserDeviceDeps, code: string, name: string, os: string | null = null) {
   const token = `acbd_${randomToken(32)}`;
   const result = await deps.db.transaction(async (tx) => {
-    const [device] = await tx
+    const [paired] = await tx
       .update(devices)
       .set({
         name: browserName(name),
@@ -195,17 +269,24 @@ export async function pairBrowser(deps: BrowserDeviceDeps, code: string, name: s
       })
       .where(and(eq(devices.tokenHash, sha256(code)), gt(devices.pairExpiresAt, new Date())))
       .returning();
-    if (!device) throw new UnauthorizedError("The pairing code is invalid or expired");
-    const member = await requireChangePermission(tx, device.ownerUserId, device.orgId, "pair_computers");
-    await audit(tx, device, "paired");
-    return { device, workspace: member.orgName };
+    if (!paired) throw new UnauthorizedError("The pairing code is invalid or expired");
+    const member = await requireChangePermission(tx, paired.ownerUserId, paired.orgId, "pair_computers");
+    const machineId = await guessHost(tx, paired.orgId, paired.ownerUserId, os);
+    const device = machineId ? { ...paired, machineId, name: "" } : paired;
+    if (machineId)
+      await tx
+        .update(devices)
+        .set({ machineId, name: "" })
+        .where(and(eq(devices.orgId, device.orgId), eq(devices.id, device.id)));
+    await audit(tx, device, "paired", machineId ? { machineId } : undefined);
+    return { device, workspace: member.orgName, name: await shownName(tx, device) };
   });
   await notifyBrowser(deps, result.device);
   return {
     token,
     browser: {
       id: result.device.id,
-      name: result.device.name,
+      name: result.name,
       workspace: result.workspace,
       orgId: result.device.orgId,
       agents: [],
@@ -225,9 +306,16 @@ export async function authenticateBrowser(db: Database, token: string): Promise<
 }
 
 export async function pairedBrowser(db: Database, device: BrowserDeviceRow): Promise<PairedBrowser> {
-  const { orgId, ownerUserId, id, name } = device;
+  const { orgId, ownerUserId, id } = device;
   const member = await requireChangePermission(db, ownerUserId, orgId, "pair_computers");
-  return { id, name, orgId, workspace: member.orgName, agents: await eligible(db, member, ownerUserId, id) };
+  const [name, agents] = await Promise.all([shownName(db, device), eligible(db, member, ownerUserId, id)]);
+  return { id, name, orgId, workspace: member.orgName, agents };
+}
+
+/** Whether the browser's owner may give it to `agentId`, as `updatePersonalBrowser` checks a grant. */
+export async function browserGivable(db: Database, device: BrowserDeviceRow, agentId: string) {
+  const member = await requireChangePermission(db, device.ownerUserId, device.orgId, "pair_computers");
+  return (await eligible(db, member, device.ownerUserId)).some((a) => a.id === agentId);
 }
 
 export async function updatePersonalBrowser(
@@ -235,7 +323,7 @@ export async function updatePersonalBrowser(
   orgId: string,
   userId: string,
   id: string,
-  patch: { name?: string; agentIds?: string[] },
+  patch: { name?: string; agentIds?: string[]; machineId?: string | null },
 ) {
   const member = await requireChangePermission(deps.db, userId, orgId, "pair_computers");
   const device = await deps.db.transaction(async (tx) => {
@@ -250,6 +338,20 @@ export async function updatePersonalBrowser(
       await tx
         .update(devices)
         .set({ name: device.name })
+        .where(and(eq(devices.orgId, orgId), eq(devices.id, id)));
+    }
+    if (patch.machineId !== undefined) {
+      if (patch.machineId) {
+        const [host] = await tx
+          .select({ id: machines.id })
+          .from(machines)
+          .where(and(browserHosts(orgId, userId), eq(machines.id, patch.machineId)));
+        if (!host) throw new ValidationError("Choose one of your own computers");
+      }
+      device.machineId = patch.machineId;
+      await tx
+        .update(devices)
+        .set({ machineId: patch.machineId })
         .where(and(eq(devices.orgId, orgId), eq(devices.id, id)));
     }
     if (patch.agentIds) {
@@ -272,7 +374,11 @@ export async function updatePersonalBrowser(
           .values(ids.map((agentId) => ({ orgId, deviceId: id, agentId })))
           .onConflictDoNothing();
     }
-    await audit(tx, device, "updated", patch.agentIds ? { agentIds: patch.agentIds } : undefined);
+    const details = {
+      ...(patch.agentIds ? { agentIds: patch.agentIds } : {}),
+      ...(patch.machineId !== undefined ? { machineId: patch.machineId } : {}),
+    };
+    await audit(tx, device, "updated", Object.keys(details).length ? details : undefined);
     return device;
   });
   await notifyBrowser(deps, device);

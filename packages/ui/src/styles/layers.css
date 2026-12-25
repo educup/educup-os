@@ -32,12 +32,6 @@
    * reaches the window's top (a dialog, a sheet, a full window overlay) starts under it. 0 everywhere else.
    */
   --window-top: 0px;
-  /*
-   * How far down the window's minimize, maximize and close reach in its top right corner, where the app draws them
-   * (Windows, `WindowButtons`; apps/web desktop.css sets it): what floats in that corner over the whole window (a
-   * full-screen menu's ×) starts under them. 0 everywhere else, a Mac's corner included.
-   */
-  --window-corner: 0px;
 }
 /* The page under a modal menu or dialog (`shieldPresses`): a value of its own, so what blocks <body> stops here, and
    a layer over everything in it that takes the presses meanwhile. */

@@ -14,6 +14,7 @@ import {
   OPENCODE_ACP_PROTOCOL,
   type WireBrainEvent,
 } from "@agenteschat/adapters";
+import { defaultBrainModel } from "../src/brain-settings";
 import {
   type BrainTurnRequest,
   CodexBrain,
@@ -53,10 +54,10 @@ function link(opts: {
   version?: string | null;
   online?: boolean;
   events?: BrainEvent[];
+  models?: { id: string; efforts?: string[] }[];
   fail?: Error;
   protocol?: number;
   os?: string;
-  models?: { id: string; efforts: string[] }[];
 }): ComputerBrainLink & { sent: BrainTurnRequest[] } {
   const sent: BrainTurnRequest[] = [];
   return {
@@ -411,8 +412,8 @@ test("accounts (ADR 0041): account and effort go to a runner that knows them; a 
     collect(new CodexBrain({ link: l, mcp: async () => ({ token: "t" }) }).run(t, io()));
 
   const current = link({ protocol: 13, events: [{ type: "done", text: "ok" }] });
-  await run(current, turn({ account, effort: "max" }));
-  expect(current.sent[0]).toMatchObject({ kind: "codex", account: ACCOUNT, effort: "max" });
+  await run(current, turn({ account, effort: "high" }));
+  expect(current.sent[0]).toMatchObject({ kind: "codex", account: ACCOUNT, effort: "high" });
 
   // An older runner: the effort is dropped, an account can't run there.
   const old = link({ protocol: 12, events: [{ type: "done", text: "ok" }] });

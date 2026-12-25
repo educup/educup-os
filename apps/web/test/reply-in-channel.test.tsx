@@ -4,9 +4,10 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { type ApiClient, ApiError, cacheDeletedMessage, type Message } from "@agenteschat/client";
+import { SEND_SERVER_TRIES } from "@agenteschat/client/lib/errors";
 import { forgetReplyDrafts } from "@agenteschat/client/lib/reply-draft";
 import { fakeMicrophone } from "@agenteschat/ui/testing";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { forgetFileDrafts } from "@/hooks/useFileDraft";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, NOW, ORG_ID, seedState } from "./fake-api";
 import { barsFromTheStart, renderApp, screen, settle } from "./render";
@@ -139,15 +140,18 @@ describe("Responder in the channel", () => {
   });
 
   test("a failed send tried again keeps what it answers", async () => {
-    const { state } = await open(seedState({ failPosts: true }));
+    // The server's Retry-After of 0: its own tries go at once instead of over seconds.
+    const failure = new ApiError(500, "internal_error", "Something went wrong on our side", undefined, 0);
+    const { state } = await open(seedState({ failPosts: failure }));
     await press("m-1", "Responder");
     await type(box(), "vou olhar");
     await sendIt();
+    await waitFor(() => expect(within(channel()).getByRole("button", { name: "Tentar de novo" })).toBeTruthy());
     state.failPosts = false;
     await click(within(channel()).getByRole("button", { name: "Tentar de novo" }));
     await settle(6);
-    expect(posts(state)).toHaveLength(2);
-    expect(posts(state)[1]).toMatchObject({ body: "vou olhar", replyTo: "m-1" });
+    expect(posts(state)).toHaveLength(2 + SEND_SERVER_TRIES);
+    for (const post of posts(state)) expect(post).toMatchObject({ body: "vou olhar", replyTo: "m-1" });
   });
 
   test("a refused text back in the box to edit brings back what it answers", async () => {

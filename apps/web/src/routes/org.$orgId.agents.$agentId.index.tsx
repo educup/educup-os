@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Main } from "@/components/Main";
-import { agentSearch } from "@/lib/agent-edit";
+import { agentSearch } from "@/lib/hub-tabs";
 import { prefetchAgent } from "@/lib/prefetch-pages";
 import { AgentPage } from "@/pages/AgentPage";
 

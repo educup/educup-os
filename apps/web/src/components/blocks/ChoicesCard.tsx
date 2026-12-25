@@ -2,6 +2,7 @@ import { useAnswerChoices, useArtifact, useChoices } from "@agenteschat/client";
 import {
   answeredFirst,
   type ChoiceDraft,
+  choiceDetail,
   choiceSummary,
   emptyDraft,
   formAnswer,
@@ -24,13 +25,14 @@ import {
   Textarea,
 } from "@agenteschat/ui";
 import { type KeyboardEvent, useId, useRef, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { AnswerWords, type RequestAnswer, RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCard";
+import { AnswerWords, type RequestAnswer, RequestCard, RequestChoices } from "@/components/RequestCard";
 import { useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import "./blocks.css";
@@ -67,7 +69,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
   const a = artifact.data;
   if (a?.content.kind !== "choices" || !query.data) {
     return (
-      <div className="live-block live-block--loading" aria-busy="true">
+      <div className="live-block ac-msgcard live-block--loading" aria-busy="true">
         <Spinner />
         <span>{t("blocks.building")}</span>
       </div>
@@ -131,6 +133,14 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
           ) : undefined
         }
         answer={how}
+        // In a conversation it folds to one line: what was picked for one question, how many for several.
+        receipt={
+          several
+            ? by
+              ? t("choices.receiptBy", { name: by, count: questions.length })
+              : t("choices.receipt", { count: questions.length })
+            : how.text
+        }
         what={a.title}
       />
     );
@@ -252,6 +262,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
   if (!q) return null;
   const other = otherChoice(q);
   const picked = d.picks[d.step];
+  const mark = t(a.content.goOn ? "choices.goingWith" : "choices.recommended");
   // Another question's options replace the focused button: the first of them takes the focus, so keys keep working.
   const focusFirst = () =>
     requestAnimationFrame(() => list.current?.querySelector<HTMLButtonElement>(".rq__choice")?.focus());
@@ -321,7 +332,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
             <RequestChoices
               choices={q.options.map((o, i) => ({
                 label: o.label,
-                description: o.description,
+                description: choiceDetail(o, mark),
                 picked: picked === i,
                 busy: answer.isPending && picked === i,
               }))}
@@ -389,9 +400,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
               {t("common.cancel")}
             </Button>
           </>
-        ) : (
-          <RequestKeys count={q.options.length} />
-        )
+        ) : undefined
       }
       end={
         several && (

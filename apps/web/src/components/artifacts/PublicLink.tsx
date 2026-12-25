@@ -1,7 +1,19 @@
 import { type DriveLinkTarget, useDriveLink } from "@agenteschat/client";
 import { errorText, knownErrorText } from "@agenteschat/client/lib/errors";
-import { Button, Dialog, DialogBody, Icon, Input, Locked, Skeleton, SkeletonGroup, Switch } from "@agenteschat/ui";
-import { useId, useRef } from "react";
+import { clockHour } from "@agenteschat/client/lib/format";
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  Icon,
+  Input,
+  Locked,
+  Skeleton,
+  SkeletonGroup,
+  Switch,
+} from "@agenteschat/ui";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { copyText } from "@/lib/context-menu";
@@ -15,6 +27,7 @@ export function PublicLink({ target }: { target: DriveLinkTarget }) {
   const toast = useToast();
   const { said, say, unsay } = useSaid<"created" | "changed" | "revoked" | "copied">();
   const copied = said?.text === "copied";
+  const [revoking, setRevoking] = useState(false);
   const switchId = useId();
   const address = useRef<HTMLInputElement>(null);
   const { inspection, pending, publicUrl, neverExpires, setNeverExpires, publish, renew, revoke } = useDriveLink(
@@ -103,7 +116,7 @@ export function PublicLink({ target }: { target: DriveLinkTarget }) {
                     when: new Date(link.expiresAt).toLocaleString(i18n.language, {
                       day: "numeric",
                       month: "short",
-                      hour: "2-digit",
+                      hour: clockHour(i18n.language),
                       minute: "2-digit",
                     }),
                   })}
@@ -115,7 +128,7 @@ export function PublicLink({ target }: { target: DriveLinkTarget }) {
                     {t("publicLink.renew")}
                   </Button>
                 )}
-                <Button size="sm" variant="danger" loading={pending === "revoke"} onClick={revoke}>
+                <Button size="sm" variant="danger" loading={pending === "revoke"} onClick={() => setRevoking(true)}>
                   {t("publicLink.revoke")}
                 </Button>
               </div>
@@ -134,6 +147,27 @@ export function PublicLink({ target }: { target: DriveLinkTarget }) {
           </div>
         )}
       </Locked>
+      <Dialog
+        open={revoking}
+        onOpenChange={setRevoking}
+        title={t("publicLink.revokeTitle")}
+        description={t("publicLink.revokeText")}
+        closeLabel={t("common.close")}
+        size="sm"
+      >
+        <DialogFooter>
+          <Button onClick={() => setRevoking(false)}>{t("common.cancel")}</Button>
+          <Button
+            variant="danger"
+            onClick={() => {
+              setRevoking(false);
+              revoke();
+            }}
+          >
+            {t("publicLink.revoke")}
+          </Button>
+        </DialogFooter>
+      </Dialog>
     </section>
   );
 }

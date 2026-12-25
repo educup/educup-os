@@ -96,9 +96,8 @@ describe("an offline computer: the notice", () => {
     await click(within(notice).getByRole("button", { name: "Trocar computador" }));
     await settle(2);
     const dialog = screen().getByRole("dialog", { name: "Trocar o computador" });
-    expect(dialog.textContent).toContain(
-      "O MacBook Air está desconectado. Escolha onde Ada e Atlas passam a trabalhar.",
-    );
+    // The notice under it already says the computer is off: no line repeating it.
+    expect(dialog.textContent).not.toContain("Escolha onde");
     // Each thing said once: what happens to what waits is behind "Quem troca"'s ⓘ, no line under the list or in the
     // footer says it again.
     const about = within(dialog).getByRole("button", { name: "Sobre Quem troca" });
@@ -127,47 +126,23 @@ describe("an offline computer: the notice", () => {
     expect(within(notice).queryByRole("button", { name: "Trocar computador" })).toBeNull();
   });
 
-  test("the Cloud's computer moving to another server: the notice says so, never that it stopped answering", async () => {
+  test("work we do on a computer (a move, a restart, an update) has no notice: it comes back by itself", async () => {
     const data = outages();
     const first = data.outages[0];
     if (!first) throw new Error("no outage");
-    const maintenance = { kind: "moving", since: "", eta: null, detail: null, away: true };
-    data.outages = [
-      { ...first, name: "Computador da Acme", platform: "other", managed: true, moving: true, maintenance },
-    ];
-    const { api } = setup(data);
-    fakeMachinesOf.get(api)?.setSetup({ state: "ready" });
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
-    await settle(8);
-    const notice = screen().getByRole("region", { name: "Computadores desconectados" });
-    expect(notice.textContent).toContain("Mudando de servidor… volta em alguns minutos");
-    expect(notice.textContent).toContain("Ada e Atlas esperam por ele");
-    expect(notice.textContent).not.toContain("parou de responder");
-    expect(notice.textContent).not.toContain("Já estamos cuidando");
-  });
-
-  test("the Cloud's computer restarted because it stopped answering: the notice says so, with about when it is back", async () => {
-    const data = outages();
-    const first = data.outages[0];
-    if (!first) throw new Error("no outage");
-    const maintenance = {
-      kind: "restarting",
-      since: new Date(Date.now() - 60_000).toISOString(),
-      eta: new Date(Date.now() + 3 * 60_000 + 10_000).toISOString(),
-      detail: "unresponsive",
-      away: true,
-    };
-    data.outages = [
-      { ...first, name: "Computador da Acme", platform: "other", managed: true, moving: true, maintenance },
-    ];
-    const { api } = setup(data);
-    fakeMachinesOf.get(api)?.setSetup({ state: "ready" });
-    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
-    await settle(8);
-    const notice = screen().getByRole("region", { name: "Computadores desconectados" });
-    expect(notice.textContent).toContain("Reiniciando… volta em cerca de 3 min");
-    expect(notice.textContent).not.toContain("parou de responder há");
-    expect(notice.textContent).not.toContain("Mudando de servidor");
+    const eta = new Date(Date.now() + 3 * 60_000 + 10_000).toISOString();
+    for (const kind of ["moving", "restarting", "updating"]) {
+      const maintenance = { kind, since: new Date(Date.now() - 60_000).toISOString(), eta, detail: null, away: true };
+      data.outages = [
+        { ...first, name: "Computador da Acme", platform: "other", managed: true, moving: true, maintenance },
+      ];
+      const { api } = setup(data);
+      fakeMachinesOf.get(api)?.setSetup({ state: "ready" });
+      await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+      await settle(8);
+      expect(screen().queryByRole("region", { name: "Computadores desconectados" })).toBeNull();
+      cleanup();
+    }
   });
 
   test("closing it is remembered until that computer comes back", async () => {

@@ -30,7 +30,6 @@ export function RoleTools({ roleId }: { roleId: string }) {
             search: t("agentPicker.search"),
             list: t("shell.agents"),
             searchPlaceholder: t("agentPicker.search"),
-            noResults: t("team.list.none"),
           }}
           value={id}
           onValueChange={set}

@@ -24,7 +24,7 @@ export const UNSEEN: Record<string, string> = {
     "the start: the early reads, error reports, the outbox; what it sets on the page the stories set the same way",
   "lib/app-icon.ts": "the browser tab's icon, outside the page",
   "realtime/context.tsx#RealtimeProvider": "the system's notifications while the window is away",
-  "components/DesktopMenus.tsx#MenuBarActions": "the Dock's badge and the menu bar's actions, outside the page",
+  "components/MenuBarActions.tsx#MenuBarActions": "the Dock's badge and the menu bar's actions, outside the page",
   "pages/OnboardingPage.tsx#OnboardingPage": "the workspaces it hands the menu bar's Go menu",
   "components/Connectors.tsx#ConnectorsSection": "where a connector's sign-in comes back",
   "components/ConnectFlow.tsx#ConnectStep": "where a connector's sign-in comes back",
@@ -38,7 +38,6 @@ export const UNSEEN: Record<string, string> = {
   "components/artifacts/ArtifactCard.tsx#AudioAttachment": "a right click on a link or a picture: the menu is pictured",
   "components/artifacts/ArtifactCard.tsx#Tile": "a right click on a link or a picture: the menu is pictured",
   "components/live/LiveHeader.tsx#LiveHeader": "a right click on a link or a picture: the menu is pictured",
-  "pages/ChannelPage.tsx#TimelineMessage": "a right click on a link or a picture: the menu is pictured",
   "css/html[data-sight=hidden] *, html[data-sight=hidden] *::before, html[data-sight=hidden] *::after":
     "loops end out of sight, in a browser tab too: a still picture is the same",
   "css/html[data-sight=away]": "the frame rate of a light over words while another window has the focus",
@@ -48,8 +47,6 @@ export const UNSEEN: Record<string, string> = {
     "the empty strip taken away: nothing is drawn either way",
   "css/(max-width: 760px) html[data-desktop=mac]:not([data-fullscreen]) .shell .sidebar":
     "a window narrower than 761 CSS px: the app's is 960 wide or more, so only zoomed in past 1.26, and the catalog pictures the app at 1280",
-  "css/html[data-desktop=mac]:not([data-fullscreen], :fullscreen) .cmp-dialog.is-full, html[data-window-buttons]:not([data-system-bar], [data-fullscreen], :fullscreen) .cmp-dialog.is-full":
-    "the agent's computer at full size, which only a live screen offers and no story streams",
   "css/html[data-window-buttons]:not([data-system-bar], [data-fullscreen]) .reconnect-pill":
     "the live connection lost for two minutes before the pill shows: no story waits that long",
 };

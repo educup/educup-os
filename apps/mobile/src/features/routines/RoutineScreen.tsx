@@ -2,6 +2,8 @@ import {
   type Routine,
   type RoutineAhead,
   type RoutineRun,
+  useModels,
+  useRoutineModel,
   useRoutineRunCalls,
   useRoutineRuns,
   useRoutines,
@@ -14,6 +16,13 @@ import { formatTokensShort, formatUsd, whenAt } from "@agenteschat/client/lib/fo
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isGitHubPrEvent } from "@agenteschat/client/lib/routine-github";
+import {
+  AGENTS_MODEL,
+  pickedRoutineModel,
+  routineModelRows,
+  routineModelSeen,
+  routineModelText,
+} from "@agenteschat/client/lib/routine-model";
 import {
   busyOnComputer,
   eventWebhook,
@@ -75,10 +84,10 @@ import {
   useOrgId,
   usePullRefresh,
 } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { FocusLive, goBack, PushedHeader } from "../shared/parts";
 import { EventWebhookSetup } from "./EventWebhookSetup";
 import {
-  editRoutineHref,
   useNextText,
   useRoutineControls,
   useRoutineMenu,
@@ -101,6 +110,7 @@ import {
   zoneOf,
 } from "./logic";
 import { RoutineRunBars } from "./parts";
+import { RoutineHabitPermission, RoutineScriptRecord, RunScriptLine } from "./RoutineScript";
 import { nextLabel } from "./rule";
 import { WebhookCard } from "./WebhookCard";
 
@@ -112,12 +122,12 @@ const SUBHEAD_LINE = 20;
 
 /**
  * One routine (`/routines/<id>`), the web's details on a screen of its own: the agent, the title and its state;
- * Editar, Rodar agora or Parar, Pausar or Retomar (and the one-tap fix, "Trocar computador" while its run waits
- * for an offline computer on a self-host) for whoever may change it; then the week, what it does, when, where it
+ * Rodar agora or Parar (and the one-tap fix, "Trocar computador" while its run waits for an offline computer on a
+ * self-host) for whoever may change it; then the week, what it does and its script (ADR 0317), when, where it
  * delivers, where it runs (only where the workspace has more than one computer, by its name), what it may do on its
  * own, when it posts, and its runs, each opening the agent's message
- * (or the approval it waits for); a webhook routine's address card for who manages it. "…" in the bar: Editar,
- * Duplicar, Copiar URL do webhook, Apagar. The routine comes
+ * (or the approval it waits for); a webhook routine's address card for who manages it. Retomar while it is paused.
+ * "…" in the bar: Pausar, Editar, Duplicar, Copiar URL do webhook, Apagar. The routine comes
  * from the list (there is no single-routine endpoint).
  */
 export function RoutineScreen({ id }: { id: string }) {
@@ -144,7 +154,14 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   const dir = useDirectory();
   const say = useSay();
   const controls = useRoutineControls(r);
-  const menu = useRoutineMenu(r, goBack);
+  // Pause leads the "…"; Resume stays on the screen, because it is a paused routine's way back.
+  const menu = useRoutineMenu(
+    r,
+    goBack,
+    r.canManage && r.active && !hasFired(r)
+      ? [{ icon: "pause", sf: "pause", label: t("routines.panel.pause"), onPress: () => controls.setActive(false) }]
+      : [],
+  );
   const runs = useRoutineRuns(orgId, r.id);
   const targetLabel = useTargetLabel();
   const whenText = useWhenText();
@@ -154,7 +171,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
   const outages = useMachineOutages();
   const pull = usePullRefresh(() => Promise.all([refetch(), runs.refetch()]));
   const agentName = dir.nameOf({ type: "agent", id: r.agentId });
-  const title = routineTitle(r);
+  const title = routineTitle(r, "details");
   const own = splitOwnActions(r.ownActions ?? []);
   const done = isDoneOnce(r);
   const fired = hasFired(r);
@@ -166,7 +183,12 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
     orgId,
     r.active && r.trigger.type === "schedule" && r.trigger.rule ? r.trigger.rule : null,
   );
-  const nexts = described.data?.ok ? described.data.nextRuns.slice(0, 4) : r.nextRunAt ? [r.nextRunAt] : [];
+  const nexts =
+    r.active && !described.isPlaceholderData && described.data?.ok
+      ? described.data.nextRuns.slice(0, 4)
+      : r.nextRunAt
+        ? [r.nextRunAt]
+        : [];
   // Its one-tap fix, "Take over" only for who may make a routine for its agent (`fixFor`).
   const fix = fixFor(r, dir.agentById.get(r.agentId));
   // "Trocar computador": the outage its run waits on, for whoever manages its agent (the server's `canManage`), where
@@ -233,7 +255,11 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
         >
           {/* Whose it is and how it stands: the agent's face, the routine's name, the agent and its state. */}
           <View style={styles.head}>
-            <AgentFace agentId={r.agentId} size={36} mode={running ? "run" : isPaused(r) ? "rest" : "idle"} />
+            <AgentFace
+              agentId={r.agentId}
+              size={GROUPED_ROW.lead}
+              mode={running ? "run" : isPaused(r) ? "rest" : "idle"}
+            />
             <View style={styles.grow}>
               <Text variant="title" accessibilityRole="header">
                 {title}
@@ -245,7 +271,8 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
               </Text>
             </View>
           </View>
-          {r.canManage ? (
+          {r.canManage &&
+          ((fix && fix !== "resume") || outage || ((stoppable || !fired) && !reminder) || (!r.active && !fired)) ? (
             <>
               <View style={styles.gap} />
               <GroupedList>
@@ -300,33 +327,15 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
                     />
                   )
                 ) : null}
-                {fired ? null : (
+                {!r.active && !fired ? (
                   <GroupedRow
-                    key="active"
-                    icon={r.active ? "pause" : "play"}
-                    label={r.active ? t("routines.panel.pause") : t("routines.resume")}
+                    key="resume"
+                    icon="play"
+                    label={t("routines.resume")}
                     disabled={controls.action.isPending}
-                    onPress={() => controls.setActive(!r.active)}
+                    onPress={() => controls.setActive(true)}
                   />
-                )}
-                {/* A widget's routine is changed from its widget. */}
-                {widget ? (
-                  <GroupedRow
-                    key="widget"
-                    icon="chart"
-                    label={t("widgets.notice.openWidget")}
-                    chevron
-                    onPress={() => router.push(widgetHref(widget.widgetId, widget.dashboardId))}
-                  />
-                ) : (
-                  <GroupedRow
-                    key="edit"
-                    icon="pen"
-                    label={t("routines.edit")}
-                    chevron
-                    onPress={() => router.push(editRoutineHref(r.id))}
-                  />
-                )}
+                ) : null}
               </GroupedList>
             </>
           ) : null}
@@ -352,24 +361,6 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
             )
           ) : null}
 
-          <Section title={t("routines.panel.week")}>
-            <Block>
-              <Text variant="body">{health ? health.map(say).join(" · ") : t("routines.health.none")}</Text>
-              {usageText ? (
-                <Text variant="footnote" tone="muted">
-                  {`${t("routines.panel.usage")}: ${usageText}`}
-                </Text>
-              ) : null}
-              <View style={styles.strip}>
-                {/* With no run this week its runs were older ones: the line beside it says the last. */}
-                {health || running ? <RoutineRunBars routine={r} running={running} /> : null}
-                <Text variant="caption" tone="faint" style={styles.shrink}>
-                  {words.caption(r, at)}
-                </Text>
-              </View>
-            </Block>
-          </Section>
-
           <Section title={t("routines.panel.what", agentGrammar(agentName))}>
             {r.canSeeDetails && r.prompt !== null ? (
               <Block>
@@ -380,6 +371,14 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
             ) : null}
           </Section>
           {r.canSeeDetails && r.prompt !== null ? null : <GroupedFooter>{t("routines.detailsHidden")}</GroupedFooter>}
+
+          {/* Its habit (ADR 0317), right under what it does. */}
+          <RoutineHabitPermission
+            routine={r}
+            agent={agentName}
+            disabled={controls.action.isPending}
+            onChange={controls.allowHabits}
+          />
 
           <Section title={t("routines.panel.when")}>
             <Block>
@@ -404,9 +403,9 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
                 <Text variant="footnote" tone="muted">
                   {t("routines.panel.eventEvery")}
                 </Text>
-              ) : nexts.length > 0 && !done ? (
+              ) : !next && nexts[0] && !done ? (
                 <Text variant="footnote" tone="ink2">
-                  {`${t("routines.form.next")}: ${nexts.map((iso) => nextLabel(i18n.language, iso, zoneOf(r))).join(" · ")}`}
+                  {`${t("routines.form.next")}: ${nextLabel(i18n.language, nexts[0], zoneOf(r))}`}
                 </Text>
               ) : null}
               {next ? (
@@ -458,7 +457,17 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
 
           {r.canSeeDetails ? (
             <>
-              <Section title={t("routines.panel.ownActions")}>
+              <Section
+                title={t("routines.panel.ownActions")}
+                hint={
+                  own.apps.length
+                    ? {
+                        name: t("common.about", { label: t("routines.panel.ownActions") }),
+                        text: t("routines.ownActions.hint"),
+                      }
+                    : undefined
+                }
+              >
                 {own.apps.map((name) => (
                   <GroupedRow
                     key={name}
@@ -478,14 +487,16 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
                   />
                 ))}
               </Section>
-              <GroupedFooter
-                hint={{
-                  name: t("common.about", { label: t("routines.panel.ownActions") }),
-                  text: t(own.apps.length ? "routines.ownActions.hint" : "routines.ownActions.none"),
-                }}
-              >
-                {t(own.apps.length ? "routines.ownActions.hintShort" : "routines.ownActions.noneShort")}
-              </GroupedFooter>
+              {own.apps.length ? null : (
+                <GroupedFooter
+                  hint={{
+                    name: t("common.about", { label: t("routines.panel.ownActions") }),
+                    text: t("routines.ownActions.none"),
+                  }}
+                >
+                  {t("routines.ownActions.noneShort")}
+                </GroupedFooter>
+              )}
             </>
           ) : null}
 
@@ -534,15 +545,44 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
             </Section>
           ) : null}
 
-          <Section title={t("routines.panel.report")}>
-            <GroupedRow
-              label={t(`routines.report.${r.report}`)}
-              labelLines={2}
-              hint={{ name: t("common.about", { label: t("routines.panel.report") }), text: t("routines.report.hint") }}
-            />
+          {!widget ? (
+            <Section title={t("routines.panel.report")}>
+              <GroupedRow
+                label={t(`routines.report.${r.report}`)}
+                labelLines={2}
+                hint={{
+                  name: t("common.about", { label: t("routines.panel.report") }),
+                  text: t("routines.report.hint"),
+                }}
+              />
+            </Section>
+          ) : null}
+
+          {routineModelSeen(r) ? <ModelSection routine={r} agent={agentName} controls={controls} /> : null}
+
+          <Section title={t("routines.panel.week")}>
+            <Block>
+              {/* No run this week: the last run's line below says it, no "none" line over it. */}
+              {health ? <Text variant="body">{health.map(say).join(" · ")}</Text> : null}
+              {usageText ? (
+                <Text variant="footnote" tone="muted">
+                  {`${t("routines.panel.usage")}: ${usageText}`}
+                </Text>
+              ) : null}
+              <View style={styles.strip}>
+                {/* With no run this week its runs were older ones: the line beside it says the last. */}
+                {health || running ? <RoutineRunBars routine={r} running={running} /> : null}
+                <Text variant="caption" tone="faint" style={styles.shrink}>
+                  {words.caption(r, at)}
+                </Text>
+              </View>
+            </Block>
           </Section>
 
           <Section title={t("routines.panel.runs")}>
+            {r.scriptsAllowed && r.script ? (
+              <RoutineScriptRecord routine={r} title={title} agent={agentName} controls={controls} />
+            ) : null}
             {runs.isLoading && list.length === 0 ? (
               // Loading: the rows' own shape, never a spinner.
               <SkeletonList rows={2} />
@@ -576,12 +616,68 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
 }
 
 /** A section of the screen: its header over a grouped card (none when it holds nothing). */
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: { name: string; text: string } | undefined;
+  children: ReactNode;
+}) {
   return (
     <>
-      <GroupedHeader>{title}</GroupedHeader>
+      <GroupedHeader {...(hint ? { hint } : {})}>{title}</GroupedHeader>
       <GroupedList>{children}</GroupedList>
     </>
+  );
+}
+
+/**
+ * The model its runs think with (ADR 0352), a widget's routine's too: its agent's, or one its agent's AI offers. Who may
+ * change the routine picks it in the app's sheet, saved at once; anyone else reads it while it has one of its own.
+ */
+function ModelSection({
+  routine: r,
+  agent,
+  controls,
+}: {
+  routine: Routine;
+  agent: string;
+  controls: ReturnType<typeof useRoutineControls>;
+}) {
+  const { t } = useTranslation();
+  const offered = useRoutineModel(useOrgId(), r.id, r.canManage);
+  const catalog = useModels();
+  const label = t("routines.panel.model");
+  const pick = async () => {
+    const rows = routineModelRows(t, r, agent, offered.data, catalog.data?.models ?? []);
+    const value = rows.find((m) => m.checked)?.value ?? AGENTS_MODEL;
+    const picked = await pickOne({
+      title: label,
+      options: rows.map((m) => ({
+        key: m.value,
+        label: m.label,
+        ...(m.sub ? { sub: m.sub } : {}),
+        ...(m.maker ? { keywords: m.maker } : {}),
+      })),
+      value,
+      search: rows.length > 6,
+      lit: true,
+    });
+    if (picked !== null && picked !== value) controls.setModel(pickedRoutineModel(picked));
+  };
+  return (
+    <Section title={label} hint={{ name: t("common.about", { label }), text: t("routines.model.hint") }}>
+      <GroupedRow
+        icon="brain"
+        label={routineModelText(t, r, agent)}
+        labelLines={2}
+        {...(r.canManage
+          ? { menu: true, disabled: controls.action.isPending || !offered.data, onPress: () => void pick() }
+          : {})}
+      />
+    </Section>
   );
 }
 
@@ -628,8 +724,8 @@ function useNode(run: RoutineRun): { bg: string; ink: string; icon: IconName | n
 
 /**
  * One run: its outcome in plain words ("Contou o que achou", "Pulada: a anterior ainda estava rodando", "Parada
- * por Ana"), the agent's words when the viewer may read them, and where it goes: the approval it waits for, or
- * the agent's message ("Abrir na conversa").
+ * por Ana"), what its script did when it had one (ADR 0317), the agent's words when the viewer may read them, and
+ * where it goes: the approval it waits for, or the agent's message ("Abrir na conversa").
  */
 function RunItem({ run: x, routine: r, last }: { run: RoutineRun; routine: Routine; last: boolean }) {
   const { t, i18n } = useTranslation();
@@ -669,6 +765,7 @@ function RunItem({ run: x, routine: r, last }: { run: RoutineRun; routine: Routi
             {outcome}
           </Text>
         </Pressable>
+        <RunScriptLine mark={x.script} />
         {words ? <FoldedBody body={words} muted /> : null}
         {link && !approval ? (
           // Nothing added above: that is where its words' "Mostrar mais" is.

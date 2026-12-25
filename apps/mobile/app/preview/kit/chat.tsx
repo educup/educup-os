@@ -11,22 +11,14 @@ import { PEEK_AT } from "@/features/chat/peek";
 import { DockBox } from "@/features/chat/screen/ChatDock";
 import { MenuBar } from "@/features/chat/screen/ChatHeader";
 import { DOCK_SIDE } from "@/features/chat/screen/constants";
-import { MemberButton, MemberPhoto, MemberPortraits } from "@/features/chat/screen/HeaderWho";
-import { ChannelName } from "@/features/chat/screen/pills";
-import {
-  FRONT_TILE,
-  MEMBER_TILE,
-  memberLayers,
-  nameDropOf,
-  nameTopOf,
-  TOP_EDGE_REACH,
-} from "@/features/chat/screen/who-logic";
+import { MemberButton } from "@/features/chat/screen/HeaderWho";
+import { ChannelName, ChannelWho } from "@/features/chat/screen/pills";
+import { nameDropOf, nameTopOf, TOP_EDGE_REACH } from "@/features/chat/screen/who-logic";
 import { useTour } from "@/features/preview/tour";
-import { AgentPortrait } from "@/features/shared/Face";
 import { PushedHeader } from "@/features/shared/parts";
 import { SheetHostProvider } from "@/features/shared/SheetHost";
-import { Composer, PersonAvatar, SCREEN_X, Text } from "@/ui";
-import { chatScrollAnchor, EdgeBlur } from "@/ui/EdgeBlur";
+import { Composer, SCREEN_X, Text } from "@/ui";
+import { ChatEdgeScope, chatScrollAnchor, EdgeBlur } from "@/ui/EdgeBlur";
 import { ToastAnchorInView } from "@/ui/Toast";
 import { useTheme } from "@/ui/theme";
 
@@ -57,7 +49,7 @@ function HeaderPreview() {
   const boxHeight = useSharedValue(0);
   const keyboardAt = { height: useSharedValue(0), progress: useSharedValue(0) };
   const [paper, setPaper] = useState(false);
-  const [agentInFront, setAgentInFront] = useState(false);
+  const [largeGroup, setLargeGroup] = useState(false);
   const wallpaper = { kind: "drawings", color: "mist" } as const;
   const height = bar + nameDropOf(safe.top, bar, true);
   const band = height + TOP_EDGE_REACH;
@@ -73,35 +65,30 @@ function HeaderPreview() {
         pull.set(PEEK_AT);
       },
     },
-    { name: "agent-in-front", ms: 500, run: () => setAgentInFront(true) },
+    { name: "large-group", ms: 500, run: () => setLargeGroup(true) },
     { name: "done", ms: 0 },
   ]);
-  const size = MEMBER_TILE.ios;
-  const { back, front } = memberLayers(agentInFront ? ["João", "agent", "Maria"] : ["João", "Maria", "agent"]);
-  const portrait = (name: string, tile: number) =>
-    name === "agent" ? (
-      <AgentPortrait key={name} size={tile} agentId="preview-agent" />
-    ) : (
-      <MemberPhoto key={name} tile={tile}>
-        <PersonAvatar size={tile} radius={Math.round(tile * 0.3)} name={name} />
-      </MemberPhoto>
-    );
   const members = (
-    <MemberPortraits tile={size}>{back.map((name) => (name ? portrait(name, size) : null))}</MemberPortraits>
+    <ChannelWho
+      face={{
+        agentIds: largeGroup
+          ? ["preview-agent", "preview-two", "preview-three", "preview-four"]
+          : ["preview-agent", "preview-two", "preview-three"],
+        personIds: [],
+        count: largeGroup ? 7 : 3,
+      }}
+      runs={[]}
+    />
   );
   return (
     <SheetHostProvider>
-      <View style={[styles.fill, { backgroundColor: colors.bg }]}>
+      <ChatEdgeScope style={[styles.fill, { backgroundColor: colors.bg }]}>
         {paper ? (
           <ChatWallpaper wallpaper={wallpaper} width={width} height={screen} style={StyleSheet.absoluteFill} />
         ) : null}
         <MenuBar
           title="Equipe"
-          pill={
-            <MemberButton count={back.length} onPress={noop} onHold={noop}>
-              {front ? portrait(front, FRONT_TILE) : null}
-            </MemberButton>
-          }
+          pill={<MemberButton onPress={noop} onHold={noop} />}
           label="Opções"
           work={[]}
           waiting={0}
@@ -121,6 +108,7 @@ function HeaderPreview() {
           </View>
         </ScrollView>
         <DockBox
+          hasField
           bottomPad={Math.max(safe.bottom, 10)}
           wall={paper ? { wallpaper, strength: 1, size: { width, height: screen } } : null}
           boxHeight={boxHeight}
@@ -129,12 +117,12 @@ function HeaderPreview() {
           lift={0}
         >
           <ChatPeek agentId="preview-agent" pull={pull} />
-          <Composer placeholder="Mensagem em #Equipe" onSend={noop} onPlus={noop} />
+          <Composer liquid placeholder="Mensagem em #Equipe" onSend={noop} onPlus={noop} />
         </DockBox>
         <EdgeBlur edge="top" color={colors.bg} hold={safe.top / band} style={{ top: 0, height: band }} />
         <ChannelName
-          title={agentInFront ? "Planejamento de campanhas e parcerias" : "Equipe"}
-          subtitle="4 membros"
+          title={largeGroup ? "Planejamento de campanhas e parcerias" : "Equipe"}
+          subtitle={largeGroup ? "8 membros" : "4 membros"}
           locked={false}
           group={false}
           portraits={members}
@@ -144,7 +132,7 @@ function HeaderPreview() {
           onHold={noop}
           holdHint="Opções"
         />
-      </View>
+      </ChatEdgeScope>
     </SheetHostProvider>
   );
 }

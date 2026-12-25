@@ -434,17 +434,29 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
     /** Only an address other than the mailbox's own goes to the provider (which sends as itself by default). */
     const fromField = (from: string) => (from !== account.address ? { from } : {});
 
+    const fromProp = {
+      type: "string",
+      maxLength: 320,
+      description: pinned
+        ? `Optional; the only From this agent may use is ${pinned}.`
+        : `Optional; one of ${shown(own)}. By default a reply or forward goes out from the address the message was sent to, and a new email from ${newFrom}.`,
+    };
     const make = (
       verb: string,
       description: string,
-      inputSchema: Record<string, unknown>,
+      input: { properties: Record<string, unknown>; required?: string[] },
       extra: Pick<ToolDefinition, "execute"> & Partial<ToolDefinition>,
     ): ToolDefinition => {
       const effect = effectOf(verb);
+      const inputSchema = { type: "object", additionalProperties: false, ...input };
+      const from = { type: "string", maxLength: 320, description: "Optional; by default the mailbox's own." };
       return {
         name: `mail_${slug}_${verb}`,
         description: `${label} ${description}`.slice(0, 1024),
-        inputSchema: { type: "object", additionalProperties: false, ...inputSchema },
+        inputSchema,
+        ...(input.properties.from === fromProp
+          ? { unnamed: { inputSchema: { ...inputSchema, properties: { ...input.properties, from } } } }
+          : {}),
         scope: SCOPE_OF[effect],
         connectionId: account.id,
         connector: { ...mailboxConnector(account), tool: verb },
@@ -665,13 +677,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
       bcc: ARRAY_OF_ADDRESSES,
       subject: { type: "string", maxLength: 500 },
       body: { type: "string", minLength: 1, maxLength: 100_000, description: "Plain text." },
-      from: {
-        type: "string",
-        maxLength: 320,
-        description: pinned
-          ? `Optional; the only From this agent may use is ${pinned}.`
-          : `Optional; one of ${shown(own)}. By default a reply or forward goes out from the address the message was sent to, and a new email from ${newFrom}.`,
-      },
+      from: fromProp,
     };
 
     /** The exact message a send verb would send; null when the original isn't known yet. */
@@ -1277,14 +1283,14 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
   return {
     name: "mail",
     mayList: (name) => name.startsWith("mail_"),
-    async tools(ctx) {
+    async tools(ctx, run) {
       if (!deps.mail?.composio && !deps.mail?.imap) return [];
       const accounts = await orgMailAccounts(ctx.db, ctx.orgId);
       if (accounts.length === 0) return [];
       const slugs = mailSlugs(accounts.filter((a) => a.address));
       const active = accounts.filter((a) => a.status === "active" && connectorFor(deps, a.via));
       if (active.length === 0) return [];
-      const authority = ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
+      const authority = await (run?.authority ?? (ctx.runId ? runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null));
       // With nobody behind the run a mailbox serves as its grants say; the right hand uses only its owner's. A run a
       // webhook's calls feed uses nobody's (`fedByWebhook`): anyone holding the address wrote what it reads.
       const personalUse = await personalUseCheck(ctx, authority, {

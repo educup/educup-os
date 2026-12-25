@@ -31,9 +31,10 @@ import {
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { MenuEntries } from "@/components/DesktopMenus";
+import { UploadProgress } from "@/components/drive/DriveUploads";
 import { ViewerCommentsButton } from "@/components/live/media/ViewerBits";
 import { ViewerComments } from "@/components/live/media/ViewerComments";
 import { FilePanelContext, openLivePage } from "@/components/live/open";
@@ -41,6 +42,7 @@ import { useOrg } from "@/components/org-context";
 import { PlaceLink } from "@/components/PlaceLink";
 import { useAgo } from "@/hooks/useAgo";
 import { useMatchMedia } from "@/hooks/useMatchMedia";
+import { Trans } from "@/i18n/Trans";
 import { copyText, type MenuEntry } from "@/lib/context-menu";
 import { lazyDialog } from "@/lib/lazy-dialog";
 import type { FilePanelPlace } from "@/lib/open-param";
@@ -50,7 +52,7 @@ import { useFirstPicture } from "./file-parts";
 import { fileSaver } from "./fileSaver";
 import { markColor } from "./kind-mark";
 import { useDriveUpload, useFilePicker } from "./Upload";
-import { useAuthorName, useWhoSees, type ViewerCommentsAt, type ViewerItem } from "./viewer-context";
+import { FileLock, useAuthorName, type ViewerCommentsAt, type ViewerItem } from "./viewer-context";
 import { ArtifactContentView, TableEditor } from "./views";
 
 export {
@@ -97,14 +99,12 @@ export function ArtifactViewer({
   const { org } = useOrg();
   const toast = useToast();
   const authorName = useAuthorName();
-  const whoSees = useWhoSees();
   const channels = useChannels(org.id);
   const query = useArtifact(org.id, id, version);
   const [editing, setEditing] = useState(false);
   const remover = useDeleteArtifact(onClose);
   const fileEntries = useArtifactEntries();
   const a = query.data;
-  const who = a ? whoSees(a) : null;
   const navigate = useNavigate();
   const search = useRouterState({ select: (s) => s.location.search }) as Record<string, unknown>;
   const searchArtifact = search.artifact;
@@ -122,10 +122,12 @@ export function ArtifactViewer({
     toast.show(t("artifacts.saved", { version: saved.version }));
     onVersion(undefined);
   });
+  const [uploadHidden, setUploadHidden] = useState(false);
   const downloads = useArtifactDownload();
   const picker = useFilePicker({
     label: t("files.uploadVersion"),
     onFiles: (files) => {
+      setUploadHidden(false);
       if (a) void uploader.upload(files.slice(0, 1), { artifactId: a.id });
     },
   });
@@ -329,16 +331,6 @@ export function ArtifactViewer({
       data-moved={moved ?? undefined}
     >
       <div className="artifact-viewer__main">
-        {old && (
-          <div className="row artifact-viewer__old" role="status">
-            <span className="small">
-              {t("artifacts.viewing", { version: shown.shownVersion, latest: shown.version })}
-            </span>
-            <Button size="sm" onClick={() => onVersion(undefined)}>
-              {t("artifacts.backToLatest")}
-            </Button>
-          </div>
-        )}
         {prev && (
           <Button
             ref={prevRef}
@@ -432,27 +424,23 @@ export function ArtifactViewer({
               {/* Each "·" ends its line, never starts one. */}
               {[
                 ago(a.updatedAt),
-                versioned && a.version > 1 ? t("artifacts.versionShort", { version: a.shownVersion }) : null,
+                // Its number only on an old version, with the way back to the newest beside it.
+                versioned && old ? t("artifacts.versionShort", { version: a.shownVersion }) : null,
                 a.content.kind === "file" ? formatBytes(i18n.language, a.content.size) : null,
               ]
                 .filter(Boolean)
                 .map((fact) => `\u00a0· ${keepWhole(fact as string)}`)
                 .join("")}
-              {/* A private file: who sees it, which opens Compartilhar, where that changes. */}
-              {who && (
+              {versioned && old && (
                 <>
                   {"\u00a0· "}
-                  <Button
-                    variant="link"
-                    wrap
-                    className="ac-link--muted"
-                    aria-haspopup="dialog"
-                    onClick={() => fileEntries.share(a)}
-                  >
-                    {who}
+                  <Button variant="link" wrap className="ac-link--muted" onClick={() => onVersion(undefined)}>
+                    {t("artifacts.backToLatest")}
                   </Button>
                 </>
               )}
+              {/* A private file: a lock, its hint who sees it. */}
+              <FileLock artifact={a} className="artifact-sheet__lock" />
             </span>
           </span>
         ) : undefined
@@ -505,6 +493,14 @@ export function ArtifactViewer({
         {remover.dialog}
         {fileEntries.dialog}
         {picker.input}
+        {uploader.queue.length > 0 && !(uploadHidden && uploader.busy) && (
+          <UploadProgress
+            queue={uploader.queue}
+            onHide={() => (uploader.busy ? setUploadHidden(true) : uploader.dismiss())}
+            onCancel={uploader.cancel}
+            onRetry={uploader.retry}
+          />
+        )}
         {over && (
           <Suspense fallback={null}>
             <FilePanel key={over.place.fileId} place={over.place} over={over.box} onClose={() => setOver(null)} />

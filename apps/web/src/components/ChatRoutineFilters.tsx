@@ -93,7 +93,7 @@ export function ChatRoutineFilters({
         label={t("routines.chat.people")}
         searchLabel={t("routines.chat.peopleSearch")}
         hint={t("routines.chat.peopleHint")}
-        emptyText={(q) => t("newChannel.membersEmpty", { q })}
+        emptyText={(q) => t("common.noMatch", { q })}
         selected={people}
         onChange={(next) => set({ people: [...next].map((k) => k.slice("person:".length)) })}
         me
@@ -161,7 +161,7 @@ export function ChatRoutineFilters({
           <PeoplePicker
             label={t("routines.chat.mentions")}
             searchLabel={t("routines.chat.mentionsSearch")}
-            emptyText={(q) => t("newChannel.membersEmpty", { q })}
+            emptyText={(q) => t("common.noMatch", { q })}
             selected={mentioned}
             onChange={pickMentions}
             me

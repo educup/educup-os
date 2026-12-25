@@ -185,9 +185,9 @@ pub fn setup(app: &AppHandle) {
     // the main thread, which is about to open the window.
     #[cfg(target_os = "linux")]
     {
-        let app = app.clone();
-        std::thread::spawn(move || {
-            let _ = app.deep_link().register_all();
+        let handle = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let _ = handle.deep_link().register_all();
         });
     }
 }
@@ -209,6 +209,8 @@ pub fn link_take(app: AppHandle, webview: tauri::Webview) -> Result<Option<Strin
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkInfo {
+    /// The workspace's id, by which the sheet knows this computer works for it already; None from an older server.
+    pub org_id: Option<String>,
     pub org: String,
     pub by: String,
     pub kind: String,
@@ -234,6 +236,7 @@ pub fn read_link_info(status: u16, body: &str) -> Result<LinkInfo, String> {
     let v: Value = serde_json::from_str(body).map_err(|_| "unreachable")?;
     let kind = v["kind"].as_str().filter(|k| matches!(*k, "computer" | "server")).ok_or("unreachable")?;
     Ok(LinkInfo {
+        org_id: v["org"]["id"].as_str().filter(|id| !id.is_empty() && id.len() <= 64).map(str::to_string),
         org: shown_name(&v["org"]["name"]).ok_or("unreachable")?,
         by: shown_name(&v["by"]["name"]).ok_or("unreachable")?,
         kind: kind.to_string(),
@@ -332,10 +335,11 @@ mod tests {
 
     #[test]
     fn link_info() {
-        let live = r#"{ "org": { "name": " Acme " }, "by": { "name": "Sam Rivera" }, "kind": "computer", "expiresAt": "2026-11-09T12:10:00.000Z" }"#;
+        let live = r#"{ "org": { "id": "o1", "name": " Acme " }, "by": { "name": "Sam Rivera" }, "kind": "computer", "expiresAt": "2026-11-09T12:10:00.000Z" }"#;
         assert_eq!(
             read_link_info(200, live),
             Ok(LinkInfo {
+                org_id: Some("o1".into()),
                 org: "Acme".into(),
                 by: "Sam Rivera".into(),
                 kind: "computer".into(),

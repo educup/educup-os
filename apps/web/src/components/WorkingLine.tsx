@@ -2,23 +2,18 @@ import { elapsedClock } from "@agenteschat/client";
 import {
   type ActivityEntry,
   barAsking,
-  barFaces,
   barWords,
   markedPieces,
   markFaced,
   markInk,
 } from "@agenteschat/client/lib/activity";
-import { Avatar } from "@agenteschat/ui";
 import { memo, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
-import { useOrg } from "@/components/org-context";
-import { useDirectory } from "@/hooks/useDirectory";
+import { AgentWho } from "@/components/AgentAvatar";
 import { useSecond } from "@/hooks/useSecond";
 
 /**
- * The working line's pieces: the
- * stacked live mini bodies of who is on it, the sentence with names in ink
+ * The working line's pieces: the sentence with names in ink
  * ("Theo e mais 2 estão trabalhando · Marina está digitando…", "Dev está
  * perguntando ao Infra…", "Rui está gravando áudio…") and the clock of a
  * question that is out.
@@ -150,45 +145,6 @@ export const TurnText = memo(function TurnText({ text }: { text: string }) {
     </span>
   );
 });
-
-interface StackProps {
-  entries: ActivityEntry[];
-  faces?: ActivityEntry[];
-}
-const facesIn = ({ entries, faces = barFaces(entries) }: StackProps) => faces;
-const sameFaces = (was: StackProps, now: StackProps) => {
-  const [a, b] = [facesIn(was), facesIn(now)];
-  return (
-    a.length === b.length && a.every((e, i) => e.id === b[i]?.id && e.type === b[i]?.type && e.name === b[i]?.name)
-  );
-};
-
-/**
- * The faces of who is on it, a few at most (`barFaces`, or the `faces` given). Agents stand in their tile, as the one
- * in the row's face column, side by side so each one's aura (an agent at work) shows whole; people stack on a plate so
- * overlaps stay readable. Nothing when there is no face. Its line tells every step anew: the faces draw again only when
- * who they are changes.
- */
-export const WorkingStack = memo(function WorkingStack(props: StackProps) {
-  const faces = facesIn(props);
-  const { org } = useOrg();
-  const dir = useDirectory(org.id);
-  if (faces.length === 0) return null;
-  const tok = (key: string, node: ReactNode, agent = true) => (
-    <span key={key} className="ac-typing__tok" data-agent={agent || undefined}>
-      {node}
-    </span>
-  );
-  return (
-    <span className="ac-typing__avatars" aria-hidden="true">
-      {faces.map((e) => {
-        if (e.type === "person")
-          return tok(`p:${e.id}`, <Avatar size="xs" name={e.name} imageUrl={dir.memberById.get(e.id)?.image} />, false);
-        return tok(`a:${e.id}`, <AgentAvatar agentId={e.id} size="sm" name={e.name} state="writing" />);
-      })}
-    </span>
-  );
-}, sameFaces);
 
 /**
  * "0:41" right after the question the line tells while its colleague is at it, in the look of a hand-off's time

@@ -15,6 +15,7 @@ import {
 import { seesFactsOnly } from "@agenteschat/client/lib/agent-facts";
 import { type WorkLine, workLine, workLineText } from "@agenteschat/client/lib/agent-work";
 import { listsAgent, startsDm } from "@agenteschat/client/lib/audience";
+import { inCallWords } from "@agenteschat/client/lib/call-card";
 import { computerLastSeen, waitingComputerText } from "@agenteschat/client/lib/computer-outage";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -68,6 +69,7 @@ import {
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
 import { usePlanHold } from "../ai/parts";
+import { useCallPresence } from "../calls/queries";
 import { CollapsibleSection, LandRow, useCollapsedSections } from "../chats/HomeSection";
 import { usePins } from "../chats/pins";
 import { useWarm } from "../links/warm";
@@ -80,7 +82,7 @@ import { FirstUse, LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
 import { PickMark, successHaptic, Tile } from "../shared/parts";
 import { useWaitingApprovals, useWorkingNow } from "../shared/queries";
-import { StatusWord } from "../shared/StatusBadge";
+import { StatusWord } from "../shared/StatusWord";
 import { useTabHeader } from "../shared/tabHeader";
 import { channelNameIn, useChannelNames, usePresenceOf } from "../status/hooks";
 import { tabCreateAction } from "../tabs/logic";
@@ -182,8 +184,11 @@ function AgentsList() {
       ),
     [statuses],
   );
-  // A teammate's private agent seen by its facts alone is on the team too, locked.
-  const listed = useMemo(() => dir.agents.filter((a) => listsAgent(org, a) || seesFactsOnly(a)), [dir.agents, org]);
+  // A teammate's private agent seen by its facts alone is on the team too, locked: the server unlists it everywhere else.
+  const listed = useMemo(
+    () => [...dir.agentById.values()].filter((a) => seesFactsOnly(a) || (a.listed !== false && listsAgent(org, a))),
+    [dir.agentById, org],
+  );
   const me = useMeId();
   const [search, setSearch] = useState("");
   const [scope, setScope] = useState("all");
@@ -238,6 +243,13 @@ function AgentsList() {
   const held = usePlanHold(orgId, org) !== null;
   const channelNames = useChannelNames();
   const keptWork = useRef(new Map<string, WorkLine>());
+  const inCalls = useCallPresence();
+  const inCallOf = (id: string) => {
+    const where = inCalls.get(`agent:${id}`);
+    return where
+      ? inCallWords(t, where, where.channelId ? channelNameIn(channelNames, where.channelId) : undefined)
+      : null;
+  };
   const rowOf = (l: TeamLine): RowProps => {
     const id = l.agent.id;
     const shown = presence.agent(id);
@@ -266,6 +278,7 @@ function AgentsList() {
       outOfOffice: isOutOfOffice(shown?.status?.status),
       statusText: shown?.line?.text ?? null,
       workLine: kept,
+      inCall: inCallOf(id),
       routine,
       now: ticks ? now : 0,
     };
@@ -281,6 +294,7 @@ function AgentsList() {
     ]),
   );
   const total = agents.length;
+  const noTeam = total === 0 && dir.agents.length === 0;
   // The team's first load: its rows arrive over the stand-ins (a refetch plays nothing).
   const load = useFirstLoad(dir.loading);
   // Archived agents have no profile: who manages each one brings it back, or deletes it for good (ADR 0082), from here;
@@ -359,7 +373,7 @@ function AgentsList() {
             ]
           : []),
         ...(creates
-          ? Platform.OS === "android" && !dir.loading && dir.agents.length === 0
+          ? Platform.OS === "android" && !dir.loading && noTeam
             ? [] // The first-use screen already has its own create button.
             : [tabCreateAction({ label: t("mobile.agents.create"), onPress: () => router.push("/new-agent") })]
           : header.actions),
@@ -423,7 +437,7 @@ function AgentsList() {
       )}
       {dir.loading ? null : directory.isError && !directory.data ? (
         <LoadFailed onRetry={() => void directory.refetch()} size="page" />
-      ) : dir.agents.length === 0 ? (
+      ) : noTeam ? (
         <FirstUse
           place="agents"
           acts={creates}
@@ -433,7 +447,7 @@ function AgentsList() {
       ) : total === 0 && filtering ? (
         <EmptyState
           icon="agent"
-          title={t("agentPicker.empty", {
+          title={t("common.noMatch", {
             q: search.trim() || (scope === "mine" ? t("agentHubWeb.mine") : t("agentHubWeb.shared")),
           })}
         />
@@ -545,28 +559,19 @@ function AgentsList() {
  */
 function ManagerRow({ working, waiting, onPress }: { working: number; waiting: number; onPress: () => void }) {
   const { t } = useTranslation();
-  const c = useColors();
-  // Its tasks as a whole, what waits on you among them: "Nothing in progress" beside work that waits on you misread.
+  // How many are at work; what waits on you is its own section right under, with its count, so not said here too.
+  // "Quiet" only when nothing is at work and nothing waits: beside a waiting section it would be wrong.
   const line =
-    [
-      working > 0 ? t("taskManager.working", { count: working }) : null,
-      waiting > 0 ? t("taskManager.waiting", { count: waiting }) : null,
-    ]
-      .filter(Boolean)
-      .join(" · ") || t("mobile.agents.managerQuiet");
+    working > 0 ? t("taskManager.working", { count: working }) : waiting > 0 ? "" : t("mobile.agents.managerQuiet");
   return (
     <ListRow
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[t("mobile.taskManager.title"), line].join(", ")}
+      accessibilityLabel={[t("mobile.taskManager.title"), line].filter(Boolean).join(", ")}
       leading={<Tile icon="list" size={LIST_AVATAR} />}
       title={t("mobile.taskManager.title")}
       titleLines={0}
-      sub={
-        <Text variant="small" style={[LIST_PREVIEW, { color: waiting > 0 ? c.amber : c.muted }]}>
-          {line}
-        </Text>
-      }
+      {...(line ? { sub: line } : {})}
       chevron
     />
   );
@@ -701,6 +706,8 @@ interface RowPresence {
   statusText: string | null;
   /** Its work for me, workspace-wide, in the web lists' words (`workLine`); null: none. */
   workLine: WorkLine | null;
+  /** The call it is in, in words (`inCallWords`); null: none. */
+  inCall: string | null;
 }
 
 /** A row's props from its line, as the screen reads them for every row (`rowOf`). */
@@ -739,6 +746,7 @@ const AgentRow = memo(function AgentRow({
   outOfOffice,
   statusText,
   workLine: work,
+  inCall,
   now,
   divider,
   live,
@@ -837,8 +845,10 @@ const AgentRow = memo(function AgentRow({
           : state === "routine"
             ? [a.name, t("mobile.agents.state.routineShort")].join(", ")
             : a.name;
+  // What it asks stays under "Waiting on you"; anything else gives way to the call it is in.
+  const calls = state === "asks" ? null : inCall;
   const sub = (
-    <Animated.View key={state} entering={reduced ? undefined : STATE_IN} style={styles.state}>
+    <Animated.View key={calls ? "call" : state} entering={reduced ? undefined : STATE_IN} style={styles.state}>
       {/* Its status in words, as the web's lists say it, then what follows (its time, what it asks). What it asks
           alone under "Waiting on you", whose heading already says it waits (every such row is under it). */}
       {state === "asks" ? (
@@ -846,6 +856,14 @@ const AgentRow = memo(function AgentRow({
         <Text variant="small" tone="ink2" numberOfLines={2} style={[LIST_PREVIEW, styles.shrink]}>
           {asks}
         </Text>
+      ) : calls ? (
+        // In a call, that is what it does: said over its work, as the web's lists.
+        <>
+          <LineIcon name="call" size={15} color={c.ok} variant="small" text={LIST_PREVIEW} />
+          <Text variant="small" tone="muted" numberOfLines={1} style={[LIST_PREVIEW, styles.shrink]}>
+            {calls}
+          </Text>
+        </>
       ) : state === "works" ? (
         <StatusWord
           text={t("agentWork.working")}
@@ -931,6 +949,7 @@ const AgentRow = memo(function AgentRow({
           pinned ? t("sidebarFavorites.marked") : null,
           a.role.trim() || null,
           time,
+          calls,
           state === "waits" && waits ? workLineText(waits) : state === "away" ? null : role,
         ]
           .filter(Boolean)
@@ -960,7 +979,11 @@ const AgentRow = memo(function AgentRow({
         titleLines={2}
         time={time}
         // An agent with no role and nothing on has no second line, never an empty one.
-        sub={(state === "free" || (state === "out" && statusText === null)) && !role && !seesFactsOnly(a) ? null : sub}
+        sub={
+          (state === "free" || (state === "out" && statusText === null)) && !role && !seesFactsOnly(a) && !calls
+            ? null
+            : sub
+        }
       />
     </Animated.View>
   );

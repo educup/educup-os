@@ -158,7 +158,7 @@ function systemColors(scheme: Scheme): AppColors {
   return {
     ...base,
     grouped: "#f2f2f7",
-    // The web's own bubble on white (the ink at 6%), no tint. Its face (`bubbleFace`) runs #f6f6f5 to #ebebea (ADR 0259).
+    // My gray bubble in the comfortable look.
     bubble: "#f1f1f0",
     // 4.5:1 on the white page and on the grouped gray, as small words need (#b26a00 came to 4.2 on white).
     amber: "#a05f00",
@@ -276,6 +276,12 @@ export const withAlpha = (hex: string, alpha: number) =>
   `${hex.slice(0, 7)}${Math.round(alpha * 255)
     .toString(16)
     .padStart(2, "0")}`;
+
+/**
+ * Words that keep their room and aren't drawn (a button's while it works). Never "transparent": all zeros, which a text
+ * on Android reads as no color of its own, so it drew them in black, or in the color of the words around them.
+ */
+export const UNDRAWN = "#ffffff00";
 
 export type ToastTone = "success" | "info" | "warning" | "danger" | "neutral";
 

@@ -15,7 +15,7 @@
 /* The workspace: its logo (else its initial), its name, then who invited and who works there. */
 .invite__org {
   margin-bottom: 20px;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
 }
@@ -57,7 +57,6 @@
 }
 .invite__faces {
   display: inline-flex;
-  gap: 4px;
 }
 
 /* A link's steps: the bars on the column's edge, as the host and its bubble under it are. */
@@ -65,15 +64,12 @@
   margin: 0 0 var(--space-4);
 }
 
-/* The address a step is about: its mark muted, green once its code proved it; without Trocar, even padding. */
+/* The address a step is about: its mark muted, green once its code proved it. */
 .invite .auth__who > .ac-icon {
   color: var(--muted);
 }
 .invite .auth__who--ok > .ac-icon {
   color: var(--ok);
-}
-.invite .auth__who:not(:has(.auth__who-change)) {
-  padding-right: 12px;
 }
 
 /* The code's six digits in the big field: the spacing that trails the last digit, matched on the left. */
@@ -114,18 +110,18 @@
   min-width: 0;
 }
 .invite__wait-text b {
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 .invite__wait-text span {
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 /* A help line long enough to wrap, on `.ac-iconline` (its icon stays on the first line): the help lines' type. */
 .invite__lock {
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 /* The admin's note to someone turned down, in their words. */
@@ -136,7 +132,7 @@
   background: var(--card-well, var(--sunken));
   box-shadow: var(--card-well-shadow, none);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 20px;
   overflow-wrap: anywhere;
 }

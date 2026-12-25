@@ -1,4 +1,4 @@
-import { useAgentBrowserSettings } from "../browser";
+import { useAgentBrowserSettings } from "../browser/handoffs";
 import {
   useAgentAccess,
   useAgentForYou,

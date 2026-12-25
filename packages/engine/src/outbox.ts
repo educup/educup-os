@@ -101,6 +101,12 @@ export interface ClaimOptions {
   /** Kinds this process leaves to the others: a worker process leaves `APP_JOB_KINDS` to the app. */
   skipKinds?: string[];
   /**
+   * The only kinds this process may claim: the ones it has a handler for (`processOutbox` and the pump pass their
+   * handler map's). During a rolling deploy an older process leaves a kind only newer ones know to them, instead of
+   * failing it. Undefined: every kind.
+   */
+  kinds?: string[];
+  /**
    * At most this many long jobs in this claim (`LONG_JOB_KINDS`), background ones included: the pump's
    * free long slots. Undefined: no cap (batches, tests).
    */
@@ -127,7 +133,8 @@ export type ClaimedJob = OutboxJob & { long: boolean; background: boolean };
 /**
  * Kinds that can hold a slot for minutes, or that sweeps queue by the hundred with nobody waiting on them
  * (ADR 0053 §10). They share the long slots, so a quick job (a message's routing, its notifications, search
- * indexing, push, email) never waits behind them. Every other kind is quick. Background work is long too.
+ * indexing, push, email) never waits behind them. Every other kind is quick. Background work is long too. A call's
+ * recap is quick: one model call its people wait on as the call ends, never behind a busy workspace's agent runs.
  */
 export const LONG_JOB_KINDS = [
   "agent_run.execute",
@@ -137,6 +144,7 @@ export const LONG_JOB_KINDS = [
   "agent.follow_up",
   "context.consolidate",
   "context.reflect",
+  "coding.poll",
   "search.reindex",
   "storage.migrate",
   "skills.update",
@@ -155,8 +163,20 @@ export const LONG_JOB_KINDS = [
   "right_hand.instruction_conflicts",
   // Pictures for a canvas (ADR 0197): up to four provider calls of a minute or so each.
   "live.image",
-  // A call's recap (ADR 0298): one model call over the whole transcript.
-  "call.recap",
+  "captcha.advance",
+  "captcha.poll",
+  // A coding CLI's new release without a vendor hash is downloaded whole to hash it.
+  "clis.releases",
+  // A file uploaded in parts is read whole, as a stream, for its hash.
+  "file.hash",
+  // An agent's inbox at the email provider: a workspace renamed or purged queues one per agent (`agent-mail/`). And
+  // its own domain: looked at there and in DNS, and all its agents moved onto it.
+  "agent_mail.provision",
+  "agent_mail.release",
+  "agent_mail.rename",
+  "agent_mail.domain",
+  "agent_mail.domain_release",
+  "agent_mail.move",
 ];
 
 const longJobSql = inArray(outbox.kind, LONG_JOB_KINDS);
@@ -209,6 +229,13 @@ const backgroundJobSql = sql`((${outbox.kind} = 'routine.run' and not exists (
  */
 const orphanedRunJobSql = sql`(${outbox.kind} = 'agent_run.execute' and exists (
   select 1 from ${schema.agentRuns} r where r.id = ${runOfJob} and r.status = 'running'))`;
+
+/**
+ * The kinds a process may claim (`ClaimOptions.kinds`). Only what it claims and what it waits on are limited to them:
+ * the jobs other processes run still count against a workspace's cap.
+ */
+const handledSql = (kinds: string[] | undefined) =>
+  kinds === undefined ? sql`true` : kinds.length > 0 ? inArray(outbox.kind, kinds) : sql`false`;
 
 const LEASE_LOST = "lease expired on the final attempt";
 
@@ -305,15 +332,29 @@ const turnKey = sql`coalesce(${outbox.orgId}::text, ${outbox.kind}) collate "C"`
  * one up by its id, with room for the ones another worker is taking. With `cap`, a workspace holds at most that many
  * of the lane's jobs while another one has jobs due or running in it: one workspace's burst of slow jobs can't take
  * every slot and every database connection before the others' jobs come in. Alone in the lane, it takes them all.
+ * The rows are locked in a CTE of their own, which runs once: a planner that expects a job or two in the table joins by
+ * running a plain subquery again for each row of it, and each time `skip locked` passes the ones just claimed and
+ * `limit` lets the next ones through.
  */
 function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL, limit: number, cap?: number) {
   const leaseUntil = new Date(now.getTime() + (options.leaseMs ?? DEFAULT_LEASE_MS));
   const at = sql`${now.toISOString()}::timestamptz`;
+  const mine = sql`not (${outbox.status} = 'processing' and ${orphanedRunJobSql})
+    and ${filter} and ${handledSql(options.kinds)}`;
   const due = sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
-      or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at} and not ${orphanedRunJobSql}))
-    and ${filter}`;
-  // ponytail: every due job of the lane is read and sorted by workspace (the claim read them all before turns too: the
-  // due condition's two states can't come in order from the partial indexes); about 60 ms for 100,000 on PGlite. Past
+      or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at})) and ${mine}`;
+  // Each state read alone, in the order of its own partial index, and only then filtered (`offset 0` keeps the two
+  // apart): a plain index scan. It clears the entries of finished jobs it walks past, which stay in these indexes until
+  // the next vacuum of a table that keeps every done job for days. As one condition Postgres reads bitmaps, which
+  // never clear any: each claim walked every job finished since that vacuum.
+  const dueJobs = sql`(
+      (select * from ${outbox} where ${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at}
+        order by ${outbox.nextAttemptAt} offset 0)
+      union all
+      (select * from ${outbox} where ${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at}
+        order by ${outbox.lockedUntil} offset 0)
+    ) as ${outbox}`;
+  // ponytail: every due job of the lane is read and sorted by workspace; about 60 ms for 100,000 on PGlite. Past
   // backlogs like that, an index on (workspace, due) and a lateral per workspace.
   const room = limit * 2 + 64;
   // ponytail: the cap is checked as the claim ranks, not under its locks: workers claiming at the same instant may each
@@ -341,7 +382,7 @@ function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL,
           select * from (
             select ${outbox.id} as id, ${turnKey} as key, ${outbox.nextAttemptAt} as due_at,
               row_number() over (partition by ${turnKey} order by ${outbox.nextAttemptAt}, ${outbox.id}) as nth
-            from ${outbox} where ${due}
+            from ${dueJobs} where ${mine}
           ) c where c.nth <= ${room}
         ), turns as materialized (
           select c.id, c.due_at, coalesce(b.n, 0) + c.nth as turn
@@ -349,12 +390,14 @@ function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL,
           where ${capped}
           order by turn, c.due_at
           limit ${room}
+        ), taken as materialized (
+          select ${outbox.id} as id from ${outbox} join turns t on t.id = ${outbox.id}
+          where ${due}
+          order by t.turn, t.due_at
+          limit ${limit}
+          for update of ${outbox} skip locked
         )
-        select ${outbox.id} from ${outbox} join turns t on t.id = ${outbox.id}
-        where ${due}
-        order by t.turn, t.due_at
-        limit ${limit}
-        for update of ${outbox} skip locked)`,
+        select id from taken)`,
     )
     .returning();
 }
@@ -499,7 +542,7 @@ export interface JobContext {
 export type JobHandler = (job: OutboxJob, ctx: JobContext) => Promise<void>;
 export type JobHandlers = Record<string, JobHandler>;
 
-const isRetryable = (error: unknown) => {
+export const isRetryable = (error: unknown) => {
   if (error instanceof PermanentJobError) return false;
   const flag = (error as { retryable?: unknown } | null)?.retryable;
   return typeof flag === "boolean" ? flag : true;
@@ -546,7 +589,7 @@ async function runJob(db: Database, handlers: JobHandlers, job: OutboxJob, optio
 
 /** Claims one batch and runs it (jobs in parallel). Returns how many jobs were attempted. */
 export async function processOutbox(db: Database, handlers: JobHandlers, options: ProcessOptions): Promise<number> {
-  const jobs = await claimJobs(db, options);
+  const jobs = await claimJobs(db, { ...options, kinds: Object.keys(handlers) });
   await Promise.all(jobs.map((job) => runJob(db, handlers, job, options)));
   return jobs.length;
 }
@@ -596,6 +639,8 @@ export type Brake = "processor" | "database" | "memory";
 
 export interface PumpTune extends LaneSlots {
   waits: Record<Lane, number>;
+  /** The long jobs running now: more than the lane's slots for as long as those it shed them from last. */
+  longRunning: number;
   resized: boolean;
   braked: Brake[];
   /** The lanes to tell about now (`laneAlarm`), this process being the one to tell. */
@@ -614,8 +659,12 @@ export const LOOP_LATE_MS = 100;
 export const LOOP_LATE_BEATS_MAX = 30;
 /** A `select 1` this slow: the database, or the connections to it, are what jobs wait on. */
 export const POOL_SLOW_MS = 100;
-/** Of the process's memory, held now: past the first nothing grows, past the second the long lane halves. */
-export const MEMORY_GROW_MAX = 0.7;
+/**
+ * Of the process's memory, held now: the lanes grow only by the slots the room left under the first holds
+ * (`RUN_MEMORY_BYTES` each), and past the second the long lane halves. Between the two nothing grows or halves: memory
+ * a process keeps (a leak, an allocator holding its pages) would otherwise shed at the line it just grew to.
+ */
+export const MEMORY_GROW_UNDER = 0.8;
 export const MEMORY_SHED_AT = 0.85;
 /** Quick jobs per database connection the quick lane grows to at most: they read and write more than they wait. */
 export const QUICK_JOBS_PER_DB_CONNECTION = 4;
@@ -631,7 +680,7 @@ export const STARTUP_RAMP_MS = 60_000;
 /**
  * What a run waiting on its model or its computer holds in memory, with room to spare (`run-cost.test.ts` measures
  * it). Runs hold no database connection while they wait (ADR 0163), so memory is what bounds the long lane; the live
- * memory brake (`MEMORY_GROW_MAX`) covers the runs that hold far more (images).
+ * memory brake (`MEMORY_SHED_AT`) covers the runs that hold far more (images).
  */
 export const RUN_MEMORY_BYTES = 4 * 1024 * 1024;
 /** The share of the process's memory its long jobs may take, beside what it held at boot. */
@@ -661,8 +710,9 @@ export const memoryBudget = (host: { limitBytes: number; rssBytes: number; freeB
 /**
  * How far a pump's lanes may grow from `base`: the quick lane to `QUICK_JOBS_PER_DB_CONNECTION` per connection, the
  * long one to the runs the memory left holds (`RUN_MEMORY_BYTES` each, in `RUNS_MEMORY_SHARE` of `memoryBytes` less
- * what the process holds now), and both together to `cap`, by default `JOBS_PER_DB_CONNECTION` per connection.
- * Never below the base.
+ * what the process holds at boot), and both together to `cap`, by default `JOBS_PER_DB_CONNECTION` per connection.
+ * Never below the base. Worked out once at boot: fed a later, larger RSS it falls to the base and pins the long lane
+ * there (the live memory brake is `tune`'s room instead).
  */
 export function laneLimits(
   base: LaneSlots,
@@ -680,25 +730,30 @@ export function laneLimits(
 
 /**
  * One step of the pump's self-tuning (ADR 0163): a lane whose jobs waited for a slot doubles, the quick lane first,
- * within its limit and the total's, unless something brakes (`busy`); a lane that waited for nothing and used at
- * most half its slots halves, and so does the long lane when memory runs out (`shed`), never below where it
- * started. Pure.
+ * within its limit and the total's and by at most the slots the memory left holds (`room`), unless something brakes
+ * (`busy`); a lane that waited for nothing and used at most half its slots halves, unless something brakes, and the
+ * long lane halves when memory runs out (`shed`), never below where it started. Pure.
  */
 export function resizeLanes(
   slots: LaneSlots,
   base: LaneSlots,
   limits: LaneLimits,
   window: Record<keyof LaneSlots, LaneWindow>,
-  brake: { busy?: boolean; shed?: boolean } = {},
+  brake: { busy?: boolean; shed?: boolean; room?: number } = {},
 ): LaneSlots {
   const next = { ...slots };
+  let memoryRoom = Math.max(0, brake.room ?? Number.POSITIVE_INFINITY);
   const half = (lane: keyof LaneSlots) => Math.max(base[lane], Math.ceil(next[lane] / 2));
   for (const lane of ["quick", "long"] as const) {
-    const room = Math.max(0, limits.total - next.quick - next.long);
+    const room = Math.min(memoryRoom, Math.max(0, limits.total - next.quick - next.long));
     if (lane === "long" && brake.shed) next.long = half("long");
     else if (window[lane].waitMs > LANE_FULL_MS) {
-      if (!brake.busy) next[lane] = Math.min(limits.lanes[lane], next[lane] + Math.min(room, Math.max(1, next[lane])));
-    } else if (window[lane].peak <= next[lane] / 2) next[lane] = half(lane);
+      if (brake.busy) continue;
+      const grown = Math.min(limits.lanes[lane], next[lane] + Math.min(room, Math.max(1, next[lane])));
+      memoryRoom -= grown - next[lane];
+      next[lane] = grown;
+      // A brake held the lane from growing back: halving it on a quiet step would ratchet it down for as long as it holds.
+    } else if (!brake.busy && window[lane].peak <= next[lane] / 2) next[lane] = half(lane);
   }
   return next;
 }
@@ -719,6 +774,25 @@ export function laneAlarm() {
     if (now - since < LANE_SLOW_FOR_MS || now - toldAt < LANE_SLOW_EVERY_MS) return false;
     toldAt = now;
     return true;
+  };
+}
+
+/** Steps in a row, of 30 s, that memory holds a lane with work waiting before the process starts over (`heldByMemory`). */
+export const MEMORY_HELD_STEPS = 4;
+
+/**
+ * Whether a process of `memoryBytes` should start over, told at each step (`heldByMemory(bytes)(tune)`): memory held its
+ * long lane while runs waited past `LANE_SLOW_MS`, `MEMORY_HELD_STEPS` steps in a row, and the runs under way explain
+ * less than half of `RUNS_MEMORY_SHARE`. Shedding gives back what runs hold, never what the process itself keeps (a leak, an
+ * allocator's pages): the lane then stays where it was cut however few runs are left, and only a fresh process takes
+ * them again. One full of runs has its work to finish: starting over would only put it off.
+ */
+export function heldByMemory(memoryBytes = 0) {
+  let steps = 0;
+  return ({ braked, waits, longRunning }: Pick<PumpTune, "braked" | "waits" | "longRunning">) => {
+    const full = longRunning * RUN_MEMORY_BYTES >= (memoryBytes * RUNS_MEMORY_SHARE) / 2;
+    steps = braked.includes("memory") && waits.long > LANE_SLOW_MS.long && !full ? steps + 1 : 0;
+    return steps >= MEMORY_HELD_STEPS;
   };
 }
 
@@ -744,15 +818,20 @@ export async function claimLaneAlarm(db: Database, lane: Lane, now: Date): Promi
   return rows.length > 0;
 }
 
-/** How long the oldest job still due in each lane (`laneJobs`) has waited (0: none waits). */
-async function oldestDueMs(db: Database, now: Date, lanes: Record<Lane, SQL>): Promise<Record<Lane, number>> {
+/** How long the oldest job still due in each lane (`laneJobs`), of the kinds it may claim, has waited (0: none waits). */
+async function oldestDueMs(
+  db: Database,
+  now: Date,
+  lanes: Record<Lane, SQL>,
+  kinds?: string[],
+): Promise<Record<Lane, number>> {
   const at = sql`${now.toISOString()}::timestamptz`;
   const age = (lane: SQL) =>
     sql<number | null>`1000 * extract(epoch from ${at} - min(${outbox.nextAttemptAt}) filter (where ${lane}))::float8`;
   const [row] = await db
     .select({ quick: age(lanes.quick), long: age(lanes.long), background: age(lanes.background) })
     .from(outbox)
-    .where(sql`${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at}`);
+    .where(sql`${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at} and ${handledSql(kinds)}`);
   return { quick: Number(row?.quick ?? 0), long: Number(row?.long ?? 0), background: Number(row?.background ?? 0) };
 }
 
@@ -804,6 +883,7 @@ export function createOutboxPump(
   };
   const max = options.maxInFlight ?? 20;
   const base: LaneSlots = { quick: options.quickSlots ?? 0, long: max - (options.quickSlots ?? 0) };
+  let longRunning = 0;
   const limits = options.limits ?? { lanes: { quick: max, long: base.long }, total: max };
   let slots = { ...base };
   const capOf = (laneSlots: number) => options.maxPerWorkspace ?? workspaceCapOf(laneSlots);
@@ -814,7 +894,6 @@ export function createOutboxPump(
     background: capOf(backgroundSlotsOf(s.long)),
   });
   const running = new Set<Promise<void>>();
-  let longRunning = 0;
   let backgroundRunning = 0;
   const noWaits = (): Record<Lane, number[]> => ({ quick: [], long: [], background: [] });
   let waits = noWaits();
@@ -832,6 +911,7 @@ export function createOutboxPump(
       if (free <= 0) return 0;
       const jobs = await claimJobs(db, {
         ...options,
+        kinds: Object.keys(handlers),
         onTiming,
         batchSize: free,
         maxQuick: Math.max(0, limits.lanes.quick - quickRunning),
@@ -863,7 +943,10 @@ export function createOutboxPump(
       while (running.size > 0) await Promise.all(running);
     },
     async tune({ now = new Date(), lateBeats = 0, rssBytes = process.memoryUsage().rss } = {}) {
-      const [due, dbMs] = [await oldestDueMs(db, now, laneJobs(options.skipKinds)), await poolMs(db)];
+      const [due, dbMs] = [
+        await oldestDueMs(db, now, laneJobs(options.skipKinds), Object.keys(handlers)),
+        await poolMs(db),
+      ];
       const waited = (lane: Lane) => Math.max(percentile(waits[lane], 0.9), due[lane]);
       const w = { quick: waited("quick"), long: waited("long"), background: waited("background") };
       // Background work waiting for its share waits for the long lane to grow too.
@@ -872,13 +955,18 @@ export function createOutboxPump(
         long: { waitMs: Math.max(w.long, w.background), peak: peak.long },
       };
       const memory = options.memoryBytes ? rssBytes / options.memoryBytes : 0;
+      // The slots the memory left under the growth line holds, each run at `RUN_MEMORY_BYTES`.
+      const room = options.memoryBytes
+        ? Math.floor((options.memoryBytes * MEMORY_GROW_UNDER - rssBytes) / RUN_MEMORY_BYTES)
+        : Number.POSITIVE_INFINITY;
       const braked: Brake[] = [];
       if (lateBeats > LOOP_LATE_BEATS_MAX) braked.push("processor");
       if (dbMs > POOL_SLOW_MS) braked.push("database");
-      if (memory > MEMORY_GROW_MAX) braked.push("memory");
+      if (room < 1) braked.push("memory");
       const next = resizeLanes(slots, base, limits, window, {
         busy: braked.length > 0,
         shed: memory > MEMORY_SHED_AT,
+        room,
       });
       const resized = next.quick !== slots.quick || next.long !== slots.long;
       slots = next;
@@ -889,7 +977,7 @@ export function createOutboxPump(
       for (const lane of LANES)
         if (alarms[lane](w[lane] > LANE_SLOW_MS[lane], now.getTime()) && (await claimLaneAlarm(db, lane, now)))
           slow.push(lane);
-      return { ...slots, waits: w, resized, braked, slow };
+      return { ...slots, waits: w, longRunning, resized, braked, slow };
     },
   };
 }
@@ -961,6 +1049,15 @@ export const UNREPEATABLE_JOB_KINDS = [
   // Calls (ADR 0298): a recap is posted once per call, the sweep's keys name a minute.
   "call.recap",
   "call.sweep",
+  // The calendar the right hand is invited on: its keys name a minute, or the moment of a yes.
+  "meeting.invites",
+  // Who the calendar sends to calls and meetings: its keys name a minute, or the moment someone came in.
+  "calendar.joins",
+  // The CLIs' releases (ADR 0349): its keys name an hour.
+  "clis.releases",
+  // A recording's start watch and length limit, once per recording.
+  "call.recording_watch",
+  "call.recording_limit",
 ];
 
 /** The run an `agent_run.execute` job's key names (`agent_run.execute:<run>…`); null for a key of another shape. */
@@ -994,14 +1091,16 @@ export async function pruneDoneJobs(
   let jobs = 0;
   for (;;) {
     const [gone] = rowsOf<{ n: number; at: string | null; id: string | null }>(
-      await db.execute(sql`with gone as (
-          delete from ${outbox} where ${outbox.id} in (
-            select o.id from ${outbox} o
-            where o.created_at < ${before} ${after} and o.status = 'done' and o.kind <> all(${kept}::text[])
-              and not (o.kind = 'agent_run.execute' and coalesce(${runOfJobKey} = any(${openRuns}::uuid[]), false))
-            order by o.created_at, o.id
-            limit ${options.batch ?? 5000}
-            for update of o skip locked)
+      // Locked in a CTE of their own, as a claim's are (`claimWhere`): in a plain subquery the limit may not hold.
+      await db.execute(sql`with taken as materialized (
+          select o.id from ${outbox} o
+          where o.created_at < ${before} ${after} and o.status = 'done' and o.kind <> all(${kept}::text[])
+            and not (o.kind = 'agent_run.execute' and coalesce(${runOfJobKey} = any(${openRuns}::uuid[]), false))
+          order by o.created_at, o.id
+          limit ${options.batch ?? 5000}
+          for update of o skip locked
+        ), gone as (
+          delete from ${outbox} where ${outbox.id} in (select id from taken)
           returning id, org_id, kind, dedupe_key, created_at
         ), archived as (
           insert into ${schema.outboxDedupe} (dedupe_key, org_id, created_at)

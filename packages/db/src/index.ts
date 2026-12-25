@@ -29,9 +29,11 @@ export {
   sum,
 } from "drizzle-orm";
 export * from "./client";
+export * from "./fingerprint";
 export * from "./migration-guard";
 export * from "./one-of";
 export * from "./pglite";
 export * as schema from "./schema";
+export type { CaptchaAttemptState, CaptchaChallengeKind } from "./schema/captcha";
 export * from "./trace";
 export * from "./upkeep";

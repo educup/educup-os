@@ -1,10 +1,11 @@
-import type { PackageCard, PackageDetails } from "@agenteschat/tokens/agent-package";
+import type { PackageCard } from "@agenteschat/tokens/agent-package";
 import type { TFunction } from "i18next";
 import {
   type Agent,
   type AgentDraft,
   type AgentProposalCard,
   type AiStatus,
+  type AppNotification,
   type AudienceMode,
   type CalendarProposal,
   type CardDelegate,
@@ -26,7 +27,6 @@ import { type AppPage, isAppPage } from "./app-pages";
 import { approveAlwaysHint } from "./approval-words";
 import type { ConnectedItem } from "./connected";
 import { isHttpsUrl, serverCovers } from "./custom-tools";
-import { formatBytes } from "./files";
 import { formatUsd, joinNames } from "./format";
 import { agentGrammar } from "./grammar";
 import { serverBody } from "./message-body";
@@ -91,6 +91,17 @@ export function stretchCardOf(meta: Record<string, unknown> | null | undefined):
     continuedByUserId: typeof raw.continuedByUserId === "string" ? raw.continuedByUserId : null,
     continuedAt: typeof raw.continuedAt === "string" ? raw.continuedAt : null,
   };
+}
+
+/**
+ * The pause card an inbox row still open tells of (the server's `stretch_paused:` rows), so Continuar is one tap there
+ * too: its message id, else null.
+ */
+export function stretchPauseMessageOf(n: Pick<AppNotification, "kind" | "doneAt" | "latest" | "source">) {
+  const code = n.latest.meta?.bodyCode;
+  return n.kind === "agent_reply" && !n.doneAt && typeof code === "string" && code.startsWith("stretch_paused")
+    ? (n.source.messageId ?? null)
+    : null;
 }
 
 /**
@@ -237,9 +248,8 @@ export interface OpenPageCard {
 }
 
 /**
- * What an Open card says, in the turn of the agent that posted it (`by`): first the step the person takes there (its
- * why), else its message's own words (the right hand's note on messages nobody answered), else that the agent suggests
- * it; then its button, which names where it goes. `screen` is the screen's name as the app shows it, an agent's or a
+ * What an Open card says: the step the person takes there (its why), else its message's own words (the right hand's
+ * note on messages nobody answered), else nothing; then its button, which names where it goes. `screen` is the screen's name as the app shows it, an agent's or a
  * channel's (no `#`) for those pages, quoted so it reads in every language whatever its gender or case; `web`: the
  * phone opens it on the website.
  */
@@ -247,14 +257,14 @@ export function openPageWords(
   t: TFunction,
   card: OpenPageCard,
   message: { body: string; meta?: Record<string, unknown> | null },
-  { by, screen, web = false, locale }: { by: string; screen: string; web?: boolean; locale?: string },
+  { screen, web = false, locale }: { screen: string; web?: boolean; locale?: string },
 ): { lead: string; button: string } {
   // The words every offer's message carries for pushes ("Open a screen") say nothing the button doesn't.
   const words =
     message.meta?.bodyCode === "action_open_page"
       ? ""
       : serverBody(t, message.body, message.meta ?? undefined, locale).trim();
-  const lead = card.why.trim() || words || t("rightHand.open.suggests", { agent: by });
+  const lead = card.why.trim() || words;
   const button =
     card.page === "agent"
       ? t("rightHand.open.agent", agentGrammar(screen))
@@ -658,6 +668,11 @@ export function actionCardOf(meta: Record<string, unknown> | null | undefined): 
             mcp.agents.length > 0 &&
             mcp.agents.every((a) => typeof a === "string"),
         ))) &&
+    (bundle.plugins === undefined ||
+      (Array.isArray(bundle.plugins) &&
+        bundle.plugins.every(
+          (p) => p && typeof p.plugin === "string" && typeof p.agent === "string" && typeof p.why === "string",
+        ))) &&
     Array.isArray(bundle.schedules) &&
     bundle.totals
   )
@@ -955,6 +970,7 @@ export function workspaceActionCardOf(raw: unknown): WorkspaceActionCard | null 
       why: typeof c.params.why === "string" ? c.params.why : "",
       ...(c.params.refused === true ? { refused: true } : {}),
       ...(c.params.self === true ? { self: true } : {}),
+      ...(c.params.stale === true ? { stale: true } : {}),
     },
     state: c.state === "applied" || c.state === "dismissed" ? c.state : "pending",
     decidedByUserId: typeof c.decidedByUserId === "string" ? c.decidedByUserId : null,
@@ -1157,16 +1173,8 @@ export function packageFan(total: number, active: number) {
   };
 }
 
-/** The same confirmation and schedule on both screens. A schedule is local wall time in the named zone. */
-export function packageWords(t: TFunction, locale: string, card: PackageCard) {
-  const format = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
-  const days = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-  const schedules = card.schedules.map((r) => {
-    const day = r.weekdays.length
-      ? r.weekdays.map((code) => format.format(new Date(Date.UTC(2024, 0, 1 + days.indexOf(code))))).join(", ")
-      : t("agentPackage.daily");
-    return `${r.name} · @${r.agent} · ${day} ${r.time} (${r.timezone})`;
-  });
+/** The same counts and outcome on both screens. */
+export function packageWords(t: TFunction, card: PackageCard) {
   const { skills, pages, columns, tasks, routines, scripts } = card.totals;
   const counts = [
     { label: t("skills.title"), total: skills },
@@ -1183,46 +1191,6 @@ export function packageWords(t: TFunction, locale: string, card: PackageCard) {
         : card.state === "invalid"
           ? t(`agentPackage.${card.problem ?? "archive"}`)
           : null;
-  const notes = [
-    t("agentPackage.trust"),
-    ...(routines ? [t("agentPackage.scheduled")] : []),
-    ...(scripts ? [t("agentPackage.scripts", { total: scripts })] : []),
-  ];
-  return { counts, schedules, notes, end };
-}
-
-/** Review text comes from the archive. Both screens render it as plain text, including file and folder names. */
-export function packageSections(t: TFunction, locale: string, data: PackageDetails) {
-  const rows: { title: string; text: string }[] = [];
-  for (const agent of data.agents) rows.push({ title: `${agent.name} · @${agent.handle}`, text: agent.instructions });
-  for (const mcp of data.mcps ?? []) {
-    rows.push({
-      title: `${t("agentPackage.apps")} · ${mcp.label}`,
-      text: [mcp.why, mcp.agents.map((a) => `@${a}`).join(" · "), mcp.connector ?? mcp.url].join("\n"),
-    });
-  }
-  for (const skill of data.skills)
-    rows.push({
-      title: `${t("skills.title")} · ${skill.name}`,
-      text: [
-        skill.description,
-        skill.body,
-        ...skill.files.map((f) => `${f.path} · ${formatBytes(locale, f.size)}`),
-      ].join("\n\n"),
-    });
-  for (const page of data.wiki)
-    rows.push({ title: [t("wiki.title"), page.folder, page.title].filter(Boolean).join(" / "), text: page.body });
-  if (data.board) {
-    rows.push({
-      title: `${t("issues.board")} · ${data.board.name}`,
-      text: data.board.columns.map((c) => `${c.name} · ${t(`issues.status.${c.stage}`)}`).join("\n"),
-    });
-    for (const task of data.board.tasks)
-      rows.push({
-        title: [task.column, task.title, task.agent ? `@${task.agent}` : ""].filter(Boolean).join(" · "),
-        text: task.description,
-      });
-  }
-  for (const r of data.routines) rows.push({ title: `${r.name} · @${r.agent}`, text: r.prompt });
-  return rows;
+  const notes = scripts ? [t("agentPackage.scripts", { total: scripts })] : [];
+  return { counts, notes, end };
 }

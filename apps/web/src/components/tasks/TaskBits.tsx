@@ -193,7 +193,11 @@ function useFollowWait() {
     if (lead.to === "card") return openTask({ ...task, messageId: lead.messageId });
     if (lead.to === "task") return openTask(task);
     if (lead.to === "usage")
-      return void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "usage" } });
+      return void navigate({
+        to: "/org/$orgId/settings/$section",
+        params: { orgId: org.id, section: "usage" },
+        search: { tab: "usage" },
+      });
     if (lead.to === "queue" && openQueue) return openQueue(lead.machineId);
     if (lead.machineId)
       return void navigate({
@@ -414,8 +418,8 @@ export function ProgramStack({ tasks }: { tasks: ManagedTask[] }) {
 }
 
 /**
- * "Parar": the stop square and the word; "Parando…" with the orbit once pressed. `compact`: only the square (the
- * agent's panel, where the word crowds the title), its words for screen readers and on hover.
+ * "Parar": the stop square and the word; "Parando…" with the orbit once pressed. `compact`: only the square (a
+ * long work's card, where the word crowds the title), its words for screen readers and on hover.
  */
 export function StopTaskButton({
   label,
@@ -701,7 +705,7 @@ export function taskSub(t: TFunction, task: Pick<ManagedTask, "plan">, where: st
 export const rowTip = (title: string, lines: string[]) => (
   <>
     <b>{title}</b>
-    {lines.map((line) => (
+    {lines.filter(Boolean).map((line) => (
       <span key={line}>{line}</span>
     ))}
   </>

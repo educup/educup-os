@@ -1,6 +1,7 @@
-import { useChannels, useSetChatPrefs } from "@agenteschat/client";
+import { useAgentGroups, useChannels, useSetChatPrefs } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { hidesAdminChannels } from "@agenteschat/client/lib/channel-access";
+import { agentListOf } from "@agenteschat/client/lib/chat-look";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useTranslation } from "react-i18next";
@@ -18,7 +19,7 @@ import {
   setShown,
   shows,
 } from "../chats/home-layout";
-import { homeViewOf } from "../chats/logic";
+import { homeViewChoiceOf, homeViewOf } from "../chats/logic";
 import { setHomeLayout, useHomeLayout } from "../chats/useHomeLayout";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
@@ -32,11 +33,12 @@ const FACE = 30;
 /**
  * Personalizar Conversas, pushed from Você › Preferências, a part's held header or a team's view menu: the right hand's
  * field under the title, on or off; then Conversas' parts, each with its switch and the handle that moves it
- * (`ReorderList`, as the AI accounts' order). Recentes (Seções, in that view) always shows: it is the list of
- * conversations. Other channels, for an administrator who has some, can be hidden and always stands last. "Voltar ao
- * padrão" once anything changed. Kept on this phone (`useHomeLayout`), shown on Conversas at once. Under them, for that
- * administrator, "Hide private channels I'm not in": theirs on every device and everywhere they browse, not only here
- * (ADR 0151 addendum of 2026-12-14).
+ * (`ReorderList`, as the AI accounts' order). Recentes (named as the view menu's check, Seções or Setores, in those
+ * views) always shows: it is the list of conversations. Other channels, for an administrator who has some, can be
+ * hidden and always stands last. Where the agents are listed is the view menu's (Setores). "Voltar ao padrão" once
+ * anything of this phone's changed. Kept on this phone (`useHomeLayout`), shown on Conversas at once. Under them, for
+ * that administrator, "Hide private channels I'm not in": theirs on every device and everywhere they browse, not only
+ * here (ADR 0151 addendum of 2026-12-14).
  */
 export function HomeLayoutPage() {
   const { t } = useTranslation();
@@ -49,13 +51,23 @@ export function HomeLayoutPage() {
   const others = (useChannels(orgId).data ?? []).some((c) => c.seenAsAdmin);
   const hideAdmin = hidesAdminChannels(org?.chatPrefs);
   const setPrefs = useSetChatPrefs(orgId);
-  const sectors = !isPersonal(org) && homeViewOf(readValueSync(STORED.homeView)) === "sectors";
+  const hasSectors = (useAgentGroups(orgId).data?.length ?? 0) > 0;
+  const view = isPersonal(org)
+    ? "recent"
+    : homeViewChoiceOf(
+        homeViewOf(readValueSync(STORED.homeView)),
+        agentListOf(org?.chatPrefs) === "sections",
+        hasSectors,
+      );
   const items: Item[] = others ? [...layout.order, LAST_PART] : [...layout.order];
   const labelOf = (item: Item): string => {
     if (item === "continue") return t("recents.title");
     if (item === "widgets") return t("dashboards.home");
     if (item === "pinned") return t("mobile.chats.favorites");
-    if (item === "recent") return sectors ? t("mobile.chats.view.sections") : t("mobile.chats.recent");
+    if (item === "recent") {
+      if (view === "bySector") return t("mobile.chats.view.sectors");
+      return view === "sections" ? t("mobile.chats.view.sections") : t("mobile.chats.recent");
+    }
     return t(modeKey(org, "shell.otherChannels"));
   };
   return (
@@ -86,11 +98,10 @@ export function HomeLayoutPage() {
           handleLabel={(item) => t("mobile.homeLayout.move", { name: labelOf(item) })}
           renderItem={(item) =>
             item === "recent" ? (
-              <GroupedRow label={labelOf(item)} value={t("mobile.homeLayout.always")} />
+              <GroupedRow label={labelOf(item)} />
             ) : (
               <GroupedRow
                 label={labelOf(item)}
-                {...(item === "widgets" ? { sub: t("mobile.homeLayout.widgetsHint") } : {})}
                 toggle={shows(layout, item)}
                 onPress={() => setHomeLayout(setShown(layout, item, !shows(layout, item)))}
               />
@@ -98,7 +109,6 @@ export function HomeLayoutPage() {
           }
         />
       </GroupedList>
-      <GroupedFooter>{t("mobile.homeLayout.hint")}</GroupedFooter>
       {others || hideAdmin ? (
         <>
           <View style={styles.reset} />

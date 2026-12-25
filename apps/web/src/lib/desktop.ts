@@ -113,6 +113,7 @@ const NOTICE_KINDS = [
   "routine_paused",
   "browser_handoff",
   "secret_request",
+  "call_incoming",
 ] as const;
 type NoticeKind = (typeof NOTICE_KINDS)[number];
 const isNoticeKind = (kind: string): kind is NoticeKind => (NOTICE_KINDS as readonly string[]).includes(kind);
@@ -130,6 +131,8 @@ const oneLine = (text: string, max: number) => {
  * opens it (the message itself, in its conversation or thread), or the inbox when it has no page of its own. Merged
  * into one already there, read, or done: none. Someone's agent using a phone of the person's: "Lia is using Pixel 8",
  * what it does for whom, the phone's page, and `phoneId` for the notification's Stop (`agentName` names the agent).
+ * A call ringing the person: "Ana is calling" (`personName` names them), and `ring`, which keeps the app's icon
+ * calling for them until they come (ADR 0298).
  */
 export function desktopNotice(
   t: TFunction,
@@ -139,8 +142,19 @@ export function desktopNotice(
   event: { alert?: boolean; fresh?: boolean } = {},
   locale = "en",
   memberName?: (id: string) => string | undefined,
-): { title: string; body: string; path: string; phoneId?: string } | null {
+): { title: string; body: string; path: string; phoneId?: string; ring?: boolean } | null {
   if (event.alert === false || n.readAt || n.doneAt || (n.count > 1 && !event.fresh)) return null;
+  if (n.kind === "call_incoming") {
+    const from = n.actors[0];
+    const name = from ? (from.type === "agent" ? agentName?.(from.id) : memberName?.(from.id)) : undefined;
+    const target = openTarget(n);
+    return {
+      title: oneLine(name ? t("call.ring.title", { name }) : t("desktopNotice.call_incoming"), NOTICE_TITLE_MAX),
+      body: oneLine(t("call.ring.dm"), NOTICE_BODY_MAX),
+      path: target ? targetPath(orgId, target) : `/org/${encodeURIComponent(orgId)}/notifications`,
+      ring: true,
+    };
+  }
   const device = n.kind === "device.in_use" ? deviceNoticeOf(n) : null;
   if (device?.phoneId) {
     const agent = device.agentId ? agentName?.(device.agentId) : undefined;
@@ -310,13 +324,14 @@ export const hasDesktopCache = () =>
 
 /** Reads/writes the native Rust snapshot cache (`apps/desktop/src-tauri/src/cache.rs`) over `this_mac`. */
 export const desktopCache = {
-  preload(): Record<string, string> | null {
+  takePreload(): Record<string, string> | null {
     if (!hasDesktopCache()) return null;
     const w = window as { __agentesDesktopCache?: Record<string, string> };
-    if (!w.__agentesDesktopCache || typeof w.__agentesDesktopCache !== "object") {
-      w.__agentesDesktopCache = Object.create(null) as Record<string, string>;
-    }
-    return w.__agentesDesktopCache;
+    const values = w.__agentesDesktopCache;
+    // Consume the bridge's reference, leaving the injected dictionary itself untouched.
+    if (!values || typeof values !== "object") return null;
+    Reflect.deleteProperty(w, "__agentesDesktopCache");
+    return values;
   },
   async get(key: string): Promise<string | null> {
     if (!hasDesktopCache()) return null;
@@ -491,20 +506,31 @@ export const thisMac = {
       | { icon: string }
       | { agent: { orgId: string; id: string; name: string; look: object; dock: string; window: string } },
   ) => invoke<{ icon?: string; agent?: unknown }>({ kind: "appIcon", ...pick }),
+  /**
+   * The call in this window alone, small and always on top (`on`), or the window back as it was: the site's "Pop out"
+   * in a call. Only apps that say `callFloat`.
+   */
+  callFloat: (on: boolean) => invoke<unknown>({ kind: "callFloat", on }),
   /** The Dock's badge: how many wait on the person, and unread (a dot when nothing waits). */
   badge: (waiting: number, unread: number) => invoke<unknown>({ kind: "badge", waiting, unread }),
   /** The Mac's Go menu: the person's organizations (⌘⌥1–9). */
   orgs: (orgs: { id: string; name: string }[]) => invoke<unknown>({ kind: "orgs", orgs }),
   /**
+   * The language the site shows: the app's own windows (This {{device}}, the menu bar's) follow it while no language
+   * is picked in the app's settings. Only apps that say `locale`.
+   */
+  locale: (locale: string) => invoke<unknown>({ kind: "locale", locale }),
+  /**
    * A notification while the app is in the background (the app limits how many); `path` opens on a click. With
    * `phoneId` (a phone of the person's that someone's agent uses), it has a Stop button, the same stop as the web's.
+   * `ring`: a call ringing the person, whose icon keeps calling until they come (an app from before shows it once).
    */
   notify: (
     title: string,
     body: string,
     path: string,
     /** The inbox's id, to take it down (`notifyClear`), and the system's sound. An older app ignores both. */
-    extra?: { id?: string; sound?: boolean; orgId?: string; phoneId?: string },
+    extra?: { id?: string; sound?: boolean; orgId?: string; phoneId?: string; ring?: boolean },
   ) => invoke<unknown>({ kind: "notify", title, body, path, ...extra }),
   /** Notifications read, done or snoozed on any device leave this computer's list. An older app refuses it. */
   notifyClear: (ids: string[]) => invoke<unknown>({ kind: "notifyClear", ids: ids.slice(0, 100) }),
@@ -525,6 +551,11 @@ export const thisMac = {
    */
   openWorkspace: (server: string, orgId: string, account?: string) =>
     invoke<unknown>({ kind: "openWorkspace", server, orgId, ...(account ? { account } : {}) }),
+  /**
+   * The server's support chat may load in this window's frame: the app asks the server where it is (never this page)
+   * and answers its origin. Only apps that say `supportChat`; refused where the server has none.
+   */
+  supportChat: () => invoke<{ url: string }>({ kind: "supportChat" }),
   /** The app's own speed numbers (`DesktopVitals`); an older app refuses. */
   vitals: () => invoke<DesktopVitals>({ kind: "vitals" }),
   /** The app's own window to add a workspace: a new one on agentes.chat, or the team's server. */
@@ -567,6 +598,14 @@ export function openThisDeviceSettings(section?: ThisDeviceSection, focus?: This
   if (desktopHasSettingsLayer()) return thisMac.openSettings(section, focus);
   return thisMac.openPrefs(prefsTabFor(section, focus) ?? "folders");
 }
+
+/** The app's own windows follow the site's language (`locale` in `window.__agentesDesktop`); older apps refuse it. */
+export const desktopFollowsLocale = () =>
+  inDesktopApp() && (window as { __agentesDesktop?: { locale?: unknown } }).__agentesDesktop?.locale === true;
+
+/** The app frames the server's support chat once asked (`supportChat` in `window.__agentesDesktop`); older apps don't. */
+export const desktopFramesSupportChat = () =>
+  inDesktopApp() && (window as { __agentesDesktop?: { supportChat?: unknown } }).__agentesDesktop?.supportChat === true;
 
 /** The app lists every server's workspaces (`workspaces` in `window.__agentesDesktop`, ADR 0154); older apps don't. */
 export const desktopListsWorkspaces = () =>

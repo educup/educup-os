@@ -26,6 +26,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { WorkspaceApprovalsRow } from "@/components/ApprovalsLevelDialog";
+import { CaptchaRecoverySwitch } from "@/components/CaptchaSettings";
 import { ModerationRow } from "@/components/Moderation";
 import { useOrg } from "@/components/org-context";
 import { OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
@@ -222,6 +223,7 @@ export function GeneralSection() {
           </SettingRow>
         )}
         {modeRow}
+        <CaptchaRecoverySwitch />
       </SettingRows>
     </Card>
   );

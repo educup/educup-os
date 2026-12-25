@@ -1,4 +1,4 @@
-import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { clockHour } from "@agenteschat/client/lib/format";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -129,7 +129,6 @@ function TourPageView({
 }) {
   const { t } = useTranslation();
   const { org, first, personal } = words;
-  const hand = agentGrammar(words.hand.name);
   let title: string;
   let lead: string;
   let art: ReactNode;
@@ -173,15 +172,7 @@ function TourPageView({
     default: {
       const left = ready.filter((r) => r.state !== "done").length;
       title = t("arrival.welcome.ready.title");
-      lead =
-        left > 0
-          ? t("common.joinSentences", {
-              a: t("arrival.welcome.ready.left", { count: left }),
-              b: t("arrival.welcome.ready.later", hand),
-            })
-          : personal
-            ? t("arrival.welcome.ready.nonePersonal")
-            : t("arrival.welcome.ready.none");
+      lead = left > 0 ? t("arrival.welcome.ready.left", { count: left }) : "";
       art = <ReadyArt words={words} />;
     }
   }
@@ -245,7 +236,7 @@ function sampleTimes(locale: string, yesterday: string): Times {
     const d = new Date();
     d.setHours(h, m, 0, 0);
     try {
-      return new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(d);
+      return new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit" }).format(d);
     } catch {
       return `${h}:${String(m).padStart(2, "0")}`;
     }

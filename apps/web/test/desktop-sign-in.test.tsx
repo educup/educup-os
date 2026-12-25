@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -124,14 +122,6 @@ describe("in the Mac app's window", () => {
     } finally {
       assign.restore();
     }
-  });
-
-  test("the code stands on its own line, never broken, its explanation centred under it", () => {
-    const css = readFileSync(join(import.meta.dir, "../src/components/auth.css"), "utf8");
-    const rule = (sel: string) => css.split(`\n${sel} {`)[1]?.split("}")[0] ?? "";
-    expect(rule(".auth__code")).toContain("flex-direction: column;");
-    expect(rule(".auth__code")).toContain("align-items: center;");
-    expect(rule(".auth__codeValue")).toContain("white-space: nowrap;");
   });
 
   test("from the app's first screen (`?with=google`): the address drops it, then Google opens in the browser", async () => {
@@ -329,7 +319,7 @@ describe("in the browser, for the app", () => {
     });
   });
 
-  test("for an app that takes the link back: once done, back to the app, with a button for when the browser didn't", async () => {
+  test("for an app that takes the link back: once done, back to the app, and the tab says it can be closed", async () => {
     const first = createFakeAuth();
     await renderApp(`/desktop/sign-in?provider=github&request=${request}&back=1`, {
       api: createFakeApi(seedState({ me: null })),
@@ -352,11 +342,12 @@ describe("in the browser, for the app", () => {
       await act(async () => fireEvent.click(screen().getByRole("button", { name: /Sim, entrar no app/ })));
       await settle(3);
       expect(heading()).toBe("Tudo certo.");
-      expect(document.querySelector(".auth__lead")?.textContent).toBe("Voltando para o app.");
-      expect(assign.urls).toEqual(["agenteschat://desktop/signed-in"]);
-      expect(screen().getByRole("link", { name: "Abrir o app" }).getAttribute("href")).toBe(
-        "agenteschat://desktop/signed-in",
+      expect(document.querySelector(".auth__lead")?.textContent).toBe(
+        "Você entrou no app EducUp OS. Pode fechar esta aba.",
       );
+      expect(assign.urls).toEqual(["agenteschat://desktop/signed-in"]);
+      // The app's window signed itself in and comes forward on its own: no button to open it.
+      expect(screen().queryByRole("link", { name: "Abrir o app" })).toBeNull();
     } finally {
       assign.restore();
     }

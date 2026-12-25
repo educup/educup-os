@@ -22,7 +22,7 @@ const meta = {
         "components/StorageSettings.tsx#StorageSection",
         "components/DeleteAccount.tsx#DeleteAccountDialog",
         "components/ThisMac.tsx#LocalOnlyNote",
-        "pages/SettingsPage.tsx#UsageStatisticsCard",
+        "pages/settings/GeneralSection.tsx#UsageStatisticsCard",
         "components/DeleteWorkspace.tsx#DeleteWorkspaceDialog",
         "components/DeleteWorkspace.tsx#ResetWorkspaceDialog",
       ],

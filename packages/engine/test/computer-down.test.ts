@@ -341,7 +341,8 @@ describe("computer down", () => {
       [pairer.id, [1, 1]],
     ]);
     const { queries } = await countQueries(() => noticeComputerDown({ ...deps(HOUR), pubsub: undefined }, machineId));
-    expect(queries).toBeLessThanOrEqual(17);
+    // One more than before: who is in a live call, whom a notice about something else leaves alone.
+    expect(queries).toBeLessThanOrEqual(18);
     expect(await totals("computer_down")).toEqual(expected);
     await reconnect(HOUR + MIN, machineId);
     await f.db

@@ -29,6 +29,7 @@ import { useOrg } from "@/components/org-context";
 import { InstallSkillDialog } from "@/components/Skills";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { usePageTitle } from "@/lib/page-title";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { SkillFaces, SkillMark, skillLine, skillTitle } from "./common";
@@ -70,6 +71,7 @@ export function SkillsPage({
   const navigate = useNavigate();
   const toast = useToast();
   const admin = can(org, "manage_agents");
+  usePageTitle([t("skills.title")]);
   const dir = useDirectory(org.id);
   const skills = useSkills(org.id);
   const settings = useSkillSettings(org.id, admin);
@@ -278,7 +280,7 @@ export function SkillsPage({
 
   const list = (items: Skill[]) =>
     items.length === 0 ? (
-      <p className="small muted sk-none">{q ? t("skills.noResults", { q }) : t("skills.page.noneHere")}</p>
+      <p className="small muted sk-none">{q ? t("common.noMatch", { q }) : t("skills.page.noneHere")}</p>
     ) : (
       <ul className="sk-list" aria-label={t("skills.title")}>
         <li className="sk-colhead" aria-hidden="true">

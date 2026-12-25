@@ -1,8 +1,8 @@
-import { catalogModelOf, effortAtMost, MODEL_CATALOG } from "@agenteschat/providers/catalog";
-import { antigravityTakesEffort, speedFits } from "@agenteschat/providers/plans";
+import { catalogModelOf, effortAtMost, listedEffort, MODEL_CATALOG } from "@agenteschat/providers/catalog";
+import { antigravityTakesEffort, planModel, planOf, speedFits } from "@agenteschat/providers/plans";
 import type { TFunction } from "i18next";
-import type { AgentBrain, BrainEffort, BrainKind, BrainOption, BrainSpeed } from "../api/types";
-import { type ContextLimit, contextSize } from "./context-limits";
+import type { AgentBrain, BrainEffort, BrainKind, BrainOption, BrainSpeed, Model } from "../api/types";
+import { contextSize } from "./context-limits";
 import { AUTO, isAuto } from "./providers";
 
 /*
@@ -46,10 +46,23 @@ export function effortLevelsFor(
   kind: BrainKind,
   model: string | null | undefined,
   options: readonly Pick<BrainOption, "kind" | "models" | "defaultModel">[],
+  source?: { catalog?: readonly Pick<Model, "id" | "efforts">[]; provider?: string | null },
 ): ModelEfforts {
   const option = options.find((o) => o.kind === kind);
   const value = model ?? option?.defaultModel;
   const found = option?.models.find((m) => m.value === value);
+  // The levels the brain's own CLI or account listed for it (Claude Code, a Devin family, ADR 0253) come first: they are
+  // what it takes today. Codex's below, after its default.
+  if (kind !== "model" && kind !== "codex" && found?.efforts?.length)
+    return EFFORT_LEVELS.filter((l) => l !== "ultra" && found.efforts?.includes(l));
+  const plan = kind === "claude_code" && planOf(source?.provider);
+  const listed =
+    kind === "model"
+      ? source?.catalog?.find((m) => m.id === value)?.efforts
+      : plan
+        ? planModel(plan, model).efforts
+        : undefined;
+  if (listed) return EFFORT_LEVELS.filter((l) => listed.includes(l));
   // A saved Codex CLI default depends on the sign-in's own configuration. The catalog describes an explicit model.
   if (kind === "codex" && !model) return UP_TO_HIGH;
   if (kind === "codex" && found?.efforts === null) return null;
@@ -96,7 +109,10 @@ export function effortChoices(
   return [kind === "model" ? "" : AUTO, ...levels];
 }
 
-/** The saved choice as it applies on this model. Null is the CLI default on other computer brains. */
+/**
+ * The saved choice as it applies on this model, following the provider's mapping for unsupported levels. Null is the CLI
+ * default on other computer brains.
+ */
 export function effortChoiceOf(
   kind: BrainKind | undefined,
   autoModel: boolean,
@@ -114,7 +130,10 @@ export function effortChoiceOf(
   if (!levels?.length) return "";
   if (isAuto(stored)) return kind === "model" ? "" : AUTO;
   if (!stored) return kind === "model" ? "" : null;
-  return shownEffort(effortLevel(stored), levels);
+  const level = effortLevel(stored);
+  return kind === "model" || kind === "claude_code"
+    ? (listedEffort(level === "ultra" ? "max" : level, levels) ?? "")
+    : shownEffort(level, levels);
 }
 
 /** Codex stores an explicit reset as null. The API key's model default is stored as `auto`. */
@@ -144,7 +163,7 @@ export interface Advanced {
   effort: EffortLevel | null;
   /** Always `standard` where Velocidade doesn't show (`viewSpeedFits`). */
   speed: BrainSpeed;
-  contextTokens: ContextLimit | null;
+  contextTokens: number | null;
   /** "Atende outras pessoas" off. */
   onlyOwner: boolean;
   /** "Só esta conta" (ADR 0041 §6); absent where the agent's account never moves on. */

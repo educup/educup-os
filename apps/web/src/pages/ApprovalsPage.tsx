@@ -1,6 +1,5 @@
 import type { Agent, Approval, ConnectorDef } from "@agenteschat/client";
 import {
-  sendHelpers,
   useApprovals,
   useApprovalsDeciding,
   useCatalog,
@@ -8,7 +7,6 @@ import {
   useCustomServers,
   useDecideApproval,
   useDecideApprovals,
-  usePostMessage,
   useRoutineZone,
   useRun,
   useRunApprovalNow,
@@ -27,6 +25,8 @@ import { approvalWords } from "@agenteschat/client/lib/approval-origin";
 import {
   type ApprovalEffect,
   type ApprovalUndo,
+  approvalCommand,
+  approvalDetail,
   approvalEffects,
   approvalTarget,
   approvalText,
@@ -37,6 +37,7 @@ import {
   approvalDoing,
   approvalOwnerOf,
   approvalWaitsFor,
+  ownRequestWords,
   requesterDecidesLine,
 } from "@agenteschat/client/lib/approval-words";
 import { fromServer, itemName } from "@agenteschat/client/lib/connected";
@@ -47,8 +48,6 @@ import { sentText } from "@agenteschat/client/lib/text";
 import { formatDuration, type ToolItem, toolItemsSaved, toolPhrase, workFromSteps } from "@agenteschat/client/lib/work";
 import {
   Button,
-  Card,
-  CardHeader,
   Chip,
   cx,
   DetailsDialog,
@@ -79,8 +78,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { ApprovalTriggerQuote, ApprovalWarningLine, AskAgentButton, useApprovalGlance } from "@/components/ApprovalAsk";
 import {
   AheadLine,
   ApprovalMore,
@@ -100,9 +100,11 @@ import { colorOf, prepareBurst } from "@/components/Sky";
 import { TaskStepsBlock, useCallLogo } from "@/components/ToolCalls";
 import { useAgo, useWhenAt } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useOverflows } from "@/hooks/useOverflows";
 import { useReveal } from "@/hooks/useReveal";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
+import { Trans } from "@/i18n/Trans";
 import { inlineWords, Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import "./approvals.css";
@@ -240,7 +242,8 @@ export function ConnectorMark({ approval }: { approval: Approval }) {
 /**
  * The exact action, in words (AprovacaoConector B): the connector and "Só lê" on one line, then its values
  * with labels; a list shows a few as chips, the details every one, and the tool's own name and values
- * behind "Detalhes técnicos". An email shows as the email itself.
+ * behind "Detalhes técnicos". An email shows as the email itself. An agent's own request (`request_approval`, ADR 0126)
+ * is no tool's action: only its words, as a paragraph, with no tool, no labels and no technical details.
  */
 /** A value longer than this (a message, a command with its flags) takes a row of its own in the details, whole. */
 const LONG_VALUE = 80;
@@ -250,27 +253,50 @@ export function ExactAction({
   max,
   bare,
   without,
+  why,
+  tech = true,
 }: {
   approval: Approval;
   max?: number;
-  /** A value shown on its own above (the text a request writes): left out of the rows, kept in the technical details. */
-  without?: string;
+  /** The agent's why, said above it: an own request's words that only repeat it aren't said again. */
+  why?: string | null;
+  /** Values shown on their own above (the text a request writes): left out of the rows, kept in the technical details. */
+  without?: string | (string | undefined)[];
   /** Without the connector line and "Só lê" (the review's facts say both). */
   bare?: boolean;
+  /** Without "Detalhes técnicos": already inside the details dialog's one "Detalhes". */
+  tech?: boolean;
 }) {
   const { t } = useTranslation();
   // An email shows as the email itself (folded in lists, whole in the details).
   if (approval.email) return <EmailLetter email={approval.email} full={!max} />;
+  if (approval.tool === "request_approval") {
+    const words = ownRequestWords(approval);
+    const said = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
+    return words && said(words) !== said(why) ? <p className="ap-exact__words">{words}</p> : null;
+  }
   const full = max === undefined;
-  const params = Object.fromEntries(Object.entries(approval.params ?? {}).filter(([key]) => key !== without));
+  // A command reads as one block of code in the details; a list keeps its values short.
+  const command = full ? approvalCommand(approval) : null;
+  const skip = new Set([without, command?.keys].flat());
+  const params = Object.fromEntries(Object.entries(approval.params ?? {}).filter(([key]) => !skip.has(key)));
   const values = approvalValues({ ...approval, params }, full ? { long: true } : { max });
+  const reads = approvalReadsOnly(approval);
   return (
     <div className="ap-exact">
-      {!bare && (
+      {/* Where it goes through; the app's own tool says nothing there unless it only reads (its id: technical). */}
+      {!bare && (approval.connector || reads) && (
         <div className="ap-exact__via">
           <ConnectorLine approval={approval} />
-          <code className="ac-inlinecode">{approval.tool}</code>
-          {approvalReadsOnly(approval) && <Chip icon="eye">{t("approvals.readsOnly")}</Chip>}
+          {reads && <Chip icon="eye">{t("approvals.readsOnly")}</Chip>}
+        </div>
+      )}
+      {command && (
+        <div className="ap-exact__command">
+          <span>
+            {command.language ? t("approval.commandIn", { language: command.language }) : t("approval.command")}
+          </span>
+          <pre>{sentText(command.code)}</pre>
         </div>
       )}
       {values.length > 0 &&
@@ -294,7 +320,7 @@ export function ExactAction({
             ))}
           </div>
         ))}
-      {full && (
+      {full && tech && (
         <Disclosure summary={t("approvals.technical")} className="ap-exact__tech">
           <pre>{sentText(`${approval.tool}\n${JSON.stringify(approval.params ?? {}, null, 2)}`)}</pre>
         </Disclosure>
@@ -310,7 +336,9 @@ export function ApproveButton({ approval, block, tip }: { approval: Approval; bl
   const decide = useDecideApproval(org.id);
   return (
     <HoldToApprove
-      label={t(`approval.approve.${approvalAction(approval)}`)}
+      label={
+        approval.tool === "request_permission" ? t("approval.allow") : t(`approval.approve.${approvalAction(approval)}`)
+      }
       high={approvalRisk(approval) === "high"}
       block={block}
       id={approval.id}
@@ -589,6 +617,40 @@ export function approveAllPartial(t: TFunction, items: Approval[], who: string |
 
 const SUGGESTIONS = ["later", "review", "tests", "smaller"] as const;
 
+/**
+ * Refuse, beside Approve: opens the reason box (`onRefusing`). A switch the agent asks to have turned on
+ * (`request_permission`) says Not now instead and leaves it off at once, with nothing to explain.
+ */
+export function RefuseButton({
+  approval,
+  onRefusing,
+  kbd,
+}: {
+  approval: Approval;
+  onRefusing: () => void;
+  kbd?: string[];
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const decide = useDecideApproval(org.id);
+  if (approval.tool !== "request_permission")
+    return (
+      <Button size="sm" kbd={kbd} onClick={onRefusing}>
+        {t("approval.refuse")}
+      </Button>
+    );
+  return (
+    <Button
+      size="sm"
+      kbd={kbd}
+      loading={decide.isPending}
+      onClick={() => decide.mutate({ id: approval.id, decision: "refuse" })}
+    >
+      {t("approval.notNow")}
+    </Button>
+  );
+}
+
 /** Refuse with a reason the agent reads (and keeps as a lesson). */
 export function RefuseBox({ approval, agent, onCancel }: { approval: Approval; agent?: Agent; onCancel: () => void }) {
   const { t } = useTranslation();
@@ -769,9 +831,11 @@ function UndoChip({ approval: a }: { approval: Approval }) {
 }
 
 /**
- * The request itself, under its head (the page's pane) or inside the details dialog: its facts, the outcome once
- * decided, why the agent asks, what it will write (an email as the email, a long text as it will read, else its
- * values), and how it got there (the run's steps as a track, unfolding into the reply's tool block).
+ * The request itself, inside the details dialog, calm and in reading order: where it acts (the service's mark and the
+ * place), its one warning, how it ended once decided, the agent's why folded to two lines, what it will write (an email
+ * as the email, a long text as it will read) and the PR to open. Everything technical (the deadline and who decides,
+ * the values it runs with, what came back, the message that led to it and the run's steps) is folded under one
+ * "Detalhes".
  */
 function ReviewBody({ approval: a, channel }: { approval: Approval; channel: string }) {
   const { t, i18n } = useTranslation();
@@ -784,10 +848,16 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
   // Won't happen (refused, kept from running, expired, canceled): what it would have done, not what it did.
   const never = p === "refused" || p === "notRun" || p === "expired" || p === "canceled";
   const via = useApprovalVia(a);
+  const glance = useApprovalGlance(a);
   const [unfold, setUnfold] = useState(false);
   const textBox = useRef<HTMLDivElement>(null);
   const reveal = useReveal(textBox, unfold);
   const [steps, setSteps] = useState(false);
+  const [whyOpen, setWhyOpen] = useState(false);
+  const whyBox = useRef<HTMLParagraphElement>(null);
+  // Pending approvals show the whole reason before the decision. Only a past request's reason folds.
+  const foldWhy = p !== "waiting" && !whyOpen;
+  const whyCut = useOverflows(whyBox, foldWhy);
   const { effect } = approvalEffects(a);
   const target = approvalTarget(a);
   const text = approvalText(a);
@@ -798,14 +868,9 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
   // A role answers for it (ADR 0085, addendum of 2026-11-21): who can decide reads that anyone holding it may, and the
   // first decision counts. A request that named its deciders (`approvers`) is theirs.
   const ownerRole = owner.ownerRoleId && !a.approvers?.label ? dir.roleName(owner.ownerRoleId) : undefined;
+  const where = [via.name, target ?? via.account].filter(Boolean).join(" · ");
+  // How it ended is said once, on its own line above: the facts keep only what that line doesn't.
   const facts: Fact[] = [
-    {
-      key: "where",
-      icon: <ViaGlyph via={via} />,
-      label: t("approvals.review.where"),
-      value: [via.name, target ?? via.account].filter(Boolean).join(" · "),
-      title: [via.name, target ?? via.account].filter(Boolean).join(" · "),
-    },
     ...(effect
       ? [
           {
@@ -817,34 +882,22 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
           },
         ]
       : []),
-    p === "waiting"
-      ? {
-          key: "when",
-          icon: a.canDecide ? "clock" : "person",
-          label: a.canDecide ? t("approvals.review.deadline") : t("approvals.review.decides"),
-          // Until when it is valid, never the time left (ADR 0273).
-          value: a.canDecide
-            ? when(a.expiresAt)
-            : waits
-              ? t("approval.waitingFor", { name: waits })
-              : t("approval.waitingAdmin"),
-        }
-      : {
-          key: "when",
-          icon:
-            p === "done"
-              ? "check"
-              : p === "failed"
-                ? "alert"
-                : p === "queued"
-                  ? "waiting"
-                  : p === "notRun"
-                    ? "block"
-                    : "clock",
-          label: t("approvals.review.state"),
-          value: t(`approvals.status.${PHASE_STATUS[p]}`),
-          tone: p === "done" ? "done" : p === "failed" ? "waiting" : undefined,
-        },
+    // Not this person's: the footer says on whom it waits, unless it says the requester may decide instead.
+    ...(p === "waiting" && (a.canDecide || requesterDecidesLine(t, a))
+      ? [
+          {
+            key: "when",
+            icon: (a.canDecide ? "clock" : "person") as IconName,
+            label: a.canDecide ? t("approvals.review.deadline") : t("approvals.review.decides"),
+            // Until when it is valid, never the time left (ADR 0273).
+            value: a.canDecide
+              ? when(a.expiresAt)
+              : waits
+                ? t("approval.waitingFor", { name: waits })
+                : t("approval.waitingAdmin"),
+          },
+        ]
+      : []),
     ...(p === "waiting" && a.canDecide && ownerRole
       ? [
           {
@@ -905,18 +958,39 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
   ];
   const durationMs = around ? workFromSteps(around.before, run.data?.run).durationMs : null;
   const folded = !unfold && ((text?.text.length ?? 0) > TEXT_FOLD || (text?.text.split("\n").length ?? 0) > 6);
+  // What the action returned; one kept from running returned nothing (its line says why).
+  const returned = p !== "notRun" && a.result?.text ? a.result.text : null;
+  const trail = [
+    t("approvals.review.trail"),
+    around ? t("chat.work.steps", { count: track.length }) : "",
+    durationMs ? formatDuration(t, durationMs) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="ap-review__body">
-      <FactStrip facts={facts} className="ap-review__facts" />
+      {where && (
+        <p className="ap-review__where ac-iconline">
+          <ViaGlyph via={via} />
+          <span>{where}</span>
+        </p>
+      )}
+      {p === "waiting" && a.tool === "request_permission" && <p className="ap-review__where">{glance.where}</p>}
+      {p === "waiting" && <ApprovalWarningLine warning={glance.warning} className="ap-review__warning" />}
       <AheadLine approval={a} className="ap-card__ahead" />
       <Outcome approval={a} agent={agent} />
 
-      {/* One surface: the agent's why and what it will do as plain sections, how it got here one closed line. */}
       {why && (
-        <section className="ap-review__sect" aria-label={t("approvals.review.why", { name })}>
-          <h3 className="ac-grouphead">{t("approvals.review.why", { name })}</h3>
-          <p className="ap-review__why">{inlineWords(why)}</p>
+        <div className="ap-review__sect">
+          <p ref={whyBox} className={cx("ap-review__why", foldWhy && "is-folded")}>
+            {inlineWords(why)}
+          </p>
+          {foldWhy && whyCut && (
+            <Button variant="link" className="folded-body__more" onClick={() => setWhyOpen(true)}>
+              {t("channel.long.more")}
+            </Button>
+          )}
           {a.issue && (
             <Link
               className="ap-link"
@@ -926,104 +1000,102 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
               #{a.issue.number} {a.issue.title}
             </Link>
           )}
-        </section>
+        </div>
       )}
 
-      <section className="ap-review__sect">
-        <h3 className="ac-grouphead">
-          {a.email
-            ? t("approvals.review.email")
-            : text
-              ? t(
+      {(a.email || text) && (
+        <section className="ap-review__sect">
+          <h3 className="ac-grouphead">
+            {a.email
+              ? t("approvals.review.email")
+              : t(
                   p === "done"
                     ? "approvals.review.textDone"
                     : never
                       ? "approvals.review.textNot"
                       : "approvals.review.text",
-                )
-              : t(
-                  p === "done" || p === "failed"
-                    ? "approvals.review.valuesDone"
-                    : never
-                      ? "approvals.review.valuesNot"
-                      : "approvals.review.values",
                 )}
-        </h3>
-        {a.email ? (
-          <EmailLetter email={a.email} full />
-        ) : text ? (
-          <div>
-            <div ref={textBox} className={cx("ap-review__text", folded && "is-folded")}>
-              <Markdown source={text.text} variant="message" />
+          </h3>
+          {a.email ? (
+            <EmailLetter email={a.email} full />
+          ) : text ? (
+            <div>
+              <div ref={textBox} className={cx("ap-review__text", folded && "is-folded")}>
+                <Markdown source={text.text} variant="message" />
+              </div>
+              {folded && (
+                <button
+                  type="button"
+                  className="ac-link folded-body__more"
+                  onClick={() => {
+                    reveal();
+                    setUnfold(true);
+                  }}
+                >
+                  {t("channel.long.more")}
+                </button>
+              )}
             </div>
-            {folded && (
-              <button
-                type="button"
-                className="ac-link folded-body__more"
-                onClick={() => {
-                  reveal();
-                  setUnfold(true);
-                }}
-              >
-                {t("channel.long.more")}
-              </button>
-            )}
-          </div>
-        ) : null}
-        {/* Every other value it runs with, under the text it writes. */}
-        {!a.email && <ExactAction approval={a} bare without={text?.key} />}
-        {pr && (
-          <a className="ap-link" href={pr} target="_blank" rel="noreferrer">
-            {t("approvals.panel.openPr")}
-          </a>
-        )}
-      </section>
+          ) : null}
+        </section>
+      )}
+      {pr && (
+        <a className="ap-link" href={pr} target="_blank" rel="noreferrer">
+          {t("approvals.panel.openPr")}
+        </a>
+      )}
 
-      <Disclosure
-        className="ap-review__trail"
-        summary={[
-          t("approvals.review.trail"),
-          around ? t("chat.work.steps", { count: track.length }) : "",
-          durationMs ? formatDuration(t, durationMs) : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-      >
-        <StepTrack
-          steps={track}
-          className="ap-review__track"
-          more={(count) => t("chat.work.steps", { count })}
-          onMore={() => setSteps(true)}
-          aria-label={t("approvals.review.trail")}
-        />
-        {steps && run.data && around && (
-          <TaskStepsBlock
-            steps={[...around.before, ...around.after]}
-            run={run.data.run}
-            working={false}
-            agentName={name}
-            color={colorOf(agent)}
+      <Disclosure className="ap-review__more" summary={t("common.details")}>
+        {facts.length > 0 && <FactStrip facts={facts} className="ap-review__facts" />}
+        <ApprovalTriggerQuote approval={a} members={dir.memberById} />
+        {/* Every value it runs with, under the text it writes (that one said above). */}
+        {!a.email && <ExactAction approval={a} bare tech={false} without={text?.key} />}
+        {returned && (
+          <section className="ap-review__sect" aria-label={t("approvals.panel.returned")}>
+            <h3 className="ac-grouphead">{t("approvals.panel.returned")}</h3>
+            <pre className="ap-code ap-review__tech">
+              <code>{returned}</code>
+            </pre>
+          </section>
+        )}
+        <section className="ap-review__sect ap-review__trail">
+          <h3 className="ac-grouphead">{trail}</h3>
+          <StepTrack
+            steps={track}
+            className="ap-review__track"
+            more={(count) => t("chat.work.steps", { count })}
+            onMore={() => setSteps(true)}
+            aria-label={t("approvals.review.trail")}
           />
-        )}
-        {(channel || lines.length + afterLines.length > 0) && (
-          <p className="ap-review__foot">
-            {lines.length + afterLines.length > 0 && (
-              <button type="button" className="ap-link" aria-expanded={steps} onClick={() => setSteps((o) => !o)}>
-                {steps ? t("approvals.review.hideSteps") : t("approvals.review.showSteps")}
-              </button>
-            )}
-            {channel && (
-              <Link
-                className="ap-link"
-                to="/org/$orgId/c/$channelId"
-                params={{ orgId: org.id, channelId: a.channelId }}
-                search={{ m: a.messageId ?? a.threadId ?? undefined }}
-              >
-                {t("approvals.panel.viewChannel", { channel })}
-              </Link>
-            )}
-          </p>
-        )}
+          {steps && run.data && around && (
+            <TaskStepsBlock
+              steps={[...around.before, ...around.after]}
+              run={run.data.run}
+              working={false}
+              agentName={name}
+              color={colorOf(agent)}
+            />
+          )}
+          {(channel || lines.length + afterLines.length > 0) && (
+            <p className="ap-review__foot">
+              {lines.length + afterLines.length > 0 && (
+                <button type="button" className="ap-link" aria-expanded={steps} onClick={() => setSteps((o) => !o)}>
+                  {steps ? t("approvals.review.hideSteps") : t("approvals.review.showSteps")}
+                </button>
+              )}
+              {channel && (
+                <Link
+                  className="ap-link"
+                  to="/org/$orgId/c/$channelId"
+                  params={{ orgId: org.id, channelId: a.channelId }}
+                  search={{ m: a.messageId ?? a.threadId ?? undefined }}
+                >
+                  {t("approvals.panel.viewChannel", { channel })}
+                </Link>
+              )}
+            </p>
+          )}
+        </section>
       </Disclosure>
     </div>
   );
@@ -1076,7 +1148,13 @@ function DecisionBar({
       </div>
     );
   if (p !== "waiting" || !a.canDecide) {
-    const line = p === "waiting" ? requesterDecidesLine(t, a) : null;
+    // Not this person's to decide: on whom it waits, where the buttons would be (the facts are folded in "Detalhes").
+    const waits = approvalWaitsFor(a, dir.ownerName(approvalOwnerOf(a, agent)));
+    const line =
+      p === "waiting"
+        ? (requesterDecidesLine(t, a) ??
+          (waits ? t("approval.waitingFor", { name: waits }) : t("approval.waitingAdmin")))
+        : null;
     return line ? (
       <div className={cx("ap-bar", floating && "ap-bar--float")}>
         <p className="ap-bar__text">{line}</p>
@@ -1090,19 +1168,19 @@ function DecisionBar({
       </div>
     );
   const note =
-    approvalRisk(a) === "high"
-      ? t("approvals.holdNote")
-      : a.runAt
-        ? t("approvals.clickNoteAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
-        : t("approvals.review.grants", { name, doing: approvalDoing(t, a, i18n.language) });
+    a.tool === "request_permission"
+      ? approvalDetail(a, { t })
+      : approvalRisk(a) === "high"
+        ? t("approvals.holdNote")
+        : a.runAt
+          ? t("approvals.clickNoteAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
+          : t("approvals.review.grants", { name, doing: approvalDoing(t, a, i18n.language) });
   return (
     <div className={cx("ap-bar ap-bar--acts ac-tailrow", floating && "ap-bar--float")}>
       <div className="ap-bar__acts ac-tail">
         <Locked when={deciding}>
           <ApprovalMore approval={a} agent={agent} also={also} />
-          <Button size="sm" kbd={["R"]} onClick={onRefuse}>
-            {t("approval.refuse")}
-          </Button>
+          <RefuseButton approval={a} kbd={["R"]} onRefusing={onRefuse} />
           <ApproveButton approval={a} tip={note} />
         </Locked>
       </div>
@@ -1143,37 +1221,15 @@ function PhaseMark({ approval }: { approval: Approval }) {
 /** Expired: ask the agent, in the same conversation, to ask again if it still makes sense. */
 function AskAgain({ approval, agent }: { approval: Approval; agent: Agent | undefined }) {
   const { t } = useTranslation();
-  const { org, me } = useOrg();
-  const toast = useToast();
-  const [asked, setAsked] = useState<"sending" | "sent" | null>(null);
-  const post = usePostMessage(org.id, approval.channelId, {
-    me: { id: me.user.id },
-    mentioned: () => [approval.agentId],
-    onSent: () => {
-      setAsked("sent");
-      toast.show(t("approvals.againSent"), "info");
-    },
-    // One that waits for the connection goes by itself: asked again, the agent would hear it twice.
-    onFailed: (_error, { waits }) => setAsked(waits ? "sent" : null),
-  });
   if (!agent) return null;
   return (
-    <Button
-      size="sm"
+    <AskAgentButton
+      approval={approval}
       icon="repeat"
-      loading={asked === "sending"}
-      disabled={asked !== null}
-      onClick={(e) => {
-        e.stopPropagation();
-        setAsked("sending");
-        sendHelpers(post).send(
-          t("approvals.againBody", { handle: agent.handle, title: approvalTitle(t, approval) }),
-          approval.threadId,
-        );
-      }}
+      body={t("approvals.againBody", { handle: agent.handle, title: approvalTitle(t, approval) })}
     >
       {t("approvals.again")}
-    </Button>
+    </AskAgentButton>
   );
 }
 
@@ -1270,15 +1326,14 @@ function ApprovalDetails({
   );
 }
 
-/** What became of a decided request, as one card among the review's: its state, who decided and when, the action it
- * still offers (cancel a scheduled one, ask again), and what the action returned behind a link. */
+/** What became of a decided request, as one line under where it acts: its state in its color, who decided and when, the
+ * refusal's reason, and the action it still offers (cancel a scheduled one, ask again). What came back is in "Detalhes". */
 function Outcome({ approval: a, agent }: { approval: Approval; agent: Agent | undefined }) {
   const { t, i18n } = useTranslation();
   const ago = useAgo();
   const { org, me } = useOrg();
   const zone = useRoutineZone(org.id, a.routineId);
   const dir = useDirectory(org.id);
-  const [returned, setReturned] = useState(false);
   const name = agent?.name ?? t("channel.unknownAgent");
   const g = agentGrammar(name);
   const p = usePhase(a);
@@ -1315,7 +1370,8 @@ function Outcome({ approval: a, agent }: { approval: Approval; agent: Agent | un
                 ? [
                     "close",
                     t("approvals.panel.refusedBy", { name: who, when }),
-                    a.reason ? `“${a.reason}”` : t("approvals.panel.noReason"),
+                    // A reason is said once, as what the agent takes from it, on the line under.
+                    a.reason ? undefined : t("approvals.panel.noReason"),
                   ]
                 : p === "scheduled"
                   ? [
@@ -1332,8 +1388,6 @@ function Outcome({ approval: a, agent }: { approval: Approval; agent: Agent | un
                           ? t("approvals.supersededLine")
                           : (aheadEndLine(t, a) ?? t("approvals.canceledLine")),
                       ];
-  // What the action returned; one kept from running returned nothing (its line above says why).
-  const shownResult = p !== "notRun" && a.result?.text ? a.result.text : null;
   const action =
     p === "scheduled" && a.canCancel ? (
       <CancelAhead id={a.id} />
@@ -1341,24 +1395,19 @@ function Outcome({ approval: a, agent }: { approval: Approval; agent: Agent | un
       <AskAgain approval={a} agent={agent} />
     ) : undefined;
   return (
-    <Card className={cx("ap-review__card ap-outcome", `ap-outcome--${p}`)}>
-      <CardHeader icon={icon} title={title} subtitle={subtitle} action={action} />
+    <div className={cx("ap-ended", `ap-ended--${p}`)}>
+      <p className="ap-ended__line ac-iconline">
+        <Icon name={icon} size={16} />
+        <span>
+          <b>{title}</b>
+          {subtitle && <span className="ap-ended__sub"> · {subtitle}</span>}
+        </span>
+      </p>
       {p === "refused" && a.reason && (
-        <p className="ap-outcome__lesson">{t("approvals.lesson", { name, reason: a.reason })}</p>
+        <p className="ap-ended__lesson">{t("approvals.lesson", { name, reason: a.reason })}</p>
       )}
-      {returned && shownResult && (
-        <pre className="ap-code ap-review__tech">
-          <code>{shownResult}</code>
-        </pre>
-      )}
-      {shownResult && (
-        <p className="ac-card__foot ap-review__foot">
-          <button type="button" className="ap-link" aria-expanded={returned} onClick={() => setReturned((o) => !o)}>
-            {t("approvals.panel.returned")}
-          </button>
-        </p>
-      )}
-    </Card>
+      {action}
+    </div>
   );
 }
 

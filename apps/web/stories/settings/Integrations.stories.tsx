@@ -33,7 +33,7 @@ export const UsageLimits: StoryObj = settingsScreen(`/org/${ORG_ID}/settings/int
     const resetsAt = new Date(Date.now() + 5 * 3600_000).toISOString();
     fakeIntegrationAppsOf
       .get(api)
-      ?.quotas.set(app.id, fakeMeters({ requests: [120, 10_000], posts: [30, 2_000] }, { resetsAt }));
+      ?.quotas.set(app.id, fakeMeters({ requests: [120, 1_000], posts: [30, 200] }, { resetsAt }));
   },
   play: async () => {
     await openMenu("Actions for Support bot");

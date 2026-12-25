@@ -159,12 +159,28 @@ function readCursor(cursor: string): [string, string] {
   }
 }
 
-/** "Saved": what they keep, the last kept first, with each message as they read it now. */
+/**
+ * Of what is kept, the messages from one source, named as the inbox's own filter names it (`listNotifications`): in a
+ * conversation (`channel:<id>`), in some thread (`threads`), or written by a person or an agent, any or one (`user:<id>`).
+ */
+function fromSource(orgId: string, source: string) {
+  const [kind, id] = source.split(":");
+  if (kind === "channel") return sql`${savedMessages.channelId}::text = ${id ?? ""}`;
+  const mine =
+    kind === "threads"
+      ? isNotNull(messages.threadId)
+      : kind === "user"
+        ? and(eq(messages.authorType, "person"), id ? eq(messages.authorUserId, id) : undefined)
+        : and(eq(messages.authorType, "agent"), id ? sql`${messages.authorAgentId}::text = ${id}` : undefined);
+  return sql`exists (select 1 from ${messages} where ${messages.orgId} = ${orgId} and ${messages.id} = ${savedMessages.messageId} and ${mine})`;
+}
+
+/** "Saved": what they keep, the last kept first, with each message as they read it now; `scope`, from one source. */
 export async function listSavedMessages(
   db: Database,
   userId: string,
   orgId: string,
-  options: { cursor?: string | null | undefined; limit?: number | undefined } = {},
+  options: { cursor?: string | null | undefined; limit?: number | undefined; scope?: string | undefined } = {},
 ): Promise<{ items: SavedMessageView[]; nextCursor: string | null }> {
   await requirePermission(db, userId, orgId, "read");
   const limit = Math.max(1, Math.min(options.limit ?? SAVED_PAGE, 100));
@@ -176,6 +192,7 @@ export async function listSavedMessages(
       and(
         eq(savedMessages.orgId, orgId),
         eq(savedMessages.userId, userId),
+        options.scope ? fromSource(orgId, options.scope) : undefined,
         after
           ? sql`(${savedMessages.createdAt}, ${savedMessages.messageId}) < (${after[0]}::timestamptz, ${after[1]}::uuid)`
           : undefined,

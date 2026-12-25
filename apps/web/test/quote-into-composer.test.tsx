@@ -228,7 +228,7 @@ describe("a quoted passage in a message", () => {
     await pressQuote();
     expect(litWords()).toEqual(["migração de preços na sexta"]);
     const original = document.querySelector(`[data-message-id="${PLAN_ID}"]`);
-    expect(original?.className).toContain("ac-msg--focus");
+    expect(original?.hasAttribute("data-message-focus")).toBe(true);
   });
 
   test("one said in a thread opens the thread, with its words lit there", async () => {
@@ -257,7 +257,7 @@ describe("a quoted passage in a message", () => {
     await open(withReply("> na segunda\nNa quinta.", { quotes: [{ text: "na segunda", line: 0, source: from }] }));
     await pressQuote();
     expect(litWords()).toEqual([]);
-    expect(document.querySelector(`[data-message-id="${PLAN_ID}"]`)?.className).toContain("ac-msg--focus");
+    expect(document.querySelector(`[data-message-id="${PLAN_ID}"]`)?.hasAttribute("data-message-focus")).toBe(true);
   });
 
   test("a quote typed by hand stays a plain one, and one with no source leads nowhere", async () => {

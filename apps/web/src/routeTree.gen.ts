@@ -23,6 +23,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ReferRouteImport } from './routes/refer'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as SurfaceLinkRouteImport } from './routes/surface-link'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as VRouteImport } from './routes/v'
 import { Route as DesktopBackRouteImport } from './routes/desktop.back'
@@ -42,6 +43,7 @@ import { Route as OrgOrgIdConnectorsRouteImport } from './routes/org.$orgId.conn
 import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
 import { Route as OrgOrgIdHomeRouteImport } from './routes/org.$orgId.home'
 import { Route as OrgOrgIdMembersRouteImport } from './routes/org.$orgId.members'
+import { Route as OrgOrgIdMissionsRouteImport } from './routes/org.$orgId.missions'
 import { Route as OrgOrgIdNotificationsRouteImport } from './routes/org.$orgId.notifications'
 import { Route as OrgOrgIdOnboardingRouteImport } from './routes/org.$orgId.onboarding'
 import { Route as OrgOrgIdProposalsRouteImport } from './routes/org.$orgId.proposals'
@@ -56,6 +58,7 @@ import { Route as OrgOrgIdWikiRouteImport } from './routes/org.$orgId.wiki'
 import { Route as OrgOrgIdAgentsIndexRouteImport } from './routes/org.$orgId.agents.index'
 import { Route as OrgOrgIdAgentsNewRouteImport } from './routes/org.$orgId.agents.new'
 import { Route as OrgOrgIdCChannelIdRouteImport } from './routes/org.$orgId.c.$channelId'
+import { Route as OrgOrgIdCallChannelIdRouteImport } from './routes/org.$orgId.call.$channelId'
 import { Route as OrgOrgIdCodeIndexRouteImport } from './routes/org.$orgId.code.index'
 import { Route as OrgOrgIdCodeSessionIdRouteImport } from './routes/org.$orgId.code.$sessionId'
 import { Route as OrgOrgIdDashboardsIndexRouteImport } from './routes/org.$orgId.dashboards.index'
@@ -148,6 +151,11 @@ const ResetPasswordRoute = ResetPasswordRouteImport.update({
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SurfaceLinkRoute = SurfaceLinkRouteImport.update({
+  id: '/surface-link',
+  path: '/surface-link',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -245,6 +253,11 @@ const OrgOrgIdMembersRoute = OrgOrgIdMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
+const OrgOrgIdMissionsRoute = OrgOrgIdMissionsRouteImport.update({
+  id: '/missions',
+  path: '/missions',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
 const OrgOrgIdNotificationsRoute = OrgOrgIdNotificationsRouteImport.update({
   id: '/notifications',
   path: '/notifications',
@@ -313,6 +326,11 @@ const OrgOrgIdAgentsNewRoute = OrgOrgIdAgentsNewRouteImport.update({
 const OrgOrgIdCChannelIdRoute = OrgOrgIdCChannelIdRouteImport.update({
   id: '/c/$channelId',
   path: '/c/$channelId',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdCallChannelIdRoute = OrgOrgIdCallChannelIdRouteImport.update({
+  id: '/call/$channelId',
+  path: '/call/$channelId',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdCodeIndexRoute = OrgOrgIdCodeIndexRouteImport.update({
@@ -455,6 +473,7 @@ export interface FileRoutesByFullPath {
   '/refer': typeof ReferRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/surface-link': typeof SurfaceLinkRoute
   '/terms': typeof TermsRoute
   '/v': typeof VRoute
   '/desktop/back': typeof DesktopBackRoute
@@ -473,6 +492,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
+  '/org/$orgId/missions': typeof OrgOrgIdMissionsRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/proposals': typeof OrgOrgIdProposalsRoute
@@ -487,6 +507,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/': typeof OrgOrgIdIndexRoute
   '/org/$orgId/agents/new': typeof OrgOrgIdAgentsNewRoute
   '/org/$orgId/c/$channelId': typeof OrgOrgIdCChannelIdRoute
+  '/org/$orgId/call/$channelId': typeof OrgOrgIdCallChannelIdRoute
   '/org/$orgId/code/$sessionId': typeof OrgOrgIdCodeSessionIdRoute
   '/org/$orgId/dashboards/$dashboardId': typeof OrgOrgIdDashboardsDashboardIdRoute
   '/org/$orgId/drive/$fileId': typeof OrgOrgIdDriveFileIdRoute
@@ -527,6 +548,7 @@ export interface FileRoutesByTo {
   '/refer': typeof ReferRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/surface-link': typeof SurfaceLinkRoute
   '/terms': typeof TermsRoute
   '/v': typeof VRoute
   '/desktop/back': typeof DesktopBackRoute
@@ -544,6 +566,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
+  '/org/$orgId/missions': typeof OrgOrgIdMissionsRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/proposals': typeof OrgOrgIdProposalsRoute
@@ -558,6 +581,7 @@ export interface FileRoutesByTo {
   '/org/$orgId': typeof OrgOrgIdIndexRoute
   '/org/$orgId/agents/new': typeof OrgOrgIdAgentsNewRoute
   '/org/$orgId/c/$channelId': typeof OrgOrgIdCChannelIdRoute
+  '/org/$orgId/call/$channelId': typeof OrgOrgIdCallChannelIdRoute
   '/org/$orgId/code/$sessionId': typeof OrgOrgIdCodeSessionIdRoute
   '/org/$orgId/dashboards/$dashboardId': typeof OrgOrgIdDashboardsDashboardIdRoute
   '/org/$orgId/drive/$fileId': typeof OrgOrgIdDriveFileIdRoute
@@ -599,6 +623,7 @@ export interface FileRoutesById {
   '/refer': typeof ReferRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/surface-link': typeof SurfaceLinkRoute
   '/terms': typeof TermsRoute
   '/v': typeof VRoute
   '/desktop/back': typeof DesktopBackRoute
@@ -617,6 +642,7 @@ export interface FileRoutesById {
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/members': typeof OrgOrgIdMembersRoute
+  '/org/$orgId/missions': typeof OrgOrgIdMissionsRoute
   '/org/$orgId/notifications': typeof OrgOrgIdNotificationsRoute
   '/org/$orgId/onboarding': typeof OrgOrgIdOnboardingRoute
   '/org/$orgId/proposals': typeof OrgOrgIdProposalsRoute
@@ -631,6 +657,7 @@ export interface FileRoutesById {
   '/org/$orgId/': typeof OrgOrgIdIndexRoute
   '/org/$orgId/agents/new': typeof OrgOrgIdAgentsNewRoute
   '/org/$orgId/c/$channelId': typeof OrgOrgIdCChannelIdRoute
+  '/org/$orgId/call/$channelId': typeof OrgOrgIdCallChannelIdRoute
   '/org/$orgId/code/$sessionId': typeof OrgOrgIdCodeSessionIdRoute
   '/org/$orgId/dashboards/$dashboardId': typeof OrgOrgIdDashboardsDashboardIdRoute
   '/org/$orgId/drive_/$fileId': typeof OrgOrgIdDriveFileIdRoute
@@ -673,6 +700,7 @@ export interface FileRouteTypes {
     | '/refer'
     | '/reset-password'
     | '/signup'
+    | '/surface-link'
     | '/terms'
     | '/v'
     | '/desktop/back'
@@ -691,6 +719,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/members'
+    | '/org/$orgId/missions'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/proposals'
@@ -705,6 +734,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/'
     | '/org/$orgId/agents/new'
     | '/org/$orgId/c/$channelId'
+    | '/org/$orgId/call/$channelId'
     | '/org/$orgId/code/$sessionId'
     | '/org/$orgId/dashboards/$dashboardId'
     | '/org/$orgId/drive/$fileId'
@@ -745,6 +775,7 @@ export interface FileRouteTypes {
     | '/refer'
     | '/reset-password'
     | '/signup'
+    | '/surface-link'
     | '/terms'
     | '/v'
     | '/desktop/back'
@@ -762,6 +793,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/members'
+    | '/org/$orgId/missions'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/proposals'
@@ -776,6 +808,7 @@ export interface FileRouteTypes {
     | '/org/$orgId'
     | '/org/$orgId/agents/new'
     | '/org/$orgId/c/$channelId'
+    | '/org/$orgId/call/$channelId'
     | '/org/$orgId/code/$sessionId'
     | '/org/$orgId/dashboards/$dashboardId'
     | '/org/$orgId/drive/$fileId'
@@ -816,6 +849,7 @@ export interface FileRouteTypes {
     | '/refer'
     | '/reset-password'
     | '/signup'
+    | '/surface-link'
     | '/terms'
     | '/v'
     | '/desktop/back'
@@ -834,6 +868,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/members'
+    | '/org/$orgId/missions'
     | '/org/$orgId/notifications'
     | '/org/$orgId/onboarding'
     | '/org/$orgId/proposals'
@@ -848,6 +883,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/'
     | '/org/$orgId/agents/new'
     | '/org/$orgId/c/$channelId'
+    | '/org/$orgId/call/$channelId'
     | '/org/$orgId/code/$sessionId'
     | '/org/$orgId/dashboards/$dashboardId'
     | '/org/$orgId/drive_/$fileId'
@@ -889,6 +925,7 @@ export interface RootRouteChildren {
   ReferRoute: typeof ReferRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  SurfaceLinkRoute: typeof SurfaceLinkRoute
   TermsRoute: typeof TermsRoute
   VRoute: typeof VRoute
   DesktopBackRoute: typeof DesktopBackRoute
@@ -1001,6 +1038,13 @@ declare module '@tanstack/react-router' {
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/surface-link': {
+      id: '/surface-link'
+      path: '/surface-link'
+      fullPath: '/surface-link'
+      preLoaderRoute: typeof SurfaceLinkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -1136,6 +1180,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdMembersRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/missions': {
+      id: '/org/$orgId/missions'
+      path: '/missions'
+      fullPath: '/org/$orgId/missions'
+      preLoaderRoute: typeof OrgOrgIdMissionsRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/notifications': {
       id: '/org/$orgId/notifications'
       path: '/notifications'
@@ -1232,6 +1283,13 @@ declare module '@tanstack/react-router' {
       path: '/c/$channelId'
       fullPath: '/org/$orgId/c/$channelId'
       preLoaderRoute: typeof OrgOrgIdCChannelIdRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
+    '/org/$orgId/call/$channelId': {
+      id: '/org/$orgId/call/$channelId'
+      path: '/call/$channelId'
+      fullPath: '/org/$orgId/call/$channelId'
+      preLoaderRoute: typeof OrgOrgIdCallChannelIdRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
     '/org/$orgId/code/': {
@@ -1405,6 +1463,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdDriveRoute: typeof OrgOrgIdDriveRoute
   OrgOrgIdHomeRoute: typeof OrgOrgIdHomeRoute
   OrgOrgIdMembersRoute: typeof OrgOrgIdMembersRoute
+  OrgOrgIdMissionsRoute: typeof OrgOrgIdMissionsRoute
   OrgOrgIdNotificationsRoute: typeof OrgOrgIdNotificationsRoute
   OrgOrgIdOnboardingRoute: typeof OrgOrgIdOnboardingRoute
   OrgOrgIdProposalsRoute: typeof OrgOrgIdProposalsRoute
@@ -1419,6 +1478,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdIndexRoute: typeof OrgOrgIdIndexRoute
   OrgOrgIdAgentsNewRoute: typeof OrgOrgIdAgentsNewRoute
   OrgOrgIdCChannelIdRoute: typeof OrgOrgIdCChannelIdRoute
+  OrgOrgIdCallChannelIdRoute: typeof OrgOrgIdCallChannelIdRoute
   OrgOrgIdCodeSessionIdRoute: typeof OrgOrgIdCodeSessionIdRoute
   OrgOrgIdDashboardsDashboardIdRoute: typeof OrgOrgIdDashboardsDashboardIdRoute
   OrgOrgIdDriveFileIdRoute: typeof OrgOrgIdDriveFileIdRoute
@@ -1452,6 +1512,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdDriveRoute: OrgOrgIdDriveRoute,
   OrgOrgIdHomeRoute: OrgOrgIdHomeRoute,
   OrgOrgIdMembersRoute: OrgOrgIdMembersRoute,
+  OrgOrgIdMissionsRoute: OrgOrgIdMissionsRoute,
   OrgOrgIdNotificationsRoute: OrgOrgIdNotificationsRoute,
   OrgOrgIdOnboardingRoute: OrgOrgIdOnboardingRoute,
   OrgOrgIdProposalsRoute: OrgOrgIdProposalsRoute,
@@ -1466,6 +1527,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdIndexRoute: OrgOrgIdIndexRoute,
   OrgOrgIdAgentsNewRoute: OrgOrgIdAgentsNewRoute,
   OrgOrgIdCChannelIdRoute: OrgOrgIdCChannelIdRoute,
+  OrgOrgIdCallChannelIdRoute: OrgOrgIdCallChannelIdRoute,
   OrgOrgIdCodeSessionIdRoute: OrgOrgIdCodeSessionIdRoute,
   OrgOrgIdDashboardsDashboardIdRoute: OrgOrgIdDashboardsDashboardIdRoute,
   OrgOrgIdDriveFileIdRoute: OrgOrgIdDriveFileIdRoute,
@@ -1515,6 +1577,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReferRoute: ReferRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  SurfaceLinkRoute: SurfaceLinkRoute,
   TermsRoute: TermsRoute,
   VRoute: VRoute,
   DesktopBackRoute: DesktopBackRoute,

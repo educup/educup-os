@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { hourText } from "./team-week";
+import { hourText } from "./hour-text";
 
 /**
  * What a person lets the right hand do for them by itself: its daily card ("Resumo do dia"), its weekly card

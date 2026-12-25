@@ -13,6 +13,7 @@ import {
   helpInline,
   INSTALL_DOCS_URL,
   INSTALL_PAGE,
+  ISSUES_URL,
   isHelpSlug,
 } from "../src/help";
 import { en, ptBR, STRINGS, serverText } from "../src/index";
@@ -45,7 +46,7 @@ const pages = () =>
 
 describe("help pages", () => {
   test("every page in both languages, with the same sections in the same order and blocks of the same shape", () => {
-    expect(SLUGS.length).toBe(16);
+    expect(SLUGS.length).toBe(17);
     expect(HELP_PAGES["agent-packages"]).toBe("both");
     // Jev's key is a self-hosted server's own; who answers a message, every edition's.
     expect([HELP_PAGES.jev, HELP_PAGES["who-answers"]]).toEqual(["selfhost", "both"]);
@@ -264,6 +265,10 @@ describe("the install page", () => {
       const text = readFileSync(join(REPO, file), "utf8");
       expect({ file, url: text.includes(INSTALL_DOCS_URL) }).toEqual({ file, url: true });
       expect({ file, github: text.includes("blob/main/SELF_HOSTING.md") }).toEqual({ file, github: false });
+    }
+    for (const file of ["packages/setup/src/lib.ts", "packages/db/src/migration-guard.ts"]) {
+      const text = readFileSync(join(REPO, file), "utf8");
+      expect({ file, issues: text.includes(ISSUES_URL) }).toEqual({ file, issues: true });
     }
   });
 });

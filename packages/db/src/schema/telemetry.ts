@@ -70,6 +70,9 @@ export const serverProcesses = pgTable("server_processes", {
   rssBytes: bigint({ mode: "number" }).notNull(),
   heapUsedBytes: bigint({ mode: "number" }).notNull(),
   heapTotalBytes: bigint({ mode: "number" }).notNull(),
+  /** Memory outside the JS heap (`memoryUsage().external`), and of it buffers' (`arrayBuffers`); null: a row from before. */
+  externalBytes: bigint({ mode: "number" }),
+  arrayBuffersBytes: bigint({ mode: "number" }),
   /** The event loop's delay over its last minute (`event-loop-lag.ts`); null before its first minute ended. */
   eventLoopP99Ms: real(),
   eventLoopMaxMs: real(),
@@ -80,9 +83,25 @@ export const serverProcesses = pgTable("server_processes", {
    * The HTTP routes that took it the most time over its last minute (`route-times.ts`), each with its count, p95,
    * slowest and total in ms; null: a worker, which serves none, or a row from before.
    */
-  routes: jsonb().$type<{ route: string; count: number; p95Ms: number; maxMs: number; totalMs: number }[]>(),
+  routes:
+    jsonb().$type<
+      {
+        route: string;
+        count: number;
+        p95Ms: number;
+        maxMs: number;
+        totalMs: number;
+        queries?: number;
+        maxQueries?: number;
+      }[]
+    >(),
   /** What the apps that reported to this process over its last minute measured (`client-vitals.ts`); null: none did. */
   clientVitals: jsonb().$type<ClientVitalsSummary>(),
+  /**
+   * Computers' hellos it turned away busy over its last minute (`MACHINE_HELLOS_AT_ONCE`): reconnects held back on
+   * purpose, which retry in seconds, not computers down. Null: a row from before.
+   */
+  machineHellosBusy: integer(),
 });
 
 /**
@@ -91,7 +110,10 @@ export const serverProcesses = pgTable("server_processes", {
  * The installation's own, so no `org_id`.
  */
 export const serverTasks = pgTable("server_tasks", {
-  /** `once:<name>`, `sweep:<name>`, or a resumable task name. */
+  /**
+   * `once:<name>`, `sweep:<name>`, a resumable task name, or `clis.read:<cli>` (a coding CLI's vendor release last
+   * read, ADR 0349).
+   */
   name: text().primaryKey(),
   /** When the one-off last made progress or finished, or the sweep last started. */
   ranAt: timestamp({ withTimezone: true }).notNull(),
@@ -147,6 +169,10 @@ export const CLIENT_VITAL_MEASURES = [
   "webviewBytes",
   "getsPerReturn",
   "reconnects",
+  "chatOpenMs",
+  "chatOpenFetchMs",
+  "historyPageMs",
+  "mediaFirstPaintMs",
 ] as const;
 export type ClientVitalMeasure = (typeof CLIENT_VITAL_MEASURES)[number];
 

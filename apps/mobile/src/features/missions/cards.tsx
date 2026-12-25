@@ -32,7 +32,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { FoldedBody } from "../chat/FoldedBody";
-import { useCardTop, useMessageCardFrame } from "../chat/look";
+import { useCardTop, useCardWell, useMessageCardFrame } from "../chat/look";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook, genderOf } from "../shared/logic";
@@ -316,6 +316,7 @@ export function ReviewCardView({ review: r, mission }: { review: MissionReview; 
                     title={t("mobile.mission.review.whatChange")}
                     placeholder={t("mobile.mission.review.changesPlaceholder")}
                     submitLabel={t("mobile.mission.review.sendChanges")}
+                    keep={`mission-changes:${r.id}`}
                     onSubmit={(note) =>
                       act.mutateAsync({ outcome: "changes", note }).then(
                         () => {
@@ -326,7 +327,10 @@ export function ReviewCardView({ review: r, mission }: { review: MissionReview; 
                             ...(agentId ? { agentId } : {}),
                           });
                         },
-                        () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+                        () => {
+                          toast({ title: t("mobile.app.failed"), icon: "x" });
+                          return false;
+                        },
                       )
                     }
                   />,
@@ -433,7 +437,7 @@ export function DecisionCardView({ decision: d, mission }: { decision: MissionDe
               accessibilityState={{ selected: on }}
               style={({ pressed }) => [
                 styles.opt,
-                { backgroundColor: on ? c.ink : c.sunken },
+                { backgroundColor: on ? c.ink : frame.well },
                 pressed && styles.pressed,
               ]}
             >
@@ -556,6 +560,7 @@ export function PlanCard({ missionId, goal }: { missionId: string; goal: string 
                     title={t("mobile.mission.plan.changeTitle")}
                     placeholder={t("mobile.mission.plan.changePlaceholder")}
                     submitLabel={t("mobile.app.send")}
+                    keep={`mission-plan:${m.id}`}
                     onSubmit={(text) =>
                       api.missions.message(orgId, m.id, text).then(
                         (out) => {
@@ -567,7 +572,10 @@ export function PlanCard({ missionId, goal }: { missionId: string; goal: string 
                             agentId: m.agentId,
                           });
                         },
-                        () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+                        () => {
+                          toast({ title: t("mobile.app.failed"), icon: "x" });
+                          return false;
+                        },
                       )
                     }
                   />,
@@ -621,6 +629,8 @@ const FINDING_ICON = { read: "search", data: "chart", decision: "help" } as cons
 function Findings({ findings }: { findings: MissionFinding[] }) {
   const { t } = useTranslation();
   const { colors, fonts } = useTheme();
+  // Each reference a well of the page's color on a message's card, the sunken gray on a raised one.
+  const well = useCardWell();
   return (
     <View style={styles.fd}>
       {findings.map((f, i) => {
@@ -640,7 +650,7 @@ function Findings({ findings }: { findings: MissionFinding[] }) {
               {f.refs && f.refs.length > 0 ? (
                 <View style={styles.refs}>
                   {f.refs.slice(0, 6).map((ref) => (
-                    <View key={ref} style={[styles.ref, { backgroundColor: colors.sunken }]}>
+                    <View key={ref} style={[styles.ref, { backgroundColor: well }]}>
                       <RNText
                         numberOfLines={1}
                         maxFontSizeMultiplier={CHROME_MAX_SCALE}

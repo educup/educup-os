@@ -21,6 +21,8 @@ const EXEMPT: Record<string, string> = {
     "a run's own returns (`runReturns`): a held line's words are read back through the held-text accessor (`heldMetaOf`)",
   "notice.from": "work analytics only: a held agent note counts as a person's line there, nothing else reads it",
   "notice.refs.check": "GitHub notices carry no run nor audience: never held",
+  "notice.refs.home":
+    "whether a colleague's report already stands in the person's thread: a held line without it only posts nothing back",
   "actionCard.params.why": "the right hand's approvals digest: a workspace agent's card, never held",
   "actionCard.slot": "the right hand's week card: a workspace agent's card, never held",
   "actionCard.period": "the right hand's week card: a workspace agent's card, never held",
@@ -57,6 +59,11 @@ test("every server reader of a held notice's or card's meta reads an allowlisted
   expect(Object.keys(EXEMPT).filter((k) => !read.has(k))).toEqual([]);
 });
 
+/** Kinds no held row can carry, so the allowlist needs none of them, each with why. */
+const NEVER_HELD: Record<string, string> = {
+  call_ask: "work asked out loud in a call: a personal agent never joins one (`requireAgentCaller`)",
+};
+
 test("the allowlist's notice kinds are exactly `NoticeKind`, so a new kind keeps its kind on a held row", async () => {
   const rules = await allowlist();
   const source = await Bun.file(`${import.meta.dir}/../src/notices.ts`).text();
@@ -68,7 +75,8 @@ test("the allowlist's notice kinds are exactly `NoticeKind`, so a new kind keeps
       .replace(/^enum:/, "")
       .split("|")
       .sort(),
-  ).toEqual([...kinds].sort());
+  ).toEqual(kinds.filter((kind) => !(kind in NEVER_HELD)).sort());
+  expect(Object.keys(NEVER_HELD).filter((kind) => !kinds.includes(kind))).toEqual([]);
 });
 
 test("a follow-up's and a say_now line's keys the server decides by are allowlisted", async () => {
@@ -100,9 +108,12 @@ const JS_READERS: Record<string, string> = {
   // An .agentes package card (ADR 0301): Lodi's answer to the sender's own upload, written without a run.
   "agent-packages.ts": NEVER,
   "agent-proposals.ts": CARD,
+  "app-asker.ts": KIND,
+  "apps/tools.ts": KIND,
   "authority.ts": KIND,
   "brakes.ts": CARD,
   "browser/handoff.ts": OWN,
+  "calls/asked.ts": KIND,
   "card-via.ts": KIND,
   "channel-lead.ts": WRITE,
   "chat-tools.ts": KIND,
@@ -112,6 +123,7 @@ const JS_READERS: Record<string, string> = {
   "context.ts": KIND,
   "context/proposals.ts": NEVER,
   "context/tools.ts": WRITE,
+  "continuation.ts": KIND,
   "delivery.ts": WRITE,
   "device-waits.ts": OWN,
   "events.ts": WRITE,

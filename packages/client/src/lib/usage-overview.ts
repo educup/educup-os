@@ -1,11 +1,19 @@
-import { planWindows } from "@agenteschat/ui/plan-state";
+import {
+  limitWindow,
+  modelQuota,
+  type PlanLevel,
+  planLevel,
+  planLine,
+  planState,
+  planWindows,
+  windowReadAt,
+} from "@agenteschat/ui/plan-state";
 import type { TFunction } from "i18next";
-import type { PlanAccountInfo, UsageOutlook, UsageOverview, UsageOverviewPeriod } from "../api/types";
+import type { PlanAccountInfo, UsageOutlook, UsageOverview, UsageOverviewSource } from "../api/types";
 import { CLI_OF_BRAIN, CLI_PROGRAMS } from "./activity";
 import {
   dateFormat,
   daysBetween,
-  formatMonth,
   formatPercent,
   formatShortDate,
   formatTime,
@@ -14,9 +22,8 @@ import {
   numberFormat,
   upcomingAt,
 } from "./format";
-import { accountName, loginsText, SHARES_SHOWN } from "./plan-usage";
+import { accountName, brandOf, loginsText, notSharedText, planMeterText, SHARES_SHOWN } from "./plan-usage";
 import { planName } from "./plans";
-import { norm } from "./tool-review";
 
 /*
  * Configurações › IA e uso › Uso (ADR 0296), shared by the web and the phone: the outlook in words, the chart's days
@@ -35,84 +42,9 @@ export const modelName = (m: { key: string; label: string | null }) =>
 
 /** The chart's series key for the models past the biggest ones. */
 export const OTHER_MODELS = "other";
-/** The two summaries show as many rows as the chart has room for series. */
-const OVERVIEW_ROWS = 5;
-
-export type OverviewModel = UsageOverview["models"][number] & { name: string };
-export type OverviewPart = OverviewModel | UsageOverview["agents"][number];
-
-/** The full model list keeps the chart legend's names, including those grouped under "Other". */
-const namedModel = (m: UsageOverview["models"][number]): OverviewModel => ({ ...m, name: modelName(m) });
-
-/** The models as the chart and its list show them: the biggest, then the rest as one ("Outros modelos"). */
-export function overviewModels(t: TFunction, models: UsageOverview["models"]): OverviewModel[] {
-  if (models.length <= OVERVIEW_ROWS) return models.map(namedModel);
-  const rest = models.slice(OVERVIEW_ROWS - 1);
-  const priced = rest.filter((m) => m.usd !== undefined && m.usd !== null);
-  return [
-    ...models.slice(0, OVERVIEW_ROWS - 1).map(namedModel),
-    {
-      key: OTHER_MODELS,
-      label: null,
-      name: t("usageOverview.otherModels", { count: rest.length }),
-      provider: "",
-      tokens: rest.reduce((s, m) => s + m.tokens, 0),
-      ...(rest.some((m) => m.usd !== undefined)
-        ? {
-            usd: priced.length > 0 ? priced.reduce((s, m) => s + (m.usd ?? 0), 0) : null,
-            estimate: rest.some((m) => m.estimate),
-          }
-        : {}),
-    },
-  ];
-}
-
-export interface OverviewList {
-  kind: "model" | "agent";
-  title: string;
-  search: string;
-  rows: OverviewPart[];
-  all: OverviewPart[];
-}
-
-/** The chart keeps its legend. Opening a list shows each entry separately, in the server's order. */
-export function overviewLists(t: TFunction, { models, agents }: Pick<UsageOverview, "models" | "agents">) {
-  const legend = overviewModels(t, models);
-  return {
-    models: {
-      kind: "model",
-      title: t("usageOverview.byModel"),
-      search: t("models.search"),
-      rows: legend,
-      all: models.length > legend.length ? models.map(namedModel) : legend,
-    },
-    agents: {
-      kind: "agent",
-      title: t("usageOverview.byAgent"),
-      search: t("agentPicker.search"),
-      rows: agents.slice(0, OVERVIEW_ROWS),
-      all: agents,
-    },
-  } satisfies Record<"models" | "agents", OverviewList>;
-}
-
-/** Like the agent picker, offer search from seven entries on. Filtering never changes the period's shares. */
-export function overviewMatches(list: OverviewList, query: string) {
-  const searchable = list.all.length >= 7;
-  const search = searchable ? norm(query.trim()) : "";
-  if (!search) return { searchable, rows: list.all };
-  const words = search.split(/\s+/);
-  const rows = list.all.filter((part) => {
-    const text = norm("key" in part ? `${part.label ?? part.name} ${part.key} ${part.provider}` : part.name);
-    return words.every((word) => text.includes(word));
-  });
-  return { searchable, rows };
-}
 
 export interface OverviewDay {
   date: string;
-  /** Tokens by series key. */
-  parts: Record<string, number>;
   total: number;
   today: boolean;
   /** Still to come this month: `total` is the day's usual at this pace. */
@@ -126,39 +58,28 @@ const isWeekend = (date: string) => {
 };
 const mean = (values: number[]) => (values.length > 0 ? values.reduce((s, v) => s + v, 0) / values.length : null);
 
-/**
- * The chart's days: each one's tokens by series (the models past the shown ones as `other`), then this month's days
- * still to come at the usual of a weekday or a weekend day so far. `average`: a whole weekday's, for its line (null
- * before the first one ends).
- */
-export function overviewDays(view: Pick<UsageOverview, "period" | "days" | "to" | "today">, series: readonly string[]) {
-  const shown = new Set(series);
+/** The chart's days, then this month's days still to come at the usual of a weekday or a weekend day so far. */
+export function overviewDays(view: Pick<UsageOverview, "period" | "days" | "to" | "today">): OverviewDay[] {
   // The server caps `today` at the end of a finished period. Its last day is complete, too.
   const partial = view.period === "lastMonth" ? null : view.today;
-  const days: OverviewDay[] = view.days.map((d) => {
-    const parts: Record<string, number> = {};
-    let total = 0;
-    for (const [key, n] of Object.entries(d.tokens)) {
-      const k = shown.has(key) ? key : OTHER_MODELS;
-      parts[k] = (parts[k] ?? 0) + n;
-      total += n;
-    }
-    return { date: d.date, parts, total, today: d.date === partial, ahead: false, weekend: isWeekend(d.date) };
+  const days = view.days.map((d): OverviewDay => {
+    const total = Object.values(d.tokens).reduce((sum, n) => sum + n, 0);
+    return { date: d.date, total, today: d.date === partial, ahead: false, weekend: isWeekend(d.date) };
   });
   // Today isn't over: it would pull the usual down.
   const whole = days.filter((d) => !d.today);
-  const average = mean(whole.filter((d) => !d.weekend).map((d) => d.total));
+  const weekdayUsual = mean(whole.filter((d) => !d.weekend).map((d) => d.total));
   const weekendUsual = mean(whole.filter((d) => d.weekend).map((d) => d.total));
   const last = days.at(-1)?.date;
   if (last) {
     for (let t = Date.parse(`${last}T00:00:00Z`) + DAY; t <= Date.parse(`${view.to}T00:00:00Z`); t += DAY) {
       const date = new Date(t).toISOString().slice(0, 10);
       const weekend = isWeekend(date);
-      const usual = (weekend ? weekendUsual : average) ?? 0;
-      days.push({ date, parts: {}, total: usual, today: false, ahead: true, weekend });
+      const usual = (weekend ? weekendUsual : weekdayUsual) ?? 0;
+      days.push({ date, total: usual, today: false, ahead: true, weekend });
     }
   }
-  return { days, average };
+  return days;
 }
 
 /** Dollars as Uso writes them: whole from US$ 100 ("US$ 526"), with cents under it. */
@@ -181,50 +102,6 @@ export function partLine(
   const share = formatPercent(locale, total > 0 ? (part.tokens / total) * 100 : 0);
   if (part.usd === undefined || part.usd === null) return share;
   return `${share} · ${part.estimate ? "≈ " : ""}${usdText(locale, part.usd)}`;
-}
-
-/** The period's number in words after it: "tokens em dezembro", "tokens nos últimos 7 dias". */
-export function totalUnit(t: TFunction, locale: string, view: Pick<UsageOverview, "period" | "from">) {
-  const month = formatMonth(locale, new Date(`${view.from}T12:00:00Z`));
-  return t(`usageOverview.total.${view.period}`, { month });
-}
-
-/** "1.284 respostas · 18% a mais que nos mesmos dias de novembro": the period's answers and how it compares. */
-export function totalLine(t: TFunction, locale: string, view: UsageOverview) {
-  const parts = [
-    t("usageOverview.responses", { count: view.responses, n: numberFormat(locale).format(view.responses) }),
-  ];
-  if (view.before !== null && view.before > 0) {
-    const change = ((view.tokens - view.before) / view.before) * 100;
-    const than = compareWith(t, locale, view.period, view.from);
-    parts.push(
-      Math.abs(change) < 1
-        ? t("usageOverview.change.same", { than })
-        : t(change > 0 ? "usageOverview.change.more" : "usageOverview.change.less", {
-            percent: formatPercent(locale, Math.abs(change)),
-            than,
-          }),
-    );
-  }
-  return parts.join(" · ");
-}
-
-function compareWith(t: TFunction, locale: string, period: UsageOverviewPeriod, from: string) {
-  const start = new Date(`${from}T12:00:00Z`);
-  const before = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 15));
-  return t(`usageOverview.than.${period}`, { month: formatMonth(locale, before) });
-}
-
-/** What the period cost, for who sees money: what the API keys charged, and the plans' use at the API's price. */
-export function costLine(t: TFunction, locale: string, view: UsageOverview) {
-  if (view.usd === undefined || view.usd === null) return null;
-  const billed = view.billedUsd ?? 0;
-  const onPlans = view.usd - billed;
-  if (onPlans < 0.005) return billed > 0 ? t("usageOverview.cost.billed", { billed: usdText(locale, billed) }) : null;
-  const total = `≈ ${usdText(locale, view.usd)}`;
-  return billed > 0
-    ? t("usageOverview.cost.mixed", { total, billed: usdText(locale, billed) })
-    : t("usageOverview.cost.plans", { total });
 }
 
 /** Of everything the models read, the part that came from the cache (0–100); null when they read nothing. */
@@ -579,82 +456,10 @@ export function whoElse(t: TFunction, locale: string, who: ReturnType<typeof who
 }
 
 /**
- * Who used the window an account's bar shows (`planLine`'s: the tightest one read recently): its agents' parts so
- * far and how full it is, null while it has none to show (unknown, stale, empty, or an older server).
- */
-export function barParts(
-  usage: UsageOverview["accounts"][number]["usage"],
-  now = Date.now(),
-): { parts: Part[]; used: number } | null {
-  if (!usage) return null;
-  const top = planWindows(usage, now)[0];
-  if (!top || top.stale || top.used <= 0) return null;
-  const parts = usage.windows.find((w) => w.kind === top.kind && w.label === top.label)?.agents;
-  return parts && parts.length > 0 ? { parts, used: top.used } : null;
-}
-
-type OverviewAccount = UsageOverview["accounts"][number];
-type Windows = NonNullable<OverviewAccount["usage"]>;
-
-/** Two logins of one seat as one row: the newest reading, each window with both logins' parts, both logins' agents. */
-function sameSeat(a: OverviewAccount & { logins: number }, b: OverviewAccount) {
-  const newer = !a.usage || (b.usage !== null && Date.parse(b.usage.at) > Date.parse(a.usage.at));
-  const [usage, other] = newer ? [b.usage, a.usage] : [a.usage, b.usage];
-  const windows = (u: Windows) =>
-    u.windows.map((w) => {
-      const theirs = other?.windows.find((o) => o.kind === w.kind && o.label === w.label)?.agents ?? [];
-      const more = theirs.filter((x) => !(w.agents ?? []).some((y) => y.agentId === x.agentId));
-      return more.length > 0 ? { ...w, agents: [...(w.agents ?? []), ...more] } : w;
-    });
-  return {
-    ...a,
-    usage: usage ? { ...usage, windows: windows(usage) } : null,
-    agents: [...a.agents, ...b.agents.filter((x) => !a.agents.some((y) => y.agentId === x.agentId))],
-    logins: a.logins + 1,
-  };
-}
-
-/**
- * "Outras contas" as Uso lists them: the logins of one seat as one row (as Contas de IA has them), each named as
- * the app names it, and two of one name side by side, told apart under it (`where`) by their computers ("no
- * MacBook"), or on one computer by whose they are ("de Ana"). `inUse`: an agent thinks with it now; the rest come
- * after, under their own heading.
- */
-export function overviewAccounts(t: TFunction, accounts: readonly OverviewAccount[]) {
-  const rows: (OverviewAccount & { logins: number })[] = [];
-  const bySeat = new Map<string, number>();
-  for (const a of accounts) {
-    const seat = a.account.seat;
-    const at = seat ? bySeat.get(seat) : undefined;
-    const first = at === undefined ? undefined : rows[at];
-    if (at !== undefined && first) rows[at] = sameSeat(first, a);
-    else {
-      if (seat) bySeat.set(seat, rows.length);
-      rows.push({ ...a, logins: 1 });
-    }
-  }
-  const named = rows.map((r) => ({ ...r, name: accountName(t, r.account) }));
-  const names = [...new Set(named.map((r) => r.name))];
-  return names
-    .flatMap((name) => named.filter((r) => r.name === name))
-    .map((r) => {
-      const twins = named.filter((o) => o !== r && o.name === r.name);
-      const here = twins.some((o) => o.account.machineName === r.account.machineName);
-      const where =
-        twins.length === 0
-          ? null
-          : here && r.account.ownerName
-            ? t("usageViews.whose", { name: r.account.ownerName })
-            : t("aiAccounts.page.on", { computer: r.account.machineName });
-      return { ...r, where, inUse: r.agents.length > 0 };
-    });
-}
-
-/**
  * A plan account's line under its name: its plan, which of two of one name it is, who thinks with it, how many logins
  * it stands for ("Team · no Servidor · usada por Ada").
  */
-export function accountSubline(
+function accountSubline(
   t: TFunction,
   row: {
     account: Pick<PlanAccountInfo, "plan">;
@@ -677,7 +482,7 @@ export function accountSubline(
  * The API's month at this pace, after what it spent: "~US$ 6 no fim do mês", or when it passes the budgets ("passa
  * do orçamento sábado", `short`). Null from an older server, which doesn't say.
  */
-export function apiPace(
+function apiPace(
   t: TFunction,
   locale: string,
   api: Pick<NonNullable<UsageOverview["api"]>, "ends" | "full" | "budgetUsd">,
@@ -700,7 +505,7 @@ const NAMED_USERS = 3;
  * Who thinks with an account now, under its name in "Outras contas": up to three by name ("usada por Ada e Bia"),
  * more by how many ("usada por 8 agentes"), since the faces under its bar already name the ones that used it most.
  */
-export function accountLine(t: TFunction, agents: readonly { name: string }[]) {
+function accountLine(t: TFunction, agents: readonly { name: string }[]) {
   const names = agents.map((a) => a.name).filter(Boolean);
   if (names.length === 0) return null;
   return names.length > NAMED_USERS
@@ -739,4 +544,281 @@ export function niceStep(max: number, lines: number) {
   const power = 10 ** Math.floor(Math.log10(raw));
   const m = raw / power;
   return (m <= 2 ? 2 : m <= 5 ? 5 : 10) * power;
+}
+
+// ── Every account, or one (ADR 0296, addendum of 2026-12-14) ─────────────────
+
+/**
+ * A source of the period's tokens by name: the account as every app names it, the API, an account that was removed,
+ * or a plan's use from before accounts were recorded.
+ */
+export function sourceName(t: TFunction, s: Pick<UsageOverviewSource, "type" | "account" | "removed" | "kind">) {
+  if (s.type === "api") return t("usageOverview.api");
+  if (s.account) return accountName(t, s.account);
+  if (s.removed) return t("usageViews.agent.removed");
+  return t("usageViews.agent.old", { brand: brandOf({ kind: s.kind ?? "claude_code", provider: null }) });
+}
+
+export type OverviewSource = UsageOverviewSource & {
+  name: string;
+  /** Which of two of one name it is: by its computer ("no MacBook"), or on one computer by whose it is ("de Ana"). */
+  where: string | null;
+};
+
+/** The sources as Uso lists them, in the server's order (the period's biggest first), each named. */
+export function overviewSources(t: TFunction, sources: readonly UsageOverviewSource[]): OverviewSource[] {
+  const named = sources.map((s) => ({ ...s, name: sourceName(t, s) }));
+  return named.map((s) => {
+    const account = s.account;
+    const twins = account ? named.filter((o) => o !== s && o.name === s.name && o.account) : [];
+    if (!account || twins.length === 0) return { ...s, where: null };
+    const here = twins.some((o) => o.account?.machineName === account.machineName);
+    return {
+      ...s,
+      where:
+        here && account.ownerName
+          ? t("usageViews.whose", { name: account.ownerName })
+          : t("aiAccounts.page.on", { computer: account.machineName }),
+    };
+  });
+}
+
+/**
+ * A source's line under its name: a plan account's plan, which of two of one name it is, who thinks with it and how
+ * many logins it stands for; who thinks through the API; what a removed account or a plan's old use is.
+ */
+export function sourceSubline(t: TFunction, s: OverviewSource) {
+  if (s.account) return accountSubline(t, { account: s.account, where: s.where, agents: s.agents, logins: s.logins });
+  if (s.type === "api") return accountLine(t, s.agents);
+  return t(s.removed ? "usageViews.agent.removedSub" : "usageViews.agent.oldSub");
+}
+
+/** What tells a source apart in the account picker: its plan, and which of two of one name it is ("Team · no MacBook"). */
+export function sourcePickLine(s: Pick<OverviewSource, "account" | "where">) {
+  return [s.account?.plan ? planName(s.account.plan) : null, s.where].filter(Boolean).join(" · ") || null;
+}
+
+/** A source's line under its bar: its share of the period, what it cost ("≈" for a plan's estimate) and its answers. */
+export function sourceLine(t: TFunction, locale: string, s: UsageOverviewSource, total: number) {
+  return [
+    partLine(locale, s, total),
+    t("usageOverview.responses", { count: s.responses, n: numberFormat(locale).format(s.responses) }),
+  ].join(" · ");
+}
+
+/**
+ * Where a source stands now, in the words a row has room for, coloured by its level: a plan's tightest windows and
+ * its alert ("semana 100% · No limite até 19:59"), the API's month against its budgets and where it ends at this pace,
+ * or why an account in use shows no numbers. Null with nothing to say: an account no agent uses that was never read,
+ * a removed account, a plan's use from before accounts were recorded, the API with no agent on it.
+ */
+export function sourceState(
+  t: TFunction,
+  locale: string,
+  s: Pick<UsageOverviewSource, "type" | "account" | "usage" | "budget" | "agents">,
+  now = new Date(),
+): { text: string; level: PlanLevel } | null {
+  if (s.type === "api") {
+    const budget = s.budget;
+    if (!budget) return null;
+    const spent =
+      budget.spentUsd !== undefined && budget.budgetUsd !== undefined
+        ? t("usageOverview.apiSpent", {
+            spent: usdText(locale, budget.spentUsd),
+            budget: usdText(locale, budget.budgetUsd),
+          })
+        : t("usageOverview.apiShare", { percent: formatPercent(locale, budget.percent) });
+    const pace = apiPace(t, locale, budget, now);
+    return {
+      text: [spent, pace?.text].filter(Boolean).join(" · "),
+      level: budget.percent >= 100 ? "limited" : pace?.short ? "almost" : "ok",
+    };
+  }
+  if (!s.account) return null;
+  const shown = s.usage ? planLine(s.usage, planMeterText(t, locale, now), now.getTime()) : null;
+  if (shown) return { text: [shown.line, shown.alert, shown.age].filter(Boolean).join(" · "), level: shown.level };
+  const why = notSharedText(t, s.account) ?? (s.agents.length > 0 ? t("usageViews.noWindows") : null);
+  return why ? { text: why, level: "ok" } : null;
+}
+
+// ── The limit bars of the list by account ──────────────────────────────────────
+
+/** A plan's windows as its bars lay them: the shortest first, a model's own after the plan's. */
+const BAR_ORDER = ["five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet", "monthly", "other"];
+
+/** How long a window lasts, to place how much of it is still to come: a month from the same day of the one before. */
+function windowSpan(w: { kind: string; label?: string }, resets: number) {
+  if (w.kind === "monthly") {
+    const end = new Date(resets);
+    return (
+      resets -
+      new Date(end.getFullYear(), end.getMonth() - 1, end.getDate(), end.getHours(), end.getMinutes()).getTime()
+    );
+  }
+  if (w.kind === "five_hour" || modelQuota(w)?.kind === "five_hour") return 5 * HOUR;
+  return 7 * DAY;
+}
+
+/** "1 d 4 h", "2 h 40 min", "35 min": how long until a window renews, as the tag at the end of its bar says it. */
+export function renewsIn(t: TFunction, ms: number) {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return t("usageOverview.bar.minutes", { m: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    const m = minutes % 60;
+    return m > 0 ? t("usageOverview.bar.hoursMinutes", { h: hours, m }) : t("usageOverview.bar.hours", { h: hours });
+  }
+  const days = Math.floor(hours / 24);
+  const h = hours % 24;
+  return h > 0 ? t("usageOverview.bar.daysHours", { d: days, h }) : t("usageOverview.bar.days", { d: days });
+}
+
+/** What a bar's segment says and draws: how much is left, where the time left stands and when it renews. */
+export interface LimitBarSegment {
+  key: string;
+  name: string;
+  amount: string;
+  left: number | null;
+  pace: number | null;
+  renews: string | null;
+  label: string;
+  level: PlanLevel;
+}
+
+function segmentOf(
+  t: TFunction,
+  locale: string,
+  s: { key: string; name: string; used: number; ends: number | null; span: number | null },
+  now: number,
+): LimitBarSegment {
+  const left = Math.max(0, 100 - s.used);
+  const amount = t("usageOverview.bar.left", { percent: formatPercent(locale, left < 1 ? left : Math.round(left)) });
+  const renews = s.ends !== null ? renewsIn(t, s.ends - now) : null;
+  return {
+    key: s.key,
+    name: s.name,
+    amount,
+    left,
+    pace: s.ends !== null && s.span ? Math.max(0, Math.min(100, ((s.ends - now) / s.span) * 100)) : null,
+    renews,
+    label: [`${s.name}: ${amount}`, renews ? t("usageOverview.bar.renews", { time: renews }) : null]
+      .filter(Boolean)
+      .join(", "),
+    level: planLevel(s.used),
+  };
+}
+
+/**
+ * A source's bars in the list by account: a plan's windows (its paid extra usage is no limit), the shortest first, or
+ * the API's month against its agents' budgets. Each says what is left of it, where the time left until it renews
+ * stands, and when that is; a window read too long ago says only when it was read. Empty: nothing known to draw.
+ */
+export function limitSegments(
+  t: TFunction,
+  locale: string,
+  s: Pick<UsageOverviewSource, "type" | "account" | "usage" | "budget">,
+  now = new Date(),
+): LimitBarSegment[] {
+  const at = now.getTime();
+  if (s.type === "api") {
+    if (!s.budget) return [];
+    // The API's budget months are UTC's (`budgetPeriodOf`).
+    const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+    const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+    const name = t("usageOverview.bar.budget");
+    return [segmentOf(t, locale, { key: "api", name, used: s.budget.percent, ends: end, span: end - start }, at)];
+  }
+  const usage = s.account ? s.usage : null;
+  if (!usage) return [];
+  const text = planMeterText(t, locale, now);
+  return planWindows(usage, at)
+    .filter(limitWindow)
+    .sort(
+      (a, b) => BAR_ORDER.indexOf(a.kind) - BAR_ORDER.indexOf(b.kind) || (a.label ?? "").localeCompare(b.label ?? ""),
+    )
+    .map((w): LimitBarSegment => {
+      const quota = modelQuota(w);
+      const name = quota ? `${quota.group} · ${text.window({ kind: quota.kind })}` : text.window(w);
+      const key = `${w.kind}:${w.label ?? ""}`;
+      if (w.stale) {
+        const amount = text.ago(windowReadAt(usage, w) ?? usage.at);
+        return { key, name, amount, left: null, pace: null, renews: null, label: `${name}: ${amount}`, level: "ok" };
+      }
+      const resets = w.resetsAt ? Date.parse(w.resetsAt) : Number.NaN;
+      const ends = resets > at ? resets : null;
+      return segmentOf(t, locale, { key, name, used: w.used, ends, span: ends ? windowSpan(w, ends) : null }, at);
+    });
+}
+
+/**
+ * Where a source stands now beside its bars, only what they can't say: a plan's alert ("Quase no limite", "No limite
+ * até 19:59") and how old its numbers are; the API's month in money and at this pace; why an account shows none.
+ */
+export function limitState(
+  t: TFunction,
+  locale: string,
+  s: Pick<UsageOverviewSource, "type" | "account" | "usage" | "budget" | "agents">,
+  now = new Date(),
+): { text: string; level: PlanLevel } | null {
+  const usage = s.type === "plan" && s.account ? s.usage : null;
+  const text = planMeterText(t, locale, now);
+  const shown = usage ? planLine(usage, text, now.getTime()) : null;
+  if (!usage || !shown) return sourceState(t, locale, s, now);
+  const { state, until, paid } = planState(usage, now.getTime());
+  const alert =
+    state === "limited" ? text.limited(until) : paid ? text.paid(paid) : state === "almost" ? text.almost : null;
+  const words = [alert, shown.age].filter(Boolean).join(" · ");
+  return words ? { text: words, level: shown.level } : null;
+}
+
+/**
+ * Why one account's view has no answer to give: no agent on the API, an account whose maker doesn't tell or that
+ * wasn't read yet, a removed account, a plan's use from before accounts were recorded. Null when it has one to give.
+ */
+export function sourceNote(
+  t: TFunction,
+  s: Pick<UsageOverviewSource, "type" | "account" | "usage" | "agents" | "removed">,
+): string | null {
+  if (s.type === "api") return s.agents.length === 0 ? t("usageOverview.apiNone") : null;
+  if (s.account)
+    return s.usage
+      ? null
+      : (notSharedText(t, s.account) ?? t(s.agents.length > 0 ? "usageViews.noWindows" : "usageViews.unused"));
+  return t(s.removed ? "usageOverview.removedNote" : "usageOverview.oldNote");
+}
+
+/**
+ * Whether the account picked is gone (removed since it was picked): the server answered for it and no longer lists it,
+ * so every account shows again. Never while the last view stands in for the next one.
+ */
+export function accountLost(
+  account: string | null,
+  view: Pick<UsageOverview, "account"> | undefined,
+  placeholder: boolean,
+  sources: readonly Pick<UsageOverviewSource, "key">[],
+) {
+  return (
+    account !== null &&
+    view !== undefined &&
+    !placeholder &&
+    view.account === account &&
+    !sources.some((s) => s.key === account)
+  );
+}
+
+/**
+ * The source the outlook speaks of (a plan's account, one seat's logins as one, or the API), to open its own view;
+ * null without one, or from an older server.
+ */
+export function outlookSource(view: Pick<UsageOverview, "outlook" | "sources">): string | null {
+  const o = view.outlook;
+  if (!o) return null;
+  const sources = view.sources ?? [];
+  if (o.kind === "api") return sources.some((s) => s.key === "api") ? "api" : null;
+  const a = o.account;
+  if (!a) return null;
+  const found = sources.find(
+    (s) => s.key === a.key || s.account?.key === a.key || (Boolean(a.seat) && s.account?.seat === a.seat),
+  );
+  return found?.key ?? null;
 }

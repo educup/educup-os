@@ -97,6 +97,7 @@ export const RUN_CODES = [
   "waiting_plan_late",
   "waiting_budget_late",
   "stopped",
+  "declined",
   "stalled",
   "no_report",
   "handoff_blocked",
@@ -162,10 +163,12 @@ export function runOutcome(
   // A run that told people says so, whatever its code (`auto_report`: its final text became the report).
   if (!run.code || isRunAtWork(run.status) || run.status === "reported" || run.status === "silent")
     return { key: fallback, values: {} };
-  if (run.code === "stopped") {
+  // Stopped, or the plan's owner said No to this one firing: by whom.
+  if (run.code === "stopped" || run.code === "declined") {
     const by = run.codeParams?.by;
     const name = by ? (nameOf(by) ?? by) : null;
-    return name ? { key: "routines.code.stoppedBy", values: { name } } : { key: "routines.code.stopped", values: {} };
+    const key = `routines.code.${run.code}`;
+    return name ? { key: `${key}By`, values: { name } } : { key, values: {} };
   }
   // A provider's failure by its cause, in the words the conversation uses for it.
   if (run.code.startsWith("provider_") && run.codeParams?.provider)
@@ -320,22 +323,6 @@ export function routineStateTime(
 ) {
   if (r.state === "usage_paused") return r.usagePause?.resetsAt ? clockAt(locale, r.usagePause.resetsAt, now) : "";
   return r.waitingFor ? whenAt(t, locale, r.waitingFor.since, now) : "";
-}
-
-/**
- * Milliseconds until the earliest reset among routines waiting on a limit, so the list is read again then; a reset
- * already past (its run picks up within a minute or two) is read again every 30 s. False: nothing to wait for.
- */
-export function usagePauseRefetchMs(
-  list: readonly Pick<Routine, "state" | "usagePause">[] | undefined,
-  now = Date.now(),
-) {
-  const resets = (list ?? [])
-    .map((r) => (r.state === "usage_paused" && r.usagePause?.resetsAt ? Date.parse(r.usagePause.resetsAt) : Number.NaN))
-    .filter((at) => Number.isFinite(at));
-  if (resets.length === 0) return false as const;
-  const next = Math.min(...resets) - now;
-  return next > 0 ? next + 1000 : 30_000;
 }
 
 /**

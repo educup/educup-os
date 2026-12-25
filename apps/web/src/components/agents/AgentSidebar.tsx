@@ -27,13 +27,15 @@ import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { hasFired } from "@agenteschat/client/lib/routine-view";
 import { siteHost } from "@agenteschat/client/lib/secret-requests";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { Button, type ComputerKind, ComputerPortrait, cx, Meter, Switch } from "@agenteschat/ui";
+import { Button, ComputerPortrait, type ComputerShape, cx, Meter, Switch } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { InCallLine, useInCallLine } from "@/calls/presence";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { usd } from "@/components/AgentFields";
 import { stepText } from "@/components/browser/BrowserCard";
+import { ChannelThreadsSection, useThreadSideRead } from "@/components/ChannelSideSections";
 import { useAgentComputer } from "@/components/computer/facts";
 import { useOpenComputer } from "@/components/computer/open";
 import { OpensAgent } from "@/components/OpensAgent";
@@ -63,9 +65,9 @@ const ROWS = 3;
 
 /**
  * The right side of a DM with an agent, where a channel's members sit: who it is (its face and name on its sky, as its
- * page opens), then its computer, its routines, the conversation's recent files and its month's usage, in one scroll.
+ * page opens), computer, open threads, routines, recent files and the month's usage, in one scroll.
  * The DM header holds the model picker, including the right hand's personal choice. Without access to details
- * (`seesDetails`), the viewer sees only who it is and the files. `floating`: it floats over the chat.
+ * (`seesDetails`), the viewer sees only who it is, the conversation's threads and files. `floating`: it floats over the chat.
  * `onClose`: its header's ×. `channelId`: the DM's conversation, whose files it lists.
  */
 export function AgentSidebar({
@@ -80,20 +82,18 @@ export function AgentSidebar({
   const { t } = useTranslation();
   const details = !agent.external && seesDetails(agent);
   const files = useRecentFiles(channelId);
+  const threads = useThreadSideRead(channelId, "dm");
   const body = (
     <ErrorBoundary resetKey={agent} fallback={() => null}>
       <AgentHead agent={agent} />
       {agent.external ? (
         <RecentFiles channelId={channelId} files={files} alone />
       ) : (
-        <Sections agent={agent} filesPending={files.pending}>
-          {details && (
-            <>
-              <ComputerSection agent={agent} />
-              <RoutinesSection agent={agent} />
-            </>
-          )}
-          <RecentFiles channelId={channelId} files={files} alone={!details} />
+        <Sections agent={agent} conversationPending={files.pending || threads.pending}>
+          {details && <ComputerSection agent={agent} />}
+          <ChannelThreadsSection channelId={channelId} read={threads} onOpen={floating ? onClose : undefined} />
+          {details && <RoutinesSection agent={agent} />}
+          <RecentFiles channelId={channelId} files={files} alone={!details && !threads.threads.length} />
           {details && !isRightHand(agent) && <UsageSection agent={agent} />}
         </Sections>
       )}
@@ -127,6 +127,7 @@ function AgentHead({ agent }: { agent: Agent }) {
   // else its role.
   const line = useAgentLineShort()(shown?.line ?? null);
   const full = useAgentLine()(shown?.line ?? null);
+  const inCall = useInCallLine("agent", agent.id);
   return (
     <header className="dm-side__head">
       <div className="agp-cover dm-side__sky">
@@ -148,7 +149,13 @@ function AgentHead({ agent }: { agent: Agent }) {
         </span>
         <div className="dm-side__ident" title={full?.text}>
           <h3 className="dm-side__name">{agent.name}</h3>
-          {line ? <StatusLine {...line} className="dm-side__role" /> : <p className="dm-side__role">{role}</p>}
+          {inCall ? (
+            <InCallLine text={inCall} className="dm-side__role" />
+          ) : line ? (
+            <StatusLine {...line} className="dm-side__role" />
+          ) : (
+            <p className="dm-side__role">{role}</p>
+          )}
         </div>
       </div>
     </header>
@@ -161,19 +168,18 @@ function AgentHead({ agent }: { agent: Agent }) {
  */
 function Sections({
   agent,
-  filesPending,
+  conversationPending,
   children,
 }: {
   agent: Agent;
-  /** The files' read (`useRecentFiles`), the one `RecentFiles` draws. */
-  filesPending: boolean;
+  conversationPending: boolean;
   children: ReactNode;
 }) {
   const { org } = useOrg();
   // ComputerSection already reserves its fixed-height placeholder while its remote runner RPC runs, so the faster
   // sections (routines, files, usage) never have to stay invisible waiting for `desktop?peek=1`.
   const reads = [useRoutines(org.id), useAgentDetail(org.id, agent.id), useUsage(org.id)];
-  const pending = filesPending || (seesDetails(agent) && reads.some((q) => q.isPending));
+  const pending = conversationPending || (seesDetails(agent) && reads.some((q) => q.isPending));
   return (
     <div className="dm-side__secs" data-pending={pending || undefined}>
       {children}
@@ -239,6 +245,8 @@ function ComputerSection({ agent }: { agent: Agent }) {
   }
   const now = new Date(nowMs);
   const state = entryState(f, nowMs);
+  // It uses neither a screen nor a browser: nothing to show, so no section saying so (its page has the details).
+  if (state.kind === "noScreen" || state.kind === "noBrowser") return null;
   const surface = surfaceOf(f);
   const last = view.steps.at(-1);
   const line = entryLine(t, state, {
@@ -442,7 +450,7 @@ function ComputerCover({
   actions,
 }: {
   agent: Agent;
-  kind: ComputerKind;
+  kind: ComputerShape;
   dimmed?: boolean;
   line: ReactNode;
   actions?: ReactNode;

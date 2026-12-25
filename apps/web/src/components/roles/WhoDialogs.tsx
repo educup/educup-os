@@ -108,7 +108,7 @@ function RoleTicks({
             </label>
           );
         })}
-        {shown.length === 0 && <p className="small muted">{t("rolesPage.noMatch", { q: query.trim() })}</p>}
+        {shown.length === 0 && <p className="small muted">{t("common.noMatch", { q: query.trim() })}</p>}
       </div>
     </div>
   );
@@ -284,12 +284,7 @@ function WhoCan({
               },
             ]}
           />
-          <Lines
-            quiet={[
-              ...(step ? [{ icon: "audienceEveryone" as const, text: step }] : []),
-              { icon: "audienceOwner", text: t("rolesPage.who.owners") },
-            ]}
-          />
+          {step && <Lines quiet={[{ icon: "audienceEveryone", text: step }]} />}
           {save.isError && <Alert>{errorText(t, save.error)}</Alert>}
         </DialogBody>
       </Locked>
@@ -534,7 +529,7 @@ function TalksDialog({
     (audience.mode !== "people" ||
       ([...audience.userIds].sort().join() === [...before.userIds].sort().join() &&
         [...(audience.roleIds ?? [])].sort().join() === [...before.roleIds].sort().join()));
-  const title = t("rolesPage.talks.title", { name: agent.name });
+  const title = t("audience.title", g);
   const save = async () => {
     setBusy(true);
     setFailed(null);

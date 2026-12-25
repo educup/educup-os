@@ -16,7 +16,7 @@ import { useDirectory, useOrgId } from "../shared/hooks";
 const openMergeRepos = (agentId: string) => router.push(`/agent-merge/${agentId}` as never);
 
 /**
- * "Pode fazer merge sem perguntar", as under GitHub on the web's Ferramentas e acesso: where the agent merges with no
+ * "Pode fazer merge sem perguntar", as under GitHub on the web's Aplicativos: where the agent merges with no
  * approval card. Its owner or an admin chooses on a screen of its own (`MergeReposScreen`). Shown only when there is
  * something chosen, or something to choose. A grouped list with its header and footer, as the profile's Access view.
  */
@@ -151,7 +151,7 @@ export function MergeReposScreen({ agentId }: { agentId: string }) {
           {q.trim() && shown.length === 0 ? (
             // A search that names nothing says so, and offers to clear it.
             <>
-              <GroupedFooter>{t("repos.noMatch", { q: q.trim() })}</GroupedFooter>
+              <GroupedFooter>{t("common.noMatch", { q: q.trim() })}</GroupedFooter>
               <GroupedList>
                 <GroupedRow icon="x" label={t("filters.clearSearch")} onPress={() => setQ("")} />
               </GroupedList>

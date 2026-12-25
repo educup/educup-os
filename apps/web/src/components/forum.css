@@ -53,6 +53,15 @@
   gap: var(--space-1);
   align-items: flex-start;
 }
+/* Under a message, the corners of every card in one (tokens.css). */
+.ac-msg__body > .forum-card {
+  border-radius: var(--msg-card-r);
+  border-start-start-radius: var(--msg-card-cut);
+}
+.ac-msg--own .ac-msg__body > .forum-card {
+  border-start-start-radius: var(--msg-card-r);
+  border-start-end-radius: var(--msg-card-cut);
+}
 .forum-card[data-selected="true"] {
   box-shadow: inset 0 0 0 2px var(--ink);
 }

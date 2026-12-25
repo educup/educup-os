@@ -204,7 +204,7 @@ function WhoPick({ pick }: { pick: Extract<TaskPick, { what: "who" }> }) {
       {section(t("channelMembers.people"), shown.people)}
       {section(t("channelMembers.agents"), shown.agents)}
       {query && shown.people.length + shown.agents.length === 0 ? (
-        <GroupedFooter>{t("newChannel.membersEmpty", { q: query })}</GroupedFooter>
+        <GroupedFooter>{t("common.noMatch", { q: query.trim() })}</GroupedFooter>
       ) : null}
       {query ? null : (
         <>
@@ -429,7 +429,6 @@ function SeesPick({ pick }: { pick: Extract<TaskPick, { what: "sees" }> }) {
       <View style={styles.sees}>
         <WhoSeesRows draft={draft} />
       </View>
-      <GroupedFooter>{t("whoSees.admins")}</GroupedFooter>
     </SettingsPage>
   );
 }

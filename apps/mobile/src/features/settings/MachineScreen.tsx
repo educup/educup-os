@@ -20,13 +20,8 @@ import {
   useReduceMachineAccess,
   useRunnerUpdates,
 } from "@agenteschat/client";
-import { computerName, setupView } from "@agenteschat/client/lib/computer";
-import {
-  maintenanceDetails,
-  maintenanceLine,
-  maintenanceOf,
-  maintenanceShort,
-} from "@agenteschat/client/lib/computer-maintenance";
+import { computerName, setupView, specsValues, storageText } from "@agenteschat/client/lib/computer";
+import { maintenanceDetails, maintenanceOf, maintenanceShort } from "@agenteschat/client/lib/computer-maintenance";
 import {
   computerLine,
   doctorShown,
@@ -35,6 +30,7 @@ import {
   processorText,
   RUNNER_DOCTOR_COMMAND,
   RUNNER_UPDATE_COMMAND,
+  shownStatus,
   systemText,
   taskLimitLine,
   terminalInstall,
@@ -49,6 +45,7 @@ import {
   codexSandboxNote,
   commandInReason,
   computerKind,
+  computerShape,
   computerState,
   egressOfflineText,
   egressViaText,
@@ -67,6 +64,7 @@ import {
   profileRefusalLine,
   profileToolOff,
   profileUnavailable,
+  screensLack,
   sharedFolderFacts,
   sharedFolderOf,
   toolOnCommand,
@@ -106,7 +104,7 @@ import { openComputer } from "../computer/AgentComputerRow";
 import { ComputerSection } from "../devices/ComputerSection";
 import { findDevice, statusView } from "../devices/logic";
 import { openProxy, useProxyWord } from "../devices/ProxySection";
-import { PermissionWaits } from "../devices/parts";
+import { PermissionWaits, WorkFailed } from "../devices/parts";
 import { useDevices } from "../devices/queries";
 import { MachineToolButton } from "../devices/ToolOneClick";
 import { UsualConnectionRow } from "../outages/NoInternet";
@@ -257,7 +255,7 @@ function MachinePage({ machineId }: { machineId: string }) {
   const s = device?.status;
   // Its state in one line, in the state's color: paused outranks the rest; online, the device's own word (in use, busy,
   // needs you) where there is one; away for upkeep; else since when it is offline.
-  const deviceView = s && s.kind !== "offline" && s.kind !== "paused" ? statusView(t, s, when) : null;
+  const deviceView = s && s.kind !== "offline" && s.kind !== "paused" ? statusView(t, shownStatus(device), when) : null;
   // Its words where they say why (what it needs, what it prepares), not who uses it since when.
   const why = s?.kind === "needs_you" || s?.kind === "preparing" || s?.kind === "unsupported" ? deviceView?.line : null;
   const state: { label: string; tone: "ok" | "amber" | "quiet" } = paused
@@ -277,7 +275,7 @@ function MachinePage({ machineId }: { machineId: string }) {
   // What it is, in one line: the workspace's computer its size; another its system, processor count and memory.
   const what = managed
     ? setup?.specs
-      ? t("mobile.settings.machine.specs", setup.specs)
+      ? t("mobile.settings.machine.specs", specsValues(i18n.language, setup.specs))
       : null
     : device
       ? computerLine(t, device)
@@ -310,9 +308,8 @@ function MachinePage({ machineId }: { machineId: string }) {
       : null,
     why ?? null,
     pausedNow ? (pausedByText(t, i18n.language, m.paused, meId ?? "") ?? t("machines.pausedHint")) : null,
-    told && (away || m.online)
-      ? [maintenanceLine(t, told), ...maintenanceDetails(t, i18n.language, told)].join(" ")
-      : null,
+    // What is happening and that the agents wait, a blank line, then its ETA: the web's ⓘ, said under the row.
+    told && (away || m.online) ? maintenanceDetails(t, told).join("\n\n") : null,
   ].filter((x): x is string => Boolean(x));
 
   const access = m.access;
@@ -333,7 +330,7 @@ function MachinePage({ machineId }: { machineId: string }) {
     <SettingsPage title={title} largeTitle>
       <GroupedList>
         <GroupedRow
-          leading={<ComputerPortrait kind={computerKind(m.os)} state={computerState(m)} size={48} />}
+          leading={<ComputerPortrait kind={computerShape(m)} state={computerState(m)} size={48} />}
           label={state.label}
           labelTone={state.tone}
           {...(what ? { sub: what } : {})}
@@ -342,6 +339,13 @@ function MachinePage({ machineId }: { machineId: string }) {
         />
       </GroupedList>
       {notes.length > 0 ? <GroupedFooter>{notes.join(" ")}</GroupedFooter> : null}
+
+      {device?.workFailed && m.online ? (
+        <>
+          <Gap />
+          <WorkFailed device={device} />
+        </>
+      ) : null}
 
       {device?.permissions?.length ? (
         <>
@@ -631,7 +635,7 @@ export function MachineDetailsScreen({ machineId }: { machineId: string }) {
               ? { label: t("devices.facts.memory"), value: t("devices.memory", { gb: device.memoryGb }) }
               : null,
           managed && setup?.specs
-            ? { label: t("mobile.settings.machine.disk"), value: t("devices.memory", { gb: setup.specs.diskGb }) }
+            ? { label: t("mobile.settings.machine.disk"), value: storageText(i18n.language, setup.specs.diskGb) }
             : null,
           !managed && m.runnerVersion ? { label: t("mobile.settings.machine.version"), value: m.runnerVersion } : null,
         ].filter((x) => x !== null);
@@ -808,7 +812,15 @@ function FoldersSection({ machine: m }: { machine: Machine }) {
       ) : (
         <>
           <GroupedList>
-            <GroupedRow icon="lock" label={t("machines.access.ownFolder")} sub={t("machines.access.ownFolderText")} />
+            {/* A rule that always holds: its words behind the lock's row's ⓘ. */}
+            <GroupedRow
+              icon="lock"
+              label={t("machines.access.ownFolder")}
+              hint={{
+                name: t("common.about", { label: t("machines.access.ownFolder") }),
+                text: t("machines.access.ownFolderText"),
+              }}
+            />
             {shared ? (
               // What it is, behind its ⓘ: the row keeps to its name and its path.
               <GroupedRow
@@ -828,11 +840,15 @@ function FoldersSection({ machine: m }: { machine: Machine }) {
                 label={folderName(f.path)}
                 sub={f.path}
                 media
-                below={
-                  <Text variant="caption" tone="faint" numberOfLines={1}>
-                    {f.agents.length > 0 ? joinNames(f.agents.map(nameOf), t) : t("machines.access.nobody")}
-                  </Text>
-                }
+                {...(f.agents.length > 0
+                  ? {
+                      below: (
+                        <Text variant="caption" tone="faint" numberOfLines={1}>
+                          {joinNames(f.agents.map(nameOf), t)}
+                        </Text>
+                      ),
+                    }
+                  : {})}
                 chevron={reduces}
                 {...(reduces ? { onPress: () => open(f.path) } : {})}
               />
@@ -1247,7 +1263,7 @@ function BrowserSection({ machine: m, onTurnOff }: { machine: Machine; onTurnOff
 
 /**
  * Each agent's own screen, on a Linux computer (ADR 0062): whether agents can use apps on their own screens here; when
- * not, the computer's own words on what is missing with the command in them; or the two switches to turn on. Not on a
+ * not, the computer's own words on what is missing with the command in them (the desktops' packages first); or the two switches to turn on. Not on a
  * Mac or Windows computer, where it can't apply, nor on the workspace's own computer.
  */
 function DesktopUseSection({ machine: m }: { machine: Machine }) {
@@ -1257,8 +1273,9 @@ function DesktopUseSection({ machine: m }: { machine: Machine }) {
   if (!use || m.os !== "linux") return null;
   const off = use.available && !(m.access?.tools.desktop && m.access.tools.commands);
   const desktopOff = (["desktop", "commands"] as const).filter((tool) => m.access?.tools[tool] !== true);
-  const reason = use.available ? null : machineReasonText(t, use, "desktop_use_install");
-  const command = use.available ? null : commandInReason(use.reason);
+  const lack = use.available ? null : screensLack(m);
+  const reason = lack && machineReasonText(t, lack.info, lack.install);
+  const command = lack && commandInReason(lack.info.reason);
   return (
     <>
       <GroupedHeader
@@ -1323,6 +1340,7 @@ function GrantSection({ machine: m }: { machine: Machine }) {
   // In system mode the runner's settings are root's (ADR 0057): allowing takes the computer's administrator.
   const system = m.mode === "system";
   const app = allowsInApp(m.os);
+  const grant = grantCommand(m, t("machines.access.pathPlaceholder"), t("machines.access.agentPlaceholder"));
   return (
     <>
       <GroupedHeader>{t("machines.access.grantTitle")}</GroupedHeader>
@@ -1353,19 +1371,21 @@ function GrantSection({ machine: m }: { machine: Machine }) {
             }
           />
         </>
-      ) : m.canManage ? (
+      ) : m.canManage && app ? (
+        // The app's path is the way, said in one line; the command folds under it for a computer without the app.
         <>
           <GroupedFooter>
-            {app
-              ? t("machines.access.grantText", { device: t(`machines.thisMac.device.${computerKind(m.os)}`) })
-              : system
-                ? t("machines.access.grantTextAdmin")
-                : t("machines.access.grantTextTerminal")}
+            {t("machines.access.grantText", { device: t(`machines.thisMac.device.${computerKind(m.os)}`) })}
           </GroupedFooter>
-          <TerminalFallback
-            command={grantCommand(m, t("machines.access.pathPlaceholder"), t("machines.access.agentPlaceholder"))}
-            label={t("machines.access.grantTerminalMore")}
-          />
+          <TerminalFallback command={grant} label={t("machines.access.grantTerminalMore")} />
+        </>
+      ) : m.canManage ? (
+        // No app there: the command is the way, shown open.
+        <>
+          <GroupedFooter>
+            {system ? t("machines.access.grantTextAdmin") : t("machines.access.grantTextTerminal")}
+          </GroupedFooter>
+          <CommandBlock command={grant} />
         </>
       ) : (
         <GroupedFooter>

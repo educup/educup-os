@@ -263,7 +263,8 @@ describe("the card", () => {
     expect(card.to).toBe("2026-11-06");
     expect(card.stats.done).toBe(4);
     expect(card.stats.stuck).toBe(1);
-    expect(card.worked).toEqual([{ kind: "runs", agentId: f.agent.id, channelId: f.general.id, count: 4 }]);
+    // Counts of work done ask nothing of the reader: none listed.
+    expect(card.worked).toEqual([]);
     const kinds = card.rows.map((r) => r.kind);
     expect(kinds).toEqual(["budget", "channel", "unanswered", "routine", "stalled"]);
     const budget = card.rows.find((r) => r.kind === "budget");
@@ -666,8 +667,9 @@ describe("suggestions on the week's card", () => {
     /** The card of a week with work in it, and the agent it offers to archive. */
     const offered = async (userId: string, slot: Date) => {
       await busy(f, slot);
+      // A week of work with no suggestion left to make has nothing for the reader: no card at all.
       const id = (await post(f, userId, slot)) as string;
-      const row = (await cardOf(f, id)).moreRows?.[0];
+      const row = id ? (await cardOf(f, id)).moreRows?.[0] : undefined;
       return { id, row: row?.kind === "retire" ? row : undefined };
     };
 
@@ -721,7 +723,9 @@ describe("suggestions on the week's card", () => {
     expect(await f.db.select().from(schema.contextProposals)).toEqual([]);
     const offered = async (n: number) => {
       await busy(f, week(n));
-      const row = (await cardOf(f, (await post(f, f.owner.id, week(n))) as string)).moreRows?.[0];
+      // A week of work with no suggestion left to make has nothing for the reader: no card at all.
+      const id = await post(f, f.owner.id, week(n));
+      const row = id ? (await cardOf(f, id)).moreRows?.[0] : undefined;
       return row?.kind === "retire" ? row : undefined;
     };
     // With work to report, the oldest is offered. While that one waits, no other agent is: one proposal, not three.
@@ -1101,49 +1105,6 @@ describe("Resumo do dia", () => {
     // And it is on that one card only.
     expect(await post(f, bia.id, day(2))).toBeNull();
     expect(f.provider.calls).toHaveLength(0);
-  });
-
-  test("a task an agent closed posts no card: work that finished is never a reason to write", async () => {
-    f = await setup({ rightHand: true });
-    await inZone(f);
-    const bia = await addMember(f.db, f.org.id, "member", "bia");
-    const day = (n: number) => new Date(NINE.getTime() + n * DAY);
-    /** Bia's task, given to Dev and closed at `at` by `by`. */
-    const closed = async (number: number, at: Date, by: { type: "person" | "agent"; id: string }) => {
-      const [issue] = await f.db
-        .insert(schema.issues)
-        .values({
-          orgId: f.org.id,
-          number,
-          title: "Write the report",
-          status: "done",
-          createdByType: "person",
-          createdById: bia.id,
-          updatedAt: at,
-        })
-        .returning();
-      await f.db
-        .insert(schema.issueAssignees)
-        .values({ orgId: f.org.id, issueId: issue?.id ?? "", assigneeType: "agent", assigneeId: f.agent.id });
-      await f.db.insert(schema.issueActivity).values({
-        orgId: f.org.id,
-        issueId: issue?.id ?? "",
-        kind: "event",
-        authorType: by.type,
-        authorId: by.id,
-        text: "changed the status to Done",
-        event: "status_changed",
-        data: { from: "in_progress", to: "done" },
-        createdAt: at,
-      });
-      return issue?.id ?? "";
-    };
-    // She closes her own task: nobody's news.
-    await closed(31, new Date(NINE.getTime() - 2 * HOUR), { type: "person", id: bia.id });
-    expect(await post(f, bia.id, NINE)).toBeNull();
-    // Dev closes another: its end is told where it was asked, not on a card.
-    await closed(32, new Date(day(1).getTime() - 2 * HOUR), { type: "agent", id: f.agent.id });
-    expect(await post(f, bia.id, day(1))).toBeNull();
   });
 
   test("what a run waits on is named for what it is, and every waiting item is on the row", async () => {

@@ -46,7 +46,7 @@ const SHELL = [
   "NewAgentProvider",
   "ComputerDialogProvider",
   "DetailsHost",
-  "AgentBrainPanelHost",
+  "WhoThinksHost",
   "OrgProvider",
 ];
 

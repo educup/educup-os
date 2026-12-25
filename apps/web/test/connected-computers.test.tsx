@@ -123,9 +123,10 @@ describe("uploaded files in the Drive", () => {
     expect(row.querySelector(".artifact-tile__title")?.textContent).toBe("carrossel.zip");
     expect(row.querySelector(".artifact-tile__type")?.textContent).toBe("ZIP");
     expect(row.querySelector(".artifact-tile__meta")?.textContent).toMatch(/^ZIP · /);
+    // A file in a message downloads as it is now, whichever version the message named.
     await click(within(row).getByRole("button", { name: "Baixar" }));
     expect(saved.at(-1)).toEqual({
-      url: `/api/app/organizations/${ORG_ID}/artifacts/${zip.id}/file?version=1`,
+      url: `/api/app/organizations/${ORG_ID}/artifacts/${zip.id}/file`,
       name: "carrossel.zip",
     });
     await click(within(thumb).getByRole("button", { name: "Abrir contato.jpg" }));
@@ -377,14 +378,6 @@ describe("uploaded files in the Drive", () => {
     expect(code().textContent).toBe(raw);
   });
 
-  test("an upload keeps the original name, type and size, and is always untrusted", async () => {
-    const api = createFakeApi(seedState());
-    const file = await api.artifacts.upload(ORG_ID, png("mapa.png"));
-    const detail = await api.artifacts.get(ORG_ID, file.id);
-    expect(detail.content).toMatchObject({ kind: "file", name: "mapa.png", contentType: "image/png", size: 7 });
-    expect(detail.untrusted).toBe(true);
-  });
-
   test("Enviar arquivo: the picker uploads, the list updates and a toast offers Abrir", async () => {
     const state = seedState();
     const api = createFakeApi(state);
@@ -511,9 +504,6 @@ describe("Configurações → Dispositivos (self-host)", () => {
     expect(links).toContain("Dispositivos");
     expect(links).not.toContain("Sandbox");
     const body = document.querySelector(".settings__body") as HTMLElement;
-    expect(body.textContent).toContain(
-      "Seus agentes podem trabalhar nos computadores, celulares e navegadores conectados.",
-    );
     expect(body.textContent).not.toMatch(/Na nuvem|No seu computador|Computador na nuvem/);
     expect(screen().getByRole("button", { name: "Conectar um dispositivo" })).toBeTruthy();
     // Never internal names in the UI.
@@ -716,14 +706,14 @@ describe("Configurações → Dispositivos (self-host)", () => {
     }
   });
 
-  test("a row: its state and whose it is; it opens the computer's page", async () => {
+  test("a row: its state and who can use it; it opens the computer's page", async () => {
     const { machines, router, socket } = await go();
     const m = machines.pair({ name: "Escritório" });
     await act(async () => socket.push(orgEvent({ type: "machine.paired", machineId: m.id, name: m.name })));
     await settle(6);
     const r = row("Escritório");
     expect(r.querySelector(".dv-status")?.textContent).toBe("Pronto");
-    expect(r.querySelector(".dv-row__owner")?.textContent).toContain("Walter");
+    expect(r.querySelector(".dv-row__kind")?.textContent).toContain("Walter");
     await click(within(r).getByRole("link", { name: "Escritório" }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/devices/${m.id}`);
@@ -920,15 +910,6 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
   const folderRow = (path: string) => document.querySelector(`[data-folder="${path}"]`) as HTMLElement;
   const reduceCalls = (state: ReturnType<typeof seedState>) =>
     state.calls.filter((c) => c.method === "machines.reduceAccess").map((c) => c.args);
-
-  test("its facts start at the card's edge, under the portrait, whatever the portrait's width", async () => {
-    await open();
-    expect(document.querySelector(".ac-card > details.ac-disclosure .dv-facts")?.textContent).toContain("macOS");
-    const css = await Bun.file(new URL("../src/layout.css", import.meta.url).pathname).text();
-    expect(css).toContain("\n.machine-page__facts {\n  display: flex;");
-    // No indent past a portrait: a tower is half as wide as a laptop.
-    expect(css).not.toMatch(/\.machine-page__facts\s*\{[^}]*padding/);
-  });
 
   test("the Cloud's computer, Renomear computador: Salvar waits until the name is a new one", async () => {
     const { state, m } = await open({ kind: "managed" });

@@ -956,6 +956,14 @@ describe("folders and tools on the machine (protocol 10)", () => {
     const cloud = machineAccessText({ ...own, tools: { claude: true, codex: true, commands: true } });
     expect(cloud).toContain("read and upload from your home");
     expect(cloud).not.toContain("request_folder_access");
+    const connected = machineAccessText({
+      ...own,
+      managed: false,
+      tools: { claude: true, codex: true, commands: true },
+    });
+    // Held on this fork (`SUDO_FOLLOWS_LEVEL`): sudo doesn't follow the approvals level, so nobody is told it does.
+    for (const said of [connected, cloud]) expect(said).not.toContain("sudo");
+    expect(text).not.toContain("sudo");
     expect(cloud.length).toBeLessThan(
       machineAccessText({ ...own, managed: false, tools: { claude: true, codex: true, commands: true } }).length,
     );

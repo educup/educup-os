@@ -77,3 +77,22 @@ did, and takes the project, the GitHub filter and the order from the view.
 The banner that said how a project syncs with GitHub is a small button before the projects' chip: the mark with the state
 in its corner, by its shape and its color, in full in its name and its tip, and the rest behind a press. Who may connect a
 project has the button's room there with no project chosen, so choosing one moves nothing.
+
+## Addendum, 2026-12-24: the views are the only tabs, and "Assigned to me" is a filter
+
+Over the views stood three more tabs: My tasks, Team tasks and Agent missions. The first two were a filter by another
+name, asked for again on every visit and never part of a view, and the third left for another page.
+
+1. **The three tabs are gone.** Tasks opens on its views, "My view" being every task until its person filters it.
+2. **"Assigned to me" is a part of the view** (`assignedToMe`), one more of its assignees: the tasks of whoever reads it.
+   On a shared view each person sees their own. It is stored apart from `assignees`, whose keys name one person, so an
+   older app that doesn't know it shows the view's other filters and leaves it as it is. A person can still be picked by
+   name, oneself too: on a view everyone sees that is another filter.
+3. **A person's own tasks are read apart too** while it is on: the list of tasks stops at the latest ones, and theirs may
+   be older.
+4. **Home's links to my tasks and to what is due today keep `?scope=mine`**, a filter of that visit and never a change to
+   the view. It shows as the same chip, which takes it off, and opening a view leaves it.
+5. **The missions have a page of their own** (`/missions`) and a tool in the sidebar, beside the tasks, to move or put in
+   More as the others. A link to their old tab in Threads goes on to it.
+6. **On the phone, whose tasks they are is the view's own**, "My view" included, as its project is. Missions are a row of
+   More and of You.

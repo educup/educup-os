@@ -1,5 +1,5 @@
+import { clipText } from "./clip-text";
 import { plainLines } from "./markdown";
-import { clipText } from "./widgets/spec";
 
 /**
  * The bracketed line the server opens a mention it relays to an agent outside the conversation with ("[@ada

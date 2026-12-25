@@ -7,7 +7,8 @@
 // The turn's prompt drives the app-server: "TOOLS" (a command, an edit, our
 // bridge's call, a message whole and one streamed), "WAIT" (stays in progress
 // until steered or interrupted), "WAIT_END" (ends the turn when steered, then
-// refuses the steer as the real CLI does), "LIMIT" (usage limit), "CRASH"
+// refuses the steer as the real CLI does), "LIMIT" (usage limit), "ROUTING_401"
+// (ChatGPT refuses the sign-in before the model request), "CRASH"
 // (exits mid-turn), "APPROVE <command>" (asks the runner to approve the
 // command, answers with the decision), "APPROVE_FILE <path>" (the same for a
 // change of that file), "RATE" (the plan's windows moved:
@@ -186,7 +187,19 @@ function appServer() {
           data: [
             ...(process.env.FAKE_CODEX_MODELS
               ? [
-                  { id: "gpt-9-nova", model: "gpt-9-nova", displayName: "GPT-9 Nova", hidden: false, isDefault: true },
+                  {
+                    id: "gpt-9-nova",
+                    model: "gpt-9-nova",
+                    displayName: "GPT-9 Nova",
+                    hidden: false,
+                    isDefault: true,
+                    supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra"].map(
+                      (reasoningEffort) => ({
+                        reasoningEffort,
+                        description: "",
+                      }),
+                    ),
+                  },
                   { id: "gpt-9-hidden", model: "gpt-9-hidden", displayName: "Hidden", hidden: true },
                   { id: "gpt-9-nova-mini", displayName: "GPT-9 Nova Mini" },
                 ]
@@ -327,6 +340,13 @@ function appServer() {
             additionalDetails: null,
           });
         }
+        if (/\bROUTING_401\b/.test(prompt)) {
+          return complete("failed", {
+            message: "workspace routing discovery unauthorized (401)",
+            codexErrorInfo: "other",
+            additionalDetails: null,
+          });
+        }
         if (/\bIMAGE\b/.test(prompt)) {
           // Its own image tool: started, then done with the picture's bytes and a saved file this process can't read.
           const ig = { type: "imageGeneration", id: "ig_1", status: "inProgress", revisedPrompt: null, result: "" };
@@ -340,6 +360,81 @@ function appServer() {
             savedPath: "/nowhere/generated_images/ig_1.png",
           });
           message("m-img", "Here it is.", true);
+          usage(100, 0, 10);
+          return complete("completed");
+        }
+        if (/\bREFUSED\b/.test(prompt)) {
+          // Codex's automatic review (`item/autoApprovalReview/*`) and its own MCP approval refuse calls the runner
+          // never hears of, as codex-cli 0.169.1's generated types say them.
+          const review = (reviewId, targetItemId, status, rationale, action) => {
+            const at = { threadId: THREAD, turnId: active.id, startedAtMs: 1, reviewId, targetItemId, action };
+            note("item/autoApprovalReview/started", {
+              ...at,
+              review: { status: "inProgress", riskLevel: null, userAuthorization: null, rationale: null },
+            });
+            note("item/autoApprovalReview/completed", {
+              ...at,
+              completedAtMs: 2,
+              decisionSource: "agent",
+              review: { status, riskLevel: "high", userAuthorization: "unknown", rationale },
+            });
+          };
+          const cmd = {
+            type: "commandExecution",
+            id: "c-r",
+            command: '/bin/zsh -lc "rm -rf build"',
+            cwd: params.cwd ?? "",
+            processId: null,
+            status: "inProgress",
+            commandActions: [],
+            aggregatedOutput: null,
+            exitCode: null,
+            durationMs: null,
+          };
+          item("item/started", cmd);
+          review("r-1", "c-r", "denied", `Deletes files outside the task. ${"x".repeat(900)}`, {
+            type: "command",
+            source: "shell",
+            command: '/bin/zsh -lc "rm -rf build"',
+            cwd: params.cwd ?? "",
+          });
+          item("item/completed", { ...cmd, status: "declined" });
+          // Allowed: nothing to record.
+          review("r-2", null, "approved", "Fine.", {
+            type: "networkAccess",
+            target: "https://example.com",
+            host: "example.com",
+            protocol: "https",
+            port: 443,
+          });
+          const mcp = (id, tool, status, error, result) =>
+            item("item/completed", {
+              type: "mcpToolCall",
+              id,
+              server: "agenteschat_agentes",
+              tool,
+              status,
+              arguments: {},
+              result,
+              error: error ? { message: error } : null,
+            });
+          // Refused by the review, then failed: recorded once.
+          review("r-3", "t-r", "timedOut", null, {
+            type: "mcpToolCall",
+            server: "agenteschat_agentes",
+            toolName: "send_message",
+            connectorId: null,
+            connectorName: null,
+            toolTitle: null,
+          });
+          mcp("t-r", "send_message", "failed", "This action was rejected due to unacceptable risk.", null);
+          // Declined by Codex's own MCP approval, before our bridge.
+          mcp("t-d", "post_file", "failed", "user rejected MCP tool call", null);
+          // Reached our bridge and failed there: the server recorded it.
+          mcp("t-f", "search", "failed", "permission denied", { content: [], structuredContent: null });
+          // Another MCP server's own error (Codex prefixes it): it reached that server, so not Codex's refusal.
+          mcp("t-s", "query", "failed", 'tool call error: McpError(ErrorData { message: "access denied" })', null);
+          message("m-r", "The automatic review refused that.", true);
           usage(100, 0, 10);
           return complete("completed");
         }

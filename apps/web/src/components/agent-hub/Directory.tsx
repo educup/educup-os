@@ -22,6 +22,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory } from "@/hooks/useDirectory";
+import { usePageTitle } from "@/lib/page-title";
 import { AgentAvatar } from "../AgentAvatar";
 import { ExternalAgentsSection } from "../ExternalAgents";
 import { ErrorState, LoadingList } from "../Loading";
@@ -33,6 +34,7 @@ import "./directory.css";
 export function Directory() {
   const { org } = useOrg();
   const { t } = useTranslation();
+  usePageTitle([t("shell.agents")]);
   const dir = useDirectory(org.id);
   const all = useAllAgents(org.id);
   const start = useNewAgent();
@@ -58,7 +60,7 @@ export function Directory() {
           !org.deletion &&
           start && (
             <Button icon="plus" variant="primary" onClick={() => start.open()}>
-              {t("sidebarAgents.newAgent")}
+              {t("shell.createAgent")}
             </Button>
           )
         }
@@ -94,7 +96,7 @@ export function Directory() {
       ) : !shown.length ? (
         <EmptyState
           size="panel"
-          title={needle ? t("agentPicker.empty", { q }) : t("agentHubWeb.emptyDirectory")}
+          title={needle ? t("common.noMatch", { q }) : t("agentHubWeb.emptyDirectory")}
           actions={
             (needle || filter !== "all") && (
               <Button
@@ -193,15 +195,11 @@ export function Start({
   canCreate: boolean;
 }) {
   const { t } = useTranslation();
+  usePageTitle([t("shell.agents")]);
   const [external, set] = useState(!canCreate);
   if (external) return <ExternalAgentsSection start onDone={onClose} />;
   return (
-    <Dialog
-      open
-      title={t("sidebarAgents.newAgent")}
-      closeLabel={t("common.close")}
-      onOpenChange={(v) => !v && onClose()}
-    >
+    <Dialog open title={t("shell.createAgent")} closeLabel={t("common.close")} onOpenChange={(v) => !v && onClose()}>
       <DialogBody className="hub-stack">
         <Card className="hub-stack">
           <Button icon="plus" variant="primary" onClick={onCreate}>

@@ -13,6 +13,7 @@ import {
   ORG_ID,
   seedDm,
   seedState,
+  withChatPrefs,
   withRightHand,
 } from "./fake-api";
 import { headerSearchBox, renderApp, screen, settle } from "./render";
@@ -63,7 +64,12 @@ describe("who the DM is with, one button", () => {
     expect([head(header), tail(header), tip(header)]).toEqual(["Dev", " · de João", "Dev · de João"]);
     cleanup();
     header = await go(withRightHand(seedState()), `dm/agent/${LODI_ID}`);
-    expect([head(header), tail(header)]).toEqual(["seu braço direito", " · age com as suas permissões"]);
+    // The right hand: what it is stays, how it works goes to the tip.
+    expect([head(header), tail(header), tip(header)]).toEqual([
+      "seu braço direito",
+      " · age com os seus acessos, só lembra da sua conversa",
+      "seu braço direito · age com os seus acessos, só lembra da sua conversa",
+    ]);
   });
 
   test("a person's opens their profile card, as their name in a message does", async () => {
@@ -138,7 +144,7 @@ describe("the DM's search is the channel's, held to the DM", () => {
     await click(within(panel).getByRole("button", { name: "Ir para a mensagem de Ada" }));
     expect(screen().queryByRole("complementary", { name: "Resultados da busca" })).toBeNull();
     const row = document.querySelector(`article[data-message-id="m-${dm}"]`);
-    expect(row?.classList.contains("ac-msg--focus")).toBe(true);
+    expect(row?.hasAttribute("data-message-focus")).toBe(true);
   });
 
   test("a DM opened for the first time, after the DM list loaded, holds its search to it too", async () => {
@@ -151,6 +157,7 @@ describe("the DM's search is the channel's, held to the DM", () => {
     await settle(8);
     // The DM's own: the channel it was opened from is kept in the page, unseen.
     const box = headerSearchBox();
+    expect(box.getAttribute("placeholder")).toBe("Buscar nesta conversa");
     await act(async () => fireEvent.change(box, { target: { value: "zebra" } }));
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
     await act(() => new Promise((r) => setTimeout(r, 300)));
@@ -164,7 +171,7 @@ describe("where Lodi's name comes from", () => {
   const story = "O nome vem de lodestar, a estrela que guia os navegantes.";
   const cardOf = async (state: FakeState) => {
     seedDm(state, { type: "agent", id: LODI_ID });
-    await go(state, `dm/agent/${LODI_ID}`);
+    await go(withChatPrefs(state, { dmStyle: "comfortable" }), `dm/agent/${LODI_ID}`);
     await click(document.querySelector("article .profile-trigger--name") as HTMLElement);
     return screen().getByRole("dialog", { name: "Perfil" });
   };

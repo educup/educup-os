@@ -157,10 +157,9 @@ const findIn = (data: NotificationPages, id: string) => {
 };
 
 /**
- * One item changed (a live event, or my own action): it leaves every page,
- * comes back in place on the first page when it still matches the filter,
- * and the counts move. `before` is the item as known anywhere (another
- * filter's list) when this list doesn't have it.
+ * Keep an existing row in place when only its read state changes. Moving it behind
+ * others with the same timestamp would make keyboard navigation skip the next row.
+ * New or reordered items enter on the first page. `before` may come from another filter.
  */
 export function upsertInPages(
   data: NotificationPages,
@@ -169,15 +168,27 @@ export function upsertInPages(
   before?: AppNotification,
   now = Date.now(),
 ): NotificationPages {
-  const old = findIn(data, item.id) ?? before;
-  const [first, ...rest] = data.pages.map((p) => ({ ...p, items: p.items.filter((n) => n.id !== item.id) }));
+  const compare = filter === "done" ? compareDone : compareNotifications;
+  const visible = matchesFilter(item, filter, now);
+  let current: AppNotification | undefined;
+  let placed = false;
+  const [first, ...rest] = data.pages.map((p) => {
+    const items: AppNotification[] = [];
+    for (const n of p.items) {
+      if (n.id !== item.id) items.push(n);
+      else if (!current) {
+        current = n;
+        placed = visible && compare(n, item) === 0;
+        if (placed) items.push(item);
+      }
+    }
+    return { ...p, items };
+  });
   if (!first) return data;
-  const items = matchesFilter(item, filter, now)
-    ? [...first.items, item].sort(filter === "done" ? compareDone : compareNotifications)
-    : first.items;
+  const items = visible && !placed ? [...first.items, item].sort(compare) : first.items;
   return {
     ...data,
-    pages: [{ ...first, items, counts: countsDelta(first.counts, old, item, now) }, ...rest],
+    pages: [{ ...first, items, counts: countsDelta(first.counts, current ?? before, item, now) }, ...rest],
   };
 }
 
@@ -259,6 +270,7 @@ export function workspaceHeadline(n: Pick<AppNotification, "kind" | "latest">) {
   if (n.kind === "alert") return "alerts.notice" as const;
   if (n.kind === "computer_ready") return "computerSetup.notification.ready" as const;
   if (n.kind === "composio_limit") return "connectors.composio.limitNotice" as const;
+  if (n.kind === "platform_ai_refused") return "billing.platformAiRefused" as const;
   if (n.kind === "computer_disk_full") return "machines.shared.diskFullNotice" as const;
   if (n.kind === "computer_no_chrome") return "machines.chromeMissingNotice" as const;
   if (n.kind === "agents_no_internet")
@@ -316,6 +328,11 @@ export const TEAM_WATCH_CAUSES = [
   "budget_out",
   "budget_low",
   "computer",
+  // Where the team trips over itself (`team-friction.ts`).
+  "access_gap",
+  "always_candidate",
+  "routines_orphaned",
+  "plan_limit",
 ] as const;
 export type TeamWatchCause = (typeof TEAM_WATCH_CAUSES)[number];
 
@@ -330,6 +347,10 @@ const TEAM_WATCH_ACT = {
   budget_out: "budget",
   budget_low: "budget",
   computer: "computer",
+  access_gap: "access",
+  always_candidate: "approvals",
+  routines_orphaned: "routines",
+  plan_limit: "plan",
 } as const satisfies Record<TeamWatchCause, string>;
 
 /**
@@ -456,7 +477,11 @@ export type OpenTarget =
   | { to: "/org/$orgId/threads/$threadId"; params: { threadId: string }; search?: { m: string } }
   | { to: "/org/$orgId/c/$channelId"; params: { channelId: string }; search?: { m: string } }
   | { to: "/org/$orgId/dm/agent/$agentId"; params: { agentId: string }; search?: { m: string } }
-  | { to: "/org/$orgId/agents/$agentId"; params: { agentId: string }; search?: { sec: "brain"; brain?: "model" } }
+  | {
+      to: "/org/$orgId/agents/$agentId";
+      params: { agentId: string };
+      search?: { sec: "brain" | "audience"; brain?: "model" };
+    }
   | { to: "/org/$orgId/dm/person/$userId"; params: { userId: string }; search?: { m: string } }
   | { to: "/org/$orgId/issues/$number"; params: { number: string }; search?: { m: string } }
   | { to: "/org/$orgId/drive/$fileId"; params: { fileId: string }; search?: { m: string } }
@@ -464,7 +489,6 @@ export type OpenTarget =
   | { to: "/org/$orgId/approvals"; search?: { open: string } }
   | { to: "/org/$orgId/notifications"; search: { filter: "proposals" } }
   | { to: "/org/$orgId/routines"; search?: { open: string } }
-  | { to: "/org/$orgId/threads"; search: { tab: "missions" } }
   | { to: "/org/$orgId/settings/computers/$machineId"; params: { machineId: string } }
   | {
       to: "/org/$orgId/settings/$section";
@@ -474,7 +498,6 @@ export type OpenTarget =
           | "computers"
           | "members"
           | "invites"
-          | "usage"
           | "connectors"
           | "billing"
           | "approvals"
@@ -485,8 +508,22 @@ export type OpenTarget =
     }
   | { to: "/org/$orgId/home"; search?: { widget: string } }
   | { to: "/org/$orgId/dashboards" }
+  | { to: "/org/$orgId/missions" }
   | { to: "/org/$orgId/dashboards/$dashboardId"; params: { dashboardId: string }; search?: { widget: string } }
+  | {
+      to: "/org/$orgId/settings/$section";
+      params: { section: "usage" };
+      /** IA e uso's tab: the accounts, what was used (budgets too), or the people's months, one person's open. */
+      search: { tab: "accounts" | "usage" | "people" } | { person: string };
+    }
   | { to: "/org/$orgId/settings/$section"; params: { section: "skills" }; search?: { skill: string } };
+
+type AiAndUsage = Extract<OpenTarget, { params: { section: "usage" } }>;
+const aiAndUsage = (search: AiAndUsage["search"]): AiAndUsage => ({
+  to: "/org/$orgId/settings/$section",
+  params: { section: "usage" },
+  search,
+});
 
 /** A routine's trouble (ADR 0053): it opens in Rotinas, where its state says what happened and how to fix it. */
 export const ROUTINE_TROUBLE: ReadonlySet<NotificationKind> = new Set<NotificationKind>([
@@ -538,12 +575,26 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   // budget it is, the computer.
   const found = teamWatchOf(n);
   if (found) {
-    if (found.cause === "sign_in" || found.cause === "sign_in_soon" || found.cause === "sign_in_hold")
-      return { to: "/org/$orgId/settings/$section", params: { section: "usage" } };
+    if (
+      found.cause === "sign_in" ||
+      found.cause === "sign_in_soon" ||
+      found.cause === "sign_in_hold" ||
+      found.cause === "plan_limit"
+    )
+      return aiAndUsage({ tab: "accounts" });
+    // The team rubbing: one agent's opens its page (access, approvals); a dashboard's stopped routines, the routines;
+    // a wall several agents hit, the connections.
+    if (found.cause === "routines_orphaned") return { to: "/org/$orgId/routines" };
+    if (found.cause === "access_gap" || found.cause === "always_candidate") {
+      if (s.agentId) return { to: "/org/$orgId/agents/$agentId", params: { agentId: s.agentId } };
+      return found.cause === "access_gap"
+        ? { to: "/org/$orgId/settings/$section", params: { section: "connectors" } }
+        : { to: "/org/$orgId/approvals" };
+    }
     if (found.cause === "budget_out" || found.cause === "budget_low")
       return s.agentId
         ? { to: "/org/$orgId/agents/$agentId", params: { agentId: s.agentId } }
-        : { to: "/org/$orgId/settings/$section", params: { section: "usage" } };
+        : aiAndUsage({ tab: "usage" });
     if (found.cause === "computer")
       return s.machineId
         ? { to: "/org/$orgId/settings/computers/$machineId", params: { machineId: s.machineId } }
@@ -585,15 +636,13 @@ export function openTarget(n: AppNotification): OpenTarget | null {
         ? { to: "/org/$orgId/routines", search: { open: s.routineId } }
         : null;
   // The month's Composio calls are counted in Uso.
-  if (n.kind === "composio_limit") return { to: "/org/$orgId/settings/$section", params: { section: "usage" } };
+  if (n.kind === "composio_limit") return aiAndUsage({ tab: "usage" });
+  // Small decisions refused past the platform AI (ADR 0079): Plano e cobrança, where it is raised.
+  if (n.kind === "platform_ai_refused") return { to: "/org/$orgId/settings/$section", params: { section: "billing" } };
   // A person's limit (ADR 0141): who decides opens that person's month in Uso › Pessoas; the person, Seu uso.
   if (n.kind === "usage_limit") {
     const theirs = n.latest.statusTo === "reached" || n.latest.statusTo === "request";
-    return {
-      to: "/org/$orgId/settings/$section",
-      params: { section: "usage" },
-      ...(theirs && s.userId ? { search: { person: s.userId } } : {}),
-    };
+    return aiAndUsage(theirs && s.userId ? { person: s.userId } : { tab: "people" });
   }
   // The agent's model left its plan's list: its page, with "Quem pensa" open on its model to choose another.
   if (n.kind === "plan_model_dropped" && s.agentId)
@@ -602,9 +651,11 @@ export function openTarget(n: AppNotification): OpenTarget | null {
       params: { agentId: s.agentId },
       search: { sec: "brain", brain: "model" },
     };
+  // Only its owner talks to the agent now that someone else's plan left it: its page, on "Quem pode falar".
+  if (n.kind === "audience_narrowed" && s.agentId)
+    return { to: "/org/$orgId/agents/$agentId", params: { agentId: s.agentId }, search: { sec: "audience" } };
   // Someone gave an agent the person's plan: IA e uso, where their plans and the agents on them are.
-  if (n.kind === "plan_lent" || n.kind === "plan_serves")
-    return { to: "/org/$orgId/settings/$section", params: { section: "usage" } };
+  if (n.kind === "plan_lent" || n.kind === "plan_serves") return aiAndUsage({ tab: "accounts" });
   // An update of a skill from its link: the skill, in Skills.
   if (n.kind === "skill_update")
     return {
@@ -645,8 +696,13 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   // One in a code session's conversation (ADR 0215) opens the session on the Code page.
   if (s.codeSessionId) return { to: "/org/$orgId/code/$sessionId", params: { sessionId: s.codeSessionId } };
   // A routine that failed, paused or waits for its computer: the routine in Rotinas (its state and fix).
-  // What a routine found opens the agent's message in its conversation (below); without one, the routine.
-  if (ROUTINE_TROUBLE.has(n.kind) || (n.kind === "routine_finished" && !s.messageId && !s.threadId))
+  // What a routine found opens the agent's message in its conversation (below); without one, the routine. A routine
+  // that now runs as a script (ADR 0317) opens too, where its page says it with "Voltar ao agente".
+  if (
+    ROUTINE_TROUBLE.has(n.kind) ||
+    n.kind === "routine_script" ||
+    (n.kind === "routine_finished" && !s.messageId && !s.threadId)
+  )
     return s.routineId ? { to: "/org/$orgId/routines", search: { open: s.routineId } } : { to: "/org/$orgId/routines" };
   // An agent's answer or request in a DM opens the DM it was posted in, by its channel (that page opens the DM's own):
   // the agent that wrote it may not be the DM's, as with a delegated agent's report in the right hand's DM. One in a
@@ -658,7 +714,7 @@ export function openTarget(n: AppNotification): OpenTarget | null {
   if (s.threadId) return { to: "/org/$orgId/threads/$threadId", params: { threadId: s.threadId }, ...at };
   const channelId = channelOf(n);
   if (channelId) return { to: "/org/$orgId/c/$channelId", params: { channelId }, ...at };
-  if (s.missionId) return { to: "/org/$orgId/threads", search: { tab: "missions" } };
+  if (s.missionId) return { to: "/org/$orgId/missions" };
   return null;
 }
 

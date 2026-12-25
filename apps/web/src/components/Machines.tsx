@@ -21,6 +21,7 @@ import {
   canReduceAccess,
   codexSandboxNote,
   computerKind,
+  computerShape,
   computerState,
   folderName,
   hostDescKey,
@@ -59,7 +60,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOpenComputer } from "@/components/computer/open";
 import { MachineToolButton, useToolOneClick } from "@/components/devices/ToolOneClick";
@@ -69,6 +70,7 @@ import { SignedOutLines } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { OpenThisMacButton, ToolsOffHereNote, useIsThisMac } from "@/components/ThisMac";
 import { useDay, useTimed, useTimeWords } from "@/hooks/useAgo";
+import { Trans } from "@/i18n/Trans";
 import { useToast } from "@/lib/toast";
 import { BrowserProfilesCard } from "./browser/BrowserProfiles";
 import { MachineBrowserCard } from "./browser/MachineBrowserCard";
@@ -159,7 +161,7 @@ function MachineRow({
   return (
     <div className="ac-list__row machine-row ac-mediarow">
       <span className="machine-row__pic ac-mediarow__face">
-        <ComputerPortrait kind={computerKind(m.os)} state={stateOf(m)} />
+        <ComputerPortrait kind={computerShape(m)} state={stateOf(m)} />
       </span>
       <span className="ac-mediarow__head">
         <span className="list-title">
@@ -183,9 +185,7 @@ function MachineRow({
       <span className="ac-mediarow__end">
         <span className="machine-row__agents">
           {m.agents.length > 0 ? (
-            <span
-              className="row"
-              style={{ gap: 4 }}
+            <AvatarStack
               title={t("machines.usedBy", {
                 names: joinNames(
                   m.agents.map((a) => a.name),
@@ -196,7 +196,7 @@ function MachineRow({
               {m.agents.slice(0, 4).map((a) => (
                 <AgentAvatar key={a.id} agentId={a.id} size="sm" name={a.name} />
               ))}
-            </span>
+            </AvatarStack>
           ) : (
             <span className="small muted">{t("machines.noAgents")}</span>
           )}
@@ -985,7 +985,7 @@ export function MachinePage({ machineId }: { machineId: string }) {
       {back}
       <Card aria-labelledby="sec-machine">
         <div className="row machine-page__head">
-          <ComputerPortrait className="machine-page__icon" kind={computerKind(m.os)} state={stateOf(m)} size={96} />
+          <ComputerPortrait className="machine-page__icon" kind={computerShape(m)} state={stateOf(m)} size={96} />
           <span className="list-col machine-page__title">
             {managed ? <ComputerTitle name={title}>{heading}</ComputerTitle> : heading}
             {/* One status word: paused outranks online. */}

@@ -8,7 +8,7 @@ import { nextLabel } from "@agenteschat/client/lib/format";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
-import { renderApp, screen, settle } from "./render";
+import { openRoutine, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -116,12 +116,10 @@ describe("actions approved ahead, on one shared card", () => {
   test("each waiting item says it approves a future action, and when", async () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(twoAhead("pending")) });
     await settle(4);
-    // Two waiting requests of one kind fold into one run; unfolded, each still says it for itself.
-    await click(
-      within(screen().getByRole("group", { name: "Pedido de aprovação" })).getByRole("button", { name: "Ver cada um" }),
-    );
+    // One line each; its details say it for itself.
     expect(items()).toHaveLength(2);
     for (const item of items()) {
+      await click(within(item).getByRole("button", { name: "Ver detalhes" }));
       expect(item.textContent).toContain(`Aprova uma ação futura: roda sozinha ${WHEN}, sem pedir de novo`);
     }
   });
@@ -250,12 +248,7 @@ describe("an action approved ahead, on its routine's page", () => {
     };
     await renderApp(`/org/${ORG_ID}/routines`, { api });
     await settle(8);
-    await click(
-      within(screen().getByRole("article", { name: "Post de lançamento" })).getByRole("button", {
-        name: "Post de lançamento",
-      }),
-    );
-    const panel = screen().getByRole("dialog", { name: "Post de lançamento" });
+    const panel = await openRoutine("Post de lançamento");
     const section = within(panel).getByText("Preparado para depois").closest("section") as HTMLElement;
     expect(section.textContent).toContain(SHOWN);
     // On its routine's page, in the routine's zone like the rest of its times.

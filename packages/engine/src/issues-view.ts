@@ -97,7 +97,7 @@ export const ISSUE_COLUMN_WIDTHS = {
   criteria: { base: 88, min: 72, max: 220 },
   pullRequest: { base: 116, min: 80, max: 320 },
   assignee: { base: 160, min: 120, max: 360 },
-  stage: { base: 116, min: 80, max: 320 },
+  stage: { base: 124, min: 80, max: 320 },
   sprint: { base: 112, min: 80, max: 320 },
   fields: { base: 120, min: 80, max: 360 },
 } as const satisfies Record<"title" | IssueCardField, { base: number; min: number; max: number }>;
@@ -120,6 +120,8 @@ export type IssuesView = {
   github: string;
   /** Only tasks with one of these assignees (empty: every task). */
   assignees: string[];
+  /** The reader's own tasks too, whoever reads: on a shared view each person sees theirs. */
+  assignedToMe: boolean;
   /** Only tasks with one of these priorities (empty: every task). */
   priorities: (typeof ISSUES_VIEW_PRIORITIES)[number][];
   /** Only tasks with one of these labels (empty: every task). */
@@ -158,6 +160,7 @@ export const ISSUES_VIEW_DEFAULT: IssuesView = {
   project: "",
   github: "",
   assignees: [],
+  assignedToMe: false,
   priorities: [],
   labels: [],
   sprints: [],
@@ -244,6 +247,7 @@ export function issuesViewOf(raw: unknown): IssuesView {
     assignees: [
       ...new Set(assignees.filter((a): a is string => typeof a === "string" && ISSUES_VIEW_ASSIGNEE.test(a))),
     ].slice(0, ISSUES_VIEW_MAX_ASSIGNEES),
+    assignedToMe: v.assignedToMe === true,
     priorities: ISSUES_VIEW_PRIORITIES.filter((p) => priorities.includes(p)),
     labels: [
       ...new Set(

@@ -14,6 +14,7 @@ import {
   schema,
   sql,
 } from "@agenteschat/db";
+import { agentMailFor } from "./agent-mail/addresses";
 import { AUDIENCE_MODES, personalActivityVisibleSql } from "./audience";
 import { connectorKeyOf } from "./connector-usage";
 import { CUSTOM_PREFIX } from "./connectors/custom";
@@ -37,6 +38,7 @@ import {
 } from "./operator-paging";
 import { fileHeldFromSql } from "./personal-agents/admit";
 import { personalAuditVisibleSql } from "./personal-agents/audit";
+import { RETIRE_REASONS } from "./routine-scripts/store";
 import { systemStopReason } from "./runs";
 
 /**
@@ -47,7 +49,9 @@ import { systemStopReason } from "./runs";
  */
 
 const {
+  agentAddresses,
   agentConsultations,
+  agentMailItems,
   agentQuestions,
   approvals,
   auditLog,
@@ -58,9 +62,54 @@ const {
   dbConnections,
   mailAccounts,
   routineRuns,
+  routineScripts,
   routines,
   secretRequests,
 } = schema;
+
+// ── Agents' own email ────────────────────────────────────────────────────────
+
+export const OPERATOR_AGENT_MAIL_DAYS = 7;
+
+/**
+ * How many addresses the workspace's agents have, by state, and what became of the emails of the last days: counts,
+ * never an address. Null where agents have no email (ADR 0354).
+ */
+export async function agentMailCounts(db: Database, orgId: string) {
+  if (!agentMailFor(orgId)) return null;
+  const n = (where: SQL) => sql<number>`(count(*) filter (where ${where}))::int`;
+  const { state, enabled, isCurrent } = agentAddresses;
+  const items = agentMailItems;
+  const [[addresses], [emails]] = await Promise.all([
+    db
+      .select({
+        on: n(sql`${enabled} and ${state} = 'ready'`),
+        off: n(sql`not ${enabled}`),
+        creating: n(sql`${enabled} and ${state} = 'creating'`),
+        failed: n(sql`${enabled} and ${state} = 'failed'`),
+      })
+      .from(agentAddresses)
+      .where(and(eq(agentAddresses.orgId, orgId), isCurrent)),
+    db
+      .select({
+        received: n(sql`${items.direction} = 'in'`),
+        held: n(sql`${items.direction} = 'in' and ${items.state} = 'held'`),
+        sent: n(sql`${items.direction} = 'out' and ${items.state} in ('sent', 'delivered', 'bounced', 'complained')`),
+        bounced: n(sql`${items.direction} = 'out' and ${items.state} = 'bounced'`),
+        complained: n(sql`${items.direction} = 'out' and ${items.state} = 'complained'`),
+      })
+      .from(agentMailItems)
+      .where(
+        and(
+          eq(items.orgId, orgId),
+          inArray(items.direction, ["in", "out"]),
+          gt(items.at, sql`now() - make_interval(days => ${OPERATOR_AGENT_MAIL_DAYS})`),
+        ),
+      ),
+  ]);
+  if (!addresses || !emails) return null;
+  return { addresses, emails };
+}
 
 // ── Connections ──────────────────────────────────────────────────────────────
 
@@ -248,8 +297,11 @@ const gained = (before: unknown, now: unknown) => {
   return new Set(stringsOf(now).filter((id) => !had.has(id))).size;
 };
 
-/** How an audience changed other than by a save of it. */
-const AUDIENCE_VIA = ["invitation"] as const;
+/**
+ * How an audience changed other than by a save of it: an invitation (ADR 0184), or someone else's plan leaving the
+ * agent, back on its owner's own sign-in (`plan_left`, ADR 0059 §3).
+ */
+const AUDIENCE_VIA = ["invitation", "plan_left"] as const;
 
 /**
  * The facts an entry's `details` give, for the actions named here and no other: each key is read by its name and
@@ -432,7 +484,7 @@ export async function operatorAsks(db: Database, orgId: string, query: OperatorA
   const more = query.limit + 1;
   type Asked = { orgId: unknown; id: unknown; createdAt: unknown; status: unknown };
   /** Where a kind's rows are in the page asked for, and their time as it orders them. */
-  const asked = (kind: AskKind, t: Asked, agent: unknown, run: unknown) => {
+  const askedWhere = (kind: AskKind, t: Asked, agent: unknown, run: unknown) => {
     const at = ms(t.createdAt);
     const waiting = sql`${t.status}::text in (${sql.join(
       WAITING[kind].map((s) => sql`${s}`),
@@ -450,11 +502,11 @@ export async function operatorAsks(db: Database, orgId: string, query: OperatorA
     );
     return { at, where, wanted: !query.kind || query.kind === kind };
   };
-  const approval = asked("approval", approvals, approvals.agentId, approvals.runId);
-  const question = asked("question", agentQuestions, agentQuestions.agentId, agentQuestions.runId);
-  const secret = asked("secret", secretRequests, secretRequests.agentId, secretRequests.runId);
-  const handoff = asked("handoff", browserHandoffs, browserHandoffs.agentId, browserHandoffs.runId);
-  const consultation = asked(
+  const approval = askedWhere("approval", approvals, approvals.agentId, approvals.runId);
+  const question = askedWhere("question", agentQuestions, agentQuestions.agentId, agentQuestions.runId);
+  const secret = askedWhere("secret", secretRequests, secretRequests.agentId, secretRequests.runId);
+  const handoff = askedWhere("handoff", browserHandoffs, browserHandoffs.agentId, browserHandoffs.runId);
+  const consultation = askedWhere(
     "consultation",
     agentConsultations,
     agentConsultations.askerAgentId,
@@ -610,11 +662,47 @@ export const OPERATOR_ROUTINE_RUNS = 5;
 const ROUTINE_ID = sql.raw(`"routines"."id"`);
 // Never `summary` nor `event`: what the run reported, and the call or the message that fired it.
 const LAST_RUNS = sql`(select r.id, r.at, r.trigger, r.status, r.code, r.agent_run_id, r.message_id, r.finished_at
-  from ${routineRuns} r where r.routine_id = ${ROUTINE_ID}
+  from ${routineRuns} r where r.routine_id = ${ROUTINE_ID} and r.org_id = "routines"."org_id"
   order by r.at desc limit ${OPERATOR_ROUTINE_RUNS}) fired`;
 
 /** Five or six fields of digits, names and cron's own signs: anything else in a schedule's place reads as absent. */
 const CRON = /^[\w*/,?#-]+(?: [\w*/,?#-]+){4,5}$/;
+
+/** The last attempt may have fallen out of the five recent firings. Its trace has the result. */
+async function scriptProgress(db: Database, orgId: string, ids: string[]) {
+  const s = sql.raw('"routine_scripts"');
+  const latest =
+    ids.length === 0
+      ? []
+      : await db
+          .selectDistinctOn([routineScripts.routineId], {
+            routineId: routineScripts.routineId,
+            status: routineScripts.status,
+            agreements: routineScripts.agreements,
+            failuresInRow: routineScripts.failuresInRow,
+            finished: routineScripts.finished,
+            escalated: routineScripts.escalated,
+            retiredReason: routineScripts.retiredReason,
+            sourceRunId: routineScripts.sourceRunId,
+            lastAttemptRunId: sql<string | null>`(select r.agent_run_id from ${routineRuns} r
+              where r.org_id = ${s}.org_id and r.routine_id = ${s}.routine_id
+                and r.created_at >= ${s}.created_at and r.created_at <= coalesce(${s}.retired_at, 'infinity'::timestamptz)
+                and r.script->>'scriptId' = ${s}.id::text
+              order by r.created_at desc, r.id desc limit 1)`,
+          })
+          .from(routineScripts)
+          .where(and(eq(routineScripts.orgId, orgId), inArray(routineScripts.routineId, ids)))
+          .orderBy(routineScripts.routineId, desc(routineScripts.createdAt), desc(routineScripts.id));
+  return new Map(
+    latest.map(({ routineId, status, retiredReason, ...counts }) => {
+      const known = listedOf(["shadow", "active", "retired"] as const, status);
+      return [
+        routineId,
+        known ? { ...counts, status: known, retiredReason: listedOf(RETIRE_REASONS, retiredReason) } : null,
+      ];
+    }),
+  );
+}
 
 /**
  * A workspace's routines, deleted ones too, newest first, in keyset pages: whose each is, when it runs (its schedule
@@ -637,6 +725,7 @@ export async function operatorRoutines(db: Database, orgId: string, query: PageQ
       timezone: routines.timezone,
       event: routines.event,
       active: routines.active,
+      scriptsAllowed: routines.scriptsAllowed,
       pausedReason: routines.pausedReason,
       // Named facts of where it delivers: a reminder's target also says whom it reminds.
       targetType: sql<string | null>`${routines.target}->>'type'`,
@@ -660,6 +749,8 @@ export async function operatorRoutines(db: Database, orgId: string, query: PageQ
     .orderBy(desc(at), desc(routines.id))
     .limit(query.limit + 1);
   const page = pageOf(rows, query.limit, (r) => [r.createdAt, r.id]);
+  const ids = page.items.map((r) => r.id);
+  const scripts = await scriptProgress(db, orgId, ids);
   const fired =
     page.items.length === 0
       ? []
@@ -678,12 +769,7 @@ export async function operatorRoutines(db: Database, orgId: string, query: PageQ
           })
           .from(routines)
           .innerJoinLateral(LAST_RUNS, sql`true`)
-          .where(
-            inArray(
-              routines.id,
-              page.items.map((r) => r.id),
-            ),
-          )
+          .where(and(eq(routines.orgId, orgId), inArray(routines.id, ids)))
           .orderBy(desc(sql`fired.at`));
   const runs = new Map<string, Omit<(typeof fired)[number], "routineId">[]>();
   for (const { routineId, ...run } of fired)
@@ -696,6 +782,7 @@ export async function operatorRoutines(db: Database, orgId: string, query: PageQ
       timezone: wordOf(r.timezone),
       event: codeOf(r.event),
       pausedReason: codeOf(r.pausedReason),
+      script: scripts.get(r.id) ?? null,
       target: {
         type: codeOf(targetType),
         channelId: uuidOf(targetChannelId),

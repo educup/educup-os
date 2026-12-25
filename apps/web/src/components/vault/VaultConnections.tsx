@@ -27,7 +27,6 @@ import {
   MoreMenu,
   Segmented,
   Select,
-  SettingNote,
 } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
 import { useState } from "react";
@@ -231,7 +230,6 @@ function ConnectForm({
           {t("common.cancel")}
         </Button>
       </span>
-      <SettingNote icon="lock">{t("vault.connections.sealed")}</SettingNote>
     </form>
   );
 }
@@ -299,6 +297,11 @@ function ConnectionRow({
         </span>
         {c.status === "error" && (
           <span className="small vlt-conn__fix">{t(`vault.connections.fix.${errorKey(c.errorCode)}`)}</span>
+        )}
+        {c.leftOut && (
+          <span className="small vlt-conn__fix">
+            {t(`vault.connections.leftOut.${c.leftOut.reason}`, { count: c.leftOut.count, name: c.name })}
+          </span>
         )}
         {vaultNoAgents(c.access) ? (
           <span className="connected-row__who vlt-conn__none small muted">

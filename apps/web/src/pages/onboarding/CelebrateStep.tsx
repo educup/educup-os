@@ -101,7 +101,7 @@ export function TeamWelcome({
       done: ai !== null,
       text:
         ai === null
-          ? t("onboarding.celebrate.connect")
+          ? t("connectAi.title.any")
           : ai
             ? t("onboarding.celebrate.aiDone", { label: ai })
             : t("onboarding.celebrate.aiDoneAny"),
@@ -140,7 +140,6 @@ export function TeamWelcome({
   return (
     <Box
       cover={<Photo cast={[agent]} person={person} say={say} />}
-      eyebrow={eyebrow}
       title={title}
       lead={leadFor(t("onboarding.celebrate.you"))}
       wayOut={

@@ -1,9 +1,10 @@
 import type { ConnectorDef } from "@agenteschat/client";
 import { brandLook } from "@agenteschat/client/lib/brand-look";
-import { personalAllowed } from "@agenteschat/client/lib/connected";
-import { connectorDescription, connectorName, scopeText } from "@agenteschat/client/lib/scopes";
-import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
+import { type ConnectedItem, personalAllowed } from "@agenteschat/client/lib/connected";
+import { availableMaestriComputers } from "@agenteschat/client/lib/maestri-pairing";
+import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useHeaderHeight } from "expo-router/react-navigation";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -11,19 +12,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Button,
   EmptyState,
-  GroupedFooter,
+  FacePile,
   GroupedHeader,
   GroupedList,
   GroupedRow,
   Icon,
-  type IconName,
-  IconTile,
   SkeletonList,
   Text,
-  useFontScale,
   useTheme,
 } from "@/ui";
 import { CoverBarBackdrop, CoverParallax, useCoverScroll } from "@/ui/cover";
+import { router } from "@/ui/navigation";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory } from "../shared/hooks";
@@ -31,33 +30,24 @@ import { PushedHeader } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { BrandArt } from "./BrandArt";
 import { ConnectorIcon } from "./ConnectorIcon";
-import { openCategory, openService, ShelfRow, useGallery } from "./ConnectorsScreen";
-import { openConnectForm, openConnection, useConnectNow } from "./connect";
-import {
-  capabilityLines,
-  categoryIcon,
-  connectChoices,
-  connectionOf,
-  galleryTiles,
-  relatedServices,
-  serviceFacts,
-} from "./logic";
+import { useGallery, useStoreWords } from "./ConnectorsScreen";
+import { openAddress, openConnectForm, openConnection, useConnectNow } from "./connect";
+import { connectChoices, connectionOf, galleryTiles, storeDetails } from "./logic";
+import { MaestriSheet } from "./MaestriSheet";
+import type { CodingTile } from "./plugins";
 
 /** The page's brand art, behind the bar and the mark, going into the page under it. */
 const SKY = 300;
 /** The service's mark over its art. */
 const MARK = 100;
-/** The height of a fact's icon or number at the default text size; it grows with the text. */
-const FACT_VALUE = 26;
 
 /**
  * A service of the catalog on a page of its own, pushed from its row in Conectores (or a category's, a search's, its
  * page's "Mais em …"): its mark in the middle of its brand's art (its mark in tilted rows, a brand color each, as the
  * web's service dialog), its name and what it is, then Conectar across the page, which goes straight to its sign-in
  * page, asking nothing (ADR 0016 addendum of 2026-12-10: a screen comes first only for a key), and, where there is
- * something to choose, "Configurações avançadas" under it (for whom, how to sign in). Under it the facts side by
- * side (its category, how many tools and how many ask for approval, who connects it, how one signs in), what
- * agents do with it (what always asks marked), the same facts as a grouped list, and the others of its category.
+ * something to choose, "Configurações avançadas" under it (for whom, how to sign in). Under it what agents do with
+ * it (what always asks said in its line) and the address it connects to.
  * Connected, the page says so, who uses it, and opens the connection's own screen. Whoever can't connect it reads who
  * does. Only what the catalog says: a vendor's server shows its tools once connected, so the page says they come then.
  */
@@ -73,7 +63,7 @@ function Service({ id, personal: fromPersonal }: { id: string; personal: boolean
   const { t } = useTranslation();
   const { colors } = useTheme();
   const g = useGallery(fromPersonal ? "personal" : "team");
-  const def = g.catalog.data?.connectors.find((d) => d.id === id);
+  const def = g.coding.find((app) => app.id === id) ?? g.catalog.data?.connectors.find((d) => d.id === id);
   if (!def)
     return (
       <View style={[styles.fill, { backgroundColor: colors.grouped }]}>
@@ -90,52 +80,277 @@ function Service({ id, personal: fromPersonal }: { id: string; personal: boolean
   return <Page def={def} g={g} />;
 }
 
-function Page({ def, g }: { def: ConnectorDef; g: ReturnType<typeof useGallery> }) {
+type Gallery = ReturnType<typeof useGallery>;
+
+/** All catalog entries have the same cover and sections. Only their connection flows differ. */
+function Page({ def, g }: { def: ConnectorDef | CodingTile; g: Gallery }) {
   const { t, i18n } = useTranslation();
+  const words = useStoreWords();
+  const existing = "provider" in def ? undefined : connectionOf(def, g.tabs.items);
+  const facts = storeDetails(t, (key) => i18n.exists(key), def, g.personal, !!existing);
+  const several = "provider" in def && def.targets.length > 1 ? def : null;
+  return (
+    <ServiceLayout
+      def={def}
+      name={words.name(def)}
+      line={words.text(def)}
+      action={
+        "provider" in def ? <CodingActions app={def} g={g} /> : <CatalogActions def={def} existing={existing} g={g} />
+      }
+    >
+      <GroupedList>
+        <GroupedRow label={t("connectors.store.howLabel")} value={facts.how} />
+        {facts.who ? (
+          <GroupedRow
+            label={t("connectors.who")}
+            {...(g.personal && !("provider" in def) ? { sub: facts.who, subLines: 0 } : { value: facts.who })}
+          />
+        ) : null}
+      </GroupedList>
+      {several ? (
+        <>
+          <GroupedHeader>{t("coding.storeManage")}</GroupedHeader>
+          <GroupedList>
+            {several.targets.map((target) => (
+              <GroupedRow
+                key={target.id}
+                label={target.name}
+                {...(target.reconnect
+                  ? { sub: t("connectors.composio.needsReconnect"), subTone: "amber" as const }
+                  : {})}
+                chevron
+                onPress={() => manageCoding(several, g, target.id)}
+              />
+            ))}
+          </GroupedList>
+        </>
+      ) : null}
+      <GroupedHeader>{t("mobile.connectors.page.canTitle")}</GroupedHeader>
+      <GroupedList>
+        {facts.can.map((l) => (
+          <GroupedRow
+            key={l.text}
+            label={l.asks && !l.said ? t("mobile.connectors.asks", { text: l.text }) : l.text}
+            labelLines={0}
+          />
+        ))}
+      </GroupedList>
+      {facts.after ? (
+        <>
+          <GroupedHeader>{facts.afterTitle ?? t("connectors.store.afterTitle")}</GroupedHeader>
+          <GroupedList>
+            <GroupedRow label={facts.after} labelLines={0} />
+          </GroupedList>
+        </>
+      ) : null}
+      {facts.host ? (
+        <>
+          <GroupedHeader>{t("mobile.connectors.page.address")}</GroupedHeader>
+          <GroupedList>
+            <GroupedRow label={facts.host} />
+          </GroupedList>
+        </>
+      ) : null}
+    </ServiceLayout>
+  );
+}
+
+function ConnectButton({ onPress, loading = false }: { onPress: () => void; loading?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.button}>
+      <Button
+        variant="primary"
+        size="md"
+        wide
+        label={t("mobile.connectors.connect")}
+        loading={loading}
+        onPress={onPress}
+      />
+    </View>
+  );
+}
+
+function Connected({
+  agentIds,
+  account,
+  reconnect,
+  onPress,
+}: {
+  agentIds: string[];
+  account: string | null;
+  reconnect: boolean;
+  onPress?: () => void;
+}) {
+  const { t } = useTranslation();
+  const { colors: c } = useTheme();
+  const dir = useDirectory();
+  const users = agentIds.filter((a) => dir.agentById.has(a));
+  return (
+    <>
+      {reconnect ? (
+        <Text variant="small" style={[styles.bold, { color: c.amberInk }]}>
+          {t("connectors.composio.needsReconnect")}
+        </Text>
+      ) : (
+        <View style={styles.connected}>
+          <Icon name="check" size={15} color={c.ok} />
+          <Text variant="small" style={[styles.bold, { color: c.ok }]}>
+            {t("mobile.connectors.page.connected")}
+          </Text>
+        </View>
+      )}
+      {users.length > 0 ? (
+        <View style={styles.users}>
+          <FacePile size={18} ground={c.grouped}>
+            {users.slice(0, 3).map((a) => (
+              <AgentFace key={a} agentId={a} size={18} live={false} />
+            ))}
+          </FacePile>
+          <Text variant="footnote" tone="muted" numberOfLines={1}>
+            {t("mobile.connectors.usedBy", {
+              count: users.length,
+              names: users.map((a) => dir.liveAgentName(a) ?? "").join(", "),
+            })}
+          </Text>
+        </View>
+      ) : account ? (
+        <Text variant="footnote" tone="muted" numberOfLines={1}>
+          {account}
+        </Text>
+      ) : null}
+      {onPress ? (
+        <View style={styles.button}>
+          <Button variant="secondary" size="md" wide label={t("mobile.connectors.page.open")} onPress={onPress} />
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+function CatalogActions({ def, g, existing }: { def: ConnectorDef; g: Gallery; existing: ConnectedItem | undefined }) {
+  const { t } = useTranslation();
+  const { org, tabs, personal, frozen, manages, members } = g;
+  const connectNow = useConnectNow();
+  if (existing) {
+    return (
+      <Connected
+        agentIds={existing.agentIds}
+        account={existing.account}
+        reconnect={existing.needsReconnect}
+        onPress={() => openConnection(existing.id)}
+      />
+    );
+  }
+  if (!galleryTiles([def], tabs.items)[0]?.opens) {
+    return (
+      <Text variant="small" tone="muted" style={styles.center}>
+        {t("mobile.connectors.soon")}
+      </Text>
+    );
+  }
+  if (frozen) return null;
+  if (!manages && !personalAllowed(def.id)) {
+    return (
+      <Text variant="small" tone="muted" style={styles.center}>
+        {t(modeKey(org, "mobile.connectors.adminsOnly"), { org: org?.name ?? "" })}
+      </Text>
+    );
+  }
+  const connect = () => void connectNow.run({ def, personal });
+  return (
+    <>
+      <ConnectButton onPress={connect} loading={connectNow.busy} />
+      {connectChoices(def, manages, members > 1) ? (
+        <Button
+          variant="text"
+          size="sm"
+          label={t("connectorUse.advanced")}
+          disabled={connectNow.busy}
+          onPress={() => openConnectForm({ def, personal }, { advanced: true })}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function manageCoding(app: CodingTile, g: Gallery, id: string) {
+  if (app.target === "computer") return g.openComputerApp(app.provider, id);
+  return openConnection(id);
+}
+
+function CodingActions({ app, g }: { app: CodingTile; g: Gallery }) {
+  const { t } = useTranslation();
+  const computer = app.target === "computer";
+  const pair = () =>
+    router.push({ pathname: "/settings/devices/connect", params: { kind: "app", codingApp: app.provider } });
+  const { query, add } = {
+    t3: { query: g.servers, add: () => openAddress({ codingApp: app.provider }) },
+    orca: { query: g.devices, add: pair },
+    maestri: {
+      query: g.maestri,
+      add: () => (availableMaestriComputers(g.maestri.data).length ? g.sheet.open(<MaestriSheet />) : pair()),
+    },
+  }[app.provider];
+  if (query.isLoading) return <SkeletonList rows={1} />;
+  if (query.isError && !query.data) return <LoadFailed onRetry={() => void query.refetch()} size="panel" />;
+  const canAdd = !g.frozen && (computer ? g.pair : g.manages && !g.personal);
+  if (!app.targets.length) {
+    return (
+      <>
+        {canAdd ? <ConnectButton onPress={add} /> : null}
+        {computer && g.devices.data?.devices.length ? (
+          <Button
+            variant="text"
+            size="sm"
+            label={t("coding.storeDevices")}
+            onPress={() => router.push("/settings/devices")}
+          />
+        ) : null}
+      </>
+    );
+  }
+  const only = app.targets.length === 1 ? app.targets[0] : undefined;
+  const users = computer
+    ? []
+    : g.tabs.items
+        .filter((item) => app.targets.some((target) => target.id === item.id))
+        .flatMap((item) => item.agentIds);
+  return (
+    <>
+      <Connected
+        agentIds={[...new Set(users)]}
+        account={only?.name ?? null}
+        reconnect={!app.connected}
+        {...(only ? { onPress: () => manageCoding(app, g, only.id) } : {})}
+      />
+      {canAdd ? (
+        <Button
+          variant="text"
+          size="sm"
+          label={t(computer ? "devices.connectComputer" : "connectors.detail.addAccount")}
+          onPress={add}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function ServiceLayout({
+  def,
+  name,
+  line,
+  action,
+  children,
+}: {
+  def: ConnectorDef | CodingTile;
+  name: string;
+  line: string;
+  action: ReactNode;
+  children: ReactNode;
+}) {
   const { colors: c, scheme } = useTheme();
   const insets = useSafeAreaInsets();
-  const dir = useDirectory();
-  const { org, tabs, personal, list, frozen, manages, members } = g;
-  const connectNow = useConnectNow();
-  const name = connectorName(t, def);
-  const line = connectorDescription(t, def);
-  const existing = connectionOf(def, tabs.items);
-  const opens = galleryTiles([def], tabs.items)[0]?.opens ?? false;
-  // As connecting assumes: the team's for who manages connectors, one's own for anyone.
-  const mayConnect = !frozen && (manages || personalAllowed(def.id));
-  const facts = serviceFacts(def);
-  const category = t(`connectors.category.${def.category}`);
-  // Who connects it: one's own (Pessoal, or anyone who doesn't manage connectors), whoever runs a personal workspace,
-  // or the team's admins.
-  const yours = personal || (!manages && personalAllowed(def.id));
-  const who = yours
-    ? t("mobile.connectors.page.whoYou")
-    : isPersonal(org)
-      ? t("mobile.connectors.page.whoRuns")
-      : t("mobile.connectors.page.whoAdmins", { org: org?.name ?? "" });
-  const how = t(`mobile.connectors.page.how.${facts.how}`);
-  const tr = t as unknown as (key: string) => string;
-  const caps = capabilityLines(
-    tr,
-    (k) => i18n.exists(k),
-    def,
-    (s) => scopeText(t, s).label,
-  );
-  // A vendor's server says nothing of its tools until it is connected: how they are handled then.
-  const lines =
-    caps.length > 0
-      ? caps
-      : [
-          { text: t("connectors.otherSteps.2"), asks: false, said: true },
-          { text: t("connectors.otherSteps.ask"), asks: true, said: true },
-        ];
-  const offered = galleryTiles(list, tabs.items)
-    .filter((x) => x.opens && !x.connected)
-    .map((x) => x.def);
-  const related = relatedServices(def, offered);
-  const users = (existing?.agentIds ?? []).filter((a) => dir.agentById.has(a));
-  const connect = () => void connectNow.run({ def, personal });
-  const choices = connectChoices(def, manages, members > 1);
   // The art moves with the page as every cover does: slower as it scrolls up, stretched into a pull down (never a
   // still band that leaves the page's gray above it). Once the art has gone from under the bar, the bar becomes its
   // own: the system draws that on iOS 26, the page elsewhere (`CoverBarBackdrop`), as on You and an agent's page.
@@ -173,203 +388,13 @@ function Page({ def, g }: { def: ConnectorDef; g: ReturnType<typeof useGallery> 
             <Text variant="small" tone="muted" style={styles.center} numberOfLines={3}>
               {line}
             </Text>
-            <View style={styles.act}>
-              {existing ? (
-                <>
-                  <View style={styles.connected}>
-                    <Icon name="check" size={15} color={c.ok} />
-                    <Text variant="small" style={[styles.bold, { color: c.ok }]}>
-                      {t("mobile.connectors.page.connected")}
-                    </Text>
-                  </View>
-                  {users.length > 0 ? (
-                    <View style={styles.users}>
-                      <View style={styles.faces}>
-                        {users.slice(0, 3).map((a, i) => (
-                          <View key={a} style={i > 0 ? [styles.over, { borderColor: c.grouped }] : null}>
-                            <AgentFace agentId={a} size={18} live={false} />
-                          </View>
-                        ))}
-                      </View>
-                      <Text variant="footnote" tone="muted" numberOfLines={1}>
-                        {t("mobile.connectors.usedBy", {
-                          count: users.length,
-                          names: users.map((a) => dir.liveAgentName(a) ?? "").join(", "),
-                        })}
-                      </Text>
-                    </View>
-                  ) : existing.account ? (
-                    <Text variant="footnote" tone="muted" numberOfLines={1}>
-                      {existing.account}
-                    </Text>
-                  ) : null}
-                  <View style={styles.button}>
-                    <Button
-                      variant="secondary"
-                      size="md"
-                      wide
-                      label={t("mobile.connectors.page.open")}
-                      onPress={() => openConnection(existing.id)}
-                    />
-                  </View>
-                </>
-              ) : !opens ? (
-                <Text variant="small" tone="muted" style={styles.center}>
-                  {t("mobile.connectors.soon")}
-                </Text>
-              ) : mayConnect ? (
-                <>
-                  <View style={styles.button}>
-                    <Button
-                      variant="primary"
-                      size="md"
-                      wide
-                      label={t("mobile.connectors.connect")}
-                      loading={connectNow.busy}
-                      onPress={connect}
-                    />
-                  </View>
-                  {choices ? (
-                    <Button
-                      variant="text"
-                      size="sm"
-                      label={t("connectorUse.advanced")}
-                      disabled={connectNow.busy}
-                      onPress={() => openConnectForm({ def, personal }, { advanced: true })}
-                    />
-                  ) : null}
-                </>
-              ) : frozen ? null : (
-                <Text variant="small" tone="muted" style={styles.center}>
-                  {/* A personal workspace's are whoever runs it, never "an admin of Personal" (ADR 0159). */}
-                  {t(modeKey(org, "mobile.connectors.adminsOnly"), { org: org?.name ?? "" })}
-                </Text>
-              )}
-            </View>
+            <View style={styles.act}>{action}</View>
           </View>
         </View>
 
-        {/* The facts, sharing the page's width, their words wrapping (sliding sideways, the fourth was cut at the
-            screen's edge): what it is, what it brings, who connects it, how one signs in. */}
-        <View style={[styles.facts, { borderColor: c.separator }]}>
-          <Fact
-            label={t("mobile.connectors.page.category")}
-            icon={categoryIcon(def.category) as IconName}
-            sub={category}
-          />
-          <Fact
-            label={t("mobile.connectors.page.tools")}
-            divider
-            {...(facts.tools === null
-              ? { icon: "plug" as IconName, sub: t("mobile.connectors.page.toolsLater") }
-              : {
-                  value: String(facts.tools),
-                  sub:
-                    facts.asks > 0
-                      ? t("mobile.connectors.page.toolsAsk", { count: facts.asks })
-                      : t("mobile.connectors.page.toolsAskNone"),
-                })}
-          />
-          <Fact label={t("mobile.connectors.page.who")} icon="shield" sub={who} divider />
-          <Fact
-            label={t("mobile.connectors.page.signIn")}
-            icon={facts.how === "key" ? "key" : "person"}
-            sub={how}
-            divider
-          />
-        </View>
-
-        {/* Every section under the grouped lists' own header, one hierarchy down the page. What agents do with it, as
-            grouped rows with their tiles; what always asks for approval is the orange shield's row, its words saying
-            so (no tag). */}
-        <View style={styles.groups}>
-          {lines.length > 0 ? (
-            <>
-              <GroupedHeader>{t("mobile.connectors.page.canTitle")}</GroupedHeader>
-              <GroupedList>
-                {lines.map((l) => (
-                  <GroupedRow
-                    key={l.text}
-                    leading={l.asks ? <IconTile icon="shield" tint="orange" /> : <IconTile icon="sparkle" />}
-                    label={l.asks && !l.said ? t("mobile.connectors.asks", { text: l.text }) : l.text}
-                    labelLines={0}
-                  />
-                ))}
-              </GroupedList>
-            </>
-          ) : null}
-          {/* Where it connects, the one fact the strip above doesn't say (nothing said twice). */}
-          {facts.host ? (
-            <>
-              <GroupedHeader>{t("mobile.connectors.page.address")}</GroupedHeader>
-              <GroupedList>
-                <GroupedRow icon="globe" label={t("mobile.connectors.page.host")} value={facts.host} />
-              </GroupedList>
-              <GroupedFooter>{t("mobile.connectors.page.addressNote")}</GroupedFooter>
-            </>
-          ) : null}
-        </View>
-
-        {related.length > 0 ? (
-          <ShelfRow
-            grouped
-            title={t("mobile.connectors.page.more", { category })}
-            defs={related}
-            name={(d) => connectorName(t, d)}
-            text={(d) => connectorDescription(t, d)}
-            onOpen={(d) => openService(d.id, personal)}
-            {...(def.category
-              ? {
-                  onAll: () => openCategory(def.category ?? "", personal),
-                }
-              : {})}
-          />
-        ) : null}
+        <View style={styles.groups}>{children}</View>
       </Animated.ScrollView>
       <CoverBarBackdrop y={y} from={SKY - headerHeight - 24} to={SKY - headerHeight} height={headerHeight} />
-    </View>
-  );
-}
-
-/** One column of the facts: its label, an icon or a big number, and a line under it. */
-export function Fact({
-  label,
-  icon,
-  value,
-  sub,
-  divider = false,
-}: {
-  label: string;
-  icon?: IconName;
-  value?: string;
-  sub: string;
-  divider?: boolean;
-}) {
-  const { colors: c } = useTheme();
-  // The number grows with the text size: its box with it, so it never runs over the caption above or below.
-  const valueHeight = FACT_VALUE * useFontScale();
-  return (
-    <View
-      style={[styles.fact, divider && [styles.factLine, { borderLeftColor: c.separator }]]}
-      accessible
-      accessibilityLabel={[label, value, sub].filter(Boolean).join(", ")}
-    >
-      <Text variant="caption" tone="faint" style={styles.center}>
-        {label}
-      </Text>
-      <View style={[styles.factValue, { height: valueHeight }]}>
-        {value ? (
-          <Text variant="title2" tone="muted">
-            {value}
-          </Text>
-        ) : icon ? (
-          <Icon name={icon} size={22} color={c.muted} />
-        ) : null}
-      </View>
-      {/* Its words wrap, never cut: "With a bot of yo…" lost what the fact says. */}
-      <Text variant="caption" tone="faint" style={styles.center}>
-        {sub}
-      </Text>
     </View>
   );
 }
@@ -387,20 +412,7 @@ const styles = StyleSheet.create({
   button: { alignSelf: "stretch", marginTop: 8 },
   connected: { flexDirection: "row", alignItems: "center", gap: 5 },
   users: { flexDirection: "row", alignItems: "center", gap: 6 },
-  faces: { flexDirection: "row", alignItems: "center" },
-  over: { marginLeft: -5, borderWidth: 1.5, borderRadius: 6 },
   bold: { fontWeight: "600" },
-  facts: {
-    flexDirection: "row",
-    marginHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  // Equal shares of the strip, so long words wrap inside their own column.
-  fact: { flex: 1, alignItems: "center", gap: 4, paddingHorizontal: 4 },
-  factLine: { borderLeftWidth: StyleSheet.hairlineWidth },
-  factValue: { alignItems: "center", justifyContent: "center" },
-  // The grouped lists at the screen's sides, under the strip.
+  // The grouped lists at the screen's sides, under the hero.
   groups: { paddingHorizontal: 16, paddingTop: 10 },
 });

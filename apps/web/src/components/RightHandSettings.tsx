@@ -22,7 +22,7 @@ import { WORKSPACE_COMPUTER_KIND } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { usdSign } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { computerKind } from "@agenteschat/client/lib/machines";
+import { computerShape } from "@agenteschat/client/lib/machines";
 import { handleAfterRename, workspaceBudgetText } from "@agenteschat/client/lib/new-agent";
 import { planLabel, planOfAccount } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -69,14 +69,14 @@ import {
 import { Link } from "@tanstack/react-router";
 
 import { type ReactNode, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { LookRows, modelOptions } from "@/components/AgentFields";
 import { AgentImageButton } from "@/components/AgentImage";
 import { RightHandApprovalsCard } from "@/components/ApprovalCover";
 import { AiChoiceDialog } from "@/components/ai/AiChoiceDialog";
-import { ModelPickerTrigger } from "@/components/ai/ModelPicker";
+import { type ModelPickerForm, ModelPickerTrigger } from "@/components/ai/ModelPicker";
 import { PlanHold, usePlanHold } from "@/components/ai/plan-hold";
 import { useAgentComputer } from "@/components/computer/facts";
 import { useOpenComputer } from "@/components/computer/open";
@@ -86,9 +86,9 @@ import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { RightHandFacts } from "@/components/RightHandFacts";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
-
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
+import { Trans } from "@/i18n/Trans";
 
 import { fullLook, lookOf, withImageOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
@@ -171,7 +171,16 @@ const planKind = (kind: string | undefined): PlanKind | null => (kind && kind !=
  * holds the choice: their own plan (connecting one, or another) or the workspace's AI. The DM's header opens the same
  * dialog from the model. Settings shows the account and whose it is.
  */
-export function RightHandMinePicker({ agent, header = false }: { agent: Agent; header?: boolean }) {
+export function RightHandMinePicker({
+  agent,
+  header = false,
+  form,
+}: {
+  agent: Agent;
+  header?: boolean;
+  /** In the header: how much its button says (`ModelPickerForm`), as the header has room. */
+  form?: ModelPickerForm;
+}) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -190,7 +199,7 @@ export function RightHandMinePicker({ agent, header = false }: { agent: Agent; h
   const connectMine = connect
     ? () => {
         setOpen(false);
-        connect.open({ agentId: agent.id, onBack: () => setOpen(true) });
+        connect.open({ account: true, agentIds: [agent.id], onBack: () => setOpen(true) });
       }
     : null;
   let face: ReactNode = null;
@@ -247,6 +256,7 @@ export function RightHandMinePicker({ agent, header = false }: { agent: Agent; h
           onOpen={() => setOpen(true)}
           mark={face ?? <BrainIcon kind="agent" size={14} />}
           text={text}
+          {...(form ? { form } : {})}
         />
       ) : (
         <SettingRow id="rh-mine" title={t("rightHand.settings.mine")} status={value} onOpen={() => setOpen(true)} />
@@ -257,9 +267,8 @@ export function RightHandMinePicker({ agent, header = false }: { agent: Agent; h
         agent={agent}
         target={{ kind: "lodi", agentId: agent.id, scope: "mine" }}
         title={t("rightHand.settings.mineTitle", g)}
-        note={t("rightHand.settings.mineOnly", g)}
-        // "Adicionar conta", at the account list's foot: Connect, its Back opening this again. On a billing hold nothing
-        // connects before the plan, whose one way in is the hold's banner (ADR 0162).
+        // At the account list's foot, "Adicionar IA", its Back opening this again. On a billing hold nothing connects
+        // before the plan, whose one way in is the hold's banner (ADR 0162).
         {...(connectMine && !held ? { onAdd: connectMine } : {})}
       />
     </>
@@ -314,7 +323,7 @@ function RightHandComputerRow({ agent }: { agent: Agent }) {
       value: m.machineId,
       label: m.name,
       description: `${m.online ? t("rightHand.place.online") : t("rightHand.place.offline")} · ${t(placeAudienceKey(m.audience), g)}`,
-      leading: <ComputerIcon kind={computerKind(m.os)} size={16} />,
+      leading: <ComputerIcon kind={computerShape(m)} size={16} />,
     })),
   ];
   const picker =
@@ -390,6 +399,7 @@ export function useRightHandNoComputer(reason: string | null | undefined) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const auth = useAuthConfig();
+  const connect = useConnectAi();
   const none = rightHandNoComputer(reason, selfHosted(auth.data));
   if (!none) return null;
   return {
@@ -400,10 +410,8 @@ export function useRightHandNoComputer(reason: string | null | undefined) {
         t(none)
       ),
     action: none === "rightHand.computerNoHome" && can(org, "pair_computers") && (
-      <Button asChild size="sm" icon="plus">
-        <Link to="/org/$orgId/settings/$section" params={{ orgId: org.id, section: "devices" }} search={{}}>
-          {t("rightHand.addComputer")}
-        </Link>
+      <Button size="sm" icon="plus" onClick={() => connect?.pairComputer()}>
+        {t("rightHand.addComputer")}
       </Button>
     ),
   };
@@ -604,7 +612,9 @@ function RightHandForm({ agent }: { agent: Agent }) {
         title={t("rightHand.settings.workspaceTitle", g)}
         note={t("rightHand.settings.workspaceOnly")}
         {...(connect && !hold
-          ? { onAdd: () => connect.open({ agentId: agent.id, onBack: () => setChoosing(true) }) }
+          ? {
+              onAdd: () => connect.open({ account: true, agentIds: [agent.id], onBack: () => setChoosing(true) }),
+            }
           : {})}
         // On a billing hold nothing changes before the plan (ADR 0162).
         disabled={!!hold}

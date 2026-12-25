@@ -80,7 +80,7 @@ html .db-card:focus-visible:not([data-pointed]) {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 15px;
+  font-size: var(--text-base);
   font-weight: 650;
   color: var(--ink);
   min-width: 0;
@@ -107,7 +107,7 @@ html .db-card:focus-visible:not([data-pointed]) {
   align-items: center;
   gap: 2px;
   align-self: flex-start;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
   text-decoration: none;
@@ -115,31 +115,9 @@ html .db-card:focus-visible:not([data-pointed]) {
 .db-crumb:hover {
   color: var(--ink);
 }
-.db-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.db-vis {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px 3px 8px;
-  border-radius: 999px;
-  background: var(--plate);
-  font-weight: 600;
-  color: var(--ink2);
-}
-.db-vis__role {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.db-vis__role + .db-vis__role {
-  margin-left: 4px;
+/* Who sees the board, an icon after its title: its hint holds that and the board's facts, a line each. */
+.db-meta__line {
+  display: block;
 }
 
 /* An agent's request to publish the board (ADR 0135 §11): a line in its tone above the grid. */
@@ -154,7 +132,7 @@ html .db-card:focus-visible:not([data-pointed]) {
 }
 .db-proposal__text {
   gap: 0;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   color: var(--ink2);
 }
 .db-proposal__why {
@@ -179,7 +157,7 @@ html .db-card:focus-visible:not([data-pointed]) {
 }
 .db-lbl {
   display: block;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 650;
   color: var(--ink2);
 }
@@ -188,7 +166,7 @@ html .db-card:focus-visible:not([data-pointed]) {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .db-grow {
@@ -230,7 +208,7 @@ html .db-card:focus-visible:not([data-pointed]) {
   font-weight: 650;
 }
 .db-opt__hint {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .db-roles {
@@ -253,7 +231,7 @@ html .db-card:focus-visible:not([data-pointed]) {
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;
@@ -262,7 +240,7 @@ html .db-card:focus-visible:not([data-pointed]) {
   opacity: 0.4;
 }
 .db-role small {
-  font-size: 12px;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--muted);
 }
@@ -282,7 +260,7 @@ html :is(.db-role, .db-sug, .db-pick):focus-visible:not([data-pointed]) {
   align-items: flex-start;
   gap: 8px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   line-height: 19px;
   color: var(--muted);
 }
@@ -306,7 +284,7 @@ html :is(.db-role, .db-sug, .db-pick):focus-visible:not([data-pointed]) {
   opacity: 0.5;
 }
 .db-people__can {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--ink2);
 }
@@ -318,7 +296,7 @@ html :is(.db-role, .db-sug, .db-pick):focus-visible:not([data-pointed]) {
  * keys reach them. Under the stage, the dialog's footer: where it goes, Cancel and the one next step.
  */
 .nw.ac-dialog {
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100dvh - 32px - var(--window-top));
 }
 .nw .nw-body {
   flex: 1 1 auto;
@@ -346,12 +324,12 @@ html :is(.db-role, .db-sug, .db-pick):focus-visible:not([data-pointed]) {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .nw-hint {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
 }
@@ -362,7 +340,7 @@ html :is(.db-role, .db-sug, .db-pick):focus-visible:not([data-pointed]) {
   gap: 7px;
   max-width: 100%;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 18px;
   color: var(--muted);
   text-align: center;
@@ -376,7 +354,7 @@ html :is(.db-role, .db-sug, .db-pick):focus-visible:not([data-pointed]) {
   border-radius: 6px;
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
   cursor: pointer;
@@ -486,7 +464,7 @@ html .nw-quiet:focus-visible:not([data-pointed]) {
   border-radius: 7px;
   background: none;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: 0.01em;
   color: var(--ink2);
@@ -533,7 +511,7 @@ html .nw-quiet:focus-visible:not([data-pointed]) {
   border: 0;
   background: none;
   font: inherit;
-  font-size: 17px;
+  font-size: var(--text-h3);
   font-weight: 550;
   line-height: 24px;
   color: var(--ink);
@@ -570,7 +548,7 @@ html .nwc-ask:focus-visible:not([data-pointed]) {
   border-radius: 8px;
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
   cursor: pointer;
 }
@@ -606,6 +584,7 @@ html .nwc-asked:focus-visible:not([data-pointed]) {
   max-width: 100%;
 }
 .nwc-pk .ac-select__trigger {
+  --field-relief: none;
   gap: 4px;
   width: auto;
   height: 26px;
@@ -613,7 +592,7 @@ html .nwc-asked:focus-visible:not([data-pointed]) {
   border: 0;
   border-radius: 8px;
   background: none;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--ink2);
 }
 .nwc-pk .ac-select__trigger:hover,
@@ -652,7 +631,7 @@ html .nwc-pk .ac-select__trigger:focus-visible:not([data-pointed]) {
 }
 .wg__foot .nwc-pk .ac-select__trigger {
   margin: -3px 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
 }
 /* Who looks after it, in the footer: opens the list of agents. */
@@ -667,7 +646,7 @@ html .nwc-pk .ac-select__trigger:focus-visible:not([data-pointed]) {
   border-radius: 8px;
   background: none;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--muted);
   cursor: pointer;
   transition:
@@ -713,7 +692,7 @@ html button.nwc-who:focus-visible:not([data-pointed]) {
   border-radius: 8px;
   background: none;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
   cursor: pointer;
@@ -754,7 +733,7 @@ html .nwc-bell:focus-visible:not([data-pointed]) {
   align-items: flex-start;
   gap: 12px;
   padding: var(--popover-in) var(--popover-in) 0;
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .nw-alert__cond,
 .nw-alert__sugs {
@@ -774,12 +753,12 @@ html .nwc-bell:focus-visible:not([data-pointed]) {
 }
 .nw-alert__row small {
   display: block;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   line-height: 17px;
   color: var(--muted);
 }
 .nw-alert__cond {
-  font-size: 13px;
+  font-size: var(--text-sm);
   font-weight: 650;
   color: var(--ink2);
 }
@@ -795,7 +774,7 @@ html .nwc-bell:focus-visible:not([data-pointed]) {
   background: none;
   box-shadow: inset 0 0 0 1px var(--line);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--ink2);
   cursor: pointer;
 }
@@ -824,7 +803,7 @@ html .nwc-bell:focus-visible:not([data-pointed]) {
   background: none;
   box-shadow: inset 0 0 0 1px var(--line);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--ink2);
   cursor: pointer;
 }
@@ -865,12 +844,12 @@ html :is(.nw-sug, .nw-pick, .nw-alert__sugs button):focus-visible:not([data-poin
 }
 .nw-fail b {
   display: block;
-  font-size: 14.5px;
+  font-size: var(--text-md);
   font-weight: 650;
 }
 .nw-fail p {
   margin: 2px 0 10px;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
   line-height: 19px;
   color: var(--ink2);
 }
@@ -932,10 +911,10 @@ html .nw-picks > .nw-pick:focus-visible:not([data-pointed]) {
   min-width: 0;
 }
 .nw-pick__text b {
-  font-size: 14px;
+  font-size: var(--text-md);
 }
 .nw-pick__text small {
-  font-size: 12.5px;
+  font-size: var(--text-sm);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;

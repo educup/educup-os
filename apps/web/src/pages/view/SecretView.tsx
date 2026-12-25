@@ -2,7 +2,7 @@ import { ApiError } from "@agenteschat/client";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { hostOf } from "@agenteschat/client/lib/import/shared";
 import { sealSecret, secretAad } from "@agenteschat/client/lib/secret-box";
-import { secretValueProblem } from "@agenteschat/client/lib/secret-requests";
+import { CODE_DIGITS, codeSendable, secretValueProblem } from "@agenteschat/client/lib/secret-requests";
 import type { ViewApi, ViewSecret, ViewSecretValue } from "@agenteschat/client/lib/surface-view";
 import { Button, Checkbox, CodeInput, Field, Input, Segmented } from "@agenteschat/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -144,13 +144,13 @@ function SecretForm({
     e.preventDefault();
     const wrong = secretValueProblem(value);
     if (wrong) return setProblem(t(wrong));
-    if (codeDigits && value.length !== codeDigits) return setProblem(t("vault.card.codeShort", { count: codeDigits }));
+    if (codeDigits && !codeSendable(value)) return setProblem(t("vault.card.codeShort", { count: codeDigits }));
     setProblem(null);
     send.mutate(value, { onSettled: () => send.reset() });
   };
 
-  // A request leads with the agent's own words, as the app's card does, and says who asked under the form.
-  const lead = draft ? t("surface.view.secret.lead.vault") : request?.purpose || undefined;
+  // A request leads with the agent's own words, as the app's card does.
+  const lead = request?.purpose || undefined;
   const valueLabel = login ? t("vault.field.password") : t("vault.field.value");
   // Which workspace, and where it will be typed: the site, or the file on the agent's computer.
   const where = [
@@ -186,6 +186,7 @@ function SecretForm({
           {codeDigits ? (
             <CodeInput
               length={codeDigits}
+              max={CODE_DIGITS.max}
               value={value}
               onChange={setValue}
               label={valueLabel}
@@ -226,7 +227,6 @@ function SecretForm({
         ) : (
           note && <p className="sv-secret__note">{note}</p>
         )}
-        {request && <p className="sv-secret__note">{t("surface.view.secret.lead.request", { agent })}</p>}
         {savable && (
           <div className="sv-secret__keep">
             <Checkbox id={keepId} checked={keep} disabled={busy} onCheckedChange={setKeep} />

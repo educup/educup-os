@@ -98,6 +98,11 @@ export interface SkyOptions {
    * pointer's light on it, pixel agents) it draws at the full rate.
    */
   drift?: boolean;
+  /**
+   * It says something is going on (an agent's voice in a call): it keeps moving behind another window or with no input
+   * for a while, as a loader does (`sight`), and stands still only out of sight, held (`holdSkies`) or with reduced motion.
+   */
+  signal?: boolean;
   /** Draws over the field (e.g. one sprite of its own) before the frame is shown. */
   after?: (frame: SkyFrame) => void;
 }
@@ -129,11 +134,13 @@ export const CLEAR_PX = 12;
 
 /* ---------- shared state: pointer, theme, motion, one loop ---------- */
 
-const pointer = { x: 0, y: 0 };
+/** Where the pointer is (viewport pixels) and when it last moved (`clockNow`). */
+const pointer = { x: 0, y: 0, at: Number.NEGATIVE_INFINITY };
 let pointerUsers = 0;
 const onPointer = (e: PointerEvent) => {
   pointer.x = e.clientX;
   pointer.y = e.clientY;
+  pointer.at = clockNow();
   for (const s of live) s.lit();
 };
 function trackPointer(): () => void {
@@ -168,13 +175,15 @@ export const prefersReducedMotion = () =>
 /** Every sky held still (`holdSkies`, or nobody looking: `sight`), and what each live sky does then. */
 let held = false;
 let away = false;
+let hidden = false;
 const onHold = new Set<() => void>();
 
-const setHeld = (next: { held?: boolean; away?: boolean }) => {
-  const before = held || away;
+const setHeld = (next: { held?: boolean; away?: boolean; hidden?: boolean }) => {
+  const before = [held, away, hidden].join();
   held = next.held ?? held;
   away = next.away ?? away;
-  if (before !== (held || away)) for (const changed of onHold) changed();
+  hidden = next.hidden ?? hidden;
+  if (before !== [held, away, hidden].join()) for (const changed of onHold) changed();
 };
 
 /**
@@ -182,7 +191,7 @@ const setHeld = (next: { held?: boolean; away?: boolean }) => {
  * still, and the first input or the window coming forward moves them again. A hidden desktop window keeps running its
  * page (no throttling there), where each frame of a sky costs a core's time for nothing.
  */
-onSight((now) => setHeld({ away: now !== "present" }));
+onSight((now) => setHeld({ away: now !== "present", hidden: now === "hidden" }));
 
 /**
  * Holds every sky still, as with reduced motion: drawn once, and again on a resize or a theme change. For the Linux
@@ -200,6 +209,9 @@ export const skiesHeld = () => held || away;
 export const SKY_DRIFT_MS = 250;
 /** The share of a sky's cells that may turn in a full rate's frame while it only drifts. More is a change to follow. */
 const DRIFT_SHARE = 0.004;
+
+/** Whether a sky stands still now: every one while held or nobody looks; one that signals only out of sight. */
+const heldNow = (signal: boolean) => (signal ? held || hidden : held || away);
 
 interface Sky {
   /** To draw again, moving or still (`again`). */
@@ -261,7 +273,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   if (!ctx || !parent) return () => {};
   const host: HTMLElement = parent;
   const motion = typeof window.matchMedia === "function" ? window.matchMedia(REDUCE) : null;
-  let reduced = skiesHeld() || motion?.matches === true;
+  let reduced = heldNow(get().signal === true) || motion?.matches === true;
   let w = 0;
   let h = 0;
   let px = 0;
@@ -404,7 +416,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
       tones = list.map((tone, i) => (o.seeThrough && i === 0 ? 0 : pixelOf(tone)));
     }
     const levels = tones.length - 1;
-    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const now = clockNow();
     const refreshBoxes = boxesAt < 0 || sky.dirty || now - boxesAt >= BOX_CACHE_MS;
     if (refreshBoxes || !cachedHostRect) {
       cachedHostRect = host.getBoundingClientRect();
@@ -523,7 +535,10 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
       if (spriteNear(behind, ox, oy, p.k, pad)) continue;
       drawSprite({ buf, w, h }, ox, oy, p.k, p.ghost ? ghostBody : body, WHITE, p.blink < 0, skip);
     }
-    o.after?.({ buf, w, h, t, tones, still });
+    if (o.after) {
+      const at = { x: (pointer.x - r.left) / px, y: (pointer.y - r.top) / px, idle: (now - pointer.at) / 1000 };
+      o.after({ buf, w, h, t, tones, still, pointer: at });
+    }
     let turned = 0;
     for (let i = 0; i < buf.length; i++) if (buf[i] !== shown[i]) turned++;
     // The same picture again is not drawn: the page has nothing to paint.
@@ -562,10 +577,6 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
         cachedShown = canvas.offsetParent !== null;
       }
       if (!cachedShown) return;
-      // Behind a full-screen menu (MenuOverlay) the app is blurred: hold still there. Asked to draw again (a theme, a
-      // new size, `redrawSkies`), it still draws that once: else it keeps a frame from before the menu opened.
-      const covered = document.documentElement.dataset.menuOverlay !== undefined && !canvas.closest(".ac-mo");
-      if (covered && !sky.dirty) return;
       if (!img) resize();
       const still = isStill();
       if (still && !sky.dirty) return;
@@ -584,7 +595,7 @@ export function startSky(canvas: HTMLCanvasElement, get: () => SkyOptions): () =
   watchTheme();
   // The setting can change while the page is open: a still sky starts moving, a moving one stops.
   const onMotion = () => {
-    reduced = skiesHeld() || motion?.matches === true;
+    reduced = heldNow(get().signal === true) || motion?.matches === true;
     again(sky);
     wake();
   };

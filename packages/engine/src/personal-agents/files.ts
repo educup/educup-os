@@ -220,7 +220,8 @@ export const FILE_CHANGED_REFUSAL =
 export async function sendFilesGuarded<T>(
   db: import("@agenteschat/db").Database,
   at: { orgId: string; runId?: string | null },
-  files: ReadonlyMap<string, number>,
+  /** Each file with the version read; null for a voice message's recording, which has none. */
+  files: ReadonlyMap<string, number | null>,
   send: () => Promise<T>,
 ): Promise<{ ok: true; value: T } | { ok: false; why: "held" | "changed" }> {
   if (!at.runId || files.size === 0) return { ok: true, value: await send() };
@@ -232,6 +233,7 @@ export async function sendFilesGuarded<T>(
   try {
     const decide = async (tx: Executor) => {
       for (const [artifactId, version] of files) {
+        if (version === null) continue;
         if (await fileHeldLocked(tx, artifactId)) throw new Refused("held");
         const [file] = rowsOf<{ version: number | string }>(
           await tx.execute(sql`select current_version as version from artifacts where id = ${artifactId}::uuid`),

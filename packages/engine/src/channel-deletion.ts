@@ -6,6 +6,7 @@ import {
   eq,
   inArray,
   isNull,
+  type SQL,
   schema,
   sql,
   untimedTransaction,
@@ -21,7 +22,7 @@ import { publishChannelsChanged, publishListChanged, publishOrgEvent } from "./e
 import { concludeMission, OPEN_MISSION_STATUSES } from "./missions";
 import { clearChannelNotifications } from "./notifications";
 import { requirePermission } from "./organizations";
-import { enqueue } from "./outbox";
+import { enqueueBatch } from "./outbox";
 import { lockChatWatches } from "./routine-chat";
 import { deleteChannelRoutines } from "./routines";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
@@ -102,27 +103,38 @@ export async function deleteChannel(
 /** Inside the caller's transaction: nothing lists the channel from here on, and the purge is queued. False: already gone. */
 export async function markChannelDeleted(tx: Executor, orgId: string, channelId: string) {
   await lockChatWatches(tx, orgId);
-  const [gone] = await tx
+  return (await markChannelsDeleted(tx, and(eq(channels.orgId, orgId), eq(channels.id, channelId)) as SQL)) > 0;
+}
+
+/** `markChannelDeleted` for every channel that matches. Returns how many. */
+export async function markChannelsDeleted(tx: Executor, which: SQL): Promise<number> {
+  const gone = await tx
     .update(channels)
     .set({
       archivedAt: sql`coalesce(${channels.archivedAt}, now())`,
       deletedAt: new Date(),
-      name: deletedChannelName(channelId),
+      name: sql`${deletedChannelName("")}::text || ${channels.id}`,
       groupId: null,
     })
-    .where(and(eq(channels.id, channelId), isNull(channels.deletedAt)))
-    .returning({ id: channels.id });
-  if (!gone) return false;
-  await tx
-    .delete(schema.routineChatWatches)
-    .where(and(eq(schema.routineChatWatches.orgId, orgId), eq(schema.routineChatWatches.channelId, channelId)));
-  await enqueue(tx, {
-    orgId,
-    kind: CHANNEL_DELETE_JOB,
-    payload: { channelId },
-    dedupeKey: `${CHANNEL_DELETE_JOB}:${channelId}`,
-  });
-  return true;
+    .where(and(which, isNull(channels.deletedAt)))
+    .returning({ id: channels.id, orgId: channels.orgId });
+  if (gone.length > 0)
+    await tx.delete(schema.routineChatWatches).where(
+      inArray(
+        schema.routineChatWatches.channelId,
+        gone.map((g) => g.id),
+      ),
+    );
+  await enqueueBatch(
+    tx,
+    gone.map(({ id, orgId }) => ({
+      orgId,
+      kind: CHANNEL_DELETE_JOB,
+      payload: { channelId: id },
+      dedupeKey: `${CHANNEL_DELETE_JOB}:${id}`,
+    })),
+  );
+  return gone.length;
 }
 
 /** After `markChannelDeleted` commits: its routines go, its runs and missions stop, and clients drop it. */

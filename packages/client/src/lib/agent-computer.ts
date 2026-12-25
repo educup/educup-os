@@ -7,7 +7,7 @@ import type {
   Edition,
   Machine,
 } from "../api/types";
-import { isWaitingHandoff } from "../browser";
+import { isWaitingHandoff } from "../browser/handoffs";
 import { drivesOnDesktop } from "../desktop";
 import {
   type EtaView,
@@ -21,7 +21,7 @@ import {
 import { maintenanceLine, maintenanceOf } from "./computer-maintenance";
 import { clockAt, lowerFirst } from "./format";
 import { agentGrammar } from "./grammar";
-import { type ComputerKind, type ComputerState, computerKind, isPaused } from "./machines";
+import { type ComputerShape, type ComputerState, computerShape, isPaused } from "./machines";
 import { endSentence } from "./text";
 
 /*
@@ -168,9 +168,12 @@ export function entryState(f: AgentComputerFacts, nowMs = Date.now()): EntryStat
 export const entryButton = (s: EntryState): "help" | "choose" | "open" =>
   s.kind === "needsYou" ? "help" : s.kind === "noComputer" ? "choose" : "open";
 
-/** The entry's portrait: the workspace's computer drawn as a server, a connected one by its system. */
-export const entryKind = (edition: Edition, machine: Pick<Machine, "kind" | "os"> | null): ComputerKind =>
-  edition === "cloud" || machine?.kind === "managed" ? WORKSPACE_COMPUTER_KIND : computerKind(machine?.os);
+/** The entry's portrait: the workspace's computer drawn as a server, a connected one by its shape. */
+export const entryKind = (
+  edition: Edition,
+  machine: Pick<Machine, "kind" | "os" | "model" | "formFactor"> | null,
+): ComputerShape =>
+  edition === "cloud" || machine?.kind === "managed" ? WORKSPACE_COMPUTER_KIND : computerShape(machine);
 
 /** The portrait's light: dimmed while it is prepared, dark when it doesn't answer, paused while held or paused. */
 export function entryPortrait(s: EntryState, setup: SetupView | null): ComputerState {
@@ -306,6 +309,17 @@ export function liveSubLine(
   const paused = f.edition === "selfhost" && f.machine !== null && isPaused(f.machine, nowMs);
   if (f.held || paused || (h && isWaitingHandoff(h, nowMs))) return t("browser.watch.live");
   return f.working ? t("agentComputer.sub.working", g) : t("agentComputer.sub.watching");
+}
+
+/**
+ * The full screen dock's words after the agent's name, on its one line (ADR 0058 §19): who holds the computer when
+ * another person does, else nothing. A screen that moves says it is live, the name says whose it is, and the
+ * hand-back's buttons (Devolver, Pronto) say that this person holds it.
+ */
+export function dockSubLine(t: TFunction, f: AgentComputerFacts | null, w: Pick<EntryWords, "person">): string {
+  const h = f?.handoff;
+  if (!f || h?.status !== "active" || !h.controllerUserId || h.controllerUserId === f.userId) return "";
+  return t("desktop.sub.hidden", { person: w.person(h.controllerUserId) });
 }
 
 /** What the dialog's stage shows (checked in this order). */
