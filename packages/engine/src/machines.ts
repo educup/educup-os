@@ -1600,6 +1600,28 @@ export async function deleteMachine(
   await removeMachine(deps, machine, { type: "person", id: actorId });
 }
 
+/** A user service can relinquish its own pairing without a browser session. No machine id comes from
+ * the request. Serialize with token rotation and delete the reconnect proof on explicit sign-out. */
+export async function logoutComputer(deps: Pick<MachineDeps, "db" | "pubsub">, token: string) {
+  if (!token.startsWith(MACHINE_TOKEN_PREFIX) || token.length > 200) return "unauthorized";
+  const result = await deps.db.transaction(async (tx) => {
+    const [machine] = await tx
+      .select()
+      .from(machines)
+      .where(and(eq(machines.tokenHash, sha256Hex(token)), isNull(machines.deletedAt)))
+      .for("update");
+    if (!machine) return "unauthorized" as const;
+    if (machine.kind !== "connected" || machine.belongsToWorkspace || !machine.pairedByUserId)
+      return "forbidden" as const;
+    const freed = await detachMachine(tx, machine);
+    await tx.update(machines).set({ tokenHash: null }).where(eq(machines.id, machine.id));
+    return { machine, freed };
+  });
+  if (typeof result === "string") return result;
+  await announceRemovedMachine(deps, result.machine, { type: "system", id: null }, result.freed);
+  return "removed";
+}
+
 /**
  * Removes a machine: its token stops working, its socket is closed
  * (`refused: revoked`, on whichever replica holds it), and agents that used

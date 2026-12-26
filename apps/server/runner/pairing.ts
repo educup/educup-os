@@ -67,6 +67,8 @@ export interface DeviceInfo {
    * permissions and agents, when the person confirming may manage it.
    */
   previousMachineId?: string;
+  /** Already paired in another local home on this same server. Can only narrow the choice. */
+  pairedOrgIds?: string[];
   /** The token it had for `previousMachineId`: the proof that it is that computer (no reconnect without it). */
   previousToken?: string;
   /**

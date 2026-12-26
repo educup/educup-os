@@ -247,6 +247,43 @@ test("install.sh is served without a session, never cached", async () => {
   expect(script).toContain(ORIGIN);
 });
 
+test("an existing local pairing cannot be duplicated by a second desktop or CLI home", async () => {
+  const { orgId, api, pair } = await start();
+  const original = await pair();
+  const started = await runnerPost("/api/machines/device", { ...RUNNER, name: "Second home", pairedOrgIds: [orgId] });
+  expect(started.status).toBe(200);
+  const { userCode } = (await started.json()) as { userCode: string };
+  const denied = await api(`/machines/device/${userCode}/confirm`, { json: {} });
+  expect(denied.status).toBe(403);
+  expect(await denied.json()).toMatchObject({ error: { code: "machine.already_connected" } });
+  expect(await (await api("/machines")).json()).toMatchObject({ machines: [{ id: original.machineId }] });
+});
+
+test("personal logout removes only the authenticated computer and invalidates the reconnect proof", async () => {
+  const { pair, api } = await start();
+  const a = await pair("A");
+  const b = await pair("B");
+  const logout = (token: string) =>
+    runnerCall("/api/machines/logout", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ machineId: b.machineId }),
+    });
+  const version = await runnerCall("/api/machines/release");
+  expect(await version.json()).toMatchObject({ version: expect.stringMatching(/^\d+\.\d+\.\d+$/) });
+  expect((await logout("")).status).toBe(401);
+  expect((await logout("invalid")).status).toBe(401);
+  expect((await logout(a.token)).status).toBe(204);
+  expect((await logout(a.token)).status).toBe(401);
+  const [removed] = await t.db.select().from(schema.machines).where(eq(schema.machines.id, a.machineId));
+  expect(removed?.deletedAt).toBeTruthy();
+  expect(removed?.tokenHash).toBeNull();
+  expect(await (await api("/machines")).json()).toMatchObject({ machines: [{ id: b.machineId }] });
+  await t.db.update(schema.machines).set({ belongsToWorkspace: true }).where(eq(schema.machines.id, b.machineId));
+  expect((await logout(b.token)).status).toBe(403);
+  expect(await (await api("/machines")).json()).toMatchObject({ machines: [{ id: b.machineId }] });
+});
+
 test("pulls GET: machine token, its own pull only, the stored bytes once", async () => {
   const { pair, orgId } = await start();
   const a = await pair("A");

@@ -9,6 +9,7 @@ import {
   limitIp,
   RUNNER_STATES,
 } from "@agenteschat/adapters";
+import { RUNNER_RELEASE } from "@agenteschat/adapters/machine-protocol";
 import { schema } from "@agenteschat/db";
 import {
   ARTIFACT_LIMITS,
@@ -32,6 +33,7 @@ import {
   hostKey,
   listMachineOutages,
   listMachines,
+  logoutComputer,
   MACHINE_TOOLS,
   machineCliInstall,
   moveAgentsFromMachine,
@@ -1448,6 +1450,7 @@ const DeviceBody = z.object({
   exec: z.boolean().optional(),
   /** A refused computer asking to come back as the machine it was (reconnect); ignored unless a uuid. */
   previousMachineId: z.string().max(64).optional(),
+  pairedOrgIds: z.array(z.string().uuid()).max(250).optional(),
   /** The token it had for `previousMachineId`, its proof of being that computer: no reconnect without it. */
   previousToken: z.string().max(200).optional(),
   /** The code of the connect link it was installed with (`/i/{code}`): it asks that link's maker to join. */
@@ -1675,6 +1678,19 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
       return c.json(result, 200);
     },
   );
+
+  api.get("/machines/release", (c) => c.json({ version: RUNNER_RELEASE }));
+  api.post("/machines/logout", async (c) => {
+    const auth = c.req.header("authorization") ?? "";
+    const result = await logoutComputer(
+      { db, pubsub: adapters.pubsub },
+      auth.startsWith("Bearer ") ? auth.slice(7) : "",
+    );
+    if (result === "unauthorized") return apiError(c, 401, "machine.unauthorized", "Invalid computer token");
+    if (result === "forbidden")
+      return apiError(c, 403, "machine.managed", "This computer is managed by the workspace.");
+    return c.body(null, 204);
+  });
 
   api.post("/machines/runner-update", async (c) => {
     const auth = c.req.header("authorization") ?? "";
