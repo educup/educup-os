@@ -162,6 +162,8 @@ const SHARED: Record<string, string | null> = {
   "components/ConnectFlow.tsx": null,
   "components/ConnectRoutine.tsx": null,
   "components/ConnectorDialog.tsx": "connectors",
+  // Creating a channel from a role opens a different form, not a role's visibility settings.
+  "components/NewChannelDialog.tsx": null,
   "components/ProfileCard.tsx": null,
   "components/TableCard.tsx": null,
   "components/ViaComputer.tsx": null,
@@ -203,7 +205,7 @@ const ELSEWHERE: {
     file: "components/MessageMore.tsx",
     screen: "message",
     path: ["contextMenu.label"],
-    keys: ["messageHistory.edit", "channel.deleteMessage"],
+    keys: ["contextMenu.edit", "channel.deleteMessage"],
   },
   // The form that makes a channel is in NOT_SETTINGS by file, and a channel's settings show this one part of it.
   {
@@ -814,8 +816,12 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
     });
   for (const { file, keys, ...e } of ELSEWHERE)
     for (const title of keys)
-      if (files.get(join(WEB, file))?.src.includes(`"${title}"`)) all.push({ ...e, title });
-      else unread.add(`${file} ${title} (in ELSEWHERE, no longer found)`);
+      if (files.get(join(WEB, file))?.src.includes(`"${title}"`)) {
+        // Explicitly located controls win over a generic copy discovered through a shared dialog.
+        const index = all.findIndex((row) => row.screen === e.screen && row.title === title);
+        if (index < 0) all.push({ ...e, title });
+        else all[index] = { ...e, title };
+      } else unread.add(`${file} ${title} (in ELSEWHERE, no longer found)`);
   // A listed row that's gone is listed for nothing.
   for (const id of DATA_ROWS) if (!listed.has(id)) unread.add(`${id} (in DATA_ROWS, no longer found)`);
   // A row on a screen the map never comes to: nobody would miss it from the map alone.

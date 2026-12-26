@@ -193,11 +193,6 @@
   {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","card":"settings.advanced","title":"permissions.administrator.title","hint":"rolesPage.adminHint"},
   {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","card":"permissions.view_usage.short"},
   {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","card":"rolesPage.sees.title"},
-  {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","card":"newChannel.title"},
-  {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","card":"newChannel.title","title":"forum.layout","choices":["forum.action","forum.actions","forum.activity","forum.addAction","forum.addField","forum.addRule","forum.addTemplate","forum.ai","forum.alerts","forum.all","forum.assign","forum.assignee","forum.board","forum.chat","forum.clear","forum.conditions","forum.confirm","forum.created","forum.description","forum.done","forum.empty","forum.enabled","forum.event","forum.external","forum.field","forum.filters","forum.follow","forum.forum","forum.high","forum.in_progress","forum.invalidRule","forum.invalidTemplate","forum.list","forum.manage","forum.more","forum.name","forum.new","forum.newest","forum.none","forum.normal","forum.open","forum.pending","forum.pin","forum.pinned","forum.priority","forum.publish","forum.remove","forum.replied","forum.replies","forum.required","forum.resolve","forum.resolved","forum.rule","forum.rules","forum.rulesHint","forum.saved","forum.saving","forum.settings","forum.solution","forum.sort","forum.status","forum.tag","forum.tagList","forum.tags","forum.tagsHint","forum.template","forum.templateId","forum.templates","forum.templatesHint","forum.title","forum.unassigned","forum.unfollow","forum.unpin","forum.unread","forum.updated","forum.view"]},
-  {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","card":"newChannel.title","title":"newChannel.voice"},
-  {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","card":"newChannel.title","title":"newChannel.visibility","hint":"newChannel.rolesLeave"},
-  {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","card":"newChannel.rolesPick"},
   {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","title":"shell.agents","choices":["agentHubWeb.selectAgent"]},
   {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","title":"agentHubWeb.url"},
   {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","title":"agentHubWeb.role"},
@@ -464,7 +459,7 @@
   {"screen":"channel","path":["shell.sidebarMenu.channelSettings"],"page":"channel","card":"channel.detailsTitle","title":"agentGroups.group"},
   {"screen":"channel","path":["shell.sidebarMenu.channelSettings"],"page":"channel","card":"channel.detailsTitle","title":"channel.settingsNav.permissions"},
   {"screen":"channel","path":["shell.sidebarMenu.channelSettings"],"page":"channel","card":"channel.detailsTitle","title":"channel.settingsNav.members"},
-  {"screen":"channel","path":["shell.sidebarMenu.channelSettings"],"page":"channel","card":"channel.detailsTitle","title":"newChannel.visibility","hint":"newChannel.rolesLeave"},
+  {"screen":"channel","path":["shell.sidebarMenu.channelSettings","channel.settingsNav.permissions"],"page":"channel","choices":["rolesPage.everyoneName","rolesPage.who.some","rolesPage.sees.private"],"title":"newChannel.visibility"},
   {"screen":"channel","path":["shell.sidebarMenu.channelSettings"],"page":"channel","card":"newChannel.rolesPick"},
   {"screen":"channel","path":["shell.sidebarMenu.channelSettings"],"page":"channel","card":"channel.detailsTitle","title":"channel.perms.add","choices":["channel.perms.groupRoles","channel.perms.groupPeople"]},
   {"screen":"channel","path":["shell.sidebarMenu.channelSettings"],"page":"channel","card":"channelMembers.addTitle"},
@@ -791,7 +786,6 @@
   {"screen":"roles","path":["settings.section.roles"],"may":["manage_roles"],"page":"roles","card":"rolesPage.tabs.permissions","title":"permissions.manage_billing.title","hint":"permissions.manage_billing.desc"},
   {"screen":"task_manager","path":["taskManager.title"],"page":"task_manager","may":["administrator"],"title":"taskManager.pause.button"},
   {"screen":"devices","path":["settings.section.devices"],"page":"computers","title":"devices.connectComputer"},
-  {"screen":"message","path":["contextMenu.label"],"title":"messageHistory.edit"},
-  {"screen":"message","path":["contextMenu.label"],"title":"channel.deleteMessage"},
-  {"screen":"channel","path":["shell.sidebarMenu.channelSettings","channel.settingsNav.permissions"],"page":"channel","choices":["rolesPage.everyoneName","rolesPage.who.some","rolesPage.sees.private"],"title":"newChannel.visibility"}
+  {"screen":"message","path":["contextMenu.label"],"title":"contextMenu.edit"},
+  {"screen":"message","path":["contextMenu.label"],"title":"channel.deleteMessage"}
 ]

@@ -422,7 +422,7 @@ export function useMessageMenu(
               kind: "item" as const,
               id: "edit",
               icon: "edit" as const,
-              label: t("messageHistory.edit"),
+              label: t("contextMenu.edit"),
               run: actions?.edit && !message.meta?.artifacts ? () => actions.edit?.(message) : editMessage,
             },
           ]

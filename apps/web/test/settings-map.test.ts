@@ -90,8 +90,11 @@ describe("the settings map agents answer from (product_help)", () => {
       may: ["administrator"],
       title: "taskManager.pause.button",
     });
-    for (const title of ["messageHistory.edit", "channel.deleteMessage"])
+    for (const title of ["contextMenu.edit", "channel.deleteMessage"])
       expect(entries).toContainEqual({ screen: "message", path: ["contextMenu.label"], title });
+    expect(
+      entries.filter((e) => e.screen === "channel" && e.title === "newChannel.visibility").map((e) => e.path),
+    ).toEqual([["shell.sidebarMenu.channelSettings", "channel.settingsNav.permissions"]]);
     // Every section by its own name, and every permission a role gives.
     for (const s of SETTINGS_SECTIONS) expect(entries).toContainEqual(expect.objectContaining({ screen: s.id }));
     expect(entries.some((e) => e.title === "permissions.approve_actions.title")).toBe(true);
