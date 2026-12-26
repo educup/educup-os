@@ -282,7 +282,8 @@ test("an account's windows split by agent and its month by agent; the email for 
   expect((parts.get(f.agent.id) ?? 0) + (parts.get(atlas.id) ?? 0)).toBeCloseTo(60, 0);
   expect(parts.get(f.agent.id) ?? 0).toBeGreaterThan(parts.get(atlas.id) ?? 0);
   // A plan is paid whole: what an agent used of it has no price, for who sees money too.
-  expect(JSON.stringify(mine)).not.toMatch(/usd/i);
+  expect(mine.apiTotalUsd).toBe(0);
+  expect(JSON.stringify(mine.accounts)).not.toMatch(/usd/i);
   // Atlas thinks with the computer's own sign-in now: it is listed, with no windows known yet.
   const own = mine.accounts.find((a) => a.accountId === null);
   expect(own).toMatchObject({ label: null, usage: null, monthTokens: 0, ownerName: "ana", mine: true, serves: null });

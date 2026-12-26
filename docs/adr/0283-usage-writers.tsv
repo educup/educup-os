@@ -2,6 +2,10 @@ writer	flow or fingerprint	reason
 agent-mail/domains.ts#addOwnDomain checkedAt	723c56d7ebf9	The last look at an email domain's DNS records is unrelated to plan quota.
 agent-mail/domains.ts#checkDomain checkedAt	ed5eb9a37e2d	The last look at an email domain's DNS records is unrelated to plan quota.
 agent-mail/domains.ts#view checkedAt	a227131bd87c	The last look at an email domain's DNS records is unrelated to plan quota.
+agent-mail/ingest.ts#file checkedAt	ed5eb9a37e2d	Inbound message polling timestamp, independent of account limits.
+agent-mail/send.ts#sendOwnEmail checkedAt	ed5eb9a37e2d	Outbound mail delivery timestamp, independent of account limits.
+agent-mail/sweep.ts#finishSends checkedAt	b1d6b91b67c2	Mail delivery reconciliation clock, never a quota reading.
+agent-mail/sweep.ts#nextToCheck checkedAt	ed5eb9a37e2d	Mail polling interval, unrelated to the plan.
 agent-status.ts#loadAgentStatuses resetsAt	eb07d721cd11	Reads the internal wait into the publicReset projection or retains it only for a non-usage wait.
 agent-status.ts#loadAgentStatuses resetsAt	publicReset	The value flows from publicReset.
 agent-status.ts#statusRows resetsAt	db892cbf4d21	Internal wait read only. loadAgentStatuses applies publicReset to usage waits before projection.
@@ -22,6 +26,7 @@ calls/voice-ai.ts#failed resetsAt	fe53a46f8e88	The raw refusal only decides whic
 calls/voice-ai.ts#findAi resetsAt	empty	Static absent value.
 calls/voice-ai.ts#findAi resetsAt	fcda09c0dbd8	The raw refusal only decides which account to try next. cannotOf projects what the call is told.
 calls/voice-ai.ts#lookAtSeat resetsAt	1fd0bde20dae	Stores what cannotOf projected.
+calls/voice-ai.ts#writeOnOwnAi resetsAt	fe53a46f8e88	Internal provider failure passed to cannotOf for projection with publicReset.
 consultations.ts#expireConsultations resetsAt	db892cbf4d21	Consultation expiry uses the original wait to decide when to close it.
 consultations.ts#expireConsultations resetsAt	fe53a46f8e88	Consultation expiry uses the original wait to decide when to close it.
 dashboards/refresh-fire.ts#widgetRunWaits resetsAt	41ec4dd15963	Internal wait row or provider-outage retry. The widget view and conflict response project plan dates.
@@ -31,7 +36,6 @@ dashboards/refresh-fire.ts#widgetRunWaits resetsAt	empty	Static absent value.
 dashboards/refresh.ts#goOnNow resetsAt	886d0a4222d8	The plan or budget branch uses publicReset. The fallback is a provider-outage retry.
 dashboards/service.ts#widgetViews resetsAt	07d68e70c8e3	The plan or budget branch uses publicReset. The fallback is a provider-outage retry.
 dispatch.ts#kickParkedWakes nextAttemptAt	ed5eb9a37e2d	The scheduler wakes an eligible job now.
-executor.ts#backToOwnBrain resetsAt	ae6a2d075df3	Internal fallback error supplies the plan wait before projecting it.
 executor.ts#brainUnavailable resetsAt	47607b2a7738	Internal run wait from the next account's limit: `waitForUsage` shows only the publicReset projection.
 executor.ts#brainUnavailable resetsAt	94cc78977444	Internal run wait or computer availability card after the plan-limit branch.
 executor.ts#brainUnavailable resetsAt	94cc78977444	Internal run wait or computer availability card after the plan-limit branch.
@@ -49,6 +53,7 @@ executor.ts#usageReading resetsAt	1270178331a8	UTC monthly workspace budget rene
 executor.ts#waitForUsage resetsAt	fe53a46f8e88	The transcript keeps exact scheduling state. The conversation note carries publicResetsAt and the wait controls.
 executor.ts#waitForUsage resetsAt	fe53a46f8e88	The transcript keeps exact scheduling state. The conversation note carries publicResetsAt and the wait controls.
 executor.ts#waitForUsage resetsAt	fe53a46f8e88	The transcript keeps exact scheduling state. The conversation note carries publicResetsAt and the wait controls.
+executor.ts#waitForUsage resetsAt	publicReset	Only a projected reset reaches the routine waiting notification.
 executor.ts#waitForUsage resetsAt	publicReset	The value flows from publicReset.
 executor.ts#waitForUsage resetsAt	publicReset	The value flows from publicReset.
 executor.ts#waitForUsage resetsAt	publicReset	The value flows from publicReset.
@@ -61,6 +66,7 @@ executor.ts#waitForUsage used	publicPercent	The value flows from publicPercent.
 live-activity.ts#pausedOf resetsAt	a2983120cba4	Input passed to publicReset before the Live Activity is produced.
 machine-accounts.ts#accountReading checkedAt	4714bb248cba	Preserves the previous account reading clock when the runner sends no fresh check.
 message-preview.ts#previewMeta usageWait	ddfbc068cf24	Copies the usage note after publicUsageMeta removes unverified data.
+notification-producers.ts#notifyRoutineWaitingPlan resetsAt	e741c6a318eb	Routine alerts get only the publicReset from waitForUsage via routineRunWaitingForPlan.
 operator-jobs.ts#- nextAttemptAt	a1a7dee3682b	Scheduler clock read as an internal diagnostic input.
 operator-jobs.ts#jobOf nextAttemptAt	publicReset	The value flows from publicReset.
 operator-jobs.ts#jobOf resetsAt	d0fad1e51274	The exact schedule is an input to publicReset for a usage timer.
@@ -76,6 +82,7 @@ parked-asks.ts#closeAside usageWait	91227f8fc063	Internal run transcript retains
 parked-asks.ts#postClosedNote usageWait	ffbf690fde14	Closed note has state and run references without a plan reading.
 parked-asks.ts#waitWords resetsAt	23f312db49f5	Raw value is the input to publicReset for agent context.
 personal-agents/plan-quotas.ts#publicUsageMeta usageWait	2e09d5210db8	Copies the note after removing the unverified date and separately removes the unverified percentage.
+plan-near-limit.ts#noticePlanNearLimit resetsAt	48c177197091	One recipient, the account creator or the person who paired the computer, selected in machine-accounts.
 plugins/installs.ts#connectTelegram checkedAt	ed5eb9a37e2d	Plugin connection check time is independent of plan quota.
 plugins/installs.ts#installPlugin checkedAt	empty	Static absent value.
 plugins/installs.ts#recheckPlugin checkedAt	ed5eb9a37e2d	Plugin connection check time is independent of plan quota.
@@ -85,6 +92,7 @@ plugins/installs.ts#runStep checkedAt	ed5eb9a37e2d	Plugin setup completion time 
 plugins/installs.ts#viewOf checkedAt	c49ad5758534	Displays the plugin check timestamp.
 quota.ts#readQuota resetsAt	df47d16da1fb	A rate-limit window of an external agent or an integration app (ADR 0281 addendum of 2026-12-14), not a provider usage reset: read only by who manages that agent or app.
 right-hand-proactive.ts#saidOnce nextAttemptAt	ed5eb9a37e2d	Records a one-time notification ledger entry at the current time.
+routine-firing.ts#routineRunWaitingForPlan resetsAt	5d1d921345b9	The sole caller waitForUsage passes publicResetsAt. The receipt never reads the run transcript.
 routines.ts#runDetails resetsAt	3fe6c46f2e8a	Raw wait timestamp is passed as input to publicReset.
 routines.ts#runDetails resetsAt	publicReset	The value flows from publicReset.
 routines.ts#views resetsAt	7b6e249dc44c	The projected run details supply the already filtered reset.
@@ -103,6 +111,7 @@ server/routes/app/agents.ts#agentRoutes resetsAt	e3337a3039d5	Declares an API sc
 server/routes/app/call-schemas.ts#- resetsAt	7920fc39d015	Declares an API schema. The value is projected before serialization.
 server/routes/app/dashboard-schemas.ts#- resetsAt	7be188fccbd8	Declares an API schema. The value is projected before serialization.
 server/routes/app/management.ts#- resetsAt	e3337a3039d5	Declares an API schema. The value is projected before serialization.
+server/routes/app/notifications.ts#- resetsAt	65e66ff5d405	Schema of an optional, already projected notification field.
 server/routes/app/plugins.ts#- checkedAt	e3337a3039d5	Declares an API schema. The value is projected before serialization.
 server/routes/app/quota-schemas.ts#- resetsAt	b4c1e5d6de63	Declares an API schema for rate-limit windows (ADR 0281 addendum of 2026-12-14), not a provider usage reset.
 server/routes/app/routines.ts#- resetsAt	dfc1f908534f	Declares an API schema. The value is projected before serialization.
@@ -125,6 +134,8 @@ usage-pause.ts#lineHeadLooks resetsAt	db892cbf4d21	Scheduler reads the current w
 usage-pause.ts#overrideUsagePause resetsAt	d7381b8f7305	The retry uses the raw date internally. The audit date passes through publicReset.
 usage-pause.ts#overrideUsagePause usagePause	01260734a023	The retry uses the raw date internally. The audit date passes through publicReset.
 usage-pause.ts#planReading resetsAt	6c53fe15aaa2	Internal binding-window data guides whether to pause long work.
+usage-pause.ts#resumePlanWaits nextAttemptAt	fd7f1d28abcc	User-requested retry clock plus queue spacing. Does not use a plan reading.
+usage-pause.ts#resumePlanWaits usageWait	5768f7f71e57	Internal retry flag on the transcript, never projected as quota data.
 usage-pause.ts#retimeLine resetsAt	f1c5cf806fed	The retimed date enters publicReset to decide the job's durable protection.
 usage-pause.ts#retimeLine resetsAt	f1c5cf806fed	Updates raw timer and transcript internally while carrying the source account.
 usage-pause.ts#retimeLine waitingForBrain	312532a039dc	Updates raw timer and transcript internally while carrying the source account.

@@ -726,6 +726,27 @@ async function firedRoutine(name: string, handlers: ReturnType<typeof handlersWi
 const planWaitRows = () =>
   f.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "routine_waiting_plan"));
 
+test("a plan shared with a personal agent never gives the routine's readers its reset time", async () => {
+  f = await setup({ reply: () => ({ chunks: ["pela API"] }) });
+  const machineId = await computerAgent(f);
+  const personal = await createAgent(
+    f.db,
+    f.owner.id,
+    f.org.id,
+    { name: "Mine", handle: "mine", scope: "personal" },
+    { model: "claude-sonnet-5-5" },
+  );
+  await f.db.update(schema.agents).set({ machineId, brain: "claude_code" }).where(eq(schema.agents.id, personal.id));
+  const reset = later(3600_000).toISOString();
+  const { brain } = scripted(() => limitedUntil(reset));
+  await firedRoutine("Deploys", handlersWith(f, brain));
+  const rows = await planWaitRows();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.latest).toMatchObject({ plan: "Claude" });
+  expect(rows[0]?.latest.resetsAt).toBeUndefined();
+  expect(JSON.stringify(rows)).not.toContain(reset);
+});
+
 /** Whether each update of that row told the open apps (`alert`), from now on. */
 function planWaitAlerts() {
   const alerts: unknown[] = [];

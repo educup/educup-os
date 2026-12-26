@@ -690,6 +690,7 @@ async function personUsageInRange(
       : { percent: limit.percent, state: limit.state, requested: limit.requested, reachedAt: limit.reachedAt },
     total: show(totalNano),
     tokens: amounts.reduce((n, a) => n + a.tokens, 0),
+    ...(money ? { paidUsd: usd(amounts.reduce((n, a) => n + (a.plan ? 0 : a.nano), 0)) } : {}),
     days: [...days]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([date, day]) => ({

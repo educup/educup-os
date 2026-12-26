@@ -6996,7 +6996,9 @@ async function executeRunInner(
     delete t.workDraft;
     // The bridge posted its cards when it asked: what it says goes with them.
     const message = text
-      ? await deliveryTx((tx) => post(tx, replyThreadId, text, withFallback(t, takeMemoryUpdates(t)), at))
+      ? await deliveryTx((tx) =>
+          post(tx, replyThreadId, text, withFallback(t, { ...takeMemoryUpdates(t), ...mark }), at),
+        )
       : null;
     if (message) t.postedCount++;
     t.postedUpTo = t.messages.length;
@@ -7361,7 +7363,6 @@ async function executeRunInner(
     // park after it a first one, open to the next look a minute later.
     const woken = Date.parse(waitedUntil ?? "") > now;
     const steady = woken && wait.parkedAt !== undefined && (waitedSteady || now - wait.parkedAt < REPARK_STEADY_MS);
-    const sameNote = steady && wait.resetsAt === resetsAt;
     wait.parkedAt = now;
     if (resetsAt) wait.resetsAt = resetsAt;
     else delete wait.resetsAt;
@@ -7456,8 +7457,7 @@ async function executeRunInner(
         })
       : null;
     // Parked again on the same wait, with no new note: its old one offers "Don't run it" again, with the new reset.
-    if (!note && (!sameNote || (!budget && !publicResetsAt)))
-      await usageWaitNoteEnded(deps, run, false, u.pause ? undefined : timing).catch(() => {});
+    if (!note) await usageWaitNoteEnded(deps, run, false, u.pause ? undefined : timing).catch(() => {});
     t.postedUpTo = t.messages.length;
     if (!u.soon) t.brainNotice = u.code;
     delete t.roomWaitSince;
@@ -7555,7 +7555,7 @@ async function executeRunInner(
     await routineRunWaitingForPlan(
       { db, pubsub: deps.pubsub },
       run,
-      budget ? null : { key, plan: name, resetsAt },
+      budget ? null : { key, plan: name, resetsAt: publicResetsAt ?? undefined },
     ).catch(() => {});
     await widgetRunWaitChanged({ db, pubsub: deps.pubsub }, run).catch(() => {});
     if (tellOwner) {

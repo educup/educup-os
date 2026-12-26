@@ -286,6 +286,7 @@ async function toAppMessages(db: Database, orgId: string, list: StoredMessage[])
  */
 const readable = sql`${messages.deletedAt} is null and ${messages.meta} -> 'notice' is null
   and coalesce(${messages.meta} ->> 'confidential', '') <> 'true' and ${messages.body} <> ''
+  and not ${teamOnlySql(sql`${messages.meta}`)}
   and ${visibleMessageSql(null)} and not ${heldMessageSql(sql`${messages}`)}`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
