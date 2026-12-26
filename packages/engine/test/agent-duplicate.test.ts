@@ -184,6 +184,24 @@ test("a copy answers whom its source answers: a private agent's is private, and 
   expect((await copyAs(f.owner.id, source, "Ada (copy)")).audienceMode).toBe("everyone");
 });
 
+test("a workspace copy cannot inherit a personal agent's instructions or access", async () => {
+  f = await setup();
+  const { db, org, owner } = f;
+  const admin = await addMember(db, org.id, "admin", "Another admin");
+  const source = await createAgent(
+    db,
+    owner.id,
+    org.id,
+    { name: "Personal notes", handle: "mines", scope: "personal", instructions: "Only for me" },
+    NEW_AGENT_DEFAULTS,
+  );
+  for (const user of [owner, admin]) {
+    await expect(duplicateAs(user.id, source)).rejects.toMatchObject({ code: "not_found" });
+  }
+  const copies = await db.select().from(schema.agents).where(eq(schema.agents.name, "Copy"));
+  expect(copies).toHaveLength(0);
+});
+
 test("who may: its owner or who manages it, with the key to create agents; never the right hand, an archived or a held agent", async () => {
   f = await setup({ rightHand: true });
   const { db, org, owner } = f;

@@ -674,6 +674,31 @@ describe("Aprovar sempre", () => {
     expect(added.map((r) => r.details)).toEqual([{ ...at, action: "" }]);
   });
 
+  test("even a workspace approver cannot preapprove a tool for another person's agent", async () => {
+    f = await setup();
+    const { db, owner, org } = f;
+    const { serverId } = await world(f);
+    const admin = await addMember(db, org.id, "admin", "Another admin");
+    const mine = await createAgent(
+      db,
+      owner.id,
+      org.id,
+      {
+        name: "Mine",
+        handle: "mine",
+        scope: "personal",
+      },
+      { model: "claude-sonnet-5-5" },
+    );
+    await expect(
+      addAgentRule(db, admin.id, org.id, mine.id, {
+        connectionId: serverId,
+        tool: "close_ticket",
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+    expect(await listApprovalRules(db, owner.id, org.id, mine.id)).toEqual([]);
+  });
+
   test("the page adds no rule for who doesn't decide, a tool that never asks or an agent that reads none", async () => {
     f = await setup();
     const { serverId } = await world(f);

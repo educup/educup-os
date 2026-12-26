@@ -722,6 +722,7 @@ export async function addAgentRule(
     // (`dropAgentRules`).
     const [agent] = await tx
       .select({
+        scope: agents.scope,
         ownerUserId: agents.ownerUserId,
         ownerRoleId: agents.ownerRoleId,
         approvalsLevel: agents.approvalsLevel,
@@ -729,7 +730,10 @@ export async function addAgentRule(
       .from(agents)
       .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
       .for("share");
-    if (!agent) throw new NotFoundError("Agent not found");
+    // The same boundary as listing and removing rules, rechecked under the row lock. The owner of
+    // another connection and a workspace approver may not preapprove a personal agent's tools.
+    if (!agent || (agent.scope === "personal" && agent.ownerUserId !== actorId))
+      throw new NotFoundError("Agent not found");
     const may = connection.ownerUserId
       ? connection.ownerUserId === actorId
       : await decidesAgentApprovals(tx, orgId, actorId, agent);

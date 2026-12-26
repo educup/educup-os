@@ -223,6 +223,8 @@ describe("an agent", () => {
     expect(duplicatesAgent(org, { ...mine, canManage: true }, "u-2")).toBe(true);
     expect(duplicatesAgent({ permissions: [] }, mine, "u-1")).toBe(false);
     expect(duplicatesAgent(org, { ...mine, builtin: "right_hand" }, "u-1")).toBe(false);
+    expect(duplicatesAgent(org, { ...mine, scope: "personal" }, "u-1")).toBe(false);
+    expect(duplicatesAgent(org, { ...mine, canManage: true, scope: "personal" }, "u-2")).toBe(false);
   });
 
   test("Arquivar agente: asks first, then out of the sidebar at once, off its open conversation, and Desfazer brings it back there", async () => {

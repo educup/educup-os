@@ -117,7 +117,8 @@ export async function duplicateAgent(
       .from(agents)
       .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.archivedAt)))
       .for("no key update");
-    if (!source) throw new NotFoundError("Agent not found");
+    // A copy is always a workspace agent. Its settings, skills and grants must never come from a personal one.
+    if (!source || source.scope === "personal") throw new NotFoundError("Agent not found");
     if (isRightHand(source)) throw rightHandPermanent("duplicated");
     if (!ownsOrManagesAgent(source, actorId, membership))
       throw new ForbiddenError("Only the agent's owner or an admin can duplicate it");

@@ -723,7 +723,13 @@ export async function summarizeForReader(
 ): Promise<{ text: string; agentId: string | null }> {
   const { db } = deps;
   const { channel } = await requireChannelAccess(db, userId, orgId, channelId);
+  // This uses workspace credentials. The reader's access cannot authorize a workspace model to read
+  // a personal DM, private card or audience-restricted message, including a thread's older root.
+  if (await isPersonalDm(db, orgId, channelId))
+    throw new ConflictError("There is nothing to sum up here", "summary.nothing");
   const readable = and(
+    visibleMessageSql(null),
+    isNull(messages.audience),
     eq(messages.orgId, orgId),
     eq(messages.channelId, channelId),
     isNull(messages.deletedAt),
@@ -761,6 +767,7 @@ export async function summarizeForReader(
         eq(agents.orgId, orgId),
         isNull(agents.archivedAt),
         isNull(agents.operatorHoldAt),
+        eq(agents.scope, "workspace"),
         audienceSql("agents", sql`${userId}::text`, { channelId: sql`${channelId}::uuid`, plan: false }),
       ),
     )

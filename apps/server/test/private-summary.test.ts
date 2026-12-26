@@ -65,6 +65,17 @@ const left = async () => {
   return Promise.all([messages, agentRuns, contextItems, notifications, outbox].map((table) => t.db.$count(table)));
 };
 
+test("workspace summaries never send restricted replies or older restricted roots to the model", async () => {
+  const root = await say("restricted request", { audience: [ownerId] });
+  await say("restricted answer", { audience: [ownerId], threadId: root.id });
+  expect(await refusal(await ask(owner, { threadId: root.id }))).toEqual([409, "summary.nothing"]);
+  expect(t.provider.calls).toHaveLength(0);
+  await say("A public update", { threadId: root.id });
+  expect((await ask(owner, { threadId: root.id })).status).toBe(200);
+  expect(prompt()).toContain("A public update");
+  expect(prompt()).not.toContain("restricted");
+});
+
 test("the channel is summed up in the reader's language, and nothing is posted, stored or queued", async () => {
   await say("The launch moves to Friday");
   await say("Build is green", { authorType: "agent", authorUserId: null, authorAgentId: seeded.agentId });

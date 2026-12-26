@@ -423,7 +423,7 @@ export async function operatorRefusal(
  * paused with all the others. `whilePaused`: an admin's pause doesn't refuse it (`operatorRefusal`).
  */
 export async function assertCanWork(db: Executor, orgId: string, agentId?: string | null, whilePaused = false) {
-  const refusal = await (whilePaused ? operatorRefusal : standingRefusal)(db, orgId, agentId);
+  const refusal = whilePaused ? await operatorRefusal(db, orgId, agentId) : await standingRefusal(db, orgId, agentId);
   if (refusal) throw refusal;
 }
 
