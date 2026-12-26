@@ -762,14 +762,16 @@ describe("routeMessage", () => {
     });
 
     test("a quote of the agent's message is still for it right after someone else spoke", async () => {
-      const { bia, ask, route } = await room();
+      const { bia, ask, decide } = await room();
       const question = await ask(3);
       await postPersonMessage({ db: f.db, pubsub: f.pubsub }, bia.id, f.org.id, f.general.id, { body: "almoço?" });
       const quote = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
         body: "pode sim",
         replyTo: question.id,
       });
-      expect(await route(quote.id)).toEqual([f.agent.id]);
+      // Direct replies name the agent when posted. The router must not start a second turn.
+      expect(quote.mentionedAgentIds).toEqual([f.agent.id]);
+      expect(await decide(quote.id)).toMatchObject({ skipped: "has_mentions", runs: [] });
     });
 
     test("not hours later", async () => {

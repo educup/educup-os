@@ -1575,7 +1575,7 @@ async function queryThreads(
       )
       select l.*, l.needs_you_since is not null as needs_you, ${threadWorkRunsSql(orgId)} as work_runs,
         to_char(l.last_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at,
-        case when l.following then activity.n else 0 end as unread,
+        activity.n as unread,
         activity.first_unread_id,
         array(select ur.id from ${messages} ur
           where ${unreadReplySql(orgId, userId, sql`l.id`, sql`l.joined_at`)}

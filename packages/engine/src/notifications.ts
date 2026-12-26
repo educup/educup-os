@@ -857,7 +857,8 @@ async function callsHolding(
   input: Omit<NotifyInput, "userIds">,
   rows: { userId: string; row: Row }[],
 ): Promise<Set<string>> {
-  const asked = rows.filter((r) => !r.row.waiting).map((r) => r.userId);
+  // The missed call must replace the original ring even during another call.
+  const asked = rows.filter((r) => !r.row.waiting && r.row.kind !== "call_missed").map((r) => r.userId);
   const inCall = await liveCallChannels(db, input.orgId, asked).catch(() => new Map<string, string>());
   return new Set([...inCall].flatMap(([userId, channelId]) => (channelId !== input.source.channelId ? [userId] : [])));
 }
@@ -994,6 +995,7 @@ async function tellAll(
     mayHavePushDevice(
       db,
       toPush.map((t) => t.userId),
+      input.orgId,
     ).catch(() => new Set(ids)),
   ]);
   for (const { userId, prefs, row, view } of told) {

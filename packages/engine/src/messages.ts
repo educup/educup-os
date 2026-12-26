@@ -3308,7 +3308,7 @@ export function copiesOf(
   const reply = meta.replyTo as ReplyRef | null | undefined;
   const quotes = Array.isArray(meta.quotes) ? (meta.quotes as QuoteRef[]) : [];
   const next: { replyTo?: ReplyRef; quotes?: QuoteRef[] } = {};
-  if (reply?.messageId === sourceId) next.replyTo = live ? replyRefOf(live) : goneReply(reply);
+  if (reply?.messageId === sourceId) next.replyTo = live ? replyRefOf(live, !!reply.channelId) : goneReply(reply);
   if (quotes.some((q) => q.source.kind === "message" && q.source.messageId === sourceId)) {
     next.quotes = quotes.map((q) => {
       if (q.source.kind !== "message" || q.source.messageId !== sourceId) return q;

@@ -567,7 +567,7 @@ describe("push delivery", () => {
     f.pubsub.subscribe(userTopic(f.org.id, bia.id), (event) => events.push(event));
     const base = { orgId: f.org.id, userIds: [bia.id], source: { channelId: f.general.id } };
     const [older] = await notify(deps(), { ...base, kind: "agent_reply", groupKey: "reply:older" });
-    expect(await pushJobs()).toContainEqual({ notificationId: older?.id });
+    expect(await pushJobs()).toContainEqual({ notificationId: older?.id, at: older?.updatedAt });
     await setNoticePref(f.db, f.org.id, bia.id, "mentionsAndRequestsOnly", true);
 
     const dm = await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id });

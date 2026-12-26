@@ -522,7 +522,13 @@ export const MAX_ACTIVE_MENTION_MARKDOWN = 8_192;
 export function* mentionTokens(text: string): IterableIterator<RegExpMatchArray> {
   for (const match of text.matchAll(MENTION)) {
     const end = (match.index ?? 0) + match[0].length;
-    if (!/^(?:\/|\.[\p{L}\p{N}]|[\p{L}\p{M}\p{N}])/u.test(text.slice(end, end + 3))) yield match;
+    const after = text.slice(end, end + 3);
+    // CJK text can follow the handle without a space, as in @joさん. Paths and a longer name are inert.
+    if (
+      /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(after) ||
+      !/^(?:\/|\.[\p{L}\p{N}]|[\p{L}\p{M}\p{N}])/u.test(after)
+    )
+      yield match;
   }
 }
 

@@ -226,18 +226,28 @@ export async function enqueuePush(
   row: NotificationRow,
   now = new Date(),
   prefs?: NoticePrefs,
-  dedupeKey = `push.send:${row.id}`,
+  dedupeKey = row.updatedAt > row.createdAt ? `push.send:${row.id}:${row.updatedAt.getTime()}` : `push.send:${row.id}`,
 ): Promise<boolean> {
   if (!pushWorthy(row, now, prefs ?? (await readNoticePrefs(db, row.orgId, row.userId)))) return false;
   const present = { registered: sql<number>`1` };
-  const [device] = await db
+  // Collect all destinations in one query. A ring already has its own real-time event.
+  const [target] = await db
     .select(present)
     .from(pushDevices)
     .where(eq(pushDevices.userId, row.userId))
     .unionAll(db.select(present).from(schema.verifications).where(activeWearTarget(row.userId, now)))
+    .unionAll(
+      db
+        .select(present)
+        .from(organizationMembers)
+        .where(
+          row.kind === "call_incoming"
+            ? sql`false`
+            : and(eq(organizationMembers.userId, row.userId), ne(organizationMembers.orgId, row.orgId)),
+        ),
+    )
     .limit(1);
-  // With no device, the apps they have open in another workspace still tell it (`deliverPush`), a ring by its own event.
-  if (!device && (row.kind === "call_incoming" || !(await inAnotherWorkspace(db, row.orgId, row.userId)))) return false;
+  if (!target) return false;
   const ring = row.kind === "call_missed" ? await ringMissed(db, row) : undefined;
   await enqueue(db, {
     orgId: row.orgId,
@@ -283,7 +293,11 @@ export async function enqueueRingOver(db: Database, orgId: string, userId: strin
 }
 
 /** Of these people, the ones `enqueuePush` may find a device of: one read for all of them, before asking it of each. */
-export async function mayHavePushDevice(db: Database, userIds: readonly string[]): Promise<Set<string>> {
+export async function mayHavePushDevice(
+  db: Database,
+  userIds: readonly string[],
+  orgId?: string,
+): Promise<Set<string>> {
   if (userIds.length === 0) return new Set();
   const v = schema.verifications;
   const watches = userIds.map((id) => `wear:${id}`);
@@ -296,6 +310,16 @@ export async function mayHavePushDevice(db: Database, userIds: readonly string[]
         .select({ userId: sql<string>`substr(${v.identifier}, 6)` })
         .from(v)
         .where(inArray(v.identifier, watches)),
+    )
+    .union(
+      db
+        .select({ userId: organizationMembers.userId })
+        .from(organizationMembers)
+        .where(
+          orgId
+            ? and(inArray(organizationMembers.userId, [...userIds]), ne(organizationMembers.orgId, orgId))
+            : sql`false`,
+        ),
     );
   return new Set(rows.map((r) => r.userId));
 }
@@ -744,7 +768,7 @@ async function isLooking(presence: PushDeps["presence"], orgId: string, userId: 
  * Android may keep anything else until the phone wakes by itself, minutes or hours later (Doze).
  */
 export const pushIsUrgent = (kind: string, waiting: boolean) =>
-  waiting || kind === "call_incoming" || SAID_KINDS.has(kind);
+  waiting || kind === "call_incoming" || kind === "call_missed" || SAID_KINDS.has(kind);
 
 /**
  * What a push quotes of the latest message: never a body the server wrote (English: only the apps word it, by its code,

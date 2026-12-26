@@ -17,7 +17,6 @@ import {
   createLiveFile,
   createLocalKeyWrapper,
   createSpeechSettings,
-  deleteMessage,
   envSpeechEngines,
   fileBytesOf,
   MAX_MESSAGE_LENGTH,
@@ -29,7 +28,6 @@ import {
   readableBody,
   renderPush,
   replyExcerpt,
-  restoreMessage,
   shareArtifact,
   storedBytes,
   storedFileById,
@@ -45,6 +43,7 @@ import {
   voiceOf,
   voiceStatusText,
 } from "../src";
+import { deleteMessage, restoreMessage } from "../src/message-changes";
 import { addMember, type Fixture, SECRET, setup } from "./fixtures";
 import { until } from "./stream-fixtures";
 
@@ -697,7 +696,7 @@ describe("retention", () => {
     expect(await sweepExpiredVoice(deps)).toEqual({ swept: 0, failed: 0 });
   });
 
-  test("a deleted message's recording is heard by nobody, waits for Undo, and leaves storage when its words are erased", async () => {
+  test("a legacy trashed recording is inaccessible until restored and removed from storage when erased", async () => {
     f = await setup();
     const deps = voiceDeps([engine("oi")]);
     const clipId = await sent(deps);
