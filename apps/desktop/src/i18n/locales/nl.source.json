@@ -530,12 +530,6 @@
   "tray.settings": {
     "value": "This {{device}} settings"
   },
-  "tray.essential.turnOn": {
-    "value": "Turn on"
-  },
-  "tray.essential.turnOnAgain": {
-    "value": "Turn on again"
-  },
   "tray.essential.fix": {
     "value": "Fix it"
   },
@@ -748,9 +742,6 @@
   },
   "first.run.changeAddress": {
     "value": "Change the address"
-  },
-  "first.run.correct": {
-    "value": "Correct address"
   },
   "first.run.doneTitle": {
     "value": "Sign in on your phone"
@@ -1346,9 +1337,6 @@
   "server.restart": {
     "value": "Restart agentes.chat"
   },
-  "server.stopHere": {
-    "value": "Stop running it here"
-  },
   "server.stopHereTitle": {
     "value": "Stop agentes.chat on this {{device}}?"
   },
@@ -1405,9 +1393,6 @@
   },
   "server.notHere": {
     "value": "Not running here. Its data is still in {{path}}."
-  },
-  "server.startHere": {
-    "value": "Start it here"
   },
   "server.stoppedBanner": {
     "value": "agentes.chat stopped on this {{device}}"
@@ -2026,9 +2011,6 @@
   },
   "notch.label": {
     "value": "Agents in the notch"
-  },
-  "notch.here": {
-    "value": "On this {{device}}"
   },
   "notch.needs": {
     "value": "{{agent}} needs you"
@@ -2744,9 +2726,6 @@
   "settings.essentials.turnOn": {
     "value": "Turn on"
   },
-  "settings.essentials.turnOnAgain": {
-    "value": "Turn on again"
-  },
   "settings.essentials.permissions": {
     "value": "macOS permissions"
   },
@@ -3113,9 +3092,6 @@
   "cover.privateElsewhere": {
     "value": "Tailscale is off on this {{device}}. Turn it on."
   },
-  "cover.useOther": {
-    "value": "Use another workspace"
-  },
   "cover.getTailscale": {
     "value": "Download Tailscale"
   },
@@ -3187,9 +3163,6 @@
   },
   "menu.updates": {
     "value": "Check for updates"
-  },
-  "menu.prefs": {
-    "value": "App preferences"
   },
   "menu.orgSettings": {
     "value": "Workspace settings"

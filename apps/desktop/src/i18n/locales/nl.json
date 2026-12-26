@@ -204,8 +204,6 @@
     "thisDevice": "Deze {{device}}",
     "settings": "Instellingen van deze {{device}}",
     "essential": {
-      "turnOn": "Aanzetten",
-      "turnOnAgain": "Weer aanzetten",
       "fix": "Oplossen",
       "launchAtLogin": {
         "title": "agentes.chat opent niet bij het inloggen",
@@ -311,7 +309,6 @@
       "wrongServer": "Het adres leidt naar een andere server",
       "wrongHelp": "{{brandName}} draait al op deze {{device}}. Controleer waar je tunnel of proxy naartoe wijst voordat je toegang geeft.",
       "changeAddress": "Het adres wijzigen",
-      "correct": "Adres corrigeren",
       "doneTitle": "Inloggen op je telefoon",
       "qrPrivate": "Met deze code log je in. Gebruik hem alleen op je eigen telefoon en deel hem niet.",
       "phone1": "Installeer de agentes.chat-app",
@@ -548,7 +545,6 @@
     "start": "Starten",
     "stop": "Stoppen",
     "restart": "agentes.chat herstarten",
-    "stopHere": "Hier niet meer draaien",
     "stopHereTitle": "agentes.chat stoppen op deze {{device}}?",
     "stopHereBody": "Het stopt nu en start niet meer met de app. De gegevens blijven in {{path}}.",
     "stopHereConfirm": "Stoppen",
@@ -568,7 +564,6 @@
     "help": "Hulp",
     "gotIt": "Begrepen",
     "notHere": "Draait hier niet. De gegevens staan nog in {{path}}.",
-    "startHere": "Hier starten",
     "stoppedBanner": "agentes.chat is gestopt op deze {{device}}",
     "stoppedBody": "Niemand kan het gebruiken tot het weer start.",
     "failingBanner": "agentes.chat start niet op deze {{device}}",
@@ -805,7 +800,6 @@
   },
   "notch": {
     "label": "Agents in de notch",
-    "here": "Op deze {{device}}",
     "needs": "{{agent}} heeft je nodig",
     "inBrowser": "{{agent}} in de browser",
     "done": "{{agent}} is klaar",
@@ -1084,7 +1078,6 @@
       "optional": "Optionele instellingen",
       "active": "Ingeschakelde instellingen",
       "turnOn": "Aanzetten",
-      "turnOnAgain": "Weer aanzetten",
       "permissions": "macOS-toestemmingen",
       "permissionsOff": "Staat nog uit: {{names}}.",
       "launchAtLogin": "Opent als de {{device}} opstart",
@@ -1218,7 +1211,6 @@
     "privateMissing": "Tailscale staat nog niet op deze {{device}}.",
     "privateTray": "Tailscale staat uit op deze {{device}}. Zet het aan via het pictogram in de taakbalk.",
     "privateElsewhere": "Tailscale staat uit op deze {{device}}. Zet het aan.",
-    "useOther": "Een andere werkruimte gebruiken",
     "getTailscale": "Tailscale downloaden",
     "trying": "We proberen het opnieuw…"
   },
@@ -1248,7 +1240,6 @@
   "menu": {
     "about": "Over agentes.chat",
     "updates": "Zoeken naar updates",
-    "prefs": "Voorkeuren van de app",
     "orgSettings": "Instellingen van de werkruimte",
     "services": "Voorzieningen",
     "hide": "agentes.chat verbergen",

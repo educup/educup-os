@@ -587,7 +587,7 @@ describe("the server here's Stop (ADR 0158)", () => {
       expect([...el.querySelectorAll(".dk-trayhere__row button")].some((b) => b.textContent === "Stop")).toBe(false);
       await act(async () => (el.querySelector(".dk-trayhere__row .dk-trayhere__morebtn") as HTMLElement).click());
       const menu = () => [...el.querySelectorAll(".dk-trayhere__more > button")].map((b) => b.textContent);
-      expect(menu()).toEqual(["Restart agentes.chat", "Stop", "Settings"]);
+      expect(menu()).toEqual(["Restart EducUp OS", "Stop", "Settings"]);
       const stop = [...el.querySelectorAll(".dk-trayhere__more > button")].find((b) => b.textContent === "Stop");
       await act(async () => (stop as HTMLElement).click());
       const rows = [...el.querySelectorAll(".dk-trayhere__stop button")].map((b) => b.textContent);

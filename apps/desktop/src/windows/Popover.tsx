@@ -292,7 +292,7 @@ export function Popover() {
       await Promise.all(running.map((h) => store.refresh(h.homeId)));
       const moment = await host.updateMoment();
       const busy =
-        moment.busy || store.getSnapshot().homes.some((h) => h.jobs.length > 0 || (h.running && h.status?.live));
+        moment.busy || store.getSnapshot().homes.some((h) => h.running && (h.jobs.length > 0 || h.status?.live));
       return quietMoment({ ...moment, busy }, new Date());
     };
     const wait = (ms: number, installed = false) =>
@@ -305,11 +305,10 @@ export function Popover() {
         const states = await Promise.all(
           runners.filter((r) => r.running).map((r) => store.client.request(r.homeId, { type: "jobs" })),
         );
-        return (
-          states.every((s) => s.jobs.length === 0) &&
-          store.getSnapshot().homes.every((home) => home.jobs.length === 0) &&
-          (await quiet())
-        );
+        // Refresh the live state before consulting the store. A stopped runner may
+        // still have its previous job list in the snapshot.
+        const ready = await quiet();
+        return ready && states.every((s) => s.jobs.length === 0);
       };
       try {
         await installWhenIdle(idle, async (confirm) => {

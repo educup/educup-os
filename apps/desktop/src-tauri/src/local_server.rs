@@ -243,7 +243,7 @@ fn write_env(folder: &Folder, entries: &[(&str, String)]) -> io::Result<()> {
     write_private(&folder.env(), next.as_bytes(), true)
 }
 
-pub(crate) const ENV_HEADER: &str = "# agentes.chat on this computer, run by the agentes.chat app. Help:\n\
+pub(crate) const ENV_HEADER: &str = "# EducUp OS on this computer, run by the EducUp OS app. Help:\n\
 # https://agentes.chat/docs/run-on-your-computer. AGENTES_SECRET encrypts the keys stored in the database: it\n\
 # travels with the folder in a backup, and changing it makes them unreadable.\n";
 
@@ -399,7 +399,12 @@ fn new_port(app: &AppHandle) -> Option<u16> {
 /// isn't enough: on a Mac, Rust's bind of 127.0.0.1 succeeds beside another program's `*:port` or `[::]:port`.
 fn port_free(port: u16) -> bool {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    std::net::TcpListener::bind(addr).is_ok() && TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_err()
+    // Drop the probe before connecting. A temporary in the same expression can
+    // otherwise remain alive until after connect_timeout and answer its own check.
+    if std::net::TcpListener::bind(addr).is_err() {
+        return false;
+    }
+    TcpStream::connect_timeout(&addr, Duration::from_millis(500)).is_err()
 }
 
 // ───────────────────────────── the app's copies of the server ─────────────────────────────
@@ -2379,7 +2384,7 @@ fn notify(app: &AppHandle, title: &str, body: &str, version: Option<&str>) {
     let body = labels.get(body).cloned().unwrap_or_default();
     let fill = |s: &str| s.replace("{version}", version.unwrap_or(""));
     *NOTICE_OPENS.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now() + NOTICE_OPENS_FOR);
-    crate::notices::show(app, crate::notices::Notice::new(fill(title), fill(&body)));
+    crate::notices::system(app, fill(title), fill(&body));
 }
 
 /// Until when the app coming forward is a click on the server here's last notification.

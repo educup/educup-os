@@ -29,7 +29,6 @@ const COMMANDS: &[&str] = &[
     "autostart_set",
     "notify",
     "update_check",
-    "update_idle",
     "update_install",
     "update_moment",
     "update_fetch",

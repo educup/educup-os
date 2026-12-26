@@ -474,7 +474,7 @@ pub fn set_orgs(app: &AppHandle, orgs: &serde_json::Value) -> bool {
 /// A download ended, whole or not (main_window.rs): a notification with its name, in the app's language.
 pub fn downloaded(app: &AppHandle, name: &str, success: bool) {
     let title = label(app, if success { "downloaded" } else { "downloadFailed" }).unwrap_or_else(|| "Download".into());
-    crate::notices::show(app, crate::notices::Notice::new(title, name));
+    crate::notices::system(app, title, name);
 }
 
 /// One choice of the site's right-click menu.

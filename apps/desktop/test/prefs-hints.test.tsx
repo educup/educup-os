@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
+import * as distribution from "../src/control/distribution";
 
 setupDom();
 
@@ -647,7 +648,7 @@ describe("Settings › This computer › Server on this computer", () => {
         // Restart and what stops it, in the head's menu: the two that end it here in the danger colour.
         const items = await serverMenu(el);
         expect(items.map((m) => m.textContent)).toEqual([
-          "Restart agentes.chat",
+          "Restart EducUp OS",
           "Stop",
           "Copy details",
           "Don't start it with the app",
@@ -679,7 +680,7 @@ describe("Settings › This computer › Server on this computer", () => {
         // Turning access off, in the head's menu with what ends it here (it asks first).
         const items = await serverMenu(el);
         expect(items.map((m) => m.textContent)).toEqual([
-          "Restart agentes.chat",
+          "Restart EducUp OS",
           "Stop",
           "Copy details",
           "Turn off access from other devices",
@@ -1740,7 +1741,7 @@ describe("App settings › Updates", () => {
     const shows = (filled: string) =>
       pane(
         "selfhost",
-        <Updates update={update({ latest, available: true })} />,
+        <UpdateControls update={update({ latest, available: true })} />,
         (el) => primaries(el).length > 0,
         (el) => expect(primaries(el)).toEqual([filled]),
       );
@@ -1758,8 +1759,11 @@ describe("App settings › Updates", () => {
   });
 
   test("the settings look for a newer version as they open: its button is there with nothing pressed", async () => {
-    const offline = globalThis.fetch;
-    globalThis.fetch = (async () => Response.json(latest)) as unknown as typeof fetch;
+    const original = { ...distribution };
+    mock.module("../src/control/distribution", () => ({
+      ...original,
+      EDUCUP_RELEASES: "https://example.test/releases",
+    }));
     try {
       await pane(
         "selfhost",
@@ -1769,9 +1773,16 @@ describe("App settings › Updates", () => {
           expect(rowEl(el, "Version 0.6.0")?.querySelector(".ac-setrow__end button")?.textContent).toBe(
             "Update and reopen",
           ),
+        {
+          host: (host) => {
+            const appInfo = host.appInfo;
+            host.appInfo = async () => ({ ...(await appInfo()), updater: true });
+            host.checkUpdate = async () => latest.version;
+          },
+        },
       );
     } finally {
-      globalThis.fetch = offline;
+      mock.module("../src/control/distribution", () => original);
     }
   });
 
@@ -1821,7 +1832,7 @@ describe("App settings › Updates", () => {
     ] as const) {
       await pane(
         scenario,
-        <Updates update={update()} />,
+        <UpdateControls update={update()} />,
         (el) => rowEl(el, title),
         (el) => expect(rowEl(el, title)?.querySelector("#auto-update")).toBeTruthy(),
       );

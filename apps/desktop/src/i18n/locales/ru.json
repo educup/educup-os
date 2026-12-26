@@ -210,8 +210,6 @@
     "thisDevice": "Этот {{device}}",
     "settings": "Настройки этого {{device}}",
     "essential": {
-      "turnOn": "Включить",
-      "turnOnAgain": "Включить снова",
       "fix": "Исправить",
       "launchAtLogin": {
         "title": "agentes.chat не открывается при входе в систему",
@@ -317,7 +315,6 @@
       "wrongServer": "Адрес ведёт на другой сервер",
       "wrongHelp": "{{brandName}} уже работает на этом устройстве ({{device}}). Перед открытием доступа проверьте, куда ведёт туннель или прокси.",
       "changeAddress": "Изменить адрес",
-      "correct": "Исправить адрес",
       "doneTitle": "Вход на телефоне",
       "qrPrivate": "Этот код открывает ваш аккаунт. Используйте его только на своём телефоне и никому не показывайте.",
       "phone1": "Установите приложение agentes.chat",
@@ -554,7 +551,6 @@
     "start": "Запустить",
     "stop": "Остановить",
     "restart": "Перезапустить agentes.chat",
-    "stopHere": "Больше не запускать здесь",
     "stopHereTitle": "Остановить agentes.chat на этом {{device}}?",
     "stopHereBody": "Он остановится сейчас и больше не будет запускаться вместе с приложением. Его данные останутся в {{path}}.",
     "stopHereConfirm": "Остановить",
@@ -574,7 +570,6 @@
     "help": "Справка",
     "gotIt": "Понятно",
     "notHere": "Здесь не запущен. Его данные всё ещё в {{path}}.",
-    "startHere": "Запустить здесь",
     "stoppedBanner": "agentes.chat остановлен на этом {{device}}",
     "stoppedBody": "Никто не сможет им пользоваться, пока он снова не запустится.",
     "failingBanner": "agentes.chat не запускается на этом {{device}}",
@@ -811,7 +806,6 @@
   },
   "notch": {
     "label": "Агенты в вырезе экрана",
-    "here": "На этом {{device}}",
     "needs": "{{agent}} ждёт вас",
     "inBrowser": "{{agent}} в браузере",
     "done": "{{agent}}: готово",
@@ -1094,7 +1088,6 @@
       "optional": "Необязательные настройки",
       "active": "Включённые настройки",
       "turnOn": "Включить",
-      "turnOnAgain": "Включить снова",
       "permissions": "Разрешения macOS",
       "permissionsOff": "Ещё выключено: {{names}}.",
       "launchAtLogin": "Открывается при включении {{device}}",
@@ -1228,7 +1221,6 @@
     "privateMissing": "Tailscale ещё нет на этом {{device}}.",
     "privateTray": "Tailscale выключен на этом {{device}}. Включите его через значок на панели задач.",
     "privateElsewhere": "Tailscale выключен на этом {{device}}. Включите его.",
-    "useOther": "Открыть другое рабочее пространство",
     "getTailscale": "Скачать Tailscale",
     "trying": "Пробуем снова…"
   },
@@ -1258,7 +1250,6 @@
   "menu": {
     "about": "Об agentes.chat",
     "updates": "Проверить обновления",
-    "prefs": "Настройки приложения",
     "orgSettings": "Настройки рабочего пространства",
     "services": "Службы",
     "hide": "Скрыть agentes.chat",

@@ -207,8 +207,6 @@
     "thisDevice": "Esta {{device}}",
     "settings": "Configuración de esta {{device}}",
     "essential": {
-      "turnOn": "Activar",
-      "turnOnAgain": "Activar de nuevo",
       "fix": "Arreglarlo",
       "launchAtLogin": {
         "title": "agentes.chat no se abre al iniciar sesión",
@@ -314,7 +312,6 @@
       "wrongServer": "La dirección lleva a otro servidor",
       "wrongHelp": "{{brandName}} ya funciona en tu {{device}}. Comprueba el destino del túnel o proxy antes de activar el acceso.",
       "changeAddress": "Cambiar la dirección",
-      "correct": "Corregir dirección",
       "doneTitle": "Inicia sesión en tu móvil",
       "qrPrivate": "Este código abre tu cuenta. Úsalo solo en tu móvil y no lo compartas.",
       "phone1": "Instala la app agentes.chat",
@@ -551,7 +548,6 @@
     "start": "Iniciarlo",
     "stop": "Detener",
     "restart": "Reiniciar agentes.chat",
-    "stopHere": "Dejar de ejecutarlo aquí",
     "stopHereTitle": "¿Detener agentes.chat en esta {{device}}?",
     "stopHereBody": "Se detiene ahora y ya no se inicia con la app. Sus datos quedan en {{path}}.",
     "stopHereConfirm": "Detenerlo",
@@ -571,7 +567,6 @@
     "help": "Ayuda",
     "gotIt": "Entendido",
     "notHere": "No se está ejecutando aquí. Sus datos siguen en {{path}}.",
-    "startHere": "Iniciarlo aquí",
     "stoppedBanner": "agentes.chat se detuvo en esta {{device}}",
     "stoppedBody": "Nadie puede usarlo hasta que se inicie de nuevo.",
     "failingBanner": "agentes.chat no inicia en esta {{device}}",
@@ -808,7 +803,6 @@
   },
   "notch": {
     "label": "Agentes en el notch",
-    "here": "En esta {{device}}",
     "needs": "{{agent}} te necesita",
     "inBrowser": "{{agent}} en el navegador",
     "done": "{{agent}} terminó",
@@ -1089,7 +1083,6 @@
       "optional": "Ajustes opcionales",
       "active": "Ajustes activados",
       "turnOn": "Activar",
-      "turnOnAgain": "Activar de nuevo",
       "permissions": "Permisos de macOS",
       "permissionsOff": "Aún desactivado: {{names}}.",
       "launchAtLogin": "Se abre al encender la {{device}}",
@@ -1223,7 +1216,6 @@
     "privateMissing": "Tailscale todavía no está en esta {{device}}.",
     "privateTray": "Tailscale está desactivado en esta {{device}}. Actívalo desde su icono en la barra de tareas.",
     "privateElsewhere": "Tailscale está desactivado en esta {{device}}. Actívalo.",
-    "useOther": "Usar otro espacio de trabajo",
     "getTailscale": "Descargar Tailscale",
     "trying": "Reintentando…"
   },
@@ -1253,7 +1245,6 @@
   "menu": {
     "about": "Acerca de agentes.chat",
     "updates": "Buscar actualizaciones",
-    "prefs": "Preferencias de la app",
     "orgSettings": "Configuración del espacio de trabajo",
     "services": "Servicios",
     "hide": "Ocultar agentes.chat",

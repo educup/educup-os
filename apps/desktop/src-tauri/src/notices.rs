@@ -107,12 +107,29 @@ fn state(app: &AppHandle) -> tauri::State<'_, Notices> {
     app.state::<Notices>()
 }
 
+pub fn system(app: &AppHandle, title: impl Into<String>, body: impl Into<String>) {
+    let _ = app.notification().builder().title(title.into()).body(body.into()).show();
+}
+
+pub fn enabled(app: &AppHandle) -> bool {
+    state(app).0.lock().unwrap_or_else(|e| e.into_inner()).on
+}
+
 pub fn turn_on(app: &AppHandle, on: bool) {
     state(app).0.lock().unwrap_or_else(|e| e.into_inner()).on = on;
 }
 
+/// A call must ring immediately, including while messages wait for the next
+/// gap. It still counts toward the same hourly limit.
+fn next_turn(sent: &mut VecDeque<Instant>, now: Instant, ring: bool) -> Turn {
+    match turn(sent, now) {
+        Turn::In(_) if ring => Turn::Now,
+        other => other,
+    }
+}
+
 /// Shows it, or lets it wait for the gap after the last one. `in_front`: whether the window is, asked again then.
-pub fn show(app: &AppHandle, notice: Notice, in_front: fn(&AppHandle) -> bool) {
+pub fn show(app: &AppHandle, notice: Notice, in_front: fn(&AppHandle) -> bool, ring: bool) {
     if in_front(app) {
         return;
     }
@@ -123,9 +140,9 @@ pub fn show(app: &AppHandle, notice: Notice, in_front: fn(&AppHandle) -> bool) {
         if !state.on {
             return;
         }
-        match turn(&mut state.sent, now) {
+        match next_turn(&mut state.sent, now, ring) {
             Turn::Never => return,
-            Turn::Now if state.waiting.is_empty() => {
+            Turn::Now if ring || state.waiting.is_empty() => {
                 state.sent.push_back(now);
                 None
             }
@@ -144,16 +161,24 @@ pub fn show(app: &AppHandle, notice: Notice, in_front: fn(&AppHandle) -> bool) {
     };
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(left);
-        let together = {
+        let mut wait = left;
+        let together = loop {
+            std::thread::sleep(wait);
             let notices = state(&app);
             let mut state = notices.0.lock().unwrap_or_else(|e| e.into_inner());
-            let waiting = std::mem::take(&mut state.waiting);
-            if !state.on || waiting.is_empty() {
+            let now = Instant::now();
+            if !state.on || state.waiting.is_empty() {
+                state.waiting.clear();
                 return;
             }
-            state.sent.push_back(Instant::now());
-            waiting
+            match turn(&mut state.sent, now) {
+                Turn::Never => { state.waiting.clear(); return; }
+                Turn::In(left) => { wait = left; continue; }
+                Turn::Now => {
+                    state.sent.push_back(now);
+                    break std::mem::take(&mut state.waiting);
+                }
+            }
         };
         if in_front(&app) {
             return;
@@ -303,6 +328,17 @@ mod tests {
             stop: None,
             sound: false,
         }
+    }
+
+    #[test]
+    fn a_call_passes_the_gap_but_not_the_hourly_limit() {
+        let now = Instant::now();
+        let mut sent = VecDeque::from([now]);
+        let later = now + Duration::from_secs(1);
+        assert!(matches!(next_turn(&mut sent, later, false), Turn::In(_)));
+        assert_eq!(next_turn(&mut sent, later, true), Turn::Now);
+        sent.resize(PER_HOUR, later);
+        assert_eq!(next_turn(&mut sent, later, true), Turn::Never);
     }
 
     #[test]

@@ -78,7 +78,8 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_positioner::{Position, WindowExt};
-use updates::{Update, update_check};
+use updates::update_check;
+use tauri_plugin_updater::Update;
 
 // Native commands must refuse external reporting even when called directly.
 const FORK_PRIVACY: bool = true;
@@ -676,42 +677,47 @@ async fn autostart_set(app: AppHandle, on: bool) -> Result<(), String> {
 
 #[tauri::command]
 fn notify(app: AppHandle, title: String, body: String) {
-    notices::show(&app, notices::Notice::new(title, body));
+    notices::system(&app, title, body);
 }
 
 #[derive(Default)]
-struct UpdateDownload {
-    busy: tauri::async_runtime::Mutex<()>,
-    abort: Mutex<Option<Box<dyn Fn() + Send>>>,
-    ready: Mutex<Option<mpsc::Sender<bool>>>,
-}
-
-#[tauri::command]
-fn update_idle(download: tauri::State<'_, UpdateDownload>, ready: bool) {
-    if let Some(tx) = download.ready.lock().ok().and_then(|mut slot| slot.take()) {
-        let _ = tx.send(ready);
-    }
+struct Updating {
+    /// The update being checked for or downloaded now, by its number: Cancel drops it (nothing is installed until it is
+    /// whole).
+    going: Mutex<Option<(u64, Box<dyn Fn() + Send>)>>,
+    last: AtomicU64,
+    /// Downloaded by the app itself: `update_finish` installs or drops it.
+    fetched: Mutex<Option<(Update, Vec<u8>)>>,
 }
 
 const UPDATE_PROGRESS_EVENT: &str = "update://progress";
+/// What an update ends with that is no failure of it.
+const CANCELLED: &str = "cancelled";
+const ALREADY_DOWNLOADING: &str = "already downloading";
 
-/// Downloads the newer version, with its progress to the app's settings (the app layer), then installs it (signed with the key built
-/// into the app, checked by the plugin), stops the runners and relaunches. `false`: nothing newer to install.
-/// Err "cancelled": Cancel dropped the check or the download.
-#[tauri::command]
-async fn update_install(app: AppHandle, night: bool, idle: tauri::ipc::Channel<()>) -> Result<bool, String> {
-    if night && updates::deb() {
-        return Ok(false);
+/// The newer version, signed with the key built into the app (checked by the plugin), or none. Err "cancelled": Cancel
+/// dropped the check or the download. `by_itself`: the app's own download, which says no progress, gives way to one the
+/// person asks for, and whose installer on Windows shows no window.
+async fn download_update(app: &AppHandle, by_itself: bool) -> Result<Option<(Update, Vec<u8>)>, String> {
+    let updating = app.state::<Updating>();
+    {
+        let mut going = updating.going.lock().unwrap_or_else(|e| e.into_inner());
+        if by_itself && going.is_some() {
+            return Err(ALREADY_DOWNLOADING.into());
+        }
+        if let Some((_, abort)) = going.take() {
+            abort();
+        }
     }
     // Windows runs the installer and ends the app at once, and the installer can't replace the files of a
     // runner or a server still running: they stop first there (then the plugin's own cleanup, which this
     // replaces).
     let before_exit = app.clone();
-    let mut builder = app.updater_builder();
+    let mut builder = updates::builder(app)?;
     if by_itself {
         builder = builder.installer_arg("/S");
     }
-    let updater = updates::builder(&builder)?
+    let updater = builder
         .timeout(Duration::from_secs(30))
         // The plugin's requests never time out by themselves: a download that receives nothing for a minute
         // fails, while a slow one that still moves goes on (the limit resets on every read).
@@ -722,8 +728,6 @@ async fn update_install(app: AppHandle, night: bool, idle: tauri::ipc::Channel<(
         })
         .build()
         .map_err(|e| e.to_string())?;
-    let download = app.state::<UpdateDownload>();
-    let Ok(_guard) = download.busy.try_lock() else { return Ok(false) };
     let progress = app.clone();
     // The check and the download are one task: Preferences shows Cancel from the click, and the check can take
     // its 30 s.
@@ -731,8 +735,8 @@ async fn update_install(app: AppHandle, night: bool, idle: tauri::ipc::Channel<(
         let Some(mut update) = updater.check().await? else {
             return Ok(None);
         };
-        // The 30 s are the check's: a download of any length is fine while it keeps moving.
         updates::validate(&update)?;
+        // The 30 s are the check's: a download of any length is fine while it keeps moving.
         update.timeout = None;
         let (mut got, mut said) = (0u64, None::<u64>);
         let on_chunk = move |chunk: usize, total: Option<u64>| {
@@ -748,12 +752,15 @@ async fn update_install(app: AppHandle, night: bool, idle: tauri::ipc::Channel<(
         Ok::<_, tauri_plugin_updater::Error>(Some((update, bytes)))
     });
     let abort = task.inner().abort_handle();
-    if let Ok(mut current) = download.abort.lock() {
-        *current = Some(Box::new(move || abort.abort()));
-    }
+    let number = updating.last.fetch_add(1, Ordering::Relaxed);
+    *updating.going.lock().unwrap_or_else(|e| e.into_inner()) = Some((number, Box::new(move || abort.abort())));
     let done = task.await;
-    if let Ok(mut current) = download.abort.lock() {
-        *current = None;
+    {
+        // Another download may have taken this one's place.
+        let mut going = updating.going.lock().unwrap_or_else(|e| e.into_inner());
+        if going.as_ref().is_some_and(|(n, _)| *n == number) {
+            *going = None;
+        }
     }
     match done {
         Ok(found) => found.map_err(|e| e.to_string()),
@@ -766,18 +773,6 @@ fn install_update(app: AppHandle, update: Update, bytes: Vec<u8>, by_itself: boo
     #[cfg(target_os = "windows")]
     may_run(&app, &update, &bytes).map_err(|e| update_failed(&app, e.to_string()))?;
     comeback::keep(&app, by_itself);
-    // Ask for fresh runner state after signature verification. A stalled tray must never authorize a restart.
-    if night {
-        let (tx, rx) = mpsc::channel();
-        *download.ready.lock().unwrap() = Some(tx);
-        idle.send(()).map_err(|e| e.to_string())?;
-        let ready = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(15)))
-            .await.map_err(|e| e.to_string())?;
-        download.ready.lock().unwrap().take();
-        if ready != Ok(true) {
-            return Ok(false);
-        }
-    }
     // Windows: the installer runs and the app ends here.
     if let Err(e) = update.install(bytes) {
         let e = update_failed(&app, e.to_string());
@@ -874,7 +869,7 @@ fn update_failed(app: &AppHandle, error: String) -> String {
 async fn update_install(app: AppHandle) -> Result<bool, String> {
     let found = download_update(&app, false).await.map_err(|e| update_failed(&app, e))?;
     let Some((update, bytes)) = found else { return Ok(false) };
-    install_update(app.clone(), update, bytes, false)?;
+    install_update(app, update, bytes, false)?;
     Ok(true)
 }
 
@@ -882,6 +877,9 @@ async fn update_install(app: AppHandle) -> Result<bool, String> {
 /// that began meanwhile isn't cut. `false`: nothing newer to install, or nothing it can install unasked.
 #[tauri::command]
 async fn update_fetch(app: AppHandle) -> Result<bool, String> {
+    if updates::deb() || !updates::enabled(&app.config().identifier) {
+        return Ok(false);
+    }
     #[cfg(target_os = "macos")]
     if let Some(bundle) = std::env::current_exe().ok().as_deref().and_then(bundle_of) {
         if !comeback::replaceable(&bundle) {
@@ -992,8 +990,8 @@ fn app_reopen(app: AppHandle) {
 
 /// Preferences' Cancel while an update downloads.
 #[tauri::command]
-fn update_cancel(download: tauri::State<'_, UpdateDownload>) {
-    if let Some(abort) = download.abort.lock().ok().and_then(|mut current| current.take()) {
+fn update_cancel(updating: tauri::State<'_, Updating>) {
+    if let Some((_, abort)) = updating.going.lock().ok().and_then(|mut going| going.take()) {
         abort();
     }
 }
@@ -1098,7 +1096,6 @@ pub fn run() {
             autostart_set,
             notify,
             update_check,
-            update_idle,
             update_install,
             update_fetch,
             update_finish,
@@ -1230,25 +1227,37 @@ pub fn run() {
             }
             deep_link::setup(&handle);
             bench::step("links");
-            // Started at login: in the background (the popover, the tray). Opened by hand: the main window opens
-            // immediately BEFORE sidecar runners and background loops start so the site begins loading on frame 0
-            // (the first run while there is no server). Opened again by macOS in the middle of a setup (the "Quit &
-            // Reopen" after a permission): the main window on the page it showed, and the setup's screen over it (the
-            // app layer, ADR 0265).
-            let at_login = started_at_login(std::env::args(), reopened);
-            let resume = prepare::resume(&handle, at_login);
-            let opens_site = !at_login && servers::current(&handle).is_some();
-            if servers::current(&handle).is_none() {
-                let _ = app_layer::show(&handle, app_layer::Route::first_run(None));
-            } else if !at_login {
-                vitals::window_at_launch();
-                let page = bench::url().or_else(|| resume.as_ref().and_then(|r| r.page.clone()));
-                let _ = main_window::open(&handle, page);
+            // The main window is made BEFORE sidecar runners and background loops start so the site begins loading on
+            // frame 0: shown when opened by hand, hidden when started at login (the popover, the tray).
+            let back = comeback::take(&handle);
+            let asked = back.as_ref().is_some_and(|b| b.window == Opens::Front);
+            let back = back.filter(|_| !asked);
+            let at_login = started_at_login(std::env::args(), reopened || asked);
+            // Nothing of the app's own comes over the window of someone who didn't open it.
+            let unasked = at_login || back.is_some();
+            let resume = prepare::resume(&handle, unasked);
+            match launch(servers::current(&handle).is_some(), at_login, back.as_ref().map(|b| b.window)) {
+                Launch::FirstRun => {
+                    let _ = app_layer::show(&handle, app_layer::Route::first_run(None));
+                }
+                Launch::Window { shown: true } => {
+                    vitals::window_at_launch();
+                    let page = bench::url().or_else(|| resume.as_ref().and_then(|r| r.page.clone()));
+                    let _ = main_window::open(&handle, page);
+                }
+                Launch::Window { shown: false } => {
+                    comeback::started_unseen();
+                    let _ = main_window::load_hidden(&handle);
+                }
+                Launch::Back(opens) => {
+                    let _ = main_window::come_back(&handle, opens, back.and_then(|b| b.page()));
+                }
+                Launch::Nothing => {}
             }
             if let Some(resume) = resume {
                 let _ = app_layer::show(&handle, resume.route);
             }
-            popover::start(&handle, opens_site);
+            popover::start(&handle, !unasked && servers::current(&handle).is_some());
             // The last opening with the graphics card never painted: this one draws without it, and the app's
             // settings say so (when they next open, after a start at login).
             if graphics::fall_back(&handle) && !unasked {
@@ -1294,7 +1303,7 @@ pub fn run() {
     let app = builder
         .build(context)
         .expect("error while building agentes.chat");
-    notices::listen(app.handle());
+    main_window::stop_from_notices(app.handle());
 
     app.run(|app, event| match event {
         RunEvent::ExitRequested { api, .. } => {

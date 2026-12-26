@@ -207,8 +207,6 @@
     "thisDevice": "Ce {{device}}",
     "settings": "Paramètres de ce {{device}}",
     "essential": {
-      "turnOn": "Activer",
-      "turnOnAgain": "Réactiver",
       "fix": "Corriger",
       "launchAtLogin": {
         "title": "agentes.chat ne s'ouvre pas à la connexion",
@@ -314,7 +312,6 @@
       "wrongServer": "L’adresse mène à un autre serveur",
       "wrongHelp": "{{brandName}} fonctionne déjà sur ce {{device}}. Vérifiez la destination du tunnel ou du proxy avant d’activer l’accès.",
       "changeAddress": "Changer l'adresse",
-      "correct": "Corriger l’adresse",
       "doneTitle": "Connexion sur votre téléphone",
       "qrPrivate": "Ce code ouvre votre compte. Utilisez-le uniquement sur votre téléphone et gardez-le secret.",
       "phone1": "Installez l'app agentes.chat",
@@ -551,7 +548,6 @@
     "start": "Le démarrer",
     "stop": "Arrêter",
     "restart": "Redémarrer agentes.chat",
-    "stopHere": "Ne plus le faire tourner ici",
     "stopHereTitle": "Arrêter agentes.chat sur ce {{device}} ?",
     "stopHereBody": "Il s'arrête maintenant et ne démarre plus avec l'app. Ses données restent dans {{path}}.",
     "stopHereConfirm": "L'arrêter",
@@ -571,7 +567,6 @@
     "help": "Aide",
     "gotIt": "Compris",
     "notHere": "Ne tourne pas ici. Ses données sont toujours dans {{path}}.",
-    "startHere": "Le démarrer ici",
     "stoppedBanner": "agentes.chat s'est arrêté sur ce {{device}}",
     "stoppedBody": "Personne ne peut l'utiliser tant qu'il n'a pas redémarré.",
     "failingBanner": "agentes.chat ne démarre pas sur ce {{device}}",
@@ -808,7 +803,6 @@
   },
   "notch": {
     "label": "Les agents dans l'encoche",
-    "here": "Sur ce {{device}}",
     "needs": "{{agent}} a besoin de vous",
     "inBrowser": "{{agent}} dans le navigateur",
     "done": "{{agent}} a terminé",
@@ -1089,7 +1083,6 @@
       "optional": "Réglages facultatifs",
       "active": "Réglages activés",
       "turnOn": "Activer",
-      "turnOnAgain": "Réactiver",
       "permissions": "Autorisations macOS",
       "permissionsOff": "Encore désactivé : {{names}}.",
       "launchAtLogin": "S'ouvre au démarrage du {{device}}",
@@ -1223,7 +1216,6 @@
     "privateMissing": "Tailscale n'est pas encore sur ce {{device}}.",
     "privateTray": "Tailscale est désactivé sur ce {{device}}. Activez-le depuis son icône dans la barre des tâches.",
     "privateElsewhere": "Tailscale est désactivé sur ce {{device}}. Activez-le.",
-    "useOther": "Utiliser un autre espace de travail",
     "getTailscale": "Télécharger Tailscale",
     "trying": "Nouvel essai…"
   },
@@ -1253,7 +1245,6 @@
   "menu": {
     "about": "À propos d'agentes.chat",
     "updates": "Rechercher des mises à jour",
-    "prefs": "Préférences de l'app",
     "orgSettings": "Paramètres de l'espace de travail",
     "services": "Services",
     "hide": "Masquer agentes.chat",

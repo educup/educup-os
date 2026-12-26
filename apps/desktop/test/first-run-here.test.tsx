@@ -1271,7 +1271,7 @@ describe("Setting everything up", () => {
         const { dir } = await host.localServer();
         const failed = el.querySelector('.dk-first__steps > li[data-state="failed"]') as HTMLElement;
         expect(failed.querySelector(".dk-honest")?.textContent).toBe(
-          `${dir} has data from another app. Use it in agentes.chat, or start with a new database.`,
+          `${dir} has data from another app. Use it in EducUp OS, or start with a new database.`,
         );
         expect(foot()).toEqual(["Use this data", "Start with a new database"]);
         expect(kept).toBe(0);

@@ -1,6 +1,6 @@
 import type { AppProgramInfo } from "@agenteschat/adapters/runner-control";
 import { checkServer } from "@agenteschat/client/lib/server";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -145,8 +145,7 @@ export function createTauriHost(): Host {
     setAutostart: (on) => invoke<void>("autostart_set", { on }),
     notify: (title, body) => invoke<void>("notify", { title, body }),
     checkUpdate: () => invoke<string | null>("update_check"),
-    installUpdate: (idle) => invoke<boolean>("update_install", { night: !!idle, idle: new Channel<null>(idle) }),
-    confirmUpdateIdle: (ready) => invoke<void>("update_idle", { ready }),
+    installUpdate: () => invoke<boolean>("update_install"),
     updateMoment: () => invoke<UpdateMoment>("update_moment"),
     fetchUpdate: () => invoke<boolean>("update_fetch"),
     finishUpdate: (install) => invoke<void>("update_finish", { install }),

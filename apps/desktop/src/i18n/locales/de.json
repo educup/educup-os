@@ -204,8 +204,6 @@
     "thisDevice": "Dieser {{device}}",
     "settings": "Einstellungen für diesen {{device}}",
     "essential": {
-      "turnOn": "Einschalten",
-      "turnOnAgain": "Wieder einschalten",
       "fix": "Beheben",
       "launchAtLogin": {
         "title": "agentes.chat öffnet sich nicht bei der Anmeldung",
@@ -311,7 +309,6 @@
       "wrongServer": "Die Adresse führt zu einem anderen Server",
       "wrongHelp": "{{brandName}} läuft bereits auf diesem {{device}}. Prüfe das Ziel deines Tunnels oder Proxys, bevor du den Zugriff erlaubst.",
       "changeAddress": "Adresse ändern",
-      "correct": "Adresse korrigieren",
       "doneTitle": "Auf dem Smartphone anmelden",
       "qrPrivate": "Der Code meldet dich an. Verwende ihn nur auf deinem eigenen Smartphone und gib ihn nicht weiter.",
       "phone1": "Installiere die agentes.chat-App",
@@ -548,7 +545,6 @@
     "start": "Starten",
     "stop": "Stoppen",
     "restart": "agentes.chat neu starten",
-    "stopHere": "Hier nicht mehr ausführen",
     "stopHereTitle": "agentes.chat auf diesem {{device}} stoppen?",
     "stopHereBody": "Es stoppt jetzt und startet nicht mehr mit der App. Seine Daten bleiben in {{path}}.",
     "stopHereConfirm": "Stoppen",
@@ -568,7 +564,6 @@
     "help": "Hilfe",
     "gotIt": "Verstanden",
     "notHere": "Läuft hier nicht. Seine Daten liegen noch in {{path}}.",
-    "startHere": "Hier starten",
     "stoppedBanner": "agentes.chat auf diesem {{device}} gestoppt",
     "stoppedBody": "Niemand kann es nutzen, bis es wieder startet.",
     "failingBanner": "agentes.chat startet auf diesem {{device}} nicht",
@@ -805,7 +800,6 @@
   },
   "notch": {
     "label": "Agenten in der Notch",
-    "here": "Auf diesem {{device}}",
     "needs": "{{agent}} braucht dich",
     "inBrowser": "{{agent}} im Browser",
     "done": "{{agent}} ist fertig",
@@ -1084,7 +1078,6 @@
       "optional": "Optionale Einstellungen",
       "active": "Aktivierte Einstellungen",
       "turnOn": "Einschalten",
-      "turnOnAgain": "Wieder einschalten",
       "permissions": "macOS-Berechtigungen",
       "permissionsOff": "Noch aus: {{names}}.",
       "launchAtLogin": "Öffnet sich, wenn der {{device}} startet",
@@ -1218,7 +1211,6 @@
     "privateMissing": "Tailscale ist noch nicht auf diesem {{device}}.",
     "privateTray": "Tailscale ist auf diesem {{device}} aus. Schalte es über sein Symbol in der Taskleiste ein.",
     "privateElsewhere": "Tailscale ist auf diesem {{device}} aus. Schalte es ein.",
-    "useOther": "Anderen Workspace nutzen",
     "getTailscale": "Tailscale herunterladen",
     "trying": "Neuer Versuch läuft…"
   },
@@ -1248,7 +1240,6 @@
   "menu": {
     "about": "Über agentes.chat",
     "updates": "Nach Updates suchen",
-    "prefs": "App-Einstellungen",
     "orgSettings": "Workspace-Einstellungen",
     "services": "Dienste",
     "hide": "agentes.chat ausblenden",

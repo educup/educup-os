@@ -256,8 +256,7 @@ export interface Host {
    * Downloads the newer version (its progress at `onUpdateProgress`), installs it and relaunches the app; false when
    * there is nothing to install. Rejects with "cancelled" after `cancelUpdate`.
    */
-  installUpdate(idle?: () => void): Promise<boolean>;
-  confirmUpdateIdle(ready: boolean): Promise<void>;
+  installUpdate(): Promise<boolean>;
   checkUpdate(): Promise<string | null>;
   /** What only the app's own side knows of whether it may update itself now (`quietMoment`). */
   updateMoment(): Promise<UpdateMoment>;

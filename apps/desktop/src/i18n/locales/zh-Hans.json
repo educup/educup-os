@@ -201,8 +201,6 @@
     "thisDevice": "这台 {{device}}",
     "settings": "这台 {{device}} 的设置",
     "essential": {
-      "turnOn": "开启",
-      "turnOnAgain": "重新开启",
       "fix": "去解决",
       "launchAtLogin": {
         "title": "登录时 agentes.chat 不会自动打开",
@@ -308,7 +306,6 @@
       "wrongServer": "此地址指向另一台服务器",
       "wrongHelp": "{{brandName}} 已在这台{{device}}上运行。允许访问前，请检查隧道或代理的目标地址。",
       "changeAddress": "更改地址",
-      "correct": "更正地址",
       "doneTitle": "在手机上登录",
       "qrPrivate": "此二维码可直接登录你的账号。请仅在自己的手机上使用，切勿分享。",
       "phone1": "安装 agentes.chat 应用",
@@ -545,7 +542,6 @@
     "start": "启动",
     "stop": "停止",
     "restart": "重启 agentes.chat",
-    "stopHere": "停止在这里运行",
     "stopHereTitle": "停止这台 {{device}} 上的 agentes.chat？",
     "stopHereBody": "它会立即停止，并且不再随应用启动。数据保留在 {{path}} 中。",
     "stopHereConfirm": "停止",
@@ -565,7 +561,6 @@
     "help": "帮助",
     "gotIt": "知道了",
     "notHere": "未在这里运行。数据仍在 {{path}} 中。",
-    "startHere": "在这里启动",
     "stoppedBanner": "agentes.chat 已在这台 {{device}} 上停止",
     "stoppedBody": "在它重新启动之前，任何人都无法使用。",
     "failingBanner": "agentes.chat 无法在这台 {{device}} 上启动",
@@ -802,7 +797,6 @@
   },
   "notch": {
     "label": "刘海中的智能体",
-    "here": "在这台 {{device}} 上",
     "needs": "{{agent}} 需要你",
     "inBrowser": "{{agent}} 在浏览器中",
     "done": "{{agent}} 已完成",
@@ -1079,7 +1073,6 @@
       "optional": "可选设置",
       "active": "已启用的设置",
       "turnOn": "开启",
-      "turnOnAgain": "重新开启",
       "permissions": "macOS 权限",
       "permissionsOff": "仍未开启：{{names}}。",
       "launchAtLogin": "{{device}} 启动时打开",
@@ -1213,7 +1206,6 @@
     "privateMissing": "这台 {{device}} 上还没有 Tailscale。",
     "privateTray": "这台 {{device}} 上的 Tailscale 已关闭。请从任务栏中的图标开启它。",
     "privateElsewhere": "这台 {{device}} 上的 Tailscale 已关闭。请开启它。",
-    "useOther": "使用另一个工作区",
     "getTailscale": "下载 Tailscale",
     "trying": "正在重试…"
   },
@@ -1243,7 +1235,6 @@
   "menu": {
     "about": "关于 agentes.chat",
     "updates": "检查更新",
-    "prefs": "应用偏好设置",
     "orgSettings": "工作区设置",
     "services": "服务",
     "hide": "隐藏 agentes.chat",

@@ -201,8 +201,6 @@
     "thisDevice": "{{device}} ini",
     "settings": "Pengaturan {{device}} ini",
     "essential": {
-      "turnOn": "Nyalakan",
-      "turnOnAgain": "Nyalakan lagi",
       "fix": "Perbaiki",
       "launchAtLogin": {
         "title": "agentes.chat tidak terbuka saat login",
@@ -308,7 +306,6 @@
       "wrongServer": "Alamat terhubung ke server lain",
       "wrongHelp": "{{brandName}} sudah berjalan di {{device}} ini. Periksa tujuan tunnel atau proksi sebelum mengaktifkan akses.",
       "changeAddress": "Ubah alamat",
-      "correct": "Perbaiki alamat",
       "doneTitle": "Masuk di ponsel Anda",
       "qrPrivate": "Kode ini membuka akun Anda. Gunakan hanya di ponsel Anda sendiri dan jangan bagikan.",
       "phone1": "Pasang aplikasi agentes.chat",
@@ -545,7 +542,6 @@
     "start": "Jalankan",
     "stop": "Hentikan",
     "restart": "Mulai ulang agentes.chat",
-    "stopHere": "Berhenti menjalankannya di sini",
     "stopHereTitle": "Hentikan agentes.chat di {{device}} ini?",
     "stopHereBody": "Berhenti sekarang dan tidak lagi dimulai bersama aplikasi. Datanya tetap di {{path}}.",
     "stopHereConfirm": "Hentikan",
@@ -565,7 +561,6 @@
     "help": "Bantuan",
     "gotIt": "Mengerti",
     "notHere": "Tidak berjalan di sini. Datanya masih ada di {{path}}.",
-    "startHere": "Jalankan di sini",
     "stoppedBanner": "agentes.chat berhenti di {{device}} ini",
     "stoppedBody": "Tidak ada yang bisa memakainya sampai dijalankan lagi.",
     "failingBanner": "agentes.chat gagal dimulai di {{device}} ini",
@@ -802,7 +797,6 @@
   },
   "notch": {
     "label": "Agen di notch",
-    "here": "Di {{device}} ini",
     "needs": "{{agent}} membutuhkanmu",
     "inBrowser": "{{agent}} di browser",
     "done": "{{agent}} sudah selesai",
@@ -1079,7 +1073,6 @@
       "optional": "Pengaturan opsional",
       "active": "Pengaturan aktif",
       "turnOn": "Nyalakan",
-      "turnOnAgain": "Nyalakan lagi",
       "permissions": "Izin macOS",
       "permissionsOff": "Masih mati: {{names}}.",
       "launchAtLogin": "Terbuka saat {{device}} dinyalakan",
@@ -1213,7 +1206,6 @@
     "privateMissing": "Tailscale belum ada di {{device}} ini.",
     "privateTray": "Tailscale mati di {{device}} ini. Nyalakan lewat ikonnya di bilah tugas.",
     "privateElsewhere": "Tailscale mati di {{device}} ini. Nyalakan.",
-    "useOther": "Pakai ruang kerja lain",
     "getTailscale": "Unduh Tailscale",
     "trying": "Mencoba lagi…"
   },
@@ -1243,7 +1235,6 @@
   "menu": {
     "about": "Tentang agentes.chat",
     "updates": "Periksa pembaruan",
-    "prefs": "Preferensi aplikasi",
     "orgSettings": "Pengaturan ruang kerja",
     "services": "Layanan",
     "hide": "Sembunyikan agentes.chat",

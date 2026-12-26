@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 /// The identifier of the app that made the folder.
 const STAMP: &str = "made-by";
 /// This app's name, as the head of `.env` and the web page's title start with it.
-const NAME: &str = "agentes.chat";
+use crate::brand::NAME;
 /// How much of a file is read for the name in it: `<title>` is in the page's first lines.
 const HEAD: u64 = 16 * 1024;
 
@@ -51,9 +51,13 @@ fn page_title(html: &str) -> Option<&str> {
     (!title.is_empty()).then_some(title)
 }
 
+fn ours(title: &str) -> bool {
+    title == NAME || title.strip_prefix(NAME).is_some_and(|rest| rest.starts_with(" · "))
+}
+
 /// Whether the page at `path` is another app's; one that isn't there or has no title says nothing.
 fn others_page(path: &Path) -> bool {
-    head(path).as_deref().and_then(page_title).is_some_and(|title| !title.starts_with(NAME))
+    head(path).as_deref().and_then(page_title).is_some_and(|title| !ours(title))
 }
 
 /// Whether the server's data folder is another app's, seen from the app `id`. `env`: its settings. `page`: the web page
@@ -70,7 +74,14 @@ pub fn others_server(folder: &Path, env: &Path, page: Option<&Path>, before: &[P
     if before.iter().any(|page| others_page(page)) {
         return true;
     }
-    head(env).as_deref().and_then(env_app).is_some_and(|app| app != NAME)
+    // Older EducUp releases wrote the upstream header. Only a local EducUp page
+    // proves that an unstamped folder with that header came from this app.
+    let settings = head(env);
+    match settings.as_deref().and_then(env_app) {
+        Some("agentes.chat") => !page.and_then(head).as_deref().and_then(page_title).is_some_and(ours),
+        Some(app) => app != NAME,
+        None => false,
+    }
 }
 
 /// Whether a computer's connection in `dir`, to `server`, is the app `id`'s: made by it, or, with no stamp, to a server
@@ -113,14 +124,17 @@ mod tests {
 
     #[test]
     fn what_another_app_left_is_not_this_app_s() {
+        assert!(Data::new("same-prefix", NAME, "EducUp OS Other").others());
+        assert!(Data::new("upstream", "agentes.chat", "agentes.chat").others());
+        assert!(!Data::new("legacy", "agentes.chat", "EducUp OS · Our workspace").others());
         assert!(Data::new("left", "Acme", "Acme").others());
-        assert!(Data::new("adopted", "Acme", "agentes.chat").others(), "this app ran it before it could tell");
-        assert!(Data::new("took-over", "agentes.chat", "Acme").others(), "made here, then run by the other app");
+        assert!(Data::new("adopted", "Acme", NAME).others(), "this app ran it before it could tell");
+        assert!(Data::new("took-over", NAME, "Acme").others(), "made here, then run by the other app");
     }
 
     #[test]
     fn data_opened_here_before_this_app_could_tell_is_asked_about_once() {
-        let data = Data::new("opened", "agentes.chat", "agentes.chat · Your team and your agents");
+        let data = Data::new("opened", NAME, "EducUp OS · Your team and your agents");
         fs::write(data.0.join("before.html"), "<title>Acme</title>").unwrap();
         assert!(data.others());
         stamp(&data.0, ID).unwrap();
@@ -129,7 +143,7 @@ mod tests {
 
     #[test]
     fn an_install_from_before_the_stamp_opens_without_a_question() {
-        let data = Data::new("ours", "agentes.chat", "agentes.chat · Your team and your agents");
+        let data = Data::new("ours", NAME, "EducUp OS · Your team and your agents");
         assert!(!data.others());
         // A person's own .env, and a copy that isn't there: nothing says it is another app's.
         fs::write(data.0.join(".env"), "PORT=4310\n").unwrap();
@@ -139,7 +153,7 @@ mod tests {
 
     #[test]
     fn data_the_person_kept_is_this_app_s_until_another_app_runs_it() {
-        let data = Data::new("kept", "Acme", "agentes.chat");
+        let data = Data::new("kept", "Acme", NAME);
         stamp(&data.0, ID).unwrap();
         assert!(!data.others());
         fs::write(data.0.join("index.html"), "<title>Acme</title>").unwrap();
@@ -153,8 +167,9 @@ mod tests {
     /// whether their own data is theirs.
     #[test]
     fn this_app_s_own_page_and_settings_name_it() {
-        let page = include_str!("../../../web/index.html");
-        assert!(page_title(page).unwrap().starts_with(NAME));
+        let html = include_str!("../../../web/index.html").replace("%EDUCUP_OS_NAME%", NAME);
+        let page = html.as_str();
+        assert!(ours(page_title(page).unwrap()));
         assert!(page.find("</title>").unwrap() < HEAD as usize);
         assert_eq!(env_app(crate::local_server::ENV_HEADER), Some(NAME));
     }

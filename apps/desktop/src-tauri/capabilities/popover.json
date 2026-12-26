@@ -45,7 +45,6 @@
     "allow-network-ask",
     "allow-privacy-open",
     "allow-update-check",
-    "allow-update-idle",
     "allow-update-moment",
     "allow-update-fetch",
     "allow-update-finish"

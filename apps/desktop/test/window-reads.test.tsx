@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
+import * as distribution from "../src/control/distribution";
 
 setupDom();
 
@@ -32,7 +33,7 @@ test("app information is shared across simultaneous reads and retried after fail
   expect(reads).toBe(2);
 });
 
-/** How long a check waits for its answer. */
+/** Only track the delay between checks. The native host owns its network timeout. */
 const CHECK_LIMIT_MS = 15_000;
 
 function Checks({ auto }: { auto: boolean }) {
@@ -40,21 +41,25 @@ function Checks({ auto }: { auto: boolean }) {
 }
 
 test("a newer version is looked for at once, soon again while that fails, and by itself only where asked to", async () => {
-  const [fetch, timeout] = [globalThis.fetch, globalThis.setTimeout];
+  const timeout = globalThis.setTimeout;
+  const original = { ...distribution };
+  mock.module("../src/control/distribution", () => ({ ...original, EDUCUP_RELEASES: "https://example.test/releases" }));
   const release = { version: "9.9.9", url: "https://app.agentes.chat/api/desktop/download/9.9.9/agentes.dmg" };
   const seen = async (auto: boolean, failures: number) => {
     let asked = 0;
     const waits: number[] = [];
-    globalThis.fetch = (async () => {
+    const host = createFakeHost("app", "first");
+    const info = await host.appInfo();
+    host.appInfo = async () => ({ ...info, updater: true });
+    host.checkUpdate = async () => {
       if (++asked <= failures) throw new TypeError("no network yet");
-      return Response.json(release);
-    }) as unknown as typeof globalThis.fetch;
+      return release.version;
+    };
     // The waits between checks pass at once, but the usual one.
     globalThis.setTimeout = ((run: () => void, ms = 0) => {
       if (ms >= CHECK_LIMIT_MS) waits.push(ms);
       return timeout(run, ms >= CHECK_LIMIT_MS && ms < CHECK_EVERY_MS ? 0 : ms);
     }) as typeof globalThis.setTimeout;
-    const host = createFakeHost("app", "first");
     const el = document.body.appendChild(document.createElement("div"));
     const root = createRoot(el);
     try {
@@ -70,16 +75,20 @@ test("a newer version is looked for at once, soon again while that fails, and by
     } finally {
       await act(async () => root.unmount());
       el.remove();
-      [globalThis.fetch, globalThis.setTimeout] = [fetch, timeout];
+      globalThis.setTimeout = timeout;
     }
   };
-  expect(await seen(true, 2)).toEqual({
-    shown: "9.9.9",
-    asked: 3,
-    waits: [CHECK_LIMIT_MS, 15_000, CHECK_LIMIT_MS, 30_000, CHECK_LIMIT_MS, CHECK_EVERY_MS],
-  });
-  expect(await seen(false, 0)).toEqual({ shown: "9.9.9", asked: 1, waits: [CHECK_LIMIT_MS] });
-  expect(await seen(false, 1)).toEqual({ shown: "none", asked: 1, waits: [CHECK_LIMIT_MS] });
+  try {
+    expect(await seen(true, 2)).toEqual({
+      shown: "9.9.9",
+      asked: 3,
+      waits: [15_000, 30_000, CHECK_EVERY_MS],
+    });
+    expect(await seen(false, 0)).toEqual({ shown: "9.9.9", asked: 1, waits: [] });
+    expect(await seen(false, 1)).toEqual({ shown: "none", asked: 1, waits: [] });
+  } finally {
+    mock.module("../src/control/distribution", () => original);
+  }
 });
 
 function Server() {

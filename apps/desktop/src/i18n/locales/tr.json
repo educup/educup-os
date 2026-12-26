@@ -204,8 +204,6 @@
     "thisDevice": "Bu {{device}}",
     "settings": "Bu {{device}} ayarları",
     "essential": {
-      "turnOn": "Aç",
-      "turnOnAgain": "Yeniden aç",
       "fix": "Düzelt",
       "launchAtLogin": {
         "title": "agentes.chat oturum açılınca açılmıyor",
@@ -311,7 +309,6 @@
       "wrongServer": "Adres başka bir sunucuya gidiyor",
       "wrongHelp": "{{brandName}} bu {{device}} üzerinde çalışıyor. Erişimi açmadan önce tünelin veya vekil sunucunun hedefini denetleyin.",
       "changeAddress": "Adresi değiştir",
-      "correct": "Adresi düzelt",
       "doneTitle": "Telefonunuzda oturum açın",
       "qrPrivate": "Bu kod hesabınızı açar. Yalnızca kendi telefonunuzda kullanın ve kimseyle paylaşmayın.",
       "phone1": "agentes.chat uygulamasını yükleyin",
@@ -548,7 +545,6 @@
     "start": "Başlat",
     "stop": "Durdur",
     "restart": "agentes.chat'i yeniden başlat",
-    "stopHere": "Burada çalıştırmayı durdur",
     "stopHereTitle": "agentes.chat bu {{device}} üzerinde durdurulsun mu?",
     "stopHereBody": "Hemen durur ve artık uygulamayla birlikte başlamaz. Verileri {{path}} konumunda kalır.",
     "stopHereConfirm": "Durdur",
@@ -568,7 +564,6 @@
     "help": "Yardım",
     "gotIt": "Anladım",
     "notHere": "Burada çalışmıyor. Verileri hâlâ {{path}} konumunda.",
-    "startHere": "Burada başlat",
     "stoppedBanner": "agentes.chat bu {{device}} üzerinde durdu",
     "stoppedBody": "Yeniden başlayana kadar kimse kullanamaz.",
     "failingBanner": "agentes.chat bu {{device}} üzerinde başlamıyor",
@@ -805,7 +800,6 @@
   },
   "notch": {
     "label": "Çentikteki ajanlar",
-    "here": "Bu {{device}} üzerinde",
     "needs": "{{agent}} size ihtiyaç duyuyor",
     "inBrowser": "{{agent}} tarayıcıda",
     "done": "{{agent}} işini bitirdi",
@@ -1084,7 +1078,6 @@
       "optional": "İsteğe bağlı ayarlar",
       "active": "Etkin ayarlar",
       "turnOn": "Aç",
-      "turnOnAgain": "Yeniden aç",
       "permissions": "macOS izinleri",
       "permissionsOff": "Hâlâ kapalı: {{names}}.",
       "launchAtLogin": "{{device}} açılınca açılır",
@@ -1218,7 +1211,6 @@
     "privateMissing": "Tailscale henüz bu {{device}} üzerinde yok.",
     "privateTray": "Tailscale bu {{device}} üzerinde kapalı. Görev çubuğundaki simgesinden açın.",
     "privateElsewhere": "Tailscale bu {{device}} üzerinde kapalı. Açın.",
-    "useOther": "Başka bir çalışma alanı kullan",
     "getTailscale": "Tailscale'i indir",
     "trying": "Yeniden deneniyor…"
   },
@@ -1248,7 +1240,6 @@
   "menu": {
     "about": "agentes.chat hakkında",
     "updates": "Güncellemeleri denetle",
-    "prefs": "Uygulama tercihleri",
     "orgSettings": "Çalışma alanı ayarları",
     "services": "Servisler",
     "hide": "agentes.chat'i gizle",
