@@ -655,7 +655,6 @@ import { hydrateSavedChat } from "@/lib/snapshot-store";
 import { stoppableUpload } from "@/lib/stoppable-upload";
 import { nobodyAnswersSeen } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
-import { onInView } from "@/lib/unseen";
 import { useValueStore, type ValueStore } from "@/lib/value-store";
 import {
   useChannelEvents,
@@ -909,21 +908,20 @@ function DraftComposer({
       {...props}
       channels={channels && { ...channels, search: (q) => [...channels.search(q), ...sessions(q)] }}
       header={
-        quotes.length > 0 ? (
+        (!text.trim() && escAgain) ||
+        (header || offered || quotes.length ? (
           <>
             {header}
-            <QuoteCards cards={quotes} composer={composer} onRemove={onUnquote} />
+            {offered}
+            {quotes.length > 0 && <QuoteCards cards={quotes} composer={composer} onRemove={onUnquote} />}
           </>
-        ) : (
-          header ||
-          (finishing ? (
-            finishingHint
-          ) : locked.length > 0 ? (
-            <TalkComposerHint agents={locked} />
-          ) : saysSilent ? (
-            <NobodyAnswersHint />
-          ) : undefined)
-        )
+        ) : finishing ? (
+          finishingHint
+        ) : locked.length > 0 ? (
+          <TalkComposerHint agents={locked} />
+        ) : saysSilent ? (
+          <NobodyAnswersHint />
+        ) : undefined)
       }
       onSend={(...sent) => {
         if (saysSilent) nobodyAnswersSeen.mark(silent);
@@ -1793,17 +1791,9 @@ function ChannelView({
     () => (away ? undefined : holdOnScreen({ channelId: channel.id, threadId: screenThread })),
     [channel.id, screenThread, away],
   );
-  const markChannelRead = useMarkChannelRead(org.id).mutate;
   const lastId = lastPostedId(channelMessages.data);
   // A reply in one of its threads counts in the channel's mark and is no message of this timeline: read again on it.
   const threadReplies = useThreadActivity(org.id, channel.id);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a thread's reply marks the channel read again
-  useEffect(() => {
-    if (away || !isMember || !lastId) return;
-    return onInView(() => markChannelRead(channel.id));
-  }, [markChannelRead, channel.id, isMember, lastId, threadReplies, away]);
-  // A thread open in view: its replies are read (its unread and the Threads mark clear, on every device).
-  const markThreadRead = useMarkThreadRead(org.id).mutate;
   const threadId = thread?.id;
   const lastReplyId = threadId && !threadMessages.isPlaceholderData ? lastPostedId(threadMessages.data) : undefined;
   const readMarks = useRef<ReadMarksHandle>(null);
@@ -1817,10 +1807,6 @@ function ChannelView({
       seenReply={lastReplyId}
     />
   );
-  useEffect(() => {
-    if (away || !threadId || !isMember || !lastReplyId) return;
-    return onInView(() => markThreadRead(threadId));
-  }, [markThreadRead, threadId, isMember, lastReplyId, away]);
 
   // Person messages loaded over HTTP start their receipts.
   useEffect(() => {

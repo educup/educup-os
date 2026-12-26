@@ -119,7 +119,14 @@ const brainCutKey = (code: unknown) =>
  * (a task's end, a mission's plan: `bodyParams.computer`) names the computer only with `namesComputer`
  * (`namesComputers`), else it reads in its code's `…NoComputer` words. `locale` formats a usage wait's reset time.
  */
-export function serverBody(t: TFunction, body: string, meta: Meta, locale?: string, namesComputer = false): string {
+export function serverBody(
+  t: TFunction,
+  body: string,
+  meta: Meta,
+  locale?: string,
+  namesComputer = false,
+  today?: Date,
+): string {
   const m = meta ?? {};
   const interrupted = m.interrupted as { text?: unknown } | undefined;
   if (interrupted && typeof interrupted === "object" && typeof interrupted.text === "string") {
@@ -168,7 +175,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   }
   // A routine's firing its plan's owner said No to: when it runs next, in the reader's zone.
   if (code === "routine_declined" && typeof params.at === "string" && !Number.isNaN(Date.parse(params.at)))
-    return t("chat.body.routine_declined", { when: usageWhen(t, locale, params.at), defaultValue: body });
+    return t("chat.body.routine_declined", { when: usageWhen(t, locale, params.at, today), defaultValue: body });
   // Waiting for room on a busy computer, not for one that went away; no AI because its sign-in ended, or because the
   // computer's own sign-in of that CLI isn't there (`own`), not none at all.
   const waitNote = code === "brain_unavailable" ? (m.brainUnavailable as { code?: unknown } | undefined) : undefined;
@@ -222,7 +229,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
         : line;
     }
     const resetsAt = (m.usageWait as { resetsAt?: unknown } | undefined)?.resetsAt;
-    const when = typeof resetsAt === "string" ? usageWhen(t, locale, resetsAt) : "";
+    const when = typeof resetsAt === "string" ? usageWhen(t, locale, resetsAt, today) : "";
     const said = t(`chat.body.${code}`, { ...params, when, defaultValue: body });
     const text = creditsEnded(t, m.usageWait, params.plan, said);
     // Someone said not to run it, its agent was archived, or it failed meanwhile: the promise above no longer holds.

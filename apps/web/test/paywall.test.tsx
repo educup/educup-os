@@ -274,7 +274,7 @@ describe("what stays out of reach on a hold", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
-    ).toEqual(["Desconectar"]);
+    ).toEqual(["Apagar"]);
     expect(document.body.textContent).toContain("As chaves de API abrem com o plano do EducUp OS");
   });
 

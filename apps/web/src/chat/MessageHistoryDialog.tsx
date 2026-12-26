@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { ClippedBody } from "./ClippedBody";
 import "./message-history.css";
@@ -60,6 +61,7 @@ function Version({ id, text, before }: { id: string; text: string; before: strin
 
 /** What a message said before each edit: its words now first, each version marked with what it changed. */
 export function MessageHistoryDialog({ message, onClose }: { message: Message; onClose: () => void }) {
+  const today = useDay();
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -98,7 +100,7 @@ export function MessageHistoryDialog({ message, onClose }: { message: Message; o
               {list.map((v, i) => (
                 <li key={v.at}>
                   <p className="msg-history__at">
-                    <time dateTime={v.at}>{dayAndTime(t, i18n.language, v.at)}</time>
+                    <time dateTime={v.at}>{dayAndTime(t, i18n.language, v.at, today)}</time>
                     {i === list.length - 1 && <span>{t("channel.original")}</span>}
                   </p>
                   <Version id={`${message.id}:${v.at}`} text={v.body} before={list[i + 1]?.body ?? null} />

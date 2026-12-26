@@ -36,6 +36,7 @@ import { DetailsLink } from "@/components/details-link";
 import { useOpenEmailFile } from "@/components/EmailFiles";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEmailNames } from "@/hooks/useEmailNames";
 import { useEscClose } from "@/hooks/useEscClose";
@@ -347,6 +348,7 @@ function EmailItem({
   nameOf: (address: string) => string;
   names: EmailNames;
 }) {
+  const today = useDay();
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -402,7 +404,7 @@ function EmailItem({
         </span>
       </span>
       <time className="ac-mediarow__end agp-mail__when" dateTime={item.at}>
-        {clockAt(i18n.language, item.at)}
+        {clockAt(i18n.language, item.at, today)}
       </time>
       <div className="ac-mediarow__body">
         <dl id={factsId} className="agp-mail__facts" hidden={!open}>

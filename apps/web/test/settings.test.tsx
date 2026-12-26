@@ -196,15 +196,15 @@ describe("Configurações do workspace", () => {
         "Desligado no app do EducUp OS deste computador.",
       );
       // Its way there on a line of its own under the row, not beside the switch.
-      expect(here.querySelector(".ac-setrow__under")?.textContent).toBe("Abrir Ajustes do app");
-      await click(within(here).getByRole("button", { name: "Abrir Ajustes do app" }));
+      expect(here.querySelector(".ac-setrow__under")?.textContent).toBe("Abrir Servidor neste Mac");
+      await click(within(here).getByRole("button", { name: "Abrir Servidor neste Mac" }));
       expect(asked).toContainEqual({ kind: "settings", section: "server", focus: "telemetry" });
       // An app from before This Mac's settings: its Preferences, on Servers.
       cleanup();
       win.__agentesDesktop = { version: "0.8.6" };
       await go(seedState({ telemetry: { enabled: true, envOff: true, report: { report: 1, install: "desktop" } } }));
       const before = screen().getByRole("region", { name: "Estatísticas de uso" });
-      await click(within(before).getByRole("button", { name: "Abrir Ajustes do app" }));
+      await click(within(before).getByRole("button", { name: "Abrir Servidor neste Mac" }));
       expect(asked).toContainEqual({ kind: "prefs", tab: "servers" });
     } finally {
       delete win.__agentesDesktop;
@@ -236,7 +236,7 @@ describe("Configurações do workspace", () => {
   test("Notificações: one line leads to the apps; in the Mac app its own settings are a row", async () => {
     const { router } = await go(seedState(), "settings/notifications");
     expect(document.getElementById("notice-mac-help")).toBeNull();
-    await click(screen().getByRole("button", { name: /^Apps do agentes\.chat/ }));
+    await click(screen().getByRole("button", { name: /^Apps do EducUp OS/ }));
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/download`);
     cleanup();
@@ -529,7 +529,7 @@ describe("Configurações do workspace", () => {
       within(menu)
         .getAllByRole("menuitem")
         .map((i) => i.textContent),
-    ).toEqual(["Trocar a chave", "Desconectar"]);
+    ).toEqual(["Trocar a chave", "Apagar"]);
     await click(within(menu).getByRole("menuitem", { name: "Trocar a chave" }));
     const rotate = screen().getByRole("dialog", { name: "Trocar Claude da Acme" });
     expect(rotate.textContent).toContain("Os agentes que usam esta chave passam para a nova na hora.");
@@ -557,11 +557,9 @@ describe("Configurações do workspace", () => {
     expect(state.calls.filter((c) => c.method === "orgs.updateSettings").at(-1)?.args[1]).toEqual({
       defaultCredentialId: state.credentials[1]?.id,
     });
-    await click(within(await keyMenu("Claude da Acme")).getByRole("menuitem", { name: "Desconectar" }));
+    await click(within(await keyMenu("Claude da Acme")).getByRole("menuitem", { name: "Apagar" }));
     await click(
-      within(screen().getByRole("dialog", { name: "Desconectar Claude da Acme?" })).getByRole("button", {
-        name: "Desconectar",
-      }),
+      within(screen().getByRole("dialog", { name: "Apagar Claude da Acme?" })).getByRole("button", { name: "Apagar" }),
     );
     await settle(4);
     expect(state.calls.find((c) => c.method === "agents.removeCredential")?.args).toEqual([
@@ -582,7 +580,7 @@ describe("Configurações do workspace", () => {
     expect([rowTitle(own), rowSub(own), rowState(own)]).toEqual([
       "A conta que os seus agentes dividem",
       "Max",
-      "5 horas 62% usado",
+      "5h 62%",
     ]);
     expect(within(own).getAllByRole("meter")).toHaveLength(1);
     await click(head);
@@ -938,7 +936,7 @@ test("Your account and Notifications in Spanish and English: every row keeps its
     services.i18n.addResource(
       "es",
       "translation",
-      path === "settings/account" ? "shell.language" : "noticePrefs.phone",
+      path === "settings/account" ? "shell.language" : "settings.section.download",
       longLabel,
     );
     for (const [lang, title] of [
@@ -1032,7 +1030,7 @@ describe("the same key saved more than once", () => {
   test("a key with no copies offers no Remover cópias", async () => {
     await go(seedState({ credentials: [key("cred-a")] }), "settings/keys");
     const items = within(await keyMenu("Gateway")).getAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["Modelos", "Trocar a chave", "Desconectar"]);
+    expect(items.map((i) => i.textContent)).toEqual(["Modelos", "Trocar a chave", "Apagar"]);
   });
 
   test("saving a key the workspace already has says it was updated, and adds no row", async () => {

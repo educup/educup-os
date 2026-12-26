@@ -12,6 +12,7 @@ import { ToolOffWayOut } from "@/components/devices/ToolOneClick";
 import { useOrg } from "@/components/org-context";
 import { ToolsOffHereNote, useIsThisMac } from "@/components/ThisMac";
 import { useComputerEdition } from "@/components/WorkspaceComputer";
+import { useNow } from "@/hooks/useNow";
 import { CliFetchLine } from "./CliFetchLine";
 import { CliMissing } from "./CliMissing";
 
@@ -55,6 +56,7 @@ export function ProgramWayOut({ view, line }: { view: AgentBrain; line?: ReactNo
 
 /** The same with its own words, for a dialog that reads only the agent's brain ("Quem pensa" from anywhere). */
 export function ProgramNotes({ view }: { view: AgentBrain }) {
+  const now = useNow(60_000);
   const { t } = useTranslation();
   const { org } = useOrg();
   const edition = useComputerEdition(org.id);
@@ -64,7 +66,8 @@ export function ProgramNotes({ view }: { view: AgentBrain }) {
   const said =
     view.brain !== "model" && view.computer && reason
       ? gateLine(t, {
-          gate: unsupportedGate(reason, edition, setupView(setup.data, setup.dataUpdatedAt)),
+          gate: unsupportedGate(reason, edition, setupView(setup.data, setup.dataUpdatedAt), now),
+          now,
           edition,
           kind: view.brain,
           computer: computerNameOf(

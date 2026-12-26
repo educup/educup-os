@@ -192,7 +192,7 @@ function SessionCard({
       <Button variant="bare" className="coding-card__head" onClick={() => open()}>
         <span className="coding-card__title">
           <b>{data.title}</b>
-          <Icon name="chevronRight" size={16} tone="muted" />
+          <Icon className="coding-card__arrow" name="chevronRight" size={16} tone="muted" />
         </span>
         <SessionPlace task={data} peek={peek} />
       </Button>
@@ -260,7 +260,7 @@ function Waiting({
 export function DecideButton({ app, url }: { app: string; url: string }) {
   const { t } = useTranslation();
   return (
-    <Button variant="primary" block asChild>
+    <Button variant="primary" block asChild className="coding-card__decide">
       <a href={url} target="_blank" rel="noopener noreferrer">
         {t("coding.session.decide", { app })}
       </a>

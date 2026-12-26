@@ -124,7 +124,8 @@ describe("uploaded files in the Drive", () => {
     expect(row.querySelector(".artifact-tile__type")?.textContent).toBe("ZIP");
     expect(row.querySelector(".artifact-tile__meta")?.textContent).toMatch(/^ZIP · /);
     // A file in a message downloads as it is now, whichever version the message named.
-    await click(within(row).getByRole("button", { name: "Baixar" }));
+    const menu = await openMenu(within(row).getByRole("button", { name: "Mais ações: carrossel.zip" }));
+    await click(within(menu).getByRole("menuitem", { name: "Baixar" }));
     expect(saved.at(-1)).toEqual({
       url: `/api/app/organizations/${ORG_ID}/artifacts/${zip.id}/file`,
       name: "carrossel.zip",

@@ -4,7 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { type ChannelEvent, keys, type Message } from "@agenteschat/client";
-import { act, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { JUMP_TO_MESSAGE } from "@/components/NotificationOpen";
 import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { layOutRows } from "./fake-layout";
@@ -239,7 +239,12 @@ describe("older pages above a latest page read whole", () => {
     const remove = async (id: string) => {
       await act(async () => fireEvent.contextMenu(row(id)?.querySelector(".ac-msg__text") as Element));
       await settle(2);
-      await act(async () => fireEvent.click(screen().getByRole("menuitem", { name: "Apagar mensagem" })));
+      const name = "Apagar mensagem";
+      await act(async () => fireEvent.click(screen().getByRole("menuitem", { name })));
+      await settle(2);
+      await act(async () =>
+        fireEvent.click(within(screen().getByRole("dialog", { name })).getByRole("button", { name })),
+      );
       await settle(6);
     };
     return { ...c, gone, remove };
@@ -260,7 +265,7 @@ describe("older pages above a latest page read whole", () => {
 
     const own = await mineLive(400);
     await own.remove("far-390");
-    expect(there("far-390")).toBe(false);
+    expect(row("far-390")?.textContent).toContain("Mensagem apagada");
     await up(layout());
     expect(ends()).toEqual(["far-250", "far-399"]);
   }, 30_000);
@@ -274,20 +279,20 @@ describe("older pages above a latest page read whole", () => {
     expect(ends()).toEqual(["far-250", "far-399"]);
   }, 15_000);
 
-  test("a message of mine deleted up there leaves at once, and comes back if the server refuses", async () => {
+  test("a confirmed deletion clears the older message, a refused deletion leaves it in place", async () => {
     const { api, remove } = await mineLive(160);
     await up(layout());
     expect(shown()).toEqual([10, 159]);
     await remove("far-20");
-    expect(there("far-20")).toBe(false);
+    expect(row("far-20")?.textContent).toContain("Mensagem apagada");
     api.chat.deleteMessage = async () => {
       await new Promise((done) => setTimeout(done, 1));
-      expect(there("far-30")).toBe(false);
+      expect(row("far-30")?.textContent).toContain("Mensagem 30");
       throw new Error("down");
     };
     await remove("far-30");
     expect(row("far-30")?.textContent).toContain("Mensagem 30");
-    expect(there("far-20")).toBe(false);
+    expect(row("far-20")?.textContent).toContain("Mensagem apagada");
   }, 15_000);
 
   test("a thread opened at a reply beside them: the latest page read whole leaves the thread as it was", async () => {

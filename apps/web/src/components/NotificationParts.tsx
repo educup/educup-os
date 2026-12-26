@@ -26,6 +26,7 @@ import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { DeviceFace, DeviceHeadline } from "@/components/devices/DeviceNotice";
 import { useOrg } from "@/components/org-context";
 import type { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { TYPED_VALUES } from "@/i18n";
 import { Trans } from "@/i18n/Trans";
 
@@ -310,6 +311,7 @@ export function Headline({
   dir: Dir;
   channelName: (id: string) => string;
 }) {
+  const now = useNow(n.kind === "routine_waiting_plan" ? 60_000 : false);
   const { t, i18n } = useTranslation();
   // A personal workspace (ADR 0159): its computer is its person's agents', and its name ("Personal") says no place.
   const { org } = useOrg();
@@ -434,8 +436,12 @@ export function Headline({
       return k("audienceNarrowed", { name });
     case "routine_waiting_plan": {
       const { plan, resetsAt } = n.latest;
-      return plan && resetsAt && Date.parse(resetsAt) > Date.now()
-        ? k("routineWaitingPlanAt", { count: n.count, plan, when: usageWhen(t, i18n.language, resetsAt) })
+      return plan && resetsAt && Date.parse(resetsAt) > now
+        ? k("routineWaitingPlanAt", {
+            count: n.count,
+            plan,
+            when: usageWhen(t, i18n.language, resetsAt, new Date(now)),
+          })
         : k("routineWaitingPlan", { name });
     }
     case "plan_reset_unknown":

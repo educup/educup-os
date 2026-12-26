@@ -193,11 +193,11 @@ describe("Who can edit in Settings", () => {
     expect(updates(state)).toEqual([{ editors: { userIds: ["u-walter"], roleIds: [] } }]);
   });
 
-  test("in a personal workspace it is in Settings too", async () => {
+  test("in a personal workspace it is under Advanced", async () => {
     await go("?tab=settings&sec=editors", alone());
     expect(
       within(screen().getByRole("tablist", { name: "Seções da Ada" }))
-        .getByRole("tab", { name: "Configurações" })
+        .getByRole("tab", { name: "Avançado" })
         .getAttribute("aria-selected"),
     ).toBe("true");
     expect(screen().getByRole("region", { name: "Quem pode editar a Ada" })).toBeTruthy();

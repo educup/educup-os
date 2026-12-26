@@ -54,7 +54,7 @@ export function useMentionSearch(
       const rows: (Row & { label: string })[] = [
         // Agents that don't answer me aren't offered (the server would skip them anyway); my own personal agents
         // have their own group below.
-        ...dir.agents
+        ...(kind === "people" ? [] : dir.agents)
           .filter((a) => canTalk(a) && a.scope !== "personal")
           .map((a) => {
             const here = inChannel("agent", a.id) || (kind !== "people" && mentionReaches(a, kind));

@@ -42,7 +42,6 @@ const JOBS: { job: string; open: string; parts: string[]; hosts: string[] }[] = 
     open: "ConnectDialog, over the page the person is on (components/devices/ConnectDialog.tsx)",
     parts: ["ConnectDialog"],
     hosts: [
-      "components/AppsDownload.tsx",
       "components/ImportFlow.tsx",
       "components/code/CodePanel.tsx",
       "components/devices/DevicePage.tsx",

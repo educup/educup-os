@@ -133,7 +133,7 @@ describe("Responder inside a thread", () => {
     const { state } = await open();
     await replyTo("t-1");
     const bar = panel().querySelector(".composer-quote") as HTMLElement;
-    expect(within(bar).getByRole("img", { name: "Respondendo a Ada" })).toBeTruthy();
+    expect(within(bar).getByText("Respondendo a Ada")).toBeTruthy();
     expect(bar.textContent).toContain("o token expira em 15 minutos");
     // A reload would forget whom it answers.
     expect(reloadWouldCut()).toBe(true);

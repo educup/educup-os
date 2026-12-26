@@ -157,6 +157,7 @@ describe("an unread task the board doesn't show (ADR 0145)", () => {
 
   test("is named over the board, opens on its conversation, and reading it there clears the count", async () => {
     const { api, state, at, issue, marked } = await hidden();
+    compact(state);
     const view = structuredClone(state.issuesView);
     await renderApp(`/org/${ORG_ID}/issues`, { api });
     await settle(8);

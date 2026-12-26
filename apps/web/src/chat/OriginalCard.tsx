@@ -13,6 +13,7 @@ import { useApi } from "@/api/context";
 import { AuthorFace } from "@/components/AgentAvatar";
 import { useChannelActions } from "@/components/channel-actions";
 import { useOrg } from "@/components/org-context";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOpenConversation } from "@/hooks/useOpenConversation";
 import "./original-card.css";
@@ -38,8 +39,9 @@ export function OriginalAuthor({ author, saved }: { author: ReplyRef["author"]; 
 
 /** When the original was written. */
 export function OriginalTime({ at }: { at: string }) {
+  const today = useDay();
   const { i18n } = useTranslation();
-  return at ? <time dateTime={at}>{clockAt(i18n.language, at)}</time> : null;
+  return at ? <time dateTime={at}>{clockAt(i18n.language, at, today)}</time> : null;
 }
 
 /**

@@ -772,7 +772,7 @@ html .rq__more:focus-visible:not([data-pointed]) {
   .rq--titled:not(.rq--bubble).rq--ask :is(.rq__foot, .rq__end) > * {
     flex: none;
   }
-  .rq__foot:has(> :is(.ap-more, .ac-more)) > :not(.ap-more, .ac-more) {
+  .rq__foot:has(> :is(.ap-more, .ac-more)) > :is(.ac-btn, .rq__end):not(.ap-more, .ac-more) {
     flex-basis: 0;
   }
   /* In the inbox a time can follow the only action: on a line of its own, at its end. */
@@ -1770,4 +1770,10 @@ html .rh-intro__preset:focus-visible:not([data-pointed]) {
 .rqp__outcome time {
   font-size: var(--text-sm);
   color: var(--faint);
+}
+
+@media (max-width: 640px) {
+  .rq__foot > .ac-btn--primary:only-child:not(.ac-btn--tint) {
+    flex: 1 1 100%;
+  }
 }

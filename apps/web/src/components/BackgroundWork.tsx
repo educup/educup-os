@@ -395,7 +395,7 @@ function WorkSteps({ now, recent }: { now: string | null; recent: string[] }) {
         onClick={() => setOpen((o) => !o)}
       >
         <span>{now ?? recent.at(-1)}</span>
-        <Icon name={open ? "chevronUp" : "chevronDown"} size={14} />
+        <Icon className="task-line__arrow" name={open ? "chevronUp" : "chevronDown"} size={14} />
       </Button>
       {open && (
         <ol className="task-line__steps">
@@ -424,10 +424,11 @@ const TONE_ICON: Record<Exclude<WorkTone, "working">, IconName> = {
 
 /** What it last said, and when. */
 function LastSaid({ text, at }: { text: string; at: string }) {
+  const now = useNow(true, 60_000);
   const { t } = useTranslation();
   return (
     <div>
-      <p className="task-line__when">{t("work.lastSaid", { time: timeAgo(t, at) })}</p>
+      <p className="task-line__when">{t("work.lastSaid", { time: timeAgo(t, at, now) })}</p>
       <p className="task-line__said">{text}</p>
     </div>
   );

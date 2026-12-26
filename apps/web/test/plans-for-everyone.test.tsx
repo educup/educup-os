@@ -328,7 +328,7 @@ describe("“Não fui eu”: the page the old address's notice opens", () => {
     await renderApp("/email-undo?token=tok-old", { api: createFakeApi(state) });
     await click(screen().getByRole("button", { name: /Trazer de volta/ }));
     expect(screen().getByRole("heading", { name: "Este link não vale mais." })).toBeTruthy();
-    expect(screen().getByRole("link", { name: "Abrir o agentes.chat" })).toBeTruthy();
+    expect(screen().getByRole("link", { name: "Abrir o EducUp OS" })).toBeTruthy();
     cleanup();
     await renderApp("/email-undo", { api: createFakeApi(seedState({ me: null })) });
     expect(screen().getByRole("heading", { name: "Este link não vale mais." })).toBeTruthy();

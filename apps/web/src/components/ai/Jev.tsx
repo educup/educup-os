@@ -227,7 +227,7 @@ export function JevSection() {
   if (!key && !unavailable) return null;
   return (
     <>
-      {unavailable && <p className="who-line">{t("routing.endpointUnavailable")}</p>}
+      {unavailable && <SettingNote icon="alert">{t("routing.endpointUnavailable")}</SettingNote>}
       {key && <JevCard />}
     </>
   );
@@ -470,7 +470,7 @@ function JevCard() {
       <MoreMenu label={t("settings.keyMore", { label: keyName })} className="jev__more" onClosed={intoSteps}>
         {view.state !== "invalid" && (
           <MenuItem icon="key" onSelect={replace}>
-            {t("settings.rotate")}
+            {t(vercel ? "common.edit" : "settings.rotate")}
           </MenuItem>
         )}
         <MenuItem icon="trash" danger onSelect={() => setRemoving(true)}>

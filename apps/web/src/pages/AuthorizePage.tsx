@@ -68,6 +68,7 @@ export function AuthorizePage({ requestId, error }: { requestId: string; error: 
   return (
     <AuthShell
       languages={false}
+      sourceLabel={t("settings.about.source")}
       corner={
         <Select
           size="sm"

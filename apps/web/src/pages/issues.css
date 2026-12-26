@@ -35,9 +35,6 @@
   --stalled-line: currentColor;
   color: var(--ink);
 }
-.issues-countlink:hover > span {
-  text-decoration-color: currentColor;
-}
 /* A finger's target past the line's own height, as the kit's link actions have. */
 @media (pointer: coarse) {
   .issues-countlink {

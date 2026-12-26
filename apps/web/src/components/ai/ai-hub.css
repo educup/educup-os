@@ -180,7 +180,7 @@
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     column-gap: var(--space-3);
   }
-  .ai-rows:has(> .ai-row--ai) > * {
+  .ai-rows > .ac-list__row {
     grid-column: 1 / -1;
   }
   .ai-rows .ai-row--ai {
@@ -302,6 +302,12 @@ label.ai-row__text {
   }
   .ai-row__state > .plan-row__meter {
     max-width: 144px;
+  }
+  .ai-rows .ai-row--ai:has(.plan-row__meter[data-level="limited"]) .ai-row__state {
+    grid-column: 1 / -1;
+  }
+  .ai-rows .ai-row--ai:has(.plan-row__meter[data-level="limited"]) .ai-row__end {
+    grid-row: 3;
   }
   .ai-row__state > .aa-state {
     line-height: 20px;

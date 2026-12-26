@@ -1169,7 +1169,8 @@ function EndedRow({
     t,
     Math.max(0, Date.parse(task.finishedAt) - Date.parse(task.startedAt ?? task.finishedAt)),
   );
-  const day = daysBetween(task.finishedAt, new Date()) > 0 ? dayLabel(t, i18n.language, task.finishedAt) : null;
+  const today = useDay();
+  const day = daysBetween(task.finishedAt, today) > 0 ? dayLabel(t, i18n.language, task.finishedAt, today) : null;
   const sub = [agentName, taskPlace(t, task)].filter(Boolean).join(" · ");
   return (
     <li className="tm-row tm-row--ended" data-selected={selected || undefined}>

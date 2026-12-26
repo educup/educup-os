@@ -22,17 +22,19 @@ import "./auth.css";
 export function AuthShell({
   children,
   languages = true,
+  sourceLabel,
   corner,
 }: {
   children: ReactNode;
   languages?: boolean;
+  sourceLabel?: string;
   /** A quiet control beside the language (which server, on the web's Cloud). */
   corner?: ReactNode;
 }) {
   // A registered host (ADR 0194): its look in place of the product's, here only.
   const host = useAuthConfig().data?.host ?? null;
   return (
-    <AuthFrame host={host} languages={languages} corner={corner} sourceOffer>
+    <AuthFrame host={host} languages={languages} corner={corner} sourceLabel={sourceLabel} sourceOffer>
       {children}
     </AuthFrame>
   );
@@ -42,12 +44,14 @@ export function AuthShell({
 export function AuthFrame({
   host = null,
   languages = true,
+  sourceLabel,
   corner,
   sourceOffer = false,
   children,
 }: {
   host?: HostLook | null;
   languages?: boolean;
+  sourceLabel?: string;
   corner?: ReactNode;
   sourceOffer?: boolean;
   children: ReactNode;
@@ -79,7 +83,7 @@ export function AuthFrame({
             </a>
           </p>
         )}
-        {sourceOffer && <SourceCodeFooter />}
+        {sourceOffer && <SourceCodeFooter label={sourceLabel} />}
       </main>
     </div>
   );

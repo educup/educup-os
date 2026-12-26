@@ -2147,7 +2147,7 @@ describe("pausing every agent", () => {
     // The mark before its title, the only one a narrow screen has, is its state's.
     const icon = (at: string) => line.querySelector(`${at} svg`)?.innerHTML;
     expect(icon(".tm-mark")).toBe(icon(".tm-cell--state") as string);
-    expect(line.querySelector(".tm-cell--use")?.textContent).toBe("—");
+    expect(line.querySelector(".tm-cell--use")?.textContent).toBe("-");
     expect(document.body.textContent).not.toContain("espera você");
   });
 });

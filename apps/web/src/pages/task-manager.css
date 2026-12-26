@@ -478,3 +478,9 @@ html .tm-more:focus-visible:not([data-pointed]) {
     justify-self: start;
   }
 }
+
+.tm-table > .tm-list:last-child,
+.tm-table > .tm-list:last-child > .tm-row:last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}

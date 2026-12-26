@@ -298,9 +298,6 @@ p {
   min-height: 44px;
   padding: var(--action-clear) 10px var(--action-clear) 16px;
 }
-.outage + .outage {
-  border-top: 1px solid var(--line);
-}
 .outage__icon {
   flex: none;
   color: var(--attention);
@@ -641,23 +638,6 @@ p {
     textarea,
     [data-scrolls],
     .agora__list,
-    .sidebar__scroll,
-    .shell__main:not(.shell__main--chat),
-    .channel__messages,
-    .shell__main .page-split > *,
-    .issues-col > .issues-col__cards,
-    .side-col__scroll,
-    .thread-panel__page,
-    .wiki-nav,
-    .wiki__center,
-    .cal-list,
-    .cal-week__scroll,
-    .onb
-  ):not(:hover, :has(:focus-visible)) {
-  container-name: scroll-column;
-}
-@container scroll-column style(--scroll-thumb: transparent) {
-  :is(
     .ap-code,
     .ap-review__tech,
     .artifact-diagram,
@@ -683,8 +663,10 @@ p {
     .code-dscroll,
     .code-fscroll,
     .code-list__scroll,
+    .coding-panel__scroll,
     .code-media__body,
     .code-ov__stack,
+    .db-people,
     .dv-screen__cover,
     .file-view__text,
     .forum-board,
@@ -750,8 +732,137 @@ p {
     .wiki-history__list,
     .wiki-scene__panel
   ) {
-    column-rule-color: transparent;
-  }
+  column-rule-color: transparent;
+}
+:is(
+  .sidebar__scroll,
+  .shell__main,
+  .shell__main .page-split > *,
+  .issues-col > .issues-col__cards,
+  .side-col__scroll,
+  .thread-panel__page,
+  .wiki-nav,
+  .wiki__center,
+  .cal-list,
+  .cal-week__scroll,
+  .onb
+):not(:hover, :focus-within:has(:focus-visible))::-webkit-scrollbar-thumb,
+:is(
+    .sidebar__scroll,
+    .shell__main,
+    .shell__main .page-split > *,
+    .issues-col > .issues-col__cards,
+    .side-col__scroll,
+    .thread-panel__page,
+    .wiki-nav,
+    .wiki__center,
+    .cal-list,
+    .cal-week__scroll,
+    .onb
+  ):not(:hover, [data-keys])
+  :is(
+    pre,
+    textarea,
+    [data-scrolls],
+    .agora__list,
+    .ap-code,
+    .ap-review__tech,
+    .artifact-diagram,
+    .artifact-table,
+    .artifact-viewer__versions,
+    .brw-dim,
+    .brw-log,
+    .cal-month__grid,
+    .cal-page__body,
+    .call-captions,
+    .call-grid,
+    .call-page__profile,
+    .channel-conversations,
+    .channel__messages,
+    .cm-scroller,
+    .cmp-body,
+    .cmp-prep,
+    .cnv-insp__body,
+    .cnv-layers__list,
+    .code-card__code,
+    .code-card__preview,
+    .code-cmds,
+    .code-dscroll,
+    .code-fscroll,
+    .code-list__scroll,
+    .coding-panel__scroll,
+    .code-media__body,
+    .code-ov__stack,
+    .db-people,
+    .dv-screen__cover,
+    .file-view__text,
+    .forum-board,
+    .forum-filters,
+    .forum-view,
+    .github-comments__feed,
+    .home-native,
+    .ib-list,
+    .ib-read,
+    .issue-tablewrap,
+    .issues-boardwrap,
+    .lf-doc__scroll,
+    .lf-office__view,
+    .lf-versions__body,
+    .live-code__out,
+    .live-code__src,
+    .machine-command__code,
+    .md__code,
+    .md__table,
+    .md__table-scroll,
+    .members-sheet__list,
+    .mf-stage--pdf,
+    .mi-cmd__line,
+    .mi-log,
+    .mi-plan__list,
+    .nac-review,
+    .nac__body,
+    .nac__form,
+    .nac__instr,
+    .nac__list,
+    .nac__what,
+    .newag,
+    .newag__pv-body,
+    .nt-matches,
+    .nt-timeline,
+    .onb-ask__text,
+    .onbx__body,
+    .people-picker__results,
+    .plugin-said,
+    .pu-drawer__body,
+    .pu-table-card,
+    .quote-cards,
+    .report-problem__text,
+    .routines,
+    .rq--docked,
+    .search-panel__list,
+    .sharing-previews,
+    .sharing-tools,
+    .sheet-grid__scroller,
+    .sk-edit__page,
+    .sl-chartdlg__data,
+    .sl-present__notes,
+    .spec-block__table,
+    .sv,
+    .table-card__scroll,
+    .team-tree,
+    .thread-panel__missing,
+    .who-sees__people,
+    .wiki-ask__quote,
+    .wiki-bulk-agents,
+    .wiki-editor__preview,
+    .wiki-history__diff,
+    .wiki-history__list,
+    .wiki-scene__panel
+  )::-webkit-scrollbar-thumb {
+  --scroll-shown: 0%;
+}
+/* Firefox has no such thumb to tell: the colour it takes from the scroller is handed down. */
+@supports not selector(::-webkit-scrollbar) {
   :is(
     .sidebar__scroll,
     .shell__main,
@@ -764,228 +875,8 @@ p {
     .cal-list,
     .cal-week__scroll,
     .onb
-  ):not(:hover, :focus-within:has(:focus-visible))::-webkit-scrollbar-thumb,
-  :is(
-      .sidebar__scroll,
-      .shell__main,
-      .shell__main .page-split > *,
-      .issues-col > .issues-col__cards,
-      .side-col__scroll,
-      .thread-panel__page,
-      .wiki-nav,
-      .wiki__center,
-      .cal-list,
-      .cal-week__scroll,
-      .onb
-    ):not(:hover, [data-keys])
-    :is(
-      pre,
-      textarea,
-      [data-scrolls],
-      .agora__list,
-      .ap-code,
-      .ap-review__tech,
-      .artifact-diagram,
-      .artifact-table,
-      .artifact-viewer__versions,
-      .brw-dim,
-      .brw-log,
-      .cal-month__grid,
-      .cal-page__body,
-      .call-captions,
-      .call-grid,
-      .call-page__profile,
-      .channel-conversations,
-      .channel__messages,
-      .cm-scroller,
-      .cmp-body,
-      .cmp-prep,
-      .cnv-insp__body,
-      .cnv-layers__list,
-      .code-card__code,
-      .code-card__preview,
-      .code-cmds,
-      .code-dscroll,
-      .code-fscroll,
-      .code-list__scroll,
-      .code-media__body,
-      .code-ov__stack,
-      .dv-screen__cover,
-      .file-view__text,
-      .forum-board,
-      .forum-filters,
-      .forum-view,
-      .github-comments__feed,
-      .home-native,
-      .ib-list,
-      .ib-read,
-      .issue-tablewrap,
-      .issues-boardwrap,
-      .lf-doc__scroll,
-      .lf-office__view,
-      .lf-versions__body,
-      .live-code__out,
-      .live-code__src,
-      .machine-command__code,
-      .md__code,
-      .md__table,
-      .md__table-scroll,
-      .members-sheet__list,
-      .mf-stage--pdf,
-      .mi-cmd__line,
-      .mi-log,
-      .mi-plan__list,
-      .nac-review,
-      .nac__body,
-      .nac__form,
-      .nac__instr,
-      .nac__list,
-      .nac__what,
-      .newag,
-      .newag__pv-body,
-      .nt-matches,
-      .nt-timeline,
-      .onb-ask__text,
-      .onbx__body,
-      .people-picker__results,
-      .plugin-said,
-      .pu-drawer__body,
-      .pu-table-card,
-      .quote-cards,
-      .report-problem__text,
-      .routines,
-      .rq--docked,
-      .search-panel__list,
-      .sharing-previews,
-      .sharing-tools,
-      .sheet-grid__scroller,
-      .sk-edit__page,
-      .sl-chartdlg__data,
-      .sl-present__notes,
-      .spec-block__table,
-      .sv,
-      .table-card__scroll,
-      .team-tree,
-      .thread-panel__missing,
-      .who-sees__people,
-      .wiki-ask__quote,
-      .wiki-bulk-agents,
-      .wiki-editor__preview,
-      .wiki-history__diff,
-      .wiki-history__list,
-      .wiki-scene__panel
-    )::-webkit-scrollbar-thumb {
-    --scroll-shown: 0%;
-  }
-  /* Firefox has no such thumb to tell: the colour it takes from the scroller is handed down. */
-  @supports not selector(::-webkit-scrollbar) {
-    :is(
-        .sidebar__scroll,
-        .shell__main,
-        .shell__main .page-split > *,
-        .issues-col > .issues-col__cards,
-        .side-col__scroll,
-        .thread-panel__page,
-        .wiki-nav,
-        .wiki__center,
-        .cal-list,
-        .cal-week__scroll,
-        .onb
-      ):not(:hover, :focus-within:has(:focus-visible)) {
-      --scroll-thumb: transparent;
-    }
-  }
-}
-/* WebKit (Safari, the desktop app; it alone has `hanging-punctuation`) restyles everything inside a box whose container
-   name changes, or whose token any `style()` asks for: a whole conversation each time the pointer entered or left it.
-   There the thumbs are named themselves, the kit's scrollers with the app's. */
-@supports (hanging-punctuation: first) {
-  @media (hover: hover) and (pointer: fine) {
-    :is(
-        .sidebar__scroll,
-        .shell__main:not(.shell__main--chat),
-        .channel__messages,
-        .shell__main .page-split > *,
-        .issues-col > .issues-col__cards,
-        .side-col__scroll,
-        .thread-panel__page,
-        .wiki-nav,
-        .wiki__center,
-        .cal-list,
-        .cal-week__scroll,
-        .onb
-      ):not(:hover, :has(:focus-visible))::-webkit-scrollbar-thumb {
-      background-color: transparent;
-    }
-    /* The second rule draws nothing. WebKit leaves a thumb as it was when the first is all that changed for it, and looks
-       at the box again when a `:hover` rule from outside names it. */
-    :is(
-        pre,
-        textarea,
-        .ac-approval__detail,
-        .ac-diff,
-        .ac-menu,
-        .ac-tabpanel,
-        .ac-tools__io,
-        .ap-exact__rows dd,
-        .artifact-diagram,
-        .artifact-table,
-        .artifact-viewer__versions,
-        .brw-log,
-        .brw-mf__hist ol,
-        .code-card__preview,
-        .ib-list,
-        .ib-read,
-        .md__table,
-        .md__table-scroll,
-        .newag__pv-body,
-        .onb-ask__text,
-        .people-picker__results,
-        .pu-table-card,
-        .rq--docked,
-        .sk-edit__page,
-        .spec-block__table,
-        .table-card__scroll,
-        .team-tree,
-        .wiki-editor__preview,
-        .wiki-history__list,
-        .wiki-scene__panel
-      ) {
-      :is(
-          .sidebar__scroll,
-          .shell__main:not(.shell__main--chat),
-          .channel__messages,
-          .shell__main .page-split > *,
-          .issues-col > .issues-col__cards,
-          .side-col__scroll,
-          .thread-panel__page,
-          .wiki-nav,
-          .wiki__center,
-          .cal-list,
-          .cal-week__scroll,
-          .onb
-        ):not(:hover, :has(:focus-visible))
-        &::-webkit-scrollbar-thumb {
-        background-color: transparent;
-      }
-      :is(
-          .sidebar__scroll,
-          .shell__main:not(.shell__main--chat),
-          .channel__messages,
-          .shell__main .page-split > *,
-          .issues-col > .issues-col__cards,
-          .side-col__scroll,
-          .thread-panel__page,
-          .wiki-nav,
-          .wiki__center,
-          .cal-list,
-          .cal-week__scroll,
-          .onb
-        ):is(:hover, :has(:focus-visible))
-        & {
-        --column-lit: 1;
-      }
-    }
+  ):not(:hover, :focus-within:has(:focus-visible)) {
+    --scroll-thumb: transparent;
   }
 }
 /* The list's rows stand as far from the sidebar's right edge as from its left, scrolling or not. The kit's 8px
@@ -8492,12 +8383,8 @@ html .izoom__stage:focus-visible:not([data-pointed]) {
   height: auto;
   align-self: start;
 }
-.file-view__card {
+.file-view__card:not(:last-child) {
   padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--line);
-}
-.file-view__card:last-child {
-  border-bottom: 0;
 }
 .file-view__card h3 {
   margin: 0 0 var(--space-1);
@@ -15265,4 +15152,9 @@ html .sidebar__section-name:focus-visible:not([data-pointed]),
   overflow: auto;
   display: grid;
   gap: var(--space-3);
+}
+
+.store-item__text > small {
+  overflow-wrap: anywhere;
+  word-break: normal;
 }

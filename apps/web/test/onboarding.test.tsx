@@ -1873,7 +1873,7 @@ describe("the first question's other cases (ADR 0162)", () => {
       emailConfirmation: "required",
     });
     await open(state);
-    expect(heading()).toBe("Você ainda não está em um workspace");
+    expect(heading()).toBe("Você ainda não está em um workspace.");
     expect(document.querySelector(".onbx__lead")?.textContent).toContain(
       "Novos workspaces precisam de convite por enquanto.",
     );

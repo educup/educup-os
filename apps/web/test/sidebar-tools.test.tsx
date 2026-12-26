@@ -207,7 +207,7 @@ describe("the tools on top", () => {
     expect(within(dialog).queryByRole("radiogroup", { name: "Aprovações" })).toBeNull();
     expect(offered("Wiki")).toEqual(["Sempre", "Em Mais"]);
     // Routines is a tool of its own beside the calendar (DIVERGENCE.md).
-    expect(offered("Rotinas")).toEqual(["Sempre", "No Em Mais"]);
+    expect(offered("Rotinas")).toEqual(["Sempre", "Em Mais"]);
     const reset = within(dialog).getByRole("button", { name: "Restaurar o padrão" }) as HTMLButtonElement;
     expect(reset.disabled).toBe(true);
 

@@ -154,7 +154,7 @@ describe("IA e uso: the viewer's own accounts", () => {
     // Its name, its plan alone (the viewer's own), its window closest to the limit, then who uses it.
     expect(rowTitle(work)).toBe("Trabalho");
     expect(rowSub(work)).toBe("Team");
-    expect(rowState(work)).toContain("5 horas 84% usado");
+    expect(rowState(work)).toContain("5h 84%");
     expect(within(work as HTMLElement).getAllByRole("meter")).toHaveLength(1);
     expect(rowUses(work).textContent).toContain("1 agente");
     // A coding plan's key: its maker's mark; opened, its key's end and the way to a new key.
@@ -486,7 +486,7 @@ describe("IA e uso: a plan with a login per agent", () => {
   test("one row for the account, one meter from the newest usage; opened, its key's end and what its owner does", async () => {
     await page(LOGINS);
     expect(rows()).toHaveLength(1);
-    expect(rowState(rows()[0])).toContain("5 horas 62% usado");
+    expect(rowState(rows()[0])).toContain("5h 62%");
     const detail = await opened(rows()[0]);
     expect(detail.textContent).toContain("chave …4f2a");
     expect(await actions(detail)).toEqual(["Renomear", "Trocar a chave", "Desconectar"]);

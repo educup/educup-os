@@ -121,7 +121,7 @@
     gap: var(--space-2);
     opacity: 0;
   }
-  .artifact-item:is(:hover, :has(:focus-visible), :has([data-state="open"])) .artifact-item__acts {
+  .artifact-item:is(:hover, :has(:focus-visible), :has(.ac-more[data-state="open"])) .artifact-item__acts {
     opacity: 1;
   }
   /* One button at the row's end, with room of its own: a finger has no hover, a narrow row no place for two. */
@@ -139,7 +139,7 @@
     }
   }
   @media (hover: hover) and (min-width: 641px) {
-    .artifact-item:is(:hover, :has(:focus-visible), :has([data-state="open"])):has(> .artifact-item__acts)
+    .artifact-item:is(:hover, :has(:focus-visible), :has(.ac-more[data-state="open"])):has(> .artifact-item__acts)
       .artifact-item__end {
       opacity: 0;
     }

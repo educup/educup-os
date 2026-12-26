@@ -80,7 +80,6 @@ import {
   ProviderLogo,
   planLine,
   Section,
-  SettingNote,
   SettingRow,
   SettingRows,
   Switch,
@@ -298,7 +297,6 @@ function IdleRow({ hub }: { hub: AiHub }) {
  */
 function AccountButton({ logins, blocks }: { logins: AiHubAccount[]; blocks: AiHubAccount[][] }) {
   const { t } = useTranslation();
-  const { text, now } = usePlanText();
   const connectAi = useConnectAi();
   const { out, full } = hubNotes(blocks, undefined, logins);
   const free = full?.free;
@@ -321,38 +319,14 @@ function AccountButton({ logins, blocks }: { logins: AiHubAccount[]; blocks: AiH
       </Button>
     );
   }
+  const a = leadLogin(logins);
   return (
-    <div className="ai-notes">
-      {out && (
-        <SettingNote
-          icon="alert"
-          action={
-            connectAi && (
-              <Button size="sm" onClick={() => connectAi.open({ again: out.id })}>
-                {t(planOf(out.provider) ? "aiAccounts.page.newKey" : "aiAccounts.page.signInAgain")}
-              </Button>
-            )
-          }
-        >
-          <b>{whoName(t, { account: out }).inline}</b> {t("aiAccounts.useReason.signed_out")}
-        </SettingNote>
-      )}
-      {full && (
-        <SettingNote
-          icon="alert"
-          action={
-            free &&
-            connectAi && (
-              <Button size="sm" onClick={() => connectAi.open({ who: { account: free.id }, agentIds: full.agentIds })}>
-                {t("aiFlow.pass", { count: full.agentIds.length, name: whoName(t, { account: free }).inline })}
-              </Button>
-            )
-          }
-        >
-          <b>{whoName(t, { account: full.account }).inline}</b> {planLine(full.usage, text, now)?.alert}
-        </SettingNote>
-      )}
-    </div>
+    <UsesButton
+      source={{ account: a.id }}
+      name={whoName(t, { account: a }).inline}
+      agentIds={accountAgentIds(logins)}
+      usable={a.status === "active" && !a.hold && a.rights.canUse}
+    />
   );
 }
 

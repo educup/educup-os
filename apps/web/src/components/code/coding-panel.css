@@ -166,7 +166,7 @@ button.coding-day__head {
 .coding-panel__foot .coding-card__acts {
   margin: 0;
 }
-.coding-panel__foot > div > p + a {
+.coding-panel__foot > div > p + .coding-card__decide {
   margin-top: var(--space-3);
 }
 .coding-panel__row {

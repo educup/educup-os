@@ -3,6 +3,7 @@ import { dayLabel } from "@agenteschat/client/lib/format";
 import { Button } from "@agenteschat/ui";
 import { type CSSProperties, type PointerEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useDay } from "@/hooks/useAgo";
 import "./session-trace.css";
 
 /** A square and the air after it (`--trace-step`, session-trace.css). */
@@ -29,6 +30,7 @@ export function SessionTrace({
   /** With the step to open at, when a column was pressed. */
   onPick: (position?: number) => void;
 }) {
+  const today = useDay();
   const { t, i18n } = useTranslation();
   const box = useRef<HTMLSpanElement>(null);
   const [cols, setCols] = useState(48);
@@ -114,7 +116,7 @@ export function SessionTrace({
         <span className="session-trace__days" aria-hidden="true">
           {marks.map(({ at, i }) => (
             <span key={at} style={{ insetInlineStart: i * STEP }}>
-              {dayLabel(t, i18n.language, at)}
+              {dayLabel(t, i18n.language, at, today)}
             </span>
           ))}
         </span>

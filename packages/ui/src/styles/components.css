@@ -1114,13 +1114,6 @@ textarea.ac-input:not(:hover, :focus-visible)::-webkit-scrollbar-thumb {
     --scroll-thumb: transparent;
   }
 }
-@supports (hanging-punctuation: first) {
-  @media (hover: hover) and (pointer: fine) {
-    textarea.ac-input:not(:hover, :focus-visible)::-webkit-scrollbar-thumb {
-      background-color: transparent;
-    }
-  }
-}
 /* Under a field with a limit (`LimitLine`): its own line in any parent, the counter quiet at the field's end. */
 .ac-limit {
   display: block;
@@ -2113,6 +2106,7 @@ html:not([data-pointer]) .ac-msg__edited:focus-visible {
 }
 /* In a bubble its ink is the time's. */
 .ac-msg__in-time > .ac-msg__edited {
+  margin-inline-end: var(--space-2);
   color: inherit;
 }
 /* After the words, on their last line, as far as a receipt there: one paragraph runs on into it. Under a block that
@@ -9937,7 +9931,7 @@ article.ac-msg[data-look="bubbles"]:has(> .ac-msg__body > :is(.ac-msgcard, .ac-e
     }
     .ac-msg[data-look="bubbles"]:not(.ac-msg--own):is(
         :hover,
-        :has(:focus-visible, .ac-msg__actions[data-open="true"], [aria-expanded="true"])
+        :has(:focus-visible, .ac-msg__actions[data-open="true"], .ac-msg__actions [aria-expanded="true"])
       )
       > .ac-msg__body {
       > .ac-msg__text {

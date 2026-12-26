@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { useChannelActions } from "@/components/channel-actions";
 import { useInPlace } from "@/components/InPlace";
+import { useExpired } from "@/components/RequestCard";
 import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { copyText } from "@/lib/context-menu";
@@ -280,8 +281,9 @@ function UndoRoutine({ action: a, message }: { action: AgentAction; message: Mes
   const toast = useToast();
   const { undo } = useAgentActions(org.id, message.channelId);
   const agent = useDirectory(org.id).agentById.get(a.agentId);
+  const expired = useExpired(a.undoableUntil);
   const may = a.requestedByUserId === me.user.id || agent?.owns === true || managesAgent(agent);
-  if (!may || Date.parse(a.undoableUntil) <= Date.now()) return null;
+  if (!may || expired) return null;
   return (
     <span className="ag-rc__by">
       <Button

@@ -27,6 +27,7 @@ import { MessageBody } from "@/chat/MessageBody";
 import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SidePanel } from "@/components/SidePanel";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscClose } from "@/hooks/useEscClose";
 import { CodingFiles } from "./CodingFiles";
@@ -399,8 +400,9 @@ function Day({
   onToggle: (() => void) | undefined;
   children: ReactNode;
 }) {
+  const today = useDay();
   const { t, i18n } = useTranslation();
-  const name = dayLabel(t, i18n.language, day.at);
+  const name = dayLabel(t, i18n.language, day.at, today);
   const head = (
     <>
       <b>{name}</b>

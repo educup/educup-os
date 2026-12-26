@@ -1,7 +1,6 @@
 import type { PlanUsage } from "@agenteschat/client";
-import { planMeterText } from "@agenteschat/client/lib/plan-usage";
 import { Meter, PLAN_ALMOST, planLine } from "@agenteschat/ui";
-import { useTranslation } from "react-i18next";
+import { usePlanText } from "@/hooks/usePlanText";
 import "./ai-choice.css";
 
 /**
@@ -10,9 +9,8 @@ import "./ai-choice.css";
  * where the line has the height.
  */
 export function PlanRoom({ usage, bar = false }: { usage: PlanUsage | null | undefined; bar?: boolean }) {
-  const { t, i18n } = useTranslation();
-  const text = planMeterText(t, i18n.language);
-  const line = usage ? planLine(usage, text) : null;
+  const { text, now } = usePlanText();
+  const line = usage ? planLine(usage, text, now) : null;
   if (!line?.room) return null;
   if (!bar || !line.top)
     return (

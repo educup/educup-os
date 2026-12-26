@@ -180,7 +180,8 @@
   color: var(--muted);
   cursor: pointer;
 }
-.rq-stub__words {
+.rq-stub__words,
+.rq-stub__what {
   min-width: 0;
   overflow-wrap: anywhere;
 }

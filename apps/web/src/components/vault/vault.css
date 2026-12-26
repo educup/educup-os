@@ -18,7 +18,7 @@
   min-width: 0;
 }
 .vlt-body > .ac-tabpanel {
-  gap: 12px;
+  gap: var(--space-3);
 }
 .vlt-kind {
   min-width: 150px;

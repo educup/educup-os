@@ -25,6 +25,7 @@ import { useOrg } from "@/components/org-context";
 import { useThreadWhere } from "@/components/threads/ThreadView";
 import { useComputerEdition, useNamesComputers } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { missionStatusKey, useMissionPanel } from "./MissionBits";
 import { CloseMissionDialog, ShareMissionDialog } from "./MissionDialogs";
@@ -52,6 +53,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
   const api = useApi();
   const approveAll = useMissionAct(org.id, m.id, () => api.missions.approveProvisional(org.id, m.id));
   const [dialog, setDialog] = useState<"share" | "close" | "sessions" | "settings" | null>(null);
+  const now = useNow(isOpenMission(m) ? 60_000 : false);
   const open = isOpenMission(m);
   const offline = Boolean(m.machine && !m.machine.online);
   const sessions = missionTasks(tasks.data ?? [], m.id);
@@ -93,7 +95,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
   const facts = [
     m.machine && executorOnText(t, m.executor, agentName, names ? m.machine.name : null),
     m.branch && [m.branch, m.baseBranch && t("missions.header.base", { base: m.baseBranch })].filter(Boolean).join(" "),
-    open && missionSince(t, (Date.now() - Date.parse(m.startedAt ?? m.createdAt)) / 1000),
+    open && missionSince(t, (now - Date.parse(m.startedAt ?? m.createdAt)) / 1000),
   ];
   const about = facts.filter(Boolean).join(" · ");
   const why = setupFailed && lastLines(m.worktreeError);

@@ -94,6 +94,8 @@ test("dragging the left edge widens the pane, and it opens at that width again",
   drag(120);
   expect(width()).toBe(760);
   page.unmount();
+  // Width is released in a microtask so a replacement grip can take it over without a flash.
+  await Promise.resolve();
   expect(kept()).toBeNull();
   await mount();
   expect(width()).toBe(760);

@@ -112,7 +112,7 @@ describe("every old address opens its new home", () => {
   const homes: [section: string, entry: string, tab: string | undefined][] = [
     ["account", "Sua conta", "Perfil"],
     ["notifications", "Sua conta", "Notificações"],
-    ["approvals", "Sua conta", "Aprovações"],
+    ["approvals", "Sua conta", "Quem aprova por mim"],
     ["apps", "Sua conta", "Apps de IA"],
     ["appearance", "Aparência", undefined],
     ["general", "Workspace", "Geral"],
@@ -141,7 +141,7 @@ describe("every old address opens its new home", () => {
 
   test("the tabs of an entry are its sections, and a tab opens that section's address", async () => {
     const { router } = await go("settings/account");
-    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do EducUp OS", "Aprovações", "Apps de IA"]);
+    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do EducUp OS", "Quem aprova por mim", "Apps de IA"]);
     await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: "Notificações" }), { button: 0 }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/notifications`);

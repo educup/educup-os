@@ -122,14 +122,23 @@ describe("the open conversation reads itself again on a thread's reply", () => {
       expect([reads(), threadReads()]).toEqual([0, 0]);
       await act(async () => page.__agentesSeen?.(true));
       await settle(3);
+      // A shown window behind another is still unread, until it receives focus.
+      expect([reads(), threadReads()]).toEqual([0, 0]);
+      focus.mockReturnValue(true);
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      await settle(3);
       expect(reads()).toBeGreaterThan(0);
       expect(threadReads()).toBeGreaterThan(0);
       // Closed to the tray, and opened again.
+      focus.mockReturnValue(false);
+      await act(async () => window.dispatchEvent(new Event("blur")));
       await act(async () => page.__agentesSeen?.(false));
       const before = reads();
       await mine({ type: "channel.activity", channelId: ENG_ID, threadId: THREAD_ID });
       expect(reads()).toBe(before);
       await act(async () => page.__agentesSeen?.(true));
+      focus.mockReturnValue(true);
+      await act(async () => window.dispatchEvent(new Event("focus")));
       await settle(3);
       expect(reads()).toBeGreaterThan(before);
     } finally {

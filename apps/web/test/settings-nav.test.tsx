@@ -55,7 +55,7 @@ describe("finding the settings", () => {
     expect(within(menu).queryByRole("group", { name: "Seus workspaces" })).toBeNull();
     expect(within(menu).getAllByRole("menuitem").map(itemName)).toEqual([
       "Convidar pessoas",
-      "Pessoas",
+      "Membros",
       "Aplicativos",
       "Agentes e acesso",
       "Skills",
@@ -178,7 +178,7 @@ describe("finding the settings", () => {
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go("issues", state);
     const menu = await openMenu(screen().getByRole("button", { name: "Menu do workspace Acme" }));
-    expect(options(menu)).toEqual(["Pessoas", "Aplicativos", "Skills", "Configurações do workspace"]);
+    expect(options(menu)).toEqual(["Membros", "Aplicativos", "Skills", "Configurações do workspace"]);
   });
 
   test("the account card is one button, no gear beside it (settings open from its menu, the workspace's and the panel's)", async () => {

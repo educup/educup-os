@@ -40,7 +40,7 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  grid-template-columns: 28px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.5fr);
+  grid-template-columns: 28px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 0.8fr);
   align-items: start;
   column-gap: var(--space-3);
   min-height: 56px;

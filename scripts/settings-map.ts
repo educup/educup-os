@@ -30,6 +30,18 @@ export const MAP_FILE = join(ROOT, "packages/i18n/src/settings-map.json");
  * that isn't here and whose title isn't `t("…")` fails the test: give it a key, or list it.
  */
 const DATA_ROWS = new Set([
+  "components/Moderation.tsx {s.name}",
+  "components/NoticePrefs.tsx {m.name}",
+  "components/PersonalAgentsAdmin.tsx {a.name}",
+  "components/ProviderKey.tsx ProviderSelect <SearchSelect>",
+  "components/T3SettingsDialog.tsx T3SettingsDialog <Field>",
+  "components/agent-hub/Catalog.tsx ToolRows <Select>",
+  "components/ai/JevGatewayForm.tsx JevGatewayForm <SearchSelect>",
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal JSX expression identifies the data row.
+  "components/channels/ChannelsSettings.tsx {`#${c.name}`}",
+  "pages/agent/ConversationAccess.tsx Picker <Field>",
+  "pages/agent/ConversationAccess.tsx Scope <Select>",
+  "pages/agent/DataSharing.tsx Rule <Select>",
   "components/RightHandSettings.tsx {label}",
   "pages/agent/Work.tsx BrowserForm <OptionList>",
   "components/AccountSettings.tsx {me.user.name}",
@@ -125,6 +137,9 @@ const NOT_SETTINGS = new Set([
 const OUTSIDE = new Set([
   "components/AgentAudience.tsx#NewAudience",
   "components/ArchiveAgentDialog.tsx",
+  // Rule and filter editors belong to the Alerts and Forum views inside a conversation.
+  "components/Alerts.tsx#Rules",
+  "components/Forum.tsx#Controls",
   "components/RoutineScript.tsx",
   "components/missions/MissionSettings.tsx",
   "components/new-agent/NewAgentDialog.tsx",
@@ -188,11 +203,11 @@ const ELSEWHERE: {
     file: "components/MessageMore.tsx",
     screen: "message",
     path: ["contextMenu.label"],
-    keys: ["contextMenu.edit", "contextMenu.delete"],
+    keys: ["messageHistory.edit", "channel.deleteMessage"],
   },
   // The form that makes a channel is in NOT_SETTINGS by file, and a channel's settings show this one part of it.
   {
-    file: "components/NewChannelDialog.tsx",
+    file: "components/ChannelAccessChoice.tsx",
     screen: "channel",
     path: ["shell.sidebarMenu.channelSettings", "channel.settingsNav.permissions"],
     page: "channel",
@@ -364,9 +379,10 @@ function resolveImport(from: string, spec: string): string | null {
 
 function load(edit: (file: string, src: string) => string) {
   files.clear();
-  for (const rel of new Glob("**/*.tsx").scanSync(WEB)) {
+  for (const rel of new Glob("**/*.{ts,tsx}").scanSync(WEB)) {
     const file = join(WEB, rel);
     const src = edit(rel, readFileSync(file, "utf8"));
+    if (rel.endsWith(".ts") && !src.includes("lazyDialog(")) continue;
     const decls = new Map<string, Decl>();
     // A top-level declaration runs to the next one: good enough for components, which never nest.
     const starts = [...src.matchAll(/^(?:export )?(?:default )?(?:async )?(?:function|const|class) (\w+)/gm)];
@@ -375,6 +391,19 @@ function load(edit: (file: string, src: string) => string) {
       decls.set(name, { file, name, body: src.slice(m.index, starts[i + 1]?.index ?? src.length) });
     });
     files.set(file, { src, decls, imports: new Map() });
+  }
+  // Resolve split settings sections and agent tabs without loading application code.
+  for (const [file, f] of files) {
+    for (const [name, decl] of f.decls) {
+      const lazy = decl.body.match(
+        /^.{0,110}?=\s*lazyDialog\(\s*\(\)\s*=>\s*import\("([^"]+)"\)\.then\(\(\w+\)\s*=>\s*\w+\.(\w+)\)/,
+      );
+      const target = lazy?.[1] && resolveImport(file, lazy[1]);
+      if (target && lazy?.[2] && files.get(target)?.decls.has(lazy[2])) {
+        f.imports.set(name, `${target}#${lazy[2]}`);
+        f.decls.delete(name);
+      }
+    }
   }
   for (const [file, f] of files)
     for (const m of f.src.matchAll(/^import (?:type )?\{([^}]*)\} from "([^"]+)"/gm)) {
@@ -385,7 +414,7 @@ function load(edit: (file: string, src: string) => string) {
           .replace(/^\s*type\s+/, "")
           .split(/\s+as\s+/)
           .map((s) => s.trim());
-        if (orig) f.imports.set(alias ?? orig, `${target}#${orig}`);
+        if (orig) f.imports.set(alias ?? orig, files.get(target)?.imports.get(orig) ?? `${target}#${orig}`);
       }
     }
 }
@@ -491,7 +520,7 @@ function roots(file: string, variable: string): Map<string, string[]> {
   const f = files.get(file);
   if (!f) throw new Error(`settings map: ${file} is gone`);
   const out = new Map<string, string[]>();
-  for (const m of f.src.matchAll(new RegExp(`\\{${variable} === "(\\w+)" && `, "g"))) {
+  for (const m of f.src.matchAll(new RegExp(`\\{${variable} === "(\\w+)" &&\\s+`, "g"))) {
     // The JSX after `&&`: one element, or a parenthesized group.
     let i = m.index + m[0].length;
     let depth = 0;
@@ -657,6 +686,31 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
             continue;
           }
           const title = attr(tag, "title");
+          // The four private GitHub switches are defined by the client hook, with their own labels and hints.
+          if (
+            rel === "components/GitHubAppPanel.tsx" &&
+            title === "{t(a.label)}" &&
+            decl.body.includes("cards.actions.map(")
+          ) {
+            const source = importedFile(decl.file, "@agenteschat/client/api/queries") ?? "";
+            const actions = source.split("function useGitHubCardSettings(")[1]?.split("\nexport ")[0] ?? "";
+            const keys = [
+              ...actions.matchAll(/label:\s*"(githubApp\.\w+)" as const,\s*detail:\s*"(githubApp\.\w+)" as const/g),
+            ];
+            if (!keys.length) unread.add(`${rel} ${title}`);
+            for (const [, label, detail] of keys) {
+              if (!label || !detail || !keyOf(label) || !keyOf(detail)) unread.add(`${rel} ${title}`);
+              else
+                add({
+                  screen: screenId,
+                  ...pick(where),
+                  ...(heading ? { card: heading.key } : {}),
+                  title: label,
+                  hint: detail,
+                });
+            }
+            continue;
+          }
           // `t(cond ? "a" : "b")` is one row under either name; a template names one row per value its variable takes.
           const template = title?.match(/`([^`]*\$\{[^`]*)`/)?.[1];
           const read = template

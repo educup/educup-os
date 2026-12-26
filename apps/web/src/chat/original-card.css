@@ -124,7 +124,9 @@ html:not([data-pointer]) :is(button.fwd, .fwd__away):focus-visible {
 }
 .fwd-from__name {
   min-width: 0;
+  max-width: 100%;
+  white-space: normal;
   font-weight: 600;
   color: var(--ink2);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }

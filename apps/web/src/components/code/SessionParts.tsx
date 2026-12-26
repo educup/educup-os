@@ -12,6 +12,7 @@ import {
 } from "@agenteschat/client";
 import { Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
+import { useDay } from "@/hooks/useAgo";
 import { SessionLogo } from "./SessionLogo";
 import "./session-parts.css";
 
@@ -30,6 +31,7 @@ export function LineCounts({ additions, deletions }: { additions: number; deleti
 
 /** Where the work is or, while the pointer rests on the trace, what that column holds. */
 export function SessionPlace({ task, peek }: { task: CodingTask; peek?: Stretch | null }) {
+  const today = useDay();
   const { t, i18n } = useTranslation();
   const app = sessionApp(task);
   return (
@@ -37,7 +39,7 @@ export function SessionPlace({ task, peek }: { task: CodingTask; peek?: Stretch 
       <SessionLogo app={app} label={app.name} />
       {peek ? (
         <span>
-          {stretchText(t, i18n.language, peek)} <LineCounts {...linesOf(peek.steps)} />
+          {stretchText(t, i18n.language, peek, today)} <LineCounts {...linesOf(peek.steps)} />
         </span>
       ) : (
         <span>{sessionPlace(task)}</span>

@@ -533,9 +533,7 @@ describe("Issue detail", () => {
       "Responsável",
       "Prioridade",
       "Prazo",
-      "Depois de uma tarefa",
       "Tarefa principal",
-      "Quem vê",
     ]);
     const add = within(strip).getByRole("button", { name: "Adicionar" });
     await act(async () => fireEvent.keyDown(add, { key: "Enter" }));

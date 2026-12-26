@@ -149,8 +149,9 @@ describe("subtasks", () => {
   test("added by their title in the same project, taken out, and a task put under another", async () => {
     const { api, project, a, b } = await shared();
     await click(cardOf(a.number));
-    await type(screen().getByRole("textbox", { name: "Título de uma nova subtarefa" }), "Primeiro passo");
-    await click(screen().getByRole("button", { name: "Adicionar" }));
+    const title = screen().getByRole("textbox", { name: "Título de uma nova subtarefa" });
+    await type(title, "Primeiro passo");
+    await click(within(title.closest("form") as HTMLElement).getByRole("button", { name: "Adicionar" }));
     await settle(5);
     const made = (await api.issues.list(ORG_ID)).find((i) => i.title === "Primeiro passo");
     expect([made?.parentIssueId, made?.project?.id]).toEqual([a.id, project.id]);

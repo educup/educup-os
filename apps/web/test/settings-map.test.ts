@@ -6,6 +6,19 @@ import { SETTINGS_SECTIONS } from "../src/pages/settings-sections";
 describe("the settings map agents answer from (product_help)", () => {
   const { entries, unread } = settingsMap();
 
+  test("split components are followed and GitHub controls keep their actual destination", () => {
+    const github = entries.filter((e) => e.screen === "connectors" && e.card === "githubApp.workspaceTitle");
+    for (const name of ["cards", "reads", "sync", "agents"]) {
+      expect(github).toContainEqual(
+        expect.objectContaining({ title: `githubApp.${name}Title`, hint: `githubApp.${name}TitleHelp` }),
+      );
+    }
+    const missing = settingsMap((file, src) =>
+      file === "pages/settings-code.ts" ? src.replace("m.AccountSection", "m.NoSuchSection") : src,
+    );
+    expect(missing.unread).toContain("components/AccountSettings.tsx AccountSection (on no screen the map reads)");
+  });
+
   test("every settings row's words are read from its source", () => {
     // A row titled by a variable or a prop the map can't follow: title it with t("…"), or list it in DATA_ROWS.
     expect(unread).toEqual([]);
@@ -77,7 +90,7 @@ describe("the settings map agents answer from (product_help)", () => {
       may: ["administrator"],
       title: "taskManager.pause.button",
     });
-    for (const title of ["contextMenu.edit", "contextMenu.delete"])
+    for (const title of ["messageHistory.edit", "channel.deleteMessage"])
       expect(entries).toContainEqual({ screen: "message", path: ["contextMenu.label"], title });
     // Every section by its own name, and every permission a role gives.
     for (const s of SETTINGS_SECTIONS) expect(entries).toContainEqual(expect.objectContaining({ screen: s.id }));

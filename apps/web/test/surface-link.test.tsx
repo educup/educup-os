@@ -1029,7 +1029,7 @@ describe("the linked email's undo", () => {
     expect(calls(state, "surfaces.undo")).toHaveLength(1);
     expect(screen().getByRole("heading", { name: "Example Chat desvinculado." })).toBeTruthy();
     expect(document.body.textContent).toContain("+55 (11) 90000-0001 não alcança mais a sua conta.");
-    expect(screen().getByRole("link", { name: "Abrir o agentes.chat" })).toBeTruthy();
+    expect(screen().getByRole("link", { name: "Abrir o EducUp OS" })).toBeTruthy();
   });
 
   test("already ended, a link that no longer works, and too many tries", async () => {

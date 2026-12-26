@@ -185,11 +185,11 @@ export const linesOf = (list: readonly { additions: number; deletions: number }[
   });
 
 /** A column in words: the step, or when and how many. */
-export function stretchText(t: TFunction, locale: string, { steps }: Stretch) {
+export function stretchText(t: TFunction, locale: string, { steps }: Stretch, today?: Date) {
   const [first] = steps;
   if (!first) return "";
   if (steps.length === 1) return stepText(t, first);
-  return `${dayLabel(t, locale, first.at)}, ${formatTime(locale, first.at)}: ${t("chat.work.steps", { count: steps.length })}`;
+  return `${dayLabel(t, locale, first.at, today)}, ${formatTime(locale, first.at)}: ${t("chat.work.steps", { count: steps.length })}`;
 }
 
 // ── Words ────────────────────────────────────────────────────────────────────

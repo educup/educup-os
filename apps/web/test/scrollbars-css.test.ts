@@ -164,22 +164,6 @@ describe("our scrollbars, never the browser's", () => {
     expect(none.filter((s) => !hidden.some((h) => covers(h, s)))).toEqual([]);
   });
 
-  test("WebKit and the other engines clear the thumbs of the same columns, and of the same boxes inside them", async () => {
-    // Each engine has its own block in layout.css: a scroller added to one only keeps its thumb in the other.
-    const css = [await read("apps/web/src/layout.css"), await read(KIT)].join("\n");
-    const names = (block: string, list: RegExp) =>
-      [...atRule(css, block).matchAll(list)].flatMap((m) => (m[1] ?? "").split(",").map((s) => s.trim())).sort();
-    const others = "@supports not (hanging-punctuation: first)";
-    const webkit = "@supports (hanging-punctuation: first)";
-    const columns = /:is\(([^{}]*?)\):not\(:hover, :has\(:focus-visible\)\)/g;
-    // The boxes' own list opens a rule that clears their thumb, or, in WebKit, holds the ones that do.
-    const inside = /:is\(([^{}]*?)\)\s*\{\s*(?:--scroll-thumb: transparent|:is\()/g;
-    expect(names(others, columns).length).toBeGreaterThan(5);
-    expect([...new Set(names(webkit, columns))]).toEqual(names(others, columns));
-    expect(names(others, inside).length).toBeGreaterThan(20);
-    expect(names(webkit, inside)).toEqual(names(others, inside));
-  });
-
   test("whatever scrolls sideways is a strip that hides its scrollbar or content that keeps ours", async () => {
     const sideways = await selectorsWith((p, v) => p === "overflow-x" && /auto|scroll/.test(v));
     expect([...new Set(sideways)].sort()).toEqual(Object.keys(SIDEWAYS).sort());
@@ -373,6 +357,7 @@ describe("columns that scroll on their own", () => {
     ".ni__list",
     ".public-drive__document",
     ".public-drive__scroll",
+    ".public-drive__form",
     ".public-drive__text",
     ".roles-ticks__list",
     ".save-wiki__list",

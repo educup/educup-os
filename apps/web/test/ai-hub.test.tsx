@@ -186,6 +186,7 @@ describe("Contas: who uses each AI is its row's button", () => {
     await click(rowUses(row("Pessoal")));
     const box = dialog();
     expect(within(box).getByRole("heading", { name: "Quem usa Pessoal?" })).toBeTruthy();
+    await within(box).findByRole("checkbox", { name: /^Ada/ });
     expect(who(box)).toEqual([
       ["Ada", "Hoje: Claude · Trabalho", false],
       ["Atlas", "Hoje: Claude · Trabalho", false],
@@ -209,7 +210,7 @@ describe("Contas: who uses each AI is its row's button", () => {
   test("its name and its state open the same detail: the row is one press", async () => {
     await hub();
     const name = within(row("Trabalho") as HTMLElement).getByRole("button", {
-      name: /^Trabalho Max 5 horas 40% usado/,
+      name: /^Trabalho Max 5h 40%/,
     });
     await click(name);
     expect(within(dialog()).getByRole("heading", { name: /Trabalho/ })).toBeTruthy();
@@ -258,11 +259,12 @@ describe("Contas: who uses each AI is its row's button", () => {
     expect(rowUses(row("Trabalho")).textContent).toContain("2 agentes");
     const more = within(key() as HTMLElement).getByRole("button", { name: "Ações de Claude da Acme" });
     await act(async () => fireEvent.pointerDown(more, { button: 0, pointerType: "mouse" }));
-    await click(screen().getByRole("menuitem", { name: "Desconectar" }));
+    await click(screen().getByRole("menuitem", { name: "Apagar" }));
     expect(dialog().textContent).toContain("Nenhum agente pensa com ela.");
     await click(button(dialog(), "Cancelar"));
     await click(rowUses(key()));
     const box = dialog();
+    await within(box).findByRole("checkbox", { name: /^Ada/ });
     expect(who(box)).toEqual([
       ["Ada", "Hoje: Claude · Trabalho", false],
       ["Atlas", "Hoje: Claude · Trabalho", false],

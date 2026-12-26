@@ -50,7 +50,7 @@
   translate: 0 calc(11px - var(--cap-mid) - 50%);
   transition: translate var(--dur-fast);
 }
-.coding-card__head:hover .coding-card__title > svg {
+.coding-card__head:hover .coding-card__arrow {
   color: var(--ink);
   translate: 2px calc(11px - var(--cap-mid) - 50%);
 }

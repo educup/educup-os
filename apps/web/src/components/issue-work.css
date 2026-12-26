@@ -95,6 +95,7 @@ html .iw-chip:focus-visible:not([data-pointed]) {
     align-items: flex-start;
     padding-block: calc((var(--space-8) + var(--space-1) - 1lh) / 2);
   }
+  .iw-chip > .ac-icon:first-child,
   .iw-chip > .iw-chip__t--wrap:first-child,
   .iw-chip > :first-child:has(~ .iw-chip__t--wrap) {
     flex: none;
@@ -241,7 +242,7 @@ html:not([data-pointer]) .task-line__head:focus-visible {
   color: var(--muted);
 }
 .task-line__now--opens:hover,
-.task-line__now--opens:hover > svg {
+.task-line__now--opens:hover > .task-line__arrow {
   color: var(--ink);
 }
 .task-line__steps {

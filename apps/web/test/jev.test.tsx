@@ -480,7 +480,7 @@ test("the gateway picker saves a model and ordered native fallbacks and edits th
     fallbacks: ["typesafe-ai/jev-1.14.0", "typesafe-ai/jev"],
   });
   expect(card().textContent).toContain("1234");
-  await click(within(card()).getByRole("button", { name: "Editar" }));
+  await more("Editar");
   await pick("Reserva 1", "Apagar");
   await click(within(card()).getByRole("button", { name: /^Salvar$/ }), 6);
   expect(calls(state, "system.saveJev").at(-1)).toEqual([
@@ -498,9 +498,10 @@ test("an out-of-credit gateway key shows the model chain and recovery actions", 
   await open({ jev: { ...ON, via: "vercel", state: "no_credit", gateway: { model, fallbacks: [fallback] } } });
   const jev = within(card());
   expect(jev.getByText(`${model} → ${fallback}`)).toBeTruthy();
-  expect(jev.getByRole("button", { name: "Editar" })).toBeTruthy();
-  expect(jev.getByRole("button", { name: "Apagar" })).toBeTruthy();
   expect(jev.getByRole("button", { name: "Verificar de novo" })).toBeTruthy();
+  await act(async () => fireEvent.pointerDown(menu(), { button: 0, pointerType: "mouse" }));
+  expect(screen().getByRole("menuitem", { name: "Editar" })).toBeTruthy();
+  expect(screen().getByRole("menuitem", { name: "Desconectar" })).toBeTruthy();
 });
 
 test("a failed gateway recheck explains that it can be retried and keeps the key and its current health", async () => {

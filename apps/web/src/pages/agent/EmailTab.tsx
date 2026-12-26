@@ -50,6 +50,7 @@ import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useCopy } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEmailNames } from "@/hooks/useEmailNames";
 import type { MenuEntry } from "@/lib/context-menu";
@@ -533,6 +534,7 @@ function EmailRow({
   menu: () => MenuEntry[];
   onOpen: () => void;
 }) {
+  const today = useDay();
   const { t, i18n } = useTranslation();
   const { agent } = useAgentEdit();
   const sent = folder === "sent";
@@ -569,7 +571,7 @@ function EmailRow({
       </span>
       <span className="agp-mail__end">
         {mark && <Icon name={mark.sign} size={14} inline className={`agp-mail__${mark.sign}`} label={mark.text} />}
-        <span>{listTime(t, i18n.language, thread.at)}</span>
+        <span>{listTime(t, i18n.language, thread.at, today)}</span>
       </span>
     </Button>
   );

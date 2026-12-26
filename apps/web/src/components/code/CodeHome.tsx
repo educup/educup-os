@@ -76,9 +76,9 @@ export function CodeHome() {
     field.current?.focus();
   });
   const pickedAgent = agentId ? dir.agentById.get(agentId) : undefined;
-  // With no agent that codes yet: the first one this person may give a computer, and whom the chat is with.
+  // With no agent that codes yet: the first one this person may give a computer.
   const settable = dir.agents.find((a) => managesAgent(a) && !isRightHand(a));
-  const chatWith = pickedAgent ?? settable ?? dir.agents[0];
+  const chatWith = settable ?? dir.agents[0];
   const pickAgent = (id: string) => {
     setAgentId(id);
     const agent = agents.find((a) => a.agentId === id);
@@ -113,8 +113,8 @@ export function CodeHome() {
       <form className={cx("code-mid", pickedAgent && "code-mid--agent", !loading && "is-in")} onSubmit={submit}>
         {pickedAgent && <CodeHomeAgent agent={pickedAgent} name={pickedAgent.name} area={home} />}
         <div className="code-mid__head">
-          <h2 className="code-mid__t">{t("coding.retiring")}</h2>
-          {chatWith && (
+          <h2 className="code-mid__t">{t("codeSessions.title")}</h2>
+          {!picked && !loading && chatWith && !CODE_RETIRING && (
             <Link
               className="ac-link"
               to="/org/$orgId/dm/agent/$agentId"
