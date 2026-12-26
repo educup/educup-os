@@ -392,7 +392,7 @@ import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook, useConversationWallpaper } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
 import { messageMentions } from "@/chat/message-mentions";
-import { AnsweredLine, PassageCard, ReplyCard } from "@/chat/OriginalCard";
+import { AnsweredLine, PassageCard, ReplyCard, usePlaceName } from "@/chat/OriginalCard";
 import { usePassages } from "@/chat/PassageQuote";
 import { landPassage } from "@/chat/passage-light";
 import { firstTimelineRow, READING_TOP_PAD, readingLanding } from "@/chat/reading";
@@ -988,17 +988,6 @@ function QuoteBar({ reply, place, onCancel }: { reply?: ReplyRef; place?: string
       </button>
     </div>
   );
-}
-
-/** Where a quote from another conversation is, after its author's name (" · #general"); "" when I don't see it. */
-function usePlaceName(channelId: string | undefined) {
-  const { org } = useOrg();
-  const name = useQuery({
-    ...channelsQuery(useApi(), org.id),
-    enabled: channelId !== undefined,
-    select: (list) => list.find((c) => c.id === channelId)?.name,
-  }).data;
-  return channelId && name ? ` · #${name}` : "";
 }
 
 /** The direct conversation held in a channel, or null: its own row of the list, so what comes in another draws nothing. */

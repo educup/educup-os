@@ -685,7 +685,6 @@ p {
     .code-list__scroll,
     .code-media__body,
     .code-ov__stack,
-    .db-people,
     .dv-screen__cover,
     .file-view__text,
     .forum-board,
@@ -811,7 +810,6 @@ p {
       .code-list__scroll,
       .code-media__body,
       .code-ov__stack,
-      .db-people,
       .dv-screen__cover,
       .file-view__text,
       .forum-board,
@@ -7137,25 +7135,6 @@ html .msg-quote:focus-visible:not([data-pointed]) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.msg-quote--outside,
-.msg-quote--outside:hover {
-  color: var(--muted);
-  cursor: default;
-}
-/* Its post and its author's profile on the surface: the quote's own colors, the house underline on hover alone. */
-.msg-quote--outside > a {
-  text-decoration: none;
-  cursor: pointer;
-}
-.msg-quote--outside > a:hover {
-  color: var(--ink2);
-  text-decoration: underline;
-}
-html .msg-quote--outside > a:focus-visible:not([data-pointed]) {
-  outline: none;
-  border-radius: var(--radius-xs);
-  box-shadow: var(--focus-ring);
 }
 .msg-quote--gone {
   width: fit-content;

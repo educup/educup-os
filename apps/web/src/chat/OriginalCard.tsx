@@ -1,15 +1,20 @@
-import type { ReplyRef } from "@agenteschat/client";
+import { channelsQuery, type ReplyRef } from "@agenteschat/client";
 import { clockAt } from "@agenteschat/client/lib/format";
 import { quoteText } from "@agenteschat/client/lib/media";
+import { aimPassage, usePassageGone } from "@agenteschat/client/lib/passage-aim";
 import type { QuotedPassage } from "@agenteschat/client/lib/quotes";
+import { quoteExcerpt } from "@agenteschat/client/lib/reply";
 import { postedIso } from "@agenteschat/client/lib/timeline";
 import { cx, Icon, type IconName } from "@agenteschat/ui";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import { AuthorFace } from "@/components/AgentAvatar";
 import { useChannelActions } from "@/components/channel-actions";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useOpenConversation } from "@/hooks/useOpenConversation";
 import "./original-card.css";
 
 /** Who wrote the original: the directory's name now, else the one saved with the copy (they left). */
@@ -97,11 +102,28 @@ function useOpenOriginal({ messageId, threadId }: { messageId: string; threadId:
   };
 }
 
+/** Where a quote from another conversation is, after its author's name (" · #general"); "" when I don't see it. */
+export function usePlaceName(channelId: string | undefined) {
+  const { org } = useOrg();
+  const name = useQuery({
+    ...channelsQuery(useApi(), org.id),
+    enabled: channelId !== undefined,
+    select: (list) => list.find((c) => c.id === channelId)?.name,
+  }).data;
+  return channelId && name ? ` · #${name}` : "";
+}
+
 /** What a message answers. */
 export function ReplyCard({ reply, own }: { reply: ReplyRef; own: boolean }) {
   const { t } = useTranslation();
-  const open = useOpenOriginal(reply);
-  const name = useAuthorName(reply.author, reply.authorName);
+  const here = useOpenOriginal(reply);
+  const elsewhere = useOpenConversation();
+  const place = usePlaceName(reply.deleted ? undefined : reply.channelId);
+  const name = useAuthorName(reply.author, reply.authorName) + place;
+  const open = () =>
+    reply.channelId
+      ? elsewhere({ channelId: reply.channelId, messageId: reply.messageId, threadId: reply.threadId })
+      : here();
   if (reply.deleted) return <OriginalCard size="reply" own={own} gone="reply" />;
   if (!reply.messageId) return <OutsidePost post={reply} own={own} />;
   const excerpt = quoteText(t, reply);
@@ -109,6 +131,7 @@ export function ReplyCard({ reply, own }: { reply: ReplyRef; own: boolean }) {
     <OriginalCard size="reply" own={own} onOpen={open} label={t("channel.quoteOf", { name, excerpt })}>
       <span className="fwd-from">
         <OriginalAuthor author={reply.author} saved={reply.authorName} />
+        {place && <span>{place}</span>}
         <OriginalTime at={postedIso(reply.messageId)} />
       </span>
       <Words>{excerpt}</Words>
@@ -151,9 +174,24 @@ function OutsidePost({ post, own }: { post: ReplyRef; own: boolean }) {
 export function PassageCard({ passage, own }: { passage: QuotedPassage; own: boolean }) {
   const { t } = useTranslation();
   const open = useOpenOriginal(passage);
+  const actions = useChannelActions();
+  const gone = usePassageGone(passage.messageId);
+  const name = useAuthorName(passage.author, passage.authorName);
+  const go =
+    actions?.jumpTo && !gone && !passage.messageId.startsWith("local-")
+      ? () => {
+          aimPassage(passage.messageId, passage.text);
+          open();
+        }
+      : undefined;
   if (passage.deleted) return <OriginalCard size="quote" own={own} gone="quote" />;
   return (
-    <OriginalCard size="quote" own={own} onOpen={open}>
+    <OriginalCard
+      size="quote"
+      own={own}
+      onOpen={go}
+      label={t("channel.quoteOf", { name, excerpt: quoteExcerpt(passage.text) })}
+    >
       <span className="fwd-from">
         <OriginalAuthor author={passage.author} saved={passage.authorName} />
         <OriginalTime at={postedIso(passage.messageId)} />
@@ -177,8 +215,8 @@ export function AnsweredLine({ reply }: { reply: ReplyRef }) {
     );
   return (
     <>
-      <Icon name="reply" size={16} label={t("channel.replyingTo", { name })} />
-      <OriginalAuthor author={reply.author} saved={reply.authorName} />
+      <Icon name="reply" size={16} />
+      <span className="composer-quote__who">{t("channel.replyingTo", { name })}</span>
       <Words>{quoteText(t, reply)}</Words>
     </>
   );
