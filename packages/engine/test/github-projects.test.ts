@@ -470,6 +470,33 @@ test("explicit export checks scope and retries attachment without recreating the
   }
 });
 
+test("a reviewed public description can combine both drafts and converges without republishing", async () => {
+  const { f, db, access, state, input, sync } = await fixture();
+  try {
+    await sync();
+    await db.update(schema.issues).set({ description: "Local" }).where(eq(schema.issues.projectId, input.projectId));
+    state.body = "Remote";
+    await runProjectSync(db, access, input);
+    const [conflict] = await listProjectConflicts(db, access, input);
+    if (!conflict) throw Error("missing description");
+    const chosen = "Local\n\nRemote";
+    await resolveProjectConflict(db, access, {
+      ...input,
+      delivery: conflict.delivery,
+      choices: { description: { merged: chosen } },
+    });
+    const [task] = await db.select().from(schema.issues).where(eq(schema.issues.projectId, input.projectId));
+    expect(task?.description).toBe(chosen);
+    expect(state.body).toBe(chosen);
+    expect(await listProjectConflicts(db, access, input)).toEqual([]);
+    await expect(
+      resolveProjectConflict(db, access, { ...input, delivery: conflict.delivery, choices: { description: "remote" } }),
+    ).rejects.toThrow("project.stale");
+  } finally {
+    await f.close();
+  }
+});
+
 test("two replicas, wakeups, conflict resolution, stale choices and revocation", async () => {
   const { f, db, access, records, state, input, sync } = await fixture();
   try {

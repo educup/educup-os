@@ -16660,6 +16660,7 @@
     "cmd_resume": "Reanudar sincronización",
     "cmd_disconnect": "Desconectar y conservar tareas",
     "cmd_conflicts": "Revisar conflictos",
+    "combineText": "Combinar y editar",
     "cmd_resolve": "Aplicar selección",
     "state_active": "Activo",
     "state_paused": "En pausa",

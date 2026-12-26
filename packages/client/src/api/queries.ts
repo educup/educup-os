@@ -63,6 +63,7 @@ import {
 import { MAX_UPLOAD_BYTES } from "../lib/files";
 import type { ForwardPlace } from "../lib/forward";
 import { postedGithubComment } from "../lib/github-comment";
+import { descriptionOptions, type MergeEditor, type Resolution } from "../lib/github-resolution";
 import { withFields } from "../lib/issue-fields";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
@@ -12604,6 +12605,7 @@ type Group = {
   key: string;
   label: string;
   options: Choice[];
+  editor?: MergeEditor;
   section: ProjectGroupSection;
   /** Any number of its choices at once (repositories, people, labels); otherwise one at most. */
   multi?: boolean;
@@ -12919,7 +12921,7 @@ export function useProjectTitles(
   const [cursor, page] = useState<string>();
   const [status, report] = useState<Managed["status"]>();
   const [conflicts, review] = useState<Managed["conflicts"]>();
-  const [choices, decide] = useState<Record<string, Record<string, "local" | "remote">>>({});
+  const [choices, decide] = useState<Record<string, Record<string, Resolution>>>({});
   const [tasks, list] = useState<Issue[]>([]);
   const [task, pickTask] = useState<Issue>();
   const [destination, target] = useState<string | null>();
@@ -13735,6 +13737,20 @@ export function useProjectTitles(
     for (const c of conflicts ?? []) {
       const selected = choices[c.delivery] ?? {};
       for (const f of c.fields) {
+        if (f.field === "description") {
+          groups.push({
+            key: "conflict",
+            section: "manage",
+            label: text("githubApp.map_description"),
+            ...descriptionOptions(
+              { local: f.local ?? "", remote: f.remote ?? "" },
+              selected.description,
+              (choice) => decide({ ...choices, [c.delivery]: { ...selected, description: choice } }),
+              text,
+            ),
+          });
+          continue;
+        }
         groups.push({
           key: "conflict",
           section: "manage",

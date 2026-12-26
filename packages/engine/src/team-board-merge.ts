@@ -5,7 +5,7 @@ import type { TeamBoardSettings } from "./team-board";
  * reads both sides, merges here and writes what each side lacks.
  *
  * `base` is what both sides last agreed on. Changed on one side, that side's value goes to the other. Changed on both,
- * the workspace's value is kept: GitHub keeps every earlier title, body, label and status in the issue's own history,
+ * descriptions wait for an explicit choice. For other scalars the workspace's value is kept: GitHub keeps its history,
  * and the workspace would not. Labels, people and criteria merge entry by entry, so two people adding one each keep
  * both.
  */
@@ -30,7 +30,11 @@ export interface BoardValues {
 }
 
 /** Kept with the link beside the values. `unassignable`: people GitHub refused as assignees of this issue. */
-export type BoardBase = Partial<BoardValues> & { unassignable?: string[] };
+export type BoardBase = Partial<BoardValues> & {
+  unassignable?: string[];
+  /** The next pass rechecks both values before using an administrator's choice. */
+  descriptionConflict?: { local: string; remote: string; choice?: string };
+};
 
 const SCALARS = ["title", "description", "criteria", "column", "sprint"] as const;
 export const DUE = "due";
@@ -80,6 +84,19 @@ export function mergeValues(
     const l = local[key];
     const r = remote[key];
     if (l === undefined || r === undefined) continue;
+    if (key === "description") {
+      delete agreed.descriptionConflict;
+      if (l !== r && l !== base.description && r !== base.description) {
+        const prior = base.descriptionConflict;
+        const choice = prior?.local === l && prior.remote === r ? prior.choice : undefined;
+        if (choice === undefined) agreed.descriptionConflict = { local: l, remote: r };
+        else {
+          if (l !== choice) inbound.description = choice;
+          if (r !== choice) outbound.description = choice;
+        }
+        continue;
+      }
+    }
     if (l === r) set(agreed, key, r);
     else if (l === base[key]) set(inbound, key, r);
     else if (key === "sprint" && unmet(base.sprint, l)) set(inbound, key, r);
@@ -105,6 +122,14 @@ export function mergeValues(
     if (!same(merged, l)) set(inbound, key, merged);
     if (!same(merged, r)) set(outbound, key, merged);
     if (same(merged, l) && same(merged, r)) set(agreed, key, merged);
+  }
+  // GitHub stores criteria in the same body. A checklist edit must never overwrite
+  // either unreviewed description while the rest of the task keeps syncing.
+  if (agreed.descriptionConflict) {
+    delete outbound.criteria;
+    delete inbound.criteria;
+    if (base.criteria === undefined) delete agreed.criteria;
+    else agreed.criteria = base.criteria;
   }
   return { inbound, outbound, agreed };
 }
@@ -144,7 +169,7 @@ export const NO_COMMENTS = "0:";
 const OPEN = "<!-- criteria -->";
 const CLOSE = "<!-- /criteria -->";
 const BLOCK = /\s*<!-- criteria -->\n([\s\S]*?)\n?<!-- \/criteria -->\s*/;
-const text = (s: string) => s.replace(/\r\n?/g, "\n").trimEnd();
+export const boardText = (s: string) => s.replace(/\r\n?/g, "\n").trimEnd();
 
 export type Criterion = { id: string; text: string; done: boolean };
 const criteriaKey = (list: readonly Pick<Criterion, "text" | "done">[]) =>
@@ -159,7 +184,7 @@ export function issueBody(description: string, criteria: string) {
 }
 
 export function readBody(body: string) {
-  const clean = text(body);
+  const clean = boardText(body);
   const block = BLOCK.exec(clean);
   if (!block) return { description: clean, criteria: "[]" };
   const list = (block[1] ?? "").split("\n").flatMap((line) => {
@@ -167,7 +192,7 @@ export function readBody(body: string) {
     return found?.[2] ? [{ text: found[2].trim().slice(0, 500), done: found[1] !== " " }] : [];
   });
   return {
-    description: text(clean.replace(BLOCK, "\n\n")).replace(/^\n+/, ""),
+    description: boardText(clean.replace(BLOCK, "\n\n")).replace(/^\n+/, ""),
     criteria: criteriaKey(list.slice(0, 50)),
   };
 }
@@ -264,7 +289,7 @@ export function valuesOfTask(
   const known = new Set(people.values());
   return {
     title: task.title.slice(0, TITLE_MAX).trim(),
-    description: text(task.description),
+    description: boardText(task.description),
     criteria: criteriaKey(task.criteria.map((c) => ({ text: oneLine(c.text), done: c.done }))),
     column: task.column,
     ...(task.fields ? { fields: task.fields } : {}),

@@ -118,7 +118,8 @@ function syncRows(orgId: string, ids?: string[]) {
   return sql`select l.task_id, l.destination is null as draft, c.last_success,
  case when c.state is null then 'disconnected'
       when c.state <> 'active' then c.state
-      when e.conflict then 'conflict'
+      when l.provider='github-team' and l.base->'descriptionConflict' ? 'choice' then 'pending'
+      when e.conflict or (l.provider='github-team' and l.base ? 'descriptionConflict') then 'conflict'
       when c.failures > 0 or e.failed then 'error'
       when e.pending then 'pending'
       else 'active' end as state

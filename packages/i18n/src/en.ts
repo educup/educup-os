@@ -18119,6 +18119,7 @@ export const en = {
     cmd_resume: "Resume sync",
     cmd_disconnect: "Disconnect and keep tasks",
     cmd_conflicts: "Review conflicts",
+    combineText: "Combine and edit",
     cmd_resolve: "Apply choices",
     state_active: "Active",
     state_paused: "Paused",

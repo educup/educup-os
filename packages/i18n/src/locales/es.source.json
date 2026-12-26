@@ -70703,6 +70703,9 @@
   "githubApp.cmd_conflicts": {
     "value": "Review conflicts"
   },
+  "githubApp.combineText": {
+    "value": "Combine and edit"
+  },
   "githubApp.cmd_resolve": {
     "value": "Apply choices"
   },

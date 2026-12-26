@@ -17623,6 +17623,7 @@ export const ptBR = {
     cmd_resume: "Retomar sincronização",
     cmd_disconnect: "Desconectar e manter tarefas",
     cmd_conflicts: "Revisar conflitos",
+    combineText: "Combinar e editar",
     cmd_resolve: "Aplicar escolhas",
     state_active: "Ativo",
     state_paused: "Pausado",

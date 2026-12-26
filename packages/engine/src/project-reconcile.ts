@@ -45,6 +45,7 @@ export interface SyncSelection {
   destinations: string[];
   cursor?: string;
 }
+export type ConflictChoices = Record<string, "local" | "remote" | { merged: string }>;
 export interface FieldConflict {
   delivery: string;
   taskId: string;
@@ -339,7 +340,7 @@ export async function reconcileTitles(
   provider: TitleProvider,
   ctx: ProjectContext,
   selection: SyncSelection,
-  review?: { deliveries: Set<string>; result: FieldConflict[]; choices?: Record<string, "local" | "remote"> },
+  review?: { deliveries: Set<string>; result: FieldConflict[]; choices?: ConflictChoices },
 ) {
   const { orgId, actorId, remoteProject, connectionId } = ctx;
   const { projectId, mode, cursor } = selection;
@@ -519,9 +520,13 @@ export async function reconcileTitles(
       if (!choices) continue;
       if (Object.keys(choices).length !== plan.conflicts.length) throw Error("project.stale");
       for (const { field, local, remote } of plan.conflicts) {
-        if (choices[field] === "local") plan.outbound[field] = local;
-        else if (choices[field] === "remote") plan.inbound[field] = remote;
-        else throw Error("project.stale");
+        const choice = choices[field];
+        if (choice === "local") plan.outbound[field] = local;
+        else if (choice === "remote") plan.inbound[field] = remote;
+        else if (field === "description" && typeof choice?.merged === "string" && choice.merged.length <= 50_000) {
+          if (choice.merged !== local) plan.inbound[field] = choice.merged;
+          if (choice.merged !== remote) plan.outbound[field] = choice.merged;
+        } else throw Error("project.stale");
       }
       plan.conflicts.length = 0;
       outgoing = Object.keys(plan.outbound).length > 0;

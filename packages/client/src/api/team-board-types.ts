@@ -46,13 +46,17 @@ export interface TeamBoardChoice {
   priorities: Record<string, IssuePriority>;
   people: Record<string, string>;
 }
+export type TeamDescription = { taskId: string; number: number; revision: string; local: string; remote: string };
 export type TeamBoardCommand =
+  | { action: "descriptions" }
+  | { action: "resolveDescription"; taskId: string; revision: string; description: string }
   | { action: "status" | "sync" | "pause" | "resume" | "disconnect" }
   | { action: "plan"; installation: string; number: number }
   /** With `people`, every match is replaced by these. */
   | { action: "people"; people?: Record<string, string> }
   | ({ action: "connect"; installation: string; number: number; confirm: true } & TeamBoardChoice);
 export interface TeamBoardAnswer {
+  descriptions?: TeamDescription[];
   status?: TeamBoardStatus | null;
   plan?: TeamBoardPlan;
   accounts?: TeamAccount[];

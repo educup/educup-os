@@ -78,6 +78,27 @@ describe("merging", () => {
     expect(outbound).toEqual({ title: "ours" });
   });
 
+  test("a description conflict holds the body and accepts either side or combined text, including an empty choice", () => {
+    const base = values({ description: "Original" });
+    const local = values({ description: "Local", criteria: "x" });
+    const remote = values({ description: "Remote", title: "Other" });
+    const blocked = mergeValues(base, local, remote, any);
+    expect(blocked.outbound).toEqual({});
+    expect(blocked.inbound).toEqual({ title: "Other" });
+    expect(blocked.agreed.descriptionConflict).toEqual({ local: "Local", remote: "Remote" });
+    for (const choice of ["Local", "Remote", "Both", ""]) {
+      const ready = mergeValues(
+        { ...base, descriptionConflict: { local: "Local", remote: "Remote", choice } },
+        local,
+        remote,
+        any,
+      );
+      expect(ready.agreed.descriptionConflict).toBeUndefined();
+      expect(ready.outbound.description ?? remote.description).toBe(choice);
+      expect(ready.inbound.description ?? local.description).toBe(choice);
+    }
+  });
+
   test("a column with no status on GitHub waits here, and follows the card when it moves there", () => {
     const none = () => false;
     const waiting = mergeValues(values(), values({ column: "own" }), values(), none);

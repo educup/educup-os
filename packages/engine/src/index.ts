@@ -603,6 +603,7 @@ export {
   type TeamBoardPlan,
   type TeamBoardStatus,
   teamBoardStatus,
+  teamDescriptions,
 } from "./team-board-connect";
 export { runTeamBoards } from "./team-board-sync";
 export * from "./team-map";

@@ -34,6 +34,7 @@ import {
   Row,
   Select,
   Stack,
+  Textarea,
 } from "@agenteschat/ui";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -508,6 +509,16 @@ function SyncStep({ g, busy }: { g: SyncGroup; busy: boolean }) {
             </Button>
           ))}
         </Row>
+      )}
+      {g.editor && (
+        <Textarea
+          aria-label={g.editor.label}
+          value={g.editor.value}
+          onChange={(event) => g.editor?.change(event.target.value)}
+          disabled={busy}
+          rows={7}
+          maxLength={50_000}
+        />
       )}
     </Stack>
   );
