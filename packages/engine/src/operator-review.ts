@@ -2,6 +2,7 @@ import { maskSecretFields } from "@agenteschat/adapters";
 import { and, asc, type Database, eq, gt, inArray, type SQL, schema, sql } from "@agenteschat/db";
 import { personalActivityVisibleSql } from "./audience";
 import { CONFIDENTIAL_NOT_SHOWN, CONFIDENTIAL_STUB, confidentialThreadSql, threadIsConfidential } from "./confidential";
+import { withoutSecrets } from "./message-versions";
 import { getMessage, type Message } from "./messages";
 import { recordContentViewed } from "./operator-events";
 import { personalAgentOwners } from "./personal-agents/activity";
@@ -116,6 +117,35 @@ async function request(db: Database, message: Message | null, began: Date, ended
           .orderBy(asc(messageVersions.createdAt), asc(messageVersions.id))
           .limit(EDITS_READ)
       : [];
+  // App edits keep the prior wording with the receipts for that version (ADR 0292). Its end is the
+  // next version's start. Never load receipt text for a confidential thread, a held message or a deletion.
+  if (message.editedAt && !message.deletedAt && !message.audience && !message.meta.confidential && !before.length) {
+    const v = schema.receiptVersions;
+    const versions = db
+      .select({
+        body: v.body,
+        until:
+          sql<Date>`lead(${v.version}, 1, ${message.editedAt.toISOString()}::timestamptz) over (order by ${v.version})`
+            .mapWith(v.version)
+            .as("until"),
+      })
+      .from(v)
+      .where(
+        and(
+          eq(v.orgId, message.orgId),
+          eq(v.messageId, message.id),
+          sql`${v.version} < ${message.editedAt.toISOString()}::timestamptz`,
+        ),
+      )
+      .as("receipt_edits");
+    const prior = await db
+      .select()
+      .from(versions)
+      .where(sql`${versions.until} > ${began.toISOString()}::timestamptz`)
+      .orderBy(asc(versions.until))
+      .limit(EDITS_READ);
+    for (const v of prior) if (v.body !== null) before.push({ body: withoutSecrets(v.body), until: v.until });
+  }
   const stood = before.filter(({ until }) => !ended || until <= ended).length;
   const often = before.length === EDITS_READ;
   const note = message.deletedAt

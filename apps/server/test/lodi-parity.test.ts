@@ -460,7 +460,6 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /channels/:channelId/messages": OWN_WORDS,
   "POST /dms": OWN_WORDS,
   "POST /threads": OWN_WORDS,
-  "POST /messages/:messageId/restore": OWN_WORDS,
   "POST /messages/:messageId/correction": OWN_WORDS,
   "DELETE /messages/:messageId": OWN_WORDS,
   "PATCH /messages/:messageId": OWN_WORDS,

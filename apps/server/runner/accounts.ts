@@ -1037,7 +1037,7 @@ export function systemCaEnv(exists: (file: string) => boolean = existsSync) {
   };
 }
 
-let systemCa: ReturnType<typeof systemCaEnv> | undefined;
+let systemCa: Record<string, string> | undefined;
 
 /** Claude Code's switches to another company's cloud. */
 const CLOUD_ENV = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"] as const;

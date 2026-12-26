@@ -1742,6 +1742,10 @@ export function accountRoutes(deps: AppDeps) {
   // An agent's own image (ADR 0282), for its workspace's members. Asked again each time it shows (`no-cache`), with
   // its hash as the ETag: a member who left stops getting it from a cache, and one who stays gets a 304.
   app.get("/agent-images/:orgId/:agentId/:file", async (c) => {
+    // Routing normalizes UUIDs for locks and limits. A stored image still has just one address.
+    const { orgId, agentId, file } = c.req.param();
+    if (!new URL(c.req.url).pathname.endsWith(`/agent-images/${orgId}/${agentId}/${file}`))
+      throw new NotFoundError("Not found");
     const { key, etag } = await agentImageAccess(
       db,
       c.get("user").id,

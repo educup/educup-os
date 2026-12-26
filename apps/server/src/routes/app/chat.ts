@@ -43,6 +43,7 @@ import {
   ValidationError,
   withPersonFacts,
 } from "@agenteschat/engine";
+import { githubRef } from "@agenteschat/live/github";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { Approval } from "./approvals";
@@ -931,7 +932,8 @@ export function chatRoutes(deps: AppDeps) {
       const limit = await adapters.rateLimiter.consume(`post:${user.id}`, { limit: 30, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
       const started = performance.now();
-      const { codingRefs, untyped, ...input } = c.req.valid("json");
+      const { codingRefs, untyped, suppressedPreviews, ...input } = c.req.valid("json");
+      const hidden = suppressedPreviews?.filter((url) => input.body.includes(url) && githubRef(url));
       let message: MessageView;
       try {
         const shown = codingRefs?.length
@@ -952,7 +954,11 @@ export function chatRoutes(deps: AppDeps) {
           {
             ...input,
             origin: "app",
-            meta: { ...(Object.keys(shown).length > 0 && { codingRefs: shown }), ...(untyped && { untyped }) },
+            meta: {
+              ...(Object.keys(shown).length > 0 && { codingRefs: shown }),
+              ...(untyped && { untyped }),
+              ...(hidden?.length ? { suppressedPreviews: [...new Set(hidden)] } : {}),
+            },
           },
         );
       } catch (error) {

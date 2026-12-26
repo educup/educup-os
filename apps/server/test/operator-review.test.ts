@@ -239,8 +239,15 @@ test("a review of work whose request was edited since: the words it was given, t
   const [run] = await t.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, runId));
   if (!run) throw new Error("no run");
   const path = `/api/app/organizations/${org.orgId}/messages/${run.triggerMessageId}`;
-  const edit = async (text: string) =>
-    expect((await owner(path, { method: "PATCH", json: { body: text } })).status).toBe(200);
+  const revise = async (id: string, body: string) => {
+    const [row] = await t.db.select().from(schema.messages).where(eq(schema.messages.id, id));
+    if (!row) throw new Error("no message");
+    return owner(`/api/app/organizations/${org.orgId}/messages/${id}`, {
+      method: "PATCH",
+      json: { version: (row.editedAt ?? row.createdAt).toISOString(), attachments: [], notify: false, body },
+    });
+  };
+  const edit = async (text: string) => expect((await revise(run.triggerMessageId, text)).status).toBe(200);
   await edit("@dev when does the train leave?");
   await edit("@dev never mind");
   const { orgId, agentId, channelId } = org;
@@ -264,9 +271,9 @@ test("a review of work whose request was edited since: the words it was given, t
   // Edited while a long run was still at it: its agent was told, so those words stay beside what it did.
   const long = await runFor("@dev look everything up");
   const [work2] = await t.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, long));
-  const edits = `/api/app/organizations/${orgId}/messages/${work2?.triggerMessageId}`;
+  if (!work2) throw new Error("no second run");
   const say = (words: string) =>
-    owner(edits, { method: "PATCH", json: { body: `@dev ${words} ${"z".repeat(2000)}` } }).then((r) => r.status);
+    revise(work2.triggerMessageId, `@dev ${words} ${"z".repeat(2000)}`).then((r) => r.status);
   expect(await say("first of the trains")).toBe(200);
   await t.db.update(schema.agentRuns).set({ finishedAt: new Date() }).where(eq(schema.agentRuns.id, long));
   expect(await say("then of the buses")).toBe(200);

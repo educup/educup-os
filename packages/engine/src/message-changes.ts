@@ -344,7 +344,7 @@ async function metaFor(tx: Executor, m: Message, body: string, everyone: boolean
 }
 
 /** Deletes a message: its words leave the row at once and wait 30 days for Undo. Deleted already: nothing happens. */
-export async function deleteMessage(deps: MessageChangeDeps, userId: string, orgId: string, messageId: string) {
+async function moveMessageToTrash(deps: MessageChangeDeps, userId: string, orgId: string, messageId: string) {
   const { message } = await changeableBy(deps.db, userId, orgId, messageId, "delete");
   if (standsForSomething(message)) {
     throw new ConflictError("This message stands for something else and can't be deleted", "message.not_deletable");
@@ -1266,3 +1266,6 @@ export async function recordOldForwards(deps: MessageChangeDeps): Promise<number
   if (failed.length > 0) throw new AggregateError(failed, `${failed.length} forwarded messages weren't tied`);
   return old.length;
 }
+
+// Keep the reversible version history operation distinct from the public, permanent deletion.
+export { moveMessageToTrash as deleteMessage };
