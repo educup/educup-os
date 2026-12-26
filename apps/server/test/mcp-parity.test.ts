@@ -812,7 +812,6 @@ const APP_ONLY: Record<string, string> = {
   // GAP_MESSAGE_STEPS
   "PATCH /messages/:messageId": GAP_MESSAGE_STEPS,
   "DELETE /messages/:messageId": GAP_MESSAGE_STEPS,
-  "POST /messages/:messageId/restore": GAP_MESSAGE_STEPS,
   "POST /messages/:messageId/answer-now": GAP_MESSAGE_STEPS,
   "POST /messages/:messageId/cancel-follow-up": GAP_MESSAGE_STEPS,
   "POST /messages/:messageId/github-answer": GAP_MESSAGE_STEPS,

@@ -356,7 +356,12 @@ export async function decideConsent(
   const asAgent = Boolean(named) || input.newPersonalAgent === true;
   // An agent's connection reads and posts as it: never `manage`.
   const allowed = appScopesFor(asAgent && input.access === "manage" ? "write" : (input.access ?? "write"));
-  const scopes = (request.scopes as AppScope[]).filter((s) => allowed.includes(s) && (!asAgent || s !== "manage"));
+  // Only the personal consent page describes opening and sending files.
+  // A refresh, an existing family or a connection as an agent grants no new file access.
+  const scopes = [
+    ...(request.scopes as AppScope[]).filter((s) => allowed.includes(s) && (!asAgent || s !== "manage")),
+    ...(asAgent ? [] : [APP_FILES_SCOPE]),
+  ];
   // A code for a connection as an agent has its own prefix and hash: a server without external agents can't redeem it.
   const code = `${asAgent ? AGENT_CODE_PREFIX : ""}${randomBase62(43)}`;
   const result = await db.transaction(async (tx) => {

@@ -13,7 +13,7 @@ import { eraseDerivedMessages } from "./message-changes";
 import { readableBody, voiceOf } from "./message-preview";
 import { fileIdsOf, getMessage, type Message, messageView, type QuoteRef } from "./messages";
 import { notificationSnippet, notificationView } from "./notifications";
-import { can } from "./organizations";
+import { can, getMembership } from "./organizations";
 import { enqueue, enqueueBatch } from "./outbox";
 import { personalAgentOwners, personalInternalCard, requirePersonalCardRead } from "./personal-agents/activity";
 import { dmParty, mayQuoteSql } from "./quotes-elsewhere";
@@ -82,6 +82,7 @@ export async function deleteMessage(
   claimReport?: (tx: Executor) => Promise<void>,
 ) {
   const { db } = deps;
+  if (!(await getMembership(db, userId, orgId))) throw new NotFoundError("Message not found");
   const found = await getMessage(db, orgId, id);
   if (!found) throw new NotFoundError("Message not found");
   const { channel, membership } = await requireChannelAccess(db, userId, orgId, found.channelId);

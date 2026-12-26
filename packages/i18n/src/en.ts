@@ -5563,6 +5563,9 @@ export const en = {
   },
   /** How much an agent asks before acting (ADR 0173): the row on its page and the three choices behind it. */
   approvalsLevel: {
+    actsAlone: "Agents act without asking you first. Change it in Settings › General.",
+    actsAloneAgent: "{{name}} acts without asking you first. Change it in Settings › General.",
+    actsAloneOwn: "{{name}} acts without asking you first. Change it on the agent's page.",
     title: "Approvals",
     always: {
       title: "Always ask",

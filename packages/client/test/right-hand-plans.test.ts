@@ -72,13 +72,13 @@ test("its plan's CLI failing: the line says what the CLI said, in the reader's l
   for (const [lng, line, body] of [
     [
       "pt-BR",
-      "Lodi parou: a IA do plano tentou usar uma ferramenta fora do agentes.chat (view_image).",
-      "Parei: a IA do meu plano tentou usar uma ferramenta fora do agentes.chat (view_image).",
+      "Lodi parou: a IA do plano tentou usar uma ferramenta fora do EducUp OS (view_image).",
+      "Parei: a IA do meu plano tentou usar uma ferramenta fora do EducUp OS (view_image).",
     ],
     [
       "en",
-      "Lodi stopped: the plan's AI tried to use a tool outside agentes.chat (view_image).",
-      "I stopped: my plan's AI tried to use a tool outside agentes.chat (view_image).",
+      "Lodi stopped: the plan's AI tried to use a tool outside EducUp OS (view_image).",
+      "I stopped: my plan's AI tried to use a tool outside EducUp OS (view_image).",
     ],
   ] as const) {
     const i18n = i18next.createInstance();

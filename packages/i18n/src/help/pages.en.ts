@@ -1226,8 +1226,8 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
           {
             list: [
               "Computer: [download the agentes.chat app](/download) (Mac, Windows or Linux).",
-              "Android: install the app from [Google Play](https://play.google.com/store/apps/details?id=chat.agentes.app).",
-              "iPhone: join the public beta on [TestFlight](https://testflight.apple.com/join/f5QtGMkg). It works with accounts on agentes.chat Cloud. A server of your own has no iPhone app yet.",
+              "Android: [download the app](/download?system=android).",
+              "iPhone: [get the app](/download?system=ios).",
             ],
           },
           "The same links are in **Settings\u00a0›\u00a0agentes.chat apps**.",

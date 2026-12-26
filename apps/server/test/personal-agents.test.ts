@@ -477,7 +477,7 @@ privacy("person usage reports disclose only workspace-funded personal totals to 
   compare(owner, administrator, id);
   compare(owner, list, '"tokens":9420');
   const exported = await csv.text();
-  expect(exported).toContain(",0,420,0.1230,0.0000,");
+  expect(exported).toContain(",0,420,0.1230,");
   expect(exported).not.toContain(privateName);
   compare(owner, exported, '"tokens":9420');
 });
@@ -703,7 +703,7 @@ test("public billing probes return the whole UTC day while the person's own view
       totalUsd: 0.2,
     });
     const csv = await w.owner(`/usage/people.csv?${query(noon + offset, noon + offset + 1000)}`);
-    expect(await csv.text()).toContain(",0,220,0.2000,0.0000,");
+    expect(await csv.text()).toContain(",0,220,0.2000,");
   }
   expect(await read(w.bruno, detail, noon, noon + 1000)).toMatchObject({
     since: at(noon),

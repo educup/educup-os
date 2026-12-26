@@ -83,7 +83,7 @@ test("quote reply over HTTP: meta.replyTo from the server, other channels refuse
   expect(list.messages.find((m) => m.id === original.id)?.reactions).toMatchObject([{ reaction: "🎉", count: 1 }]);
 });
 
-test("edit, versions, delete and Undo over HTTP: for who wrote it, and versions for who reads the channel", async () => {
+test("edits retain reader history, deletion is permanent and authorization hides unknown ids", async () => {
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId, channelId } = await seedOrg(owner);
@@ -92,36 +92,41 @@ test("edit, versions, delete and Undo over HTTP: for who wrote it, and versions 
     await owner(at(`/channels/${channelId}/messages`), { json: { body: "o prazo é sexta" } })
   ).json()) as {
     id: string;
+    createdAt: string;
   };
   const one = at(`/messages/${said.id}`);
-  const edited = await owner(one, { method: "PATCH", json: { body: "o prazo é segunda" } });
+  const change = { version: said.createdAt, attachments: [], notify: false, body: "o prazo é segunda" };
+  const edited = await owner(one, { method: "PATCH", json: change });
   expect(edited.status).toBe(200);
   expect(await edited.json()).toMatchObject({ body: "o prazo é segunda", editedAt: expect.any(String) });
-  const { versions } = (await (await owner(`${one}/versions`)).json()) as { versions: { body: string; at: string }[] };
-  expect(versions.map((v) => v.body)).toEqual(["o prazo é segunda", "o prazo é sexta"]);
+  const { versions } = (await (await owner(`${one}/history`)).json()) as {
+    versions: { body: string | null; version: string }[];
+  };
+  // The current revision is on the message itself. Only prior versions duplicate the text.
+  expect(versions.map((v) => v.body)).toEqual(["o prazo é sexta", null]);
 
   const stranger = browser(t);
   await signUp(stranger, "stranger@example.com");
   // As for an id of nothing: the answer never says that the message exists.
   for (const id of [said.id, crypto.randomUUID()])
     for (const [path, init] of [
-      ["", { method: "PATCH", json: { body: "x" } }],
+      ["", { method: "PATCH", json: change }],
       ["", { method: "DELETE" }],
       ["/restore", { json: {} }],
-      ["/versions", {}],
+      ["/history", {}],
     ] as const)
       expect((await stranger(at(`/messages/${id}${path}`), init)).status).toBe(404);
 
-  expect((await owner(one, { method: "DELETE" })).status).toBe(204);
-  expect((await owner(one, { method: "DELETE" })).status).toBe(204);
-  expect((await owner(`${one}/versions`)).status).toBe(404);
-  expect((await owner(one, { method: "PATCH", json: { body: "x" } })).status).toBe(404);
+  expect((await owner(one, { method: "DELETE" })).status).toBe(200);
+  expect((await owner(one, { method: "DELETE" })).status).toBe(200);
+  expect((await owner(`${one}/history`)).status).toBe(404);
+  expect((await owner(one, { method: "PATCH", json: change })).status).toBe(404);
   const listed = async () =>
     ((await (await owner(at(`/channels/${channelId}/messages`))).json()) as { messages: { body: string }[] }).messages;
-  expect(await listed()).toEqual([]);
+  expect(JSON.stringify(await listed())).not.toContain("o prazo");
   const back = await owner(`${one}/restore`, { json: {} });
-  expect(back.status).toBe(200);
-  expect(await listed()).toMatchObject([{ body: "o prazo é segunda" }]);
+  expect(back.status).toBe(404);
+  expect(JSON.stringify(await listed())).not.toContain("o prazo");
 });
 
 test("forwarding over HTTP: the message as the server has it, with the comment apart; an unknown one is refused", async () => {
@@ -150,12 +155,12 @@ test("forwarding over HTTP: the message as the server has it, with the comment a
     (
       (await (await api(`/channels/${other.id}/messages`)).json()) as { messages: { meta: typeof sent.meta }[] }
     ).messages.map((m) => m.meta.forwarded);
-  expect((await api(`/messages/${original.id}`, { method: "DELETE" })).status).toBe(204);
+  expect((await api(`/messages/${original.id}`, { method: "DELETE" })).status).toBe(200);
   const gone = { messageId: original.id, authorName: "", body: "", deleted: true };
   expect(await passed()).toMatchObject([gone, gone]);
   expect((await post(other.id, { body: "", forward: original.id })).status).toBe(404);
-  expect((await api(`/messages/${original.id}/restore`, { json: {} })).status).toBe(200);
-  expect(await passed()).toMatchObject([{ body: "o build quebrou" }, { body: "o build quebrou" }]);
+  expect((await api(`/messages/${original.id}/restore`, { json: {} })).status).toBe(404);
+  expect(await passed()).toMatchObject([gone, gone]);
 
   const unknown = await post(other.id, { body: "", forward: crypto.randomUUID() });
   expect(unknown.status).toBe(404);

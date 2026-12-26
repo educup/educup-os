@@ -1528,8 +1528,15 @@ export function agentRoutes(deps: AppDeps) {
           { remember: true, pubsub: adapters.pubsub },
         );
       const agent = proposal
-        ? await createAgentFromProposal({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, proposal, make)
-        : await make();
+        ? await createAgentFromProposal(
+            { db, pubsub: adapters.pubsub },
+            c.get("user").id,
+            orgId,
+            proposal,
+            make,
+            audienceChosen ? audience : undefined,
+          )
+        : await make(filledIn ? undefined : audience);
       // Born on the workspace's own computer: it lists its agents again.
       if (agent.machineId) await publishMachineAgentsChanged(adapters.pubsub, orgId);
       const userId = c.get("user").id;

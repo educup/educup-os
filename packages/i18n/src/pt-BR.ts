@@ -5241,6 +5241,9 @@ export const ptBR = {
   },
   /** How much an agent asks before acting (ADR 0173): the row on its page and the three choices behind it. */
   approvalsLevel: {
+    actsAlone: "Os agentes agem sem pedir sua aprovação. Mude isso em Configurações › Geral.",
+    actsAloneAgent: "{{name}} age sem pedir sua aprovação. Mude isso em Configurações › Geral.",
+    actsAloneOwn: "{{name}} age sem pedir sua aprovação. Mude isso na página do agente.",
     title: "Aprovações",
     always: {
       title: "Sempre perguntar",
@@ -20054,7 +20057,7 @@ export const ptBR = {
       organize: { name: "Organizar", text: "Move, marca e arquiva e-mails." },
       send: { name: "Enviar", text: "Um e-mail novo." },
       reply: { name: "Responder", text: "Responde na mesma conversa." },
-      forward: { name: "Encaminhar", text: "Encaminha um email recebido." },
+      forward: { name: "Encaminhar", text: "Encaminha um e-mail recebido." },
       delete: { name: "Apagar", text: "Cada agente precisa de permissão própria, e mesmo assim pede aprovação." },
     },
     whoLead: "As regras de cada agente (pastas, remetentes, para quem envia) ficam na página do agente.",
@@ -20084,7 +20087,7 @@ export const ptBR = {
       saved: "Endereços de {{address}} salvos.",
     },
     agent: {
-      canDelete: "Pode apagar emails",
+      canDelete: "Pode apagar e-mails",
       canDeleteHelp: "Mesmo ligado, cada exclusão pede aprovação.",
       rules: "Regras",
       save: "Salvar",

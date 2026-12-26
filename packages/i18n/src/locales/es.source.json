@@ -10311,6 +10311,15 @@
   "costlyCard.decided.never": {
     "value": "{{name}} said never for this"
   },
+  "approvalsLevel.actsAlone": {
+    "value": "Agents act without asking you first. Change it in Settings › General."
+  },
+  "approvalsLevel.actsAloneAgent": {
+    "value": "{{name}} acts without asking you first. Change it in Settings › General."
+  },
+  "approvalsLevel.actsAloneOwn": {
+    "value": "{{name}} acts without asking you first. Change it on the agent's page."
+  },
   "approvalsLevel.title": {
     "value": "Approvals"
   },

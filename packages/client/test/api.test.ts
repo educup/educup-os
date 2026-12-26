@@ -126,7 +126,9 @@ describe("transport options (the phone app)", () => {
     });
     await api.account.me();
     await api.artifacts.upload("o1", new File(["x"], "a.txt", { type: "text/plain" }), { title: "a" });
-    await api.artifacts.fileBlob("o1", "a1");
+    const controller = new AbortController();
+    await api.artifacts.fileBlob("o1", "a1", undefined, controller.signal);
+    expect(calls[2]?.init.signal).toBe(controller.signal);
     expect(calls.map((c) => c.url)).toEqual([
       "https://app.agentes.chat/api/app/me",
       "https://app.agentes.chat/api/app/organizations/o1/artifacts/files",

@@ -25,7 +25,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
-import { codingPicksOf } from "../code/picks";
+import { codingPicks, codingPicksOf } from "../code/picks";
 import { moveInGroups } from "../lib/agent-groups";
 import {
   type AgentsBulkAction,
@@ -4186,6 +4186,11 @@ export function postMessageMutation(
   options: PostMessageOptions,
 ) {
   const key = keys.messages(orgId, channelId);
+  // Attach the picker result to both the optimistic copy and the ordered outbox.
+  const naming = (input: PostInput): PostInput => {
+    const picks = codingPicks(orgId, input.body);
+    return picks.length ? { ...input, meta: { ...input.meta, codingPicks: picks } } : input;
+  };
   const send = (input: PostInput, local?: Message) =>
     inTurn(qc, `${orgId}:${channelId}`, async () => {
       // What I wrote before it here still waits: it goes first, or this one waits behind it. Never out of order.
@@ -4214,10 +4219,11 @@ export function postMessageMutation(
     mutationFn: (input: PostInput) => {
       const answer = leaving.get(input);
       leaving.delete(input);
-      return answer ?? send(input);
+      return answer ?? send(naming(input));
     },
     onMutate: (input: PostInput) => {
-      const { body, clientId, threadId, meta } = input;
+      const named = naming(input);
+      const { body, clientId, threadId, meta } = named;
       const local: Message = {
         id: `local-${clientId}`,
         channelId,
@@ -4240,7 +4246,7 @@ export function postMessageMutation(
       // Kept before it goes, so a page closed right after the key doesn't lose it.
       outbox.sending(orgId, local);
       // With the key, not once the conversation was drawn: its answer comes as much sooner.
-      leaving.set(input, send(input, local));
+      leaving.set(input, send(named, local));
       options.onOptimistic?.(local);
       playSound("send");
       return { local };
@@ -5525,6 +5531,9 @@ export function useWorkspaceUsesApi(orgId: string, refresh = false) {
   const ai = useAiStatus(orgId).data;
   return workspaceUsesApi(agents, ai, overview?.budgetUsedPercent ?? 0);
 }
+
+/** Missing on an older server. Missing levels ask for risky actions. */
+export const useWorkspaceApprovalsLevel = (orgId: string) => useSettings(orgId).data?.approvalsLevel;
 
 export const useSettings = (orgId: string) => {
   const api = useApi();

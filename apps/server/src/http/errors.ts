@@ -148,6 +148,10 @@ function domainError(error: unknown): [ContentfulStatusCode, string, string, Rec
   if (error instanceof VoiceServiceError) {
     return [503, "call.service_down", "Calls aren't answering right now, try again in a minute"];
   }
+  // The email provider didn't answer a person's own request, or not as it should: its words name our account there.
+  if (error instanceof AgentMailError) {
+    return [503, "agent_mail.service_down", "The email service isn't answering right now, try again in a minute"];
+  }
   if (hasNulText(error)) {
     return [
       400,

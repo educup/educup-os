@@ -22,7 +22,7 @@ import {
   replyExcerpt,
 } from "./messages";
 import { notificationSnippet } from "./notifications";
-import { can, requireActiveMembership, requireChangePermission } from "./organizations";
+import { can, getMembership, requireActiveMembership, requireChangePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { requirePersonalCardRead, visibleMessageSql } from "./personal-agents/activity";
 import { dmParty, mayQuoteSql } from "./quotes-elsewhere";
@@ -88,6 +88,7 @@ export async function acknowledgeMessages(
 }
 
 export async function messageHistory(db: Database, userId: string, orgId: string, id: string) {
+  if (!(await getMembership(db, userId, orgId))) throw new NotFoundError("Message not found");
   const message = await getMessageFor(db, orgId, id, userId);
   if (!message || message.deletedAt || message.audience) throw new NotFoundError("Message not found");
   await requireChannelAccess(db, userId, orgId, message.channelId, { fresh: true });
@@ -155,6 +156,8 @@ export async function reviseMessage(
   id: string,
   input: { version: string; body: string; attachments: string[]; notify: boolean },
 ) {
+  // Someone outside the workspace sees the same response for a real id and a missing one.
+  if (!(await getMembership(db, userId, orgId))) throw new NotFoundError("Message not found");
   const body = input.body.trim();
   if (body.length > MAX_MESSAGE_LENGTH) throw new ValidationError("Invalid message");
   const stop: string[] = [];

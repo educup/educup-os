@@ -4508,6 +4508,9 @@
     }
   },
   "approvalsLevel": {
+    "actsAlone": "Los agentes actúan sin pedirte aprobación. Cámbialo en Configuración › General.",
+    "actsAloneAgent": "{{name}} actúa sin pedirte aprobación. Cámbialo en Configuración › General.",
+    "actsAloneOwn": "{{name}} actúa sin pedirte aprobación. Cámbialo en la página del agente.",
     "title": "Aprobaciones",
     "always": {
       "title": "Preguntar siempre",

@@ -103,7 +103,7 @@ test("a message deleted while it is summed up is not in what the reader gets", a
   const remove = (id: string) => owner(`${org}/messages/${id}`, { method: "DELETE" });
   meanwhile = async () => {
     meanwhile = undefined;
-    expect((await remove(gone.id)).status).toBe(204);
+    expect((await remove(gone.id)).status).toBe(200);
   };
   expect((await ask(owner)).status).toBe(200);
   expect(prompt()).toContain("The launch moves to Friday");
@@ -118,7 +118,7 @@ test("a message deleted while it is summed up is not in what the reader gets", a
   await write(seeded.channelId, { body: "", forward: said });
   meanwhile = async () => {
     meanwhile = async () => void (await remove(kept.id));
-    expect((await remove(said)).status).toBe(204);
+    expect((await remove(said)).status).toBe(200);
   };
   const refused = await ask(owner);
   expect(await refusal(refused)).toEqual([503, "provider_error"]);

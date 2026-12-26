@@ -1234,13 +1234,13 @@ describe("a card says the real cause, not that the agent has no AI", () => {
       return serverBody(pt, "…", { ...meta, brainUnavailable: { ...meta.brainUnavailable, update } });
     };
     expect(updated({ way: "app", computer: "PC da Nina" })).toBe(
-      `${outdated}\n\nA versão nova do app do agentes.chat resolve isto. Para atualizar, abra as configurações do app em PC da Nina e vá em Atualizações.`,
+      `${outdated}\n\nA versão nova do app do EducUp OS resolve isto. Para atualizar, abra as configurações do app em PC da Nina e vá em Atualizações.`,
     );
     expect(updated({ way: "command", computer: "PC da Nina" })).toBe(
-      `${outdated}\n\nA versão nova do programa do agentes.chat resolve isto. Para atualizar, rode \`agentes-runner update\` em PC da Nina.`,
+      `${outdated}\n\nA versão nova do programa do EducUp OS resolve isto. Para atualizar, rode \`agentes-runner update\` em PC da Nina.`,
     );
     expect(updated({ way: "installer", computer: "servidor" })).toBe(
-      `${outdated}\n\nA versão nova do programa do agentes.chat resolve isto. Para atualizar, rode de novo o comando de instalação em servidor, como root.`,
+      `${outdated}\n\nA versão nova do programa do EducUp OS resolve isto. Para atualizar, rode de novo o comando de instalação em servidor, como root.`,
     );
     // A way or a computer it can't tell, or another wait: the line alone.
     for (const update of [null, { way: "app" }, { way: "later", computer: "PC da Nina" }])
