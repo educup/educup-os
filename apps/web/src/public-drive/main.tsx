@@ -4,7 +4,6 @@ import { loadI18n, PRODUCT_NAME, savedLocale } from "@/i18n";
 import "../styles.css";
 import { isAppLocale } from "@agenteschat/i18n/locale";
 import { PublicDrive } from "./PublicDrive";
-import { PublicHome, ReportForm } from "./PublicPages";
 
 // This entry never starts the signed-in application, the router, sockets, analytics or offline storage.
 if (import.meta.env.DEV && /^#[A-Za-z0-9_-]{22}$/.test(location.hash))
@@ -14,7 +13,11 @@ const html = document.documentElement;
 // The server writes both, with the page's language, so what it drew and what is drawn here say the same words.
 const { product, report } = html.dataset;
 const server = { product: product ?? PRODUCT_NAME, report: report !== undefined };
-const i18n = await loadI18n(product && isAppLocale(html.lang) ? html.lang : savedLocale());
+// Shared albums and files never need the abuse report fields. Start those alongside the language only on their pages.
+const [i18n, pages] = await Promise.all([
+  loadI18n(product && isAppLocale(html.lang) ? html.lang : savedLocale()),
+  path === "/" || path === "/report" ? import("./PublicPages") : null,
+]);
 html.lang = i18n.language;
 // A code travels to the form after a "#", which no server or log in between sees.
 const reported = /^#([A-Za-z0-9_-]{22})$/.exec(location.hash)?.[1];
@@ -23,10 +26,10 @@ const root = document.getElementById("root");
 if (root)
   createRoot(root).render(
     <I18nextProvider i18n={i18n}>
-      {path === "/" ? (
-        <PublicHome server={server} />
-      ) : path === "/report" ? (
-        <ReportForm link={reported ? `${location.origin}/s/${reported}` : ""} />
+      {pages && path === "/" ? (
+        <pages.PublicHome server={server} />
+      ) : pages && path === "/report" ? (
+        <pages.ReportForm link={reported ? `${location.origin}/s/${reported}` : ""} />
       ) : (
         <PublicDrive code={code ?? ""} server={server} />
       )}

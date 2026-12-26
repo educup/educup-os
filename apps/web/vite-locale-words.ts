@@ -71,6 +71,16 @@ export function unpackWords(sections: Section[], words: string[]): LocaleStrings
   return strings;
 }
 
+export function wordsSource(words: string[]): string {
+  if (words.length > 0) {
+    for (const separator of ["^", "~", "\t", "\r"]) {
+      if (!words.some((word) => word.includes(separator)))
+        return `${JSON.stringify(words.join(separator))}.split(${JSON.stringify(separator)})`;
+    }
+  }
+  return `JSON.parse(${JSON.stringify(JSON.stringify(words))})`;
+}
+
 const LANGUAGE = /\/packages\/i18n\/src\/locales\/[\w-]+\.json$/;
 
 /** The JSON languages (`packages/i18n/src/locales/<code>.json`) of a build, packed; in development they stay as written. */
@@ -86,8 +96,10 @@ export function localeWords(): Plugin {
         JSON.parse(await this.fs.readFile(id, { encoding: "utf8" })) as LocaleStrings,
       );
       const parsed = (value: unknown) => `JSON.parse(${JSON.stringify(JSON.stringify(value))})`;
+      // One delimiter saves two quotes and their escapes per string. Fall back to JSON if every candidate is in use.
+      const list = wordsSource(words);
       return {
-        code: `${unpackWords};export default unpackWords(${parsed(sections)}, ${parsed(words)});`,
+        code: `${unpackWords};export default unpackWords(${parsed(sections)}, ${list});`,
         map: { mappings: "" },
       };
     },

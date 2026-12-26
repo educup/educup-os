@@ -59,7 +59,12 @@ const APP: Record<string, [string[], string[]?]> = {
   [`src/routes/welcome.$orgId.tsx${SPLIT}`]: [["src/components/Plan.tsx"]],
   [`src/routes/login.tsx${SPLIT}`]: [["src/components/Consent.tsx"]],
   "src/pages/ChannelPage.tsx": [
-    ["src/components/Sidebar.tsx", "src/components/ActionCard.tsx", `${UI}/composer.tsx`],
+    [
+      "src/components/Sidebar.tsx",
+      "src/components/ActionCard.tsx",
+      "src/components/MessageMore.tsx",
+      `${UI}/composer.tsx`,
+    ],
     ["src/components/Dialog.tsx"],
   ],
   "src/pages/DmPage.tsx": [["src/pages/ChannelPage.tsx"]],
@@ -67,6 +72,9 @@ const APP: Record<string, [string[], string[]?]> = {
   "src/components/missions/MissionHeader.tsx": [[]],
   "src/components/code/CodingThread.tsx": [[]],
   "src/components/code/CodingTaskCard.tsx": [[]],
+  "src/components/MessageMore.tsx": [["src/components/BackgroundWork.tsx", "src/components/RequestCard.tsx"]],
+  "src/components/BackgroundWork.tsx": [[]],
+  "src/components/RequestCard.tsx": [[]],
   "src/components/ActionCard.tsx": [["src/components/live/document/DocumentEditor.tsx"]],
   "src/components/live/document/DocumentEditor.tsx": [[]],
   [`${UI}/composer.tsx`]: [[]],
@@ -93,6 +101,7 @@ describe("the opening's files (vite-opening-chunks.ts)", () => {
     expect(layer(`${UI}/composer.tsx`)).toBe("chat-kit");
     expect(layer("src/components/live/document/DocumentEditor.tsx")).toBe("chat-documents");
     expect(layer("src/components/ActionCard.tsx")).toBe("chat-cards");
+    expect(layer("src/components/MessageMore.tsx")).toBe("chat-messages");
     expect(layer("src/pages/ChannelPage.tsx")).toBe("chat");
   });
 
@@ -128,7 +137,7 @@ describe("the opening's files (vite-opening-chunks.ts)", () => {
       ...["common-public-drive-screen-libs", "common-public-drive", "common-public-drive-later"],
       ...["start-libs", "start-under", "start-base", "start-client", "start-kit", "start"],
       ...["shared", "shell-kit", "shell-setup", "shell"],
-      ...["chat-live", "chat-kit", "chat-documents", "chat-cards", "chat-work", "chat-coding", "chat"],
+      ...["chat-live", "chat-kit", "chat-documents", "chat-cards", "chat-work", "chat-messages", "chat-coding", "chat"],
     ];
     const graph = graphOf(APP);
     for (const [id, name] of layers)

@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { brandLocale } from "@agenteschat/i18n/brand-locale";
 import type { LocaleStrings } from "@agenteschat/i18n/plurals";
-import { packWords, unpackWords } from "../vite-locale-words";
+import { packWords, unpackWords, wordsSource } from "../vite-locale-words";
 
 const LOCALES = join(import.meta.dir, "../../../packages/i18n/src/locales");
 
@@ -15,7 +15,15 @@ test("every language comes back from its packed file word for word, each under i
     const { sections, words } = packWords(strings);
     // As the browser runs it: the function's own text, with nothing around it.
     const alone = new Function(`return ${unpackWords}`)() as typeof unpackWords;
-    expect(JSON.stringify(alone(sections, words))).toBe(JSON.stringify(strings));
+    expect(JSON.stringify(alone(sections, new Function(`return ${wordsSource(words)}`)()))).toBe(
+      JSON.stringify(strings),
+    );
+  }
+});
+
+test("a delimiter in a translation, embedded newlines, empty strings and empty catalogs survive packing", () => {
+  for (const input of [[], [""], ["", "^", "~", "\t", "\r", "a\nb"], ["foo^bar", "", "a\nb"]]) {
+    expect(new Function(`return ${wordsSource(input)}`)()).toEqual(input);
   }
 });
 

@@ -48,7 +48,8 @@ export function mapFirst(html: string, bundle: Record<string, MappedChunk>): str
   const found = MAP.exec(html);
   if (!found) return html;
   const { imports } = JSON.parse(found[1] ?? "{}") as { imports: Record<string, string> };
-  const rest = html.replace(MAP, "");
+  // Build-time notes in the head take room in the first response. Only strip whole comment lines before the boot script.
+  const rest = html.replace(MAP, "").replace(/^[\t ]*<!--[^>]*-->\s*$/gm, "");
   const bare = (path: string) => path.replace(/^\//, "");
   const files = reached(rest, bundle, new Map(Object.entries(imports).map(([k, v]) => [bare(k), bare(v)])));
   const kept = Object.entries(imports)
