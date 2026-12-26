@@ -212,7 +212,14 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
   test("characters nobody sees don't get a refused name through, and an app that has them still works", async () => {
     const t = setup();
     // The CLI skips these when it looks an app up, so each of these names reaches the app it hides.
-    for (const app of ["osa\u200escript", "\u2067agen\u2069tes.chat", "Saf\u202eari", "Google Chr\u061come"]) {
+    for (const app of [
+      "Edu\u200ecUp OS",
+      "io.educup.\u200eos.desktop",
+      "osa\u200escript",
+      "\u2067agen\u2069tes.chat",
+      "Saf\u202eari",
+      "Google Chr\u061come",
+    ]) {
       for (const [command, args] of [
         ["snapshot", ["--app", app]],
         ["press", ["return", "--app", app]],

@@ -1071,8 +1071,9 @@ export function accountSettingsEnv(
   // ADR 0237: a borrowing computer's proxy, for the CLI's own commands; its endpoint keeps the computer's own way.
   const endpoint = URL.parse(env.ANTHROPIC_BASE_URL ?? "")?.hostname;
   systemCa ??= systemCaEnv();
-  const network: Record<string, string> = { ...systemCa, ...egressProxyEnv(endpoint ? [endpoint] : []) };
-  for (const k of NETWORK_ENV) env[k] = runner[k] ?? network[k] ?? "";
+  // With a borrowed proxy, keep its direct server and model routes. A standalone NO_PROXY cannot replace them.
+  const proxy: Record<string, string> = hasOwnProxy(runner) ? {} : egressProxyEnv(endpoint ? [endpoint] : []);
+  for (const k of NETWORK_ENV) env[k] = proxy[k] ?? runner[k] ?? systemCa[k] ?? "";
   if (!plan) {
     // The computer's own API key on Anthropic's API: its conversation stays cached for an hour between messages, as a
     // subscription's does by default (Claude Code 2.1.242 and later read it), unless its owner chose a TTL.

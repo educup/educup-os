@@ -338,13 +338,8 @@ export class AppControl {
   }
 
   private allowedApp(name: string): string {
-    if (isOwnApp(name)) throw new RunnerError("not_allowed", `${brand.name} itself is never used by agents`);
-    if (BROWSERS.test(name)) {
-      throw new RunnerError(
-        "not_allowed",
-        "The person's web browser isn't yours to use: browse in your own browser (browser_do) instead",
-      );
-    }
+    const no = refusal(name);
+    if (no) throw new RunnerError("not_allowed", no);
     // A path would start any program: commands are run_code's.
     if (/[/\\]/.test(name)) throw new RunnerError("not_allowed", "Name the app as list-apps does, not a path");
     return name;
@@ -367,17 +362,13 @@ export class AppControl {
   private keepSnapshot(s: AgentState, reply: Extract<AppsRunReply, { ok: true }>, asked?: string): AppsRunReply {
     const data = isRecord(reply.data) ? reply.data : {};
     const app = typeof data.app === "string" ? data.app : asked;
-    if ((app && (isOwnApp(app) || BROWSERS.test(app))) || windowTitles(data).some(isOwnWindow)) {
-      return {
-        ok: false,
-        error: {
-          code: "NOT_ALLOWED",
-          message: `That window is ${brand.name} itself, which agents never use`,
-          retry: "safe",
-        },
-      };
-    }
     const id = typeof data.snapshot_id === "string" ? data.snapshot_id : null;
+    const ours = windowTitles(data).some((title) => isOwnWindow(title.replace(UNSEEN, "")));
+    const no = ours ? `That window is ${brand.name} itself, which agents never use` : app && refusal(app);
+    if (no) {
+      if (id) s.snapshots.delete(id);
+      return { ok: false, error: { code: "NOT_ALLOWED", message: no, retry: "safe" } };
+    }
     if (id && app) {
       s.snapshots.delete(id);
       s.snapshots.set(id, app);
