@@ -3809,10 +3809,12 @@ function ChannelView({
 
   // The rows read these through context: the value stays the same object across renders (a keystroke
   // in the composer must not redraw every message); each call reaches this render's handlers.
+  const canRemove = !org.deletion && !chrome?.composerReplacement && !chrome?.locked;
   const latestActions = useRef<Required<ChannelActions>>(null as never);
   latestActions.current = {
     kind,
     canMoveWork: canAttach,
+    canRemove,
     insertMention: (handle) => {
       box.set((d) => `${d.trim() ? `${d.trim()} ` : ""}@${handle} `);
       composer.current?.focus();
@@ -3960,7 +3962,6 @@ function ChannelView({
   const openConversation = useOpenConversation();
   const inThread = Boolean(thread);
   const canEdit = canAttach && can(org, "post");
-  const canRemove = !org.deletion && !chrome?.composerReplacement && !chrome?.locked;
   const actions = useMemo<ChannelActions>(() => {
     const now = () => latestActions.current;
     return {
