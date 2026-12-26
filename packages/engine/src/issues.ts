@@ -36,7 +36,13 @@ import {
 } from "./events";
 import { cutText } from "./format";
 import { pullRequestOf, samePullRequest } from "./git/repos";
-import { type GithubSync, githubSyncByTask, githubTaskFilter, guardGithubIssue } from "./github-task-matches";
+import {
+  type GithubSync,
+  githubSyncByTask,
+  githubTaskFilter,
+  guardGithubIssue,
+  reserveTaskPull,
+} from "./github-task-matches";
 import {
   assignedSql,
   assigneesNotIn,
@@ -1429,6 +1435,7 @@ export async function createIssue(
   const pull = input.pullRequestUrl ? checkedTaskPr(input.pullRequestUrl) : null;
   const row = await db.transaction(async (tx) => {
     await guardGithubIssue(tx, orgId, githubUrl);
+    if (pull) await reserveTaskPull(tx, orgId, pull.url, true);
     const [counter] = await tx
       .insert(issueCounters)
       .values({ orgId, last: 1 })
@@ -2117,6 +2124,7 @@ export async function updateIssue(
       if (managed) throw new ConflictError("This GitHub link cannot be changed");
     }
     if (patch.addPullRequest) {
+      await reserveTaskPull(tx, orgId, patch.addPullRequest.url, false);
       const [latest] = await tx
         .select()
         .from(issues)
