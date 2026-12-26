@@ -211,6 +211,7 @@ async function fireTelegramRoutines(
       },
       {
         dedupeKey: `telegram:${connection.id}:${m.updateId}`,
+        hears: (r) => hearsTelegramBot(db, connection, r),
         ...(owner ? { visibleTo: async (userId: string) => userId === owner } : {}),
       },
     );
@@ -346,16 +347,16 @@ export function nativeFiles(
     runId: ctx.runId,
   };
   /** The files read for the vendor, by id: the version each admitted read read. */
-  const readVersions = new Map<string, number | null>();
+  const readVersions = new Map<string, number | string | null>();
   const out: Pick<NativeCall, "file" | "mediaLink"> & { dispatch: (http: typeof fetch) => typeof fetch } = {
     // A file goes to the app only if reading it leaves the run as the gateway judged it (ADR 0283 R3/R5, sixteenth
     // round): one that would hold the run is refused, and its read marks nothing.
-    file: async (id) => {
+    file: async (id, maxBytes) => {
       const artifacts = deps.artifacts;
       if (!artifacts) throw local(new NativeError("connector.failed", "The Drive isn't available on this server."));
       // A file not found, not readable or not a file is our answer, before the vendor is asked (nineteenth round).
       const read = await readUnlessReached(ctx, (db) =>
-        fileBytesOf({ ...artifacts, db } as typeof artifacts, actor, ctx.orgId, id),
+        fileBytesOf({ ...artifacts, db } as typeof artifacts, actor, ctx.orgId, id, maxBytes),
       ).catch((error: unknown) => {
         throw local(
           error instanceof NativeError
@@ -364,7 +365,9 @@ export function nativeFiles(
         );
       });
       if (!read.ok) throw local(new NativeError("connector.refused", `${BOUNDED_TOOL_REFUSAL} Nothing was sent.`));
-      readVersions.set(id, read.value.version);
+      if (readVersions.has(id) && readVersions.get(id) !== read.value.sendPin)
+        throw local(new NativeError("connector.refused", FILE_CHANGED_REFUSAL));
+      readVersions.set(id, read.value.sendPin);
       return read.value;
     },
     // Each request to the vendor once a file was read (ADR 0283 R3/R6, nineteenth and twentieth rounds), inside one
@@ -386,7 +389,7 @@ export function nativeFiles(
     // The link names exactly the version the admitted read read (seventeenth round), never one written since.
     mediaLink: async (id) => {
       const read = await out.file(id);
-      return deps.media && read.version !== null ? deps.media(ctx.orgId, id, read.version) : null;
+      return deps.media && read.version !== null ? deps.media(ctx.orgId, id.slice(0, 36), read.version) : null;
     },
   };
   return out;

@@ -1625,7 +1625,7 @@ export function createConnectorToolSource(
   }
 }
 
-const DRIVE_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const DRIVE_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?:\.\w+)?/i;
 
 /**
  * A Composio action's file arguments (`composioFileArgs`), from the Drive file ids the agent gave to what the action
@@ -1656,7 +1656,7 @@ export async function uploadComposioFiles(
   for (const name of names) {
     const given = String(input[name]).trim();
     // The same file however its id is cased (twenty-third round): read once, its snapshot for every argument.
-    const id = DRIVE_ID.exec(given)?.[0]?.slice(0, 36).toLowerCase();
+    const id = DRIVE_ID.exec(given)?.[0]?.toLowerCase();
     if (!id)
       return `${name} takes a file of the workspace's Drive by its id, and "${cutText(given, 80)}" isn't one. A file on your computer goes to the Drive first with upload_file, which answers with its id. Nothing was uploaded.`;
     // A file named twice is read once, and that one read goes up for both (twenty-second round): the version the guard
@@ -1669,7 +1669,7 @@ export async function uploadComposioFiles(
     try {
       const artifacts = deps.artifacts;
       const read = await readUnlessReached(ctx, (db) =>
-        fileBytesOf({ ...artifacts, db } as typeof artifacts, actor, ctx.orgId, id),
+        fileBytesOf({ ...artifacts, db } as typeof artifacts, actor, ctx.orgId, id, ARTIFACT_LIMITS.fileBytes),
       );
       if (!read.ok) return `${BOUNDED_TOOL_REFUSAL} Nothing was uploaded.`;
       files.push({ name, id, file: read.value });
@@ -1679,7 +1679,7 @@ export async function uploadComposioFiles(
   }
   // Each upload inside its own dispatch guard (ADR 0283 R3/R6): under every file's and the run's locks until Composio
   // answers it, each file still as read and the run reached nothing since.
-  const versions = new Map(files.map((f) => [f.id, f.file.version]));
+  const versions = new Map(files.map((f) => [f.id, f.file.sendPin]));
   const out = { ...input };
   const done: string[] = [];
   // What went up before is said (twenty-first round): the app's tool isn't called with part of its files.

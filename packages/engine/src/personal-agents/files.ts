@@ -220,8 +220,8 @@ export const FILE_CHANGED_REFUSAL =
 export async function sendFilesGuarded<T>(
   db: import("@agenteschat/db").Database,
   at: { orgId: string; runId?: string | null },
-  /** Each file with the version read; null for a voice message's recording, which has none. */
-  files: ReadonlyMap<string, number | null>,
+  /** File id (optionally with an export extension) and the exact version or live head read. Only recordings have none. */
+  files: ReadonlyMap<string, number | string | null>,
   send: () => Promise<T>,
 ): Promise<{ ok: true; value: T } | { ok: false; why: "held" | "changed" }> {
   if (!at.runId || files.size === 0) return { ok: true, value: await send() };
@@ -232,13 +232,27 @@ export async function sendFilesGuarded<T>(
   }
   try {
     const decide = async (tx: Executor) => {
-      for (const [artifactId, version] of files) {
+      for (const [id, version] of files) {
         if (version === null) continue;
+        const artifactId = id.slice(0, 36);
         if (await fileHeldLocked(tx, artifactId)) throw new Refused("held");
         const [file] = rowsOf<{ version: number | string }>(
-          await tx.execute(sql`select current_version as version from artifacts where id = ${artifactId}::uuid`),
+          await tx.execute(
+            sql`select current_version as version from artifacts where id = ${artifactId}::uuid and org_id = ${at.orgId}::uuid and deleted_at is null`,
+          ),
         );
-        if (Number(file?.version) !== version) throw new Refused("changed");
+        if (!file) throw new Refused("changed");
+        if (typeof version === "number") {
+          if (Number(file.version) !== version) throw new Refused("changed");
+        } else {
+          // A live edit changes the head without changing the exported snapshot number. Lock it through dispatch.
+          const [live] = rowsOf<{ seq: number | string }>(
+            await tx.execute(
+              sql`select head_seq as seq from live_docs where artifact_id = ${artifactId}::uuid and org_id = ${at.orgId}::uuid for share`,
+            ),
+          );
+          if (version !== `h${live?.seq ?? 0}`) throw new Refused("changed");
+        }
       }
       if (await runReachedLocked(tx, at.orgId, at.runId)) throw new Refused("held");
     };

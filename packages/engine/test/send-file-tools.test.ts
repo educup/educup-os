@@ -11,6 +11,8 @@ import {
   SEND_FILE_MAX_BYTES,
   type ToolContext,
 } from "../src";
+import { fileBytesOf } from "../src/artifacts";
+import { sendFilesGuarded } from "../src/personal-agents/files";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -80,6 +82,29 @@ async function send(fetcher: typeof fetch, ctx: ToolContext, input: Record<strin
 }
 
 describe("send_file_to_url", () => {
+  test("a live edit after export blocks dispatch even without a new snapshot", async () => {
+    f = await setup();
+    const ctx = await runCtx(`@dev send it here: ${UPLOAD}`);
+    const { id } = await createArtifact(f.artifactDeps, person(), f.org.id, {
+      channelId: f.general.id,
+      title: "Report",
+      content: { kind: "document", markdown: "ready" },
+    });
+    const fileId = `${id}.docx`;
+    const exported = await fileBytesOf(f.artifactDeps, person(), f.org.id, fileId, SEND_FILE_MAX_BYTES);
+    expect(exported.sendPin).toMatch(/^h[0-9]+$/);
+    const files = new Map([[fileId, exported.sendPin]]);
+    let sent = 0;
+    const send = async () => ++sent;
+    expect(await sendFilesGuarded(f.db, ctx, files, send)).toEqual({ ok: true, value: 1 });
+    await f.db
+      .update(schema.liveDocs)
+      .set({ headSeq: Number(String(exported.sendPin).slice(1)) + 1 })
+      .where(eq(schema.liveDocs.artifactId, id));
+    expect(await sendFilesGuarded(f.db, ctx, files, send)).toEqual({ ok: false, why: "changed" });
+    expect(sent).toBe(1);
+  });
+
   test("an address in an agent's question is not one the person gave by answering it", async () => {
     f = await setup();
     const ctx = await runCtx("@dev send it");

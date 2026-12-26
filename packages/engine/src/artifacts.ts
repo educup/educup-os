@@ -69,6 +69,7 @@ import {
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
 import { onceInRead } from "./one-read";
+import { registerDocumentBuilder } from "./search-builders";
 import {
   besideKeys,
   cleanLength,
@@ -123,7 +124,7 @@ import {
 } from "./personal-agents/reach";
 import { PRIVATE_AUDIO_NOTE, speechEnginesFor } from "./personal-agents/speech";
 import { routineCreatorOf } from "./requester";
-import { agentSearchChannels, enqueueIndex, registerDocumentBuilder, removeIndexedSources } from "./search";
+import { agentSearchChannels, enqueueIndex, removeIndexedSources } from "./search";
 import { accountInUse, closedRefusal, readRefusal } from "./standing";
 import {
   AUDIENCE_MAX,
@@ -3221,6 +3222,7 @@ export interface SentFile {
   id: string;
   /** The state of the file these are of: an uploaded file's or a table's version, a live file's last change after an `h`. */
   pin: string;
+  recording?: true;
   name: string;
   contentType: string;
   size: number;
@@ -3256,7 +3258,7 @@ export async function sentFileOf(
   if (voice) {
     const { name, contentType, size } = voice;
     checkStored(name, size);
-    return { id: fileId, pin: "1", name, contentType, size, read: () => voice.read() };
+    return { id: fileId, pin: "1", recording: true, name, contentType, size, read: () => voice.read() };
   }
   const a = actor ? await readable(deps, actor, orgId, id) : await loadArtifact(deps.db, orgId, id);
   if (!a) throw new NotFoundError("Artifact not found", "artifact.not_found");
@@ -3307,8 +3309,10 @@ export async function fileBytesOf(
   fileId: string,
   maxBytes?: number,
 ) {
-  const { name, contentType, read, pin } = await sentFileOf(deps, actor, orgId, fileId, maxBytes);
-  return { name, contentType, bytes: await read(), version: /^\d+$/.test(pin) ? Number(pin) : null };
+  const { name, contentType, read, pin, recording } = await sentFileOf(deps, actor, orgId, fileId, maxBytes);
+  const version = !recording && /^\d+$/.test(pin) ? Number(pin) : null;
+  const sendPin = recording ? null : (version ?? pin);
+  return { name, contentType, bytes: await read(), version, sendPin };
 }
 
 /**
