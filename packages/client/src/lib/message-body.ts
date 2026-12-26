@@ -125,7 +125,7 @@ export function serverBody(
   meta: Meta,
   locale?: string,
   namesComputer = false,
-  today?: Date,
+  today = new Date(),
 ): string {
   const m = meta ?? {};
   const interrupted = m.interrupted as { text?: unknown } | undefined;
@@ -272,7 +272,7 @@ export function serverBody(
     });
   if (code === "work_auto_update") return autoUpdateText(t, params);
   // The autonomy brakes (ADR 0131): a working agent's status line, a proposal of costly work, the noise digest.
-  if (code === "talker_status") return talkerStatusText(t, params, locale);
+  if (code === "talker_status") return talkerStatusText(t, params, locale, today);
   if (code === "autonomy_proposal")
     return t(
       `chat.body.autonomy_proposal.${params.cost === "install" || params.cost === "long" ? params.cost : "pr"}`,

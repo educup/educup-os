@@ -141,7 +141,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
 
   test("an endpoint without a usable model gets a tool test message even when the router is off", async () => {
     await open({ aiStatus: { ...routed("off"), reflection: false, reflectionReason: "endpoint" } });
-    expect(document.querySelector(".who-line")?.textContent).toContain(
+    expect(screen().getByText(/As tarefas em segundo plano estão pausadas/).textContent).toContain(
       "As tarefas em segundo plano estão pausadas. Autorize um endpoint, salve e teste um modelo.",
     );
   });

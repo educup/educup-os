@@ -479,8 +479,9 @@ html .tm-more:focus-visible:not([data-pointed]) {
   }
 }
 
-.tm-table > .tm-list:last-child,
-.tm-table > .tm-list:last-child > .tm-row:last-child {
+.tm-table > .tm-section:last-child,
+.tm-table > .tm-section:last-child > .tm-list:last-child,
+.tm-table > .tm-section:last-child > .tm-list:last-child > .tm-row:last-child {
   border-end-start-radius: inherit;
   border-end-end-radius: inherit;
 }

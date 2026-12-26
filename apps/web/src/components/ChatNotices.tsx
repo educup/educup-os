@@ -64,6 +64,7 @@ import { DetailsLink } from "@/components/details-link";
 import { GitHubMark } from "@/components/GitHubMark";
 import { useOrg } from "@/components/org-context";
 import { SurfaceMark } from "@/components/SurfaceLink";
+import { useDay } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useOpenConversation } from "@/hooks/useOpenConversation";
 import { Trans } from "@/i18n/Trans";
@@ -260,6 +261,7 @@ function MentionTalkLine({ talk, mention, messageId }: { talk: TalkNotice; menti
  * one; a missed call and the month's voice time used up are pills with their time.
  */
 export function SystemLine({ message }: { message: Message }) {
+  const today = useDay();
   const { t, i18n } = useTranslation();
   const time = formatTime(i18n.language, message.createdAt);
   const card = callRecapOf(message.meta);
@@ -297,7 +299,7 @@ export function SystemLine({ message }: { message: Message }) {
   }
   return (
     <EventPill className="cn-pill" mark={<Icon name="micOff" size={14} />} time={time} data-message-id={message.id}>
-      {serverBody(t, message.body, message.meta, i18n.language)}
+      {serverBody(t, message.body, message.meta, i18n.language, false, today)}
     </EventPill>
   );
 }

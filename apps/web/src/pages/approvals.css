@@ -274,8 +274,14 @@ html .ap-conn-mark:focus-visible:not([data-pointed]) {
 }
 /* A long value takes a row of its own, whole: no scroll inside the card. */
 .ap-exact__rows > div[data-long],
-.ap-exact__rows > div:has(dd a) {
+.ap-exact__rows > div:has(dd code) {
   flex-basis: 100%;
+}
+/* A URL in a proposed action is literal, selectable text. It must never open before approval. */
+.ap-exact__rows dd > code {
+  font: inherit;
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 .ap-exact__rows > div[data-long] dd {
   max-height: none;

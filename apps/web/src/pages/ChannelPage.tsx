@@ -4,7 +4,7 @@
 // memoization is written by hand).
 
 import { useSyncExternalStore } from "react";
-import { useDayLabel } from "@/hooks/useAgo";
+import { useDay, useDayLabel } from "@/hooks/useAgo";
 import { markShown } from "@/lib/activity-dom";
 import "./channel-activity.css";
 import type {
@@ -6372,9 +6372,10 @@ function MessageRow({
   const talker = m.author.type === "agent" && isTalkerReply(m.meta);
   // A stopped run's message (`meta.canceled`): the text so far, and "Interrompido por Walter" as a note.
   // A text the server wrote (`meta.bodyCode`, a deploy's notice) is shown in the person's language.
+  const today = useDay();
   const stopped = useMemo(
-    () => splitCanceled(serverBody(t, m.body, m.meta, i18n.language), m.meta),
-    [t, m.body, m.meta, i18n.language],
+    () => splitCanceled(serverBody(t, m.body, m.meta, i18n.language, false, today), m.meta),
+    [t, m.body, m.meta, i18n.language, today],
   );
   // A voice message's own text is what was typed beside its recording: its words are in the player.
   const said = m.deleted ? t("channel.deleted") : reminderBody(ownText(stopped.body, m.meta), m.meta);

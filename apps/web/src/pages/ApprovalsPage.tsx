@@ -316,7 +316,9 @@ export function ExactAction({
               // biome-ignore lint/suspicious/noArrayIndexKey: a request's values never change
               <div key={i} data-long={value.length > LONG_VALUE || value.includes("\n") || undefined}>
                 <dt>{label}</dt>
-                <dd data-scrolls="">{value || t("agentPage.empty")}</dd>
+                <dd data-scrolls="">
+                  {/^https?:\/\//i.test(value) ? <code>{value}</code> : value || t("agentPage.empty")}
+                </dd>
               </div>
             ))}
           </dl>

@@ -58,6 +58,18 @@
 .store-item__open > .store-item__text > small {
   grid-column: 1 / -1;
 }
+@media (max-width: 420px) {
+  .store-item--link:has(> .ac-btn) {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+  .store-item--link:has(> .ac-btn) > .store-item__open {
+    flex-basis: 100%;
+  }
+  .store-item--link > .ac-btn {
+    width: 100%;
+  }
+}
 /* A connection's name of one line centres on its mark, one that wraps starts its capitals at the mark's top (the
    `.ac-captop` rise). The name's box is as tall as one line's centring needs, its words at its foot: a second line
    outgrows it, so the words start on the rise. */

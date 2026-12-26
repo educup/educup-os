@@ -619,10 +619,15 @@ export function autoUpdateText(t: TFunction, params: Record<string, unknown>): s
  * `reads: "turn"`: when its computer's turn ended) and what it did; parked on its plan or budget (`wait`), that and when
  * it would be back (`until`). Nothing posts it any more: kept so those messages still read right.
  */
-export function talkerStatusText(t: TFunction, params: Record<string, unknown>, locale?: string): string {
+export function talkerStatusText(
+  t: TFunction,
+  params: Record<string, unknown>,
+  locale?: string,
+  today = new Date(),
+): string {
   const say = loose(t);
   const minutes = Number(params.minutes ?? 0);
-  const back = typeof params.until === "string" && params.until ? usageWhen(t, locale, params.until) : null;
+  const back = typeof params.until === "string" && params.until ? usageWhen(t, locale, params.until, today) : null;
   if (params.wait === "budget")
     return back ? say("work.statusReplyBudget", { when: back }) : say("work.statusReplyBudgetUnknown");
   if (params.wait === "plan")

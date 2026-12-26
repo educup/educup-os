@@ -1366,7 +1366,7 @@ function InboxRead({
         </h2>
         {n.kind === "reaction"
           ? l.quote && <p className="ib-read__say">{t("notifications.quote", { text: l.quote })}</p>
-          : n.kind !== "change_request" &&
+          : (n.kind !== "change_request" || isCardAsk(n)) &&
             (say || words.lead) && (
               <div className="ib-read__say">
                 {words.lead && <b>{t("notifications.lead", { text: words.lead })} </b>}

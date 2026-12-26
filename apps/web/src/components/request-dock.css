@@ -185,6 +185,16 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+@media (max-width: 420px) {
+  .rq-stub > .ac-actline > .ac-actline {
+    flex-direction: column;
+    width: 100%;
+    row-gap: var(--space-1);
+  }
+  .rq-stub__what {
+    max-width: 100%;
+  }
+}
 .rq-stub__kind {
   font-weight: 600;
   color: var(--ink2);
