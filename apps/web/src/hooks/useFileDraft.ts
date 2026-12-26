@@ -1,32 +1,14 @@
-import type { ArtifactRef } from "@agenteschat/client";
-import type { IconName } from "@agenteschat/ui";
+import { type ApiClient, ApiError, SEND_ANSWER_MS } from "@agenteschat/client";
+import { type DraftFile, filesNotIn } from "@agenteschat/client/lib/composer-drafts";
+import { answerWithin, isGone, withServerTries } from "@agenteschat/client/lib/errors";
+import { fileIcon, isPreviewImage } from "@agenteschat/client/lib/files";
 import { imageSize } from "@agenteschat/ui/image-size";
-import { useCallback, useSyncExternalStore } from "react";
-import { holdPage } from "@/lib/leave-guard";
+import { useCallback, useLayoutEffect } from "react";
+import { boxes, type PendingFile, trackDraftUploads } from "@/lib/composer-files";
 import { objectUrls } from "@/lib/object-urls";
+import { readComposerDraft, writeComposerDraftFiles } from "./useComposerDraft";
 
-/** A file picked for the next message or comment: uploading, uploaded (with its Drive ref) or failed. */
-export interface PendingFile {
-  key: string;
-  name: string;
-  icon: IconName;
-  size: number;
-  preview?: string;
-  status: "uploading" | "done" | "failed";
-  progress?: number;
-  /** Uploading, and the connection is gone: it goes again by itself once it is back. */
-  waiting?: boolean;
-  ref?: ArtifactRef;
-  /** Its way up, while it is on it: dropped when the file leaves the box. */
-  upload?: { drop: () => void };
-  /**
-   * A video or a PDF as a local object URL, for its still or its first page on the card, while its box is on screen. A
-   * draft kept by conversation never has one: it would hold the whole file.
-   */
-  media?: { kind: "video" | "pdf"; url: string };
-  /** Sends it again, once it failed. */
-  again?: () => void;
-}
+export { forgetComposerFiles as forgetFileDrafts, type PendingFile } from "@/lib/composer-files";
 
 const MAX_TAB_FILES = 20;
 const MAX_TAB_UPLOAD_BYTES = 100 * 1024 * 1024;
@@ -38,7 +20,7 @@ const MAX_THUMB_DECODES = 2;
 let decoding = 0;
 
 /** Decode the image only to produce a small preview. Never retain the original in an object URL. */
-export async function draftThumbnail(file: File, signal: AbortSignal): Promise<string | null> {
+export async function draftThumbnail(file: Blob, signal: AbortSignal): Promise<string | null> {
   if (signal.aborted || typeof createImageBitmap !== "function" || decoding >= MAX_THUMB_DECODES) return null;
   decoding++;
   try {
@@ -67,87 +49,127 @@ export async function draftThumbnail(file: File, signal: AbortSignal): Promise<s
   }
 }
 
-/**
- * The files waiting in each conversation's composer (a pasted picture, an attached PDF), kept in this tab's memory by
- * person and conversation (`draftKeyOf`): switching conversations and coming back finds them, an upload still going
- * included (it lands in its own conversation's box, wherever the person is).
- * A picture's thumbnail (an object URL) lives as long as the file waits there. Not written to storage: a reload
- * starts without them (the uploads are in the Drive).
- */
-const kept = new Map<string, PendingFile[]>();
-const listeners = new Map<string, Set<() => void>>();
-const NONE: PendingFile[] = [];
-/** While a file is on its way up in any conversation: closed now, the page would take it along. */
-let held: (() => void) | null = null;
+const uploaded = (files: readonly PendingFile[]): DraftFile[] =>
+  files.flatMap((f) => (f.ref ? [{ id: f.ref.id, name: f.name, size: f.size }] : []));
 
-function write(name: string, value: PendingFile[]) {
-  const before = kept.get(name) ?? NONE;
+function write(name: string, value: readonly PendingFile[]) {
+  const before = boxes.get(name);
   if (value === before) return;
-  if (value.length > 0) kept.set(name, value);
-  else kept.delete(name);
+  boxes.set(name, () => value);
   const now = new Map(value.map((f) => [f.key, f]));
   for (const f of before) {
     const current = now.get(f.key);
     if (f.preview && f.preview !== current?.preview) objectUrls.revoke(f.preview);
     if (!current) f.upload?.drop();
   }
-  for (const l of listeners.get(name) ?? []) l();
-  const uploading = [...kept.values()].some((files) => files.some((f) => f.status === "uploading"));
-  if (uploading) held ??= holdPage();
-  else {
-    held?.();
-    held = null;
-  }
+  trackDraftUploads();
 }
 
-/** Forgets every waiting file (signing out, tests). */
-export function forgetFileDrafts() {
-  for (const [name] of kept) write(name, NONE);
-}
+export type SetFileDraft = (next: PendingFile[] | ((old: readonly PendingFile[]) => readonly PendingFile[])) => void;
 
-/** Updates one conversation's waiting files, wherever the person is now (an upload finishing after they left). */
-export type SetFileDraft = (next: PendingFile[] | ((old: PendingFile[]) => PendingFile[])) => void;
-
-export function useFileDraft(userId: string, key: string) {
+/** The tab keeps active uploads. Only already uploaded ids and their display names and sizes reach browser storage. */
+export function useFileDraft(userId: string, key: string, restore?: { api: ApiClient; orgId: string; max: number }) {
   const name = `${userId}:${key}`;
-  const subscribe = useCallback(
-    (changed: () => void) => {
-      let set = listeners.get(name);
-      if (!set) {
-        set = new Set();
-        listeners.set(name, set);
-      }
-      set.add(changed);
-      return () => {
-        set.delete(changed);
-        if (set.size === 0) listeners.delete(name);
-      };
-    },
-    [name],
-  );
-  const read = useCallback(() => kept.get(name) ?? NONE, [name]);
-  const files = useSyncExternalStore(subscribe, read, read);
+  const files = boxes.use(name);
   const set: SetFileDraft = useCallback(
-    (next) => write(name, typeof next === "function" ? next(kept.get(name) ?? NONE) : next),
-    [name],
+    (next) => {
+      const current = boxes.get(name);
+      let value = typeof next === "function" ? next(current) : next;
+      if (value === current) return;
+      const before = uploaded(current);
+      const after = uploaded(value);
+      const added = filesNotIn(after, before);
+      if (added.length > 0 || after.length !== before.length) {
+        // Store only changes made here. Other tabs can have files of their own in this draft.
+        writeComposerDraftFiles(userId, key, before, after);
+        if (added.length > 0) {
+          const saved = readComposerDraft(userId, key)?.files ?? [];
+          value = value.map((f) =>
+            f.ref && added.some((a) => a.id === f.ref?.id) ? { ...f, kept: saved.some((a) => a.id === f.ref?.id) } : f,
+          );
+        }
+      }
+      write(name, value);
+    },
+    [name, userId, key],
   );
   const add = useCallback(
     (incoming: PendingFile[], perDraft: number) => {
       if (incoming.length === 0) return "added";
-      const current = kept.get(name) ?? NONE;
+      const current = boxes.get(name);
       if (current.length + incoming.length > perDraft) return "draft_full";
-      let count = 0;
-      let uploading = 0;
-      for (const draft of kept.values()) {
-        count += draft.length;
-        for (const pending of draft) if (pending.status === "uploading") uploading += pending.size;
-      }
-      for (const file of incoming) if (file.status === "uploading") uploading += file.size;
-      if (count + incoming.length > MAX_TAB_FILES || uploading > MAX_TAB_UPLOAD_BYTES) return "tab_full";
-      write(name, [...current, ...incoming]);
+      const all = [...boxes.all(), ...incoming];
+      const uploading = all.reduce((sum, f) => sum + (f.status === "uploading" && !f.ref ? f.size : 0), 0);
+      if (all.length > MAX_TAB_FILES || uploading > MAX_TAB_UPLOAD_BYTES) return "tab_full";
+      set([...current, ...incoming]);
       return "added";
     },
-    [name],
+    [name, set],
   );
+  const { api, orgId, max } = restore ?? {};
+  useLayoutEffect(() => {
+    if (!api || !orgId || !max) return;
+    const saved = () => readComposerDraft(userId, key)?.files ?? [];
+    const follow = () => {
+      const latest = saved();
+      const current = boxes.get(name);
+      const left = current.filter((f) => !f.kept || latest.some((item) => item.id === f.ref?.id));
+      if (left.length !== current.length) write(name, left);
+    };
+    follow();
+    if (!boxes.get(name).length) {
+      const back = saved().slice(0, Math.min(max, Math.max(0, MAX_TAB_FILES - boxes.all().length)));
+      const pending = back.map(({ id, name: filename, size }): PendingFile => {
+        // Each restore gets its own key. A late answer cannot update a later session, even for the same file.
+        const local = crypto.randomUUID();
+        const stop = new AbortController();
+        const update = (patch: Partial<PendingFile>) => {
+          if (!stop.signal.aborted) set((now) => now.map((f) => (f.key === local ? { ...f, ...patch } : f)));
+        };
+        const check = async () => {
+          update({ status: "uploading", again: undefined });
+          try {
+            const { version, title, content } = await answerWithin(
+              withServerTries(() => api.artifacts.get(orgId, id)),
+              SEND_ANSWER_MS,
+            );
+            if (stop.signal.aborted) return;
+            update({ status: "done", ref: { id, version, title } });
+            if (content.kind !== "file" || !isPreviewImage(content) || typeof createImageBitmap !== "function") return;
+            // The same header, decode and thumbnail budgets as a local drop. Never keep a URL to the full image.
+            const bytes = await api.artifacts.fileBlob(orgId, id, version, stop.signal).catch(() => null);
+            if (!bytes) return;
+            const preview = await draftThumbnail(bytes, stop.signal);
+            if (preview) {
+              if (stop.signal.aborted) objectUrls.revoke(preview);
+              else update({ preview });
+            }
+          } catch (error) {
+            if (stop.signal.aborted) return;
+            if (isGone(error) || (error instanceof ApiError && error.status === 403))
+              set((now) => now.filter((f) => f.key !== local));
+            else update({ status: "failed", again: check });
+          }
+        };
+        return {
+          key: local,
+          name: filename,
+          icon: fileIcon(filename),
+          size,
+          status: "uploading",
+          ref: { id },
+          kept: true,
+          again: check,
+          upload: { drop: () => stop.abort() },
+        };
+      });
+      if (pending.length) {
+        write(name, pending);
+        for (const file of pending) void file.again?.();
+      }
+    }
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, [api, orgId, max, key, name, userId, set]);
   return [files, set, add] as const;
 }

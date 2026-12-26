@@ -13,7 +13,6 @@ import type { AuthClient } from "@/auth/client";
 import { forgetComposerFiles } from "@/lib/composer-files";
 import { forgetLeftOutboxes } from "@/lib/outbox-store";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
-import { forgetFileDrafts } from "./useFileDraft";
 
 /** How long typing settles before the text is written down (the last change is also written when leaving). */
 const SAVE_DELAY_MS = 400;
@@ -65,7 +64,6 @@ export function withComposerDraftsSignOut(auth: AuthClient): AuthClient {
     ...auth,
     signOut: async () => {
       forgetComposerDrafts();
-      forgetFileDrafts();
       forgetReplyDrafts();
       forgetAllQuotes();
       forgetLeftOutboxes();

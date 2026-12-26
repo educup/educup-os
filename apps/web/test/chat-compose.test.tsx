@@ -14,6 +14,7 @@ import { backToSignIn } from "@/app/unauthorized";
 import { draftThumbnail, forgetFileDrafts, type PendingFile, useFileDraft } from "@/hooks/useFileDraft";
 import { objectUrls } from "@/lib/object-urls";
 import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { fakeThumbnails, pngHeader } from "./fakes/draft-thumbnails";
 import { barsFromTheStart, renderApp, screen, settle } from "./render";
 
 barsFromTheStart();
@@ -312,15 +313,6 @@ describe("quotes", () => {
     expect(meta.artifacts).toEqual([{ id: "f-1", version: 1, title: "a.txt" }]);
   });
 });
-
-function pngHeader(width: number, height: number) {
-  const header = new Uint8Array(24);
-  header.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
-  const view = new DataView(header.buffer);
-  view.setUint32(16, width);
-  view.setUint32(20, height);
-  return new File([header], "foto.png", { type: "image/png" });
-}
 
 describe("attachments", () => {
   test("a file dropped on the agent DM history joins that conversation and waits to send", async () => {
@@ -753,20 +745,7 @@ describe("attachments", () => {
     const revoked: string[] = [];
     const previews: Blob[] = [];
     const dimensions: number[][] = [];
-    const bitmap = globalThis.createImageBitmap;
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    const toBlob = HTMLCanvasElement.prototype.toBlob;
-    globalThis.createImageBitmap = (async () => ({ width: 2048, height: 1024, close() {} })) as never;
-    HTMLCanvasElement.prototype.getContext = function (
-      this: HTMLCanvasElement,
-      ...args: Parameters<typeof getContext>
-    ) {
-      return this.isConnected ? getContext.apply(this, args) : { drawImage() {} };
-    } as typeof getContext;
-    HTMLCanvasElement.prototype.toBlob = function (callback) {
-      dimensions.push([this.width, this.height]);
-      callback(new Blob(["small preview"], { type: "image/webp" }));
-    };
+    const restore = fakeThumbnails(dimensions);
     objectUrls.create = (blob) => {
       previews.push(blob);
       return "blob:local-1";
@@ -794,9 +773,7 @@ describe("attachments", () => {
     } finally {
       objectUrls.create = realCreate;
       objectUrls.revoke = realRevoke;
-      globalThis.createImageBitmap = bitmap;
-      HTMLCanvasElement.prototype.getContext = getContext;
-      HTMLCanvasElement.prototype.toBlob = toBlob;
+      restore();
     }
   });
 
@@ -820,7 +797,7 @@ describe("attachments", () => {
     await settle(6);
     expect(asks()).toBe(false);
     const film = new File(["film"], "show.mp4", { type: "video/mp4" });
-    Object.defineProperty(film, "size", { value: 200 * 1024 ** 2 });
+    Object.defineProperty(film, "size", { value: 100 * 1024 ** 2 });
     await act(async () => fireEvent.paste(composer(), { clipboardData: { files: [film] } }));
     await settle(4);
     expect(asks()).toBe(true);
@@ -835,6 +812,7 @@ describe("attachments", () => {
   });
 
   test("files wait in their own conversation while another is open, and one still going up lands there", async () => {
+    const restore = fakeThumbnails();
     const realCreate = objectUrls.create;
     const realRevoke = objectUrls.revoke;
     const revoked: string[] = [];
@@ -860,7 +838,7 @@ describe("attachments", () => {
         await act(async () => r.router.navigate({ to: `/org/${ORG_ID}/c/${id}`, search }));
         await settle(6);
       };
-      const shot = new File(["png"], "foto.png", { type: "image/png" });
+      const shot = pngHeader(2048, 1024);
       await act(async () => fireEvent.paste(composer(), { clipboardData: { files: [shot] } }));
       await settle(4);
       const card = () => queryVisible(".ac-composer__file");
@@ -885,6 +863,7 @@ describe("attachments", () => {
       expect(post?.args[2]).toMatchObject({ attachments: [expect.any(String)] });
       expect([card() === null, revoked]).toEqual([true, ["blob:local-1"]]);
     } finally {
+      restore();
       objectUrls.create = realCreate;
       objectUrls.revoke = realRevoke;
     }

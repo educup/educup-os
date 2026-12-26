@@ -1,6 +1,7 @@
 import type { ArtifactRef } from "@agenteschat/client";
 import { createDraftFiles } from "@agenteschat/client/lib/draft-files";
 import type { IconName } from "@agenteschat/ui";
+import { holdPage } from "./leave-guard";
 import { objectUrls } from "./object-urls";
 
 /** A file picked for the next message or comment: uploading, uploaded (with its Drive ref) or failed. */
@@ -19,8 +20,10 @@ export interface PendingFile {
   ref?: ArtifactRef;
   /** Its conversation's draft has it (not where the browser refuses to store): a reload brings it back. */
   kept?: boolean;
-  /** The file itself until it is uploaded, to send it again after a failure. */
-  file?: File;
+  /** While the connection is away, or the upload can be retried. */
+  waiting?: boolean;
+  upload?: { drop: () => void };
+  again?: () => void;
 }
 
 /**
@@ -29,22 +32,26 @@ export interface PendingFile {
  */
 export const boxes = createDraftFiles<PendingFile>();
 
-/** What is on its way, by its key: a file taken out of its box stops going up. */
-export const sending = new Map<string, AbortController>();
+/** An upload may outlive the visible conversation. A server check for a saved file can start over. */
+let held: (() => void) | null = null;
+export function trackDraftUploads() {
+  if (boxes.any((f) => f.status === "uploading" && !f.ref)) held ??= holdPage();
+  else {
+    held?.();
+    held = null;
+  }
+}
 
 /** Thumbnails and the files behind stills and first pages are object URLs: freed when a file leaves its box. */
 export function freeLooks(f: PendingFile) {
   for (const url of [f.preview, f.media?.url]) if (url) objectUrls.revoke(url);
 }
 
-/** The file drawn as its paper, its object URLs freed. */
-export function withoutLooks(f: PendingFile): PendingFile {
-  freeLooks(f);
-  return { ...f, preview: undefined, media: undefined };
-}
-
-/** Every conversation's files, let go: what was going up stops. */
+/** Every conversation's files, let go: what was going up stops. Storage is cleared separately on sign-out. */
 export function forgetComposerFiles() {
-  for (const stop of sending.values()) stop.abort();
-  for (const f of boxes.clear()) freeLooks(f);
+  for (const f of boxes.clear()) {
+    freeLooks(f);
+    f.upload?.drop();
+  }
+  trackDraftUploads();
 }

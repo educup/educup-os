@@ -10,6 +10,7 @@ import { reloadWouldCut } from "@/lib/app-version";
 import { objectUrls } from "@/lib/object-urls";
 import { storage } from "@/lib/storage";
 import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { fakeThumbnails, pngHeader } from "./fakes/draft-thumbnails";
 import { renderApp, screen, settle } from "./render";
 
 // What I type and don't send stays in this browser: switching conversations or reloading keeps it.
@@ -70,6 +71,7 @@ const reloaded = async (api: ApiClient, id = ENG_ID) => {
 const notes = () => new File(["oi"], "notas.txt", { type: "text/plain" });
 
 test("a file attached and not sent is there again after a reload, with the text, and goes with the message", async () => {
+  const restore = fakeThumbnails();
   const realCreate = objectUrls.create;
   objectUrls.create = () => "blob:local-1";
   try {
@@ -77,7 +79,8 @@ test("a file attached and not sent is there again after a reload, with the text,
     const api = createFakeApi(state);
     await reloaded(api);
     await type(box("Mensagem para #eng"), "olha esse print");
-    await attach(new File([new Uint8Array([137, 80, 78, 71])], "print.png", { type: "image/png" }));
+    await attach(pngHeader(2048, 1024, "print.png"));
+    expect(kept().files).toEqual([{ id: expect.any(String), name: "print.png", size: 24 }]);
     await reloaded(api);
     expect(box("Mensagem para #eng").value).toBe("olha esse print");
     expect(card()?.dataset.status).toBe("done");
@@ -92,6 +95,7 @@ test("a file attached and not sent is there again after a reload, with the text,
     await wait(500);
     expect(localStorage.getItem(BOOK)).toBeNull();
   } finally {
+    restore();
     objectUrls.create = realCreate;
   }
 });

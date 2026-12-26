@@ -301,6 +301,7 @@ import {
   DialogBody,
   DialogFooter,
   DialogSearchList,
+  type DroppedFolder,
   EmptyState,
   EventPillAction,
   Field,
@@ -612,7 +613,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useEscAgain } from "@/hooks/useEscAgain";
 import { isFetchingKey, useFetchingWhile } from "@/hooks/useFetchingWhile";
 import { draftThumbnail, type PendingFile, useFileDraft } from "@/hooks/useFileDraft";
-import { useFileDrop } from "@/hooks/useFileDrop";
+import { useFileDrop, useFolderRefused } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
 import { useMessageEdit } from "@/hooks/useMessageEdit";
@@ -3207,14 +3208,20 @@ function ChannelView({
 
   // Files for the next message: uploaded to the Drive (this channel) right away; sending waits for them. They wait in
   // this conversation's box while the person is elsewhere, as its text does (`useFileDraft`).
-  const [files, setFiles, reserveFiles] = useFileDraft(me.user.id, draftKeyOf(channel.id, thread?.id));
+  const [files, setFiles, reserveFiles] = useFileDraft(me.user.id, draftKeyOf(channel.id, thread?.id), {
+    api,
+    orgId: org.id,
+    max: MAX_ATTACHMENTS,
+  });
   // The box's files a voice take carried, by their uploaded ids: "Apagar gravação" puts them back.
   const sentWithVoice = useRef(new Map<string, PendingFile>());
   const uploadFailed = useUploadFailed();
   const maxFileBytes = useMaxFileBytes();
   // Thumbnails are object URLs: freed when a file leaves the composer (`useFileDraft`).
   const dropFiles = (keep: (f: PendingFile) => boolean) => setFiles((prev) => prev.filter(keep));
-  const addFiles = (list: File[]) => {
+  const folderRefused = useFolderRefused();
+  const addFiles = (list: File[], folder?: DroppedFolder) => {
+    if (folderRefused(folder, list.length, MAX_ATTACHMENTS - files.length)) return;
     for (const file of list) {
       if (!fitsUpload(file, maxFileBytes)) {
         toast.show(t("files.tooLarge", { name: file.name, max: formatBytes(i18n.language, maxFileBytes) }), "error");

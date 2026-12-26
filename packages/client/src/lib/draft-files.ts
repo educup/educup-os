@@ -25,6 +25,8 @@ export function createDraftFiles<F>() {
       else if (!lists.delete(key)) return;
       changed();
     },
+    /** A snapshot across boxes, for the tab's total file and upload limits. */
+    all: (): readonly F[] => [...lists.values()].flat(),
     /** Whether any composer holds a file `which` picks. */
     any: (which: (file: F) => boolean) => [...lists.values()].some((files) => files.some(which)),
     /** Empties every composer; answers what was in them. */
