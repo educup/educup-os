@@ -80,6 +80,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { useNoticesElsewhere } from "@/hooks/useNoticesElsewhere";
 import { holdReload } from "@/lib/app-version";
 import { useToast } from "@/lib/toast";
 import { useStorePart, useValueStore, type ValueStore } from "@/lib/value-store";
@@ -304,6 +305,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     useCallback(() => store.get().callId, [store]),
   );
   useRingWindow(ringing?.since ?? null);
+  useNoticesElsewhere(orgId);
   const shown = useMemo(createShownCalls, []);
   const markShown = shown.mark;
 
