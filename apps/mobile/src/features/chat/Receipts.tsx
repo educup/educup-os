@@ -341,7 +341,7 @@ function UndoScheduled({ action: a, channelId }: { action: AgentAction; channelI
   return (
     <View style={styles.acts}>
       <RowAction
-        label={t("agentActions.approval.undo")}
+        label={t("agentActions.undo")}
         disabled={undo.isPending}
         onPress={() => undo.mutate(a.id, { onError: (error) => toast({ title: errorText(t, error), icon: "x" }) })}
       />

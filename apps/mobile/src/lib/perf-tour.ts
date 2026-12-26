@@ -20,13 +20,13 @@ const conversation = (n: number): TourStep[] => [
 
 const tab = (name: string, place: BarTab): TourStep => ({ name: `tab.${name}`, go: "tab", place });
 
-/** Agents, Inbox and Drive, Conversas between them, then Agents again once drawn. */
+/** Agents, Inbox and More, Conversas between them, then Agents again once drawn. */
 export const TOUR: readonly TourStep[] = [
   ...conversation(1),
   ...conversation(2),
   tab("agents", "agents"),
   tab("activity", "activity"),
-  tab("drive", "drive"),
+  tab("more", "more"),
   tab("chats", "chats"),
   tab("agents2", "agents"),
   tab("chats2", "chats"),

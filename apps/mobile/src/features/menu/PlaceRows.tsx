@@ -10,11 +10,11 @@ import { useOrg } from "@/providers/org";
 import { Count, haptics, Icon, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { motion } from "@/ui/theme";
-import { openIssuesWithMe, type WorkRow } from "../me/logic";
+import { openIssuesWithMe } from "../me/logic";
 import { useMeId } from "../shared/hooks";
 import { UnreadDot } from "../shared/parts";
 import { useTasksUnreadMarks, useThreadMarks } from "../shared/queries";
-import { menuPlaces, PLACES } from "./logic";
+import { type MenuPlace, menuPlaces, PLACES } from "./logic";
 import { END_ICON, EndWords, Lagged, MenuRow, PlaceIcon, type Way } from "./rows";
 
 /** "More" unfolded, folded, or on its way back: its rows fade while the list comes up, then leave. */
@@ -30,7 +30,7 @@ const UNFOLDS = new Keyframe({
 });
 
 /** Nothing left out: the places in sight are always there, whatever the workspace holds. */
-const NONE: ReadonlySet<WorkRow> = new Set();
+const NONE: ReadonlySet<MenuPlace> = new Set();
 
 /**
  * The places of the workspace you are in, the most opened first, with what each holds now in quiet words; the rest unfold
@@ -58,7 +58,7 @@ export function PlaceRows({
   const { t } = useTranslation();
   const { org } = useOrg();
   const { first } = menuPlaces({ personal: isPersonal(org), gone: NONE });
-  const row = (place: WorkRow) => (
+  const row = (place: MenuPlace) => (
     <MenuRow
       look="place"
       lead={<PlaceIcon name={PLACES[place].icon} />}
@@ -106,7 +106,7 @@ function MoreRows({
 }: {
   leaving: boolean;
   onLayout: (e: LayoutChangeEvent) => void;
-  row: (place: WorkRow) => ReactNode;
+  row: (place: MenuPlace) => ReactNode;
 }) {
   const { reducedMotion } = useTheme();
   const { org, orgId } = useOrg();
@@ -114,7 +114,7 @@ function MoreRows({
   const code = Boolean(useOverview(orgId).data?.code);
   const archived = (useArchivedChannels(orgId).data?.length ?? 0) > 0;
   const more = useMemo(() => {
-    const gone = new Set<WorkRow>();
+    const gone = new Set<MenuPlace>();
     if (!reads) gone.add("skills");
     if (!code) gone.add("code");
     if (!archived) gone.add("archived");
@@ -163,7 +163,7 @@ function Arrow({ up }: { up: boolean }) {
 }
 
 /** What a place holds now, each read where it is shown. */
-function PlaceEnd({ place }: { place: WorkRow }) {
+function PlaceEnd({ place }: { place: MenuPlace }) {
   if (place === "issues") return <IssuesEnd />;
   if (place === "threads") return <ThreadsEnd />;
   if (place === "archived") return <ArchivedEnd />;

@@ -10,6 +10,7 @@ import { os } from "@/ui/Text";
 import { type TabGlyph, tabGlyphKey } from "@/ui/tabGlyphs";
 import { tabGlyphFamily } from "@/ui/tabIcons";
 import { useTheme } from "@/ui/theme";
+import { usePreferences } from "../workspace/preferences";
 import { androidTabLabels, keepsOwnInsets } from "./logic";
 
 /**
@@ -22,7 +23,6 @@ export const TABS: {
   glyph: TabGlyph;
   label: string;
   sf?: { default: SFSymbolName; selected: SFSymbolName };
-  role?: "search";
 }[] = [
   {
     name: "(chats)",
@@ -31,9 +31,7 @@ export const TABS: {
     // The app's chat bubble, in the system's own drawing.
     sf: { default: "bubble.left", selected: "bubble.left.fill" },
   },
-  // The workspace's files, named as the Drive is everywhere, in the folder the system's Files app draws. Threads gave
-  // it this place: their list is pushed from You › Work (ADR 0035, addendum of 2026-11-29).
-  { name: "drive", glyph: "drive", label: "mobile.drive.title", sf: { default: "folder", selected: "folder.fill" } },
+  { name: "home", glyph: "home", label: "mobile.workspace.home", sf: { default: "house", selected: "house.fill" } },
   { name: "agents", glyph: "agents", label: "mobile.tabs.agents" },
   {
     name: "activity",
@@ -41,14 +39,11 @@ export const TABS: {
     label: "mobile.tabs.activity",
     sf: { default: "tray", selected: "tray.fill" },
   },
-  // The search role: on iOS 26 the round button apart at the bar's end (like Music); a plain tab on Android. The
-  // magnifier never fills, as the system's search tab.
   {
-    name: "search",
-    glyph: "search",
-    label: "mobile.tabs.search",
-    sf: { default: "magnifyingglass", selected: "magnifyingglass" },
-    role: "search",
+    name: "more",
+    glyph: "more",
+    label: "mobile.workspace.more",
+    sf: { default: "ellipsis.circle", selected: "ellipsis.circle.fill" },
   },
 ];
 
@@ -103,6 +98,7 @@ export const SystemTabBar = memo(function SystemTabBar({
   hidden = false,
   host,
 }: SystemTabBarProps) {
+  const { tabs, hideHome } = usePreferences();
   const { t } = useTranslation();
   const { colors, scheme } = useTheme();
   const { width, fontScale } = useWindowDimensions();
@@ -118,7 +114,7 @@ export const SystemTabBar = memo(function SystemTabBar({
       ANDROID
         ? {
             iconColor: { default: colors.muted, selected: colors.ink },
-            labelStyle: androidTabLabels(colors, width / TABS.length, fontScale),
+            labelStyle: androidTabLabels(colors, width / (tabs.length - (hideHome ? 1 : 0)), fontScale),
             surface: colors.chrome,
             indicator: colors.tonal,
             badge: androidTabBadge(scheme, colors),
@@ -134,7 +130,7 @@ export const SystemTabBar = memo(function SystemTabBar({
             ripple: colors.plate,
             content: { backgroundColor: colors.bg },
           },
-    [colors, scheme, width, fontScale],
+    [colors, scheme, width, fontScale, tabs.length, hideHome],
   );
   // What is handed here goes to the tabs' native view as it is, a ref too (which the library's types leave out).
   const view = useMemo(() => ({ ref: host }) as NativeTabsProps["unstable_nativeProps"] & object, [host]);
@@ -159,15 +155,17 @@ export const SystemTabBar = memo(function SystemTabBar({
           <AccessoryLine />
         </NativeTabs.BottomAccessory>
       ) : null}
-      {TABS.map((tab) => {
+      {tabs.map((name) => {
+        const tab = TABS.find((t) => t.glyph === name);
+        if (!tab) return null;
         const label = t(tab.label);
         const count = counts[tab.name] ?? 0;
         const badge = tabBadge(count);
         return (
           <NativeTabs.Trigger
+            hidden={tab.name === "home" && !!hideHome}
             key={tab.name}
             name={tab.name}
-            {...(tab.role ? { role: tab.role } : {})}
             accessibilityLabel={badge ? t("mobile.tabs.withCount", { label, count }) : label}
             contentStyle={look.content}
             disableAutomaticContentInsets={keepsOwnInsets(os, tab.name)}

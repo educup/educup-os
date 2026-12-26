@@ -116,6 +116,8 @@ const NATIVE_DARK: Partial<ThemeColors> = {
   line2: "rgba(255, 255, 255, 0.17)",
   lineStrong: "#7c7c83",
   ink: "#f1f1f3",
+  // On the native bubble this keeps 3:1 against its fill and 4.5:1 against the ink.
+  selectionAndroid: "#2b71b0",
   ink2: "#cdcdd3",
   muted: "#9d9da4",
   faint: "#8e8e95",

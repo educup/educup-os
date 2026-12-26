@@ -28,15 +28,8 @@ const BarSources = memo(function BarSources({ onChange }: { onChange: (now: BarN
   return null;
 });
 
-/**
- * Conversas (the home), Drive (the workspace's files), Agentes and Caixa (`activity`: the inbox, ADR 0218), the same
- * in a team's and a personal workspace (ADR 0159), each a stack with a native header, held by the system's tabs, and
- * the search over all of them. Threads and missions have no place of their own since the Drive took theirs (ADR 0035,
- * addendum of 2026-11-29): the menu under Conversas and You have them.
- *
- * On a phone the bar at their foot is ours (`AppTabs`): the search's field over the places. A wide window (an iPad, an
- * unfolded iPhone Duo) keeps the system's own, where the search is a tab too.
- */
+/** The phone bar and the native wide bar share the same saved workspace order, visibility and badges.
+ * Search has its own field on the phone. Drive and search links push over the current tab. */
 export default function TabsLayout() {
   const [now, setNow] = useState(QUIET);
   return (

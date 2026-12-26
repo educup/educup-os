@@ -1170,6 +1170,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                   <GroupedRow key="usage" icon="chart" {...ai.usage} chevron onPress={() => openAgentUsage(id)} />
                 </>
               ) : null}
+              {emailRow && !agent?.external ? <GroupedRow key="email" {...emailRow} /> : null}
               {/* Someone else's personal agent: its configuration, never its memory (ADR 0283 §2). */}
               {memoryOff || agent?.external ? null : (
                 <GroupedRow

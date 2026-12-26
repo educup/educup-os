@@ -6,7 +6,7 @@ const { ActivityScreen } = await import("../../src/features/activity/ActivityScr
 
 const FILTERS = [
   "Filter by source",
-  "Waiting for you",
+  "Waiting on you",
   "Mentions",
   "Updates",
   "Unread",
@@ -91,7 +91,7 @@ test("a routine whose agent's AI can't run on its computer says so, never that i
       latest: { title: id, text: "Studio Mac", ...latest },
     });
   state.notifications = [stalled("Backup", {}), stalled("Digest", { reason: "waiting_ai" })];
-  await show(<ActivityScreen />, { state });
+  await show(<ActivityScreen />, { state, params: { filter: "all" } });
   expect(words().split("Routine waiting for the computer")).toHaveLength(2);
   expect(words().split("Waiting: the agent's AI can't run on the computer")).toHaveLength(2);
 });

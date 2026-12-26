@@ -115,7 +115,8 @@ export function titleScale(y: number): number {
 }
 
 /** Each place the menu opens, a screen pushed over the tabs, with the words and the icon it has in Você. */
-export const PLACES: Record<WorkRow, { label: string; icon: IconName; href: string }> = {
+export type MenuPlace = WorkRow | "threads";
+export const PLACES: Record<MenuPlace, { label: string; icon: IconName; href: string }> = {
   issues: { label: "mobile.me.issues", icon: "checkc", href: "/issues" },
   missions: { label: "shell.missions", icon: "flag", href: "/conversations/missions" },
   routines: { label: "routines.title", icon: "clock", href: "/routines" },
@@ -133,18 +134,18 @@ export const PLACES: Record<WorkRow, { label: string; icon: IconName; href: stri
 };
 
 /** What the menu lists in sight, the most opened first: what the bar at the foot of the tabs doesn't have. */
-const IN_SIGHT: readonly WorkRow[] = ["issues", "threads", "calendar", "dashboards", "store", "members"];
+const IN_SIGHT: readonly MenuPlace[] = ["issues", "threads", "calendar", "dashboards", "store", "members"];
 
 /**
  * The menu's places, those in sight and the rest under "More": Você's work rows, whole, so everything is one pull and a
  * tap away. A personal workspace has its people in Settings and its team here (ADR 0159). `gone`: the ones there is
  * nothing in for this person now (no archived channel, no code session).
  */
-export function menuPlaces({ personal, gone }: { personal: boolean; gone: ReadonlySet<WorkRow> }): {
-  first: WorkRow[];
-  more: WorkRow[];
+export function menuPlaces({ personal, gone }: { personal: boolean; gone: ReadonlySet<MenuPlace> }): {
+  first: MenuPlace[];
+  more: MenuPlace[];
 } {
-  const shown = (place: WorkRow) => !gone.has(place);
+  const shown = (place: MenuPlace) => !gone.has(place);
   const first = IN_SIGHT.map((place) => (place === "members" && personal ? "team" : place)).filter(shown);
   return { first, more: workRows(personal).filter((place) => shown(place) && !first.includes(place)) };
 }

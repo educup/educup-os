@@ -1273,13 +1273,7 @@ function Chat({
                               // A DM's intro before its first message (the right hand's greeting, a new agent's checklist): below
                               // the bar, above the box, its buttons answering the first tap while the keyboard is up, the
                               // keyboard going with a drag and its last rows reachable above it.
-                              const introScroll = {
-                                contentContainerStyle: { paddingTop: headerHeight, paddingBottom: dockHeight },
-                                scrollIndicatorInsets: { top: headerHeight, bottom: dockHeight },
-                                keyboardShouldPersistTaps: "handled" as const,
-                                keyboardDismissMode: "interactive" as const,
-                                automaticallyAdjustKeyboardInsets: true,
-                              };
+                              const introScroll = overDock(headerHeight, dockHeight);
                               return (
                                 <View style={StyleSheet.absoluteFill}>
                                   {!readable ? (
@@ -1342,14 +1336,26 @@ function Chat({
                     {/* The messages on their way, or the list still placing itself at its end: their shape, never a blank screen. */}
                     <DockRoom dock={dock}>
                       {(dockHeight) => (
-                        <ChatSkeleton
-                          look={rowLook}
-                          top={hasPin ? 0 : headerHeight}
-                          bottom={dockHeight}
-                          up={skeleton && !unanswered}
-                          drawing={!loading}
-                          shown={showList ? listShown : undefined}
-                        />
+                        <>
+                          <ChatSkeleton
+                            look={rowLook}
+                            top={hasPin ? 0 : headerHeight}
+                            bottom={dockHeight}
+                            up={skeleton && !unanswered}
+                            drawing={!loading}
+                            shown={showList ? listShown : undefined}
+                          />
+                          {unanswered ? (
+                            <NoAnswer
+                              read={
+                                threadId ? keys.thread(orgId, channelId, threadId) : keys.messages(orgId, channelId)
+                              }
+                              error={read.error}
+                              top={hasPin ? 0 : headerHeight}
+                              bottom={dockHeight}
+                            />
+                          ) : null}
+                        </>
                       )}
                     </DockRoom>
                     {underBar}

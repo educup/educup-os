@@ -195,12 +195,12 @@ test("a link that is looked up first, to this workspace, opens over what isn't s
   expect(field("Title").value).toBe("Ship it");
 
   // To a place of the app, which the form stands over: the form asks, with itself in front.
-  const drive = () => go(`/link?org=${ORG_ID}&tap=${taps++}&to=${encodeURIComponent("/drive")}`);
-  await drive();
+  const home = () => go(`/link?org=${ORG_ID}&tap=${taps++}&to=${encodeURIComponent("/home")}`);
+  await home();
   await press("Keep editing");
   expect([asking(), field("Title").value]).toEqual([0, "Ship it"]);
-  await drive();
+  await home();
   await press("Discard");
-  expect([asking(), phone.opened.at(-1)]).toEqual([0, "/drive"]);
+  expect([asking(), phone.opened.at(-1)]).toEqual([0, "/home"]);
   expect(on().queryByLabelText("Title")).toBeNull();
 });

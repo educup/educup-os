@@ -275,7 +275,7 @@ describe("what a press opens in the last message", () => {
   };
 
   test("a routine's report opens so too, and the list follows its end again once it is closed there", async () => {
-    const state = seedState();
+    const state = withChatPrefs(seedState(), { channelStyle: "comfortable" });
     const report = message({
       body: "three errors, one by one",
       author: { type: "agent", id: ADA_ID },
@@ -295,7 +295,7 @@ describe("what a press opens in the last message", () => {
   });
 
   test("so does what a routine said earlier in the day, opened in its line", async () => {
-    const state = seedState();
+    const state = withChatPrefs(seedState(), { channelStyle: "comfortable" });
     const routine = { id: "rt-1", name: "Errors" };
     state.messages = ["Two errors.", "None left."].map((title) =>
       message({

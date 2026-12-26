@@ -165,10 +165,13 @@ describe("the mark of who read a message", () => {
       },
     });
     // In bubbles each message has its own beside its time: the last one's.
-    const mark = on().getAllByRole("button", { name: /Seen/ }).at(-1) as Element;
+    const marks = on().getAllByRole("button", { name: /Seen/ });
+    const mark = (prefs.dmStyle === "comfortable" ? marks.filter(seen) : marks).at(-1) as Element;
     // The one at rest; where the words hold none, the one a pull shows.
     const said = on().getAllByText(timeOf(state.messages.at(-1) as Message));
-    return { mark, time: (said.filter(seen).at(-1) ?? said.at(-1)) as Element };
+    // A run can have several messages in one minute. Find the time that goes with this receipt.
+    const neighbor = said.find((time) => time.parentElement?.contains(mark));
+    return { mark, time: (neighbor ?? said.filter(seen).at(-1) ?? said.at(-1)) as Element };
   }
   const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
@@ -399,7 +402,7 @@ describe("a finger on a message", () => {
     "the message goes back where its row ends up, and that shows once there: %s",
     async (_what, picked, gap, ...at) => {
       const [before, meanwhile, after, waits] = at;
-      const state = seedState();
+      const state = withChatPrefs(seedState(), { channelStyle: "comfortable" });
       state.messages = [message({ body: "words of João" })];
       await openChat({ state, server: pinning(state), over: <HoldMenu /> });
       chatList.gap = gap;

@@ -4,17 +4,23 @@ import type { OS } from "@/ui/type-scale";
 
 /**
  * The bar at the foot of the phone's tabs (ADR 0035, addendum of 2026-12-22): the search's field, "New" at its end,
- * over the four places. Its measures, where each place stands and which one a finger is on, when the places step aside
+ * over the visible places. Its measures, where each place stands and which one a finger is on, when the places step aside
  * for a list being read, and how the field rides the keyboard. Pure, so the tests read the rules; what the UI thread asks
  * on a frame is a worklet.
  */
 
 /** The places, left to right. The search has the field. */
-export const BAR_TABS = ["chats", "drive", "agents", "activity"] as const satisfies readonly TabGlyph[];
+export const BAR_TABS = ["chats", "home", "agents", "activity", "more"] as const satisfies readonly TabGlyph[];
 export type BarTab = (typeof BAR_TABS)[number];
 const LAST = BAR_TABS.length - 1;
 
-const HREF: Record<BarTab, string> = { chats: "/", drive: "/drive", agents: "/agents", activity: "/activity" };
+const HREF: Record<BarTab, string> = {
+  chats: "/",
+  home: "/home",
+  more: "/more",
+  agents: "/agents",
+  activity: "/activity",
+};
 
 /** A place's root, for a link. */
 export const barHref = (tab: BarTab): string => HREF[tab];
@@ -22,7 +28,8 @@ export const barHref = (tab: BarTab): string => HREF[tab];
 /** A place's own route among the tabs (its folder under `(tabs)`), which the bar asks them for (`useGoToPlace`). */
 export const BAR_ROUTE = {
   chats: "(chats)",
-  drive: "drive",
+  home: "home",
+  more: "more",
   agents: "agents",
   activity: "activity",
 } as const satisfies Record<BarTab, string>;
@@ -34,7 +41,7 @@ export const BAR_ROUTE = {
 export const BAR = {
   side: 20,
   field: 48,
-  plate: { width: 66, height: 40 },
+  plate: { width: 56, height: 40 },
   step: 80,
   /** Between the field and the places, and between the field and the keyboard. */
   gap: 8,
@@ -67,14 +74,16 @@ export const barRoom = (os: OS, inset: number, parts: BarParts): number =>
 
 /** Where the places stand across a screen: the first one's middle, and how far the next is. */
 export interface Places {
+  last: number;
   first: number;
   step: number;
 }
 
 /** On a narrow screen they come closer, the outer ones never past the field's ends. */
-export function placesAcross(width: number): Places {
-  const step = Math.min(BAR.step, (width - 2 * BAR.side - BAR.plate.width) / LAST);
-  return { first: width / 2 - (step * LAST) / 2, step };
+export function placesAcross(width: number, count: number = BAR_TABS.length): Places {
+  const last = Math.max(1, count - 1);
+  const step = Math.min(BAR.step, (width - 2 * BAR.side - BAR.plate.width) / last);
+  return { first: width / 2 - (step * last) / 2, step, last };
 }
 
 /** How far past the outer places a finger still pulls the plate, in places. */
@@ -85,14 +94,14 @@ export function placeUnder(x: number, at: Places): number {
   "worklet";
   const place = (x - at.first) / at.step;
   if (place < 0) return (GIVE * place) / (1 - place);
-  if (place > LAST) return LAST + (GIVE * (place - LAST)) / (1 + place - LAST);
+  if (place > at.last) return at.last + (GIVE * (place - at.last)) / (1 + place - at.last);
   return place;
 }
 
 /** The place the plate would settle on from `aim`. */
-export function nearestPlace(aim: number): number {
+export function nearestPlace(aim: number, at?: Places): number {
   "worklet";
-  return Math.max(0, Math.min(LAST, Math.round(aim)));
+  return Math.max(0, Math.min(at?.last ?? LAST, Math.round(aim)));
 }
 
 /** How lit the place `i` is with the plate at `aim`: whole under it, gone a place away. */

@@ -6,6 +6,7 @@ import { CallTop } from "@/features/calls/CallBar";
 import { CONVERSATION, conversationSlide } from "@/features/chats/home-push";
 import { noteScreenMove } from "@/features/lightbox/screen";
 import { isStill, STILL_PARAM } from "@/features/links/landing";
+import { useLastPage } from "@/features/me/useStart";
 import { ScreenError } from "@/features/shared/ScreenError";
 import { type AndroidTabs, androidStackProps, type NativeStackRoute, noteCovered } from "@/lib/nav";
 import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
@@ -85,6 +86,7 @@ const CODING_GROUPED_ROUTES = [
  * in without its slide.
  */
 export default function AppScreens() {
+  useLastPage();
   const defaults = useScreenOptions();
   const [tabsShown] = useState<AndroidTabs>(() => ({ current: false, covered: new Set() }));
   const listeners = useMemo(

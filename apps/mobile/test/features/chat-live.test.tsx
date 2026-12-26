@@ -3,7 +3,7 @@ import { type ApiClient, ApiError, type ChannelEvent } from "@agenteschat/client
 import { useState } from "react";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { QueryClientProvider } from "../../../web/node_modules/@tanstack/react-query";
-import { seedDm } from "../../../web/test/fake-api";
+import { comfortable, seedDm } from "../../../web/test/fake-api";
 import { above, connect, live, message, moveTo, openChat, pass, running, say, sockets, toMe } from "../chat";
 import { given, styleOf } from "../native";
 import {
@@ -328,7 +328,7 @@ test("kept from agents in this channel: said over the field when I send, then un
 });
 
 test("an agent at work: one line with its step and the one stop, its name where the bar doesn't say it; Send held stops it too", async () => {
-  const state = seedState();
+  const state = comfortable(seedState());
   const dm = seedDm(state, { type: "agent", id: ADA_ID });
   await openChat({ state, channelId: dm });
   await type(/^Message/, "nobody at work");

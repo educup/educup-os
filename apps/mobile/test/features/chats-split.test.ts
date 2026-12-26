@@ -119,7 +119,8 @@ describe("Conversas in two panes (ADR 0212)", () => {
     expect(top).toContain("const LIST_OPTIONS = { headerShown: true };");
     // The handoff watches in both sizes: it is what moves the conversation between them.
     expect(top).toContain("<SplitHandoff wide={wide} />");
-    expect(top).toMatch(/\) : \(\s*<SheetHostProvider>\s*<Home \/>\s*<\/SheetHostProvider>\s*\)\}/);
+    expect(top).toMatch(/<SheetHostProvider>\s*<UnreadRows>\s*<Home \/>\s*<\/UnreadRows>\s*<\/SheetHostProvider>/);
+    expect(top).toContain("{wide ? <ChatsSplit list={home} /> : home}");
     const split = src("chats/ChatsSplit.tsx");
     expect(split).toContain(
       '<ChatSplit store={chatSplit} list={list} testID="chats-split" empty={t("mobile.chats.splitEmpty")} />',
@@ -172,7 +173,7 @@ describe("Conversas in two panes (ADR 0212)", () => {
       /else if \(opener && r\.channelId\) \{\s*const chat = chatOfRow\(r\);\s*if \(chat\) opener\.open\(chat\);/,
     );
     // No preview to peek at: the conversation opens next to the list, the long press is the row's menu.
-    expect(rows).toContain('const peeks = Platform.OS === "ios" && peekHref !== null && !opener && !inSheet;');
+    expect(rows).toContain('const peeks = Platform.OS === "ios" && peekHref !== null && !opener;');
     // The right hand's field, a new DM, another channel and the start page open there too.
     expect(src("right-hand/Pin.tsx")).toContain(
       "else if (opener) opener.open({ channelId: row.channelId, threadId: null });",

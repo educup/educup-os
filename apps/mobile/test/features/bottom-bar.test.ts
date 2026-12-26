@@ -25,7 +25,7 @@ import {
 } from "../../src/features/tabs/bar";
 import { keepsOwnInsets } from "../../src/features/tabs/logic";
 
-// The bar at the foot of the phone's tabs (ADR 0035, addendum of 2026-12-22): the search's field over the four places.
+// The bar at the foot of the phone's tabs (ADR 0035, addendum of 2026-12-22): the search's field over the five places.
 
 /** A list read in steps: where it stood after each, and what the bar did. */
 function read(ys: readonly number[], end = 4000, from: Fold = IN_PLACE): Fold {
@@ -57,7 +57,7 @@ describe("where the bar's parts stand", () => {
     expect(own("android")).toEqual([]);
   });
 
-  test("the four places stand in the middle, as far from one side as from the other, on every phone's width", () => {
+  test("the five places stand in the middle, as far from one side as from the other, on every phone's width", () => {
     for (const width of [320, 360, 375, 390, 402, 430, 440]) {
       const { first, step } = placesAcross(width);
       const last = first + step * (BAR_TABS.length - 1);
@@ -73,7 +73,7 @@ describe("where the bar's parts stand", () => {
     for (const tabs of ["(app)/(main)/(tabs)", "preview/(app)/(tabs)"])
       for (const tab of BAR_TABS)
         expect(existsSync(join(import.meta.dir, "../../app", tabs, BAR_ROUTE[tab], "index.tsx"))).toBe(true);
-    expect(BAR_TABS.map(barHref)).toEqual(["/", "/drive", "/agents", "/activity"]);
+    expect(BAR_TABS.map(barHref)).toEqual(["/", "/home", "/agents", "/activity", "/more"]);
   });
 });
 
@@ -86,12 +86,15 @@ describe("a finger on the places", () => {
     const [before, after] = [placeUnder(0, at), placeUnder(402, at)];
     expect(before).toBeLessThan(0);
     expect(before).toBeGreaterThan(-0.3);
-    expect(after).toBeGreaterThan(3);
-    expect(after).toBeLessThan(3.3);
+    expect(after).toBeGreaterThan(4);
+    expect(after).toBeLessThan(4.3);
   });
 
   test("it settles on the nearest, never past the ends", () => {
-    expect([-0.2, 0.4, 0.6, 2.4, 3.2].map(nearestPlace)).toEqual([0, 0, 1, 2, 3]);
+    expect([-0.2, 0.4, 0.6, 2.4, 3.2, 4.9].map((aim) => nearestPlace(aim, at))).toEqual([0, 0, 1, 2, 3, 4]);
+    const hidden = placesAcross(320, 4);
+    expect(nearestPlace(placeUnder(320, hidden), hidden)).toBe(3);
+    expect(hidden.first * 2 + hidden.step * 3).toBeCloseTo(320, 6);
   });
 
   test("the plate lights the place it is on and the next one as it comes, two halves of one light", () => {

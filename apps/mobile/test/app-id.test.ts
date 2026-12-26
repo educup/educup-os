@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..");
-const DEFAULT = "chat.agentes.app";
+const DEFAULT = "io.educup.os";
 
 /** The config as `expo prebuild` resolves it with this environment: `app.config.ts` reads it once, as it loads. */
 function resolve(env: { APP_ID?: string; APP_VARIANT?: string }) {

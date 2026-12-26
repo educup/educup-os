@@ -89,11 +89,11 @@ test("two quick taps on a place take the one being left nowhere, and one drawn o
   control.onTop(() => {
     tops++;
   });
-  await press("Drive");
-  await press("Drive");
+  await press("Home");
+  await press("Home");
   expect(tops).toBe(0);
   await press("Agents");
-  await act(async () => control.arrive("drive"));
+  await act(async () => control.arrive("home"));
   expect(control.get().tab).toBe("chats");
   await act(async () => control.arrive("agents"));
   expect(control.get().tab).toBe("agents");

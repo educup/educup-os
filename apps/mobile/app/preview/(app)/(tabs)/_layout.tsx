@@ -38,7 +38,7 @@ const TOURS: Record<string, TourStep[]> = {
     { name: "bar-rest", ms: 3600 },
     { name: "bar-reading", ms: 4200, run: () => stage.scroll?.current?.scrollTo({ y: 420, animated: true }) },
     { name: "bar-end", ms: 4200, run: () => stage.scroll?.current?.scrollToEnd({ animated: true }) },
-    { name: "bar-drive", ms: 4200, run: tap("drive") },
+    { name: "bar-more", ms: 4200, run: tap("more") },
     { name: "bar-agents", ms: 4200, run: tap("agents") },
     { name: "bar-inbox", ms: 4200, run: tap("activity") },
     { name: "bar-chats", ms: 4200, run: tap("chats") },

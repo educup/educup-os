@@ -11,7 +11,6 @@ import { tooLongToSend } from "@agenteschat/client/lib/message-length";
  * on Android too, where there is no places menu.
  */
 const TEAM_WORK = [
-  "threads",
   "issues",
   "missions",
   "routines",
@@ -31,7 +30,6 @@ const PERSONAL_WORK = [
   "routines",
   "calendar",
   "issues",
-  "threads",
   "missions",
   "code",
   "store",

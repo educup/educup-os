@@ -28,7 +28,7 @@ function routePaths(): Map<string, string[]> {
 
 describe("the phone's Drive folders", () => {
   test("a folder is its own screen: the route passes it, the screen lists its folders, its path and its files", () => {
-    expect(read("app/(app)/(main,sheet)/folder/[id].tsx")).toContain("return <DriveScreen key={id} folderId={id} />;");
+    expect(read("app/(app)/(main)/folder/[id].tsx")).toContain("return <DriveScreen key={id} folderId={id} />;");
     const screen = read("src/features/drive/DriveScreen.tsx");
     expect(screen).toContain("{here ? <FolderPath trail={trail} /> : null}");
     expect(screen).toContain(
@@ -44,7 +44,7 @@ describe("the phone's Drive folders", () => {
     expect(screen).toContain('can(org, "administrator") && (!folderId || here)');
     expect(screen).toContain("<ShareDriveSheet folder={here} onClose={sheet.close} />");
     expect(screen).toContain("actions={add ? [...share, add] : share}");
-    expect(screen).toContain("actions={add ? [...share, add] : [...share, ...header.actions]}");
+    expect(screen).toContain("actions={add && !atFoot ? [...share, add] : [...share, ...header.actions]}");
   });
 
   test("a long press on a file or a folder opens its actions, as the web's right click", () => {
@@ -112,8 +112,8 @@ describe("Drive is reached from More", () => {
     expect(featureKeysEn.drive.title).toBe("Drive");
     expect(featureKeysPtBR.drive.title).toBe("Drive");
     // Its stack under the Drive's own large title; its root drawn once shown, with "Ver no Drive"'s file outlined.
-    expect(read("app/(app)/(main,sheet)/drive/_layout.tsx")).toContain('<TabStack title={t("mobile.drive.title")} />');
-    expect(read("app/(app)/(main,sheet)/drive/index.tsx")).toContain(
+    expect(read("app/(app)/(main)/drive/_layout.tsx")).toContain('<TabStack title={t("mobile.drive.title")} />');
+    expect(read("app/(app)/(main)/drive/index.tsx")).toContain(
       "const { artifact } = useLocalSearchParams<{ artifact?: string }>();",
     );
     expect(TAB_ROOTS).not.toContain("/drive");
@@ -143,7 +143,7 @@ describe("Drive is reached from More", () => {
     expect(pushedByDefault("folder/[id]")).toBe(true);
     const paths = routePaths();
     expect(paths.get("/drive")).toEqual([join("(app)", "(main)", "drive", "index.tsx")]);
-    expect(paths.get("/folder/[x]")).toEqual([join("(app)", "(main,sheet)", "folder", "[id].tsx")]);
+    expect(paths.get("/folder/[x]")).toEqual([join("(app)", "(main)", "folder", "[id].tsx")]);
     expect([...paths].filter(([, files]) => files.length > 1)).toEqual([]);
   });
 });

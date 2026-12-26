@@ -46,9 +46,9 @@ import { openPage } from "../ai/parts";
 import { confirmAction, Uploading } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOwnsAgent } from "../shared/hooks";
-import { FocusLive, goBack, MentionCount, PushedHeader, UnreadDot } from "../shared/parts";
+import { FocusLive, goBack, MentionCount, PushedHeader } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
-import { useTasksUnreadMarks, useThreadMarks } from "../shared/queries";
+import { useTasksUnreadMarks } from "../shared/queries";
 import { RowWorkingLine } from "../shared/RowWorkingLine";
 import { PageSplitScreen, type SplitPages, useLitPage, useOpenPage } from "../shared/SplitPanes";
 import { useMyPerson, usePresenceOf } from "../status/hooks";
@@ -218,7 +218,6 @@ function MePage() {
   const withMe = openIssuesWithMe(issues.data, meId);
   // Mentions of me not read in a task's conversation: the red badge before the value, as on Conversas.
   const tasksUnread = useTasksUnreadMarks();
-  const threadMarks = useThreadMarks();
   // Threads and missions waiting on me: red on their row, as on the web's Threads entry; only unread replies, a dot.
 
   // The app's version and its build ("0.1.0 (104)"): what someone reporting a problem reads out.
@@ -251,27 +250,6 @@ function MePage() {
         {...(tasksUnread.mentions > 0 ? { valueLeading: <MentionCount count={tasksUnread.mentions} /> } : {})}
         chevron
         onPress={() => open("/issues")}
-      />
-    ),
-    threads: (
-      <GroupedRow
-        key="threads"
-        icon="reply"
-        label={t("mobile.threads.title")}
-        {...(threadMarks.waiting > 0
-          ? {
-              valueLeading: (
-                <MentionCount
-                  count={threadMarks.waiting}
-                  said={t("notifications.summaryWaiting", { count: threadMarks.waiting })}
-                />
-              ),
-            }
-          : threadMarks.unread > 0
-            ? { valueLeading: <UnreadDot said={t("shell.unreadThreads", { count: threadMarks.unread })} /> }
-            : {})}
-        chevron
-        onPress={() => open("/conversations/threads")}
       />
     ),
     missions: (

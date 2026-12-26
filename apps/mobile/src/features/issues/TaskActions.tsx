@@ -89,7 +89,7 @@ export function TaskQuickSheet({ issue, onSelect }: { issue: Issue; onSelect: (i
       <GroupedList>
         <GroupedRow
           icon="right"
-          label={t("issues.conversation.open")}
+          label={t("issues.openConversation")}
           onPress={() => sheet.close(() => router.push(`/issues/${i.number}`))}
         />
         <GroupedRow icon="copy" label={t("contextMenu.copyLink")} onPress={() => sheet.close(() => copy(i))} />

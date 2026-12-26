@@ -555,7 +555,7 @@ describe("dashboards in links, notifications and routines", () => {
   });
 
   test("Dashboards is a screen pushed from the home, never a tab; navigation glyphs stay available", () => {
-    const app = join(import.meta.dir, "..", "..", "app", "(app)", "(main,sheet)");
+    const app = join(import.meta.dir, "..", "..", "app", "(app)", "(main)");
     expect(existsSync(join(app, "dashboards.tsx"))).toBe(true);
     expect(existsSync(join(app, "(tabs)", "dashboards"))).toBe(false);
     expect(pushedByDefault("dashboards")).toBe(true);

@@ -11,10 +11,10 @@ import { rippleOf } from "@/ui/ripple";
 import { tabGlyphSvg } from "@/ui/tabGlyphs";
 import { useTheme } from "@/ui/theme";
 import { stage } from "../preview/stage";
+import { usePreferences } from "../workspace/preferences";
 import {
   BAR,
   BAR_ROUTE,
-  BAR_TABS,
   type BarParts,
   type BarTab,
   litAt,
@@ -32,7 +32,8 @@ const ANDROID = Platform.OS === "android";
 
 const LABEL: Record<BarTab, string> = {
   chats: "mobile.tabs.chats",
-  drive: "mobile.drive.title",
+  home: "mobile.workspace.home",
+  more: "mobile.workspace.more",
   agents: "mobile.tabs.agents",
   activity: "mobile.tabs.activity",
 };
@@ -52,7 +53,7 @@ const HELD = 0.07;
 const STEPS_DOWN = 8;
 
 /**
- * The four places under the search's field: one plate that goes to the place picked, its glyph filled as the plate
+ * The visible places under the search's field: one plate that goes to the place picked, its glyph filled as the plate
  * reaches it. A finger that slides along them takes the plate with it, a tick at each place, and lets go on the one it
  * wants. No words under them: a screen reader says each one, with what is new there. A dot says it to the eye, on the
  * places you are not on.
@@ -77,8 +78,10 @@ export const BarPlaces = memo(function BarPlaces({
   const draw = useRef<((place: BarTab) => void) | null>(null);
   const tab = useBarState(control, (s) => s.tab);
   const away = useBarState(control, (s) => s.searching || s.folded);
-  const at = useMemo(() => placesAcross(width), [width]);
-  const on = tab === null ? -1 : BAR_TABS.indexOf(tab);
+  const { tabs, hideHome } = usePreferences();
+  const places = useMemo(() => tabs.filter((name) => name !== "home" || !hideHome), [tabs, hideHome]);
+  const at = useMemo(() => placesAcross(width, places.length), [width, places.length]);
+  const on = tab === null ? -1 : places.indexOf(tab);
 
   // Where the plate is, in places, and between which two it goes.
   const aim = useSharedValue(Math.max(0, on));
@@ -115,7 +118,7 @@ export const BarPlaces = memo(function BarPlaces({
   // left out, or that one came back into view on the way.
   const go = useCallback(
     (i: number) => {
-      const place = BAR_TABS[i];
+      const place = places[i];
       if (!place || i === front.current) return;
       front.current = i;
       const late = control.ask(place);
@@ -123,9 +126,10 @@ export const BarPlaces = memo(function BarPlaces({
       if (late) goTo(place);
       else draw.current?.(place);
     },
-    [control, goTo],
+    [control, goTo, places],
   );
   const pick = (i: number) => {
+    if (i < 0) return;
     if (i === front.current) {
       control.toTop();
       return;
@@ -140,11 +144,11 @@ export const BarPlaces = memo(function BarPlaces({
   tapped.current = pick;
   useEffect(() => {
     if (!PERF_BENCH) return;
-    stage.place = (place) => tapped.current(BAR_TABS.indexOf(place));
+    stage.place = (place) => tapped.current(places.indexOf(place));
     return () => {
       stage.place = null;
     };
-  }, []);
+  }, [places]);
   const slide = useMemo((): PanGestureConfig => {
     return {
       enabled: !away,
@@ -152,7 +156,7 @@ export const BarPlaces = memo(function BarPlaces({
       failOffsetY: [-2 * HOLDS_AT, 2 * HOLDS_AT],
       onActivate: () => {
         "worklet";
-        over.set(nearestPlace(aim.get()));
+        over.set(nearestPlace(aim.get(), at));
         if (!reducedMotion) held.set(withSpring(1, FOLLOWS));
       },
       onUpdate: (e) => {
@@ -160,8 +164,8 @@ export const BarPlaces = memo(function BarPlaces({
         const under = placeUnder(e.x, at);
         from.set(under);
         to.set(under);
-        aim.set(reducedMotion ? nearestPlace(under) : withSpring(under, FOLLOWS));
-        const next = nearestPlace(under);
+        aim.set(reducedMotion ? nearestPlace(under, at) : withSpring(under, FOLLOWS));
+        const next = nearestPlace(under, at);
         if (next === over.get()) return;
         over.set(next);
         scheduleOnRN(haptics.selection);
@@ -169,7 +173,7 @@ export const BarPlaces = memo(function BarPlaces({
       onDeactivate: (e) => {
         "worklet";
         held.set(withSpring(0, FOLLOWS));
-        const goes = nearestPlace(placeUnder(e.x, at));
+        const goes = nearestPlace(placeUnder(e.x, at), at);
         from.set(aim.get());
         to.set(goes);
         aim.set(reducedMotion ? goes : withSpring(goes, GOES));
@@ -215,7 +219,7 @@ export const BarPlaces = memo(function BarPlaces({
             style={[styles.plate, { bottom: parts.places, backgroundColor: colors.tonal }, plate]}
           />
         )}
-        {BAR_TABS.map((place, i) => {
+        {places.map((place, i) => {
           const count = counts[place] ?? 0;
           const label = t(LABEL[place]);
           return (

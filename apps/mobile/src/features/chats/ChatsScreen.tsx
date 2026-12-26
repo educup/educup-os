@@ -52,6 +52,7 @@ import { SetupNotice } from "../computer/SetupWait";
 import { foldClock, useTellsDrawn } from "../launch/fold";
 import { LOGO_LOOK, pageAt } from "../launch/logic";
 import { chatHref } from "../links/logic";
+import { useOpenConversation } from "../me/useStart";
 import { useMenuFrame } from "../menu/PullToMenu";
 import { WorkspaceTitle } from "../menu/WorkspaceTitle";
 import { useOpenDm } from "../new/useOpenDm";
@@ -268,6 +269,7 @@ function HomeFocus({
     });
     return () => sub.remove();
   }, [focused, filtered, onWhole]);
+  useOpenConversation(focused);
   // A team just made from Lodi's card: its conversations come in once, the next time Conversas shows.
   useEffect(() => {
     if (!focused) return;

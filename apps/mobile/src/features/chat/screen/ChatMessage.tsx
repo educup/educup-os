@@ -188,32 +188,39 @@ export const ChatMessage = memo(function ChatMessage({
   // Held still, it lifts over the conversation (ADR 0339). A message still on its way is held too: its menu holds
   // what works before the server has it.
   const hold = useMessageHold({ list, context: menu, mine: m.author.id === meId, enabled: !m.deletedAt });
-  const row = (
-    <MessageRow
-      message={m}
-      grouped={item.grouped}
-      run={runPosition(item.grouped, item.continued ?? false)}
-      above={item.above}
-      aboveThread={aboveThread}
-      works={item.works}
-      before={item.before}
-      elsewhere={item.elsewhere}
-      linedTasks={item.linedTasks}
-      answeredChoiceId={item.answeredChoiceId}
-      meId={meId}
-      thread={thread}
-      replying={replying}
-      inThread={isThread}
-      canReply={canReply}
-      {...(hold.open ? { onLongPress: hold.open } : {})}
-      onRetry={hands.onRetry}
-      onDiscard={hands.onDiscard}
-      onQuote={hands.onQuote}
-      receipt={markReceipt}
-      seenBy={m.delivery?.readAt ? seenBy : undefined}
-      showDelivery={Boolean(seenBy)}
-    />
-  );
+  // Keep a folded report in the same gesture and selection context as a full message.
+  const row =
+    !m.deletedAt && (item.stack === "first" || item.stack === "line") ? (
+      <ReportRow message={m} headTime={item.headTime} lit={lit} onLongPress={hold.open} />
+    ) : (
+      <MessageRow
+        message={m}
+        grouped={item.grouped}
+        run={runPosition(item.grouped, item.continued ?? false)}
+        above={item.above}
+        aboveThread={aboveThread}
+        works={item.works}
+        before={item.before}
+        elsewhere={item.elsewhere}
+        linedTasks={item.linedTasks}
+        answeredChoiceId={item.answeredChoiceId}
+        meId={meId}
+        thread={thread}
+        replying={replying}
+        inThread={isThread}
+        canReply={canReply}
+        {...(hold.open ? { onLongPress: hold.open } : {})}
+        onRetry={hands.onRetry}
+        onDiscard={hands.onDiscard}
+        onQuote={hands.onQuote}
+        receipt={markReceipt}
+        seenBy={m.delivery?.readAt ? seenBy : undefined}
+        showDelivery={Boolean(seenBy)}
+        tail={tail}
+        lit={lit && routine !== null}
+        reportAsked={reportAsked}
+      />
+    );
   const box = useRef<ComponentRef<typeof View>>(null);
   const passage = useLitPassage(m.id, lit, useTheme().reducedMotion, box, hands.onPassage);
   const parts = (

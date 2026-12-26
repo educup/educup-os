@@ -3,7 +3,7 @@
  * helpers (`@/ui/navigation`) and the tests share them. No imports, so anything may use it without a cycle.
  */
 
-/** The tabs' roots: Conversas, Drive, Agentes, Caixa and Buscar. */
+/** The tabs' roots: Chats, Home, Agents, Inbox and More. */
 export const TAB_ROOTS = ["/", "/home", "/agents", "/activity", "/more"] as const;
 
 /** The signed-out side's start: like the tabs, it sits at the bottom of its stack. */

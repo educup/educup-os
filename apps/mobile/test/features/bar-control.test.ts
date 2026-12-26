@@ -20,9 +20,9 @@ describe("the bar at the tabs' foot", () => {
     bar.close();
     expect(told()).toBe(1);
     stop();
-    bar.arrive("drive");
+    bar.arrive("home");
     expect(told()).toBe(1);
-    expect(bar.get().tab).toBe("drive");
+    expect(bar.get().tab).toBe("home");
   });
 
   test("another place closes the search, whole and with no words; a screen closed over the same place keeps it", () => {
@@ -39,16 +39,16 @@ describe("the bar at the tabs' foot", () => {
 
   test("Android's Back, pressed while a place is being drawn, leaves the bar at the place it went back to", () => {
     const { bar } = watched();
-    bar.arrive("drive");
+    bar.arrive("home");
     bar.ask("agents");
     bar.arrive("chats");
     bar.drawn("agents");
     expect(bar.get().tab).toBe("chats");
     // Another place asked for meanwhile is still to come: the one drawn on the way to it isn't in front.
-    bar.ask("drive");
+    bar.ask("home");
     bar.ask("activity");
-    bar.arrive("drive");
-    bar.drawn("drive");
+    bar.arrive("home");
+    bar.drawn("home");
     expect(bar.get().tab).toBe("chats");
     bar.arrive("activity");
     expect(bar.get().tab).toBe("activity");
@@ -103,12 +103,12 @@ describe("the bar at the tabs' foot", () => {
   test("the root that leaves after the next one came takes back only what is its own", () => {
     const { bar } = watched();
     const ran: string[] = [];
-    const drive = bar.offer({ label: "Novo arquivo", disabled: false }, () => ran.push("file"));
-    const driveTop = bar.onTop(() => ran.push("drive top"));
+    const home = bar.offer({ label: "Novo arquivo", disabled: false }, () => ran.push("file"));
+    const homeTop = bar.onTop(() => ran.push("home top"));
     const agents = bar.offer({ label: "Criar agente", disabled: false }, () => ran.push("agent"));
     const agentsTop = bar.onTop(() => ran.push("agents top"));
-    drive();
-    driveTop();
+    home();
+    homeTop();
     bar.create(() => ran.push("app"));
     bar.toTop();
     expect(ran).toEqual(["agent", "agents top"]);

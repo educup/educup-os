@@ -140,7 +140,7 @@ describe("what the menu lists", () => {
     for (const personal of [true, false]) {
       const listed = everything({ personal, gone: NONE });
       expect(new Set(listed).size).toBe(listed.length);
-      expect(new Set(listed)).toEqual(new Set(workRows(personal)));
+      expect(new Set(listed)).toEqual(new Set([...workRows(personal), "threads"]));
     }
   });
 
