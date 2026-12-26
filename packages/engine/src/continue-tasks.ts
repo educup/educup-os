@@ -10,6 +10,7 @@ import { continuedTranscript, type Transcript } from "./executor";
 import { getMessage, insertMessage } from "./messages";
 import { type AnswerNowDeps, announceRestart, answerable, restartRuns } from "./no-ai";
 import { requireActiveMembership } from "./organizations";
+import { audienceFirst } from "./personal-agents/gate";
 import { type AgentRun, addRunStep, replyThreadOf, wentOnSql } from "./runs";
 import { assertAgentsOn, standingRefusal } from "./standing";
 import { runStretchOf } from "./stretch";
@@ -103,6 +104,7 @@ async function goOnFrom(deps: AnswerNowDeps, userId: string, stopped: AgentRun):
   const transcript = continuedTranscript(await withActionsRun(db, carried), `[${asked}]`, true);
   transcript.request = carried.request ?? trigger.body;
   const run = await db.transaction(async (tx) => {
+    await audienceFirst(tx, stopped.id);
     const own = and(eq(agentRuns.orgId, stopped.orgId), eq(agentRuns.id, stopped.id));
     // Off its message first, on its own id: a second press finds it moved.
     const [moved] = await tx
