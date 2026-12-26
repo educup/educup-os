@@ -26,7 +26,7 @@ import { caches } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
-import { cutText } from "./format";
+import { cutText, withoutEmbedded } from "./format";
 import { getMessage } from "./messages";
 import { can, type Membership, requireActiveMembership } from "./organizations";
 import { maySql } from "./permissions";
@@ -34,13 +34,12 @@ import {
   enqueueIndex,
   MIN_TEXT_RANK,
   type QueryEmbedding,
-  registerDocumentBuilder,
-  registerReindexSource,
   removeIndexedSources,
   type SearchDeps,
   type SearchModelSource,
   searchVisible,
 } from "./search";
+import { registerDocumentBuilder, registerReindexSource } from "./search-builders";
 import { type Audience, adminChannelSql, taskSeenSql } from "./task-access";
 import { quotedUntrusted } from "./untrusted";
 import {
@@ -710,6 +709,8 @@ function plainPage(body: string, title: string) {
   let text = body;
   if (text.startsWith("---\n")) text = text.replace(/^---\n[\s\S]*?\n---\n?/, "");
   if (text.includes("```")) text = text.replace(/```[\s\S]*?```/g, " ");
+  // Bound the link and markdown scans even when a long page begins with an unclosed link.
+  text = withoutEmbedded(text).slice(0, 8_000);
   if (text.includes("#")) text = withoutTitle(text, title);
   if (text.includes("["))
     text = text
@@ -3225,7 +3226,12 @@ export async function wikiHitsForAgent<T extends { kind: string; sourceId: strin
 ): Promise<T[]> {
   const ids = hits.filter((h) => h.kind === "wiki").map((h) => h.sourceId);
   if (ids.length === 0) return hits;
-  const seen = await visibleIds(db, actor, ids);
+  // A stale index can return a page that has since been trashed or restricted.
+  const rows = await db
+    .select({ id: wikiPages.id })
+    .from(wikiPages)
+    .where(and(inArray(wikiPages.id, ids), isNull(wikiPages.deletedAt), visibleTo(actor)));
+  const seen = new Set(rows.map((r) => r.id));
   return hits.filter((h) => h.kind !== "wiki" || seen.has(h.sourceId));
 }
 

@@ -479,10 +479,14 @@ describe("each read answers with what every member may read, and nothing else", 
       ["message", all.message],
     ] as const;
     for (const [kind, of] of kinds) {
-      // Each is there to be left out.
+      // Search already removes deleted files and archived memories. Live access also rechecks
+      // the other stale hits in the index before exposing anything in the mailbox.
       const at = { orgId: w.f.org.id, visibleChannelIds: [], limit: 20, text: WORD, kinds: [kind] };
       const found = (await searchVisible(w.f.context, at)).map((h) => h.sourceId);
-      expect(found.sort()).toEqual(Object.values(of).sort());
+      const indexed = Object.entries(of).flatMap(([name, id]) =>
+        (kind === "file" && name === "keptDeleted") || (kind === "context_item" && name === "keptArchived") ? [] : [id],
+      );
+      expect(found.sort()).toEqual(indexed.sort());
       const got = await w.call(ctx, "search_context", { query: WORD, kinds: [kind], limit: 20 });
       expect(got).toMatchObject({ asked: false, isError: false });
       for (const label of shown(of)) expect(got.text).toContain(label);

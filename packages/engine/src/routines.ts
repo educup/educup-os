@@ -2016,7 +2016,9 @@ async function syncConnector(
   const url = deps.hooks ? await liveHookUrl(deps.db, deps.hooks, hook) : null;
   // Registering is an action in the connection's account: never for a routine its person didn't make.
   const registers = row.active && next && (await connectorRefusal(deps.db, row, next.connectionId)) === null;
-  await syncConnectorTrigger(deps.db, deps.connectors, { ...row, active: Boolean(registers) }, url, next);
+  // Undo may already be inside a transaction. Look up the connector and register its hook on the same handle.
+  const connectors = deps.connectors && { ...deps.connectors, db: deps.db };
+  await syncConnectorTrigger(deps.db, connectors, { ...row, active: Boolean(registers) }, url, next);
 }
 
 /** Why `row`'s creator may not wait on the connection's events (`connectorNotYours`); null: they may. */
@@ -2375,6 +2377,9 @@ export async function updateRoutine(
   // A GitHub routine's repositories must be its agent's.
   const eventFilter = patch.trigger !== undefined ? set.eventFilter : current.eventFilter;
   const event = patch.trigger !== undefined ? set.event : current.event;
+  await requireHearingsOwner(db, actorId, current, { event, target });
+  if (event === "telegram.message" && (patch.trigger !== undefined || set.agentId))
+    await checkTelegramTrigger(db, orgId, agentId, current.createdByUserId);
   if (eventFilter && isGitHubPrEvent(event) && (patch.trigger !== undefined || set.agentId)) {
     await checkGitHubFilter(db, orgId, agentId, githubFilterOf(eventFilter));
   }

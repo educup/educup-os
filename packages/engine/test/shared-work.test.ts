@@ -22,6 +22,13 @@ const REVIEWED: Record<string, string> = {
   "packages/engine/src/surfaces/pictures.ts drawing": "a drawing: no database in it",
   "packages/engine/src/personal-agents/computer.ts admitted": "waited for before the change opens its transaction",
   "packages/engine/src/connectors/connections.ts refreshing": "a call to a connector, which holds no transaction",
+  "packages/engine/src/calls/meeting-google.ts reading":
+    "per-meeting calendar refresh starts and completes its own database work outside its callers' transactions",
+  "packages/engine/src/coding/links.ts reading":
+    "refreshing a linked session is a route or watcher operation outside a transaction",
+  "packages/engine/src/coding/sessions.ts syncing": "the coding watcher serializes its own polls outside transactions",
+  "packages/engine/src/coding/t3.ts projects":
+    "caches the coding provider's project list, with no local database access",
   "packages/engine/src/git/machine.ts syncing": "a tool's own wait, outside any transaction",
   "packages/adapters/src/web-push.ts signingKeys": "a key imported: no database in it",
   "packages/providers/src/vercel.ts endpoints": "the provider's answer: no database in it",

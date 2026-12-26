@@ -17,7 +17,8 @@ import {
 import { personalActivityVisibleSql } from "./audience";
 import { caches } from "./cache";
 import { personalAgentOwners } from "./personal-agents/activity";
-import { agentSearchChannels, enqueueIndex, registerDocumentBuilder, registerReindexSource } from "./search";
+import { agentSearchChannels, enqueueIndex } from "./search";
+import { registerDocumentBuilder, registerReindexSource } from "./search-builders";
 import { maskCredentials } from "./tool-detail";
 import { opensPullRequest, toolKind } from "./tools/run-policy";
 import type { ToolDefinition } from "./tools/types";

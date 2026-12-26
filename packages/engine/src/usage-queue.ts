@@ -255,7 +255,7 @@ export async function usageQueue(db: Database, viewerId: string, orgId: string, 
   };
   const read = !budget && head?.waitKey ? await readPlan(head.waitKey) : null;
   let resetsAt: string | null = null;
-  for (const wait of ordered) {
+  for (const wait of line) {
     if (!wait.resetsAt) continue;
     // Older plan waits can have inherited a different account's date when their line was retimed.
     if (

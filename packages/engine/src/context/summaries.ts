@@ -918,7 +918,10 @@ export async function ensurePeriodSummary(
     messages: [],
     history: threadHistory(
       rows
-        .map((m) => `${isTrustedMessage(m) ? "" : "[untrusted] "}${neutralizeUntrusted(cutText(m.body, 500))}`)
+        .map(
+          (m) =>
+            `${isTrustedMessage(m) ? "" : "[untrusted] "}${asOneEntry(neutralizeUntrusted(cutText(contentOf(m), 500)))}`,
+        )
         .join("\n"),
     ),
     maxTokens: 4096,

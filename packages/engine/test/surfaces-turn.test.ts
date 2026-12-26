@@ -6,6 +6,7 @@ import {
   buildRunContext,
   computerPrompt,
   createAgent,
+  createArtifact,
   createContextToolSource,
   createOrganization,
   createRole,
@@ -962,7 +963,12 @@ describe("the last talk in the chat a message came from (ADR 0187 §16)", () => 
     await said("the secret plan", "surface", { confidential: true }, ago(3 * DAY - 2 * MIN));
     const gone = await said("never mind this", "surface", {}, ago(3 * DAY - 3 * MIN));
     await f.db.update(schema.messages).set({ deletedAt: new Date() }).where(eq(schema.messages.id, gone.id));
-    const file = crypto.randomUUID();
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, (await lodi()).id);
+    const { id: file } = await createArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      channelId: dm.id,
+      title: "The price list",
+      content: { kind: "document", markdown: "The price list" },
+    });
     await answered("", true, ago(3 * DAY - 4 * MIN), { artifacts: [{ id: file, title: "The price list" }] });
     await answered("The guest list is ready.", false, ago(DAY));
     const text = (await blockOf(await said("and this one?", "surface"), { expand: true }))?.text ?? "";
@@ -1006,8 +1012,9 @@ describe("the last talk in the chat a message came from (ADR 0187 §16)", () => 
 
   test("no block with a quote, from the app, an MCP app, or a surface answered in the app; and no query for the last three", async () => {
     await pricesThenGuests(4);
+    const original = await answered("The price list", true, ago(DAY));
     const quoted = await said("this one?", "surface", {
-      replyTo: { messageId: crypto.randomUUID(), excerpt: "The price list" },
+      replyTo: { messageId: original.id, excerpt: original.body },
     });
     expect(await blockOf(quoted)).toBeUndefined();
 

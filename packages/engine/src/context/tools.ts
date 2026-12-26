@@ -335,12 +335,24 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
       return { channels: [...(await publicChannelIds(ctx.db, ctx.orgId, searched))], own: null, asker: null };
     }
     const reader = await rightHandReader(ctx);
-    if (reader)
-      return { channels: await personReach(ctx.db, ctx.orgId, reader), own: null, asker: null, personal: null };
+    if (reader) {
+      const reach = await personReach(ctx.db, ctx.orgId, reader);
+      const apart = (await callAuthority(ctx))?.apart;
+      return {
+        channels: apart ? reach.filter((id) => id !== ctx.channelId) : reach,
+        own: null,
+        asker: null,
+        personal: null,
+      };
+    }
     // A personal agent reads its owner's reach, narrowed for where its answer is read (ADR 0283 §5): never the asker's
     // DM from elsewhere, nor code sessions of its own.
     const personal = await personalScopeOf(ctx.db, ctx);
-    if (personal) return { channels: personal.channels, own: personal.channels, asker: null, personal };
+    if (personal) {
+      const apart = (await callAuthority(ctx))?.apart;
+      const channels = apart ? personal.channels.filter((id) => id !== ctx.channelId) : personal.channels;
+      return { channels, own: channels, asker: null, personal };
+    }
     const [searched, sessions, asker] = await Promise.all([
       agentSearchChannels(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId, { runId: ctx.runId }),
       ctx.background ? [] : sessionChannelsReadByAll(ctx.db, ctx.orgId, ctx.agentId, ctx.channelId),
@@ -968,7 +980,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         } else if (str(input.message)) {
           const id = messageIdOf(str(input.message), ctx.orgId);
           const [m] = id ? await describeMessages(ctx.db, ctx.orgId, [id]) : [];
-          if (!m) return notFound;
+          if (!m || (ctx.everyMember && isConfidential(m.meta))) return notFound;
           // The message this conversation's agent message was sent because of, read by the person it answers; the
           // conversation a code session was opened from, read around it by the session's agent (ADR 0215 §11).
           if (!allowed.includes(m.channelId)) {
@@ -1003,12 +1015,17 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             [id].filter((v) => UUID.test(v)),
             { roots: true },
           );
-          if (
-            !root ||
-            (!allowed.includes(root.channelId) && (personal || (await originReadable(ctx, root)) !== "conversation"))
-          )
-            return notFound;
-          place = { channelId: root.channelId, threadId: root.threadId ?? root.id };
+          if (root) {
+            if (ctx.everyMember && isConfidential(root.meta)) return notFound;
+            if (!allowed.includes(root.channelId)) {
+              if (personal) return notFound;
+              if ((await originReadable(ctx, root)) !== "conversation") return unreadable(root.channelId);
+            }
+            place = { channelId: root.channelId, threadId: root.threadId ?? root.id };
+          } else if (allowed.includes(id)) {
+            // A DM has no channel name. Its id is accepted only within this run's current reach.
+            place = { channelId: id, threadId: null };
+          } else return notFound;
         } else if (!allowed.includes(ctx.channelId)) return notFound;
         const scope = and(
           eq(messages.orgId, ctx.orgId),
@@ -1047,14 +1064,14 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           const mine = await Promise.all(rows.map((m) => dm.ofMessages([m.id])));
           rows = rows.filter((_, i) => mine[i]);
         }
-        // A personal agent never reads a confidential thread (ADR 0283 §5): its messages are left out, stubs included.
-        if (personal) {
+        // A personal agent and a reader acting for the whole workspace see no confidential threads, stubs included.
+        if (personal || ctx.everyMember) {
           const sealed = await confidentialMessageIds(
             ctx.db,
             ctx.orgId,
             rows.map((m) => m.id),
           );
-          rows = rows.filter((m) => !sealed.has(m.id));
+          rows = rows.filter((m) => !sealed.has(m.id) && !isConfidential(m.meta));
         }
         // Held words (ADR 0283 §13): only where they fit this run, which keeps their audience; otherwise left out.
         const fits = await admitHeldMessages(
@@ -1369,7 +1386,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               // among its sources when it keeps an audience.
               sourceIds: [
                 ...(held ? item.sourceIds : []),
-                ctx.triggerMessageId,
+                sourceId,
                 ...(item.agentId && (held || ruleByRun) ? [ctx.runId] : []),
               ],
               channelIds: item.kind === "rule" ? [] : [...new Set([...item.channelIds, ctx.channelId])],

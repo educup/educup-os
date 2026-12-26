@@ -250,7 +250,7 @@ export async function addReaction(
   options: { goAhead?: boolean } = {},
 ) {
   const message = await getMessage(db, orgId, messageId);
-  if (!message || message.deletedAt) throw new NotFoundError("Message not found");
+  if (!message || message.deletedAt || missedCallText(message.meta)) throw new NotFoundError("Message not found");
   const access = await requireChannelAccess(db, userId, orgId, message.channelId);
   const { channel } = access;
   await requireDmContact(db, orgId, channel);

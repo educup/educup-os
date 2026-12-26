@@ -639,11 +639,13 @@ describe("a step at work when the email moves", () => {
         .select()
         .from(schema.agentRunSteps)
         .where(sql`${schema.agentRunSteps.runId} = ${item.runId} and ${schema.agentRunSteps.kind} = 'tool_result'`);
-      const said = steps.map((s) => s.data as { name: string; content: string });
-      expect(said.find((s) => s.name === "read_wiki_page")?.content).toContain("moved to Spam");
-      expect(said.find((s) => s.name === "mail_own_reply")?.content).toContain(
-        back ? "moved to Spam" : "no such email",
-      );
+      // Closed email work retains tool status, never the body of a refused read or reply.
+      const said = steps.map((s) => s.data as { name: string; content?: string });
+      for (const name of ["read_wiki_page", "mail_own_reply"]) {
+        const stopped = said.find((s) => s.name === name);
+        expect(stopped).toMatchObject({ isError: true, pruned: true });
+        expect(stopped).not.toHaveProperty("content");
+      }
       expect(await answersTo(item)).toEqual([back ? 1 : 0]);
       if (!back) await spam(item, false);
       await w.drain();

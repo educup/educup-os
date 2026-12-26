@@ -719,6 +719,7 @@ async function promoteCluster(deps: ContextDeps, orgId: string, agentId: string,
     .orderBy(desc(contextUsage.createdAt))
     .limit(1);
   await db.transaction(async (tx) => {
+    await requireAsRead(tx, orgId, cluster);
     // The skill is made of these notes: the gate on what they were made of (R10 a, thirty-first round).
     await standingWriteGate(
       tx,
@@ -813,7 +814,8 @@ export async function shareAcrossAgents(deps: ContextDeps, orgId: string) {
   for (const group of groups.values()) {
     if (new Set(group.map((g) => g.agentId)).size < 2) continue;
     const newest = [...group].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0] as ContextItem;
-    const joined = await db.transaction(async (tx) => {
+    const joined = db.transaction(async (tx) => {
+      await requireAsRead(tx, orgId, group);
       // What the whole team then reads is standing context: the gate (R10 a, twenty-ninth round) on what they were made
       // of; refused, each agent keeps its own.
       const allowed = await standingWriteGate(
@@ -858,7 +860,7 @@ export async function shareAcrossAgents(deps: ContextDeps, orgId: string) {
         await enqueue(tx, { orgId, kind: "search.index", payload: { kind: "context_item", sourceId: g.id } });
       return true;
     });
-    if (joined) shared++;
+    if (await joined.catch(skipChanged)) shared++;
   }
   return shared;
 }

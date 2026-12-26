@@ -2626,6 +2626,9 @@ const lastRoutineRun = (db: Database, orgId: string, routineId: string, routineR
       at: routineRuns.at,
       status: routineRuns.status,
       id: routineRuns.id,
+      // Carry provenance into the next run of this agent without disclosing the text of a prior record (ADR 0288).
+      hasRecord: sql<boolean>`coalesce(length(btrim(${routineRuns.summary})), 0) > 0`,
+      agentId: agentRuns.agentId,
       runId: agentRuns.id,
       startedAt: agentRuns.createdAt,
     })
@@ -2796,7 +2799,7 @@ async function routineContext(
   const givenOutside = await firingGivenOutside(
     db,
     { orgId: run.orgId, routineId, runId: run.id },
-    last ? { runId: last.runId, recordGiven: false } : null,
+    last ? { runId: last.runId, recordGiven: last.hasRecord && (!last.agentId || last.agentId === run.agentId) } : null,
     said,
   );
   const lastAt = last ? (last.startedAt ?? last.at) : null;

@@ -1,3 +1,7 @@
+import { builders, extraSources, type IndexDocument, registerDocumentBuilder } from "./search-builders";
+
+export { type DocumentBuilder, registerDocumentBuilder, registerReindexSource } from "./search-builders";
+
 import type {
   MessageFilter,
   SearchDocument,
@@ -63,20 +67,10 @@ export interface SearchDeps {
   gateway: Pick<ModelGateway, "embed"> & Partial<Pick<ModelGateway, "embeds">>;
 }
 
-/** Builds the search document of one source, or null when it should not be in the index. */
-type IndexDocument = SearchDocument & { modelAgentId?: string | null; threadRootId?: string | null };
-export type DocumentBuilder = (db: Executor, orgId: string, sourceId: string) => Promise<IndexDocument | null>;
-
-const builders = new Map<SearchKind, DocumentBuilder>();
 const searchableMessage = and(
   isNull(messages.deletedAt),
   sql`(${messages.body} <> '' or not (${messages.meta} ? 'threadStart'))`,
 );
-
-/** Registers how a kind of source becomes a search document (messages, context items, issues, files). */
-export function registerDocumentBuilder(kind: SearchKind, builder: DocumentBuilder) {
-  builders.set(kind, builder);
-}
 
 /** Search public text and forwarded words together. Voice recordings and private plan notices stay private. */
 function searchableBody(body: string, meta: Record<string, unknown>) {
@@ -419,12 +413,6 @@ export async function removePersonalActionDocuments(deps: Pick<SearchDeps, "db" 
   return rows.length;
 }
 
-/** Lists the source ids of other kinds for reindexing (registered by their modules). */
-const extraSources = new Map<SearchKind, (db: Database, orgId: string) => Promise<string[]>>();
-export function registerReindexSource(kind: SearchKind, list: (db: Database, orgId: string) => Promise<string[]>) {
-  extraSources.set(kind, list);
-}
-
 /**
  * At boot (ADR 0167): each open workspace holding documents of `kinds` that `model` didn't embed gets one reindex of
  * those kinds, once per model and kinds (its dedupe key), and again at a later start when that one failed (the
@@ -490,9 +478,12 @@ export async function agentSearchChannels(
     runId?: string | null;
   } = {},
 ) {
+  // A hand-off into someone's DM brings only its own thread, never the older conversation.
+  const authority = runId ? await runAuthorityById(db, orgId, runId) : null;
+  const apart = authority?.kind === "person" && authority.apart;
   // A personal agent reads its owner's reach, never its own memberships (ADR 0283 §5), resolved at every call.
   const personal = await personalScopeOf(db, { orgId, agentId, channelId: currentChannelId, runId });
-  if (personal) return personal.channels;
+  if (personal) return apart ? personal.channels.filter((id) => id !== currentChannelId) : personal.channels;
   const rows = (await caches.scopes.getOrLoad(`${orgId}:${agentId}:visible-kind`, async () =>
     db
       .select({
@@ -510,7 +501,7 @@ export async function agentSearchChannels(
   return rows
     .filter(
       (r) =>
-        r.id === currentChannelId ||
+        (!apart && r.id === currentChannelId) ||
         r.id === reports ||
         (r.visibility === "public" && r.kind === "channel" && !isHiddenRoomKey(r.dmKey)),
     )

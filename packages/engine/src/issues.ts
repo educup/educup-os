@@ -84,7 +84,8 @@ import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
 import { fireRoutineEvent } from "./routines";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { pausedByAdminSql, pausedRowSql } from "./runs";
-import { agentSearchChannels, enqueueIndex, registerDocumentBuilder } from "./search";
+import { agentSearchChannels, enqueueIndex } from "./search";
+import { registerDocumentBuilder } from "./search-builders";
 import { accountInUse } from "./standing";
 import {
   AUDIENCE_MAX,

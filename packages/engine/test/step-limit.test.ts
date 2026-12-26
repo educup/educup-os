@@ -2,6 +2,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
 import type { ContentBlock, ModelRequest } from "@agenteschat/providers";
 import {
+  addChannelMember,
   ConflictError,
   cancelRun,
   continuedTranscript,
@@ -236,6 +237,7 @@ describe("a conversation run that reaches its step limit mid-work", () => {
       reply: () => ({ chunks: [], toolUses: [{ name: "look", input: {} }] }),
     });
     const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
     const asked = await insertMessage(f.db, {
       orgId: f.org.id,
       channelId: f.general.id,
@@ -259,7 +261,9 @@ describe("a conversation run that reaches its step limit mid-work", () => {
       reply: () => ({ chunks: [], toolUses: [{ name: "look", input: {} }] }),
     });
     const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
     const carl = await addMember(f.db, f.org.id, "member", "carl");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: carl.id });
     const theo = await createAgent(
       f.db,
       f.owner.id,
