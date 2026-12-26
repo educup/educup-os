@@ -564,6 +564,7 @@ describe("fifteenth round: quotes from other conversations are read as the run r
     });
     // Only without an app language is the person's latest message read, as a sample of theirs.
     await f.db.update(schema.users).set({ locale: null }).where(eq(schema.users.id, w.bruno.id));
+    await addChannelMember(f.db, f.owner.id, f.org.id, w.finance.id, { agentId: scout.id });
     const asking = await runOf(scout.id, w.bruno.id, w.finance.id, "pergunte ao dot");
     const asked = await use([createAskAgentToolSource()], asking, "ask_agent", { agent: "dot", question: "O mês?" });
     expect(asked.isError).toBeFalsy();

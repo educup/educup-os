@@ -1402,6 +1402,7 @@ export async function renameSessionOf(deps: { db: Database; pubsub?: PubSub }, b
       and(
         eq(messages.orgId, orgId),
         eq(messages.channelId, channelId),
+        isNull(messages.audience),
         sql`${messages.meta}->'codeSession'->>'title' = ${was}`,
       ),
     );

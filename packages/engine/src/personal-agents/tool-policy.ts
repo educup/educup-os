@@ -171,6 +171,7 @@ const REFUSED = [
   // A call's shared screen is everyone's there: no record says whose it was, so a held run doesn't take it in.
   "look_at_shared_screen",
   // An outside meeting and a call's guests hear and see what these say: nobody's record keeps an audience there.
+  "call_person",
   "invite_to_call",
   "join_meeting",
   "leave_meeting",
@@ -184,6 +185,9 @@ const REFUSED = [
   // A CAPTCHA goes to an outside provider with the page's address, and its form is sent.
   "browser_solve",
   // Work in a connected coding app (ADR 0342): its words go there, and its thread is read by the conversation.
+  "start_coding_task",
+  "write_to_coding_session",
+  "read_coding_session",
   "send_coding_message",
   "stop_coding_task",
   // A button on a reply everyone here reads.

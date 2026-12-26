@@ -9,6 +9,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   ne,
   not,
@@ -64,6 +65,7 @@ import { openChangeSql } from "../open-requests";
 import { can, getMembership, type Membership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
 import { maySql } from "../permissions";
+import { ownCardMeta } from "../personal-agents/held-text";
 import { sealedItemSql } from "../personal-agents/reach";
 import { isRightHand } from "../right-hand";
 import { deliverNoticeIfHeard } from "../run-resume";
@@ -1875,8 +1877,9 @@ async function tellProposer(deps: { db: Database; pubsub?: PubSub }, p: Proposal
       .where(and(eq(agentRuns.orgId, p.orgId), eq(agentRuns.id, runId)));
     if (!run || run.agentId !== p.proposedByAgentId) return null;
     const outcome = rows.map((r) => `${r.id}:${r.status}`).join(",");
-    const [sent] = await tx
-      .select({ id: messages.id })
+    // Free-form metadata lives only on the held copy. Compare it here, without releasing it to another reader.
+    const notices = await tx
+      .select({ id: messages.id, audience: messages.audience })
       .from(messages)
       .where(
         and(
@@ -1884,11 +1887,16 @@ async function tellProposer(deps: { db: Database; pubsub?: PubSub }, p: Proposal
           eq(messages.channelId, run.channelId),
           eq(messages.authorAgentId, run.agentId),
           sql`${messages.meta}->'notice'->'refs'->>'proposalCardId' = ${key}`,
-          sql`${messages.meta}->'notice'->'refs'->>'proposalOutcome' = ${outcome}`,
+          or(isNotNull(messages.audience), sql`${messages.meta}->'notice'->'refs'->>'proposalOutcome' = ${outcome}`),
         ),
-      )
-      .limit(1);
-    if (sent) return null;
+      );
+    for (const notice of notices) {
+      if (!notice.audience) return null;
+      const owned = (await ownCardMeta(tx, p.orgId, notice.id, "notice")) as
+        | { refs?: { proposalOutcome?: unknown } }
+        | undefined;
+      if (owned?.refs?.proposalOutcome === outcome) return null;
+    }
     return deliverNoticeIfHeard(tx, run, {
       kind: "proposal_result",
       from: "Your proposed change",

@@ -1564,7 +1564,7 @@ export async function buildRunContext(
     restricted
       ? Promise.resolve([] as ActionRow[])
       : actionsRead(db, run, agent, channel, trigger, {
-          flat,
+          flat: flat && !outsider,
           agentsDm,
           routine: options.routine === true,
           workedFor,

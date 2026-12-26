@@ -11,7 +11,8 @@ type RunPlace = Pick<AgentRun, "orgId" | "agentId" | "channelId">;
  * Whether a run answers in a channel its agent isn't in: asked there once (`NewMessage.askOnce`), or taken out since.
  * It reads the message that asked it and that thread, nothing else of the channel (`readThreadOf` in what it reads,
  * the search reach of `agentSearchChannels`). Told by membership, not by the message, so whatever goes on from that run
- * (a retry, Continue, an answer it waited for) reads no more than it did. Never the right hand, in no channel by nature.
+ * (a retry, Continue, an answer it waited for) reads no more than it did. The right hand and personal agents
+ * use their own reach instead of channel membership (ADR 0283 §5).
  */
 export function askedFromOutside(db: Executor, run: RunPlace): Promise<boolean> {
   // Under the prefix a change of the agent's channels clears.
@@ -19,7 +20,7 @@ export function askedFromOutside(db: Executor, run: RunPlace): Promise<boolean> 
   return caches.scopes.getOrLoad(key, async () => {
     const found = await db.execute(sql`select 1 from ${channels} c join ${agents} a on a.org_id = c.org_id
       where c.org_id = ${run.orgId}::uuid and c.id = ${run.channelId}::uuid and c.kind = 'channel'
-        and a.id = ${run.agentId}::uuid and ${rightHandReaches(sql`a`, sql`c.id`)} is not true
+        and a.id = ${run.agentId}::uuid and a.scope = 'workspace' and ${rightHandReaches(sql`a`, sql`c.id`)} is not true
         and not exists (select 1 from ${channelMembers} cm where cm.channel_id = c.id and cm.agent_id = a.id)`);
     return rowsOf(found).length > 0;
   }) as Promise<boolean>;

@@ -413,7 +413,7 @@ describe("who may ask once, and where", () => {
     ).rejects.toBeInstanceOf(ValidationError);
   });
 
-  test("a reply under a message of one picture goes to its comments, where the ask counts for nothing", async () => {
+  test("a picture's reply stays in its original thread and asks only there", async () => {
     await start();
     const room = await createChannel(f.db, f.owner.id, f.org.id, { name: "launch", visibility: "private" });
     const picture = await createFileArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
@@ -429,8 +429,11 @@ describe("who may ask once, and where", () => {
       f.owner.id,
       room.id,
     );
-    expect(sent.channelId).not.toBe(room.id);
-    expect(await adasRuns()).toEqual([]);
+    expect(sent).toMatchObject({ channelId: room.id, threadId: root.id });
+    await settled();
+    const run = await adasRun();
+    expect(run).toMatchObject({ channelId: room.id, triggerMessageId: sent.id, threadRootId: root.id });
+    expect(await askedFromOutside(f.db, run)).toBe(true);
   });
 
   test("an agent the message doesn't name, or one of the channel, is no ask", async () => {

@@ -14,6 +14,7 @@ const SRC = join(import.meta.dir, "..", "src");
 
 /** Writers no run reaches, and why. Keyed `file:function`. */
 const NO_RUN: Record<string, string> = {
+  "hand-off.ts:dropCard": "cleanup only: discard the unpublished card after a refused report, never share or move it",
   "artifacts.ts:surfaceRoomFiles":
     "boot, off any run: narrows a room's file to the DM of the one person its run was for",
   "artifacts.ts:setFileSharing": "a person's act (`userId`), never a run's",

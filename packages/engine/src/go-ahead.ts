@@ -100,10 +100,15 @@ export async function goAheadOn(
       kind: "thumbs_up",
       from: name,
       text: `${name} reacted 👍 to your message ${quotedUntrusted(cutTextEnd(message.body.trim(), QUOTE_CHARS), QUOTE_CHARS)}: their yes to what you proposed there, or only a thanks where you proposed nothing.`,
-      refs: { personId: userId, messageId: message.id },
+      refs: {
+        personId: userId,
+        messageId: message.id,
+        ...(message.agentRunId ? { heldFrom: message.agentRunId } : {}),
+      },
     },
     trigger: channel.kind === "dm" ? "dm" : "mention",
     readOutside: carriesOutside(meta),
+    audience: message.audience,
     ...(message.agentRunId ? { forRunId: message.agentRunId } : {}),
     // Beside the question: a thread under the notice would hang from a line nobody sees.
     after: { threadRootId: threadId ?? message.id, replyInThread: false },

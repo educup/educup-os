@@ -559,6 +559,7 @@ describe("its owner's agents consult it (ADR 0283 §13)", () => {
     await setReach(w.bruno.id, w.dot.id, { channels: { mode: "all" }, dms: { mode: "all" } });
     const s = await scout();
     const ask = [createAskAgentToolSource()];
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: s.id });
     const general = await runOf(s.id, w.bruno.id, f.general.id, "@scout pergunte ao meu dot");
     const asked = await use(ask, general, "ask_agent", { agent: "dot", question: "o que há no #finance?" });
     expect(asked.isError).toBeFalsy();
@@ -733,6 +734,7 @@ describe("review fixes (ADR 0283 phase 2)", () => {
       body: "No #finance o orçamento fecha em 42 mil.",
     });
     await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, dotFirst.id));
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: s.id });
     const second = await runOf(s.id, w.bruno.id, f.general.id, "@scout pergunte ao dot de novo");
     expect((await use(ask, second, "ask_agent", { agent: "dot", question: "e o orçamento?" })).isError).toBeFalsy();
     const [dotSecond] = await f.db
@@ -896,6 +898,8 @@ describe("round 2 review fixes (ADR 0283 phase 2)", () => {
         { name: "Scout", handle: "scout", credentialId: f.credential.id },
         MODEL,
       ));
+    if (channelId === f.general.id || channelId === w.finance.id)
+      await addChannelMember(f.db, f.owner.id, f.org.id, channelId, { agentId: scout.id });
     const asking = await runOf(scout.id, w.bruno.id, channelId, "pergunte ao dot");
     const asked = await use([createAskAgentToolSource()], asking, "ask_agent", { agent: "dot", question: "#finance?" });
     expect(asked.isError).toBeFalsy();
@@ -1673,6 +1677,7 @@ describe("round 4: one chokepoint for every held write (ADR 0283 phase 2)", () =
       { name: "Scout", handle: "scout", credentialId: f.credential.id },
       MODEL,
     );
+    await addChannelMember(f.db, f.owner.id, f.org.id, w.finance.id, { agentId: s.id });
     const asking = await runOf(s.id, w.bruno.id, w.finance.id, "peça ao dot");
     const told = await use([createAskAgentToolSource()], asking, "tell_agent", {
       agent: "dot",
@@ -1712,7 +1717,13 @@ describe("round 4: one chokepoint for every held write (ADR 0283 phase 2)", () =
 
 describe("round 5: held words enter what an AI reads through one door (ADR 0283 §13)", () => {
   const scout = () =>
-    createAgent(f.db, f.owner.id, f.org.id, { name: "Scout", handle: "scout", credentialId: f.credential.id }, MODEL);
+    createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Scout", handle: "scout", credentialId: f.credential.id, audienceMode: "everyone" },
+      MODEL,
+    );
   const runRow = async (id: string) =>
     (await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, id)))[0];
   const everyoneIn = (channelId: string) => audienceOfAnchors(f.db, f.org.id, [channelId]);
@@ -1723,6 +1734,7 @@ describe("round 5: held words enter what an AI reads through one door (ADR 0283 
     await ownedBy(f.agent.id, w.bruno.id);
     const s = await scout();
     // Scout asks Dev from #general for Bruno: Dev's run answers for #general.
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: s.id });
     const asking = await runOf(s.id, w.bruno.id, f.general.id, "pergunte ao dev");
     expect(
       (await use([createAskAgentToolSource()], asking, "ask_agent", { agent: "dev", question: "o orçamento?" }))
@@ -4359,6 +4371,7 @@ describe("round 16: the core (ADR 0283 §13)", () => {
       { name: "Scout", handle: "scout", credentialId: f.credential.id },
       MODEL,
     );
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: scout.id });
     const asking = await runOf(scout.id, w.bruno.id, f.general.id, "pergunte ao dot");
     await use([createAskAgentToolSource()], asking, "ask_agent", { agent: "dot", question: "o plano?" });
     const [row] = await f.db.select().from(schema.agentConsultations);
@@ -4578,6 +4591,7 @@ describe("round 18: the core (ADR 0283 §13)", () => {
       { name: "Scout", handle: "scout", credentialId: f.credential.id },
       MODEL,
     );
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { agentId: scout.id });
     const asking = await runOf(scout.id, w.bruno.id, f.general.id, "pergunte ao dot");
     await use([createAskAgentToolSource()], asking, "ask_agent", { agent: "dot", question: "o plano?" });
     const [row] = await f.db.select().from(schema.agentConsultations);
