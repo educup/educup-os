@@ -185,7 +185,7 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
-@media (max-width: 420px) {
+@media (max-width: 640px) {
   .rq-stub > .ac-actline > .ac-actline {
     flex-direction: column;
     width: 100%;
