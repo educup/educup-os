@@ -13,8 +13,8 @@ export interface ProjectMappings {
   priority?: Select;
   status?: Select;
   column?: Select;
-  parent?: "inbound" | "off";
-  assignees?: "inbound" | "off";
+  parent?: "inbound" | "both" | "off";
+  assignees?: "inbound" | "both" | "off";
   labels?: { direction: Direction; byRepository: Record<string, Record<string, string>> };
   repositoryPolicy?: "local" | "required" | "draft";
   defaultDestination?: string;
@@ -103,6 +103,9 @@ export function directions(m: ProjectMappings, destination: string): Record<stri
       labels[`label:${label}`] = m.labels.direction;
   return {
     title: "both",
+    // Inbound-only connections retain their original additive imports and row ownership.
+    parent: destination && m.parent === "both" ? "both" : "off",
+    assigneeIds: destination && m.assignees === "both" ? "both" : "off",
     issueState: destination && m.publishIssueState ? "outbound" : "off",
     column: m.column?.direction ?? "off",
     ...labels,

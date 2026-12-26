@@ -1,5 +1,6 @@
 import { and, type Executor, eq, inArray, schema } from "@agenteschat/db";
 import { directions, type Fields, issueStateFor, mappedTask, type ProjectMappings } from "./project-sync-fields";
+import { localRelations } from "./project-sync-relations";
 
 const { issues, projectIntegrations: configs, taskExternalLinks: links, projectSyncEvents: events } = schema;
 type Task = typeof issues.$inferSelect;
@@ -20,11 +21,12 @@ export async function queueTaskFields(
   actor: { type: string; id: string },
   patch: Partial<Task>,
   previousExplicitStatus?: string,
+  assigneesChanged = false,
 ) {
   if (!task.projectId || task.channelId || task.restricted || actor.type !== "person" || patch.projectId !== undefined)
     return;
   const [bound] = await tx
-    .select({ link: links, settings: configs.settings })
+    .select({ link: links, settings: configs.settings, remoteProject: configs.remoteProject })
     .from(links)
     .innerJoin(
       configs,
@@ -39,12 +41,26 @@ export async function queueTaskFields(
     )
     .where(and(eq(links.taskId, task.id), eq(links.orgId, task.orgId), eq(links.provider, "github")));
   if (!bound) return;
-  const { actorId, mappings = {} } = bound.settings as { actorId: string; mappings?: ProjectMappings };
+  const {
+    actorId,
+    mappings = {},
+    destinations = [],
+  } = bound.settings as { actorId: string; mappings?: ProjectMappings; destinations?: string[] };
   if (actorId !== actor.id) return;
   const link = bound.link;
   if (!link.destination && !mappings.includeDrafts) return;
   const policy = directions(mappings, bound.link.destination ?? "");
   const changes = mappedTask(task, mappings, bound.link.destination ?? "");
+  if (link.destination && (assigneesChanged || Object.hasOwn(patch, "parentIssueId"))) {
+    const relations = await localRelations(
+      tx,
+      { ...link, remoteProject: bound.remoteProject },
+      destinations,
+      task,
+      mappings,
+    );
+    Object.assign(changes, relations);
+  }
   const edits = Object.entries(changes).flatMap(([field, value]) => {
     if (field === "issueState" && (!previousExplicitStatus || issueStateFor(previousExplicitStatus) === value))
       return [];
@@ -55,7 +71,9 @@ export async function queueTaskFields(
         : field === "issueState"
           ? "status"
           : field;
-    if (!Object.hasOwn(patch, source) || !["both", "outbound"].includes(policy[field] ?? "off")) return [];
+    const edited =
+      field === "assigneeIds" ? assigneesChanged : Object.hasOwn(patch, field === "parent" ? "parentIssueId" : source);
+    if (!edited || !["both", "outbound"].includes(policy[field] ?? "off")) return [];
     return [
       {
         orgId: task.orgId,

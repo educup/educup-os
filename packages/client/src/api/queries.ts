@@ -13501,26 +13501,25 @@ export function useProjectTitles(
           },
         },
       ]);
-      group("map_parent", [
-        {
-          label: text("githubApp.dir_inbound"),
-          checked: mappings.parent === "inbound",
-          pick: () => {
-            reset();
-            map({ ...mappings, parent: mappings.parent === "inbound" ? "off" : "inbound" });
-          },
-        },
-      ]);
-      group("map_assignees", [
-        {
-          label: text("githubApp.verified"),
-          checked: mappings.assignees === "inbound",
-          pick: () => {
-            reset();
-            map({ ...mappings, assignees: mappings.assignees === "inbound" ? "off" : "inbound" });
-          },
-        },
-      ]);
+      for (const key of ["parent", "assignees"] as const) {
+        const choices = mode === "two-way" ? (["off", "inbound", "both"] as const) : (["off", "inbound"] as const);
+        group(
+          key === "parent" ? "map_parent" : "map_assignees",
+          choices.map((direction) => ({
+            label:
+              direction === "inbound" && key === "assignees"
+                ? text("githubApp.verified")
+                : direction === "both"
+                  ? text(key === "parent" ? "githubApp.bothParents" : "githubApp.bothAssignees")
+                  : text("githubApp.dir_" + direction),
+            checked: (mappings[key] ?? "off") === direction,
+            pick: () => {
+              reset();
+              map({ ...mappings, [key]: direction });
+            },
+          })),
+        );
+      }
       const iterations = catalog.fields.filter((f) => f.dataType === "ITERATION");
       if (iterations.length)
         group(
@@ -13756,7 +13755,7 @@ export function useProjectTitles(
           section: "manage",
           label: f.field.startsWith("label:")
             ? f.field.slice(6)
-            : text("githubApp.map_" + f.field) + " · " + (f.base ?? "—"),
+            : text("githubApp.map_" + (f.field === "assigneeIds" ? "assignees" : f.field)) + " · " + (f.base ?? "—"),
           options: (["local", "remote"] as const).map((side) => ({
             label: text("githubApp." + side) + " · " + (f[side] ?? "—"),
             checked: selected[f.field] === side,

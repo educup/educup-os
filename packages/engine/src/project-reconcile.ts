@@ -21,6 +21,15 @@ import {
 } from "./project-sync-fields";
 import { importProjectHierarchy } from "./project-sync-hierarchy";
 import { queuedTaskFields } from "./project-sync-outbox";
+import {
+  agreePeople,
+  identities,
+  identityIds,
+  localRelations,
+  projectMembers,
+  readRelations,
+  showRelation,
+} from "./project-sync-relations";
 import { enqueueIndex } from "./search";
 
 const {
@@ -56,6 +65,7 @@ export interface TitleProvider extends ProjectProvider {
     ctx: ProjectContext,
     change: {
       resource: string;
+      projectId?: string;
       itemId: string;
       destination: string;
       expected: Fields;
@@ -87,19 +97,30 @@ async function fieldPlan(
   mappings: ProjectMappings,
   fields: Fields,
   task: typeof issues.$inferSelect | null | undefined,
+  scope: Pick<SyncSelection, "destinations" | "projectId">,
   prior?: typeof links.$inferSelect,
 ) {
   const { actorId } = ctx;
-  const base = (prior?.base ?? {}) as Fields;
+  const base: Fields = { ...((prior?.base as Fields) ?? {}) };
   const destination = fields.destination ?? "";
   const policy = directions(mappings, destination);
   const remote: Fields = {};
+  const relations = await readRelations(db, ctx, scope, fields, mappings, task);
   for (const [key, direction] of Object.entries(policy)) {
-    const value = fields[key];
+    const value = key === "assigneeIds" || key === "parent" ? relations[key] : fields[key];
     if (direction === "off" || value === undefined || (!task && direction === "outbound")) continue;
     remote[key] = value;
   }
-  const local = task ? mappedTask(task, mappings, destination) : remote;
+  const local = task
+    ? {
+        ...mappedTask(task, mappings, destination),
+        ...(await localRelations(db, ctx, scope.destinations, task, mappings)),
+      }
+    : remote;
+  // Missing membership is unknown on either side. With no baseline only an empty local value is safe to replace.
+  if (task && local.parent === undefined) delete remote.parent;
+  if (base.parent === undefined && local.parent === null) base.parent = null;
+  if (base.assigneeIds === undefined && local.assigneeIds === "[]") base.assigneeIds = "[]";
   const plan = compareFields(mode, policy, base, local, remote);
   if (task && prior && ctx.provider === "github") {
     const allowed = await queuedTaskFields(db, task, prior, actorId, plan.outbound);
@@ -113,7 +134,7 @@ async function fieldPlan(
         plan.conflicts.push({ field, local: value, remote: providerValue, base: base[field] });
     }
   }
-  return { remote, local, plan };
+  return { remote, local, plan, relations };
 }
 
 /** Bind the displayed plan to its exact viewer, scope and page, including any local edits since preview. */
@@ -126,6 +147,8 @@ export async function projectConfirmation(
   const { orgId, provider, connectionId, actorId, version, remoteProject } = ctx;
   const { projectId, number, mode, cursor, mappings = {} } = selection;
   const destinations = [...new Set(selection.destinations)].sort();
+  if ((mappings.parent === "both" || mappings.assignees === "both") && (mode !== "two-way" || provider !== "github"))
+    return denied();
   const rows = page.items.length
     ? await db
         .select({ link: links, task: issues })
@@ -170,15 +193,19 @@ export async function projectConfirmation(
     : [];
   const byCard = new Map(cards.map((c) => [c.item, c.resource]));
   const people = page.items.map(({ fields }): string[] =>
-    mappings.assignees === "inbound" && fields.assigneeIds ? JSON.parse(fields.assigneeIds) : [],
+    (mappings.assignees === "inbound" || mappings.assignees === "both") && fields.assigneeIds
+      ? JSON.parse(fields.assigneeIds)
+      : [],
   );
-  const verified = await verifiedProjectPeople(db, orgId, [...new Set(people.flat())]);
+  const verified = await (mappings.assignees === "both" ? projectMembers : verifiedProjectPeople)(db, orgId, [
+    ...new Set(people.flat()),
+  ]);
   const accounts = new Map(verified.map((v) => [v.external, v.id]));
   const unresolved = people.map((list) => list.filter((account) => !accounts.has(account)).length);
   const a = schema.issueAssignees;
   const tasks = rows.flatMap(({ task }) => (task ? [task.id] : []));
   const assigned =
-    tasks.length && mappings.assignees === "inbound"
+    tasks.length && (mappings.assignees === "inbound" || mappings.assignees === "both")
       ? await db
           .select({ id: a.id, person: a.assigneeId, issueId: a.issueId })
           .from(a)
@@ -186,6 +213,7 @@ export async function projectConfirmation(
           .orderBy(a.id)
       : [];
   const stateChanges = page.items.map((): string | null => null);
+  const snapshots: unknown[] = [];
   const changes = await Promise.all(
     page.items.map(async ({ id, fields }, index) => {
       const row = byResource.get(id);
@@ -202,14 +230,17 @@ export async function projectConfirmation(
       if (!row) return "create";
       if (!row.task || row.link.destination !== fields.destination) return "review";
       if (mode === "once") return "skip";
-      const { plan } = await fieldPlan(db, ctx, mode, mappings, fields, row.task, row.link);
+      const { plan, local, remote } = await fieldPlan(db, ctx, mode, mappings, fields, row.task, selection, row.link);
+      if (mappings.parent === "both" || mappings.assignees === "both") snapshots[index] = [local, remote];
       if (plan.conflicts.length) return "conflict";
       stateChanges[index] = plan.outbound.issueState ?? null;
       const current = assigned.filter((person) => person.issueId === row.link.taskId);
       const ids = people[index] ?? [];
-      const add = ids.some(
-        (external) => accounts.has(external) && !current.some((person) => person.person === accounts.get(external)),
-      );
+      const add =
+        mappings.assignees === "inbound" &&
+        ids.some(
+          (external) => accounts.has(external) && !current.some((person) => person.person === accounts.get(external)),
+        );
       const remove =
         fields.peopleComplete === "true" &&
         mappings.assignees === "inbound" &&
@@ -238,6 +269,7 @@ export async function projectConfirmation(
     page.next,
     page.excluded,
     assigned,
+    snapshots,
     people.map((list) => list.map((id) => accounts.get(id))),
     page.items.map(({ fields }) => fields.itemId && byCard.get(fields.itemId)),
     page.items,
@@ -350,6 +382,8 @@ export async function reconcileTitles(
   const config = and(bound(configs), eq(configs.projectId, projectId), eq(configs.state, "active"));
   const mappings = selection.mappings ?? {};
   if (
+    ((mappings.parent === "both" || mappings.assignees === "both") &&
+      (mode !== "two-way" || ctx.provider !== "github")) ||
     (mappings.publishIssueState && mode !== "two-way") ||
     (mappings.column && mappings.status) ||
     (mappings.defaultDestination && !selection.destinations.includes(mappings.defaultDestination))
@@ -390,6 +424,7 @@ export async function reconcileTitles(
   if (!cursor && !review) await claimConnection(db, scope, { projectId, remoteProject, mode, settings });
   const current = async () => match((await db.select().from(configs).where(config))[0]);
   if (!(await current())) return denied();
+  const newHierarchy: typeof page.items = [];
   const result = { created: 0, updated: 0, published: 0, conflicts: 0, skipped: 0, next: page.next };
   // Reverted edits can converge without a field diff. Settle their outstanding events
   // through the same locked path as a changed task, but never infer agreement from missing fields.
@@ -471,7 +506,7 @@ export async function reconcileTitles(
       continue;
     }
     const base = (prior?.base ?? {}) as Fields;
-    const { remote, local, plan } = await fieldPlan(db, ctx, mode, mappings, fields, task, prior);
+    const { remote, local, plan, relations } = await fieldPlan(db, ctx, mode, mappings, fields, task, selection, prior);
     const people: string[] | undefined =
       mappings.assignees === "inbound" && fields.assigneeIds ? JSON.parse(fields.assigneeIds) : undefined;
     let assignmentsChanged = false;
@@ -515,7 +550,22 @@ export async function reconcileTitles(
     ]);
     if (review) {
       if (!prior || !review.deliveries.has(delivery) || !plan.conflicts.length) continue;
-      review.result.push({ delivery, taskId: prior.taskId, fields: plan.conflicts });
+      review.result.push({
+        delivery,
+        taskId: prior.taskId,
+        fields: await Promise.all(
+          plan.conflicts.map(async (f) => {
+            if (f.field !== "assigneeIds" && f.field !== "parent") return f;
+            const show = (v: string | null | undefined) => showRelation(db, ctx, selection, f.field, v);
+            return {
+              field: f.field,
+              local: (await show(f.local)) ?? null,
+              remote: (await show(f.remote)) ?? null,
+              base: await show(f.base),
+            };
+          }),
+        ),
+      });
       const choices = review.choices;
       if (!choices) continue;
       if (Object.keys(choices).length !== plan.conflicts.length) throw Error("project.stale");
@@ -561,6 +611,12 @@ export async function reconcileTitles(
       result.conflicts++;
       continue;
     }
+    const freshLocal = async (tx: Executor, row: typeof issues.$inferSelect) =>
+      digest({
+        ...mappedTask(row, mappings, destination),
+        ...(await localRelations(tx, ctx, selection.destinations, row, mappings)),
+      }) === digest(local) &&
+      digest(await readRelations(tx, ctx, selection, fields, mappings, row)) === digest(relations);
     if (outgoing) {
       if (
         (!provider.setTitle && !provider.setFields) ||
@@ -580,11 +636,7 @@ export async function reconcileTitles(
         .returning();
       if (!claim) throw new Error("project.pending");
       const [fresh] = await db.select().from(issues).where(taskWhere);
-      if (
-        !fresh ||
-        fresh.updatedAt.getTime() !== task?.updatedAt.getTime() ||
-        digest(mappedTask(fresh, mappings, destination)) !== digest(local)
-      ) {
+      if (!fresh || fresh.updatedAt.getTime() !== task?.updatedAt.getTime() || !(await freshLocal(db, fresh))) {
         // No request was sent. This delivery is tied to the previous local revision.
         await db
           .update(events)
@@ -592,9 +644,19 @@ export async function reconcileTitles(
           .where(and(event, eq(events.checkpoint, "sending"), eq(events.attempts, claim.attempts)));
         return denied();
       }
-      const change = { resource: resourceId, itemId, destination, delivery, ...(cursor ? { cursor } : {}) };
-      if (provider.setFields) await provider.setFields(ctx, { ...change, expected: remote, values: plan.outbound });
-      else if (provider.setTitle && plan.outbound.title && Object.keys(plan.outbound).length === 1)
+      const change = { projectId, resource: resourceId, itemId, destination, delivery, ...(cursor ? { cursor } : {}) };
+      if (provider.setFields) {
+        const expected = { ...remote };
+        const values = { ...plan.outbound };
+        if (values.assigneeIds !== undefined) {
+          if (fields.peopleComplete !== "true" || !fields.assigneeIds || !remote.assigneeIds) return denied();
+          const managed = new Set(identityIds(remote.assigneeIds));
+          const other = identityIds(fields.assigneeIds).filter((id) => !managed.has(id));
+          expected.assigneeIds = fields.assigneeIds;
+          values.assigneeIds = identities([...other, ...identityIds(values.assigneeIds)]);
+        }
+        await provider.setFields(ctx, { ...change, expected, values });
+      } else if (provider.setTitle && plan.outbound.title && Object.keys(plan.outbound).length === 1)
         await provider.setTitle(ctx, { ...change, expected: title, title: plan.outbound.title });
       else return denied();
     }
@@ -632,6 +694,9 @@ export async function reconcileTitles(
           resolved.ownedPeople = (
             await importProjectPeople(tx, orgId, taskId, people, fields.peopleComplete === "true")
           ).owned;
+        if (mappings.assignees === "both" && remote.assigneeIds)
+          resolved.ownedPeople = await agreePeople(tx, orgId, taskId, remote.assigneeIds, {}, false);
+        if (mappings.parent === "both" && fields.parent) newHierarchy.push({ id: resourceId, fields });
         await tx.insert(links).values({
           ...scope,
           resourceId,
@@ -643,22 +708,39 @@ export async function reconcileTitles(
         result.created++;
       } else {
         const [row] = await tx.select().from(issues).where(taskWhere).for("update");
-        if (
-          !row ||
-          row.updatedAt.getTime() !== task?.updatedAt.getTime() ||
-          digest(mappedTask(row, mappings, destination)) !== digest(local)
-        )
+        if (!row || row.updatedAt.getTime() !== task?.updatedAt.getTime() || !(await freshLocal(tx, row)))
           throw new Error("project.stale");
+        if (
+          plan.inbound.parent &&
+          !(await importProjectHierarchy(tx, ctx, projectId, [{ id: resourceId, fields }], {
+            taskId,
+            previous: row.parentIssueId,
+          }))
+        )
+          throw Error("project.stale");
         if (Object.keys(plan.inbound).length) {
           await tx
             .update(issues)
-            .set({ ...(await issueChanges(tx, orgId, plan.inbound, row.labels)), updatedAt: new Date() })
+            .set({
+              ...(await issueChanges(tx, orgId, plan.inbound, row.labels)),
+              ...(plan.inbound.parent === null ? { parentIssueId: null } : {}),
+              updatedAt: new Date(),
+            })
             .where(taskWhere);
           if (!assignmentsChanged) result.updated++;
         }
         if (outgoing) result.published++;
         const tracked = (existing?.base as Fields | undefined)?.ownedPeople;
         if (tracked) resolved.ownedPeople = tracked;
+        if (mappings.assignees === "both" && remote.assigneeIds && resolved.assigneeIds)
+          resolved.ownedPeople = await agreePeople(
+            tx,
+            orgId,
+            taskId,
+            resolved.assigneeIds,
+            base,
+            review?.choices?.assigneeIds === "remote",
+          );
         if (Object.entries(resolved).some(([k, v]) => base[k] !== v))
           await tx.update(links).set({ base: resolved, revision: delivery }).where(link);
       }
@@ -692,6 +774,7 @@ export async function reconcileTitles(
   await db.transaction(async (tx) => {
     if (!match((await tx.select().from(configs).where(config).for("update"))[0])) return denied();
     if (mappings.parent === "inbound") await importProjectHierarchy(tx, ctx, projectId, page.items);
+    if (newHierarchy.length) await importProjectHierarchy(tx, ctx, projectId, newHierarchy, "initial");
     await tx
       .update(configs)
       .set({

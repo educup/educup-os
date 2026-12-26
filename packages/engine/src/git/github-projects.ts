@@ -6,6 +6,7 @@ import { type Fields, type ProjectMappings, selects, validOption } from "../proj
 import { installationToken } from "./github-app";
 import type { GitHubAppAccess } from "./github-call";
 import { projectQueries } from "./github-project-read-queries";
+import { prepareRelations } from "./github-project-relations";
 import { matchesScope, type ScopeIssue } from "./github-project-scope";
 import { type Identity, projectApi, projectBinding, projectRepositories } from "./github-projects-api";
 
@@ -22,7 +23,7 @@ const query = `query PublicProject($owner:String!,$number:Int!,$cursor:String,$d
  scopeLabels:labels(first:100) @include(if:$scopeLabels){nodes{name} pageInfo{hasNextPage}}
  labels(first:100) @include(if:$labels){nodes{id} pageInfo{hasNextPage}}
  parent @include(if:$parents){id repository{id visibility}}
- assignees(first:100) @include(if:$people){nodes{databaseId login} pageInfo{hasNextPage}}
+ assignees(first:100) @include(if:$people){nodes{id databaseId login} pageInfo{hasNextPage}}
  }}
  fieldValues(first:100) @include(if:$mapped){pageInfo{hasNextPage} nodes{__typename
  ... on ProjectV2ItemFieldSingleSelectValue {optionId name field{...on ProjectV2FieldCommon{id name}}}
@@ -59,7 +60,10 @@ interface ProjectPage {
         repository?: { id: string; visibility: string; nameWithOwner?: string; labels?: { nodes: { id: string }[] } };
         labels?: { nodes: { id: string }[]; pageInfo: { hasNextPage: boolean } };
         parent?: { id: string; repository: { id: string; visibility: string } } | null;
-        assignees?: { nodes: { databaseId: number | null; login: string }[]; pageInfo?: { hasNextPage: boolean } };
+        assignees?: {
+          nodes: { id?: string; databaseId: number | null; login: string }[];
+          pageInfo?: { hasNextPage: boolean };
+        };
       } | null;
       fieldValues?: {
         nodes: Array<{
@@ -115,17 +119,26 @@ export function publicProjectPage(
     if (!draft && (content.repository?.visibility !== "PUBLIC" || !destinations.has(content.repository.id))) return [];
     const fields: Fields = { title: content.title, itemId, destination: content.repository?.id ?? null };
     if (
-      m.parent === "inbound" &&
+      (m.parent === "inbound" || m.parent === "both") &&
       content.parent?.repository?.visibility === "PUBLIC" &&
       destinations.has(content.parent.repository.id)
     ) {
       fields.parent = content.parent.id;
       fields.parentDestination = content.parent.repository.id;
     }
+    // Omitted, private or outside the selected repositories means unknown. Only an explicit null may detach.
+    if (!draft && m.parent === "both" && content.parent === null) fields.parent = null;
+    if (
+      !draft &&
+      (m.parent === "both" || m.assignees === "both") &&
+      content.viewerCanUpdate === true &&
+      content.locked === false
+    )
+      fields.canEditRelations = "true";
     if (draft) fields.draft = "true";
     if (!draft && m.publishIssueState && (content.state === "OPEN" || content.state === "CLOSED"))
       fields.issueState = content.state;
-    if (m.assignees === "inbound" && content.assignees) {
+    if ((m.assignees === "inbound" || m.assignees === "both") && content.assignees) {
       if (
         content.assignees.pageInfo?.hasNextPage === false &&
         content.assignees.nodes.every((user) => user?.databaseId)
@@ -134,6 +147,12 @@ export function publicProjectPage(
       fields.assigneeIds = JSON.stringify(
         content.assignees.nodes.flatMap((user) => (user?.databaseId ? [String(user.databaseId)] : [])).sort(),
       );
+      if (m.assignees === "both")
+        fields.assigneeNodes = JSON.stringify(
+          content.assignees.nodes.flatMap((user) =>
+            user?.databaseId && user.id ? [[String(user.databaseId), user.id]] : [],
+          ),
+        );
       fields.assignees = JSON.stringify(content.assignees.nodes.flatMap((user) => (user?.login ? [user.login] : [])));
     }
     if (
@@ -243,6 +262,10 @@ export function githubProjects(
         (!change.destination || !m.publishIssueState || (issueState !== "OPEN" && issueState !== "CLOSED"))
       )
         throw Error("project.denied");
+      const writes = await prepareRelations(db, call, ctx, change, fresh.fields, m, selection.destinations, () =>
+        authorized(ctx),
+      );
+      for (const write of writes) await write();
       if (!change.destination && (title || description !== undefined)) {
         if (!(await authorized(ctx)) || !m.includeDrafts || fresh.fields.draft !== "true")
           throw Error("project.denied");
@@ -349,8 +372,8 @@ export function githubProjects(
         mapped: !!(selection.scope || m.priority || m.status || m.column || m.dueDate || m.iteration),
         labels: !!m.labels && m.labels.direction !== "off",
         drafts: !!m.includeDrafts,
-        people: m.assignees === "inbound",
-        parents: m.parent === "inbound",
+        people: m.assignees === "inbound" || m.assignees === "both",
+        parents: m.parent === "inbound" || m.parent === "both",
       });
       const page = result.organization?.projectV2;
       if (!page || !(await authorized(ctx))) throw Error("project.denied");

@@ -16661,6 +16661,8 @@
     "cmd_disconnect": "Desconectar y conservar tareas",
     "cmd_conflicts": "Revisar conflictos",
     "combineText": "Combinar y editar",
+    "bothParents": "En ambas direcciones · Solo issues públicos vinculados",
+    "bothAssignees": "En ambas direcciones · Solo miembros verificados",
     "cmd_resolve": "Aplicar selección",
     "state_active": "Activo",
     "state_paused": "En pausa",

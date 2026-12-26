@@ -2,13 +2,14 @@ import { and, type Executor, eq, inArray, isNull, schema } from "@agenteschat/db
 import type { ProjectContext } from "./project-sync";
 import type { Fields } from "./project-sync-fields";
 
-/** Run after inserting the page with the integration locked. A local hierarchy always takes precedence.
+/** Run after inserting the page with the integration locked. A local hierarchy takes precedence unless a two-way plan has verified the exact previous parent.
  * Require both external links, both card memberships and the exact repositories witnessed in the same read. */
 export async function importProjectHierarchy(
   tx: Executor,
   ctx: ProjectContext,
   projectId: string,
   page: { id: string; fields: Fields }[],
+  replace?: { taskId: string; previous: string | null } | "initial",
 ) {
   const { taskExternalLinks: links, projectItemLinks: items, issues } = schema;
   const edges = page.flatMap(({ id, fields }) =>
@@ -60,7 +61,13 @@ export async function importProjectHierarchy(
   for (const edge of edges) {
     const child = byResource.get(edge.child),
       parent = byResource.get(edge.parent);
-    if (!child || !parent || child.parent || child.destination !== edge.from || parent.destination !== edge.to)
+    if (
+      !child ||
+      !parent ||
+      (child.parent && (replace === "initial" || replace?.taskId !== child.id || replace.previous !== child.parent)) ||
+      child.destination !== edge.from ||
+      parent.destination !== edge.to
+    )
       continue;
     const visited = new Set<string>([child.id]);
     let cursor: string | null = parent.id;
@@ -91,7 +98,40 @@ export async function importProjectHierarchy(
     await tx
       .update(issues)
       .set({ parentIssueId: parent.id })
-      .where(and(eq(issues.orgId, orgId), eq(issues.id, child.id), isNull(issues.parentIssueId)));
+      .where(
+        and(
+          eq(issues.orgId, orgId),
+          eq(issues.id, child.id),
+          child.parent ? eq(issues.parentIssueId, child.parent) : isNull(issues.parentIssueId),
+        ),
+      );
+    if (replace === "initial") {
+      // Save only actually imported edges. A local detach before the next poll must not disappear.
+      const match = and(
+        eq(links.orgId, orgId),
+        eq(links.provider, provider),
+        eq(links.connectionId, connectionId),
+        eq(links.resourceId, edge.child),
+        eq(links.taskId, child.id),
+      );
+      const [current] = await tx.select({ base: links.base }).from(links).where(match).for("update");
+      if (!current) throw Error("project.stale");
+      const base: Fields = { ...(current.base as Fields), parent: edge.parent };
+      await tx.update(links).set({ base }).where(match);
+      delete base.ownedPeople;
+      await tx
+        .update(items)
+        .set({ fields: base })
+        .where(
+          and(
+            eq(items.orgId, orgId),
+            eq(items.provider, provider),
+            eq(items.connectionId, connectionId),
+            eq(items.remoteProject, remoteProject),
+            eq(items.resourceId, edge.child),
+          ),
+        );
+    }
     child.parent = parent.id;
     attached++;
   }

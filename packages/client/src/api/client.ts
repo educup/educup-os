@@ -572,8 +572,8 @@ export type ProjectMappings = {
   dueDate?: { id: string; direction: ProjectDirection };
   status?: ProjectChoiceField;
   column?: ProjectChoiceField;
-  parent?: "inbound" | "off";
-  assignees?: "inbound" | "off";
+  parent?: "inbound" | "both" | "off";
+  assignees?: "inbound" | "both" | "off";
   labels?: { direction: ProjectDirection; byRepository: Record<string, Record<string, string>> };
   repositoryPolicy?: "local" | "required" | "draft";
   defaultDestination?: string;

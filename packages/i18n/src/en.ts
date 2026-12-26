@@ -18120,6 +18120,8 @@ export const en = {
     cmd_disconnect: "Disconnect and keep tasks",
     cmd_conflicts: "Review conflicts",
     combineText: "Combine and edit",
+    bothParents: "Both ways · Linked public issues only",
+    bothAssignees: "Both ways · Verified members only",
     cmd_resolve: "Apply choices",
     state_active: "Active",
     state_paused: "Paused",

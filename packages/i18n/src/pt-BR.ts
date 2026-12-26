@@ -17624,6 +17624,8 @@ export const ptBR = {
     cmd_disconnect: "Desconectar e manter tarefas",
     cmd_conflicts: "Revisar conflitos",
     combineText: "Combinar e editar",
+    bothParents: "Nos dois sentidos · Só issues públicas vinculadas",
+    bothAssignees: "Nos dois sentidos · Só membros verificados",
     cmd_resolve: "Aplicar escolhas",
     state_active: "Ativo",
     state_paused: "Pausado",

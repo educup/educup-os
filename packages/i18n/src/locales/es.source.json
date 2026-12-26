@@ -70706,6 +70706,12 @@
   "githubApp.combineText": {
     "value": "Combine and edit"
   },
+  "githubApp.bothParents": {
+    "value": "Both ways · Linked public issues only"
+  },
+  "githubApp.bothAssignees": {
+    "value": "Both ways · Verified members only"
+  },
   "githubApp.cmd_resolve": {
     "value": "Apply choices"
   },

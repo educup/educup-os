@@ -581,6 +581,21 @@ test("GitHub project picks use names, discard stale previews and isolate private
   await choose("Conectar ao GitHub Projects");
   // The only organization opens by itself.
   await choose("Board #5");
+  await choose("Mapeamento de campos");
+  const parentChoice = "Nos dois sentidos · Só issues públicas vinculadas";
+  const peopleChoice = "Nos dois sentidos · Só membros verificados";
+  expect(edit.queryByText(parentChoice)).toBeNull();
+  await choose("Sincronizar nos dois sentidos");
+  const selected = (label: string) => edit.getByText(label).closest("[role=radio]")?.getAttribute("aria-checked");
+  expect(selected(parentChoice)).toBe("false");
+  expect(selected(peopleChoice)).toBe("false");
+  await choose(parentChoice);
+  expect(selected(parentChoice)).toBe("true");
+  expect(selected(peopleChoice)).toBe("false");
+  await choose(peopleChoice);
+  expect(selected(peopleChoice)).toBe("true");
+  await choose("Importar uma vez");
+  expect(edit.queryByText(peopleChoice)).toBeNull();
   await choose("Ver alterações");
   expect(edit.getByText(/Criar tarefa no espaço × 1 · Ignorados × 2/)).toBeTruthy();
   expect(edit.getByText(/Criar tarefa no espaço · Sample preview/)).toBeTruthy();

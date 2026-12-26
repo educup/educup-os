@@ -354,8 +354,8 @@ export function issueRoutes(deps: AppDeps) {
       column: field.extend({ options: z.record(z.uuid(), nodeId) }).optional(),
       repositoryPolicy: z.enum(["local", "draft", "required"]).optional(),
       defaultDestination: nodeId.optional(),
-      parent: z.enum(["inbound", "off"]).optional(),
-      assignees: z.enum(["inbound", "off"]).optional(),
+      parent: z.enum(["inbound", "both", "off"]).optional(),
+      assignees: z.enum(["inbound", "both", "off"]).optional(),
       labels: z
         .object({
           direction,
