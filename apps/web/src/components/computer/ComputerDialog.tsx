@@ -182,7 +182,7 @@ export function ComputerDialog({
           <span>{said.text}</span>
         </span>
       )}
-      <span ref={setRef} className="cmp-sub" hidden={said !== null} />
+      <span ref={setRef} className="cmp-sub" data-subtitle-slot="" hidden={said !== null} />
     </>
   );
   const kept = view.ready && !view.forbidden && <KeptRunningButton agentId={agent.id} />;

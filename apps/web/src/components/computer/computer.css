@@ -476,8 +476,8 @@
 .cmp-dialog:has([data-coming]) .cmp-sub:empty::before {
   content: "\00a0";
 }
-.cmp-dialog:not(:has([data-coming])) .ac-dialog__titles:has(> .ac-dialog__sub > .cmp-sub:empty:only-child) {
-  padding-block: var(--dialog-title-pad);
+.cmp-dialog:has([data-coming]) {
+  --empty-subtitle-pad: 0px;
 }
 /* An action that failed, for a moment in the sub-line's place, as a toast would say it. */
 .cmp-said {

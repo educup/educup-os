@@ -50,7 +50,7 @@ import { useAuth } from "@/auth/context";
 import { ChangeAvatarDialog } from "@/components/AvatarBuilder";
 import { OpenOnPhoneDialog } from "@/components/OpenOnPhone";
 import { useOrg } from "@/components/org-context";
-import { MyFace } from "@/components/ProfilePhoto";
+import { MyFace } from "@/components/ProfileMarks";
 import { SignInMethods } from "@/components/SignInMethods";
 import { StartChoice } from "@/components/StartChoice";
 import { ZoneSelect } from "@/components/ZoneSelect";

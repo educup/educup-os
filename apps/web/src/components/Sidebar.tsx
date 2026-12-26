@@ -209,7 +209,7 @@ import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "./NavDrawer";
 import { NewChannelDialog } from "./new-channel";
 import { useOrg } from "./org-context";
 import { StatusLine } from "./Presence";
-import { MyFace, OrgMark } from "./ProfilePhoto";
+import { MyFace, OrgMark } from "./ProfileMarks";
 import { openPalette } from "./palette";
 import { SidebarGrip } from "./SidebarGrip";
 import { ListLines, RowLabel, RowName } from "./SidebarLines";

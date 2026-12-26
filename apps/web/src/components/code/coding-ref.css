@@ -1,13 +1,23 @@
 /* A session named in a message, and its card. */
 .coding-ref {
-  display: inline;
+  display: inline-block;
+  max-width: 100%;
   color: inherit;
   font: inherit;
   text-align: start;
   white-space: normal;
   cursor: pointer;
 }
+/* Keep both signs with the session name, including at the end of a wrapped line. */
+.coding-ref > .ac-mention {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  vertical-align: text-bottom;
+  overflow-wrap: anywhere;
+}
 .coding-ref__sign {
+  flex: none;
   display: inline-block;
   height: 14px;
   margin-inline: var(--space-1);

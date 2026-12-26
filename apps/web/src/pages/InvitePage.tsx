@@ -45,7 +45,7 @@ import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AuthShell, OpenAgentesButton } from "@/components/AuthLayout";
-import { OrgMark } from "@/components/ProfilePhoto";
+import { OrgMark } from "@/components/ProfileMarks";
 import { prepareBurst } from "@/components/Sky";
 import { rememberSignIn, SocialButtons, useSocialProviders } from "@/components/SocialButtons";
 import { useNow } from "@/hooks/useNow";

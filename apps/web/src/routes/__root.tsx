@@ -1,11 +1,11 @@
 import { useApi, useMe } from "@agenteschat/client";
 import { createRootRouteWithContext, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import type { RouterContext } from "@/app/router-context";
 import { DesktopDragStrip } from "@/components/DesktopDragStrip";
 import { ContextMenuHost } from "@/components/DesktopMenus";
 import { ErrorScreen, NotFoundScreen } from "@/components/ErrorScreen";
-import { AccountDeletingScreen } from "@/components/Standing";
+import { BootSplash } from "@/components/Sky";
 import { useBackCloses } from "@/hooks/useBackCloses";
 import { atTheDoor } from "@/i18n/door";
 import { WholeWords } from "@/i18n/WholeWords";
@@ -16,6 +16,10 @@ import { askForPhone, asksForPhone, inDesktopApp, routeNewWindowLinks } from "@/
 import { dispatchPushOpen } from "@/lib/push-open";
 import { firstScreenPainted } from "@/lib/vitals";
 import { listenForPushOpens } from "@/lib/web-push";
+
+const AccountDeletingScreen = lazy(() =>
+  import("@/components/Standing").then((m) => ({ default: m.AccountDeletingScreen })),
+);
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   component: Root,
@@ -72,7 +76,9 @@ function Root() {
       {inDesktopApp() && !inWorkspace && <DesktopDragStrip />}
       <ContextMenuHost />
       {deletion ? (
-        <AccountDeletingScreen dueAt={deletion.dueAt} />
+        <Suspense fallback={<BootSplash />}>
+          <AccountDeletingScreen dueAt={deletion.dueAt} />
+        </Suspense>
       ) : atTheDoor() ? (
         <WholeWords>
           <Outlet />

@@ -89,7 +89,7 @@ import { isPausedAt, MachineAccessCards, MachineAgents, MachineFactsExtra, Machi
 import { CommandBlock, MaintenanceHint } from "@/components/machine-bits";
 import { SignedOutLines } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
-import { OrgMark } from "@/components/ProfilePhoto";
+import { OrgMark } from "@/components/ProfileMarks";
 import { useTimeWords, useToday } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";

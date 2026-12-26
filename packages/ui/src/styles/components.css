@@ -4232,6 +4232,10 @@ html .ac-tab:focus-visible:not([data-pointed]) {
 .ac-dialog__section-titles {
   padding-block: var(--dialog-title-pad);
 }
+/* A live subtitle can have a destination before its first words. Until then this is a title alone. */
+.ac-dialog__titles:has(> .ac-dialog__sub > [data-subtitle-slot]:empty:only-child) {
+  padding-block: var(--empty-subtitle-pad, var(--dialog-title-pad));
+}
 .ac-dialog__lead {
   display: flex;
   flex: none;
@@ -16194,7 +16198,7 @@ html
   margin: 0;
 }
 /* In a stack (a form, a field, a dialog's body, a card) the stack's gap is the room above it, as for any paragraph there. */
-:is(.ac-form, .ac-field, .ac-dialog__body, .ac-dialog__body > .ac-locked, .ac-card) > .ac-setnote {
+:is(.ac-form, .ac-field, .ac-dialog__body, .ac-dialog__body > .ac-locked, .ac-card, .ac-tabpanel) > .ac-setnote {
   margin: 0;
 }
 .ac-setnote .ac-icon {

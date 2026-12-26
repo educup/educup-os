@@ -42,7 +42,7 @@ import { goToTarget } from "@/components/NotificationOpen";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
 import { NewChannelDialog } from "@/components/new-channel";
 import { useOrg } from "@/components/org-context";
-import { MyFace } from "@/components/ProfilePhoto";
+import { MyFace } from "@/components/ProfileMarks";
 import { litConversation } from "@/hooks/useAheadOfPress";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEverTrue } from "@/hooks/useEverTrue";

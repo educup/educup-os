@@ -39,6 +39,8 @@ beforeEach(() => {
   sheet.textContent = CSS;
   plain = document.createElement("div");
   plain.className = "thread-panel";
+  // A ruler for happy-dom's width calculation, never a visible second pane.
+  plain.hidden = true;
   document.head.append(sheet);
   document.body.append(plain);
   // happy-dom lays out nothing: a pane is as wide as the stylesheet says.

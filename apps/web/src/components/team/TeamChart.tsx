@@ -21,7 +21,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { GroupNameDialog, useAgentDrag } from "@/components/AgentGroups";
 import { useOrg } from "@/components/org-context";
-import { OrgMark } from "@/components/ProfilePhoto";
+import { OrgMark } from "@/components/ProfileMarks";
 import { colorOf } from "@/components/Sky";
 import { useSetReportsTo } from "./ReportsTo";
 import { NoSectors, PersonRole, SectorMark, sectorStyle, useTeamLookups } from "./shared";

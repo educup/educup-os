@@ -14,7 +14,7 @@ import { LoadingList } from "@/components/Loading";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { PagePart } from "@/components/PagePart";
-import { MyFace, OrgMark } from "@/components/ProfilePhoto";
+import { MyFace, OrgMark } from "@/components/ProfileMarks";
 import { SettingsHeadSlot } from "@/components/SettingsHead";
 import { ThisDeviceSettingsGroup } from "@/components/ThisMac";
 import { usePersonalView } from "@/hooks/usePersonalView";
