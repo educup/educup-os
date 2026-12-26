@@ -389,7 +389,7 @@ export const en = {
     githubPolicy_all: "When all PRs merge",
     githubPolicy_manual: "Only when the task is done",
     githubPolicyNote:
-      "Linking a PR moves open work to review unless you choose manual completion. Merging does not complete the task.",
+      "Automatic modes move linked tasks to review. A merge can finish a task in review once no work or open PRs remain. Manual mode leaves completion to you.",
     githubPrInvalid: "Enter a GitHub pull request URL.",
     githubLinkFailed: "Unable to link this task. Refresh and check its current links.",
     githubExplain: "Explain these changes",

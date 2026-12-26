@@ -503,6 +503,15 @@ describe("what happens on GitHub wakes the agent it concerns (ADR 0156)", () => 
           action: "closed",
           pull_request: { number: 12, html_url: url, head: { ref: "fix/login" }, ...pull },
         }),
+      // Provider evidence drives the workflow but is not part of a task reader's shared view.
+      stored: async () => {
+        const [row] = await f.db
+          .select({ status: schema.issues.status, pullRequests: schema.issues.pullRequests })
+          .from(schema.issues)
+          .where(eq(schema.issues.id, task.id));
+        if (!row) throw new Error("no task");
+        return row;
+      },
       read: () => getIssue(f.db, owner, f.org.id, { id: task.id }),
       merged: async () =>
         (await listIssueActivity(f.db, owner, f.org.id, task.id)).find((a) => a.event === "pr_merged"),
@@ -532,9 +541,10 @@ describe("what happens on GitHub wakes the agent it concerns (ADR 0156)", () => 
   });
 
   test("the app's merge no agent's call accounts for keeps the app's name, and its close only marks the link", async () => {
-    const { end, read, merged } = await linkedTask();
+    const { stored, end, read, merged } = await linkedTask();
     await end(APP_BOT, { merged: false });
-    expect(await read()).toMatchObject({ status: "in_review", pullRequests: [{ state: "closed" }] });
+    expect(await stored()).toMatchObject({ status: "in_review", pullRequests: [{ state: "closed" }] });
+    expect((await read()).pullRequests[0]).not.toHaveProperty("state");
     await end(APP_BOT, { merged: true, merged_by: APP_BOT });
     expect((await read()).status).toBe("done");
     expect((await merged())?.textParams).toEqual({ number: "12", login: `${SLUG}[bot]` });
@@ -598,12 +608,12 @@ describe("what happens on GitHub wakes the agent it concerns (ADR 0156)", () => 
   });
 
   test("a reopening GitHub delivers before the close it undid leaves the pull request open", async () => {
-    const { end, read, reopen } = await linkedTask();
+    const { stored, end, reopen } = await linkedTask();
     await reopen(12, MEMBER_GH, "2026-06-01T10:05:00Z");
     await end(MEMBER_GH, { merged: false, closed_at: "2026-06-01T10:00:00Z", updated_at: "2026-06-01T10:00:00Z" });
-    expect((await read()).pullRequests[0]).not.toHaveProperty("state");
+    expect((await stored()).pullRequests[0]).not.toHaveProperty("state");
     await end(MEMBER_GH, { merged: false, closed_at: "2026-06-01T10:10:00Z", updated_at: "2026-06-01T10:10:00Z" });
-    expect((await read()).pullRequests[0]).toMatchObject({ state: "closed" });
+    expect((await stored()).pullRequests[0]).toMatchObject({ state: "closed" });
   });
 
   test("a pull request linked after it merged settles the task then, in the name of who merged it", async () => {
@@ -638,7 +648,8 @@ describe("what happens on GitHub wakes the agent it concerns (ADR 0156)", () => 
       { textCode: "pr_merged_open", textParams: { number: "15" }, author: { type: "agent", id: f.agent.id } },
     ]);
     expect((await rows())[2]?.textParams).not.toHaveProperty("login");
-    expect(await waiting()).toHaveLength(3);
+    // Several already-merged links to the same task release its dependents once.
+    expect(await waiting()).toHaveLength(1);
     await end(MEMBER_GH, { merged: true, merged_by: MEMBER_GH });
     expect((await read()).status).toBe("done");
   });

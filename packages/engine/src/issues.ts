@@ -1837,10 +1837,16 @@ async function visibleIssues(
 }
 
 function checkedTaskPr(url: string) {
-  const match = /^https:\/\/github\.com\/([-\w]+\/[-.\w]+)\/pull\/([1-9]\d*)$/.exec(url);
-  const number = Number(match?.[2]);
-  if (!match?.[1] || !Number.isSafeInteger(number)) throw new ValidationError("Invalid GitHub pull request");
-  return { url: `https://github.com/${match[1].toLowerCase()}/pull/${number}`, number };
+  const pr = pullRequestOf(url);
+  if (
+    !pr ||
+    !Number.isSafeInteger(pr.number) ||
+    pr.number < 1 ||
+    !/^[-\w]+\/[-.\w]+$/.test(pr.repo) ||
+    /^\.{1,2}$/.test(pr.repo.split("/")[1] ?? "")
+  )
+    throw new ValidationError("Invalid GitHub pull request");
+  return { url: pr.url.toLowerCase(), number: pr.number };
 }
 
 const isHttpsUrl = (value: string) => {
@@ -2044,7 +2050,10 @@ export async function updateIssue(
     // People open this link from the issue page: only an https address, never javascript:, data: or the like.
     if (!isHttpsUrl(patch.addPullRequest.url))
       throw new ValidationError("The pull request URL must be an https:// address");
-    const pr = { number: patch.addPullRequest.number, url: patch.addPullRequest.url, openedBy: author };
+    if (pullRequestOf(patch.addPullRequest.url))
+      patch = { ...patch, addPullRequest: checkedTaskPr(patch.addPullRequest.url) };
+    const pr = patch.addPullRequest;
+    if (!pr) throw new ValidationError("Invalid GitHub pull request");
 
     events.push({ text: `linked PR #${pr.number}`, event: "pr_linked", data: { url: pr.url, number: pr.number } });
   }
@@ -2114,9 +2123,8 @@ export async function updateIssue(
         .for("update");
       if (!latest) throw new NotFoundError("Issue not found");
       before = latest;
-      const duplicate = latest.pullRequests.some(
-        (pr) => String(pr.url).toLowerCase() === patch.addPullRequest?.url.toLowerCase(),
-      );
+      const linking = patch.addPullRequest;
+      const duplicate = pullsOf(latest).some((pr) => samePullRequest(pr.url, linking.url));
       if (duplicate && Object.values(patch).filter((value) => value !== undefined).length === 1) return null;
       if (duplicate) {
         const linked = events.findIndex((e) => e.event === "pr_linked");
@@ -2777,7 +2785,10 @@ async function tasksOfPull(db: Executor, orgId: string, url: string) {
  */
 export async function openOnTask(
   db: Executor,
-  task: Pick<IssueRow, "id" | "orgId" | "criteria" | "blocked" | "pullRequests" | "conversationChannelId">,
+  task: Pick<
+    IssueRow,
+    "id" | "orgId" | "mergePolicy" | "criteria" | "blocked" | "pullRequests" | "conversationChannelId"
+  >,
 ): Promise<{ event: string; count: number; what: string; going?: true } | null> {
   const criteria = task.criteria.filter((c) => !c.done).length;
   if (criteria)
@@ -2792,7 +2803,12 @@ export async function openOnTask(
   );
   if (steps) return { event: "pr_merged_open_steps", count: steps, what: "sub-tasks are not finished" };
   const unfinished = { event: "pr_merged_open", count: 0, what: "the work isn't finished" };
-  if (pullsOf(task).some((p) => !p.state)) return unfinished;
+  // Manual work never auto-completes. In "all", closing one without merging is not enough.
+  if (
+    task.mergePolicy === "manual" ||
+    pullsOf(task).some((p) => !p.state || (task.mergePolicy === "all" && p.state !== "merged"))
+  )
+    return unfinished;
   // Work that failed stays marked on the task, though a later run on it finished the job.
   if (
     task.blocked &&
@@ -2936,7 +2952,7 @@ export async function settleLinkedPull(
       const outside = by.actor ? {} : { login: by.login };
       const whose = `merged PR #${link.number}${by.actor ? "" : ` (${by.login} on GitHub)`}`;
       // Taken out of review, someone still wants work on it: only its history says so.
-      if (current.status !== "in_review") {
+      if (current.status !== "in_review" || current.mergePolicy === "manual") {
         const [kept] = await tx.update(issues).set(set).where(eq(issues.id, id)).returning();
         const data = { number: link.number, url: link.url, ...outside };
         if (kept) await addActivity(tx, kept, { kind: "event", author, text: whose, event: "pr_merged", data });
@@ -2997,6 +3013,7 @@ async function settleMergedBefore(deps: IssueDeps, orgId: string, url: string) {
  * done. Row locks serialize concurrent merges with PR additions and policy edits. */
 export async function queueAfterMerged(db: Database, orgId: string, url: string) {
   if (!url) return;
+  const number = pullRequestOf(url)?.number;
   await db.transaction(async (tx) => {
     const linked = await tx
       .select()
@@ -3004,7 +3021,9 @@ export async function queueAfterMerged(db: Database, orgId: string, url: string)
       .where(
         and(
           eq(issues.orgId, orgId),
-          sql`exists (select 1 from jsonb_array_elements(${issues.pullRequests}) pr where lower(pr->>'url')=lower(${url}::text))`,
+          number
+            ? sql`${issues.pullRequests} @> ${JSON.stringify([{ number }])}::jsonb`
+            : sql`${issues.pullRequests} @> ${JSON.stringify([{ url }])}::jsonb`,
         ),
       )
       .orderBy(asc(issues.id))
@@ -3012,7 +3031,7 @@ export async function queueAfterMerged(db: Database, orgId: string, url: string)
     for (const task of linked) {
       let changed = false;
       const prs = task.pullRequests.map((pr) => {
-        if (String(pr.url).toLowerCase() !== url.toLowerCase() || pr.merged === true) return pr;
+        if (!samePullRequest(String(pr.url), url) || pr.merged === true) return pr;
         changed = true;
         return { ...pr, merged: true };
       });

@@ -391,7 +391,7 @@ export const ptBR = {
     githubPolicy_all: "Ao integrar todos os PRs",
     githubPolicy_manual: "Só ao concluir a tarefa",
     githubPolicyNote:
-      "Vincular um PR move o trabalho aberto para revisão, exceto na conclusão manual. Integrar um PR não conclui a tarefa.",
+      "Os modos automáticos enviam a tarefa para revisão ao vincular um PR. A integração pode concluir a tarefa em revisão quando não restar trabalho nem PRs abertos. No modo manual, você decide quando concluir.",
     githubPrInvalid: "Digite o endereço de um pull request do GitHub.",
     githubLinkFailed: "Não foi possível vincular a tarefa. Atualize e confira os links atuais.",
     githubExplain: "Explique estas mudanças",

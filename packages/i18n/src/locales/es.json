@@ -90,7 +90,7 @@
     "githubPolicy_any": "Al integrar cualquier PR",
     "githubPolicy_all": "Al integrar todos los PR",
     "githubPolicy_manual": "Solo al completar la tarea",
-    "githubPolicyNote": "Vincular un PR mueve el trabajo abierto a revisión salvo que elijas completarlo manualmente. Integrar un PR no completa la tarea.",
+    "githubPolicyNote": "Los modos automáticos pasan la tarea a revisión al vincular un PR. Una integración puede completarla cuando no quede trabajo ni PRs abiertos. En modo manual tú decides cuándo terminar.",
     "githubPrInvalid": "Introduce la dirección de un pull request de GitHub.",
     "githubLinkFailed": "No se pudo vincular la tarea. Actualiza y revisa sus enlaces.",
     "githubExplain": "Explica estos cambios",

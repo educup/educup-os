@@ -68865,7 +68865,7 @@
     "value": "Only when the task is done"
   },
   "common.githubPolicyNote": {
-    "value": "Linking a PR moves open work to review unless you choose manual completion. Merging does not complete the task."
+    "value": "Automatic modes move linked tasks to review. A merge can finish a task in review once no work or open PRs remain. Manual mode leaves completion to you."
   },
   "common.githubPrInvalid": {
     "value": "Enter a GitHub pull request URL."
