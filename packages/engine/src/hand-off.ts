@@ -241,7 +241,12 @@ export async function deliverRoutineReport(
     // nothing unread (a routine's repeats were most of a busy channel's noise). One that mentions someone is meant to
     // reach them: a message of its own. So is the answer of a run started by hand: who asked is waiting for it.
     const today =
-      input.gif || brief.movedFromChannelId || parseMentionHandles(fold(text)).length > 0
+      input.gif ||
+      input.card ||
+      input.ends ||
+      brief.movedFromChannelId ||
+      brief.trigger === "manual" ||
+      parseMentionHandles(fold(text)).length > 0
         ? null
         : await postOfToday(tx, { orgId: run.orgId, agentId: run.agentId, brief, adding: text.length });
     if (today) {
@@ -494,11 +499,12 @@ async function handOffCard(
 }
 
 /** Nobody was shown this card, so nobody answers it or finds it in the trash: the purge takes it next. */
-const dropCard = (db: Executor, orgId: string, card: ReportCard) =>
-  db
+function dropCard(db: Executor, orgId: string, card: ReportCard) {
+  return db
     .update(artifacts)
     .set({ deletedAt: new Date(0) })
     .where(and(eq(artifacts.orgId, orgId), eq(artifacts.id, card.id)));
+}
 
 /** Whether the run's routine is a webhook's that groups its calls: each group waits for its own thing. */
 async function servesGroups(ctx: ToolContext) {
@@ -1047,7 +1053,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         const place = await routineDelivery(tx, brief);
         if ("block" in place) {
           if (place.block === "paused")
-            return { refused: "Nothing was delivered: this routine was paused. Finish now.", paused: brief };
+            return { refused: "Nothing was delivered: the routine was paused. Finish now.", paused: brief };
           await blockRoutineRun(tx, brief, run.orgId, place.block);
           return { refused: `Nothing was delivered: ${BLOCKED[place.block]}. Finish now: nothing else is posted.` };
         }

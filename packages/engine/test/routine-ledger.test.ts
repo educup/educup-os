@@ -5,6 +5,7 @@ import {
   createIssue,
   ensureTaskConversation,
   getRoutineView,
+  insertMessage,
   listRoutineRuns,
   notifyRoutineFinished,
   reapRoutineRuns,
@@ -235,7 +236,14 @@ test("a report in a task's conversation reaches the routine's creator, who reads
   const routine = await channelRoutine(f);
   const task = await createIssue(ledger(), { type: "person", userId: f.owner.id }, f.org.id, { title: "Reviews" });
   const room = await ensureTaskConversation(f.db, task.id);
-  const report = { orgId: f.org.id, routineId: routine.id, messageId: crypto.randomUUID(), text: "All good." };
+  const posted = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: room.channelId,
+    threadId: room.rootId,
+    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+    body: "All good.",
+  });
+  const report = { orgId: f.org.id, routineId: routine.id, messageId: posted.id, text: posted.body };
   await notifyRoutineFinished(ledger(), {
     ...report,
     routineRunId: crypto.randomUUID(),

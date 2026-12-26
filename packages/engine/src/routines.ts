@@ -911,7 +911,9 @@ function runView(run: RunRow, details: RunDetails, detailed: boolean): RoutineRu
       : status !== "waiting"
         ? ownCode
         : agentAway(agentRun)
-          ? "waiting_computer"
+          ? waitsForComputer(agentRun?.waitingCode)
+            ? "waiting_computer"
+            : "waiting_ai"
           : usageWaiting(agentRun)
             ? agentRun?.waitingCode === "budget" || agentRun?.waitSource === "budget"
               ? "waiting_budget"

@@ -1,5 +1,5 @@
 import { createMemoryPubSub, holdEvents, type PubSub } from "@agenteschat/adapters";
-import { and, type Database, desc, eq, gt, gte, isNull, ne, or, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, type Executor, eq, gt, gte, isNull, ne, or, schema, sql } from "@agenteschat/db";
 import {
   actionsFor,
   actionView,
@@ -339,7 +339,7 @@ async function knownWikiVersion(db: Database, a: Row) {
 const endsRoutine = (a: Row) => a.kind === "routine.updated" && obj(a.params).ended === true;
 
 /** Whether the routine ended again after this receipt's end (or its Redo). */
-async function endedSince(db: Database, a: Row) {
+async function endedSince(db: Executor, a: Row) {
   const [last] = await db
     .select({ id: agentActions.id })
     .from(agentActions)
@@ -490,6 +490,7 @@ const handlers: Record<string, Handler> = {
   },
 
   async "routine.updated"(deps, a, userId, direction) {
+    const events = holdEvents(deps.pubsub ?? createMemoryPubSub());
     await deps.db.transaction(async (tx) => {
       await lockChatWatches(tx, a.orgId);
       const row = await routineRow(tx, a.orgId, a.targetId);
@@ -497,7 +498,7 @@ const handlers: Record<string, Handler> = {
       // Turned on again and paused since: that pause is someone's own, not the end this receipt undoes. Ended again
       // since: that end is its own receipt's.
       const ended = endsRoutine(a);
-      if (ended && direction === "undo" && (row.pausedReason !== "done" || (await endedSince(deps.db, a))))
+      if (ended && direction === "undo" && (row.pausedReason !== "done" || (await endedSince(tx, a))))
         throw changedSince();
       const [from, to] = direction === "undo" ? [obj(a.after), obj(a.before)] : [obj(a.before), obj(a.after)];
       // The methods its webhook address answers, its grouping and its trust are kept with the address, not on the
@@ -516,7 +517,7 @@ const handlers: Record<string, Handler> = {
         );
       if (Object.keys(fromRow).some((k) => !same(now[k], fromRow[k]))) throw changedSince();
       const { event, target } = { ...row, ...toRow } as typeof row;
-      await requireHearingsOwner(deps.db, userId, row, { event, target });
+      await requireHearingsOwner(tx, userId, row, { event, target });
       if (Array.isArray(toMethods) || "groupBy" in to || "trusted" in to) {
         const hook = (await routineHookKeys(tx, [row.id])).get(row.id);
         if (Array.isArray(toMethods) && !same(hook?.methods, fromMethods)) throw changedSince();
@@ -537,12 +538,13 @@ const handlers: Record<string, Handler> = {
       // Turned on or off is more than its row: why it paused, its mailbox's trigger, its connector's webhook, its runs.
       // A one-off's moment comes back only with its row.
       if (deps.pubsub && Object.keys(toRow).join() === "active" && row.triggerType !== "once") {
-        const routineDeps = { ...deps.services?.routines, db: deps.db, pubsub: deps.pubsub };
+        const routineDeps = { ...deps.services?.routines, db: tx, pubsub: events.pubsub };
         await updateRoutine(routineDeps, userId, a.orgId, row.id, { active: toRow.active === true });
         if (ended && direction === "redo")
-          await deps.db.update(routines).set({ pausedReason: "done" }).where(eq(routines.id, row.id));
+          await tx.update(routines).set({ pausedReason: "done" }).where(eq(routines.id, row.id));
       } else await setRoutine(tx, row, toRow);
     });
+    await events.flush();
     return undefined;
   },
 

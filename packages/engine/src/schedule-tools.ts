@@ -386,11 +386,12 @@ function runText(run: RoutineRunView, zone: string, readsRecords: boolean) {
     ? "reported, but text from outside the team started it and a call of it was refused: not everything ran"
     : run.status;
   const { brain, provider, detail } = run.codeParams ?? {};
-  const why = readsRecords ? [brain ?? provider, detail].filter(Boolean).join(": ") : "";
+  const localFailure = readsRecords && run.status === "failed" && run.code === "cli_failed" && brain;
+  const why = readsRecords && !localFailure ? [brain ?? provider, detail].filter(Boolean).join(": ") : "";
   const line = `${at} ${status}${run.code ? ` (${run.code}${by}${why ? `: ${cutText(why.replace(/\s+/g, " "), 160)}` : ""})` : ""}`;
-  if (!readsRecords || run.status !== "failed" || run.code !== "cli_failed" || !brain) return line;
+  if (!localFailure) return line;
   const meaning = `${line}: the ${brain} program on the agent's computer stopped with an error`;
-  return meaning;
+  return detail ? `${meaning}. ${cutText(detail.replace(/\s+/g, " "), 160)}` : meaning;
 }
 
 /** How many of a routine's last runs `list_routines` shows. */

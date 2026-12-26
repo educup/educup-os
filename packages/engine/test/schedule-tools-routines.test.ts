@@ -850,10 +850,12 @@ describe("schedule tools: routines", () => {
     }
     const view = await getRoutineView(f.db, f.owner.id, f.org.id, id);
     expect(view.recentRuns.map((r) => [r.code, r.codeParams])).toEqual([
-      ["cli_failed", { error: "cli_closed", brain: "Claude Code" }],
-      ["cli_failed", { error: "cli_failed", brain: "Codex", detail: "cannot fork" }],
+      ["cli_failed", { brain: "Claude Code" }],
+      ["cli_failed", { brain: "Codex", detail: "The program could not start a child process" }],
     ]);
-    expect((await call("list_routines", {})).content).toContain("failed (cli_failed: Codex: cannot fork)");
+    expect((await call("list_routines", {})).content).toContain(
+      "failed (cli_failed): the Codex program on the agent's computer stopped with an error. The program could not start a child process",
+    );
   });
 
   test("list_routines with an id shows another agent's routine in full, and one the person can't reach as missing", async () => {

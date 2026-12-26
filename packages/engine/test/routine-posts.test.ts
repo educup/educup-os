@@ -566,7 +566,7 @@ test("two held reports the same day: the second adds to the first's held words, 
     holding = null;
     // Its agent is its creator's own before it runs (an agent that has run keeps its scope).
     await makePersonal(f.db, f.agent.id, f.owner.id);
-    await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
+    await fire(f, routine.id, new Date(), "schedule");
     await drainOutbox(f.db, f.handlers);
   }
   const posts = (await messagesIn(f, dmId)).filter((m) => m.meta.routine);
