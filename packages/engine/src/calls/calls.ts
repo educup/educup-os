@@ -1,12 +1,16 @@
-import type { PubSub, VoiceService, VoiceServiceConfig } from "@agenteschat/adapters";
+import type { Presence, PubSub, VoiceService, VoiceServiceConfig } from "@agenteschat/adapters";
 import {
   and,
   type Database,
   type Executor,
   eq,
+  gt,
   inArray,
+  isNotNull,
   isNull,
+  like,
   notInArray,
+  or,
   type SQL,
   schema,
   sql,
@@ -20,17 +24,30 @@ import { rootMessageId, UUID } from "../authority";
 import { addChannelMember, postRefusal, readableChannelIds, readsOrMayJoin, requireChannelAccess } from "../channels";
 import { dmPeople, noDmRefusal, openPersonAgentDm, peopleDmOf, requireDmContact } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
-import { type CallRingEndedEvent, publishChannelEvent, publishListChanged, publishUserEvent } from "../events";
+import {
+  type CallRing,
+  type CallRingEndedEvent,
+  type CallRingEvent,
+  type CallRingingEvent,
+  type CallRingOverEvent,
+  publishChannelEvent,
+  publishListChanged,
+  publishMessageCreated,
+  publishPersonEvent,
+  publishUserEvent,
+} from "../events";
 import type { MachineCaller } from "../machine-hub";
 import { callAskOf } from "../notices";
 import { notify, resolveNotifications } from "../notifications";
 import { can, getMembership, type Membership, requireActiveMembership } from "../organizations";
 import { enqueue } from "../outbox";
+import { enqueueRingOver } from "../push";
 import { personLocale } from "../requester";
 import { isRightHand, RIGHT_HAND_AUTO, RIGHT_HAND_DEFAULTS } from "../right-hand";
-import { closedRefusal, standingRefusal } from "../standing";
+import { assertAgentsOn, closedRefusal, standingRefusal } from "../standing";
 import { officeGroups } from "./camera";
 import { callControls } from "./control";
+import { agentRingLine, leaveAgentWords, writeMissedLine } from "./missed-line";
 import { openCallRecap } from "./recap";
 import { liveRecordingOf, type RecordingDeps, stopCallRecording } from "./recordings";
 import { isGuest, JOIN_GRACE_MS, present, REJOIN_GRACE_MS } from "./seats";
@@ -40,6 +57,7 @@ import {
   type CallJoin,
   type CallKind,
   type CallMediaView,
+  type CallOwner,
   type CallParticipantView,
   type CallPresence,
   type CallView,
@@ -58,6 +76,9 @@ const {
   messages,
   users,
   artifacts,
+  notifications,
+  organizationMembers,
+  organizations,
 } = schema;
 
 export const CALL_RECAP_JOB = "call.recap";
@@ -78,8 +99,11 @@ export const RECAP_DELAY_MS = 20_000;
 export const IDLE_END_MS = 5 * 60_000;
 /** No word heard this long and the voice service has no room for it any more: the call is over. */
 export const STALE_END_MS = 30 * 60_000;
-/** The sweep leaves a call with nobody in it this long: its starter is still being added (leaving ends it at once). */
-const EMPTY_GRACE_MS = 30_000;
+/**
+ * The sweep leaves a call with nobody in it this long: its starter is still being added (leaving ends it at once), or
+ * the agent that calls someone is on its way in.
+ */
+export const EMPTY_GRACE_MS = 30_000;
 /** A join handed this recently may still be connecting: the media server not seeing it yet proves nothing. */
 const CONNECTING_MS = 10_000;
 /**
@@ -100,9 +124,16 @@ export interface CallsDeps {
   hub?: MachineCaller;
   /** Where recordings go; absent: calls aren't recorded on this server. */
   recordings?: RecordingDeps;
+  /** Who has the app open: a device of theirs that rings. Absent: only the devices that take pushes are known. */
+  presence?: Pick<Presence, "online"> | undefined;
 }
 
 type CallRow = typeof calls.$inferSelect;
+/** Who calls: a person, or an agent that called someone (`agent-rings.ts`). */
+type Caller = CallOwner;
+/** Whom a call's server lines are written for: who started it, or whom an agent called. */
+export const callPerson = (call: Pick<CallRow, "startedByUserId" | "agentRing">) =>
+  call.startedByUserId ?? call.agentRing?.personId ?? null;
 /** The outside meeting this call is, or null: people who aren't of the workspace hear and speak in it. */
 export async function outsideMeetingOf(db: Executor, call: Pick<CallRow, "id" | "orgId">) {
   const [row] = await db
@@ -110,7 +141,10 @@ export async function outsideMeetingOf(db: Executor, call: Pick<CallRow, "id" | 
       id: callMeetings.id,
       agentId: callMeetings.agentId,
       byUserId: callMeetings.byUserId,
+      platform: callMeetings.platform,
       state: callMeetings.state,
+      /** Its page says who is there: its voice service tells speakers apart. */
+      seesPeople: sql<boolean>`${callMeetings.people}->'total' is not null`,
     })
     .from(callMeetings)
     .where(and(eq(callMeetings.orgId, call.orgId), eq(callMeetings.callId, call.id)));
@@ -137,8 +171,13 @@ export async function peopleInLiveCall(db: Executor, channelId: string): Promise
 }
 
 let configCache: { voice: VoiceService; at: number; value: VoiceServiceConfig } | null = null;
+/** The switch while nothing has read it yet. */
+const UNREAD_CONFIG: VoiceServiceConfig = { calls: "off", orgs: [], ownAiOrgs: "all" };
 
-/** The voice service's switch, read at most once a minute per process; its last answer stands while it is away. */
+/**
+ * The voice service's switch, read at most once a minute per process; its last answer stands while it is away. Never
+ * read yet, it is off and every agent is on its own AI: the server's key answers only where the switch says so.
+ */
 export async function voiceConfig(deps: Pick<CallsDeps, "voice" | "now">): Promise<VoiceServiceConfig> {
   const now = nowOf(deps).getTime();
   if (configCache?.voice === deps.voice && now - configCache.at < CONFIG_TTL_MS) return configCache.value;
@@ -148,9 +187,13 @@ export async function voiceConfig(deps: Pick<CallsDeps, "voice" | "now">): Promi
     return value;
   } catch {
     if (configCache?.voice === deps.voice) return configCache.value;
-    return { calls: "off", orgs: [] };
+    return UNREAD_CONFIG;
   }
 }
+
+/** Whether the switch can't be read and never was: what can wait does, rather than take `voiceConfig`'s word for good. */
+export const voiceConfigUnread = async (deps: Pick<CallsDeps, "voice" | "now">) =>
+  (await voiceConfig(deps)) === UNREAD_CONFIG;
 
 /** Forgets the switch read last (tests). */
 export function forgetVoiceConfig() {
@@ -167,7 +210,10 @@ export async function guestsAvailable(deps: Pick<CallsDeps, "voice" | "now">) {
   return (await voiceConfig(deps)).guests === true;
 }
 
-/** Whether this workspace's agents think on their own AI in calls; unlisted, the server's answers there for them. */
+/**
+ * Whether this workspace's agents think on their own AI in calls; unlisted, as with a voice service older than the list,
+ * the server's answers there for them.
+ */
 export async function callsOnOwnAi(deps: Pick<CallsDeps, "voice" | "now">, orgId: string) {
   const { ownAiOrgs } = await voiceConfig(deps);
   return ownAiOrgs === "all" || !!ownAiOrgs?.includes(orgId);
@@ -181,6 +227,16 @@ export async function callsAvailable(deps: Pick<CallsDeps, "db" | "voice" | "now
   return !(await standingRefusal(deps.db, orgId));
 }
 
+/**
+ * Whether this workspace's agents may call people: the service lists it, and they speak on their own AI there. Unlisted,
+ * as with a voice service older than the list, they have nothing to call with.
+ */
+export async function agentCallsOn(deps: Pick<CallsDeps, "db" | "voice" | "now">, orgId: string): Promise<boolean> {
+  const { agentCallOrgs } = await voiceConfig(deps);
+  if (agentCallOrgs !== "all" && !agentCallOrgs?.includes(orgId)) return false;
+  return (await callsOnOwnAi(deps, orgId)) && (await callsAvailable(deps, orgId));
+}
+
 export const callUnavailable = () =>
   new ConflictError("Calls can't be started in this workspace now", "call.unavailable");
 
@@ -191,6 +247,13 @@ async function requireAvailable(deps: Pick<CallsDeps, "db" | "voice" | "now">, o
 /** When someone first came into the call: kept as they come back from a drop, for the direct call's clock. */
 export const keepsFirstJoin = (now: Date) =>
   sql`coalesce(${callParticipants.joinedAt}, ${now.toISOString()}::timestamptz)`;
+
+/**
+ * Not a call an agent started that rings nobody yet: no person has a seat there, so nobody is shown it. The agent comes
+ * in first, and may never get in.
+ */
+const shownSql = sql`(${calls.startedByAgentId} is null or exists (select 1 from call_participants s
+  where s.call_id = ${calls.id} and s.kind = 'person'))`;
 
 /** The whole call as the apps draw it. */
 export async function callView(db: Executor, call: CallRow, channelKind?: string): Promise<CallView> {
@@ -372,6 +435,8 @@ export async function publishCall(
 ) {
   if (!deps.pubsub) return;
   const view = await callView(deps.db, call);
+  // As `shownSql`.
+  if (call.startedByAgentId && !view.participants.some((p) => p.kind === "person")) return;
   await publishChannelEvent(deps.pubsub, { type, channelId: call.channelId, call: view });
   for (const { id: userId } of view.participants.filter((p) => p.guest)) {
     const theirs = await forGuest(deps.db, call, view, { userId, guest: true });
@@ -398,7 +463,7 @@ async function handBack(
 }
 
 /** The person may talk in this conversation: a call is one more way of posting in it. */
-async function requireCaller(db: Database, userId: string, orgId: string, channelId: string) {
+export async function requireCaller(db: Database, userId: string, orgId: string, channelId: string) {
   const access = mayPost(await requireChannelAccess(db, userId, orgId, channelId));
   await requireDmContact(db, orgId, access.channel);
   return access;
@@ -561,22 +626,26 @@ async function joinFor(deps: CallsDeps, call: CallRow, userId: string): Promise<
   });
 }
 
+/** False when nothing changed: `ringing` never takes the place of a ring going on, or of a seat in the call. */
 async function setPerson(
   db: Executor,
   call: CallRow,
   userId: string,
   state: "ringing" | "joining" | "left" | "declined" | "missed",
   now: Date,
-  invited?: { by: string; guest: boolean },
+  invited?: { by: Caller; guest: boolean },
 ) {
-  const invite = invited ? { invitedByUserId: invited.by, guest: invited.guest } : {};
+  const by = invited?.by.kind === "person" ? invited.by.id : null;
+  const invite = invited ? { invitedByUserId: by, guest: invited.guest } : {};
   const stamps = state === "joining" ? { leftAt: null } : state === "left" ? { leftAt: now } : ({} as object);
+  // Rung again, a device that dropped may still come back by itself.
+  const settled = state === "ringing" || state === "missed" ? {} : { dropped: false };
   // A guest's Leave has no `leftAt` (`unlessGuest`), and its session may still be going: rung again, the seat
   // keeps when they left.
   const { state: was, leftAt, updatedAt } = callParticipants;
   const left =
     state === "ringing" ? { leftAt: sql`coalesce(${leftAt}, case when ${was} = 'left' then ${updatedAt} end)` } : {};
-  await db
+  const set = await db
     .insert(callParticipants)
     .values({
       orgId: call.orgId,
@@ -591,8 +660,11 @@ async function setPerson(
     .onConflictDoUpdate({
       target: [callParticipants.callId, callParticipants.userId],
       targetWhere: sql`${callParticipants.kind} = 'person'`,
-      set: { state, updatedAt: now, ...invite, ...stamps, ...left },
-    });
+      set: { state, updatedAt: now, ...invite, ...stamps, ...left, ...settled },
+      setWhere: state === "ringing" ? notInArray(was, ["ringing", "joining", "in"]) : undefined,
+    })
+    .returning({ id: callParticipants.id });
+  return set.length > 0;
 }
 
 /**
@@ -614,6 +686,7 @@ async function takeSeat(deps: CallsDeps, call: CallRow, userId: string, now: Dat
       guest: callParticipants.guest,
       joinedAt: callParticipants.joinedAt,
       leftAt: callParticipants.leftAt,
+      dropped: callParticipants.dropped,
       updatedAt: callParticipants.updatedAt,
     })
     .from(callParticipants)
@@ -625,10 +698,13 @@ async function takeSeat(deps: CallsDeps, call: CallRow, userId: string, now: Dat
   }
   // Seated before the agents are told: from here on core gives them nothing of the conversation, so none of it can come
   // in behind their forgetting.
-  if (!row?.guest) return setPerson(deps.db, call, userId, "joining", now);
+  if (!row?.guest) {
+    await setPerson(deps.db, call, userId, "joining", now);
+    return;
+  }
   const seated = await deps.db
     .update(callParticipants)
-    .set({ state: "joining", leftAt: null, updatedAt: now })
+    .set({ state: "joining", leftAt: null, dropped: false, updatedAt: now })
     .where(and(theirs, eq(callParticipants.guest, true)))
     .returning({ id: callParticipants.id });
   if (seated.length === 0) throw noCall();
@@ -640,7 +716,7 @@ async function takeSeat(deps: CallsDeps, call: CallRow, userId: string, now: Dat
     // are as they were, but as one who just left, so the agents stay guarded, and with no seat it ends by itself.
     // No drop: another device of theirs taking the seat meanwhile makes the agents forget too.
     const out = await letGo(deps, call, userId, null).catch(() => null);
-    const { state, joinedAt, leftAt, updatedAt } = row;
+    const { state, joinedAt, leftAt, dropped, updatedAt } = row;
     const back = out
       ? { state, joinedAt, leftAt, updatedAt }
       : state === "left"
@@ -648,7 +724,7 @@ async function takeSeat(deps: CallsDeps, call: CallRow, userId: string, now: Dat
         : { state, joinedAt, leftAt: now, updatedAt };
     await deps.db
       .update(callParticipants)
-      .set(back)
+      .set({ ...back, dropped })
       .where(
         and(
           theirs,
@@ -874,7 +950,7 @@ export async function startOrJoinCall(
   const join = await joinFor(deps, call, userId);
   if (started && kind === "dm") {
     for (const other of dmPeople(channel.dmKey).filter((id) => id !== userId)) {
-      await ring(deps, call, channel, other, userId);
+      await ring(deps, call, channel, other, { kind: "person", id: userId });
     }
     if (dmAgent) called = await seatAgent(deps, call, dmAgent.id, userId);
   }
@@ -895,9 +971,103 @@ export async function startOrJoinCall(
   return { call: view, join };
 }
 
-async function ring(deps: CallsDeps, call: CallRow, channel: ChannelRow, userId: string, from: string, guest = false) {
+/** A picture's address longer than this (one kept inside it) would take an event past what the pub/sub carries. */
+const IMAGE_URL_MAX = 2000;
+
+/** The rings of this person `where` picks, in the workspaces they are a member of. `live`: the call goes on and still rings them. */
+async function ringsOf(db: Executor, userId: string, where: SQL | undefined) {
+  const rows = await db
+    .select({
+      id: notifications.id,
+      orgId: notifications.orgId,
+      orgName: organizations.name,
+      source: notifications.source,
+      reason: sql<CallRingEndedEvent["reason"] | null>`${notifications.latest}->>'reason'`,
+      createdAt: notifications.createdAt,
+      fromId: sql<string | null>`${notifications.actors}->0->>'id'`,
+      fromAgent: agents.id,
+      fromName: sql<string | null>`coalesce(${users.name}, ${agents.name})`,
+      fromImage: users.image,
+      fromLook: agents.appearance,
+      line: sql<string | null>`${notifications.latest}->>'text'`,
+      live: sql<boolean>`exists (select 1 from call_participants p join calls c on c.id = p.call_id and c.state = 'live'
+        where p.org_id = ${notifications.orgId} and p.call_id = (${notifications.source}->>'callId')::uuid and p.user_id = ${userId} and p.state = 'ringing')`,
+    })
+    .from(notifications)
+    .innerJoin(
+      organizationMembers,
+      and(eq(organizationMembers.orgId, notifications.orgId), eq(organizationMembers.userId, notifications.userId)),
+    )
+    .innerJoin(organizations, eq(organizations.id, notifications.orgId))
+    .leftJoin(users, eq(users.id, sql`${notifications.actors}->0->>'id'`))
+    .leftJoin(
+      agents,
+      and(
+        eq(agents.orgId, notifications.orgId),
+        eq(
+          agents.id,
+          sql`case when ${notifications.actors}->0->>'type' = 'agent' then (${notifications.actors}->0->>'id')::uuid end`,
+        ),
+      ),
+    )
+    .where(and(eq(notifications.userId, userId), eq(notifications.kind, "call_incoming"), where));
+  return rows.map((r) => {
+    const { callId, channelId, dmId } = r.source as { callId: string; channelId?: string; dmId?: string };
+    const image = r.fromImage && r.fromImage.length <= IMAGE_URL_MAX ? r.fromImage : null;
+    const ring: CallRing = {
+      ringId: r.id,
+      callId,
+      orgId: r.orgId,
+      orgName: r.orgName,
+      ...(channelId ? { channelId } : {}),
+      // Only a direct call has guests, whose ring names no conversation.
+      kind: channelId && !dmId ? "channel" : "dm",
+      from: {
+        kind: r.fromAgent ? "agent" : "person",
+        id: r.fromId ?? "",
+        name: r.fromName ?? "",
+        image,
+        ...(r.fromLook ? { appearance: r.fromLook } : {}),
+      },
+      ...(r.line ? { reason: r.line } : {}),
+      endsAt: new Date(r.createdAt.getTime() + RING_MS).toISOString(),
+    };
+    return { ring, live: r.live, reason: r.reason };
+  });
+}
+
+/**
+ * What rings this person now, in any workspace of theirs. With `ringId`, also how that ring ended: null while it goes
+ * on. One that isn't theirs, or whose workspace they left, is `ended`.
+ */
+export async function callsRinging(
+  deps: Pick<CallsDeps, "db" | "now">,
+  userId: string,
+  ringId?: string,
+): Promise<{ rings: CallRing[]; over: CallRingEndedEvent["reason"] | null }> {
   const now = nowOf(deps);
-  await setPerson(deps.db, call, userId, "ringing", now, { by: from, guest });
+  const open = and(isNull(notifications.doneAt), gt(notifications.createdAt, new Date(now.getTime() - RING_MS)));
+  const rings = (await ringsOf(deps.db, userId, open)).filter((r) => r.live).map((r) => r.ring);
+  if (!ringId || rings.some((r) => r.ringId === ringId)) return { rings, over: null };
+  const [asked] = await ringsOf(deps.db, userId, eq(notifications.id, ringId));
+  if (!asked) return { rings, over: "ended" };
+  // Past its time with nothing written yet: the timer that marks it missed is on its way.
+  return { rings, over: asked.reason ?? (asked.ring.endsAt <= now.toISOString() ? "missed" : null) };
+}
+
+/** `line`: why, for whoever is called: on the ring, its push, and the missed call's. */
+export async function ring(
+  deps: CallsDeps,
+  call: CallRow,
+  channel: ChannelRow,
+  userId: string,
+  from: Caller,
+  guest = false,
+  line?: string,
+) {
+  const now = nowOf(deps);
+  // Invited twice at once, one ring: in the call or rung already, they are left as they are.
+  if (!(await setPerson(deps.db, call, userId, "ringing", now, { by: from, guest }))) return;
   // One timer per ring: a person rung again (after a decline or a miss) gets a fresh one, and the old one finds a
   // newer ring than its own and leaves it be.
   await enqueue(deps.db, {
@@ -907,33 +1077,84 @@ async function ring(deps: CallsDeps, call: CallRow, channel: ChannelRow, userId:
     dedupeKey: `${CALL_RING_TIMEOUT_JOB}:${call.id}:${userId}:${now.getTime()}`,
     runAt: new Date(now.getTime() + RING_MS),
   });
-  deps.wake?.();
+  // Written before anyone is told: its id names the ring. Stamped as the seat is, so it ends when the timer runs.
+  const [row] = await notify(
+    { ...deps, now: () => now },
+    {
+      orgId: call.orgId,
+      userIds: [userId],
+      kind: "call_incoming",
+      // Per ring: the key of an earlier ring of this person (declined or missed, so done) would swallow this one and
+      // its push, as a non-merging kind notifies once per key.
+      groupKey: `call:${call.id}:${now.getTime()}`,
+      waiting: true,
+      actor: actorOf(from),
+      ...(line ? { latest: { text: line } } : {}),
+      // A guest's opens the call alone: the conversation isn't theirs.
+      source: guest
+        ? { callId: call.id }
+        : { callId: call.id, channelId: channel.id, dmId: channel.kind === "dm" ? channel.id : undefined },
+    },
+  ).catch(() => []);
+  const [rung] = row ? await ringsOf(deps.db, userId, eq(notifications.id, row.id)).catch(() => []) : [];
+  // The call ended before the row was written, and whoever ended it found no ring to stop.
+  if (rung && !rung.live) {
+    // Nor, when the seat came last, one to end: its timer would tell of a missed call nobody was shown.
+    await deps.db
+      .update(callParticipants)
+      .set({ state: "missed" })
+      .where(
+        and(
+          eq(callParticipants.callId, call.id),
+          eq(callParticipants.userId, userId),
+          eq(callParticipants.state, "ringing"),
+        ),
+      );
+    return stopRinging(deps, call, userId, "ended");
+  }
+  if (rung) {
+    await publishPersonEvent(deps.pubsub, userId, { type: "call.ring", ...rung.ring } satisfies CallRingEvent);
+  }
   await publishUserEvent(deps.pubsub, call.orgId, userId, {
     type: "call.ringing",
     callId: call.id,
     channelId: call.channelId,
     kind: channel.kind === "dm" ? "dm" : "channel",
-    from: { kind: "person", id: from },
-  });
-  await notify(deps, {
-    orgId: call.orgId,
-    userIds: [userId],
-    kind: "call_incoming",
-    // Per ring: the key of an earlier ring of this person (declined or missed, so done) would swallow this one and
-    // its push, as a non-merging kind notifies once per key.
-    groupKey: `call:${call.id}:${now.getTime()}`,
-    waiting: true,
-    actor: { type: "user", id: from },
-    // A guest's opens the call alone: the conversation isn't theirs.
-    source: guest
-      ? { callId: call.id }
-      : { callId: call.id, channelId: channel.id, dmId: channel.kind === "dm" ? channel.id : undefined },
-  }).catch(() => []);
+    from,
+  } satisfies CallRingingEvent);
+  // Last: workers woken before the push was queued would leave it for their next turn.
+  deps.wake?.();
 }
 
-/** The ring stops on every device of this person, or the call itself when they are taken out, and its inbox row goes. */
+const actorOf = (from: Caller) => ({
+  type: from.kind === "agent" ? ("agent" as const) : ("user" as const),
+  id: from.id,
+});
+
+/** Who rang this seat: who invited them, else who started the call. */
+const callerOf = (call: CallRow, invitedBy: string | null): Caller | null => {
+  const userId = invitedBy ?? call.startedByUserId;
+  if (userId) return { kind: "person", id: userId };
+  return call.startedByAgentId ? { kind: "agent", id: call.startedByAgentId } : null;
+};
+
+/** The rings of a call whose end nobody has written yet. */
+const openRings = (call: CallRow) =>
+  and(
+    eq(notifications.orgId, call.orgId),
+    eq(notifications.kind, "call_incoming"),
+    like(notifications.groupKey, `call:${call.id}%`),
+    sql`${notifications.latest}->>'reason' is null`,
+    // Put away in Activity by hand, it still rings on their devices.
+    or(isNull(notifications.doneAt), and(notifications.doneByUser, isNotNull(notifications.doneAt))),
+  );
+
+/**
+ * The ring stops on every device of this person, or the call itself when they are taken out, and its inbox row goes.
+ * Runs on every join too, so `call.ring_over` is said only for a ring that was going: the first end written on its row.
+ */
 async function stopRinging(
-  deps: Pick<CallsDeps, "db" | "pubsub">,
+  deps: Pick<CallsDeps, "db" | "pubsub" | "wake">,
   call: CallRow,
   userId: string,
   reason: CallRingEndedEvent["reason"],
@@ -944,12 +1165,33 @@ async function stopRinging(
     channelId: call.channelId,
     reason,
   });
+  const over = await deps.db
+    .update(notifications)
+    .set({ latest: sql`${notifications.latest} || ${JSON.stringify({ reason })}::jsonb` })
+    .where(and(openRings(call), eq(notifications.userId, userId)))
+    .returning({ ringId: notifications.id })
+    .catch(() => []);
+  for (const { ringId } of over) {
+    await publishPersonEvent(deps.pubsub, userId, {
+      type: "call.ring_over",
+      ringId,
+      callId: call.id,
+      orgId: call.orgId,
+      reason,
+    } satisfies CallRingOverEvent);
+  }
   await resolveNotifications(deps, call.orgId, {
     // Every ring of this call, and rows keyed `call:<id>` alone from before rings had keys of their own.
     groupKeyPrefix: `call:${call.id}`,
     userIds: [userId],
     kind: "call_incoming",
   }).catch(() => 0);
+  // One whose time ran out has stopped on the phones by itself.
+  if (reason === "missed") return;
+  // Phones hear of it after the row is done, so no push of the ring is made behind this one.
+  for (const { ringId } of over) {
+    if (await enqueueRingOver(deps.db, call.orgId, userId, ringId).catch(() => false)) deps.wake?.();
+  }
 }
 
 export async function callToken(deps: CallsDeps, userId: string, orgId: string, callId: string) {
@@ -973,9 +1215,21 @@ async function peopleIn(db: Executor, callId: string, now: Date, graceMs = JOIN_
   return Number(row?.n ?? 0);
 }
 
-export async function leaveCall(deps: CallsDeps, userId: string, orgId: string, callId: string) {
+/**
+ * `ago`: a leave told again as its first word had no answer, this many milliseconds after it. A seat taken since is
+ * another device's of theirs, or this one's back: it stays, with its media.
+ */
+export async function leaveCall(deps: CallsDeps, userId: string, orgId: string, callId: string, ago?: number) {
   const { call } = await callHere(deps, userId, orgId, callId);
   if (call.state !== "live") return;
+  const seatedBy = ago === undefined ? undefined : new Date(nowOf(deps).getTime() - ago);
+  if (seatedBy) {
+    const [seat] = await deps.db
+      .select({ updatedAt: callParticipants.updatedAt })
+      .from(callParticipants)
+      .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, userId)));
+    if (!seat || seat.updatedAt > seatedBy) return;
+  }
   // Their devices leave the media server too (`sfu` calls), named: it refuses a person with no name. Not awaited: the
   // leave never waits on the voice service, and the call's end or the service's 30 s presence window closes the session
   // anyway.
@@ -988,7 +1242,7 @@ export async function leaveCall(deps: CallsDeps, userId: string, orgId: string, 
       request: { op: "close" },
     })
     .catch(() => null);
-  await personLeft(deps, call, userId);
+  await personLeft(deps, call, userId, "left", seatedBy);
 }
 
 /**
@@ -1010,6 +1264,8 @@ export async function personLeft(
       state: "left",
       leftAt:
         how === "left" ? unlessGuest(sql`true`, now) : unlessGuest(sql`${callParticipants.state} = 'joining'`, now),
+      // The media server's word that comes after a Leave or a removal makes neither a drop.
+      dropped: how === "dropped" && sql`(${callParticipants.dropped} or ${callParticipants.state} <> 'left')`,
       updatedAt: now,
       ...NO_MEDIA,
     })
@@ -1052,7 +1308,7 @@ export async function declineCall(deps: CallsDeps, userId: string, orgId: string
   const { call, channel } = await callHere(deps, userId, orgId, callId);
   const declined = await deps.db
     .update(callParticipants)
-    .set({ state: "declined", updatedAt: nowOf(deps) })
+    .set({ state: "declined", dropped: false, updatedAt: nowOf(deps) })
     .where(
       and(
         eq(callParticipants.callId, call.id),
@@ -1061,24 +1317,33 @@ export async function declineCall(deps: CallsDeps, userId: string, orgId: string
       ),
     )
     .returning({ id: callParticipants.id });
+  // Answered on another device a moment before, or over: whoever moved the seat says how the ring ended.
+  if (declined.length === 0) return;
   await stopRinging(deps, call, userId, "declined");
-  if (declined.length === 0 || call.state !== "live") return;
+  if (call.state !== "live") return;
   await endIfNobodyLeftToAnswer(deps, call, channel);
 }
 
-/** A direct call whose other side said no or never answered: nobody is left to talk to, nor an agent brought in. */
+/**
+ * A direct call whose other side said no or never answered: nobody is left to talk to, nor an agent brought in. One an
+ * agent started is its people's alone: the agent never waits in it by itself.
+ */
 async function endIfNobodyLeftToAnswer(deps: CallsDeps, call: CallRow, channel: Pick<ChannelRow, "kind">) {
   if (channel.kind !== "dm") return publishCall(deps, call, "call.updated");
+  const byAgent = call.startedByAgentId !== null;
   const waiting = await deps.db
     .select({ id: callParticipants.id })
     .from(callParticipants)
     .where(
       and(
         eq(callParticipants.callId, call.id),
-        sql`(${callParticipants.state} = 'ringing' or (${callParticipants.kind} = 'agent' and ${callParticipants.state} in ('joining', 'in')))`,
+        byAgent
+          ? eq(callParticipants.state, "ringing")
+          : sql`(${callParticipants.state} = 'ringing' or (${callParticipants.kind} = 'agent' and ${callParticipants.state} in ('joining', 'in')))`,
       ),
     );
-  if (waiting.length === 0 && (await peopleIn(deps.db, call.id, nowOf(deps))) <= 1) await endEmpty(deps, call);
+  if (waiting.length === 0 && (await peopleIn(deps.db, call.id, nowOf(deps))) <= (byAgent ? 0 : 1))
+    await endEmpty(deps, call);
   else await publishCall(deps, call, "call.updated");
 }
 
@@ -1104,16 +1369,17 @@ export async function ringTimedOut(deps: CallsDeps, callId: string, userId: stri
   const [seat] = missed;
   if (!seat) return;
   await stopRinging(deps, call, userId, "missed");
-  await notifyMissed(deps, call, userId, seat.invitedBy ?? call.startedByUserId, seat.guest);
+  await notifyMissed(deps, call, userId, callerOf(call, seat.invitedBy), seat.guest);
+  deps.wake?.();
   if (call.state !== "live") return;
   const [channel] = await deps.db.select().from(channels).where(eq(channels.id, call.channelId));
   if (channel) await endIfNobodyLeftToAnswer(deps, call, channel);
 }
 
 /** The missed call opens its conversation. A guest's opens the one they have with who called them, if any. */
-async function notifyMissed(deps: CallsDeps, call: CallRow, userId: string, from: string | null, guest: boolean) {
+async function notifyMissed(deps: CallsDeps, call: CallRow, userId: string, from: Caller | null, guest: boolean) {
   const [channel] = guest
-    ? await peopleDmOf(deps.db, call.orgId, userId, from ?? "")
+    ? await peopleDmOf(deps.db, call.orgId, userId, from?.id ?? "")
     : await deps.db
         .select({ id: channels.id, kind: channels.kind })
         .from(channels)
@@ -1123,7 +1389,10 @@ async function notifyMissed(deps: CallsDeps, call: CallRow, userId: string, from
     userIds: [userId],
     kind: "call_missed",
     groupKey: `call_missed:${call.id}`,
-    actor: from ? { type: "user", id: from } : null,
+    actor: from && actorOf(from),
+    ...(from?.kind === "agent" && call.agentRing
+      ? { latest: { text: await agentRingLine(deps.db, call.agentRing) } }
+      : {}),
     source: { callId: call.id, channelId: channel?.id, dmId: channel?.kind === "dm" ? channel.id : undefined },
   }).catch(() => []);
 }
@@ -1224,7 +1493,7 @@ export async function callActivity(deps: CallsDeps, userId: string, orgId: strin
  * audience, `talk_to_agents`, `dm_agents` in a DM). An agent that isn't a member of the channel joins it only when
  * the person may place it there.
  */
-async function requireAgentCaller(
+export async function requireAgentCaller(
   deps: CallsDeps,
   channel: ChannelRow,
   membership: Membership,
@@ -1242,6 +1511,8 @@ async function requireAgentCaller(
   if (agent.scope === "personal")
     throw new ForbiddenError("A personal agent doesn't join calls", "call.personal_agent");
   if (!canTalkTo(agent, userId, speakerOf(membership))) throw await audienceError(db, agent, userId);
+  // Paused by an admin, it would sit there and answer nobody.
+  await assertAgentsOn(db, channel.orgId);
   if (channel.kind === "dm") {
     const refusal = noDmRefusal(membership, agent);
     if (refusal) throw refusal;
@@ -1329,7 +1600,7 @@ async function bringAgent(
 }
 
 /** The agent's seat, `joining`; false when it is in the call already, or on its way (`firstOnly`: or was ever in it). */
-async function seatAgent(
+export async function seatAgent(
   deps: CallsDeps,
   call: CallRow,
   agentId: string,
@@ -1365,7 +1636,7 @@ async function seatAgent(
 }
 
 /** The voice service takes a seated agent, as people `outside` know it in their meeting; one it doesn't take leaves its seat. */
-async function voiceAgent(
+export async function voiceAgent(
   deps: CallsDeps,
   call: CallRow,
   agent: typeof agents.$inferSelect,
@@ -1485,12 +1756,7 @@ export async function invitePerson(deps: CallsDeps, userId: string, orgId: strin
       );
     }
   }
-  const [row] = await deps.db
-    .select({ state: callParticipants.state })
-    .from(callParticipants)
-    .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, personId)));
-  if (row?.state !== "in" && row?.state !== "joining" && row?.state !== "ringing")
-    await ring(deps, call, channel, personId, userId, guest);
+  await ring(deps, call, channel, personId, { kind: "person", id: userId }, guest);
   await publishCall(deps, call, "call.updated");
   return callView(deps.db, call, channel.kind);
 }
@@ -1606,12 +1872,13 @@ export async function removePerson(deps: CallsDeps, userId: string, orgId: strin
   do {
     const now = nowOf(deps);
     const rang = await uninvite({ state: "left", leftAt: now, updatedAt: now }, eq(callParticipants.state, "ringing"));
+    // Before the voice service is asked, which may take seconds to answer.
+    if (rang) await stopRinging(deps, call, personId, "removed");
     const out = await letGo(deps, call, personId).catch((error) => {
       if (!rang) throw error;
     });
     // Before a guest's seat goes: from then on the call answers their app that there is none, as after its end.
-    if (rang || out?.seated || (await isGuest(deps.db, call.id, personId)))
-      await stopRinging(deps, call, personId, "removed");
+    if (out?.seated || (await isGuest(deps.db, call.id, personId))) await stopRinging(deps, call, personId, "removed");
     // Stamped after the media server's answer: what it says late of a session from before it seats nobody.
     if (!rang)
       await uninvite({ updatedAt: nowOf(deps) }, notInArray(callParticipants.state, ["in", "joining", "ringing"]));
@@ -1685,7 +1952,14 @@ export async function mutePerson(deps: CallsDeps, userId: string, orgId: string,
  * direct call with nobody else ends, as when a person doesn't answer.
  */
 export async function agentGone(deps: CallsDeps, call: CallRow, agentId: string, now: Date) {
-  if ((await agentLeft(deps, call.id, agentId, now, true)) !== "missed" || call.state !== "live") return;
+  const state = await agentLeft(deps, call.id, agentId, now, true);
+  if (!state || call.state !== "live") return;
+  if (call.startedByAgentId === agentId) {
+    // Gone from its own call before its first words: whoever is there, or answers, would find nobody.
+    const [fresh] = await deps.db.select({ ring: calls.agentRing }).from(calls).where(eq(calls.id, call.id));
+    if (fresh?.ring && !fresh.ring.saidAt) return endEmpty(deps, call);
+  }
+  if (state !== "missed") return;
   const [channel] = await deps.db.select({ kind: channels.kind }).from(channels).where(eq(channels.id, call.channelId));
   if (channel) await endIfNobodyLeftToAnswer(deps, call, channel);
 }
@@ -1765,19 +2039,45 @@ export async function endCall(
         maxAttempts: 4,
       });
     }
-    return { call, missed };
+    // A savepoint: a line that can't be written never keeps the call from ending.
+    const line =
+      reason === "deleted"
+        ? null
+        : await tx
+            .transaction((inner) => (call.agentRing ? leaveAgentWords(inner, call) : writeMissedLine(inner, call)))
+            .catch(() => null);
+    return { call, missed, line };
   });
   if (!ended) return false;
+  // Before anything that may wait on the voice service: their devices would ring on for a call that is over.
+  for (const m of ended.missed) {
+    if (!m.userId) continue;
+    await stopRinging(deps, ended.call, m.userId, "ended");
+    await notifyMissed(deps as CallsDeps, ended.call, m.userId, callerOf(ended.call, m.invitedBy), m.guest).catch(
+      () => {},
+    );
+  }
+  // And of who pressed Answer and isn't in yet: a guest's join waits on the voice service, and may never end the ring.
+  const answering = await db
+    .selectDistinct({ userId: notifications.userId })
+    .from(notifications)
+    .where(
+      and(
+        openRings(ended.call),
+        inArray(
+          notifications.userId,
+          db.select({ id: callParticipants.userId }).from(callParticipants).where(eq(callParticipants.callId, callId)),
+        ),
+      ),
+    )
+    .catch(() => []);
+  for (const { userId } of answering) await stopRinging(deps, ended.call, userId, "ended");
+  if (ended.line) await publishMessageCreated(deps.pubsub, ended.line).catch(() => {});
   await handBack(deps, callId, null);
   deps.wake?.();
   // The recap's card shows at once, "writing", before the room closes and its last words come in.
   if (ended.call.hadAgent) await openCallRecap(deps, callId).catch(() => null);
   await deps.voice.endCall(ended.call.orgId, callId).catch(() => "gone");
-  for (const m of ended.missed) {
-    if (!m.userId) continue;
-    await stopRinging(deps, ended.call, m.userId, "ended");
-    await notifyMissed(deps as CallsDeps, ended.call, m.userId, m.invitedBy ?? ended.call.startedByUserId, m.guest);
-  }
   await publishCall(deps, ended.call, "call.ended");
   return true;
 }
@@ -1788,7 +2088,7 @@ export async function liveCalls(deps: Pick<CallsDeps, "db">, userId: string, org
     .select({ call: calls, kind: channels.kind })
     .from(calls)
     .innerJoin(channels, eq(channels.id, calls.channelId))
-    .where(and(eq(calls.orgId, orgId), eq(calls.state, "live")));
+    .where(and(eq(calls.orgId, orgId), eq(calls.state, "live"), shownSql));
   if (live.length === 0) return [];
   const readable = await readableChannelIds(
     deps.db,
@@ -1829,6 +2129,7 @@ export async function callPresence(
       and(
         eq(calls.orgId, orgId),
         eq(calls.state, "live"),
+        shownSql,
         inArray(callParticipants.state, ["in", "joining"]),
         // An agent still being called hasn't picked up.
         sql`not (${callParticipants.kind} = 'agent' and ${callParticipants.state} = 'joining' and ${callParticipants.joinedAt} is null)`,
@@ -1855,7 +2156,7 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
   const now = at.getTime();
   const gone = await deps.db
     .update(callParticipants)
-    .set({ state: "left", leftAt: unlessGuest(sql`true`, at), updatedAt: at, ...NO_MEDIA })
+    .set({ state: "left", leftAt: unlessGuest(sql`true`, at), dropped: true, updatedAt: at, ...NO_MEDIA })
     .where(
       and(
         eq(callParticipants.kind, "person"),
@@ -1890,6 +2191,10 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
       call: calls,
       people: sql<number>`(select count(*)::int from call_participants p
         where p.call_id = calls.id and p.kind = 'person' and p.state in ('in', 'joining'))`,
+      // An agent's own call, still ringing whom it called; the timer that ends the ring ends it.
+      rings: sql<boolean>`${calls.startedByAgentId} is not null and exists (select 1 from call_participants p
+        where p.call_id = calls.id and p.state = 'ringing'
+          and p.updated_at > ${new Date(now - RING_MS - EMPTY_GRACE_MS).toISOString()}::timestamptz)`,
       // Only people who reached the room: a join that never arrived leaves nothing to rejoin.
       lastLeftAt: sql<string | null>`(select max(p.left_at) from call_participants p
         where p.call_id = calls.id and p.kind = 'person' and p.joined_at is not null)`,
@@ -1904,7 +2209,7 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
     const quietMs = now - call.lastActivityAt.getTime();
     let reason: CallEndReason | null = null;
     const goneMs = row.lastLeftAt ? now - new Date(row.lastLeftAt).getTime() : Number.POSITIVE_INFINITY;
-    if (people === 0 && quietMs > EMPTY_GRACE_MS && goneMs > REJOIN_GRACE_MS) reason = "empty";
+    if (people === 0 && !row.rings && quietMs > EMPTY_GRACE_MS && goneMs > REJOIN_GRACE_MS) reason = "empty";
     else if (people === 1 && quietMs > IDLE_END_MS) reason = "idle";
     else if (quietMs > STALE_END_MS && !(await deps.voice.hasCall(call.orgId, call.id).catch(() => true))) {
       reason = "stale";

@@ -522,9 +522,9 @@ server {
 
     client_max_body_size 110m;
 
-    # AI apps' MCP endpoint (Apps de IA, below): small JSON requests only.
+    # AI apps' MCP endpoint (Apps de IA, below): JSON requests, files in them.
     location ~ ^/mcp/?$ {
-        client_max_body_size 128k;
+        client_max_body_size 16m;
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -890,9 +890,10 @@ nothing to configure: Settings → Apps de IA shows the address and the steps fo
   needs a public https address (a domain, or Tailscale Funnel: What needs a public URL). Claude Code, Cursor and
   VS Code call from the computer they run on.
 - **Proxies**: the compose file's Caddy needs nothing more (answers are JSON, never streamed) and caps `/mcp`
-  bodies at 128 KB. With nginx, add the `location ~ ^/mcp/?$` block shown above. Behind Cloudflare, never challenge
+  bodies at 16 MB (the server takes files only from a signed-in connection). With nginx, add the `location ~ ^/mcp/?$` block shown above. Behind Cloudflare, never challenge
   `/mcp`, `/.well-known/oauth-protected-resource*`, `/.well-known/oauth-authorization-server`,
-  `/.well-known/openid-configuration` and `/api/oauth/*` (a WAF skip rule: no Bot Fight Mode, no managed
+  `/.well-known/openid-configuration`, `/api/app-files` (files an app sends from a computer, up to 95 MB) and
+  `/api/oauth/*` (a WAF skip rule: no Bot Fight Mode, no managed
   challenge, no rate limits there). On the free plan, which can't skip Bot Fight Mode per path, allow Claude's
   connector addresses (`160.79.104.0/21`) and ChatGPT's published ones with an IP Access rule.
 
@@ -980,7 +981,8 @@ ones a self-hosted instance usually touches:
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `PUBLIC_URL` | `http://localhost:3000` | The exact address people open. |
-| `DRIVE_PUBLIC_URL` | | Optional public origin for the Drive viewer and direct file links, such as `https://files.example.com`. |
+| `DRIVE_PUBLIC_URL` | | Optional address of its own for public Drive links, such as `https://files.example.com`. It serves nothing else. |
+| `CONTENT_REPORT_EMAIL` | | Where visitors' reports of public links go. Unset: the pages offer no Report. |
 | `EXTRA_TRUSTED_ORIGINS` | | Other addresses this instance is opened at, comma-separated, each an origin such as `http://192.168.0.10:3000` or `https://agentes.tail1234.ts.net`. Sign-in and saving work from them too; `PUBLIC_URL` is always trusted. |
 | `AGENTES_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. |
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
@@ -1003,7 +1005,7 @@ ones a self-hosted instance usually touches:
 | `LANDING_URL` | | The agentes.chat landing page's address, which turns on its waiting list. Leave it unset. |
 | `SMTP_URL` | | Email through your SMTP server: `smtps://user:password@smtp.example.com:465`, or `smtp://` for STARTTLS on 587, which is then required (`?requireTLS=false` at the end allows a relay without TLS on a trusted network). |
 | `MILLIONSEND_API_KEY`, `MILLIONSEND_API_URL` | `https://api.millionsend.com` for the URL | Email through a Resend-compatible API instead: MillionSend, your own MillionSend, or Resend (`https://api.resend.com`). |
-| `AGENT_MAIL_API_KEY`, `AGENT_MAIL_API_URL`, `AGENT_MAIL_WEBHOOK_SECRET`, `AGENT_MAIL_DOMAIN` | | Email addresses for agents, through MillionSend: all four or none (below). `AGENT_MAIL_ONLY_ORGS` keeps them to some workspaces, and `AGENT_MAIL_OWN_DOMAIN_ORGS` says which may use a domain of their own. |
+| `AGENT_MAIL_API_KEY`, `AGENT_MAIL_API_URL`, `AGENT_MAIL_WEBHOOK_SECRET`, `AGENT_MAIL_DOMAIN` | | Email addresses for agents, through MillionSend: all four or none (below). `AGENT_MAIL_ONLY_ORGS` keeps them to some workspaces, `AGENT_MAIL_NEW_ADDRESSES=off` gives no agent a new one by itself, and `AGENT_MAIL_OWN_DOMAIN_ORGS` says which may use a domain of their own. |
 | `EMAIL_FROM`, `EMAIL_REPLY_TO` | `agentes.chat <ping@HOST>`, HOST being the host of `PUBLIC_URL` | Sender of the app's emails. Its domain must be verified with your email provider. |
 | `EMAIL_ART` | `auto` | Where emails get their pictures (the logo, agents' faces): from this server's `/email/` when its address is public, else attached to each message. `attach` always attaches them, for a public address people outside still can't open (an access proxy, a VPN, an IP allowlist). |
 | `FILES_DIR` | `/data/files`, set by the compose file | Folder for uploaded files, on the `files` volume. |
@@ -1118,13 +1120,16 @@ links, and budget and approval alerts. `MILLIONSEND_API_KEY` wins when both are 
 4. Set `AGENT_MAIL_DOMAIN` (`agents.example.com`) and `AGENT_MAIL_API_URL` too: with only some of the four set, the
    server doesn't start. For a MillionSend server of yours, `AGENT_MAIL_API_URL` is the same address as its own
    `PUBLIC_API_URL` (port 3001 of its dashboard's host where that is unset), not an internal one: emails' files are only
-   downloaded from there. To try it with a few workspaces first, put their ids in `AGENT_MAIL_ONLY_ORGS`.
+   downloaded from there. To try it with a few workspaces first, put their ids in `AGENT_MAIL_ONLY_ORGS`. To
+   stop at the addresses there are, set `AGENT_MAIL_NEW_ADDRESSES=off`: they keep working, and an agent whose email a
+   person turns on still gets one.
 
 A workspace can put its agents on **a domain of its own** instead (`ada@example.com`), if you list it in
 `AGENT_MAIL_OWN_DOMAIN_ORGS` (workspace ids, or `*` for every one). Whoever configures the workspace types the domain,
 adds the DNS records they are shown, and the server checks them by itself: every minute at first, for up to 3 days. The
-earlier addresses go on receiving. For this the server also looks up those domains in public DNS, through the resolvers
-of the machine it runs on. Each domain is added to your MillionSend team and deleted from it when the workspace removes
+earlier addresses go on receiving. For this the server also looks up those domains in public DNS: at each domain's own
+name servers, so let it reach port 53 (UDP and TCP) of public addresses, or through the resolvers of the machine it runs
+on where it can't, which may take hours to see a new record. Each domain is added to your MillionSend team and deleted from it when the workspace removes
 it, or after 30 days without its DNS records, so its emails count for that team like all the others. A domain whose email already goes somewhere else is refused:
 a name under it, such as `agents.example.com`, works.
 
@@ -1161,9 +1166,9 @@ Recordings are kept with your files, outside the Drive, for `VOICE_RETENTION_DAY
 | This machine, below | `http://embeddings:8080/v1` | `Qwen/Qwen3-Embedding-0.6B`, `BAAI/bge-m3` or `ibm-granite/granite-embedding-311m-multilingual-r2` |
 | Ollama, vLLM or llama.cpp of your own | its address, ending in `/v1` | the name it serves the model under |
 
-The model may give at most 1024 numbers per vector; fewer are padded with zeros. The Qwen3 models get the instruction their queries need only under their names above, so a server that names them otherwise (Ollama's `qwen3-embedding`) gets plain queries. `EMBEDDINGS_KINDS` says what gets vectors: memories (`context_item`) by default; `context_item,wiki,file,issue,action` adds wiki pages, files, tasks and the team's actions, and `message` messages, which are most of what is indexed and whose vectors would take most of the disk. The rest is found by its words. At each start, every workspace's documents of those kinds that this model hasn't embedded get their vectors in the background, so turning vectors on, changing the model or adding a kind needs nothing else. A query waits at most `EMBEDDINGS_QUERY_TIMEOUT_MS` (1.5 seconds) for its vector; when the server is late or down, that search goes on with words alone, and three failures in a row go to error reports, once. Each workspace's usage shows the vectors' cost (kind `embedding`) at the model's list price, also when the model runs on a server of your own (granite, which DeepInfra doesn't host, costs nothing there). Without `EMBEDDINGS_PROVIDER`, search is full-text, as on any install with only Postgres.
+The model may give at most 1024 numbers per vector; fewer are padded with zeros. The Qwen3 models get the instruction their queries need only under their names above, so a server that names them otherwise (Ollama's `qwen3-embedding`) gets plain queries. `EMBEDDINGS_KINDS` says what gets vectors: memories (`context_item`) by default; `context_item,wiki,file,issue,action` adds wiki pages, files, tasks and the team's actions, and `message` messages, which are most of what is indexed and whose vectors would take most of the disk. The rest is found by its words. At each start, every workspace's documents of those kinds that this model hasn't embedded get their vectors in the background, so turning vectors on, changing the model or adding a kind needs nothing else. A query waits at most `EMBEDDINGS_QUERY_TIMEOUT_MS` (1.5 seconds) for its vector; when the server is late or down, that search goes on with words alone, and three failures in a row go to error reports, once. A second server of the same model can take those queries: `EMBEDDINGS_FALLBACK_URL`, with its `EMBEDDINGS_FALLBACK_API_KEY`, and `EMBEDDINGS_FALLBACK_MODEL` when it names the model otherwise (Cloudflare Workers AI calls the default `@cf/qwen/qwen3-embedding-0.6b`). It is asked when the first fails or hasn't answered within half a second; another model is refused at start. First check that both give the same vectors, from a checkout of this repository (`bun install`): `bun --env-file=<your .env> scripts/embeddings-compare.ts` prints a last line that starts with `MATCH` when they do. Each workspace's usage shows the vectors' cost (kind `embedding`) at the model's list price, also when the model runs on a server of your own (granite, which DeepInfra doesn't host, costs nothing there). Without `EMBEDDINGS_PROVIDER`, search is full-text, as on any install with only Postgres.
 
-**Search across languages on this machine.** The `embeddings` profile runs Hugging Face's text-embeddings-inference on this server's CPU: add `embeddings` to `COMPOSE_PROFILES`, set `EMBEDDINGS_PROVIDER=openai` and `EMBEDDINGS_URL=http://embeddings:8080/v1`, then `docker compose up -d`. It serves `EMBEDDING_MODEL`, Qwen3-Embedding-0.6B by default; `BAAI/bge-m3` gives vectors of the same size, and `ibm-granite/granite-embedding-311m-multilingual-r2` is about twice as fast on a CPU. Its first start downloads the model from Hugging Face into its volume (about 1.2 GB for Qwen3-Embedding-0.6B), so its network reaches the internet; what it embeds never leaves this machine. By default it takes up to 2 CPUs and 3 GB of memory (`EMBEDDINGS_CPUS`, `EMBEDDINGS_MEMORY`, with `EMBEDDINGS_THREADS` threads; Docker refuses more CPUs than the machine has), in batches of at most 2,048 tokens (`EMBEDDINGS_BATCH_TOKENS`). If `docker compose logs embeddings` shows it restarting for memory, give it `EMBEDDINGS_MEMORY=4g`. On a CPU a query's vector can take a second or more, and longer while it embeds a batch, so set `EMBEDDINGS_QUERY_TIMEOUT_MS=3000`: an agent's run then starts up to 3 seconds later when the server is busy, and past that its memory search goes on words. The image is for x86-64 servers only. Nothing waits for the service: while it starts, or if it is down, search goes on words alone.
+**Search across languages on this machine.** The `embeddings` profile runs Hugging Face's text-embeddings-inference on this server's CPU: add `embeddings` to `COMPOSE_PROFILES`, set `EMBEDDINGS_PROVIDER=openai` and `EMBEDDINGS_URL=http://embeddings:8080/v1`, then `docker compose up -d`. It serves `EMBEDDING_MODEL`, Qwen3-Embedding-0.6B by default; `BAAI/bge-m3` gives vectors of the same size, and `ibm-granite/granite-embedding-311m-multilingual-r2` is about twice as fast on a CPU. Its first start downloads the model from Hugging Face into its volume (about 1.2 GB for Qwen3-Embedding-0.6B), so its network reaches the internet; what it embeds never leaves this machine. By default it takes up to 2 CPUs and 4 GB of memory (`EMBEDDINGS_CPUS`, `EMBEDDINGS_MEMORY`, with `EMBEDDINGS_THREADS` threads; Docker refuses more CPUs than the machine has), in batches of at most 2,048 tokens (`EMBEDDINGS_BATCH_TOKENS`). Its start takes the most, about 3.4 GB with 2 threads and 4.5 GB with 4: with more threads, or if `docker compose logs embeddings` shows it restarting for memory, give it `EMBEDDINGS_MEMORY=5g`. With 2 threads and `EMBEDDINGS_BATCH_TOKENS=1024` it starts in 3 GB. On a CPU a query's vector can take a second or more, and longer while it embeds a batch, so set `EMBEDDINGS_QUERY_TIMEOUT_MS=3000`: an agent's run then starts up to 3 seconds later when the server is busy, and past that its memory search goes on words. The image is for x86-64 servers only. Nothing waits for the service: while it starts, or if it is down, search goes on words alone.
 
 **Files.** The compose file stores uploaded files (Drive files, attachments, photos) in the `files`
 volume. With all four `S3_*` variables set they go to that bucket instead, and with neither, into
@@ -1466,8 +1471,8 @@ party only when you turn that service on:
 | OpenRouter | An organization's key | What the other model providers receive, passed on by OpenRouter to the model's own provider (the organization's OpenRouter privacy settings decide which may keep it). While a workspace has an OpenRouter key, the server also reads OpenRouter's public model list, with no key: about once an hour, and up to once a minute while agents' runs ask for a model the list lacks. |
 | OpenCode | Always on | Nothing of yours: the server reads OpenCode Go's public model list, with no key, at boot and about once an hour, so that plan's model picker stays current. If the list is out of reach, the picker uses the list built into this version. |
 | Coding CLIs' vendors | `CLI_RELEASES=true`. Off, no vendor is read | Nothing of yours: about once an hour, even with no computer connected, the server reads each coding CLI's newest release the way its own installer does, with no key, so connected computers get new versions without a server update (ADR 0349): `api.github.com` (Codex, OpenCode), `downloads.claude.ai` (Claude Code), `cursor.com` and `downloads.cursor.com` (Cursor), `x.ai` (Grok Build), Google's `run.app` manifest service and `storage.googleapis.com` (the Antigravity CLI), and `static.devin.ai` (the Devin CLI). Cursor and Grok Build publish no hash, so for each new version of either the server downloads every build twice, 30 minutes apart, and compares them. Each vendor sees this server's IP address. |
-| TypeSafe Jev | `TYPESAFE_API_KEY`, or the key the owner adds in **Settings → AI and usage** (the variable wins). Either way it is your own key, so TypeSafe bills your account; with an OpenRouter key (`sk-or-…`) the same requests go through OpenRouter, which passes them on to TypeSafe and bills your OpenRouter account. | To pick which agent answers a message nobody @mentioned: the channel's name and topic, the message (up to 4,000 characters), recent messages (up to 800 each), and the name, role, description and tools of the channel's agents. To pick an agent's model or the tools it loads: its name, role and instructions (up to 1,500 characters), the message (up to 2,000) and recent messages (up to 400 each). Also the messages and memory items it is asked to judge (a request to stop, a hand-off, a permission change, whether to archive a memory), a long run's task and latest words with the tool calls and the start of the results it may set aside, a mission's commands it is asked to rate with the mission's goal and current step, the names and descriptions of a connector's tools, and, when a message meets no AI connected, that message (up to 4,000 characters), to tell whether it asks to connect one. For a person who talks to several workspaces from an outside chat, that message (up to 2,000 characters), the post it replied to (up to 1,000) and, per workspace, its name, the start of its context, its agents' names and roles, its channels' names and its people's first names, to tell which workspace the message is about (only Jev reads this: without it, the message stays in the workspace the person talks to). On agents' computers, what is on the screen it is asked to look at: the page's address, its text and a screenshot. Without it, a small model on one of the organization's API keys picks and judges instead, each person's own plan picks for their own messages on a server that had a workspace before 2026-11-18, and simple rules do the rest. Some memory and tool decisions go back to what they did before Jev, nothing guesses what to connect, and nothing is read from images. |
-| Voyage AI, DeepInfra, OpenAI or another embeddings server | `EMBEDDINGS_PROVIDER=voyage` with `VOYAGE_API_KEY`, or `EMBEDDINGS_PROVIDER=openai` with `EMBEDDINGS_URL` | The text of what `EMBEDDINGS_KINDS` lists (memory items by default) as it is indexed, up to 8,000 characters each, and search queries. The `embeddings` profile keeps them on this machine. Without one, search is full-text only. |
+| TypeSafe Jev | `TYPESAFE_API_KEY`, or the key the owner adds in **Settings → AI and usage** (the variable wins). Either way it is your own key, so TypeSafe bills your account; with an OpenRouter key (`sk-or-…`) the same requests go through OpenRouter, which passes them on to TypeSafe and bills your OpenRouter account. | To pick which agent answers a message nobody @mentioned: the channel's name and topic, the message (up to 4,000 characters), recent messages (up to 800 each), and the name, role, description and tools of the channel's agents. To pick an agent's model or the tools it loads: its name, role and instructions (up to 1,500 characters), the message (up to 2,000) and recent messages (up to 400 each). Also the messages and memory items it is asked to judge (a request to stop, a hand-off, a permission change, whether to archive a memory), a long run's task and latest words with the tool calls and the start of the results it may set aside, a mission's commands it is asked to rate with the mission's goal and current step, the names and descriptions of a connector's tools, and, when a message meets no AI connected, that message (up to 4,000 characters), to tell whether it asks to connect one. When an agent is about to publish a post or make a public link (only with `ASKED_MEANS_APPROVED` on; it is off by default), to tell whether the person had asked for it: what they typed for it, everything they typed in that conversation in the day before (to anyone, in any of its threads) and what they wrote after it in any conversation that agent takes part in, or in the comments of those files; the agent's messages and questions their words answer; the names of the files they attached; and the post's words and files, or the file's name with those of up to 10 other files called much the same. That is up to 8,000 characters of what was said, and as many again for each part of what they wrote after; past that, or in a confidential thread, nothing is sent and the card opens. With `ASKED_MEASURE` on (off by default), the same of the person's words, but not what they wrote after, with the action an approval card shows and up to 10 other cards of that request for the same app, all with their parameters (up to 8,000 characters more), to count which cards they had already asked for; nothing where any of it carries a credential. For a person who talks to several workspaces from an outside chat, that message (up to 2,000 characters), the post it replied to (up to 1,000) and, per workspace, its name, the start of its context, its agents' names and roles, its channels' names and its people's first names, to tell which workspace the message is about (only Jev reads this: without it, the message stays in the workspace the person talks to). On agents' computers, what is on the screen it is asked to look at: the page's address, its text and a screenshot. Without it, a small model on one of the organization's API keys picks and judges instead, each person's own plan picks for their own messages on a server that had a workspace before 2026-11-18, and simple rules do the rest. Some memory and tool decisions go back to what they did before Jev, nothing guesses what to connect, and nothing is read from images. |
+| Voyage AI, DeepInfra, OpenAI or another embeddings server | `EMBEDDINGS_PROVIDER=voyage` with `VOYAGE_API_KEY`, or `EMBEDDINGS_PROVIDER=openai` with `EMBEDDINGS_URL` | The text of what `EMBEDDINGS_KINDS` lists (memory items by default) as it is indexed, up to 8,000 characters each, and search queries. With `EMBEDDINGS_FALLBACK_URL`, some search queries also go to that second server. The `embeddings` profile keeps them on this machine. Without one, search is full-text only. |
 | Web search for agents | Always on: DuckDuckGo's HTML page with no key, unless `BRAVE_SEARCH_API_KEY` (Brave Search) or `SEARXNG_URL` (your own SearXNG) is set; an agent with a browser on its computer searches there instead (Google, then Bing or DuckDuckGo) | The words an agent searches for (`web_search`). `web_fetch` opens the public pages an agent asks for, from this server: never an internal or private address. |
 | Websites' icons | Always on | Each website whose icon the apps show beside a link, a login or a browser: by its registrable domain alone (`example.com`, never the page), once and then about once a day while people look at it, its own front page and icon files, from this server. Only for a site a person typed or saved, one an agent's search found or its browser opened, or a well-known one (a list built in). For a well-known site that turns the server away, DuckDuckGo's icon service (`icons.duckduckgo.com`) gets its domain instead. The apps load the icons from this server only. Offline, the apps show the site's letter. |
 | Composio | `COMPOSIO_API_KEY` | Gmail and Outlook mailboxes for agents, and the services connected through it (Google Drive, Calendar, Sheets and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Canva, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business): Composio holds those connections, and what agents read or write there passes through it, files included. IMAP mailboxes and the other connectors connect directly. |
@@ -1674,6 +1679,7 @@ sign in from the apps (Settings, AI and usage), once for all of their owner's ag
 Commands run as the user that runs the runner, so give it a dedicated user or a VM.
 `agentes-runner tools disable commands` (or `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity` or `devin`) turns a capability off on that
 computer, and `agentes-runner folders allow <path>` shares a folder besides the agents' own.
+On a Mac whose runner is a login service, a folder an agent asks for opens a window there to allow it or not.
 
 Ubuntu 24.04 and later block unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns = 1`),
 which the bubblewrap sandbox of Grok Build and of the Antigravity CLI's terminal needs. Allow them for `bwrap`
@@ -2056,9 +2062,10 @@ setup offers just the two coding CLIs.
 
 The setup checks the programs again after installation. If anything is missing, the result keeps
 the chat address and names the groups to retry. Run the setup again as root in the same directory.
-It can repair an incomplete screen or an older Codex that lacks `codex-code-mode-host` without
-restarting a healthy, up-to-date runner. If a simple-mode runner fell back to Node.js, choosing
-`desktop` also retries Bun and restarts the service. Screens and terminals need Bun 1.3.5 or newer.
+It can repair an incomplete screen, a Claude Code or Codex that doesn't start, or an older Codex that
+lacks `codex-code-mode-host`, without restarting a healthy, up-to-date runner. If a simple-mode runner
+fell back to Node.js, choosing `desktop` also retries Bun and restarts the service. Screens and terminals
+need Bun 1.3.5 or newer.
 If you started the containers yourself, use `--computer yes` to set up the host.
 To install just the programs on an existing computer, you can also run its installer
 directly (replace 3000 with `HOST_PORT` if you changed it).
@@ -2130,12 +2137,12 @@ never picks for other people's messages, a sign-in made with an API key never pi
 computer doesn't pick yet.
 
 **Going on at a plan's limit.** When the account an agent thinks with hits its plan's limit, the agent
-goes on with the next Claude (or ChatGPT) account on the same computer, and back to its own once that
-resets. The computer's own Claude Code or Codex sign-in takes part only as the agent's own: with the
+goes on with the next Claude, ChatGPT or Gemini account on the same computer, whatever its own is, and
+back to its own once that resets. It never goes from one Gemini account to another, which Google forbids. The computer's own Claude Code or Codex sign-in takes part only as the agent's own: with the
 agent on it, the added accounts follow. Add a second account in the agent's **Who thinks** (**Add
 another account**) or in **Settings → AI and usage**, where **Order of use** sets which goes first and
 lets an admin go on with the workspace's API key once every plan is at its limit. An agent set to
-**This account only** waits instead, and so do Gemini, Grok, Cursor and OpenCode.
+**This account only** waits instead, and so do Grok, Cursor and OpenCode.
 
 **Memory needs an API key with a small model.** What agents learn on their own from finished work, the
 summaries of long threads and conversations, and memory's nightly upkeep run on a small model through an
@@ -2209,6 +2216,11 @@ curl -fsSLO https://raw.githubusercontent.com/educup/educup-os/next/docker-compo
 docker compose pull
 docker compose up -d
 ```
+
+If the server is also your agents' computer, run the setup again afterwards, in the same directory: the
+containers don't hold the program that runs the agents (`agentes-runner`), and the setup updates it to the
+new version. With a newer release out, the setup ends by saying so with these commands. It never upgrades
+by itself.
 
 Keep your settings in `.env` and never edit `docker-compose.yml`, so replacing it loses nothing.
 Anything a variable can't set goes in a `docker-compose.override.yml` beside it, which Compose merges
@@ -2361,10 +2373,20 @@ A restart drops no request when a proxy with an active health check and a retry 
 holds new requests for the next process; then it stops taking requests, lets runs in progress finish
 or hands them to the next process, and closes every open connection asking it to come back at a moment
 of its own (the apps after 1 to 3 seconds and more, the computers spread over 30 seconds). Each process
-takes at most `MACHINE_HELLOS_AT_ONCE` computers' reconnects at once and asks the rest to try again a
-few seconds later. `/api/health` is the readiness check (whether to send requests); `/api/health/live`
+takes `MACHINE_HELLOS_AT_ONCE` computers' reconnects at once and the rest wait in line, up to 20
+seconds. `/api/health` is the readiness check (whether to send requests); `/api/health/live`
 answers 200 whenever the process answers at all, database down or draining included, for a supervisor
 that restarts a stuck process.
+
+With two app processes or more behind such a proxy, restart them one at a time and set
+`SHUTDOWN_HANDOVER_MS` (5000 is enough for a few hundred computers) on all of them: a process that stops
+then closes its computers' links one by one over that time, and each is back on another process in about
+a second, its turns and commands still running. People's open apps move the same way, over
+`SHUTDOWN_RUN_DRAIN_MS`. The proxy must send every new WebSocket to the first
+healthy process (Caddy: `lb_policy first`), since an agent's live browser, desktop or terminal only shows
+on the process that holds its computer's link: one opened on another process asks for the link, at most
+once a minute for one computer and never while someone watches it there. Leave it at 0 with a single
+process.
 
 </details>
 

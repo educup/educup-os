@@ -58,7 +58,7 @@ describe("@agenteschat/client stays platform-neutral", () => {
   });
 
   test.each([
-    ["markdown.ts", ["@agenteschat/i18n/everyone"]],
+    ["markdown.ts", ["@agenteschat/i18n/everyone", "@agenteschat/tokens/handle-end"]],
     ["agent-talk.ts", ["./clip-text", "./markdown"]],
     ["clip-text.ts", []],
     ["widgets/spec.ts", ["../clip-text", "./custom", "./custom"]],

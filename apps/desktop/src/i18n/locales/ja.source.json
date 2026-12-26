@@ -162,7 +162,7 @@
     "value": "Try again"
   },
   "common.soon": {
-    "value": "Soon"
+    "value": "Coming soon"
   },
   "common.less": {
     "value": "Less"
@@ -435,10 +435,10 @@
     "value": "Install the app again"
   },
   "tray.appTooOldLine": {
-    "value": "Needs a newer version of this app."
+    "value": "The server needs a newer version of the app."
   },
   "tray.serverTooOldLine": {
-    "value": "Needs an update to work with this app."
+    "value": "Ask whoever runs the server to update it."
   },
   "tray.incompatibleBody": {
     "value": "One part of the app doesn't match the other. Download the latest version at agentes.chat."
@@ -720,13 +720,13 @@
     "value": "Start only on this {{device}}"
   },
   "first.run.installShared": {
-    "value": "Install and enable access"
+    "value": "Install and turn on access"
   },
   "first.run.startShared": {
-    "value": "Start and enable access"
+    "value": "Start and turn on access"
   },
   "first.run.enable": {
-    "value": "Enable access"
+    "value": "Turn on access"
   },
   "first.run.approve": {
     "value": "Enable HTTPS in Tailscale"
@@ -978,7 +978,7 @@
     "value": "{{host}} isn't an agentes.chat server. Check the address."
   },
   "connect.serverTooOld": {
-    "value": "{{host}} needs an update to work with this app."
+    "value": "{{host}} needs an update. Ask whoever runs it."
   },
   "connect.appTooOld": {
     "value": "Update the app to use {{host}}."
@@ -1002,7 +1002,7 @@
     "value": "Write your email, like ana@example.com."
   },
   "here.reach": {
-    "value": "Reach it from your phone and teammates"
+    "value": "Access from other devices"
   },
   "here.reachText": {
     "value": "Through Tailscale, a free private network for your devices, or through an address of your own: your phone and the people you invite open agentes.chat from anywhere."
@@ -1053,7 +1053,7 @@
     "value": "Connecting this {{device}} to your agents"
   },
   "here.step.reach": {
-    "value": "Enabling access from other devices"
+    "value": "Turning on access from other devices"
   },
   "here.stepState.active": {
     "value": "in progress"
@@ -1317,7 +1317,7 @@
     "value": "Changing it restarts agentes.chat for a moment."
   },
   "server.jev": {
-    "value": "Jev"
+    "value": "Fast model (Jev)"
   },
   "server.jevText": {
     "value": "A fast model by TypeSafe that picks who answers, keeps memory tidy and lets agents see the screen. Optional, with your own key."
@@ -1344,7 +1344,7 @@
     "value": "Stop"
   },
   "server.restart": {
-    "value": "Restart"
+    "value": "Restart agentes.chat"
   },
   "server.stopHere": {
     "value": "Stop running it here"
@@ -1569,7 +1569,7 @@
     "value": "Not now"
   },
   "pair.offerOnlyIf": {
-    "value": "Only if you want this {{device}} to do agents' work too. With Not now you still use {{org}} here as usual."
+    "value": "Optional. You can use {{org}} here without it."
   },
   "pair.canDo": {
     "value": "What agents can do here"
@@ -2757,7 +2757,7 @@
     "value": "Opens when the {{device}} starts"
   },
   "settings.essentials.reach": {
-    "value": "Reach from anywhere"
+    "value": "Access from other devices"
   },
   "settings.essentials.reachDown": {
     "value": "Tailscale isn't connected on this {{device}}."
@@ -2775,7 +2775,7 @@
     "value": "Backup every night"
   },
   "settings.essentials.autoUpdate": {
-    "value": "Updates by itself at night"
+    "value": "Updates by itself"
   },
   "settings.essentials.updateRequired": {
     "value": "This version can't keep working."
@@ -2823,7 +2823,7 @@
     "value": "Running, but nobody outside reaches it"
   },
   "settings.server.localLine": {
-    "value": "Nobody outside reaches it yet. Turn on access to use it on your phone, on another computer and with your team."
+    "value": "Turn on access to use it on your phone, on another computer and with your team."
   },
   "settings.server.wayTailscaleLine": {
     "value": "Through Tailscale, with a lock: only devices on your network reach it."
@@ -3036,10 +3036,10 @@
     "value": "iPhone setup"
   },
   "cover.offline": {
-    "value": "No internet connection · trying again…"
+    "value": "No internet connection"
   },
   "cover.unreachable": {
-    "value": "Can't reach {{host}} · trying again…"
+    "value": "Can't reach {{host}}"
   },
   "cover.starting": {
     "value": "Starting agentes.chat on this {{device}}…"
@@ -3072,7 +3072,7 @@
     "value": "Use another server"
   },
   "cover.stuck": {
-    "value": "The page didn't open."
+    "value": "The page didn't open"
   },
   "cover.notAppTitle": {
     "value": "{{host}} isn't answering as agentes.chat"
@@ -3370,5 +3370,47 @@
   },
   "programs.installed": {
     "value": "Installed {{name}}."
+  },
+  "tray.appTooOldTitle": {
+    "value": "Update this app to use {{host}}"
+  },
+  "tray.serverTooOldTitle": {
+    "value": "{{host}} needs an update"
+  },
+  "oldProcessor.title": {
+    "value": "This {{device}}'s processor is too old"
+  },
+  "oldProcessor.server": {
+    "value": "The local server can't run on it. If this is a virtual machine, set its processor type to host and restart it."
+  },
+  "oldProcessor.agents": {
+    "value": "Agents can't work on this {{device}}. If this is a virtual machine, set its processor type to host and restart it."
+  },
+  "here.otherApp": {
+    "value": "{{folder}} has data from another app. Use it in agentes.chat, or start with a new database."
+  },
+  "here.keepData": {
+    "value": "Use this data"
+  },
+  "prefs.thisMac.phonesSignedOut": {
+    "value": "Sign in to {{server}} in the app to see the phones on this {{device}}."
+  },
+  "prefs.accounts.loadFailed": {
+    "value": "Couldn't load the accounts."
+  },
+  "prefs.updates.autoInstallAway": {
+    "value": "Install updates by itself, when nobody is using the computer"
+  },
+  "prefs.updates.autoInstallAwayDesc": {
+    "value": "The app closes and reopens by itself, never during an agent's work or a call."
+  },
+  "prefs.advanced.loadFailed": {
+    "value": "Couldn't load these limits."
+  },
+  "cover.trying": {
+    "value": "Trying again…"
+  },
+  "menu.downloadFailed": {
+    "value": "Download failed"
   }
 }

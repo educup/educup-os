@@ -36,6 +36,7 @@ const COVERED: Record<string, string> = {
   "DELETE /agents/:agentId": "agent_lifecycle.archive",
   "POST /agents/:agentId/archive": "agent_lifecycle.archive",
   "POST /agents/:agentId/usage-queue/cancel": "agent_lifecycle.cancel_usage_queue",
+  "POST /agents/:agentId/usage-queue/retry": "agent_lifecycle.retry_usage_queue",
   "PATCH /agents/:agentId/setup": "agent_lifecycle.close_setup",
   "POST /runs/:runId/continue": "agent_lifecycle.continue_run",
   "POST /agent-setup": "agent_lifecycle.copy_setup",
@@ -50,6 +51,7 @@ const COVERED: Record<string, string> = {
   "PATCH /context-items/:itemId": "agent_lifecycle.memory_edit",
   "PATCH /memories/:memoryId": "agent_lifecycle.memory_edit",
   "PUT /agents/:agentId/notebook": "agent_lifecycle.notebook",
+  "POST /agents/:agentId/duplicate": "agent_lifecycle.duplicate",
   "PUT /agent-lines": "agent_lifecycle.reports_to",
   "POST /agents/:agentId/setup/:step": "agent_lifecycle.setup_step",
   "POST /runs/:runId/cancel": "agent_lifecycle.stop_run",
@@ -402,15 +404,21 @@ const ANALYTICS = "the person's consent to the app's own analytics, given in the
 const APPS_AND_TOKENS = "an app could mint itself more access or outlive its revocation";
 /** ADR 0281 and 0251 addenda of 2026-12-14. */
 const QUOTA_RESET = "an agent or app could lift its own rate limits; a person resets them in Settings, audited";
+const APPROVED_AHEAD =
+  "an app approves for good what an agent asked for; before anything was asked, that is the person's own press in the app";
 const AT_THE_DEVICE = "needs the person at the screen or the device";
 const WORK_DESTINATION = "the requester chooses where work continues on the progress card in chat (ADR 0121)";
 const WORKSPACE_SWITCH = "the workspace's own CAPTCHA switch and cancellation controls, not a general agent action";
+const AGENTS_PAUSE =
+  "an admin's own switch over every agent, pressed in the task manager: no program or agent stops or starts them all (ADR 0340)";
 const BILLING = "payment and plan changes stay on the billing pages; workspace_admin billing_link opens them";
 const CODING =
   "a connected coding app can read a task, but choosing a destination and directly steering its sessions stay in chat (ADR 0342)";
 const EDITOR_HELP =
   "the editor's own help while typing: agentes.chat's model drafts, or links are checked as they are typed; an app writes the text itself and saves it with the same tools";
 const EMAIL_CODE = "needs a code sent by email to the person";
+const AGENT_MAILBOX =
+  "what a person has read of an agent's email, and Spam: an email held there is looked at and let out by a person in the app, never by a program (ADR 0333)";
 const FIRST_AGENTS =
   "the person picks the first agents their AI proposed in the app (ADR 0264); propose_first_agents sends the options";
 const IDENTITY = "proves who the person is: an app acting as them proves nothing";
@@ -426,6 +434,7 @@ const PUBLIC_LINK = "a person must confirm and manage public Drive access in the
 const SCREENS = "state of the app's own screens";
 const SEALED = "the secret is sealed in the person's browser";
 const GAP_AGENT_IMAGES = "not in the MCP yet: uploading or removing an agent's own image (ADR 0282)";
+const OWN_SUMMARY = "an AI app reads the conversation (read_conversation) and sums it up itself";
 const WIKI_GIT_SYNC =
   "a manager controls publication to the repository and reviews competing versions in the app (ADR 0340)";
 const GAP_AGENT_STEPS = "not in the MCP yet: these agent proposal, memory and run steps";
@@ -435,7 +444,8 @@ const GAP_DASHBOARDS = "not in the MCP yet: dashboards and their widgets";
 const GAP_ENDPOINTS = "not in the MCP yet: a custom endpoint's model list and its copies";
 const GAP_FEEDBACK = "not in the MCP yet: feedback to agentes.chat";
 const GAP_IMPORTS = "not in the MCP yet: imports from other tools";
-const GAP_MESSAGE_STEPS = "not in the MCP yet: answer-now, follow-up cancel and GitHub answers on a message";
+const GAP_MESSAGE_STEPS =
+  "not in the MCP yet: edit, delete and restore, answer-now, follow-up cancel and GitHub answers on a message";
 const GAP_MISSIONS = "not in the MCP yet: missions";
 const GAP_PROPOSALS = "not in the MCP yet: memory and autonomy proposals";
 const GAP_STEP = "not in the MCP yet: this step";
@@ -454,7 +464,6 @@ const APP_ONLY: Record<string, string> = {
   "POST /link-previews": "The app asks for the cards of the links on its screen; it changes nothing.",
   "POST /deleted-messages": "The app asks which of the messages it keeps were deleted meanwhile; it changes nothing.",
   "POST /channels/:channelId/receipts": "Only the person's device can attest to delivery and on-screen reading.",
-  "PATCH /messages/:messageId": "Only the human author may edit their own message and attachments.",
   "POST /data-sharing/agents/:agentId": "Only the signed-in person may manage sharing or decide an exact preview.",
   "POST /data-sharing/agents/:agentId/:action":
     "Only the signed-in person may manage sharing or decide an exact preview.",
@@ -479,19 +488,27 @@ const APP_ONLY: Record<string, string> = {
     "personal agent moderation requires an administrator in workspace settings (ADR 0283)",
   "PUT /agents/:agentId/reach":
     "a personal agent's reach is its owner's own setting in the app: no agent or app widens what it reads (ADR 0283)",
-  "DELETE /messages/:messageId":
-    "Deleting a message and its unshared attachments requires a person's confirmation in chat.",
-  // A large file in parts (ADR 0350): bytes on their way from a device. An AI app sends its files with file_upload.
+  // A large file in parts (ADR 0350): bytes on their way from a device. An AI app sends its files with upload_file.
   "POST /uploads": "bytes from a device, in parts",
   "POST /uploads/:uploadId/links": "bytes from a device, in parts",
   "PUT /uploads/:uploadId/parts/:number": "bytes from a device, in parts",
   "POST /uploads/:uploadId/finish": "bytes from a device, in parts",
   "DELETE /uploads/:uploadId": "bytes from a device, in parts",
   "POST /runs/:runId/work-thread": WORK_DESTINATION,
+  "POST /agents-pause": AGENTS_PAUSE,
+  "DELETE /agents-pause": AGENTS_PAUSE,
+  "POST /channels/:channelId/summary": OWN_SUMMARY,
   "PUT /captcha": WORKSPACE_SWITCH,
   "POST /captcha/:attemptId/cancel": WORKSPACE_SWITCH,
   // AGENT_PACKAGES
   "POST /agent-packages/:messageId": AGENT_PACKAGES,
+  // AGENT_MAILBOX
+  "POST /agents/:agentId/email/read": AGENT_MAILBOX,
+  "POST /agents/:agentId/email/threads/:threadId/read": AGENT_MAILBOX,
+  "DELETE /agents/:agentId/email/threads/:threadId/read": AGENT_MAILBOX,
+  "POST /agents/:agentId/email/threads/:threadId/spam": AGENT_MAILBOX,
+  "DELETE /agents/:agentId/email/threads/:threadId/spam": AGENT_MAILBOX,
+  "POST /agents/:agentId/email/threads/:threadId/items/:itemId/release": AGENT_MAILBOX,
   // ANALYTICS
   "POST /api/app/client-vitals": ANALYTICS,
   "PUT /api/app/me/product-analytics": ANALYTICS,
@@ -520,9 +537,11 @@ const APP_ONLY: Record<string, string> = {
   "POST /tokens": APPS_AND_TOKENS,
   "DELETE /tokens/:grantId": APPS_AND_TOKENS,
   // CODING
+  "POST /agents/:agentId/approval-rules": APPROVED_AHEAD,
   "PUT /agents/:agentId/coding": CODING,
   "POST /agents/:agentId/coding/projects": CODING,
   "POST /coding-tasks/:id": CODING,
+  "POST /coding-tasks/:id/merge": CODING,
   // AT_THE_DEVICE
   // The computer's owner enters the Wire code and controls disconnection in the app (ADR 0323).
   "POST /maestri": AT_THE_DEVICE,
@@ -600,6 +619,9 @@ const APP_ONLY: Record<string, string> = {
   "POST /api/app/wear/push": "registers the paired watch’s own notification token",
   "POST /api/app/wear/external/:orgId": "the wearer decides on the exact external approval shown on their watch",
   "POST /api/app/wear/review/:orgId/:id": "the wearer decides on the exact native approval shown on their watch",
+  "POST /api/app/me/meeting-google": IDENTITY,
+  "DELETE /api/app/me/meeting-google": IDENTITY,
+  "POST /api/app/me/meeting-google/skip": IDENTITY,
   "POST /api/app/me/password": IDENTITY,
   "DELETE /api/app/me/sign-ins/:provider": IDENTITY,
   "DELETE /api/app/me/surface-links/:id": IDENTITY,
@@ -788,6 +810,9 @@ const APP_ONLY: Record<string, string> = {
   "POST /imports": GAP_IMPORTS,
   "POST /imports/files": GAP_IMPORTS,
   // GAP_MESSAGE_STEPS
+  "PATCH /messages/:messageId": GAP_MESSAGE_STEPS,
+  "DELETE /messages/:messageId": GAP_MESSAGE_STEPS,
+  "POST /messages/:messageId/restore": GAP_MESSAGE_STEPS,
   "POST /messages/:messageId/answer-now": GAP_MESSAGE_STEPS,
   "POST /messages/:messageId/cancel-follow-up": GAP_MESSAGE_STEPS,
   "POST /messages/:messageId/github-answer": GAP_MESSAGE_STEPS,
@@ -854,10 +879,10 @@ const APP_ONLY: Record<string, string> = {
   "POST /channels/:channelId/meetings": AT_THE_DEVICE,
   "POST /meetings/:meetingId/leave": AT_THE_DEVICE,
   "POST /meetings/:meetingId/again": AT_THE_DEVICE,
-  "POST /meetings/:meetingId/asks/:askId": AT_THE_DEVICE,
   "PUT /meetings/:meetingId/file": AT_THE_DEVICE,
   "POST /meeting-invites/:inviteId": AT_THE_DEVICE,
   "POST /calls/:callId/recap/tasks": GAP_STEP,
+  "PUT /calls/:callId/agent-call": GAP_STEP,
   "PUT /first-delivery": GAP_STEP,
   "POST /plugins/:pluginId/restart": GAP_STEP,
   "POST /right-hand/forget-learned": GAP_STEP,

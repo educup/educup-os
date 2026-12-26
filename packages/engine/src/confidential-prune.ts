@@ -35,9 +35,11 @@ const {
   confidentialThreads,
   contextItems,
   issues,
+  messageForwards,
   messages,
   missionDeliveries,
   missionReviews,
+  messageVersions,
   threads,
 } = schema;
 
@@ -123,13 +125,33 @@ async function pruneThread(
             : undefined,
         ),
       );
+      // A deleted one holds no words already (`messages_keep_deleted_empty`): they wait for Undo in its versions.
       const kept = and(
         inThread,
+        isNull(messages.deletedAt),
         sql`not (${messages.deletedAt} is not null and ${messages.meta} @> '{"messageDeleted":true}'::jsonb)`,
         sql`coalesce(${messages.meta}->>'pruned', '') <> 'true'`,
       );
+      const versions = await tx
+        .delete(messageVersions)
+        .where(
+          and(
+            eq(messageVersions.orgId, thread.orgId),
+            inArray(messageVersions.messageId, tx.select({ id: messages.id }).from(messages).where(inThread)),
+          ),
+        )
+        .returning({ meta: messageVersions.meta });
+      await tx
+        .delete(messageForwards)
+        .where(
+          and(
+            eq(messageForwards.orgId, thread.orgId),
+            inArray(messageForwards.messageId, tx.select({ id: messages.id }).from(messages).where(inThread)),
+          ),
+        );
       // Read before the words go: what its messages carried as files.
-      const attached = (await tx.select({ meta: messages.meta }).from(messages).where(kept)).flatMap((m) =>
+      const carried = await tx.select({ meta: messages.meta }).from(messages).where(kept);
+      const attached = [...carried, ...versions].flatMap((m) =>
         (Array.isArray(m.meta.artifacts) ? (m.meta.artifacts as { id?: unknown }[]) : []).flatMap((a) =>
           typeof a?.id === "string" && UUID.test(a.id) ? [a.id] : [],
         ),

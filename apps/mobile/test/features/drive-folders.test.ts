@@ -142,7 +142,7 @@ describe("Drive is reached from More", () => {
     // Pushed as every screen is: its bar, the back button, the list scrolling under the bar.
     expect(pushedByDefault("folder/[id]")).toBe(true);
     const paths = routePaths();
-    expect(paths.get("/drive")).toEqual([join("(app)", "(main,sheet)", "drive", "index.tsx")]);
+    expect(paths.get("/drive")).toEqual([join("(app)", "(main)", "drive", "index.tsx")]);
     expect(paths.get("/folder/[x]")).toEqual([join("(app)", "(main,sheet)", "folder", "[id].tsx")]);
     expect([...paths].filter(([, files]) => files.length > 1)).toEqual([]);
   });

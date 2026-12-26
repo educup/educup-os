@@ -11,12 +11,15 @@ import {
   consultationsIn,
   createChannel,
   DELETED_LOOKUP,
+  DELETED_MESSAGE_DAYS,
   deletedMessages,
   deleteMessage,
+  editMessage,
   handedConversation,
   hiddenActiveRunsIn,
   idRef,
   joinChannel,
+  linkCodingSessions,
   listChannelMembers,
   listChannels,
   listMessages,
@@ -30,14 +33,17 @@ import {
   messageDeliveries,
   messageHistory,
   messageReceiptSetting,
+  messageVersionsOf,
   openConsultationsIn,
   pendingReturns,
   postPersonMessage,
   putDeliveries,
   QUOTE_TEXT_CHARS,
   requireChannelAccess,
+  restoreMessage,
   reviseMessage,
   STICKER_MOODS,
+  summarizeForReader,
   ValidationError,
   withPersonFacts,
 } from "@agenteschat/engine";
@@ -46,6 +52,7 @@ import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { Approval } from "./approvals";
 import { ArtifactDetail, BlockState, Choices, Poll } from "./artifacts";
+import { codingServices } from "./coding";
 import {
   type AppDeps,
   aiStatusDeps,
@@ -133,6 +140,7 @@ const Consultation = z.object({
 /** Channels and messages. Real-time updates arrive over the WebSocket (`/api/ws`). */
 export function chatRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
+  const coding = codingServices(deps);
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
 
@@ -825,7 +833,7 @@ export function chatRoutes(deps: AppDeps) {
               .string()
               .max(MAX_MESSAGE_LENGTH * 10)
               .openapi({
-                description: `Markdown, up to ${MAX_MESSAGE_LENGTH} characters (400 \`message.too_long\` with \`params.length\` and \`params.max\`). May be empty only when \`attachments\` has files or \`media\` is set.`,
+                description: `Markdown, up to ${MAX_MESSAGE_LENGTH} characters (400 \`message.too_long\` with \`params.length\` and \`params.max\`). May be empty only when \`attachments\` has files or \`media\` or \`forward\` is set.`,
               }),
             threadId: z.uuid().nullable().optional(),
             replyTo: z.uuid().nullable().optional().openapi({
@@ -855,6 +863,10 @@ export function chatRoutes(deps: AppDeps) {
               description:
                 "In a task's conversation whose thread has `github`: also a comment of the task's GitHub issue (ADR 0328), told in `meta.githubComment`. `confirmPublic`: the person saw that anyone can read it (400 `issue.board_public` without it, in a public repository).",
             }),
+            askOnce: z.array(z.uuid()).max(10).optional().openapi({
+              description:
+                "Agents `body` mentions that aren't in this channel, to answer this one message without joining it: each reads the message and its thread, nothing else of the channel. Only from who could add that agent here (403 otherwise). One already in the channel, or that `body` doesn't mention, is ignored, and so is any on a reply under a message of one file, which goes to that file's comments.",
+            }),
             steer: z.literal("now").optional().openapi({
               description:
                 "Sent while an agent works here (it goes into its task): stop its current model call and read this message now. Without it, the agent reads it at its next step.",
@@ -881,11 +893,33 @@ export function chatRoutes(deps: AppDeps) {
               .openapi({
                 description: `"Citar": the passages quoted in \`body\` as Markdown quote lines, in order, each with its source: \`messageId\` (a message of this channel and, from a thread, of that thread, as \`replyTo\`) or \`artifactId\` (this conversation's own file, ADR 0199, or a file of this channel: a panel, a document or a page a message here carries). Stored as \`meta.quotes\` ({ text, source: { kind: "message", messageId, threadId, author, authorName } | { kind: "file", artifactId, title } }), up to ${MAX_MESSAGE_QUOTES}, ${QUOTE_TEXT_CHARS} characters each; a passage its message doesn't hold, or a source that can't be quoted here, is left out (its words stay in \`body\`). A message quoting only one agent's words is for that agent, as a quote reply is.`,
               }),
+            forward: z.uuid().optional().openapi({
+              description:
+                "Forward a message (ADR 0337): any message you can read, passed on to this conversation with `body` as your own comment, which may be empty. Not with `threadId` (400 `message.forward_thread`). Stored as `meta.forwarded` ({ messageId, author, authorName, body, createdAt, outside?, voice? }), the message as it is now; its GIF or sticker becomes `meta.media` and its files join `meta.artifacts`, copied here when people here couldn't open them (a copy is at most 256 MB). 404 `message.forward_not_found`, 403 `message.forward_confidential`, 400 `message.forward_nothing` (a line the server wrote, or nothing left to pass on).",
+            }),
+            codingRefs: z
+              .array(
+                z.object({
+                  handle: z.string().regex(/^[a-z0-9-]{2,32}$/),
+                  connectionId: z.uuid(),
+                  sessionId: z.string().min(1).max(512),
+                }),
+              )
+              .max(5)
+              .optional()
+              .openapi({
+                description:
+                  "Coding sessions of yours `body` names as `#handle` (from `GET …/coding-sessions`). Each becomes readable by this conversation and is stored as `meta.codingRefs` (handle → its `title` and the `id` for `GET …/coding-tasks/{id}`). One that can't be shown stays plain words.",
+              }),
             clientId: z
               .string()
               .max(64)
               .optional()
               .openapi({ description: "Your id for the optimistic copy; echoed back on the message and its event." }),
+            untyped: z.boolean().optional().openapi({
+              description:
+                "The person sent `body` with a button: an app or an agent worded it (a ready answer, a request the button makes), even in part. Stored as `meta.untyped`. The agents answer it as any message, and it never counts as the person's own words where only those can let something go out without asking (ADR 0338).",
+            }),
           }),
         ),
       },
@@ -902,10 +936,12 @@ export function chatRoutes(deps: AppDeps) {
       const limit = await adapters.rateLimiter.consume(`post:${user.id}`, { limit: 30, windowMs: 10_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Slow down");
       const started = performance.now();
+      const { codingRefs, untyped, ...input } = c.req.valid("json");
       let message: MessageView;
       try {
-        const { suppressedPreviews, ...input } = c.req.valid("json");
-        const hidden = suppressedPreviews?.filter((url) => input.body.includes(url) && githubRef(url));
+        const shown = codingRefs?.length
+          ? await linkCodingSessions(coding, user.id, orgId, channelId, input.body, codingRefs)
+          : {};
         message = await postPersonMessage(
           {
             db,
@@ -913,12 +949,16 @@ export function chatRoutes(deps: AppDeps) {
             judge: deps.extras?.context?.judge,
             talker: deps.extras?.talker,
             gifs: adapters.gifs,
-            packageFiles: deps.extras?.artifacts,
+            files: deps.extras?.artifacts,
           },
           user.id,
           orgId,
           channelId,
-          { ...input, origin: "app", ...(hidden?.length ? { meta: { suppressedPreviews: hidden } } : {}) },
+          {
+            ...input,
+            origin: "app",
+            meta: { ...(Object.keys(shown).length > 0 && { codingRefs: shown }), ...(untyped && { untyped }) },
+          },
         );
       } catch (error) {
         // A GIF or sticker that can't go (ADR 0091): the request was fine, what it names can't be sent.

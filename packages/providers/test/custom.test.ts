@@ -21,6 +21,7 @@ import {
   ProviderError,
   parseCustomModel,
   parseEndpointModels,
+  providerCause,
   setCustomModels,
 } from "../src";
 import { scripted, sse } from "./scripted";

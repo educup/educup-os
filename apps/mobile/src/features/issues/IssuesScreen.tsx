@@ -26,7 +26,7 @@ import {
   sortReads,
   withFirstSort,
 } from "@agenteschat/client/lib/issue-sorts";
-import { assigneeNames } from "@agenteschat/client/lib/issues";
+import { assigneeNames, unreadElsewhere } from "@agenteschat/client/lib/issues";
 import {
   issueInView,
   issueSliceKeys,
@@ -80,6 +80,7 @@ import { FirstUse, LoadFailed, NoResults } from "../shared/FirstUse";
 import { useColors, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { MentionCount } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { CONTEXTUAL, useSelectionBar } from "../shared/useSelectionBar";
 import { TaskViewRow, useTaskViews } from "./IssueViews";
@@ -640,6 +641,55 @@ function useTaskPicking(may: boolean, plans: readonly ProjectSprints[], place: s
  * Lista: the search, then the sections ("Para você", Em andamento, Em revisão, A fazer, Feitas hoje). A search or a
  * project with nothing in it says so, with the way to clear it.
  */
+/** Each task's unread replies and mentions of me (ADR 0145), read once for a whole view, never by each card or row. */
+function useUnreadByTask() {
+  const list = useUnreadTasks(useOrgId()).data;
+  const byTask = useMemo(() => {
+    const map = new Map<string, UnreadTask>();
+    for (const u of list ?? []) if (!map.has(u.issueId)) map.set(u.issueId, u);
+    return map;
+  }, [list]);
+  return { list, byTask };
+}
+
+/**
+ * The tasks Tarefas' count stands for that the view under it doesn't show (another project's, a canceled one, one
+ * finished before today), first, so the count always leads to them.
+ */
+function UnreadElsewhere({ unread, shown }: { unread: UnreadTask[] | undefined; shown: string[] }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const tasks = unreadElsewhere(unread, shown);
+  if (tasks.length === 0) return null;
+  return (
+    <>
+      <SectionHeader title={t("mobile.issues.unreadElsewhere")} count={tasks.length} />
+      {tasks.map((u, n) => {
+        const title = taskTitleText(u.title);
+        const words = t("shell.unread", { count: u.unread });
+        return (
+          <ListRow
+            key={u.issueId}
+            divider={n > 0}
+            leading={<Icon name="chat" size={CHECK} color={c.ink} />}
+            leadingSize={CHECK}
+            title={title}
+            titleLines={2}
+            sub={`#${u.number} · ${words}`}
+            unread
+            {...(u.mentions > 0 ? { trailing: <MentionCount count={u.mentions} /> } : { dot: true })}
+            accessibilityRole="button"
+            accessibilityLabel={[title, words, u.mentions > 0 ? t("shell.unreadMentions", { count: u.mentions }) : null]
+              .filter(Boolean)
+              .join(", ")}
+            onPress={() => router.push(`/issues/${u.number}`)}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 function TaskList({
   issues,
   order,
@@ -694,6 +744,7 @@ function TaskList({
         : "",
     }));
   }, [issues, order, query, meId, marks, ranks, t, i18n.language]);
+  const { list: unreadList, byTask: unread } = useUnreadByTask();
   // A screenful of rows while the list slides in, the rest once it is in (each row has a face to draw).
   const reveal = useRevealCount();
   let row = 0;
@@ -717,6 +768,8 @@ function TaskList({
           returnKeyType="search"
         />
       </View>
+      {/* A search leaves tasks out on purpose. */}
+      {query ? null : <UnreadElsewhere unread={unreadList} shown={sections.flatMap((s) => s.items.map((i) => i.id))} />}
       {sections.length === 0 ? (
         query ? (
           <NoResults
@@ -736,6 +789,7 @@ function TaskList({
               <SectionHeader title={s.note ? `${s.title} · ${s.note}` : s.title} count={s.items.length} />
               {s.items.map((i, n) => {
                 row += 1;
+                const counts = unread.get(i.id);
                 const stage = stageOf(i);
                 return row > reveal ? null : (
                   <TaskRow
@@ -744,6 +798,8 @@ function TaskList({
                     divider={n > 0}
                     live={row <= LIVE_CARDS}
                     project={project === ""}
+                    unread={counts?.unread ?? 0}
+                    mentions={counts?.mentions ?? 0}
                     stage={stage.label}
                     color={stage.color}
                     says={marks !== null}
@@ -764,8 +820,9 @@ function TaskList({
  * A task in the list, in the app's list row: the check in the lead column in its stage's color, the title in
  * the row's own type on two lines at most (its screen says it whole), then who has it (the agent's face, moving while
  * it works) and its one state in the board card's words ("Pergunta algo" in the attention color), else its due date in
- * words. A long name wraps beside its face, and a state that doesn't fit goes under it, whole. Drawn again only when
- * its task changes: a letter typed in the search redraws none of the rows that stay.
+ * words. A long name wraps beside its face, and a state that doesn't fit goes under it, whole. A reply I haven't read
+ * in its conversation marks it as an unread row, with the red count of mentions of me. Drawn again only when its task
+ * changes: a letter typed in the search redraws none of the rows that stay.
  */
 const TaskRow = memo(function TaskRow({
   issue: i,
@@ -777,6 +834,8 @@ const TaskRow = memo(function TaskRow({
   says,
   acts,
   picked,
+  unread,
+  mentions,
 }: {
   issue: Issue;
   divider: boolean;
@@ -792,6 +851,8 @@ const TaskRow = memo(function TaskRow({
   acts: TaskActs | null;
   /** While tasks are being picked: whether this one is. */
   picked: boolean | null;
+  unread: number;
+  mentions: number;
 }) {
   const { t, i18n } = useTranslation();
   const press = useTaskPress(i, acts, picked);
@@ -850,6 +911,8 @@ const TaskRow = memo(function TaskRow({
       }
       {...press}
       {...(picked === null ? {} : { trailing: <PickMark on={picked} />, opens: false })}
+      unread={unread > 0}
+      {...(mentions > 0 ? { trailing: <MentionCount count={mentions} /> } : { dot: unread > 0 })}
       accessibilityLabel={[
         title,
         who,
@@ -859,6 +922,8 @@ const TaskRow = memo(function TaskRow({
         github,
         project ? i.project?.name : null,
         words ?? due,
+        unread > 0 ? t("shell.unread", { count: unread }) : null,
+        mentions > 0 ? t("shell.unreadMentions", { count: mentions }) : null,
       ]
         .filter(Boolean)
         .join(", ")}
@@ -887,14 +952,9 @@ function Board({
   // The width the pager lays out in: the readable column on a large screen (ADR 0212), the pane's in a split; the
   // window's on a phone.
   const width = useContentWidth() - 2 * useReadableSide();
-  const unreadList = useUnreadTasks(useOrgId()).data;
-  // Each task's unread replies and mentions of me (ADR 0145), read once for the board: a card that reads the whole list
-  // itself is drawn again, every card, whenever any task's count changes.
-  const unread = useMemo(() => {
-    const byTask = new Map<string, UnreadTask>();
-    for (const u of unreadList ?? []) if (!byTask.has(u.issueId)) byTask.set(u.issueId, u);
-    return byTask;
-  }, [unreadList]);
+  // Read once for the board: a card that reads the whole list itself is drawn again, every card, whenever any task's
+  // count changes.
+  const { list: unreadList, byTask: unread } = useUnreadByTask();
   const pager = useRef<ScrollViewInstance>(null);
   const [tab, setTab] = useState(0);
   // A tab tapped: where the pager is going, so the columns it passes on the way don't light up.
@@ -915,6 +975,7 @@ function Board({
   };
   return (
     <>
+      <UnreadElsewhere unread={unreadList} shown={issues.map((i) => i.id)} />
       <Filters
         items={board.map((b) => ({
           key: b.stage,

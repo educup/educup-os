@@ -1,5 +1,6 @@
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { afterLaunch } from "@/lib/after-launch";
 import { readValue, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { router } from "@/ui/navigation";
@@ -24,6 +25,9 @@ import { readValueSync, writeValueSync } from "@/lib/storage";
 import { landsOnRoot } from "../links/landing";
 import { holdForStart, initialPage, sectionAt } from "../workspace/layout";
 import { usePreferences } from "../workspace/preferences";
+
+/** The longest the opening waits for the lists that say where to start (ms). */
+const COMES_MS = 1000;
 
 const last = readValueSync(STORED.lastPage);
 export function useLastPage() {

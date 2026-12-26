@@ -8,10 +8,16 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import { EDUCUP_RELEASES } from "../../control/distribution";
-import { AUTO_UPDATE_PREF, autoUpdateOn, releaseNotesUrl } from "../../control/version";
+import {
+  AUTO_UPDATE_PREF,
+  autoUpdateOn,
+  installRefused,
+  releaseNotesUrl,
+  UPDATE_TRY_PREF,
+} from "../../control/version";
 import { readPref, type UpdateCheck, useAppInfo, useLocalServer } from "../../hooks";
 import { hintFor } from "../../ui/settings";
-import { useToast } from "../../ui/Toast";
+import { useFailed, useToast } from "../../ui/Toast";
 import { writeAutoUpdate } from "./fixes";
 
 /**
@@ -62,13 +68,17 @@ function ManualUpdates({ releaseUrl, version }: { releaseUrl: string; version: s
 export function UpdateControls({ update }: { update: UpdateCheck }) {
   const { t } = useTranslation();
   const host = useHost();
+  const failed = useFailed();
   const toast = useToast();
   const { latest, available, required } = update.state;
   const [installing, setInstalling] = useState(false);
   const [progress, setProgress] = useState<{ got: number; total: number | null } | null>(null);
-  const [manual, setManual] = useState(false);
+  const [asked, setManual] = useState(false);
+  // Also where the app tried by itself and this computer refused it.
+  const manual = asked || installRefused(readPref(UPDATE_TRY_PREF, null), latest?.version);
   const local = useLocalServer();
-  // Installing at night is on by default; the essentials follow a change here (`writeAutoUpdate`).
+  // On by default; the essentials follow a change here (`writeAutoUpdate`). With the server here, only at night.
+  const autoTitle = t(local.run ? "desktop.prefs.updates.autoInstall" : "desktop.prefs.updates.autoInstallAway");
   const [auto, setAuto] = useState(() => autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null)));
   useEffect(() => {
     const reread = () => setAuto(autoUpdateOn(readPref<boolean | null>(AUTO_UPDATE_PREF, null)));
@@ -146,11 +156,7 @@ export function UpdateControls({ update }: { update: UpdateCheck }) {
                     {whole ? t("desktop.prefs.updates.installing") : t("desktop.prefs.updates.downloading")}
                   </span>
                   {!whole && (
-                    <Button
-                      size="sm"
-                      className="dk-upd__cancel"
-                      onClick={() => void host.cancelUpdate().catch(() => {})}
-                    >
+                    <Button size="sm" className="dk-upd__cancel" onClick={() => void host.cancelUpdate().catch(failed)}>
                       {t("desktop.common.cancel")}
                     </Button>
                   )}
@@ -198,8 +204,12 @@ export function UpdateControls({ update }: { update: UpdateCheck }) {
         {!update.deb && (
           <SettingRow
             htmlFor="auto-update"
-            title={t("desktop.prefs.updates.autoInstall")}
-            hint={hintFor(t, t("desktop.prefs.updates.autoInstall"), t("desktop.prefs.updates.autoInstallDesc"))}
+            title={autoTitle}
+            hint={hintFor(
+              t,
+              autoTitle,
+              t(local.run ? "desktop.prefs.updates.autoInstallDesc" : "desktop.prefs.updates.autoInstallAwayDesc"),
+            )}
           >
             <Switch
               id="auto-update"
@@ -218,16 +228,22 @@ export function UpdateControls({ update }: { update: UpdateCheck }) {
           {manual && (
             <Section title={t("desktop.prefs.updates.howTitle")}>
               {host.platform === "mac" ? (
-                <ol className="dk-steps-list">
-                  <li>{t("desktop.prefs.updates.step1")}</li>
-                  <li>{t("desktop.prefs.updates.step2")}</li>
-                  <li>{t("desktop.prefs.updates.step3")}</li>
+                <ol className="dk-sx__steps">
+                  {(["step1", "step2", "step3"] as const).map((step) => (
+                    <li key={step}>
+                      <span>{t(`desktop.prefs.updates.${step}`)}</span>
+                    </li>
+                  ))}
                 </ol>
               ) : (
                 <p className="dk-help">{t("desktop.prefs.updates.installerNote")}</p>
               )}
               <div className="dk-ver__acts">
-                <Button variant="primary" icon="download" onClick={() => void host.openExternal(latest.url)}>
+                <Button
+                  variant="primary"
+                  icon="download"
+                  onClick={() => void host.openExternal(latest.url).catch(failed)}
+                >
                   {t("desktop.prefs.updates.download", { version: latest.version })}
                 </Button>
               </div>
@@ -248,43 +264,25 @@ export function UpdateControls({ update }: { update: UpdateCheck }) {
 /** An outside page, opened in the browser. */
 function Out({ href, children }: { href: string; children?: ReactNode }) {
   const host = useHost();
+  const failed = useFailed();
   return (
-    <button type="button" className="ac-link dk-link" onClick={() => void host.openExternal(href).catch(() => {})}>
+    <button type="button" className="ac-link dk-link" onClick={() => void host.openExternal(href).catch(failed)}>
       {children}
     </button>
   );
 }
 
 /**
- * App settings › About: with the server here, the way to Jev's key (its versions are in its Copy details) (its owner sets it on the web,
- * and the app has no session there to read it with); then AGPL-3.0's Appropriate Legal Notices and the attribution
- * the section 7(b) term in NOTICE requires, with no setting that hides them.
+ * App settings › About: AGPL-3.0's Appropriate Legal Notices and the attribution the section 7(b) term in NOTICE
+ * requires, with no setting that hides them.
  */
 export function About() {
   const { t } = useTranslation();
-  const host = useHost();
-  const local = useLocalServer();
-  const address = local.publicUrl ?? local.url ?? "";
-  const running = local.phase === "running";
   // This link offers the bundled desktop's source. The server's own About page uses its deployed SOURCE_URL.
   const desktopSource = import.meta.env.VITE_DESKTOP_SOURCE_URL ?? brand.sourceUrl;
   return (
     <div className="dk-group" data-focus="about">
       <Section title={t("settings.section.about")}>
-        {local.run && (
-          <SettingRow
-            title={t("desktop.server.jev")}
-            hint={hintFor(t, t("desktop.server.jev"), t("desktop.server.jevText"))}
-          >
-            <Button
-              size="sm"
-              disabled={!running}
-              onClick={() => void host.openExternal(`${address}/?open=jev`).catch(() => {})}
-            >
-              {t("desktop.servers.open")}
-            </Button>
-          </SettingRow>
-        )}
         {/* AGPL-3.0's Appropriate Legal Notices and the 7(b) attribution (NOTICE): always in sight, as one line. */}
         <p className="dk-help">
           <Trans i18nKey="settings.about.basedOn" components={{ site: <Out href={DOCS_SITE} /> }} />

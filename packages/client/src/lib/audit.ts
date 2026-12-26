@@ -6,7 +6,7 @@ import { billingHoldOf } from "./billing";
 import { reviewFlaggedOf } from "./errors";
 import { formatInt, formatShortDate, lowerFirst } from "./format";
 import { COMPUTERS_ROW } from "./roles";
-import { stepLabel, toolWhy } from "./work";
+import { stepLabel, toolWhy, toolWords } from "./work";
 
 /*
  * Configurações › Auditoria in words, for the web and the phone alike: the shortcuts on top, a row's sentence
@@ -74,6 +74,12 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   if (row.action === TOOL_CALL) {
     const kind = auditStr(row.details.kind);
     const connector = auditStr(row.details.connector);
+    // Refused or failed, nothing was done: never "Used…" or "Created…".
+    if (notThrough(row)) {
+      if (connector) return t("audit.call.tried", { app: connector });
+      if (kind === "computer") return t("audit.call.triedComputer");
+      return t("audit.call.triedTool", { tool: toolWords(t, row.target.id ?? "", locale) });
+    }
     if (connector) return t(kind === "read" ? "audit.call.consulted" : "audit.call.used", { app: connector });
     if (kind === "computer") return t("audit.call.computer");
     // The chat's words for our own tools ("Criou uma tarefa"); its guesses from a name's prefix ("Leu o
@@ -96,14 +102,20 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   // "Reset quota" (ADR 0281 and 0251 addenda of 2026-12-14): whose rate limits started again from zero.
   if (row.action === "external_agent.quota_reset") return t("audit.change.quotaResetAgent");
   if (row.action === "integration_app.quota_reset") return t("audit.change.quotaResetApp");
+  if (row.action === "organization.agents_paused") return t("audit.change.agentsPaused");
+  if (row.action === "organization.agents_resumed") return t("audit.change.agentsResumed");
+  if (row.action === "drive.link_ended") return t("audit.change.publicLinkEnded");
+  if (row.action === "drive.link_restored") return t("audit.change.publicLinkRestored");
   // A person sent a routine back to its agent, retiring its script (ADR 0317).
   if (row.action === "routine.script_undone") return t("audit.change.routineScriptUndone");
   if (row.action === "agent.merged_without_asking") {
     return t("audit.change.mergedWithoutAsking", { repo: row.target.id ?? "" });
   }
+  if (row.action === "agent.approval_rule_added") return t("audit.change.approvalRuleAdded");
+  if (row.action === "agent.approval_rule_removed") return t("audit.change.approvalRuleRemoved");
   const [area = "", rest = ""] = row.action.split(".");
   if (area === "coding") {
-    const what = (["destination_changed", "started", "sent", "stopped"] as const).find((s) => s === rest);
+    const what = (["destination_changed", "started", "sent", "stopped", "merged"] as const).find((s) => s === rest);
     if (what) return t(`coding.audit.${what}`);
   }
   if (area === "approval") {

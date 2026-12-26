@@ -128,6 +128,26 @@ export const useDesktopStatus = (
 };
 
 /**
+ * Whether this person may open the agent's computer, as its screen's state says: not one they only see on the agent's
+ * tile in a call (`viaCall`).
+ */
+export const opensComputer = (status: Pick<ReturnType<typeof useDesktopStatus>, "isSuccess" | "data">) =>
+  status.isSuccess && status.data?.viaCall !== true;
+
+/** The other half: they may not (a 403), or see it only through a call. False while it isn't known. */
+export const refusesComputer = (status: Pick<ReturnType<typeof useDesktopStatus>, "error" | "data">) =>
+  (status.error instanceof ApiError && status.error.status === 403) || status.data?.viaCall === true;
+
+/**
+ * The screen as every view but a call's tile has it: one this person sees only there (`browser_only`, though it can
+ * show) can't be shown, and they keep the agent's browser.
+ */
+export const desktopOffCall = (status: DesktopStatus | undefined): DesktopStatus | null =>
+  status?.reason === "browser_only"
+    ? { ...status, available: false, running: false, controllerUserId: null, controlShared: false }
+    : (status ?? null);
+
+/**
  * What the agent keeps running on its computer (ADR 0176), for whoever may watch it (403 otherwise); a `machine.holds`
  * event asks again.
  */

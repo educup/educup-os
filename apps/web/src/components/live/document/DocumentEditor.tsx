@@ -5,10 +5,10 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { type FileFonts, type FontRef, isFontRole, LOCAL } from "@agenteschat/live";
 import { type PeerUser, readPeerState } from "@agenteschat/live/awareness";
 import { DOC_BODY, documentFonts, setDocumentFonts } from "@agenteschat/live/document";
-import { Button } from "@agenteschat/ui";
+import { Button, isApple } from "@agenteschat/ui";
 import { deleteSelection } from "prosemirror-commands";
 import type { Node as PMNode } from "prosemirror-model";
-import { type Command, EditorState, NodeSelection, Selection, TextSelection } from "prosemirror-state";
+import { type Command, EditorState, NodeSelection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -20,7 +20,6 @@ import { useRowAction } from "@/hooks/useRowAction";
 import { useToast } from "@/lib/toast";
 import type { LiveEditorProps } from "../editor";
 import { FontAssetUrl, fontFamilyCss, loadFontRef } from "../fonts";
-import { LiveMeta } from "../LiveHeader";
 import { PeerFace, usePeerLooks } from "../peers";
 import { redoWith, richUndo, undoWith } from "../rich/undo";
 import { DrivePicker } from "../slides/DrivePicker";
@@ -52,7 +51,6 @@ import {
   toggleDocList,
   toggleDocMark,
 } from "./commands";
-import { DocTitle } from "./DocTitle";
 import { ImageView } from "./image";
 import { docInputRules, pastedText } from "./input";
 import { docKeymap } from "./keys";
@@ -93,7 +91,6 @@ const BUBBLE_GAP = 8;
 export function bubbleLeft(x: number, width: number, room: number, gap = BUBBLE_GAP): number {
   return Math.max(0, Math.min(x, room - width - gap));
 }
-const noop = () => {};
 
 /** The app's own text font: what a document draws its headings and text with until it has fonts of its own. */
 const APP_FONT: FontRef = "onest";
@@ -102,12 +99,6 @@ const docFontsKey = (doc: Y.Doc) => {
   const fonts = documentFonts(doc);
   return `${fonts?.heading ?? ""}|${fonts?.body ?? ""}`;
 };
-/** The caret to the text's start (Enter in the title). */
-const toStart: Command = (state, dispatch) => {
-  dispatch?.(state.tr.setSelection(Selection.atStart(state.doc)).scrollIntoView());
-  return true;
-};
-
 /** A file's name without its extension ("Praia.png" → "Praia"), as a picture's description. */
 const altOf = (name: string) => name.replace(/\.[a-z0-9]{1,5}$/i, "").slice(0, 500) || null;
 
@@ -402,6 +393,7 @@ export function DocumentEditor(props: LiveEditorProps) {
     let looking = 0;
     // A plugin may dispatch while the view is still being made.
     let sight: ReturnType<typeof caretSight> | null = null;
+    let reading = false;
     const view: EditorView = new EditorView(el, {
       state: docState(fragment, room, {
         undo,
@@ -473,6 +465,22 @@ export function DocumentEditor(props: LiveEditorProps) {
             return true;
           }
           return false;
+        },
+        mousedown(v) {
+          reading = !v.hasFocus();
+          return false;
+        },
+        // A browser never follows a link in text that can be edited: a click does while reading (nothing of the
+        // document had the focus), ⌘ or Ctrl with it while writing.
+        click(v, event) {
+          const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+          if (!link || latest.current.readOnly) return false;
+          const asked = isApple() ? event.metaKey : event.ctrlKey;
+          if (!asked && !(reading && v.state.selection.empty)) return false;
+          event.preventDefault();
+          window.open(link.href, "_blank", "noopener");
+          if (reading) v.dom.blur();
+          return true;
         },
         focus(v) {
           if (!latest.current.readOnly) room.setLocal({ mode: "editing" });
@@ -729,15 +737,6 @@ export function DocumentEditor(props: LiveEditorProps) {
         )}
         <div ref={scroller} className="lf-doc__scroll">
           <article ref={page} className="wiki-doc__main lf-doc__page">
-            <DocTitle
-              key={artifact.id}
-              orgId={orgId}
-              fileId={artifact.id}
-              value={artifact.title}
-              canRename={!readOnly}
-              onEnter={() => run(toStart)}
-            />
-            <LiveMeta artifact={artifact} onVersions={props.onVersions ?? noop} />
             <div
               className="wiki-page__body wiki-prose lf-doc__prose"
               data-fonts={docFonts ? "" : undefined}

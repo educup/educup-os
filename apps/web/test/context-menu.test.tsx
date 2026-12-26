@@ -160,6 +160,7 @@ describe("right click on a message", () => {
       "Responder em thread",
       "Responder em particular",
       "Dados da mensagem",
+      "Encaminhar",
       "Copiar texto",
       "Copiar link da mensagem",
       "Salvar",

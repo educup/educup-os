@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   utimesSync,
@@ -37,7 +38,6 @@ import {
   isRunToolToken,
   OWN_USAGE_ID,
   PERMISSION_PROMPT_TOOL,
-  PERMISSION_WAIT_MS,
   PROGRESS_LIMITS,
   type ProviderFailureCause,
   type ToolNotice,
@@ -110,6 +110,7 @@ import {
 } from "./local-mcp";
 import {
   CHAT_DENIED_TOOLS,
+  CLAUDE_TOOL_TIMEOUT_ENV,
   chatToolsBreach,
   claudeMcpConfig,
   claudePermissionSettings,
@@ -2343,6 +2344,8 @@ export interface DelegatedTurn {
   launch(cwd: string): Promise<{ command: string[]; env: NodeJS.ProcessEnv; cwd: string }>;
   /** A transcript into another folder's project (`carryClaudeSession`), by the sign-in's user: root opens none. */
   carry(from: string, to: string): void;
+  /** A transcript the CLI refused to resume, renamed beside itself, by the sign-in's user. */
+  setAside(file: string): void;
   /** Opens or updates the process's bridge; resolves once the worker has it. A null `token` closes it. */
   bridge(frame: DelegatedFrame): Promise<void>;
   cancel(session: string): void;
@@ -2376,6 +2379,12 @@ export interface BrainTurnContext {
 
 /** A turn that may load the owner's servers the agent picked: any but `plan` (protocol 102: `chat` and `files` too). */
 const loadsLocalMcp = (req: Pick<BrainTurnRequest, "permissions">) => req.permissions?.mode !== "plan";
+
+/**
+ * Claude Code refusing `--resume`. A turn stopped as its session starts can leave a transcript that holds no
+ * conversation: it is refused so, and `--session-id` refuses that id too ("already in use") while the file is there.
+ */
+const NO_CONVERSATION = /no conversation found with session id/i;
 
 /** A session is remembered per account: the same id in another account's folder is another session. */
 const ranKeyOf = (req: BrainTurnRequest, session: string) =>
@@ -3007,7 +3016,8 @@ export class BrainManager {
       personal: req.personalMcp === true,
       // Another pick of the owner's servers, or other values of their keys: a new process (resumed).
       local: localSignature(loadsLocalMcp(req) ? req.localMcp : undefined, ctx.localKeys),
-      perm: req.permissions ?? null,
+      // By name: a turn sent through the database (`machine_rpc`, jsonb) has its fields in another order.
+      perm: req.permissions ? Object.entries(req.permissions).sort() : null,
       // Folders allowed or removed on the machine: the process restarts (resumed) with the new `--add-dir`s.
       dirs: ctx.grants ?? [],
       // Another account: a new process (in the other account, a new session); a new key or token too.
@@ -3159,6 +3169,14 @@ export class BrainManager {
       });
       // A background turn (a routine's run): nothing stays alive for it afterwards, not even a process it found.
       if (!keepAlive) this.drop(live, "closed");
+      if (out.final?.type === "error" && NO_CONVERSATION.test(out.final.message)) {
+        // Before `drop`, which removes the debug log its evidence reads.
+        const refused = timed(out.final, live);
+        this.drop(live);
+        return (await this.setAside(live, cwd, session, ctx))
+          ? this.oneShot(key, session, cwd, req, ctx, sig, false, false)
+          : refused;
+      }
       if (out.final) return timed(out.final, live);
       // Stalled and stopped: the same turn again, one-shot, resuming the session, told what hung (`stallNote`).
       if (out.stalled) {
@@ -3276,6 +3294,37 @@ export class BrainManager {
     }
   }
 
+  /** Where the turn's Claude Code keeps its sessions. */
+  private claudeHomeOf(ctx: BrainTurnContext) {
+    return (
+      ctx.accountHome ?? this.opts.claudeHome ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude")
+    );
+  }
+
+  /**
+   * After a refused resume: whatever transcript this folder has under the session's id is renamed beside itself (kept,
+   * not deleted), so the session can start over with that id. False when one is still there: it can't.
+   */
+  private async setAside(refused: Live, cwd: string, session: string, ctx: BrainTurnContext) {
+    // It exits by itself after refusing; Windows renames no file a process still has open.
+    await exitWithin(refused.proc, YIELD_EXIT_MS);
+    const file = claudeSessionFile(this.claudeHomeOf(ctx), cwd, session);
+    const there = () => lstatSync(file, { throwIfNoEntry: false }) !== undefined;
+    try {
+      if (there()) {
+        // Delegated: by the sign-in's user, as `carry` is.
+        if (ctx.delegated) ctx.delegated.setAside(file);
+        else renameSync(file, `${file}.refused`);
+      }
+      if (there()) return false;
+    } catch (err) {
+      this.log(`[${ctx.agent.handle}] session ${session.slice(0, 8)} could not start over: ${String(err)}`);
+      return false;
+    }
+    this.log(`[${ctx.agent.handle}] session ${session.slice(0, 8)} was refused its resume; starting it over`);
+    return true;
+  }
+
   private resumeFor(cwd: string, session: string, req: BrainTurnRequest, ctx: BrainTurnContext, ranBefore = false) {
     // Ours by root's record, and its transcript a plain file: not whatever several agents' shared path may hold.
     if (ctx.delegated && ctx.accountHome) {
@@ -3292,8 +3341,7 @@ export class BrainManager {
       }
       return lstatSync(file, { throwIfNoEntry: false })?.isFile() === true;
     }
-    const home =
-      ctx.accountHome ?? this.opts.claudeHome ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude");
+    const home = this.claudeHomeOf(ctx);
     carryClaudeSession(home, cwd, session);
     const found = claudeSessionExists(home, cwd, session);
     if (found !== null) return found;
@@ -3450,6 +3498,11 @@ export class BrainManager {
     // Before `drop`, which removes the debug log its evidence reads.
     const final = out.final && track ? track.timed(out.final, live) : out.final;
     this.drop(live);
+    // A refused resume comes as the turn's result, or only on stderr.
+    const said = final?.type === "error" ? final.message : final ? "" : live.proc.stderr;
+    if (mayRetryFlag && resume && NO_CONVERSATION.test(said) && (await this.setAside(live, cwd, session, ctx))) {
+      return this.oneShot(key, session, cwd, req, ctx, sig, false, false, earlier, stalledBefore, track);
+    }
     if (final) return final;
     if (out.stalled && !stalledBefore) {
       this.logStall(ctx, session, out.stalled, "resuming one-shot");
@@ -3654,7 +3707,7 @@ export class BrainManager {
       bridged = { frame, to: delegated };
       // The worker has it before the CLI's relay can dial.
       await delegated.bridge(frame);
-      env.MCP_TOOL_TIMEOUT = String(PERMISSION_WAIT_MS + 5 * 60_000);
+      Object.assign(env, CLAUDE_TOOL_TIMEOUT_ENV);
     } else if (this.opts.mcp) {
       const token = newMcpToken();
       const { command: runner, socketPath } = this.opts.mcp;
@@ -3665,7 +3718,7 @@ export class BrainManager {
         socketPath,
         token,
         cwd,
-        folders: [...new Set([cwd, ctx.folder])],
+        folders: [...new Set([cwd, ctx.folder, ...(ctx.grants ?? [])])],
         // Our tools behind Claude Code's ToolSearch, but those it reaches for on its own (`ALWAYS_LOADED`).
         alwaysLoad: false,
         // A plan turn's prompts are answered on the computer (reads only), never asked of anyone. A locked turn's
@@ -3704,8 +3757,8 @@ export class BrainManager {
         ...(ctx.secrets?.redact ? { redact: ctx.secrets.redact } : {}),
         ...(local?.spawns.size ? { local: local.spawns } : {}),
       });
-      // A permission prompt waits for a person (up to PERMISSION_WAIT_MS): our tool call may take that long.
-      env.MCP_TOOL_TIMEOUT = String(PERMISSION_WAIT_MS + 5 * 60_000);
+      // A permission prompt waits for a person (PERMISSION_WAIT_MS), a command for its own end (up to an hour).
+      Object.assign(env, CLAUDE_TOOL_TIMEOUT_ENV);
     }
     const settingsFile = path.join(dir, "settings.json");
     const settings = delegated

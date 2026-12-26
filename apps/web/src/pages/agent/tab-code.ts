@@ -27,6 +27,7 @@ const CODE: Record<AgentTab, { load: () => Promise<unknown> }[]> = {
   overview: [OverviewTab],
   instructions: [InstructionsTab],
   access: [AccessTab, Hub],
+  email: [],
   tools: [Hub],
   skills: [SkillsTab],
   memory: [MemoryTab],

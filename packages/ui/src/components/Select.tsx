@@ -7,6 +7,7 @@ import { EDGE_ROOM } from "../floating";
 import { usePullToFit } from "../hooks/usePullToFit";
 import { Icon } from "../icons/Icon";
 import { useFieldControl } from "./Field";
+import { MenuScrim } from "./Menu";
 
 export interface SelectOption<V extends string = string> {
   value: V;
@@ -197,6 +198,7 @@ export function Select<V extends string = string>({
 }: SelectProps<V>) {
   const wiring = useFieldControl({ id });
   const chosen = options.find((o) => o.value === value);
+  const [open, setOpen] = useState(false);
   // Its options whole where the window holds them, as `Menu`'s: on the other side, else over the trigger.
   const {
     ref: layer,
@@ -211,6 +213,7 @@ export function Select<V extends string = string>({
         value={chosen ? toRadix(chosen.value) : value === undefined ? undefined : ""}
         onValueChange={(v) => onValueChange((v === EMPTY_VALUE ? "" : v) as V)}
         disabled={disabled}
+        onOpenChange={setOpen}
       >
         <RSelect.Trigger
           className="ac-select__trigger"
@@ -234,6 +237,7 @@ export function Select<V extends string = string>({
             <path d="m6 8 4 4 4-4" />
           </svg>
         </RSelect.Trigger>
+        {open && <MenuScrim />}
         <RSelect.Portal>
           <RSelect.Content
             ref={layer}

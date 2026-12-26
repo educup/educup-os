@@ -3,6 +3,7 @@ import {
   answeredFirst,
   type ChoiceDraft,
   choiceDetail,
+  choiceFailure,
   choiceSummary,
   emptyDraft,
   formAnswer,
@@ -278,8 +279,10 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
     if (next.send)
       answer.mutate(next.send, {
         onError: (e) => {
-          if (!answeredFirst(e))
-            toast.show(tooLongRefusal(t, i18n.language, e, t("choices.tooLongFix")) ?? t("choices.failed"), "error");
+          if (!answeredFirst(e)) {
+            const words = { failed: t("choices.failed"), fix: t("choices.tooLongFix") };
+            toast.show(choiceFailure(t, i18n.language, e, words), "error");
+          }
           void query.refetch();
         },
       });

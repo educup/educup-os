@@ -1,3 +1,4 @@
+import { planLine } from "@agenteschat/ui/plan-state";
 import type { TFunction } from "i18next";
 import type {
   AccountOrderGroup,
@@ -32,6 +33,7 @@ import {
   formatTokensShort,
   keepWhole,
   relativeTime,
+  upperFirst,
 } from "./format";
 import { brainName } from "./outages";
 import { isPlanId, modelLimitOf, ownLimitsModel, planOf } from "./plans";
@@ -318,7 +320,14 @@ export function planWord(
   return plan.state === "limited" ? text.limited(plan.until) : plan.paid ? text.paid(plan.paid) : text.almost;
 }
 
-/** Someone else's plan's state in a few words, said too when it is fine ("Com folga"): nothing else on its row says it. */
+/** How much of a plan is used, for a row's line ("5 hours 84% used"), or until when it is at its limit; null: unknown. */
+export const planRoom = (
+  t: TFunction,
+  locale: string,
+  usage: PlanUsage | null | undefined,
+  now = new Date(),
+): string | null => (usage ? (planLine(usage, planMeterText(t, locale, now), now.getTime())?.room ?? null) : null);
+
 export const roomWord = (
   t: TFunction,
   locale: string,
@@ -742,4 +751,21 @@ export function usageSourcePart(t: TFunction, locale: string, s: AgentUsageSourc
   if (s.account) return t("usageViews.agent.accountPart", { percent, account: accountName(t, s.account) });
   if (s.removed) return t("usageViews.agent.removedPart", { percent });
   return t("usageViews.agent.oldPart", { percent, brand: brandOf({ kind: s.kind ?? "claude_code", provider: null }) });
+}
+
+/**
+ * Under a plan almost at its limit (`plan_near_limit`): when that limit resets, after the model it is of when it is one
+ * model's ("Opus · Resets Fri at 10:00"). Null once it has reset.
+ */
+export function planNearLimitLine(
+  t: TFunction,
+  locale: string,
+  latest: { window?: string; resetsAt?: string },
+  now = new Date(),
+): string | null {
+  const { window: kind = "", resetsAt } = latest;
+  if (!resetsAt || Date.parse(resetsAt) <= now.getTime()) return null;
+  const text = planMeterText(t, locale, now);
+  const model = kind.startsWith("seven_day_") ? text.short({ kind }) : "";
+  return [model, upperFirst(text.resets(resetsAt), locale)].filter(Boolean).join(" · ");
 }

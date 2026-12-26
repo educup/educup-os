@@ -260,7 +260,7 @@ html .ap-conn-mark:focus-visible:not([data-pointed]) {
 .ap-exact__rows dt {
   font-size: var(--text-xs);
   line-height: 16px;
-  color: var(--faint);
+  color: var(--muted);
 }
 .ap-exact__rows dd {
   margin: 0;

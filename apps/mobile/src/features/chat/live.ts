@@ -1,6 +1,7 @@
 import {
   type AgentQuestion,
   ApiError,
+  agentCallUpdateOf,
   applyBrowserHandoff,
   applyChannelEvent,
   applyConsultEvent,
@@ -64,6 +65,7 @@ import {
   reconcileConsults,
   reconcileRuns,
   refreshRepliedThread,
+  removeMessage,
   repliedThread,
   retargetProvisional,
   reviseMessages,
@@ -88,6 +90,7 @@ import { watchChannelSync } from "@agenteschat/client/lib/channel-sync";
 import { deviceWaitEventOf, deviceWaitMerged } from "@agenteschat/client/lib/devices";
 import { isReturnLine } from "@agenteschat/client/lib/notices";
 import { playSound } from "@agenteschat/client/lib/sounds";
+import { isTalkRefusal } from "@agenteschat/client/lib/talk-asks";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { callRecordingUpdateOf } from "../calls/recording";
@@ -209,7 +212,14 @@ function reduce(state: LiveState, action: Action): LiveState {
     }
     case "seed": {
       const receipts = seedReceipts(state.receipts, action.messages, action.before);
-      return receipts === state.receipts ? state : { ...state, receipts };
+      // Read from the server, my message says it itself, under it (`TalkAskLines`).
+      const kept = state.notices.filter(
+        (n) =>
+          !isTalkRefusal(n.code) ||
+          !action.messages.some((m) => m.id === n.messageId && m.receipts?.blocked?.includes(n.agentId)),
+      );
+      const notices = kept.length === state.notices.length ? state.notices : kept;
+      return receipts === state.receipts && notices === state.notices ? state : { ...state, receipts, notices };
     }
     // The server's list said what we knew already (no run here, the usual): nothing to draw again.
     case "reconcile": {
@@ -269,8 +279,12 @@ function cacheReactions(
   });
 }
 
-/** A question was asked or answered: its card (`meta.question`) in every loaded list of the channel. */
-function cacheQuestion(qc: QueryClient, orgId: string, channelId: string, question: AgentQuestion) {
+/**
+ * A question was asked or answered: its card (`meta.question`) in every loaded list of the channel. Answered here, its
+ * own answer goes in at once: over the field the card that took it leaves, and the one in the conversation asked again
+ * until the event came.
+ */
+export function cacheQuestion(qc: QueryClient, orgId: string, channelId: string, question: AgentQuestion) {
   if (!question.messageId) return;
   qc.setQueriesData({ queryKey: ["org", orgId, "channel", channelId] }, (data: unknown) => {
     if (!Array.isArray(data)) return data;
@@ -285,7 +299,7 @@ function cacheQuestion(qc: QueryClient, orgId: string, channelId: string, questi
  * (`meta.secretRequest`) in every loaded list of the channel, threads included, so the card and the line above the
  * composer follow an answer given elsewhere.
  */
-function cacheSecret(qc: QueryClient, orgId: string, channelId: string, secretRequest: SecretRequest) {
+export function cacheSecret(qc: QueryClient, orgId: string, channelId: string, secretRequest: SecretRequest) {
   if (!secretRequest.messageId) return;
   cacheMessageMeta(qc, orgId, channelId, secretRequest.messageId, () => ({ secretRequest }));
 }
@@ -317,6 +331,9 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
     cacheMessageMeta(qc, orgId, recording.channelId, recording.messageId, () => ({
       callRecording: recording.recording,
     }));
+  // What an agent's call left: no more calls about that, or taken back, as the person said on another device.
+  const asked = agentCallUpdateOf(event);
+  if (asked) cacheMessageMeta(qc, orgId, asked.channelId, asked.messageId, () => ({ agentCall: asked.agentCall }));
   // Lodi's outside meeting moved on: let in, showing something, or over.
   const met = callMeetingUpdateOf(event);
   if (met) cacheCallMeeting(qc, orgId, met);
@@ -338,7 +355,8 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       reviseMessages(qc, orgId, event);
       break;
     case "message.deleted":
-      cacheDeletedMessage(qc, orgId, event.message);
+      if ("message" in event) cacheDeletedMessage(qc, orgId, event.message);
+      else removeMessage(qc, orgId, event);
       break;
     case "message.created": {
       if (event.message) cacheMessage(qc, orgId, event.message);
@@ -389,6 +407,9 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       break;
     case "choices.updated":
       qc.setQueryData(keys.choices(orgId, event.choices.id), event.choices);
+      break;
+    case "coding.session":
+      void qc.invalidateQueries({ queryKey: keys.codingTask(orgId, event.sessionId) });
       break;
     case "message.actions":
       // An agent's receipts changed (undone, redone, a new one): replace the list.

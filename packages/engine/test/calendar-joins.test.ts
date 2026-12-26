@@ -24,6 +24,7 @@ import {
   removeAgent,
   rightHandId,
   runCalendarJoins,
+  startMeeting,
   startOrJoinCall,
   updateCalendarEvent,
 } from "../src";
@@ -139,6 +140,10 @@ describe("Lodi joins an event's outside meeting", () => {
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, lodi.id);
     const [call] = await f.db.select().from(schema.calls);
     expect(call?.channelId).toBe(dm.id);
+    // Who sent it is them, nobody having pasted a link: its hello names them, and the card there is theirs.
+    expect(voice.seats[0]?.hello).toContain("a pedido de ana");
+    const [card] = await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
+    expect(card?.meta).toMatchObject({ bodyCode: "call_meeting", callMeeting: { byUserId: f.owner.id } });
     // Sent away while the event goes on: it doesn't come back by itself.
     await f.db.delete(schema.callMeetings);
     await f.db.delete(schema.calls);
@@ -350,6 +355,25 @@ describe("an event held as a call", () => {
     expect(await seat(third)).toBeNull();
   });
 
+  test("Lodi in an outside meeting sent from its channel is in no call of the event's, and taken out of it still comes to that one", async () => {
+    const hall = await room();
+    await event({ call: true, channelId: hall.id, participants: [lodi] });
+    const { callId } = await startMeeting(deps, f.owner.id, f.org.id, hall.id, { link: link() });
+    await f.db.update(schema.callParticipants).set({ state: "in" }).where(eq(schema.callParticipants.callId, callId));
+    expect((await seen())[0]?.inCall).toEqual([]);
+    later(MIN);
+    // Its seat goes a moment before that call ends.
+    const ticking = () => {
+      later(1);
+      return clock;
+    };
+    await removeAgent({ ...deps, now: ticking }, f.owner.id, f.org.id, callId, lodi.id);
+    later(MIN);
+    const held = await callIn(hall.id);
+    await run();
+    expect(await seat(held, lodi)).toBe("in");
+  });
+
   test("taken out while the job that read the call still brings others: it isn't brought back", async () => {
     const hall = await room();
     const { id: _, ...look } = f.agent;
@@ -429,12 +453,14 @@ describe("agents and the calendar", () => {
     // The tools read the real clock.
     clock = new Date();
     const url = link();
-    await event({ title: "Board only", location: url, participants: [lodi], start: at(MIN) });
+    const board = await event({ title: "Board only", location: url, participants: [lodi], start: at(MIN) });
     const bia = await addMember(f.db, f.org.id, "member", "bia-asks");
     const hers = await openPersonAgentDm(f.db, f.org.id, bia.id, lodi.id);
-    const told = await tool("list_events", await asked(bia.id, hers.id), {});
+    const inHers = await asked(bia.id, hers.id);
+    const told = await tool("list_events", inHers, {});
     expect(told.content).not.toContain("Board only");
     expect(told.content).not.toContain(url);
+    expect((await tool("get_event", inHers, { id: board.id })).isError).toBe(true);
     // Nor in a channel, where Lodi answers for whoever asks.
     await f.db
       .insert(schema.channelMembers)
@@ -443,8 +469,11 @@ describe("agents and the calendar", () => {
     const inChannel = await asked(bia.id, f.general.id);
     expect(inChannel.agentId).toBe(lodi.id);
     expect((await tool("list_events", inChannel, {})).content).not.toContain("Board only");
+    expect((await tool("get_event", inChannel, { id: board.id })).isError).toBe(true);
     const own = await openPersonAgentDm(f.db, f.org.id, f.owner.id, lodi.id);
-    expect((await tool("list_events", await asked(f.owner.id, own.id), {})).content).toContain(url);
+    const inOwn = await asked(f.owner.id, own.id);
+    expect((await tool("list_events", inOwn, {})).content).toContain(url);
+    expect((await tool("get_event", inOwn, { id: board.id })).content).toContain(url);
   });
 
   test("a proposal brings only the agents its card names, hides the meeting's link, and waits for a person's yes", async () => {

@@ -23,6 +23,7 @@ import { platformOf } from "../control/platform";
 import type { ServerList, ServerWorkspaces } from "../control/server";
 import type { ThisMacRequest } from "../control/this-mac";
 import type { TrayState } from "../control/tray";
+import type { UpdateMoment } from "../control/version";
 import type { CoverParts, ReportFacts } from "../report/report";
 import {
   type AppInfo,
@@ -146,6 +147,9 @@ export function createTauriHost(): Host {
     checkUpdate: () => invoke<string | null>("update_check"),
     installUpdate: (idle) => invoke<boolean>("update_install", { night: !!idle, idle: new Channel<null>(idle) }),
     confirmUpdateIdle: (ready) => invoke<void>("update_idle", { ready }),
+    updateMoment: () => invoke<UpdateMoment>("update_moment"),
+    fetchUpdate: () => invoke<boolean>("update_fetch"),
+    finishUpdate: (install) => invoke<void>("update_finish", { install }),
     cancelUpdate: () => invoke<void>("update_cancel"),
     onUpdateProgress: (cb) => subscribe<[number, number | null]>("update://progress", ([got, total]) => cb(got, total)),
     setNotch: (on) => invoke<void>("notch_set", { on }),
@@ -186,6 +190,7 @@ export function createTauriHost(): Host {
     localDiagnostics: () => invoke<string>("local_server_diagnostics"),
     localReportParts: () => invoke<CoverParts>("problem_report_parts"),
     newLocalFolder: () => invoke<string>("local_server_new_folder"),
+    keepLocalFolder: () => invoke<void>("local_server_keep_folder"),
     syncLocalHomes: (rotate) => invoke<void>("local_server_sync", { rotate }),
     tailscale: () => invoke<Tailnet>("tailscale_status"),
     openTailscale: (page) => invoke<void>("tailscale_open", { page }),

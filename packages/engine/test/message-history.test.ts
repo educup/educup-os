@@ -61,9 +61,21 @@ test("delivery, first read, repeat and revision stay independent", async () => {
   expect(versions.map((v) => v.body)).toEqual(["First", null]);
   expect(versions[1]?.readers[0]?.readAt).toBeNull();
   await expect(reviseMessage(f, f.owner.id, orgId, m.id, edit)).rejects.toThrow("Message changed");
+  await f.db.insert(schema.messageVersions).values({
+    id: crypto.randomUUID(),
+    orgId,
+    channelId,
+    messageId: m.id,
+    messageCreatedAt: m.createdAt,
+    kind: "edit",
+    body: "First",
+  });
   await deleteMessage(f, f.owner.id, orgId, m.id);
   expect(
     await f.db.select().from(schema.messageVersions).where(eq(schema.messageVersions.messageId, m.id)),
+  ).toHaveLength(0);
+  expect(
+    await f.db.select().from(schema.receiptVersions).where(eq(schema.receiptVersions.messageId, m.id)),
   ).toHaveLength(0);
   expect(
     await f.db.select().from(schema.messageReceipts).where(eq(schema.messageReceipts.messageId, m.id)),
@@ -146,7 +158,7 @@ test("workspace reset erases revisions and receipts but preserves the administra
   await acknowledgeMessages(f, reader.id, orgId, channelId, [ack]);
   await reviseMessage(f, f.owner.id, orgId, m.id, edit);
   await messageReceiptSetting(f.db, f.owner.id, orgId, false);
-  const versions = () => f.db.select().from(schema.messageVersions).where(eq(schema.messageVersions.messageId, m.id));
+  const versions = () => f.db.select().from(schema.receiptVersions).where(eq(schema.receiptVersions.messageId, m.id));
   const receipts = () => f.db.select().from(schema.messageReceipts).where(eq(schema.messageReceipts.messageId, m.id));
   expect(await versions()).toHaveLength(2);
   expect(await receipts()).toHaveLength(1);

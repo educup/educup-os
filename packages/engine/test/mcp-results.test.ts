@@ -4,7 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { z } from "zod";
-import { mcpSessionOver } from "../src";
+import { mcpSessionOver, openMcpFiles } from "../src";
 
 /** A server answering like GitHub's `get_file_contents`: a status line, then the file as an embedded resource. */
 async function session() {
@@ -56,6 +56,23 @@ test("a file sent as an embedded resource reaches the agent as its text; a binar
   expect(out.isError).toBe(false);
   expect(out.content).toBe("successfully downloaded text file (SHA: 34f0320)\n# Early access\n\nSign-up is open.");
   expect(out.files).toEqual([{ name: "logo.png", contentType: "image/png", base64: "iVBORw0KGgo=" }]);
+  await s.close();
+});
+
+test("a file a tool returns as a link keeps its address", async () => {
+  const server = new McpServer({ name: "reports", version: "1" });
+  server.registerTool("export_report", { description: "Export" }, async () => ({
+    content: [
+      { type: "text" as const, text: "ready" },
+      { type: "resource_link" as const, name: "march.csv", uri: "https://files.example.com/r/march.csv?sig=fake" },
+    ],
+  }));
+  const [client, transport] = InMemoryTransport.createLinkedPair();
+  await server.connect(transport);
+  const s = await mcpSessionOver(client);
+  expect((await s.callTool("export_report", {})).content).toBe(
+    "ready\n[file march.csv, not downloaded: https://files.example.com/r/march.csv?sig=fake]",
+  );
   await s.close();
 });
 
@@ -175,4 +192,10 @@ test("listing tools compiles none of their output schemas", async () => {
   } finally {
     compiles.mockRestore();
   }
+});
+
+test("a file too big to open is named with its size, never read", async () => {
+  const file = { name: "dump.txt", contentType: "text/plain", bytes: new Uint8Array(50_000_001) };
+  const out = await openMcpFiles({ content: "ready", isError: false, files: [file] }, undefined, "org-1");
+  expect(out.content).toContain("[file dump.txt: It is a file of 47.7 MB (.txt, text/plain), too big to open here.");
 });

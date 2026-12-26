@@ -131,6 +131,8 @@ const BY_KIND: Partial<Record<NotificationKind, SoundName>> = {
   widget_failed: "error",
   // An alerts channel's rule named you (ADR 0308).
   alert: "attention",
+  mail_paused: "error",
+  mail_domain: "error",
 };
 
 /** In the background only what matters plays: something waits on you, someone called you, work ended. */

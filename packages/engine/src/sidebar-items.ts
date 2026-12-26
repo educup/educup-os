@@ -306,7 +306,7 @@ export type SidebarPins = Record<(typeof SIDEBAR_PIN_KINDS)[number], string[]>;
 export const SIDEBAR_FAVORITE_LIMIT = 50;
 /** What a favorite is: `agent:<id>`, `channel:<id>` or `person:<user id>`. */
 export const SIDEBAR_FAVORITE_KINDS = ["agent", "channel", "person"] as const;
-/** At most this many channel sections per person, each with at most `SIDEBAR_SECTION_CHANNELS` channels. */
+/** At most this many sections per person, each with at most `SIDEBAR_SECTION_CHANNELS` channels and agents. */
 export const SIDEBAR_SECTION_LIMIT = 50;
 export const SIDEBAR_SECTION_CHANNELS = 500;
 /** A section's name, as typed, at most this long. */
@@ -314,6 +314,8 @@ export const SIDEBAR_SECTION_NAME_MAX = 40;
 /** Mensagens diretas lists everyone in the workspace (`all`) or only the people and agents I talked to (`recent`). */
 export const SIDEBAR_DM_SHOWS = ["all", "recent"] as const;
 export type SidebarDmShow = (typeof SIDEBAR_DM_SHOWS)[number];
+/** At most this many agents hidden from one person's list. */
+export const SIDEBAR_HIDDEN_LIMIT = 200;
 
 /**
  * How the tools show on top of the one sidebar panel (ADR 0310): `list`, a row each with its icon and name, as the
@@ -341,7 +343,10 @@ export function sidebarBlocksOf(raw: unknown): SidebarBlock[] | null {
   return withMissingTools(known, SIDEBAR_BLOCKS);
 }
 
-/** A channel section of one person's sidebar (ADR 0260): its name and its channels, in order. */
+/**
+ * A section of one person's sidebar (ADR 0260): its name and what it holds, in order. `channelIds` holds channel ids and,
+ * for an agent, `agent:<id>`: an app built before agents could sit here finds no such channel and saves it back as it was.
+ */
 export interface SidebarChannelSection {
   id: string;
   name: string;
@@ -352,8 +357,8 @@ export interface SidebarChannelSection {
  * How the person sees the sidebar and what they keep in it (`view` in the same `sidebar_items` row): the agents' order;
  * the old per-section pins (ADR 0080's "Fixar no
  * topo", read only to start `favorites`); `favorites`, Favoritos in order (`null`: never saved, the apps start it from
- * the pins); `sections`, the person's own channel sections (`null`: never saved, none); `dms`, who Mensagens diretas
- * lists; `toolsMode`, how the tools show (ADR 0310); `blocks`, the order of a team's blocks (`null`: never saved, the
+ * the pins); `sections`, the person's own sections (`null`: never saved, none); `dms`, who Mensagens diretas lists;
+ * `hiddenAgents`, the agents they took off their list (the agent keeps working, and stays on Equipe and in search); `toolsMode`, how the tools show (ADR 0310); `blocks`, the order of a team's blocks (`null`: never saved, the
  * default).
  */
 export interface SidebarView {
@@ -364,6 +369,7 @@ export interface SidebarView {
   dms: SidebarDmShow;
   toolsMode: SidebarToolsMode;
   blocks: SidebarBlock[] | null;
+  hiddenAgents: string[];
 }
 
 const isId = (x: unknown): x is string => typeof x === "string" && x.length > 0 && x.length <= 64;
@@ -376,7 +382,7 @@ const favoriteOk = (x: unknown): x is string => {
   return (SIDEBAR_FAVORITE_KINDS as readonly string[]).includes(x.slice(0, at)) && isId(x.slice(at + 1)) && at > 0;
 };
 
-/** Each section once, a name, each channel in one section only; empty sections go (ADR 0260 §2). */
+/** Each section once, a name, each channel or agent in one section only; empty sections go (ADR 0260 §2). */
 function sectionsOf(raw: unknown): SidebarChannelSection[] | null {
   if (!Array.isArray(raw)) return null;
   const seenSections = new Set<string>();
@@ -422,6 +428,7 @@ export function sidebarViewOf(raw: unknown): SidebarView {
     dms,
     toolsMode,
     blocks: sidebarBlocksOf(v.blocks),
+    hiddenAgents: ids(v.hiddenAgents, SIDEBAR_HIDDEN_LIMIT),
   };
 }
 

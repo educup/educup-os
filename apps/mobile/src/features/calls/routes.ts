@@ -1,4 +1,4 @@
-import { type CallPace, enc, type Requester } from "@agenteschat/client";
+import { type CallPace, type CallsRinging, enc, type Requester } from "@agenteschat/client";
 import type {
   CallJoin,
   CallLook,
@@ -31,8 +31,14 @@ export interface CallsApi {
   /** Starts the conversation's call, or joins the one already live there. */
   start(orgId: string, channelId: string, clientId: string): Promise<CallStart>;
   token(orgId: string, callId: string): Promise<CallJoin>;
-  leave(orgId: string, callId: string): Promise<void>;
+  /** `ago`: how long since the person left, where it is told again: a seat a device of theirs took since stays. */
+  leave(orgId: string, callId: string, ago?: number): Promise<void>;
   decline(orgId: string, callId: string): Promise<void>;
+  /**
+   * What rings me now, in any workspace of mine; `over`: how the ring asked about ended, null while it goes on. A server
+   * older than it answers 404.
+   */
+  ringing(ringId?: string): Promise<CallsRinging>;
   activity(orgId: string, callId: string): Promise<void>;
   /** This phone's microphone, camera and screen now, for the sidebars of people outside the call. */
   marks(orgId: string, callId: string, media: CallMedia): Promise<void>;
@@ -72,8 +78,10 @@ export function callsOver(request: Requester, base: string): CallsApi {
     start: (orgId, channelId, clientId) =>
       request(`${org(orgId)}/channels/${enc(channelId)}/call`, { method: "POST", json: { clientId } }),
     token: (orgId, callId) => request(`${call(orgId, callId)}/token`, { method: "POST", json: {} }),
-    leave: (orgId, callId) => request(`${call(orgId, callId)}/leave`, { method: "POST", json: {} }),
+    leave: (orgId, callId, ago) =>
+      request(`${call(orgId, callId)}/leave`, { method: "POST", json: {}, query: { ago } }),
     decline: (orgId, callId) => request(`${call(orgId, callId)}/decline`, { method: "POST", json: {} }),
+    ringing: (ringId) => request(`/api/app/calls/ringing${ringId ? `?ring=${enc(ringId)}` : ""}`),
     activity: (orgId, callId) => request(`${call(orgId, callId)}/activity`, { method: "POST", json: {} }),
     marks: (orgId, callId, media) => request(`${call(orgId, callId)}/media`, { method: "POST", json: media }),
     media: (orgId, callId, req) => request(`${call(orgId, callId)}/media/steps`, { method: "POST", json: req }),

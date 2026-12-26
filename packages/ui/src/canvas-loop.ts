@@ -7,6 +7,7 @@ export function canvasLoop<T extends { canvas: HTMLCanvasElement }>(
   draw: (item: T, seconds: number) => void,
   interval: number,
   themed: boolean,
+  pause?: { held: () => boolean; subscribe: (cb: () => void) => () => void },
 ) {
   const mounted = new Map<Element, T>();
   const visible = new Set<T>();
@@ -15,6 +16,7 @@ export function canvasLoop<T extends { canvas: HTMLCanvasElement }>(
   let stop: (() => void) | undefined;
   function reduced() {
     return (
+      pause?.held() ||
       (motion ?? (typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : undefined))
         ?.matches === true
     );
@@ -63,11 +65,13 @@ export function canvasLoop<T extends { canvas: HTMLCanvasElement }>(
       sync();
       if (reduced()) redraw(mounted.values());
     };
+    const offPause = pause?.subscribe(changed);
     motion?.addEventListener?.("change", changed);
     return () => {
       observer?.disconnect();
       observer = undefined;
       offSight();
+      offPause?.();
       page?.removeEventListener("visibilitychange", sync);
       offTheme?.();
       motion?.removeEventListener?.("change", changed);

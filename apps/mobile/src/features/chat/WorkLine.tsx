@@ -7,13 +7,11 @@ import {
   useApi,
   useRoutineAction,
   useRoutineRun,
-  useSetWorkThread,
   type WorkView,
   workRunOf,
 } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { type ConsultPairItem, workPairItem } from "@agenteschat/client/lib/consult-group";
-import { errorText } from "@agenteschat/client/lib/errors";
 import { relativeTime, upperFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { handedFinished, heldBack } from "@agenteschat/client/lib/issues";
@@ -26,7 +24,6 @@ import {
   workIsOver,
   workLine,
   workPlanProgress,
-  workThreadAction,
   workWaitsOnPerson,
 } from "@agenteschat/client/lib/long-work";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -36,12 +33,12 @@ import { plainWords, talkCardFailedFoot, talkCardWorkFoot, talkStateOfWork } fro
 import { workNow } from "@agenteschat/client/lib/work";
 import { resolveLocale } from "@agenteschat/i18n/locale";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocalSearchParams, useNavigation } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { createContext, type ReactNode, useCallback, useContext, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { Alert, Pressable, type StyleProp, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
+import { Alert, type StyleProp, StyleSheet, useWindowDimensions, View, type ViewStyle } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, haptics, Icon, IconButton, LineIcon, Text, useToast } from "@/ui";
+import { Button, haptics, Icon, IconButton, LineIcon, Pressable, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CHAT_CARD_EDGES, SPACE, TOUCH } from "@/ui/rhythm";
 import { chatHref, routineHref } from "../links/logic";
@@ -52,7 +49,7 @@ import { tapHaptic, useSurface } from "../shared/parts";
 import { AgentTalkCard } from "./AgentTalkCard";
 import { openConsultLine } from "./ConsultGroup";
 import { CHAT_TEXT_MAX_SCALE, chatQuietOf, chatTitleOf, workBubbleText, workCardTop } from "./logic";
-import { RowPartContext, useCardTop, useMessageCardFrame, useRowLook } from "./look";
+import { RowPartContext, useCardTop, useIsPage, useMessageCardFrame, useRowLook } from "./look";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
 /** The conversation's list scrolls to one of its messages (false: it doesn't show it). */
@@ -106,7 +103,7 @@ function useLine(work: WorkView, inUpdatesThread = false) {
 }
 
 /** A message in the main timeline stays there when opened from a task or a progress card. */
-const workHref = (work: WorkView) => {
+export const workHref = (work: WorkView) => {
   const { threadId, messageId } = workDestination(work);
   return chatHref(work.channelId, threadId, messageId);
 };
@@ -128,7 +125,6 @@ function Line({
   onSee,
   below,
   inUpdatesThread,
-  changePlace,
   handed: asHanded,
 }: {
   work: WorkView;
@@ -137,7 +133,6 @@ function Line({
   onSee?: () => void;
   below?: ReactNode;
   inUpdatesThread?: boolean;
-  changePlace?: ReactNode;
   /** Under the reply that handed it: "Handed to Atlas · working on it · step 3 of 5 · 2 min", Stop or the result. */
   handed?: boolean;
 }) {
@@ -276,7 +271,6 @@ function Line({
         go={go}
         halt={halt}
         detail={!inUpdatesThread && inWorkThread(work) ? null : detail && { ...detail, recent }}
-        changePlace={changePlace}
       />
     );
   }
@@ -330,14 +324,12 @@ function WorkBubble({
   go,
   halt,
   detail,
-  changePlace,
 }: {
   title: string;
   state: string;
   after: string;
   go?: WorkAction;
   halt?: WorkAction;
-  changePlace?: ReactNode;
   /** `recent`: the steps before what it does now, oldest first; the line opens them, newest first. */
   detail?: { text: string; asks: boolean; recent?: string[] } | null;
 }) {
@@ -350,7 +342,9 @@ function WorkBubble({
   const text = useRowLook().text;
   const edges = CHAT_CARD_EDGES[card.bubble ? "bubbles" : "lines"];
   const { fontScale } = useWindowDimensions();
-  const titleSize = text && chatTitleOf(text);
+  const page = useIsPage();
+  const titleSize = text && chatTitleOf(text, page);
+  const quietSize = text && chatQuietOf(text, page);
   const lineHeight = (titleSize?.lineHeight ?? 20) * Math.min(fontScale, CHAT_TEXT_MAX_SCALE);
   const top = workCardTop(lineHeight, edges.y, halt ? TOUCH : 0);
   const frame = [styles.handed, card.style];
@@ -371,7 +365,7 @@ function WorkBubble({
                 paddingLeft: edges.x,
                 paddingRight: halt ? SPACE[1] : edges.x,
                 paddingTop: top.title,
-                paddingBottom: changePlace ? 0 : edges.y,
+                paddingBottom: edges.y,
               },
               pressed && go && styles.pressed,
             ]}
@@ -390,12 +384,7 @@ function WorkBubble({
                 </View>
               ) : null}
             </View>
-            <Text
-              variant="footnote"
-              tone="muted"
-              style={text && chatQuietOf(text)}
-              maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
-            >
+            <Text variant="footnote" tone="muted" style={quietSize} maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}>
               {summary}
             </Text>
             {detail && recent.length > 0 ? (
@@ -412,12 +401,12 @@ function WorkBubble({
                 <Text
                   variant="small"
                   tone="ink2"
-                  style={[styles.grow, text && chatQuietOf(text)]}
+                  style={[styles.grow, quietSize]}
                   maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
                 >
                   {detail.text}
                 </Text>
-                <LineIcon variant="small" text={text ? chatQuietOf(text) : undefined} size={14}>
+                <LineIcon variant="small" {...(quietSize ? { text: quietSize, grown: true } : {})} size={14}>
                   <View style={open ? styles.turnUp : styles.turnDown}>
                     <Icon name="right" size={14} color={c.faint} />
                   </View>
@@ -427,7 +416,7 @@ function WorkBubble({
               <Text
                 variant="small"
                 tone={detail.asks ? "ink" : "ink2"}
-                style={text && chatQuietOf(text)}
+                style={quietSize}
                 maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
               >
                 {detail.text}
@@ -441,7 +430,7 @@ function WorkBubble({
                     key={i}
                     variant="small"
                     tone="muted"
-                    style={text && chatQuietOf(text)}
+                    style={quietSize}
                     maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
                   >
                     {step}
@@ -449,11 +438,6 @@ function WorkBubble({
                 ))
               : null}
           </Pressable>
-          {changePlace ? (
-            <View style={{ paddingHorizontal: edges.x, paddingBottom: SPACE[1], alignItems: "flex-start" }}>
-              {changePlace}
-            </View>
-          ) : null}
         </View>
         {halt ? (
           <View style={[styles.workStop, { marginTop: top.stop }]}>
@@ -562,64 +546,19 @@ function Action({ action: a }: { action: WorkAction }) {
  * root whose thread link shows (`threaded`), unless it waits on someone, nor inside that thread, where its updates
  * are the messages under it and the line doesn't repeat the last one.
  */
-export function MessageWorkLine({
-  message,
-  threaded,
-  canMove,
-}: {
-  message: Message;
-  threaded?: boolean;
-  canMove: boolean;
-}) {
+export function MessageWorkLine({ message, threaded }: { message: Message; threaded?: boolean }) {
   const { thread } = useLocalSearchParams<{ thread?: string }>();
-  const me = useRowMeId();
-  const { t } = useTranslation();
-  const toast = useToast();
-  const navigation = useNavigation();
-  const move = useSetWorkThread(useOrgId(), message.channelId);
   const work = message.longWork;
   if (!work) return null;
   const inside = Boolean(work.threadId && thread === work.threadId);
-  const change =
-    canMove && !message.threadId && !message.meta?.confidential && (!thread || inside)
-      ? workThreadAction(work, me, inside, threaded)
-      : null;
   const hidden =
     work.threadId && !inside
       ? inWorkThread(work)
         ? workIsOver(work)
         : threaded && !workWaitsOnPerson(work)
       : !workDestination(work).pending;
-  const changePlace = async () => {
-    if (move.isPending || !change) return;
-    // A live move can unmount the row. Still follow the work unless the person left the screen.
-    try {
-      const { work: fresh } = await move.mutateAsync(change);
-      if (!navigation.isFocused()) return;
-      if (fresh.threadId) router.push(workHref(fresh));
-      else router.dismissTo(workHref(fresh));
-    } catch (error) {
-      toast({ title: errorText(t, error), icon: "x" });
-    }
-  };
   return (
-    <Line
-      work={work}
-      inUpdatesThread={inside}
-      onThread={hidden ? undefined : () => router.push(workHref(work))}
-      changePlace={
-        change ? (
-          <Button
-            variant="text"
-            size="sm"
-            label={t(change.label)}
-            onPress={changePlace}
-            loading={move.isPending}
-            wrap
-          />
-        ) : null
-      }
-    />
+    <Line work={work} inUpdatesThread={inside} onThread={hidden ? undefined : () => router.push(workHref(work))} />
   );
 }
 

@@ -116,8 +116,7 @@ function ShownIsland({ items, snap }: { items: IslandItem[]; snap: IslandSnapsho
   }, [none]);
 
   const visible = usePageVisible();
-  // A new notice comes from the top edge. A reminder that stays must leave the conversation controls free.
-  // Headers with tabs always keep those controls.
+  // Under the conversation's header: its name and controls stay readable and free.
   const href = useRouterState({ select: (s) => s.location.href });
   const [headBottom, setHeadBottom] = useState<number | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page brings other headers to measure
@@ -126,9 +125,7 @@ function ShownIsland({ items, snap }: { items: IslandItem[]; snap: IslandSnapsho
     const heads = () =>
       [...document.querySelectorAll<HTMLElement>(".channel__header")].filter((el) => isVisibleInActivity(el));
     const measure = () => {
-      const bottoms = heads()
-        .filter((h) => small || h.querySelector('[role="tablist"]'))
-        .map((h) => h.getBoundingClientRect().bottom);
+      const bottoms = heads().map((h) => h.getBoundingClientRect().bottom);
       setHeadBottom(bottoms.length ? Math.max(...bottoms) : null);
     };
     measure();
@@ -140,7 +137,7 @@ function ShownIsland({ items, snap }: { items: IslandItem[]; snap: IslandSnapsho
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [visible, href, small]);
+  }, [visible, href]);
 
   // A small waiting notice has no more time to count down. Hover and typing pause the store itself.
   const countdown = visible && !open && snap.items.some((item) => !item.small);

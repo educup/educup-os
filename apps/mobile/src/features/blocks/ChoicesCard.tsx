@@ -3,6 +3,7 @@ import {
   answeredFirst,
   type ChoiceDraft,
   choiceDetail,
+  choiceFailure,
   choiceLetter,
   choiceSummary,
   emptyDraft,
@@ -226,11 +227,10 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
     if (next.send)
       answer.mutate(next.send, {
         onError: (e) => {
-          if (!answeredFirst(e))
-            toast({
-              title: tooLongRefusal(t, i18n.language, e, t("mobile.choices.tooLongFix")) ?? t("mobile.choices.failed"),
-              icon: "x",
-            });
+          if (!answeredFirst(e)) {
+            const words = { failed: t("mobile.choices.failed"), fix: t("mobile.choices.tooLongFix") };
+            toast({ title: choiceFailure(t, i18n.language, e, words), icon: "x" });
+          }
           void query.refetch();
         },
       });

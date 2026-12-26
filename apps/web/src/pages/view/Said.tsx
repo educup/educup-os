@@ -1,9 +1,7 @@
-import { brand } from "@agenteschat/i18n/brand";
 import { Button } from "@agenteschat/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar } from "@/components/AgentAvatar";
-import { AuthFrame } from "@/components/AuthLayout";
+import { AuthFrame, AuthSays } from "@/components/AuthLayout";
 import { navigateAway } from "@/lib/navigate";
 
 /**
@@ -26,23 +24,7 @@ export function Said({
   return (
     <AuthFrame languages={false} sourceOffer>
       <div className="auth__form">
-        {title && (
-          <header className="auth__ask">
-            <AgentAvatar
-              name={brand.name}
-              appearance={{ image: brand.markPath }}
-              size="lg"
-              state={busy ? "writing" : undefined}
-            />
-            <div className="auth__bubble" key={title} aria-live="polite">
-              <h1 className={mark ? "auth__title ac-iconline" : "auth__title"}>
-                {mark}
-                {title}
-              </h1>
-              {lead && <p className="auth__lead">{lead}</p>}
-            </div>
-          </header>
-        )}
+        {title && <AuthSays title={title} lead={lead} mark={mark} state={busy ? "writing" : undefined} />}
         {children && <div className="auth__step">{children}</div>}
       </div>
     </AuthFrame>

@@ -26,7 +26,8 @@ import {
 } from "../audience";
 import { caches, rulesPresenceKey } from "../cache";
 import { isAgentOnlyDm, personAgentDmKey } from "../dms";
-import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { wordsGone } from "../forwarded";
 import { type Judge, triesToChangePermissions } from "../judge";
 import { can, getMembership, type Membership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
@@ -88,6 +89,13 @@ const SECRET_PATTERNS = [...KEY_FORMATS, /\b(password|senha|passwd|secret|api[_ 
 
 /** Memories and context never carry credentials (docs/adr/0017). */
 export const looksLikeSecret = (text: string) => SECRET_PATTERNS.some((p) => p.test(text));
+
+/** `text` with what `looksLikeSecret` finds in it put as `mark`; the word that names it ("password:") stays. */
+export const maskSecrets = (text: string, mark: string) =>
+  SECRET_PATTERNS.reduce(
+    (t, p) => t.replace(new RegExp(p, `${p.flags}g`), (found) => `${/^[^:=]*[:=]\s*/.exec(found)?.[0] ?? ""}${mark}`),
+    text,
+  );
 
 /** How much of a file is read as text for credentials; past it, only a private key's header is looked for. */
 const FILE_SCAN_BYTES = 8 * 1024 * 1024;
@@ -195,6 +203,86 @@ export const isInfraFact = (i: Pick<ContextItem, "kind" | "subjectKey" | "title"
 /** A person stands behind it in their own words (human evidence), not only through an app or an agent's claim. */
 export const personSaid = (i: Pick<ContextItem, "createdByKind" | "evidence">) =>
   i.createdByKind === "person" && i.evidence.some((e) => e.type === "human");
+
+// ── The messages it came from ────────────────────────────────────────────────
+
+/**
+ * Whether an item goes when the messages it came from are deleted (ADR 0336). What an agent noted on its own stays; what
+ * its learning took from a person's or another agent's words, with nothing else behind it, goes with them.
+ */
+export const goesWithSources = (
+  i: Pick<NewContextItem, "kind" | "evidence" | "sourceIds"> & { createdByKind?: string },
+): boolean => {
+  if (i.createdByKind !== "agent" || i.kind === "rule") return true;
+  const evidence = i.evidence ?? [];
+  return (
+    evidence.some((e) => e.type === "human" || e.type === "agent") &&
+    evidence.every((e) => i.sourceIds?.includes(e.ref))
+  );
+};
+
+/** An item with something in it: one whose messages were deleted is an empty row, kept for their Undo. */
+export const notForgottenSql = () => ne(contextItems.content, "");
+
+/**
+ * Refuses an item whose messages were all deleted while it was being written. They are held, so that a delete that
+ * comes now waits, and finds the item to forget. Before any lock on an item, in the order a delete takes them.
+ */
+export async function requireLiveSources(
+  tx: Executor,
+  input: Pick<NewContextItem, "orgId" | "kind" | "sourceIds" | "evidence" | "createdByKind">,
+) {
+  const ids = [...new Set(input.sourceIds ?? [])];
+  if (ids.length === 0 || !goesWithSources(input)) return;
+  const sources = await tx
+    .select({ body: messages.body, meta: messages.meta, deletedAt: messages.deletedAt })
+    .from(messages)
+    .where(and(eq(messages.orgId, input.orgId), inArray(messages.id, ids)))
+    .for("share");
+  if (sources.length === ids.length && sources.every(wordsGone))
+    throw new ConflictError("Not saved: the message this came from was deleted");
+}
+
+/**
+ * The same for words taken from memory read earlier (a new version, a copy, a skill, a proposal): refuses when one of
+ * these items says something else now, as one emptied with its message does. Their messages are held first, then the
+ * items, in the order a delete takes them.
+ */
+export async function requireAsRead(
+  tx: Executor,
+  orgId: string,
+  read: Pick<ContextItem, "id" | "content" | "sourceIds">[],
+) {
+  const sources = [...new Set(read.flatMap((i) => i.sourceIds))];
+  if (sources.length > 0)
+    await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(eq(messages.orgId, orgId), inArray(messages.id, sources)))
+      .for("share");
+  const now = await tx
+    .select({ id: contextItems.id, content: contextItems.content })
+    .from(contextItems)
+    .where(
+      and(
+        eq(contextItems.orgId, orgId),
+        inArray(
+          contextItems.id,
+          read.map((i) => i.id),
+        ),
+      ),
+    )
+    .for("update");
+  const said = new Map(now.map((i) => [i.id, i.content]));
+  if (read.some((i) => said.get(i.id) !== i.content))
+    throw new ConflictError("Not saved: the memory this came from changed meanwhile");
+}
+
+/** For a job that goes over many items: what `requireAsRead` refuses waits for its next run. */
+export const skipChanged = (error: unknown) => {
+  if (!(error instanceof ConflictError)) throw error;
+  return null;
+};
 
 // ── Subjects and similarity ──────────────────────────────────────────────────
 
@@ -437,12 +525,15 @@ export async function insertContextItem(tx: Executor, input: NewContextItem): Pr
 async function lockContextSources(tx: Executor, input: NewContextItem) {
   if (input.sourceIds?.length) {
     const sources = await tx
-      .select({ deletedAt: messages.deletedAt })
+      .select({ body: messages.body, meta: messages.meta, deletedAt: messages.deletedAt })
       .from(messages)
       .where(and(eq(messages.orgId, input.orgId), inArray(messages.id, input.sourceIds)))
       .orderBy(messages.id)
       .for("share");
-    if (sources.some((source) => source.deletedAt)) throw new NotFoundError("Message not found");
+    if (sources.some((source) => source.deletedAt && source.meta.messageDeleted))
+      throw new NotFoundError("Message not found");
+    if (sources.length === new Set(input.sourceIds).size && goesWithSources(input) && sources.every(wordsGone))
+      throw new ConflictError("Not saved: the message this came from was deleted");
   }
   const runRefs = input.evidence?.filter((e) => e.type === "self" && UUID_REF.test(e.ref)).map((e) => e.ref);
   if (runRefs?.length) {
@@ -903,7 +994,7 @@ export async function listContextItems(
         filter.createdBy?.length ? inArray(contextItems.createdByKind, filter.createdBy) : undefined,
         filter.agentId ? eq(contextItems.agentId, filter.agentId) : undefined,
         filter.kinds?.length ? inArray(contextItems.kind, filter.kinds) : undefined,
-        filter.includeArchived ? undefined : eq(contextItems.status, "active"),
+        filter.includeArchived ? notForgottenSql() : eq(contextItems.status, "active"),
         arrayContained(contextItems.channelIds, visible),
       ),
     )
@@ -947,6 +1038,7 @@ export async function listAgentMemoryRows(
         eq(contextItems.orgId, orgId),
         eq(contextItems.agentId, agentId),
         options.current ? isNull(contextItems.supersededBy) : undefined,
+        notForgottenSql(),
         preferencesSeenBy(membership, actorId),
         arrayContained(contextItems.channelIds, visible),
       ),
@@ -1058,6 +1150,7 @@ async function loadItem(db: Database, orgId: string, itemId: string, actorId: st
       and(
         eq(contextItems.id, itemId),
         eq(contextItems.orgId, orgId),
+        notForgottenSql(),
         personalActivityVisibleSql(orgId, sql`${contextItems.agentId}`, actorId),
         // A shared item by the standing-context read predicate before any edit, undo or pin (thirty-third round, M3).
         standingReadableSql(),
@@ -1068,7 +1161,7 @@ async function loadItem(db: Database, orgId: string, itemId: string, actorId: st
 }
 
 /**
- * A person edits an item: content edits create a new version (history kept),
+ * A person edits an item: content and title edits create a new version (history kept),
  * pin and archive change it in place. An edit by a person is human evidence.
  */
 export async function editContextItem(
@@ -1084,15 +1177,19 @@ export async function editContextItem(
   const onlyConfirms =
     input.confirmed === true &&
     input.content === undefined &&
+    input.title === undefined &&
     input.pinned === undefined &&
     input.archived === undefined;
   if (!onlyConfirms || !(await saidBy(db, actorId, item))) await requireEdit(db, actorId, item);
+  const edited =
+    (input.content !== undefined && input.content !== item.content) ||
+    (input.title !== undefined && input.title !== item.title);
   // A rule passes `requireEdit` only for its giver, the agent's owner or an admin: people who may give it anyway.
-  if (input.content !== undefined && input.content !== item.content && item.kind !== "rule") {
+  if (edited && item.kind !== "rule") {
     await checkPermissionText(
       judge,
       orgId,
-      `${input.title ?? item.title ?? ""}\n${input.content}`,
+      `${input.title ?? item.title}\n${input.content ?? item.content}`,
       {
         db,
         userId: actorId,
@@ -1101,9 +1198,10 @@ export async function editContextItem(
     );
   }
   let current = item;
-  if (input.content !== undefined && input.content !== item.content) {
-    current = await db.transaction((tx) =>
-      supersede(tx, item, {
+  if (edited) {
+    current = await db.transaction(async (tx) => {
+      await requireAsRead(tx, orgId, [item]);
+      return supersede(tx, item, {
         orgId,
         kind: item.kind,
         scopeType: item.scopeType as NewContextItem["scopeType"],
@@ -1123,8 +1221,8 @@ export async function editContextItem(
         createdByKind: "person",
         // A rule holds by its giver (`rulesForPerson`): an owner's or admin's edit keeps it the giver's.
         createdById: item.kind === "rule" && item.createdByKind === "person" ? (item.createdById ?? actorId) : actorId,
-      }),
-    );
+      });
+    });
   }
   // Confirmar vouches for what came from outside or isn't verified yet (ADR 0167); saving an app-sent item's text
   // unchanged confirms it too (ADR 0119 item 5).
@@ -1151,9 +1249,10 @@ export async function editContextItem(
           : {}),
         updatedAt: new Date(),
       })
-      .where(eq(contextItems.id, current.id))
+      .where(and(eq(contextItems.id, current.id), eq(contextItems.orgId, orgId), notForgottenSql()))
       .returning();
-    if (row) current = row;
+    if (!row) throw new NotFoundError("Item not found");
+    current = row;
     await enqueueIndex(db, { orgId, kind: "context_item", sourceId: current.id });
   }
   return current;
@@ -1287,12 +1386,13 @@ export const teamMemorySql = () =>
 export const teamWideSql = () =>
   sql`(${teamMemorySql()} and ${contextItems.kind} in ('rule', 'preference') and ${contextItems.channelIds} = '{}')`;
 
+/** `teamMemorySql` for an item in hand. */
+export const isTeamMemory = (i: Pick<ContextItem, "agentId" | "createdByKind" | "kind">) =>
+  !i.agentId && i.createdByKind === "person" && (TEAM_KINDS as readonly string[]).includes(i.kind);
+
 /** `teamWideSql` for an item in hand. */
 export const isTeamWide = (i: Pick<ContextItem, "agentId" | "createdByKind" | "kind" | "channelIds">) =>
-  !i.agentId &&
-  i.createdByKind === "person" &&
-  (i.kind === "rule" || i.kind === "preference") &&
-  i.channelIds.length === 0;
+  isTeamMemory(i) && (i.kind === "rule" || i.kind === "preference") && i.channelIds.length === 0;
 
 /** "Memória do time": the current team memories a member may see (the channels they read). */
 export async function listTeamMemories(db: Database, actorId: string, orgId: string) {
@@ -1482,7 +1582,7 @@ export async function getContextItems(db: Database, orgId: string, ids: string[]
   return db
     .select()
     .from(contextItems)
-    .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, ids)));
+    .where(and(eq(contextItems.orgId, orgId), inArray(contextItems.id, ids), notForgottenSql()));
 }
 
 /**
@@ -1524,7 +1624,7 @@ export async function revertMemoryChange(
   const [previous] = await db
     .select()
     .from(contextItems)
-    .where(and(eq(contextItems.orgId, orgId), eq(contextItems.supersededBy, item.id)))
+    .where(and(eq(contextItems.orgId, orgId), eq(contextItems.supersededBy, item.id), notForgottenSql()))
     .orderBy(desc(contextItems.createdAt))
     .limit(1);
   // The version undo brings back is one the actor reads (ADR 0283 §13, twenty-fourth round): an agent's copy a team

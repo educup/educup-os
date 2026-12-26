@@ -18,6 +18,7 @@ import { capitalize, joinNames, lowerFirst, shortTarget } from "./format";
 import { workDuration } from "./long-work";
 import { MAIL_BRANDS } from "./mail";
 import { catalogLabel, connectorToolWords, toolKey } from "./tool-labels";
+import { readingSites } from "./web-sites";
 
 /**
  * Whether a finished reply shows what the agent did ("Usou 4 ferramentas"): only for a person who turned it on in this
@@ -29,7 +30,7 @@ export const showsActivity = (org: Pick<OrgSummary, "showActivity"> | null | und
 export const toolLabel = (name: string) => name.replace(/[_-]+/g, " ").trim();
 
 /** A tool in "Usou a ferramenta …": the catalog's words, else its own name in words, without the app it starts with. */
-function toolWords(t: TFunction, tool: string, locale?: string) {
+export function toolWords(t: TFunction, tool: string, locale?: string) {
   const worded = catalogLabel(t, tool);
   return worded ? lowerFirst(worded, locale) : toolLabel(toolKey(tool).key || tool);
 }
@@ -946,6 +947,16 @@ export const subagentsTail = (t: TFunction, busy: SubagentsNow) =>
 /** A turn quicker than this shows nothing new: its step line says the agent's own words only past it. */
 export const STEP_WORDS_AFTER_MS = 1500;
 
+/** Last tool call without copying a busy run's work list. */
+function latestCall(work: LiveWork[] | undefined, listed = false) {
+  if (!work) return undefined;
+  for (let index = work.length - 1; index >= 0; index--) {
+    const entry = work[index];
+    if (entry?.kind === "call" && (!listed || listedCall(entry))) return entry;
+  }
+  return undefined;
+}
+
 /**
  * The waiting row's step line: what the agent does right now, verb first ("Usando o navegador · console.example.com…",
  * "Mexendo nos arquivos do PC · refresh.ts…"), from the same live work as its tool block; "Pensando…" while no step
@@ -961,7 +972,7 @@ export function waitStep(
   locale?: string,
   phase?: LivePhase,
 ): string {
-  const last = (work ?? []).findLast((w) => w.kind === "call");
+  const last = latestCall(work);
   if (last?.kind === "call" && last.held) return t("chat.wait.held");
   if (step?.said) return t("chat.wait.said", { text: step.said });
   const now = toolNow(toolItemsLive(work ?? []));
@@ -989,7 +1000,7 @@ export function waitStep(
   const verb = capitalize(activityVerb(t, now));
   // The folded line keeps its first call's hint; the step line names the call running now, one the block lists: a call
   // it leaves out (the line before slow work, after a call refused for its arguments) never lends it its name.
-  const listed = (work ?? []).findLast(listedCall);
+  const listed = latestCall(work, true);
   const hint = hintWords(t, {
     kind: now.kind,
     hint: listed?.running ? toolHint(listed.tool, now, listed.detail) : now.hint,
@@ -1006,13 +1017,18 @@ export function waitStep(
  */
 export function barStep(
   t: TFunction,
-  run: Pick<LiveRun, "status" | "work" | "step" | "startedAt" | "workingSince" | "intent" | "phase" | "external">,
+  run: Pick<
+    LiveRun,
+    "status" | "work" | "step" | "startedAt" | "workingSince" | "intent" | "phase" | "web" | "external"
+  >,
   locale?: string,
   now = Date.now(),
   name = "",
 ): string {
   // An external agent tells nothing of its steps: only that it is answering.
   if (run.external) return answeringStep(t, name);
+  const reading = readingSites(t, run);
+  if (reading) return reading;
   const calling = (run.work ?? []).some((w) => w.kind === "call" && w.running);
   if (!calling && run.status === "running")
     return run.intent ? `${lowerFirst(run.intent, locale)}…` : `${activityVerb(t, { kind: "writing" })}…`;

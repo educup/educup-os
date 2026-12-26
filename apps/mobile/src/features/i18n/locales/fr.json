@@ -111,9 +111,12 @@
     "search": "Recherche",
     "withCount": "{{label}}, {{count}}"
   },
-  "dock": {
-    "goTo": "Aller à",
-    "goToWaiting": "{{label}}, {{waiting}}"
+  "menu": {
+    "title": "Menu",
+    "close": "Fermer le menu",
+    "more": "Plus",
+    "allWorkspaces": "Tout voir",
+    "unreadElsewhere": "Non lus dans d'autres espaces de travail"
   },
   "home": {
     "greeting": {
@@ -203,6 +206,7 @@
       "kept": "Affichage de ce qui était déjà dans l'app."
     },
     "favorites": "Favoris",
+    "firstWidget": "Ajoutez votre premier widget",
     "recent": "Récents",
     "view": {
       "title": "Afficher les conversations",
@@ -213,6 +217,7 @@
     },
     "seeAll": "Voir toutes les discussions",
     "splitEmpty": "Vos discussions s'ouvrent ici.",
+    "draft": "Brouillon :",
     "wait": {
       "verb": {
         "approval": "a besoin de votre accord",
@@ -258,7 +263,20 @@
     "waitIn": "dans {{where}}",
     "swipe": {
       "mute": "Sourdine",
-      "unmute": "Réactiver"
+      "unmute": "Réactiver",
+      "favorite": "Favori",
+      "read": "Lu",
+      "unread": "Non lu",
+      "restore": "Restaurer"
+    },
+    "mutedMark": "en sourdine",
+    "filter": {
+      "label": "Discussions à afficher",
+      "all": "Toutes",
+      "unread": "Non lues",
+      "waiting": "En attente",
+      "noUnread": "Vous avez tout lu",
+      "noWaiting": "Rien ne vous attend"
     },
     "first": {
       "title": "Commencez par votre premier agent",
@@ -378,9 +396,6 @@
     "headerAgent": "{{who}}. Ouvrir le profil",
     "headerChannel": "{{who}}. Options",
     "headerMembers": "{{who}}. Voir qui est là",
-    "inPortrait": "Sur l’image du groupe",
-    "otherParticipants": "Autres participants ({{count}})",
-    "seeParticipants": "Voir tous les participants ({{count}})",
     "switchHint": "Maintenez pour changer de conversation",
     "switchTitle": "Changer de conversation",
     "switchSearch": "Rechercher des conversations",
@@ -1077,6 +1092,7 @@
       "plan_model_dropped_one": "{{model}} a quitté {{plan}}. {{names}} utilise {{runs}} pour l’instant",
       "plan_model_dropped_many": "{{model}} a quitté {{plan}}. {{names}} utilise {{runs}} pour l’instant",
       "plan_model_dropped_other": "{{model}} a quitté {{plan}}. {{names}} utilise {{runs}} pour l’instant",
+      "plan_near_limit": "{{plan}} a utilisé {{percent}} % de sa limite",
       "audience_narrowed_one": "Vous êtes désormais seul à pouvoir parler à {{names}} : le forfait d'une autre personne a été retiré",
       "audience_narrowed_many": "Vous êtes désormais seul à pouvoir parler à {{names}} : le forfait d'une autre personne a été retiré",
       "audience_narrowed_other": "Vous êtes désormais seul à pouvoir parler à {{names}} : le forfait d'une autre personne a été retiré",
@@ -1094,7 +1110,8 @@
       "computer_back_other": "Un ordinateur est de retour",
       "app_created_one": "Une app d'IA a créé des choses pour vous",
       "app_created_many": "Une app d'IA a créé des choses pour vous",
-      "app_created_other": "Une app d'IA a créé des choses pour vous"
+      "app_created_other": "Une app d'IA a créé des choses pour vous",
+      "unknown": "Mettez à jour l'app pour voir cette notification"
     },
     "markRead": "Marquer comme lu",
     "markUnread": "Marquer comme non lu",
@@ -1155,6 +1172,7 @@
     "placeholder": "Rechercher dans les réglages",
     "workspace": "Réglages du workspace",
     "words": {
+      "email": "adresse, domaine, boîte de réception, courriel, mail",
       "status": "absent, occupé, présence, en ligne",
       "account": "nom, photo, e-mail, fuseau horaire, mot de passe, identifiant",
       "deleteAccount": "supprimer, effacer, fermer le compte",
@@ -1199,6 +1217,7 @@
     "top": "En haut",
     "field": "Champ de {{name}}",
     "fieldHint": "Pour parler à {{name}} sous le titre",
+    "favoritesHint": "Sur une bande de visages, et non en haut de la liste",
     "parts": "Ce qui s’affiche",
     "reset": "Rétablir par défaut",
     "move": "Déplacer {{name}}",
@@ -1427,6 +1446,7 @@
       "todo": "À faire",
       "doneToday": "Terminées aujourd'hui"
     },
+    "unreadElsewhere": "Non lues, absentes de la liste ci-dessous",
     "filters": "Filtrer les tâches",
     "section": {
       "todo": "À faire",
@@ -1703,6 +1723,16 @@
       "approval": "vous attend",
       "question": "attend votre réponse",
       "mission": "attend votre avis"
+    },
+    "waitLead": {
+      "approval": "Attend votre accord :",
+      "question": "Demande :",
+      "mission": "Attend votre relecture :"
+    },
+    "waitLeadBy": {
+      "approval": "{{name}} attend votre accord :",
+      "question": "{{name}} demande :",
+      "mission": "{{name}} attend votre relecture :"
     },
     "doingLabel": "en cours : {{what}}",
     "first": {
@@ -2267,7 +2297,6 @@
     "search": "Rechercher ou coller une adresse",
     "connected": "Connectés",
     "seeAll": "Tout voir",
-    "soon": "Bientôt",
     "adminsOnly": "Seul un admin de {{org}} connecte des apps. Demandez à l'un d'eux.",
     "adminsOnlyPersonal": "Seule la personne qui gère cet espace de travail connecte des applications. Demandez-lui.",
     "asks": "{{text}} · demande votre approbation",
@@ -3357,7 +3386,7 @@
     "orderSub": "À la limite, les agents passent au compte suivant.",
     "skipped": "ignoré",
     "orderGroup": "{{plan}} · {{computer}}",
-    "noOrder": "Avec deux comptes de la même IA sur un ordinateur, leur ordre apparaît ici.",
+    "noOrder": "Avec deux comptes sur un ordinateur, leur ordre apparaît ici.",
     "keyFallback": "Continuer avec la clé d'API quand tous les abonnements sont à la limite",
     "keyFallbackHint": "Après le dernier compte, les agents continuent avec la clé d'API du workspace, facturée à l'usage. Les missions ne passent jamais à la clé.",
     "keyFallbackLocked": "Seul un admin modifie ceci.",
@@ -3486,9 +3515,11 @@
     "openChat": "Ouvrir le chat",
     "mute": "Couper le micro",
     "unmute": "Réactiver le micro",
-    "cameraOn": "Caméra",
-    "cameraOff": "Couper la caméra",
+    "microphone": "Micro",
+    "camera": "Caméra",
     "speaker": "Haut-parleur",
+    "earpiece": "Téléphone",
+    "headphones": "Casque",
     "more": "Plus",
     "leave": "Quitter",
     "captionsOn": "Afficher les sous-titres",
@@ -3497,6 +3528,8 @@
     "inviteTitle": "Inviter à l'appel",
     "you": "Vous",
     "speaking": "{{name}} parle",
+    "thinking": "{{name}} réfléchit",
+    "otherCall": "Vous êtes sur un autre appel",
     "chip": {
       "thinking": "Réfléchit",
       "working": "Travaille",
@@ -3525,7 +3558,6 @@
     "endedIdle": "L'appel s'est terminé après un moment de silence.",
     "endedLength": "Il a duré {{time}}.",
     "endedOther": "Tout le monde a quitté l'appel.",
-    "movedTitle": "Sur un autre appareil",
     "movedText": "Vous avez rejoint cet appel sur un autre appareil.",
     "joinHere": "Rejoindre ici",
     "failedTitle": "L'appel n'a pas abouti",
@@ -3535,6 +3567,8 @@
     "voiceNoteWaits": "Les messages vocaux attendent la fin de l'appel",
     "channel": "Appels",
     "channelDescription": "Quelqu'un vous appelle",
+    "fullScreen": "Appels en plein écran",
+    "fullScreenHint": "Votre téléphone affiche les appels dans une bannière. Autorisez le plein écran pour les voir sur l'écran de verrouillage.",
     "recap": {
       "title": "Compte rendu de l'appel",
       "outside": "Réunion externe",

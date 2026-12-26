@@ -270,7 +270,7 @@ test("both saved IDs are before the gateway cap and inline file metadata survive
   });
   const heading = content.split("\n").find((line) => line.startsWith("Saved Drive files")) ?? "";
   expect(heading.match(/file [0-9a-f-]{36}/g)).toHaveLength(2);
-  expect(content).toContain("[truncated]");
+  expect(content).toMatch(/\[truncated: \d+ more characters\./);
   // A short result still exposes metadata in its original attachment record.
   const inline = await keepServerFiles(
     undefined,
@@ -293,7 +293,11 @@ test("inline and embedded files share one attachment count limit", async () => {
   const inline = { size: PDF.byteLength, data: base64url(PDF) };
   const { content, listFiles } = await world({
     content: JSON.stringify({ attachment: inline }),
-    files: Array.from({ length: 10 }, (_, i) => ({ name: `file-${i}.pdf`, base64: inline.data })),
+    // Drive reuses identical by-products. Distinct bytes check the shared count limit independently.
+    files: Array.from({ length: 10 }, (_, i) => ({
+      name: `file-${i}.pdf`,
+      base64: base64url(new Uint8Array([...PDF, i])),
+    })),
     isError: false,
   });
   expect(content).toContain("too many attachments");

@@ -262,3 +262,83 @@ test("existing quota deadlines become durably private when the outbox column is 
     await pg.close();
   }
 }, 180_000);
+
+test("the mailbox's migration holds no two tables at once, and ends the same when it is run again", async () => {
+  const at = migrations.findIndex((m) => m.sql.some((s) => s.includes('"agent_mail_spam_senders"')));
+  expect(at).toBeGreaterThan(0);
+  const pg = new PGlite({ extensions: { vector } });
+  const db = drizzle(pg);
+  const made = async () =>
+    (
+      await pg.query(
+        `select c.relname as name, i.indisvalid as valid from pg_index i join pg_class c on c.oid = i.indexrelid
+           where c.relname like 'agent_mail_%'
+         union all select conname, convalidated from pg_constraint
+           where conrelid in ('agent_mail_reads'::regclass, 'agent_mail_spam_senders'::regclass) order by 1`,
+      )
+    ).rows;
+  try {
+    await migrateInSteps(db, migrationsFolder, at);
+    expect(await refusal(db)).toContain("CONCURRENTLY cannot run inside a transaction block");
+    await migrateInSteps(db, migrationsFolder, at + 1);
+    const once = await made();
+    expect(once.length).toBeGreaterThan(10);
+    expect(once.every((r) => (r as { valid: boolean }).valid)).toBe(true);
+    await pg.exec(`delete from drizzle.__drizzle_migrations where created_at = ${migrations[at]?.folderMillis}`);
+    await migrateInSteps(db, migrationsFolder, at + 1);
+    expect(await made()).toEqual(once);
+  } finally {
+    await pg.close();
+  }
+}, 180_000);
+
+test("delivery receipts keep their version and reader list when the edit history arrives", async () => {
+  const at = migrations.findIndex((m) => m.sql.some((s) => s.includes('CREATE TABLE "message_forwards"')));
+  expect(at).toBeGreaterThan(0);
+  const pg = new PGlite({ extensions: { vector } });
+  const db = drizzle(pg);
+  const org = crypto.randomUUID();
+  const channel = crypto.randomUUID();
+  const message = crypto.randomUUID();
+  try {
+    await migrateInSteps(db, migrationsFolder, at);
+    await pg.query("insert into organizations(id, name) values($1, 'Test')", [org]);
+    await pg.query("insert into users(id, name, email) values('reader','Ada','ada@example.test')");
+    await pg.query("insert into channels(id, org_id, name) values($1,$2,'News')", [channel, org]);
+    await pg.query("insert into channel_members(channel_id, org_id, user_id) values($1,$2,'reader')", [channel, org]);
+    await pg.query(
+      "insert into messages(id, org_id, channel_id, author_type, body) values($1,$2,$3,'person','Before')",
+      [message, org, channel],
+    );
+    await pg.query(
+      "insert into message_receipts(org_id,message_id,version,user_id) select org_id,message_id,version,'reader' from message_versions where message_id=$1",
+      [message],
+    );
+    await migrateInSteps(db, migrationsFolder);
+    const kept = await pg.query(
+      "select readers, user_id from message_versions join message_receipts using(org_id,message_id,version) where message_id=$1",
+      [message],
+    );
+    expect(kept.rows).toEqual([{ readers: ["reader"], user_id: "reader" }]);
+    await pg.query("update messages set edited_at=created_at+interval '1 second',body='After' where id=$1", [message]);
+    expect((await pg.query("select version from message_versions where message_id=$1", [message])).rows).toHaveLength(
+      2,
+    );
+    expect((await pg.query("select id from message_revisions where message_id=$1", [message])).rows).toHaveLength(0);
+    await pg.query(
+      `update messages set deleted_at=now(), meta='{"messageDeleted":true,"personalCardDeleted":true}'::jsonb where id=$1`,
+      [message],
+    );
+    expect((await pg.query("select body, meta from messages where id=$1", [message])).rows).toEqual([
+      { body: "", meta: { messageDeleted: true, personalCardDeleted: true } },
+    ]);
+    expect((await pg.query("select version from message_receipts where message_id=$1", [message])).rows).toHaveLength(
+      0,
+    );
+    expect((await pg.query("select version from message_versions where message_id=$1", [message])).rows).toHaveLength(
+      0,
+    );
+  } finally {
+    await pg.close();
+  }
+}, 180_000);

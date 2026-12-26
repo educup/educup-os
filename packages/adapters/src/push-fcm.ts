@@ -45,7 +45,8 @@ export const FCM_CONCURRENCY = 10;
  * A push from someone (`from`, ADR 0071, addendum of 2026-12-10) carries them as JSON in `sender`: the app presents it
  * as a conversation with their face (modules/push-faces). Never in `from`: FCM keeps that key for itself, answers 400
  * to a message with it, and that push reaches nobody. `tag` names the notification, so a later push of the same one
- * takes its place in the list. A call that rings (`ring`) goes on the app's calls channel.
+ * takes its place in the list. A call that rings (`ring`) goes on the app's calls channel, and so does its missed call, which names the ring as `line` in its
+ * data, since every relay passes the data on.
  *
  * The workspace's name (`workspace`, ADR 0071, addendum of 2026-12-23) goes in `subtitle`, which expo-notifications
  * writes in the notification's header, in every version of the app. Android leaves the header out of a conversation:
@@ -54,7 +55,8 @@ export const FCM_CONCURRENCY = 10;
 export function fcmMessage(m: PushMessage) {
   const from = m.from ? pushFromOf(m.from) : null;
   const workspace = pushWorkspaceOf(m.workspace);
-  const tag = (m.ring || m.title) && typeof m.data.notificationId === "string" ? m.data.notificationId : null;
+  const { line, notificationId } = m.data;
+  const tag = [line, (m.ring || m.title) && notificationId].find((id) => typeof id === "string");
   return {
     message: {
       token: m.to,

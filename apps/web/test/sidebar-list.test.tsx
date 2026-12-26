@@ -80,13 +80,13 @@ describe("the detailed list (the default)", () => {
     expect(within(ada).getByText("2 mensagens não lidas").className).toBe("ac-visually-hidden");
   });
 
-  test("my own last message says so; a conversation with nothing yet says that; no lock for who talks to few", async () => {
+  test("my own last message says so; a conversation with nothing yet is its name alone; no lock for who talks to few", async () => {
     await go(team());
     const joao = within(nav()).getByRole("link", { name: /João/ });
     expect(joao.querySelector(".sidebar__preview")?.textContent).toBe("Você: Viu o orçamento?");
     expect(joao.querySelector(".sidebar__kind")).toBeNull();
     const atlas = agentRow(ATLAS_ID);
-    expect(atlas.querySelector(".sidebar__preview")?.textContent).toBe("Nenhuma mensagem ainda");
+    expect(atlas.querySelector(".sidebar__preview")).toBeNull();
     expect(atlas.querySelector(".sidebar__time")).toBeNull();
     expect(atlas.querySelector(".ac-icon")).toBeNull();
   });
@@ -187,6 +187,32 @@ describe("where the agents are listed", () => {
     expect(part("agents")).toBeNull();
     expect(part("sector")).toBeNull();
     expect(part("people")?.querySelector(`[data-agent-row="${ADA_ID}"]`)).not.toBeNull();
+  });
+
+  test("Mensagens diretas' ⋯ opens the page of everything unread", async () => {
+    const { router } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(team()) });
+    await settle(8);
+    const menu = await openMenu("Opções de Mensagens diretas");
+    await click(within(menu).getByRole("menuitem", { name: "Não lidas" }));
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/unreads`);
+  });
+
+  test("a personal workspace opens it from Mensagens diretas' menu and, with nobody else in it, the sidebar's", async () => {
+    for (const alone of [false, true]) {
+      const state = team();
+      const org = state.me?.organizations[0];
+      if (org) org.mode = "personal";
+      if (alone) state.members = state.members.filter((m) => m.userId === state.me?.user.id);
+      const { router } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
+      await settle(8);
+      const head = within(nav()).queryByRole("button", { name: "Mensagens diretas" });
+      expect(head === null).toBe(alone);
+      await act(async () => fireEvent.contextMenu(head ?? (nav().querySelector(".sidebar__agents-plain") as Element)));
+      await settle(2);
+      await click(screen().getByRole("menuitem", { name: "Não lidas" }));
+      expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/unreads`);
+      cleanup();
+    }
   });
 
   test("a personal workspace has the same choice: apart, its list keeps the agents in no sector and each sector has its part", async () => {

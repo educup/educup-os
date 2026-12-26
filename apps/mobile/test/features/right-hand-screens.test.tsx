@@ -211,10 +211,10 @@ describe("the AI that answers me", () => {
     await press("Account");
     const choices = controls();
     expect(choices[0]).toStartWith("The workspace's");
-    expect(choices.at(-1)).toBe("Add AI");
+    expect(choices.at(-1)).toBe("Connect an AI");
     // The same screen opened twice in a moment is one double tap (`pushOnce`): the test before this one opened it.
     await Bun.sleep(AGAIN_MS);
-    await press("Add AI");
+    await press("Connect an AI");
     expect(phone.opened).toEqual([expect.stringContaining(`agentId=${LODI_ID}`)]);
     await press("Account");
     await press("The workspace's");
@@ -306,7 +306,10 @@ describe("a guard stopped its plan's turn", () => {
     body: "I stopped.",
     mentionedAgentIds: [],
     agentRunId: "r-line",
-    meta: { bodyCode: "no_ai", noAi: { agentId: LODI_ID, forUserId, reason: "plan_tools", intent: "task" } },
+    meta: {
+      bodyCode: "no_ai",
+      noAi: { agentId: LODI_ID, forUserId, reason: "plan_tools", why: "view_image", intent: "task" },
+    },
     createdAt: new Date().toISOString(),
   });
   const waiting = (state: FakeState) =>
@@ -318,6 +321,7 @@ describe("a guard stopped its plan's turn", () => {
     expect(asked(state, "chat.answerNow")).toEqual([[ORG_ID, "m-line"]]);
     await show(<NoAiCard message={stopped("u-joao")} />, { state: waiting(team([])) });
     expect(words()).toContain("Lodi stopped");
+    expect(words()).toContain("(view_image)");
     // Its plan is there: nobody is asked for one.
     expect(words()).not.toContain("connect");
     expect(controls()).toEqual([]);

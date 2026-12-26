@@ -13,7 +13,7 @@ export const OFFICE_PART_BYTES = 40_000_000;
  */
 export const OFFICE_LIMITS = {
   inputBytes: 25 * 1024 * 1024,
-  unpackedBytes: OFFICE_PART_BYTES,
+  unpackedBytes: 40_000_000,
   cells: 200_000,
   slides: 300,
   /** Entries a package may list: far more than any real file has, few enough to index at once. */

@@ -205,9 +205,7 @@ export function HomePage() {
               </Link>
             </Button>
           }
-        >
-          {t("home.waiting.hint")}
-        </EmptyState>
+        />
       ),
     horizon: waitingCount > 0,
   };

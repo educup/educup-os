@@ -9,7 +9,9 @@ import {
   isVerified,
   mergeEvidence,
   type NewContextItem,
+  requireAsRead,
   SAME_ITEM_SIMILARITY,
+  skipChanged,
   wordSet,
   wordSetSimilarity,
 } from "./items";
@@ -123,7 +125,9 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
   for (const items of groups.values()) {
     for (const [keep, dup] of await duplicatePairs(items)) {
       const evidence = mergeEvidence(keep.evidence, dup.evidence);
+      const sourceIds = [...new Set([...keep.sourceIds, ...dup.sourceIds])];
       const joined = await db.transaction(async (tx) => {
+        await requireAsRead(tx, orgId, [keep, dup]);
         // A shared item takes the other's sources: the standing-context gate on both (R10 a, thirty-first round);
         // refused, both stay as they are.
         if (!keep.agentId) {
@@ -131,7 +135,7 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
             tx,
             orgId,
             {
-              sourceIds: [...new Set([...keep.sourceIds, ...dup.sourceIds])],
+              sourceIds,
               channelIds: [...new Set([...keep.channelIds, ...dup.channelIds])],
             },
             { shared: true },
@@ -153,7 +157,7 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
             confidence: Math.max(keep.confidence, dup.confidence),
             relevance: Math.max(keep.relevance, dup.relevance),
             trust: keep.trust === "low" || dup.trust === "low" ? "low" : "high",
-            sourceIds: [...new Set([...keep.sourceIds, ...dup.sourceIds])],
+            sourceIds,
             link: keep.link ?? dup.link,
             updatedAt: now,
           })
@@ -169,6 +173,7 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
       if (!joined) continue;
       keep.recurrence += dup.recurrence;
       keep.evidence = evidence;
+      keep.sourceIds = sourceIds;
       keep.link ??= dup.link;
       merged++;
     }
@@ -391,7 +396,8 @@ export async function consolidateByMeaning(deps: ContextDeps, orgId: string, now
     } catch {
       return out; // no Jev (or it's down): try again on the next run
     }
-    const touched = await db.transaction(async (tx) => {
+    const moving = db.transaction(async (tx) => {
+      await requireAsRead(tx, orgId, [item, ...(plan.action === "create" ? [] : [plan.target])]);
       if (plan.action === "create") {
         if (plan.related.length === 0) return [];
         await tx
@@ -448,6 +454,7 @@ export async function consolidateByMeaning(deps: ContextDeps, orgId: string, now
         await enqueue(tx, { orgId, kind: "search.index", payload: { kind: "context_item", sourceId: id } });
       return [loser.id];
     });
+    const touched = (await moving.catch(skipChanged)) ?? [];
     for (const id of touched) gone.add(id);
     out.moved += touched.length;
   }

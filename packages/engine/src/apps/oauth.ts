@@ -25,6 +25,7 @@ import {
   AGENT_ACCESS_TOKEN_PREFIX,
   AGENT_CODE_PREFIX,
   AGENT_REFRESH_TOKEN_PREFIX,
+  APP_FILES_SCOPE,
   APP_LIMITS,
   type AppAccess,
   type AppScope,
@@ -574,7 +575,7 @@ async function mintPair(
     token_type: "Bearer" as const,
     expires_in: Math.round(options.accessMs / 1000),
     refresh_token: refresh,
-    scope: options.scopes.join(" "),
+    scope: options.scopes.filter((s) => s !== APP_FILES_SCOPE).join(" "),
   };
 }
 

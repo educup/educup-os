@@ -1,14 +1,13 @@
-import type {
-  Agent,
-  AppNotification,
-  ArtifactRef,
-  Member,
-  NotificationActor,
-  NotificationFilter,
-} from "@agenteschat/client";
 import {
+  type Agent,
+  type AppNotification,
+  type Approval,
+  type ArtifactRef,
   dropNotification,
   keys,
+  type Member,
+  type NotificationActor,
+  type NotificationFilter,
   savedScope,
   useAiStatus,
   useApi,
@@ -57,12 +56,14 @@ import {
   channelOf,
   conversationKey,
   groupByDay,
+  headlineName,
   headlineNames,
   INBOX_FILTERS,
   type InboxFilter,
   inboxConversations,
   inboxFilterKey,
   inboxListFilter,
+  isCardAsk,
   isExpandable,
   isHistoryFilter,
   opensConnectAi,
@@ -79,6 +80,7 @@ import {
 import { byMoment } from "@agenteschat/client/lib/order";
 import { can } from "@agenteschat/client/lib/permissions";
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
+import { planNearLimitLine } from "@agenteschat/client/lib/plan-usage";
 import { postDisplay } from "@agenteschat/client/lib/post-display";
 import { proposerOf } from "@agenteschat/client/lib/proposals";
 import { routineNotificationWords } from "@agenteschat/client/lib/routine-view";
@@ -132,6 +134,7 @@ import { messageMentions } from "@/chat/message-mentions";
 import { AdminAskActions } from "@/components/AdminAsk";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ApprovalGroupAsk } from "@/components/ApprovalAsk";
+import { ApprovalGroupMore, ApprovalMore } from "@/components/ApprovalItem";
 import { ApprovalRead } from "@/components/ApprovalRead";
 import { MessageFileCards } from "@/components/artifacts/MessageFileCards";
 import { useFilePicker } from "@/components/artifacts/Upload";
@@ -262,6 +265,8 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
   // Agents failing in many conversations: each says its own when the row opens. Several skipped catch-ups open
   // the agent's queue, which lists where each was.
   if (runFailedGroupOf(n) || (n.kind === "catch_up_closed" && n.count > 1)) return null;
+  // A plan almost at its limit is no place's: its row has room for when it renews.
+  if (n.kind === "plan_near_limit") return null;
   let icon: IconName = "channel";
   let label = "";
   const device = deviceNoticeOf(n);
@@ -271,12 +276,14 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
   // A sign-in on another device: Your account, where a new password ends every other session.
   else if (n.kind === "new_sign_in") [icon, label] = ["lock", t("settings.section.account")];
   else if (n.kind === "approval_cover" || n.kind === "right_hand_paused")
-    [icon, label] = ["approve", t("settings.section.approvals")];
+    [icon, label] = ["approve", t("approvalsLevel.title")];
   // A request opens People › Convites, where it is answered (ADR 0184); someone who joined, Members.
   else if (n.kind === "join_request") [icon, label] = ["mail", t("settings.section.invites")];
   else if (n.kind === "invitation_accepted") [icon, label] = ["members", t("notifications.source.members")];
   else if (n.kind === "composio_limit") [icon, label] = ["wallet", t("notifications.source.usage")];
   else if (n.kind === "platform_ai_refused") [icon, label] = ["wallet", t("settings.section.billing")];
+  else if (n.kind === "mail_paused" || n.kind === "mail_domain") [icon, label] = ["mail", t("settings.section.email")];
+  else if (n.kind === "mail_unanswered") [icon, label] = ["mail", t("agentPage.tabs.email")];
   else if (n.kind === "skill_update") [icon, label] = ["book", t("skills.title")];
   // What agents applied themselves (ADR 0219): their history is Agent improvements.
   else if (n.kind === "proposal_applied") [icon, label] = ["bulb", t("proposals.title")];
@@ -304,7 +311,7 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
       [icon, label] = ["bulb", t("settings.section.usage")];
     else if (cause === "computer") [icon, label] = ["computer", t("notifications.source.machine")];
     else if (cause === "routines_orphaned") [icon, label] = ["routines", t("notifications.source.routine")];
-    else if (cause === "always_candidate") [icon, label] = ["approve", t("settings.section.approvals")];
+    else if (cause === "always_candidate") [icon, label] = ["approve", t("approvalsLevel.title")];
     // One agent's wall opens that agent: the face on the row already says whose.
     else if (cause === "access_gap" && n.source.agentId) return null;
     else if (cause) [icon, label] = ["plug", t("settings.section.connectors")];
@@ -572,6 +579,7 @@ function ThreadReplies({ n, dir, at }: { n: AppNotification; dir: Dir; at?: { ch
     positioned.current = true;
   }, [thread.data, thread.isPlaceholderData]);
   if (thread.isPending || thread.isPlaceholderData) return <LoadingCards count={1} className="nt-reps" />;
+  if (thread.isError && !thread.data) return <ErrorState error={thread.error} onRetry={() => void thread.refetch()} />;
   const questionOf = (m: NonNullable<typeof thread.data>[number]) =>
     m.author.type === "agent" && isQuestion(m.meta?.question) ? m.meta.question : null;
   const messages = (thread.data ?? []).filter(
@@ -821,16 +829,18 @@ function itemWords(t: TFunction, n: AppNotification, dir: Dir, channelName: (id:
           : widgetLine
             ? widgetLine
             : // What the right hand found is the headline itself: nothing under it says it again.
-              n.kind === "team_watch" || n.kind === "budget_paused"
+              n.kind === "team_watch" || n.kind === "budget_paused" || n.kind === "mail_unanswered"
               ? null
               : // What an agent applied (ADR 0219): the newest change, in a line.
                 n.kind === "proposal_applied"
                 ? (l.title ?? null)
                 : why
                   ? sayWords(t, why, l.text ?? "")
-                  : media === "voice"
-                    ? mediaWord(t, media)
-                    : latestText(t, l) || (media ? mediaWord(t, media) : l.text);
+                  : n.kind === "plan_near_limit"
+                    ? planNearLimitLine(t, locale, l)
+                    : media === "voice"
+                      ? mediaWord(t, media)
+                      : latestText(t, l) || (media ? mediaWord(t, media) : l.text);
   const statusMove = n.kind === "issue_status" && (l.statusFrom || l.statusTo);
   // Where it happened and a task's move, in plain words.
   const where =
@@ -942,7 +952,7 @@ const InboxRow = memo(function InboxRow({
   // member yet, and a notice that someone joined names them itself, ADR 0090), else who it is from.
   const asked = n.kind === "join_request" ? askersOf(n) : null;
   const label = own
-    ? t(own, { name: n.source.label })
+    ? t(own, { name: headlineName(n) })
     : n.kind === "app_created"
       ? appCreatedLine(t, n)
       : asked
@@ -970,6 +980,7 @@ const InboxRow = memo(function InboxRow({
         fresh && "is-new",
         pulse && "is-pulse",
         leaving && "is-leaving",
+        n.kind.endsWith("_failed") && "is-failed",
       )}
       ref={ref}
       data-n={n.id}
@@ -1057,12 +1068,15 @@ export function InboxItemRow({ n, onOpen }: { n: AppNotification; onOpen: (n: Ap
  */
 function WaitApproval({
   approvalId,
+  items,
   agent,
   members,
   fallback,
   who,
 }: {
   approvalId: string;
+  /** The request and the others on its card (`useRequest`); undefined until it loads. */
+  items: Approval[] | undefined;
   agent: Agent | undefined;
   members: Map<string, Member>;
   /** Its words before the request loads. */
@@ -1071,12 +1085,8 @@ function WaitApproval({
   who?: string;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const approvals = useApprovals(org.id);
-  const listed = approvals.data?.find((a) => a.id === approvalId);
-  const one = useApproval(org.id, approvalId, !listed && approvals.isSuccess);
-  const a = listed ?? one.data;
-  if (!a)
+  const a = items?.find((x) => x.id === approvalId);
+  if (!items || !a)
     return (
       <RequestCard
         id={approvalId}
@@ -1089,20 +1099,47 @@ function WaitApproval({
         what={fallback}
       />
     );
-  const items = a.messageId ? approvalCardItems(approvals.data, a.messageId, a) : [a];
-  if (items.filter((x) => x.status === "pending").length > 1)
-    return <ApprovalGroupAsk items={items} agent={agent} members={members} who={who} />;
-  return <ApprovalRead approval={a} agent={agent} members={members} />;
+  if (isSeveral(items))
+    return <ApprovalGroupAsk items={items} agent={agent} members={members} who={who} more={false} />;
+  return <ApprovalRead approval={a} agent={agent} members={members} more={false} />;
 }
 
-/** "Mais" on the open item: open where it happened, done (or back to the inbox), and remind me later. */
-function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: boolean }) {
+/** An item's request with the others on its card. */
+function useRequest(approvalId: string | undefined) {
+  const { org } = useOrg();
+  const approvals = useApprovals(org.id);
+  const listed = approvals.data?.find((a) => a.id === approvalId);
+  const one = useApproval(org.id, approvalId ?? "", Boolean(approvalId) && !listed && approvals.isSuccess);
+  const a = listed ?? (approvalId ? one.data : undefined);
+  return a && (a.messageId ? approvalCardItems(approvals.data, a.messageId, a) : [a]);
+}
+
+/** Others on its card still wait with it: decided together, else one by one. */
+const isSeveral = (items: readonly Approval[]) => items.filter((x) => x.status === "pending").length > 1;
+
+/**
+ * "Mais" on the open item: what its request offers (approve always, change when it asks), then open where it happened,
+ * done (or back to the inbox), and remind me later.
+ */
+function ItemMenu({
+  n,
+  h,
+  busy,
+  items,
+  agent,
+}: {
+  n: AppNotification;
+  h: RowHandlers;
+  busy: boolean;
+  items?: Approval[];
+  agent?: Agent;
+}) {
   const { t } = useTranslation();
   const [dialog, setDialog] = useState<"custom" | "options" | null>(null);
   const times = useReminderChoices();
-  return (
+  const entries = (
     <>
-      <MoreMenu label={t("notifications.actions")} className="ib-read__more">
+      <>
         <MenuItem icon="external" hint="↵" onSelect={() => h.onOpen(n)}>
           {t("notifications.open")}
         </MenuItem>
@@ -1126,7 +1163,7 @@ function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: bo
             </MenuItem>
           </>
         )}
-      </MoreMenu>
+      </>
       {dialog && (
         <InboxReminders
           custom={dialog === "custom"}
@@ -1135,6 +1172,22 @@ function ItemMenu({ n, h, busy }: { n: AppNotification; h: RowHandlers; busy: bo
         />
       )}
     </>
+  );
+  const request = items?.find((a) => a.id === n.source.approvalId);
+  return (
+    <span className="ib-read__more">
+      {items && isSeveral(items) ? (
+        <ApprovalGroupMore items={items} agent={agent}>
+          {entries}
+        </ApprovalGroupMore>
+      ) : request ? (
+        <ApprovalMore approval={request} agent={agent}>
+          {entries}
+        </ApprovalMore>
+      ) : (
+        <MoreMenu label={t("notifications.actions")}>{entries}</MoreMenu>
+      )}
+    </span>
   );
 }
 
@@ -1167,7 +1220,7 @@ function InboxRead({
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow(60_000);
-  const said = useTimeWords(whenText);
+  const sayWhen = useTimeWords(whenText);
   const { org } = useOrg();
   const changePrefs = useSetChatPrefs(org.id);
   const first = n.actors[0];
@@ -1175,6 +1228,7 @@ function InboxRead({
   const agent = first?.type === "agent" ? dir.anyAgent(first.id) : undefined;
   const l = n.latest;
   const approvalId = n.kind === "approval" ? n.source.approvalId : undefined;
+  const items = useRequest(approvalId);
   const source = sourceOf(t, n, channelName);
   const words = itemWords(t, n, dir, channelName, i18n.language);
   const found = teamWatchOf(n);
@@ -1193,6 +1247,7 @@ function InboxRead({
     body = (
       <WaitApproval
         approvalId={approvalId}
+        items={items}
         agent={agent}
         members={dir.memberById}
         fallback={l.title ?? l.text ?? name}
@@ -1290,10 +1345,17 @@ function InboxRead({
     );
   } else {
     const say = n.waiting ? waitingWords(t, n, dir) : words.text;
+    const said = (say || words.lead) && (
+      <p className="ib-read__say">
+        {words.lead && <b>{t("notifications.lead", { text: words.lead })} </b>}
+        {speaker && <b>{t("notifications.speaker", { name: speaker })} </b>}
+        {say && <Snippet text={say} mine={mine} />}
+      </p>
+    );
     body = (
       <div className="ib-item">
         <p className="ib-read__who">
-          {[first ? name : "", source?.[1] ?? "", said(n.updatedAt)].filter(Boolean).join(" · ")}
+          {[first ? name : "", source?.[1] ?? "", sayWhen(n.updatedAt)].filter(Boolean).join(" · ")}
         </p>
         <h2 className="ib-read__title nt-what">
           {subject ? <Snippet text={subject} mine={mine} /> : <Headline n={n} dir={dir} channelName={channelName} />}
@@ -1318,13 +1380,13 @@ function InboxRead({
             <span className="ib-read__warn">{stepWords}</span>
           </div>
         )}
-        {n.kind === "change_request" && <ChangeRequestCard n={n} />}
+        {n.kind === "change_request" && !isCardAsk(n) && <ChangeRequestCard n={n} say={said} />}
         {n.kind === "usage_limit" && <UsageLimitActions n={n} />}
         {isComputerOutage(n) && history?.length ? (
           <section className="nt-reps" aria-label={t("notifications.filter.activity")}>
             {history.map((item) => (
               <Button key={item.id} variant="ghost" className="ib-transition" onClick={() => h.onSelect(item)}>
-                <time dateTime={item.updatedAt}>{said(item.updatedAt)}</time>{" "}
+                <time dateTime={item.updatedAt}>{sayWhen(item.updatedAt)}</time>{" "}
                 {computerOutageLine(t, item, i18n.language) || item.source.label}
               </Button>
             ))}
@@ -1463,7 +1525,7 @@ function InboxRead({
               {t("notifications.done")}
             </Button>
           )}
-          <ItemMenu n={n} h={h} busy={s.busy} />
+          <ItemMenu n={n} h={h} busy={s.busy} items={items} agent={agent} />
         </header>
         {(failed || n.kind === "mission_finished" || n.kind === "routine_finished") && (
           <span className="ib-pending">{t(failed ? "messageApproval.failed" : "messageApproval.completed")}</span>
@@ -2227,7 +2289,8 @@ export function NotificationsPage({
               {t("threads.title")}
             </Link>
           }
-          // Beside the counts, in a line that is there on every tab: coming and going, it never moves the tabs under it.
+          // Beside the counts, in a line that is there on every tab: coming and going, it never moves the tabs under it. On the
+          // title's row: in the count's line, with the filter, a phone has no room for the three.
           metaActions={
             <span className="ib-head__acts">
               {!historyView && !doneView && !scope && !needle && filter !== "snoozed" && Boolean(counts?.unread) && (

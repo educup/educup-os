@@ -1,19 +1,22 @@
-import { type AgentAction, type Message, useApi, useCardProposalRows } from "@agenteschat/client";
+import { type AgentAction, type Message, useAgentActions, useApi, useCardProposalRows } from "@agenteschat/client";
 import {
   hookToCopy,
+  isScheduled,
   type ReceiptRow,
   receiptLines,
   receiptPieces,
   receiptRows,
   receiptUnder,
 } from "@agenteschat/client/lib/actions";
-import { managesRoutinesOf } from "@agenteschat/client/lib/audience";
+import { managesAgent, managesRoutinesOf } from "@agenteschat/client/lib/audience";
+import { errorText } from "@agenteschat/client/lib/errors";
+import { setFor } from "@agenteschat/client/lib/format";
 import { receiptProposalId } from "@agenteschat/client/lib/shown-receipts";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type GestureResponderEvent, Platform, Pressable, StyleSheet, View } from "react-native";
+import { type GestureResponderEvent, Platform, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
-import { Disclosure, GroupedFooter, LineIcon, Text, useReducedMotion, useToast } from "@/ui";
+import { Disclosure, GroupedFooter, LineIcon, Pressable, RowAction, Text, useReducedMotion, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CHAT_CARD_EDGES } from "@/ui/rhythm";
 import { ChangeInChat } from "../agents/InstructionProposalCard";
@@ -105,6 +108,7 @@ function ReceiptsCard({ message: m, list, onTap, onLongPress }: ReceiptsProps) {
         {lines.files ? <UnderLine text={lines.files} /> : null}
         {lines.own ? <UnderLine text={lines.own} /> : null}
         {lines.undone ? <UndoneLine text={lines.undone} /> : r.refs ? null : <CopyHook action={a} />}
+        {!r.refs && isScheduled(a) && !a.undoneAt ? <UndoScheduled action={a} channelId={m.channelId} /> : null}
       </View>
     );
   };
@@ -172,7 +176,7 @@ function Sentence({
   onTap?: (e: GestureResponderEvent) => void;
   onLongPress?: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const meId = useRowMeId();
   const waiting = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -207,7 +211,7 @@ function Sentence({
       accessibilityRole={whole ? "button" : undefined}
       suppressHighlighting
     >
-      {receiptPieces(row, t, meId ?? undefined).map((p, i) => {
+      {receiptPieces(row, t, meId ?? undefined, { when: (iso) => setFor(t, i18n.language, iso) }).map((p, i) => {
         if (!p.bold && !p.opens) return p.text;
         const href = p.opens ? targetHref(p.opens.target, channelId) : null;
         return (
@@ -248,13 +252,13 @@ function ChangesSheet({
   under: string[];
   close: (then?: unknown) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const meId = useRowMeId();
   return (
     <>
       <SheetTitle title={title} />
       <ActionList
-        items={receiptLines(row, t, meId ?? undefined).map((l) => {
+        items={receiptLines(row, t, meId ?? undefined, { when: (iso) => setFor(t, i18n.language, iso) }).map((l) => {
           const href = targetHref(l.action.target, channelId);
           return {
             key: l.action.id,
@@ -325,6 +329,26 @@ function CopyHook({ action: a }: { action: AgentAction }) {
   );
 }
 
+/** An action set for its time (a post), taken back in one tap until it goes out, by who may undo it. */
+function UndoScheduled({ action: a, channelId }: { action: AgentAction; channelId: string }) {
+  const { t } = useTranslation();
+  const { undo } = useAgentActions(useOrgId(), channelId);
+  const meId = useRowMeId();
+  const agent = useRowDirectory().agentById.get(a.agentId);
+  const toast = useToast();
+  const may = a.requestedByUserId === meId || agent?.owns === true || managesAgent(agent);
+  if (!may || Date.parse(a.undoableUntil) <= Date.now()) return null;
+  return (
+    <View style={styles.acts}>
+      <RowAction
+        label={t("agentActions.approval.undo")}
+        disabled={undo.isPending}
+        onPress={() => undo.mutate(a.id, { onError: (error) => toast({ title: errorText(t, error), icon: "x" }) })}
+      />
+    </View>
+  );
+}
+
 /** A line under the row ("Anexei …", "Faz sozinha, sem pedir: …"), whole. */
 const UnderLine = ({ text }: { text: string }) => (
   <Text variant="caption" tone="faint" style={styles.under}>
@@ -343,6 +367,7 @@ function UndoneLine({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
+  acts: { flexDirection: "row", flexWrap: "wrap", columnGap: 12, marginTop: 4, marginLeft: -4 },
   // The words in a card as wide as they are: they shrink and wrap where the column ends (`flex: 1` would collapse them).
   fit: { flexShrink: 1, minWidth: 0 },
   bold: { fontWeight: "600" },

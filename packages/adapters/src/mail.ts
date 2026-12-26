@@ -76,6 +76,8 @@ export interface MailMessage extends MailSummary {
   messageIdHeader?: string;
   references?: string[];
   attachments: MailAttachment[];
+  /** What else a forward carries that `attachment` can't fetch: an email attached to this one, a file set in its text. */
+  attachedToo?: Pick<MailAttachment, "filename" | "size">[];
 }
 
 export interface MailQuery {
@@ -93,6 +95,13 @@ export interface MailQuery {
   unreadOnly?: boolean;
   /** Default 20, max 50. Newest first. */
   limit?: number;
+}
+
+/** A file with its bytes, as an email carries it. */
+export interface MailFile {
+  filename: string;
+  contentType: string;
+  data: Uint8Array;
 }
 
 export interface OutgoingMail {
@@ -113,13 +122,16 @@ export interface OutgoingMail {
    * send exactly that (`MailProvider.exactSend`), never resolving the original again.
    */
   resolved?: ResolvedMail;
+
+  /** Files of ours, beside those of a forwarded message. All of them go, or the email doesn't. */
+  attachments?: MailFile[];
 }
 
 /** What a reply or forward sends besides its text, resolved before it was approved (`OutgoingMail.resolved`). */
 export interface ResolvedMail {
   inReplyTo?: string;
   references?: string[];
-  attachments: { filename: string; contentType: string; data: Uint8Array }[];
+  attachments: MailFile[];
 }
 
 export interface MailProvider {
@@ -136,10 +148,7 @@ export interface MailProvider {
   inboxId?(): Promise<string | null>;
   search(query: MailQuery): Promise<MailSummary[]>;
   read(id: string): Promise<MailMessage>;
-  attachment(
-    messageId: string,
-    attachmentId: string,
-  ): Promise<{ filename: string; contentType: string; data: Uint8Array }>;
+  attachment(messageId: string, attachmentId: string): Promise<MailFile>;
   /** Saves a draft (never sends). */
   createDraft(mail: OutgoingMail): Promise<{ id: string }>;
   /** Sends, and keeps a copy in the sent folder when the protocol doesn't (IMAP). */

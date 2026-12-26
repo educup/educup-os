@@ -187,6 +187,7 @@ import { OWN_SCROLL } from "@/lib/page-scroll";
 import { markOpen } from "@/lib/perf";
 import { STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
+import { whenSeen } from "@/lib/unseen";
 import { type AddWay, addWays, type WorkspaceGroup } from "@/lib/workspaces";
 import type { SettingsSection } from "@/pages/settings-sections";
 import { useStreams } from "@/realtime/context";
@@ -364,7 +365,7 @@ const item = (id: string, label: string, icon: IconName, run: () => void): MenuE
  */
 function SidebarHeard({ orgId, hiddenAgents }: { orgId: string; hiddenAgents: ReadonlySet<string> }) {
   useUnreadTitle(orgId, hiddenAgents);
-  usePrefetchRecent(orgId, 8);
+  usePrefetchRecent(orgId, whenSeen, 8);
   return null;
 }
 
@@ -445,7 +446,10 @@ export const Sidebar = memo(function Sidebar() {
   // Favoritos (ADR 0260): their own part in a team's list; on top of their own lists in a personal workspace.
   const favorites = useSidebarFavorites();
   const { view, pins } = favorites;
-  const favoriteDrag = useListDrag(favorites.list, favorites.place, favorites.move);
+  const visibleFavorites = new Set<string>();
+  const favoriteDrag = useListDrag(favorites.list, favorites.place, (key, delta) =>
+    favorites.move(key, delta, (id) => visibleFavorites.has(id)),
+  );
 
   // Who works now: a run this tab hears, or the agents' list (work handed off in two agents' DM too). Who waits on
   // someone or is in line.
@@ -752,20 +756,23 @@ export const Sidebar = memo(function Sidebar() {
     : favorites.list.flatMap((key) => {
         const f = favorites.parse(key);
         if (!f) return [];
-        const place = favoriteDrag.place(key);
+        const visible = () => {
+          visibleFavorites.add(key);
+          return favoriteDrag.place(key);
+        };
         if (f.kind === "agent") {
           const a = dir.agentById.get(f.id);
-          return a && (startsDm(org, a) || wrote.has(a.id)) ? [agentRow(a, place)] : [];
+          return a && (startsDm(org, a) || wrote.has(a.id)) ? [agentRow(a, visible())] : [];
         }
         if (f.kind === "person") {
           const m = f.id === me.user.id ? undefined : dir.memberById.get(f.id);
-          return m ? [personRow(m, place)] : [];
+          return m ? [personRow(m, visible())] : [];
         }
         const alert = allAlerts.find((c) => c.id === f.id);
         if (alert)
-          return [<AlertChannelRow key={alert.id} channel={alert} acts={acts} live={live.channels} {...place} />];
+          return [<AlertChannelRow key={alert.id} channel={alert} acts={acts} live={live.channels} {...visible()} />];
         const c = channelById.get(f.id);
-        return c ? [channelRows.row(c, place)] : [];
+        return c ? [channelRows.row(c, visible())] : [];
       });
   // Mensagens diretas: everyone in the workspace and the agents that talk to me, together (`dmList`), less Favoritos.
   // "Seus agentes" (ADR 0283 §12): the person's own personal agents, in their own section above the team's.
@@ -3327,7 +3334,7 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
       </Menu>
       <SetStatusDialog open={statusOpen} onClose={() => setStatusOpen(false)} />
       <Suspense fallback={null}>
-        {mounted.profile && <ProfileDialog focus={profile ? "name" : null} onClose={() => setProfile(false)} />}
+        {mounted.profile && <ProfileDialog open={profile} onClose={() => setProfile(false)} />}
         {mounted.phone && (
           <OpenOnPhoneDialog
             open={phone}

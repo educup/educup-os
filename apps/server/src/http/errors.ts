@@ -1,8 +1,9 @@
-import { VoiceServiceError } from "@agenteschat/adapters";
+import { AgentMailError, VoiceServiceError } from "@agenteschat/adapters";
 import {
   BudgetExceededError,
   ConflictError,
   ForbiddenError,
+  GoneError,
   MachineOfflineError,
   MachinePausedError,
   MachineRequestError,
@@ -112,6 +113,7 @@ function domainError(error: unknown): [ContentfulStatusCode, string, string, Rec
   if (error instanceof ForbiddenError) return [403, error.code, error.message, error.params];
   if (error instanceof NotFoundError) return [404, error.code, error.message, error.params];
   if (error instanceof ConflictError) return [409, error.code, error.message, error.params];
+  if (error instanceof GoneError) return [410, error.code, error.message];
   if (error instanceof ValidationError) return [400, error.code, error.message, error.params];
   if (error instanceof TooManyError) return [429, error.code, error.message, error.params];
   if (error instanceof BudgetExceededError) return [402, "budget_exceeded", error.message, { agentId: error.agentId }];

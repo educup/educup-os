@@ -31,7 +31,8 @@ export type KeyPurpose =
   | "connector-media"
   | "drive-public-link"
   | "surface-sign-up"
-  | "external-agent-files";
+  | "external-agent-files"
+  | "app-files";
 
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
   return Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));

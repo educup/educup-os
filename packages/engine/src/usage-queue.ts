@@ -16,6 +16,7 @@ import {
   ownPlanLogin,
   type PrivatePlanQuotas,
 } from "./personal-agents/plan-quotas";
+import { isRightHand, isRightHandId, RIGHT_HAND } from "./right-hand";
 import { runState } from "./run-state";
 import { replyThreadOf } from "./runs";
 import { planOfWaitKey } from "./usage-pause";
@@ -99,7 +100,7 @@ const rank = (r: { background: boolean; workId: string | null }) => (r.backgroun
 export async function usageQueue(db: Database, viewerId: string, orgId: string, agentId: string): Promise<UsageQueue> {
   const membership = await requirePermission(db, viewerId, orgId, "read");
   const [agent] = await db
-    .select({ id: agents.id, ...REACH_COLUMNS })
+    .select({ id: agents.id, builtin: agents.builtin, ...REACH_COLUMNS })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
   if (!agent || !seesAgentActivity(agent, viewerId)) throw new NotFoundError("Agent not found");
@@ -147,6 +148,9 @@ export async function usageQueue(db: Database, viewerId: string, orgId: string, 
     ordered.map((r) => r.run.channelId),
   );
   const shown = ordered.filter((r) => readable.has(r.run.channelId));
+  // The right hand's plans are each person's, and so is its line: what waits in others' conversations, and on whose
+  // account, isn't the viewer's to know.
+  const line = isRightHand(agent) ? shown : ordered;
   const workIds = shown.flatMap((r) => (r.run.workId ? [r.run.workId] : []));
   const bgIds = shown.filter((r) => r.run.background).map((r) => r.run.id);
   const pendingIds = shown.flatMap((r) => r.run.pendingMessageIds);
@@ -220,18 +224,20 @@ export async function usageQueue(db: Database, viewerId: string, orgId: string, 
         })),
     });
   }
-  const head = ordered.find((r) => r.run.status === "waiting_input") ?? ordered[0];
-  const keys = [...new Set(ordered.flatMap((r) => (r.waitKey ? [r.waitKey] : [])))];
+  const head = line.find((r) => r.run.status === "waiting_input") ?? line[0];
+  const keys = [...new Set(line.flatMap((r) => (r.waitKey ? [r.waitKey] : [])))];
   const shared = keys.length
     ? await db
         .selectDistinct({ agentId: agentRuns.agentId })
         .from(agentRuns)
+        .innerJoin(agents, eq(agents.id, agentRuns.agentId))
         .where(
           and(
             eq(agentRuns.orgId, orgId),
             eq(agentRuns.status, "waiting_input"),
             ne(agentRuns.agentId, agentId),
             personalActivityVisibleSql(orgId, sql`${agentRuns.agentId}`, viewerId),
+            sql`${agents.builtin} is distinct from ${RIGHT_HAND}`,
             inArray(sql<string>`${runState}->'waitingForBrain'->>'waitKey'`, keys),
           ),
         )
@@ -273,7 +279,7 @@ export async function usageQueue(db: Database, viewerId: string, orgId: string, 
     chain: (!budget && head?.chain) || null,
     sharedWith: shared.map((s) => s.agentId),
     rows,
-    hidden: ordered.length - shown.length,
+    hidden: line.length - shown.length,
     mayStopAll: mayAll,
     closed: await closedRows(db, viewerId, orgId, agentId, mayAll),
   };
@@ -412,6 +418,7 @@ export async function cancelUsageQueue(
   const queue = await usageQueue(db, userId, orgId, agentId);
   if (!queue.mayStopAll)
     throw new ForbiddenError("Only the agent's owner or an admin can do this", "usage_queue.cancel_forbidden");
+  const lodi = await isRightHandId(db, orgId, agentId);
   const waitingNow = () =>
     db
       .select({ id: agentRuns.id })
@@ -422,6 +429,15 @@ export async function cancelUsageQueue(
           eq(agentRuns.agentId, agentId),
           eq(agentRuns.status, "waiting_input"),
           USAGE_CODES,
+          // What waits for the right hand in others' conversations isn't in the line this person stops.
+          ...(lodi
+            ? [
+                inArray(
+                  agentRuns.id,
+                  queue.rows.map((r) => r.runId),
+                ),
+              ]
+            : []),
         ),
       );
   const waiting = await waitingNow();

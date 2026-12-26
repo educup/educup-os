@@ -1,5 +1,13 @@
 import type { Run } from "@agenteschat/client";
-import { useAgentDetail, useChannels, useRoutines, useRunComputerOutage, useRuns, useUsage } from "@agenteschat/client";
+import {
+  useAgentDetail,
+  useAgentPerformance,
+  useChannels,
+  useRoutines,
+  useRunComputerOutage,
+  useRuns,
+  useUsage,
+} from "@agenteschat/client";
 import type { BrainScreen } from "@agenteschat/client/lib/agent-edit";
 import { FIX_BRAIN_SCREEN, failedRunFix, runErrorText, runErrorWords } from "@agenteschat/client/lib/errors";
 import {
@@ -12,16 +20,20 @@ import {
   formatUsd,
 } from "@agenteschat/client/lib/format";
 import { byMoment } from "@agenteschat/client/lib/order";
+import { can as orgCan } from "@agenteschat/client/lib/permissions";
 import { covers } from "@agenteschat/client/lib/repos";
 import { excerpt } from "@agenteschat/client/lib/text";
 import {
   type AgentColor,
   Button,
   Card,
+  CardFooter,
   Chip,
+  Disclosure,
   EmptyState,
   GroupHeading,
   Icon,
+  InfoHint,
   Meter,
   type MonthDay,
   MonthRuns,
@@ -30,6 +42,7 @@ import {
   Segmented,
   Toolbar,
 } from "@agenteschat/ui";
+import { Link } from "@tanstack/react-router";
 import { type CSSProperties, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountSwitchLine } from "@/chat/AccountRef";
@@ -40,7 +53,7 @@ import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
 import { useDay, useDayLabel } from "@/hooks/useAgo";
 import { useNow } from "@/hooks/useNow";
-import { groupByDay, isRoutineRun, ownsOrManages, type RunFilter, runMatches } from "@/lib/agent-edit";
+import { groupByDay, isRoutineRun, ownsOrManages, type RunFilter, runMatches, runWaits } from "@/lib/agent-edit";
 import { lookOf } from "@/lib/look";
 import { usageShown } from "@/lib/plan-usage";
 import { BrainDialog } from "./brain/BrainDialog";
@@ -66,7 +79,7 @@ function RunFailureText({ orgId, run }: { orgId: string; run: Run }) {
 }
 
 /**
- * The month on top of Atividade (NumerosAgente C): its runs per day in pixels, in the agent's tones, failures
+ * The month in Atividade (NumerosAgente C): its runs per day in pixels, in the agent's tones, failures
  * capped in the danger tone, and the numbers beside it as the legend (runs, failures, tokens, money). No money
  * for an agent on a plan that spent nothing through the API: its limits are in Uso (ADR 0063 §5).
  */
@@ -182,7 +195,10 @@ function MonthStrip({
   );
 }
 
-/** Atividade: this month's runs by day, with search and filters (all, failures, waiting, routines). */
+/**
+ * Atividade: its runs by day, with search and filters (all, failures, waiting, routines), then the month's and the
+ * week's numbers under one fold. A run's tokens are behind its ⓘ.
+ */
 export function ActivityTab() {
   const { t, i18n } = useTranslation();
   const dayOf = useDayLabel();
@@ -190,6 +206,7 @@ export function ActivityTab() {
   const { org } = useOrg();
   const { agent, g, viewer, ownerLabel, saved, can, pickRepos } = useAgentEdit();
   const allowed = ownsOrManages(viewer);
+  const off = Boolean(useAgentPerformance(org.id, agent.id, allowed).data?.flag);
   const runs = useRuns(org.id, agent.id, allowed);
   const detail = useAgentDetail(org.id, agent.id);
   const channels = useChannels(org.id);
@@ -204,12 +221,20 @@ export function ActivityTab() {
     [routines.data, agent.id],
   );
   const month = formatMonth(locale, useDay());
+  // What it did outside the conversation, for who may read the audit log, its runs' reader or not.
+  const audit = orgCan(org, "view_audit") && (
+    <Link to="/org/$orgId/settings/$section" params={{ orgId: org.id, section: "audit" }} search={{ agent: agent.id }}>
+      {t("rightHand.settings.audit", g)}
+    </Link>
+  );
   // Who sees its runs, as one quiet line, the other read-only notes' look: not a tall card holding one sentence.
   if (!allowed) {
     return (
       <p className="agp-readonly ac-iconline">
         <Icon name="lock" size={16} />
-        <span>{t("agentPage.activity.hidden", { owner: ownerLabel ?? t("roles.adminLower") })}</span>
+        <span>
+          {t("agentPage.activity.hidden", { owner: ownerLabel ?? t("roles.adminLower") })} {audit}
+        </span>
       </p>
     );
   }
@@ -222,7 +247,7 @@ export function ActivityTab() {
   const filtered = list.filter((r) => runMatches(r, filter, q, extra(r)));
   const visible = filtered.slice(0, shown);
   const failures = list.filter((r) => r.status === "failed").length;
-  const waiting = list.filter((r) => r.status === "waiting_approval" || r.status === "waiting_input").length;
+  const waiting = list.filter(runWaits).length;
   const routineCount = list.filter((r) => extra(r).routine).length;
   const spent = usage.data?.find((u) => u.agentId === agent.id)?.costUsd;
   const limit = detail.data?.monthlyBudgetUsd ?? detail.data?.defaultBudgetUsd;
@@ -241,22 +266,6 @@ export function ActivityTab() {
   return (
     <>
       {brainAt && <BrainDialog at={brainAt} onClose={() => setBrainAt(null)} onReopen={() => setBrainAt("switch")} />}
-      <MonthStrip
-        color={colorOf(agent)}
-        month={month}
-        runs={detail.data?.runsThisMonth ?? 0}
-        failures={detail.data?.failuresThisMonth ?? 0}
-        perDay={detail.data?.runsByDay ?? []}
-        tokens={formatTokensShort(t, locale, detail.data?.tokensThisMonth ?? 0)}
-        money={
-          !usageShown(agent.brain, used).budget
-            ? null
-            : viewer === "admin" && spent !== undefined && limit !== undefined
-              ? { spent, limit }
-              : { percent: used }
-        }
-      />
-      <PerformanceCard />
       <Card as="section" className="agp-card" aria-label={t("agentPage.activity.title")}>
         <Toolbar
           size="sm"
@@ -346,11 +355,6 @@ export function ActivityTab() {
                     const x = extra(r);
                     // New input apart from what the prompt cache gave back (cheaper), and the output.
                     const cached = r.cachedTokens ?? 0;
-                    const tokens = (fmt: (locale: string, n: number) => string) => ({
-                      input: fmt(locale, Math.max(0, r.inputTokens - cached)),
-                      cached: fmt(locale, cached),
-                      output: fmt(locale, r.outputTokens),
-                    });
                     return (
                       <li key={r.id} className="agp-run">
                         <time dateTime={r.createdAt}>{formatTime(locale, r.createdAt)}</time>
@@ -400,11 +404,14 @@ export function ActivityTab() {
                               </span>
                             )}
                         </span>
-                        <span className="agp-run__r" title={t("agent.runTokensTip", tokens(formatInt))}>
-                          {t(
-                            "agent.runTokens",
-                            tokens((l, n) => formatTokensShort(t, l, n)),
-                          )}
+                        <span className="agp-run__r">
+                          <InfoHint name={t("agentPage.activity.tokens")}>
+                            {t("agent.runTokensTip", {
+                              input: formatInt(locale, Math.max(0, r.inputTokens - cached)),
+                              cached: formatInt(locale, cached),
+                              output: formatInt(locale, r.outputTokens),
+                            })}
+                          </InfoHint>
                         </span>
                       </li>
                     );
@@ -424,7 +431,45 @@ export function ActivityTab() {
             </Button>
           )}
         </div>
+        {audit && <CardFooter icon="list">{audit}</CardFooter>}
       </Card>
+      <Disclosure
+        summary={
+          <span className="agp-foldhead">
+            {t("agentPage.performance.title")}
+            {/* Closed, it still says that a number is far off its usual. */}
+            {off && (
+              <Chip icon="alert" tone="waiting">
+                {t("agentPage.performance.off")}
+              </Chip>
+            )}
+          </span>
+        }
+      >
+        <div className="agp-col">
+          {detail.data?.runsThisMonth !== undefined &&
+            detail.data.failuresThisMonth !== undefined &&
+            detail.data.runsByDay !== undefined &&
+            detail.data.tokensThisMonth !== undefined && (
+              <MonthStrip
+                color={colorOf(agent)}
+                month={month}
+                runs={detail.data.runsThisMonth}
+                failures={detail.data.failuresThisMonth}
+                perDay={detail.data.runsByDay}
+                tokens={formatTokensShort(t, locale, detail.data.tokensThisMonth)}
+                money={
+                  !usageShown(agent.brain, used).budget
+                    ? null
+                    : viewer === "admin" && spent !== undefined && limit !== undefined
+                      ? { spent, limit }
+                      : { percent: used }
+                }
+              />
+            )}
+          <PerformanceCard />
+        </div>
+      </Disclosure>
     </>
   );
 }

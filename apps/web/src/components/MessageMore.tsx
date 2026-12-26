@@ -7,6 +7,7 @@ import {
   usePinMessage,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { canForward } from "@agenteschat/client/lib/forward";
 import { messagePath } from "@agenteschat/client/lib/message-links";
 import { can } from "@agenteschat/client/lib/permissions";
 import { threadStarted } from "@agenteschat/client/lib/threads";
@@ -32,6 +33,7 @@ import {
 } from "@/lib/context-menu";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
+import { ForwardDialog } from "./ForwardDialog";
 import { CorrectionDialog } from "./MessageFeedback";
 import { MessageHistoryDialog, useReopensEdit } from "./MessageHistory";
 import { SafetyDialog } from "./Moderation";
@@ -208,12 +210,17 @@ export function useMessageMenu(
   const [revision, setRevision] = useState<{ message: Message; editing: boolean } | null>(null);
   const reopen = useReopensEdit((message) => setRevision({ message, editing: true }));
   const editMessage =
-    !options.readOnly && mayReviseMessage(message, me.user.id)
+    !options.readOnly && actions?.edit && can(org, "post") && mayReviseMessage(message, me.user.id)
       ? () => setRevision({ message, editing: true })
       : undefined;
   const [reporting, setReporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const deletable = !options.readOnly && mayDeleteMessage(qc, org, me.user.id, message);
+  const deletable =
+    !options.readOnly &&
+    !org.deletion &&
+    actions?.canRemove !== false &&
+    mayDeleteMessage(qc, org, me.user.id, message);
+  const [forwarding, setForwarding] = useState(false);
   const pin = usePinMessage(org.id);
   // Mine alone (ADR 0332): offered on anyone's message, also where I can only read.
   const kept = useKeptMessage(org.id, message.id);
@@ -293,6 +300,17 @@ export function useMessageMenu(
           ]
         : []),
     ];
+    const forward: MenuEntry[] = canForward(message)
+      ? [
+          {
+            kind: "item",
+            id: "forward",
+            label: t("forward.action"),
+            icon: "forward",
+            run: () => setForwarding(true),
+          },
+        ]
+      : [];
     const follow: MenuEntry[] =
       following === undefined
         ? []
@@ -398,17 +416,18 @@ export function useMessageMenu(
             },
           ]
         : []),
-      ...(editMessage
+      ...(editMessage && !document.querySelector(".ac-composer[data-voice]")
         ? [
             {
               kind: "item" as const,
               id: "edit",
               icon: "edit" as const,
               label: t("messageHistory.edit"),
-              run: editMessage,
+              run: actions?.edit && !message.meta?.artifacts ? () => actions.edit?.(message) : editMessage,
             },
           ]
         : []),
+      ...forward,
       ...(touch && options.feedback
         ? ([
             {
@@ -469,7 +488,7 @@ export function useMessageMenu(
   const onContextMenu = contextMenuHandler((e) => entries(selectedTextAt(e.target)));
   // Each row holds these and few are ever opened: their words are put together then.
   const none = Boolean(message.local || message.deletedAt);
-  const more: BuildEntries = none ? null : () => tidy(entries(""));
+  const more: BuildEntries = none || message.deleted ? null : () => tidy(entries(""));
   const touch: BuildEntries = none ? null : () => tidy(entries("", options.feedback));
   const dialog = (
     <>
@@ -490,6 +509,7 @@ export function useMessageMenu(
           from={t("wiki.fromMessage", { channel: channelName })}
         />
       )}
+      {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
       {pinningChart && chart && message.author.id && (
         <PinToDashboard
           orgId={org.id}

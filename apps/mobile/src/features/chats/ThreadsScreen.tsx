@@ -22,6 +22,7 @@ import {
   type HeaderAction,
   LargeTitleScreen,
   type LargeTitleScreenProps,
+  PAGE_X,
   RefreshControl,
   SCREEN_X,
   SearchField,
@@ -48,17 +49,21 @@ import {
   unreadThreadCount,
 } from "./logic";
 import { askThreadWork } from "./thread-work";
+import { useRowStates } from "./useHomeNow";
 import { useRowFacts } from "./useRows";
+import { useWaitingItems } from "./useWaitingItems";
 
 /** Rows whose agent moves (a long list stays light). */
 const LIVE_ROWS = 8;
+/** The rows say what waits on me in each thread, never who works: a thread knows its own (`threadWorkState`). */
+const NO_WORK: never[] = [];
 
 /**
  * Threads: threads and missions, a screen pushed over the tabs (`/conversations/threads`) from You › Work or a link to
  * them, in a team's workspace and a personal one alike; the tab bar has the Drive in their place (ADR 0035, addendum of
  * 2026-11-29). Under the native large title with the back button in its bar, the sections Missões and
  * Threads (collapsible, remembered) in Conversas' rows, each with its faint line ("Missão · #produto") over the name
- * and its state as words (amber for what waits on you, the orbit for who works); what is closed sits at the end of its
+ * and what waits on you there or its state in words, as Conversas says it; what is closed sits at the end of its
  * section. What waits on you is in Caixa, not repeated here. Loading: rows of its own shape. Empty: the sky with the
  * team, and the way to the conversations. One pane on every screen: a row pushes its thread or mission, on a large
  * screen too (ADR 0212), where the list keeps to the readable column. With replies unread, the bar's "Marcar tudo como
@@ -129,6 +134,7 @@ export function ThreadsScreen({
       if (next !== null) apply(next);
     });
   const factsOf = useRowFacts();
+  const stateOf = useRowStates({ rows: list.rows, work: NO_WORK, waiting: useWaitingItems().items });
   const { collapsed, toggle } = useCollapsedSections(STORED.threadsCollapsed, THREAD_SECTIONS);
   const rows = useMemo(() => threadRows(list.rows), [list.rows]);
   const pull = usePullRefresh(() => list.refetch());
@@ -302,17 +308,19 @@ export function ThreadsScreen({
         <>
           <CollapsibleSection
             title={t("mobile.threads.section.missions")}
+            roomy
             collapsed={collapsed.includes("missions")}
             onToggle={() => toggle("missions")}
           >
-            <SkeletonList rows={2} />
+            <SkeletonList rows={2} roomy />
           </CollapsibleSection>
           <CollapsibleSection
             title={t("mobile.threads.section.threads")}
+            roomy
             collapsed={collapsed.includes("threads")}
             onToggle={() => toggle("threads")}
           >
-            <SkeletonList rows={3} />
+            <SkeletonList rows={3} roomy />
           </CollapsibleSection>
         </>
       ) : list.failed && !threadData && rows.length === 0 ? (
@@ -332,28 +340,30 @@ export function ThreadsScreen({
           }
         />
       ) : picked ? (
-        <View style={styles.strip}>
-          <Text variant="subhead" tone="muted" numberOfLines={1}>
-            {t("threads.selected", { count: chosen.length })}
-          </Text>
-          <View style={styles.buttons}>
-            {chosen.length < closable.length ? (
+        <>
+          <View style={styles.strip}>
+            <Text variant="subhead" tone="muted" numberOfLines={1}>
+              {t("threads.selected", { count: chosen.length })}
+            </Text>
+            <View style={styles.buttons}>
+              {chosen.length < closable.length ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={t("threads.selectAll", { count: closable.length })}
+                  onPress={() => setPicked(new Set(closable.map((r) => r.threadId)))}
+                />
+              ) : null}
               <Button
                 variant="secondary"
                 size="sm"
-                label={t("threads.selectAll", { count: closable.length })}
-                onPress={() => setPicked(new Set(closable.map((r) => r.threadId)))}
+                label={t("threads.actions.close")}
+                disabled={chosen.length === 0}
+                onPress={() => bulk(chosen, () => setPicked(null))}
               />
-            ) : null}
-            <Button
-              variant="secondary"
-              size="sm"
-              label={t("threads.actions.close")}
-              disabled={chosen.length === 0}
-              onPress={() => bulk(chosen, () => setPicked(null))}
-            />
+            </View>
           </View>
-        </View>
+        </>
       ) : null}
     </>
   );
@@ -415,6 +425,6 @@ const styles = StyleSheet.create({
   controls: { paddingHorizontal: SCREEN_X, paddingTop: 8, flexDirection: "row", flexWrap: "wrap", gap: 8 },
   controlsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   // Under the large title, on the list's own side margin, as Agentes' strip.
-  strip: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12, gap: 8 },
+  strip: { paddingHorizontal: PAGE_X, paddingTop: 4, paddingBottom: 12, gap: 8 },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

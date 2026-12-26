@@ -1016,6 +1016,8 @@ html .nt-fails .nt-rep:focus-visible:not([data-pointed]) {
 }
 .ib-filters .ib-filter {
   flex: none;
+  /* The plate's own air: any more sends it under the count on a phone. */
+  padding-inline: var(--ghost-plate);
   background: var(--field-bg);
   box-shadow: inset 0 0 0 1px var(--field-line);
   color: var(--ink2);
@@ -1124,6 +1126,11 @@ html .ib-row:focus-visible:not([data-pointed]) {
   overflow-wrap: anywhere;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Why something failed is the row's meaning: it reads on. */
+.ib-row.is-failed .ib-row__sub {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .ib-row__end {
   font-size: var(--text-sm);

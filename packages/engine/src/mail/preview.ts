@@ -9,6 +9,7 @@ import { oneLine } from "./text";
  * approvals read it back (`parseMailDetail`); the format lives only here.
  */
 export interface MailPreview {
+  files?: MailPreviewFile[];
   from: string;
   to: string[];
   cc: string[];
@@ -37,6 +38,7 @@ const HEADERS = {
   originalFrom: "Original-From",
   inReplyTo: "In-Reply-To",
   references: "References",
+  file: "File",
   attachments: "Attachments",
   hash: "Message-Hash",
 } as const;
@@ -61,6 +63,7 @@ export function mailHash(p: Omit<MailPreview, "original"> & { answers?: string |
         p.inReplyTo ?? null,
         p.references ?? [],
         p.attachments ?? [],
+        ...(p.files?.length ? [p.files] : []),
       ]),
     )
     .digest("hex");
@@ -90,6 +93,10 @@ export function mailDetail(p: MailPreview & { hash?: string }) {
     ...(p.original?.from ? [line(HEADERS.originalFrom, p.original.from)] : []),
     ...(p.inReplyTo ? [line(HEADERS.inReplyTo, p.inReplyTo)] : []),
     ...(p.references?.length ? [line(HEADERS.references, p.references.join(" "))] : []),
+    // The name last: it alone may have spaces.
+    ...(p.files ?? []).map(({ id, pin, size, name }) =>
+      line(HEADERS.file, `${id ?? "-"} ${pin || "-"} ${size} ${name}`),
+    ),
     ...(p.attachments?.length ? [line(HEADERS.attachments, JSON.stringify(p.attachments))] : []),
     ...(p.hash ? [line(HEADERS.hash, p.hash)] : []),
     "",
@@ -102,11 +109,16 @@ export function parseMailDetail(detail: string): MailPreview | null {
   const cut = detail.indexOf("\n\n");
   const head = cut === -1 ? detail : detail.slice(0, cut);
   const body = cut === -1 ? "" : detail.slice(cut + 2);
+  const files: MailPreviewFile[] = [];
   const values = new Map<string, string>();
   for (const line of head.split("\n")) {
     const at = line.indexOf(": ");
     if (at <= 0) return null;
-    values.set(line.slice(0, at), line.slice(at + 2));
+    const [key, value] = [line.slice(0, at), line.slice(at + 2)];
+    values.set(key, value);
+    const [, id = "", pin = "", size, name = ""] =
+      (key === HEADERS.file && /^(\S+) (\S+) (\d{1,15})(?: (.*))?$/.exec(value)) || [];
+    if (id) files.push({ id: id === "-" ? null : id, pin: pin === "-" ? "" : pin, name, size: Number(size) });
   }
   if (!values.has(HEADERS.from) || !values.has(HEADERS.subject)) return null;
   const list = (key: string) =>
@@ -128,6 +140,7 @@ export function parseMailDetail(detail: string): MailPreview | null {
   return {
     ...(inReplyTo ? { inReplyTo } : {}),
     ...(references.length ? { references } : {}),
+    ...(files.length ? { files } : {}),
     ...(attachments?.length ? { attachments } : {}),
     from: values.get(HEADERS.from) ?? "",
     to: list(HEADERS.to),
@@ -144,3 +157,19 @@ export function parseMailDetail(detail: string): MailPreview | null {
 
 /** Whether a card's detail can be shown whole (R8, twenty-seventh round): else the send is refused before the card. */
 export const mailDetailFits = (detail: string) => detail.length <= FULL_DETAIL_CHARS;
+
+/** A file that would leave with an email. */
+export interface MailPreviewFile {
+  /** Null for a file the forwarded message came with, which is in no Drive. */
+  id: string | null;
+  /** The state of the file the card names (`SentFile.pin`): a yes sends that one. */
+  pin: string;
+  name: string;
+  size: number;
+}
+
+/** Where a file a card or a row names opens (`SentFile`); a live one as it is now, whose state has no version. */
+export const fileAt = (id: string, pin = "") => ({
+  id: id.slice(0, 36),
+  version: /^\d+$/.test(pin) ? Number(pin) : null,
+});

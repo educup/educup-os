@@ -62,3 +62,9 @@ export function withOwnTranscript(
   }
   return { ...run, ...row, transcript: mine };
 }
+
+/**
+ * The wait (`waitingForBrain.code`) of a run an admin's pause of all agents parked: nobody is asked anything and no job
+ * wakes it, only Resume (`agents-pause.ts`).
+ */
+export const AGENTS_PAUSED_WAIT = "agents_paused";

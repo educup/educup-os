@@ -102,18 +102,6 @@
   }
 }
 
-/* The bars fill from empty as the screen comes in. */
-@media (prefers-reduced-motion: no-preference) {
-  .bd .arrival-have__meter i {
-    animation: bd-fill 640ms var(--out) both;
-  }
-}
-@keyframes bd-fill {
-  from {
-    width: 0;
-  }
-}
-
 /* ---------- a line per setting ---------- */
 /* Its name at the start, its value at the end before the way in (a settings list's row); the chevrons share one edge. */
 .bd-lines {
@@ -185,19 +173,9 @@ html .bd-line:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring);
   border-radius: 8px;
 }
-/* What a line opens under itself grows open (its rows from 0 to their height) and closes back. */
-.bd-fold {
-  display: grid;
+/* What a line opens under itself (`Fold`), across the dialog's columns. */
+.bd-lines > .fold {
   grid-column: 1 / -1;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 240ms var(--out);
-}
-.bd-fold[data-open] {
-  grid-template-rows: 1fr;
-}
-.bd-fold__clip {
-  min-height: 0;
-  overflow: hidden;
 }
 .bd-fold__in {
   display: flex;
@@ -213,7 +191,6 @@ html .bd-line:focus-visible:not([data-pointed]) {
   text-wrap: pretty;
 }
 @media (prefers-reduced-motion: reduce) {
-  .bd-fold,
   .bd-line__chev {
     transition: none;
   }

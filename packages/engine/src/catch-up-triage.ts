@@ -3,6 +3,7 @@ import { personalActivityVisibleSql } from "./audience";
 import { ago, andList, cutText, possessive } from "./format";
 import type { Judge, JudgeAnswer, JudgeQuestion } from "./judge";
 import { landedAfterSql } from "./message-place";
+import { readThreadOf } from "./outsider";
 import { visibleMessageSql } from "./personal-agents/activity";
 import { heldMessageSql } from "./personal-agents/admit";
 import { stripSentinel } from "./reply-policy";
@@ -155,10 +156,11 @@ export interface ClosedNote {
   at: string;
 }
 
-const conversation = (
-  run: Pick<AgentRun, "orgId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
+const conversation = async (
+  db: Executor,
+  run: Pick<AgentRun, "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
 ) => {
-  const threadId = replyThreadOf(run);
+  const threadId = await readThreadOf(db, run);
   return and(
     eq(messages.orgId, run.orgId),
     eq(messages.channelId, run.channelId),
@@ -253,7 +255,7 @@ export async function triageSnapshot(
           sql`not ${heldMessageSql(sql`${messages}`)}`,
         ),
       ),
-    postedWhere(conversation(run)),
+    conversation(db, run).then(postedWhere),
     postedWhere(
       and(eq(messages.orgId, run.orgId), eq(messages.channelId, run.channelId), inArray(messages.threadId, askIds)),
     ),

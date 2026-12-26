@@ -3,6 +3,8 @@ import * as Device from "expo-device";
 import { File, Paths } from "expo-file-system";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { STILL_HERE_KIND } from "@/features/calls/logic";
+import { pushRings } from "@/features/calls/rings";
 import { authedFetch } from "./auth";
 import {
   createHolder,
@@ -62,6 +64,13 @@ export const setIslandLive = (live: boolean) => {
 const isHere = (data: PushData) =>
   pushPlace(data.server, placeKey(), signedInServers(), { user: data.user, accounts: placeAccounts() }).kind === "here";
 
+/** The pushes the phone shows, as the system lists them. */
+const shownPushes = async () =>
+  (await Notifications.getPresentedNotificationsAsync()).flatMap(({ request }) => {
+    const data = readPushData(request.content.data);
+    return data.notificationId ? [{ id: data.notificationId, key: request.identifier, data }] : [];
+  });
+
 /**
  * Takes down the shown notifications `stale` picks, by the ids of those that say they are this account's: the server
  * calls any other stale, so one that doesn't say whose it is stays, wherever a tap would open it. Never throws.
@@ -70,12 +79,7 @@ export async function clearShownPushes(stale: (ids: string[]) => readonly string
   const me = placeAccounts()[placeKey()]?.id;
   if (!me) return;
   try {
-    const shown = (await Notifications.getPresentedNotificationsAsync()).flatMap(({ request }) => {
-      const data = readPushData(request.content.data);
-      return data.notificationId && data.user === me && isHere(data)
-        ? [{ id: data.notificationId, key: request.identifier }]
-        : [];
-    });
+    const shown = (await shownPushes()).filter(({ data }) => data.user === me && isHere(data));
     if (shown.length === 0) return;
     const gone = new Set(await stale(shown.map((n) => n.id)));
     await Promise.all(shown.flatMap((n) => (gone.has(n.id) ? [Notifications.dismissNotificationAsync(n.key)] : [])));
@@ -85,16 +89,45 @@ export async function clearShownPushes(stale: (ids: string[]) => readonly string
 }
 
 /**
+ * Signed out of `place`: the notifications of its account leave the phone, and any that no account still signed in here
+ * would open. The others' stay. Called while the place's account is still known; nobody known there, nothing goes.
+ * Never throws.
+ */
+export async function clearPushesOf(place: string): Promise<void> {
+  // Read before the tray is: signing out goes on meanwhile and forgets the account.
+  const signedIn = signedInServers();
+  const accounts = placeAccounts();
+  if (!accounts[place]) return;
+  try {
+    const goes = ({ data }: { data: PushData }) =>
+      pushPlace(data.server, place, signedIn, { user: data.user, accounts }).kind !== "switch";
+    await Promise.all((await shownPushes()).filter(goes).map((n) => Notifications.dismissNotificationAsync(n.key)));
+  } catch {
+    // Quiet: signing out goes on.
+  }
+}
+
+/**
  * Notifications shown while the app is open: the island's, or else a banner with no sound; nothing for the
  * conversation on screen. The island only draws the server open now: another server's push keeps its banner
- * (ADR 0154).
+ * (ADR 0154). A call that rings with nothing here drawing it (its server says it in its own workspace alone, or the
+ * live connection is dead and not known to be yet) rings as it does with the app closed; during a call here, it shows
+ * without a sound.
  */
 export function configureForegroundPush() {
   Notifications.setNotificationHandler({
     handleNotification: async (notification) => {
       const data = readPushData(notification.request.content.data);
-      const quiet = isHere(data) && (islandLive || quietWhileOpen(data, openConversation.get()));
-      return { shouldShowBanner: !quiet, shouldShowList: !quiet, shouldPlaySound: false, shouldSetBadge: false };
+      const rings = pushRings(data);
+      // Asked by the app itself, of a call whose page isn't in front.
+      const asks = data.kind === STILL_HERE_KIND;
+      const quiet = !rings && isHere(data) && (islandLive || quietWhileOpen(data, openConversation.get()));
+      return {
+        shouldShowBanner: asks || !quiet,
+        shouldShowList: asks || !quiet,
+        shouldPlaySound: asks || rings === "loudly",
+        shouldSetBadge: false,
+      };
     },
   });
 }
@@ -126,7 +159,8 @@ export async function ensureAndroidChannel(name: string, description: string) {
 
 /**
  * Android's channel for a call that rings (ADR 0297): the highest importance, with the system's sound, so it shows over
- * what is on screen. The server names it on a ringing call's push.
+ * what is on screen. The server names it on a ringing call's push. A ring that goes on by itself has a channel of its
+ * own (`CallRings`), made from what the person chose on this one.
  */
 export const CALLS_CHANNEL = "calls";
 
@@ -239,6 +273,7 @@ async function register({ ask, locale, token: given }: Registration): Promise<bo
   const key = registrationKey(
     device,
     places.map((p) => [p, accountsSharing(p)] as const),
+    Constants.expoConfig?.version ?? null,
   );
   const kept = readValueSync(PUSH_REGISTERED);
   if (!ask && !registrationDue(kept, key, Date.now()) && (await readValue(STORED.pushToken)) === token) return true;

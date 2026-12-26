@@ -1,4 +1,4 @@
-import { type BlobStoreResolver, chatActivityTopic, type PubSub } from "@agenteschat/adapters";
+import { type BlobStoreResolver, chatActivityTopic, holdEvents, type PubSub } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, or, schema, sql } from "@agenteschat/db";
 import { redactQuotedPassages } from "@agenteschat/ui/markdown";
 import { ARTIFACT_TRASH_DAYS, purgeMessageArtifacts } from "./artifacts";
@@ -9,6 +9,7 @@ import { isConfidential } from "./confidential";
 import { personAgentDmKey } from "./dms";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { publishChannelEvent, publishListChanged, publishUserEvent } from "./events";
+import { eraseDerivedMessages } from "./message-changes";
 import { readableBody, voiceOf } from "./message-preview";
 import { fileIdsOf, getMessage, type Message, messageView, type QuoteRef } from "./messages";
 import { notificationSnippet, notificationView } from "./notifications";
@@ -19,7 +20,7 @@ import { dmParty, mayQuoteSql } from "./quotes-elsewhere";
 import { redactEndedMessageRuns } from "./run-message-sources";
 import { commentChanged } from "./task-comments";
 import { autoThreadTitle } from "./threads";
-import { dropMessageVoice } from "./voice";
+import { dropMessageVoiceClip } from "./voice";
 
 const { messages, artifacts, artifactVersions, contextItems, contextProposals, searchDocuments, threads } = schema;
 
@@ -29,8 +30,8 @@ export const MESSAGE_CLEANUP_JOB = "message.cleanup";
  * Files created here by the sender and only attached to this message. A file with another live attachment, a
  * separate sharing audience, a folder or newer versions belongs to the Drive as well and keeps its own lifecycle.
  */
-async function removeAttachments(tx: Executor, m: Message, now: Date): Promise<string[]> {
-  const ids = fileIdsOf(m.meta).filter((id) => UUID.test(id));
+async function removeAttachments(tx: Executor, m: Message, now: Date, only?: string[]): Promise<string[]> {
+  const ids = fileIdsOf(m.meta).filter((id) => UUID.test(id) && (!only || only.includes(id)));
   if (!ids.length) return [];
   const owned =
     m.authorType === "person" && m.authorUserId
@@ -113,6 +114,7 @@ export async function eraseMessage(
   // Whoever calls it, a personal agent's private card is erased by its owner alone.
   await requirePersonalCardRead(db, orgId, found, actor.id ?? "");
   const now = new Date();
+  const events = holdEvents(pubsub);
   const result = await db.transaction(async (tx) => {
     await claimReport?.(tx);
     const attachments = fileIdsOf(found.meta).filter((file) => UUID.test(file));
@@ -148,11 +150,38 @@ export async function eraseMessage(
     if (!deleted) {
       const current = await getMessage(tx, orgId, id);
       if (!current) throw new NotFoundError("Message not found");
-      return { message: messageView(current), files: [], users: [], rangeRoots: [], notifications: [], quotedIn: [] };
+      return {
+        derived: undefined,
+        message: messageView(current),
+        files: [],
+        users: [],
+        rangeRoots: [],
+        notifications: [],
+        quotedIn: [],
+      };
     }
 
+    // Permanent removal also covers versions and forward metadata written by a compatible upstream client.
+    await tx
+      .delete(schema.messageVersions)
+      .where(and(eq(schema.messageVersions.orgId, orgId), eq(schema.messageVersions.messageId, id)));
+    await tx
+      .delete(schema.messageForwards)
+      .where(and(eq(schema.messageForwards.orgId, orgId), eq(schema.messageForwards.messageId, id)));
     if (found.meta.githubComment) await commentChanged(tx, orgId, id, "deleted");
+    const derived = await eraseDerivedMessages({ db: tx, pubsub: events.pubsub }, found, deleted);
     const files = await removeAttachments(tx, found, now);
+    for (const { message, ids } of derived.hidden) {
+      const removed = await removeAttachments(tx, message, now, ids);
+      files.push(...removed);
+      for (const artifactId of removed)
+        await publishChannelEvent(events.pubsub, {
+          type: "artifact.deleted",
+          channelId: message.channelId,
+          artifactId,
+        });
+    }
+    const sourceFiles = files.filter((file) => attachments.includes(file));
     const voiceId = voiceOf(found.meta)?.clipId;
     const clipId = voiceId && UUID.test(voiceId) ? voiceId : undefined;
     if (clipId) {
@@ -184,11 +213,14 @@ export async function eraseMessage(
       .for("update");
     const revisedSnippets = new Map<string, string>();
     for (const reply of citations) {
+      await tx
+        .delete(schema.messageVersions)
+        .where(and(eq(schema.messageVersions.orgId, orgId), eq(schema.messageVersions.messageId, reply.id)));
       // A past revision may still quote the removed source. Retain timestamps, erase copied words.
       await tx
-        .update(schema.messageVersions)
+        .update(schema.receiptVersions)
         .set({ body: null })
-        .where(and(eq(schema.messageVersions.orgId, orgId), eq(schema.messageVersions.messageId, reply.id)));
+        .where(and(eq(schema.receiptVersions.orgId, orgId), eq(schema.receiptVersions.messageId, reply.id)));
       const { quotes, replyTo, ...meta } = reply.meta;
       const fromDeleted = (q: QuoteRef) => q?.source?.kind === "message" && q.source.messageId === id;
       const list = Array.isArray(quotes) ? (quotes as QuoteRef[]) : [];
@@ -407,9 +439,11 @@ export async function eraseMessage(
       details: { files: files.length },
     });
     const quotedIn = [...new Set(citations.map((c) => c.channelId))].filter((c) => c !== found.channelId);
-    return { message: messageView(deleted), files, users, rangeRoots, notifications, quotedIn };
+    return { derived, message: messageView(deleted), files: sourceFiles, users, rangeRoots, notifications, quotedIn };
   });
 
+  await events.flush();
+  await result.derived?.publish({ db, pubsub });
   await publishChannelEvent(pubsub, { type: "message.deleted", channelId: found.channelId, message: result.message });
   // The private replies that quoted it (ADR 0334): their DMs read again, told nothing of where it was.
   for (const channelId of result.quotedIn) await publishChannelEvent(pubsub, { type: "message.revised", channelId });
@@ -463,5 +497,5 @@ export async function cleanDeletedMessage(
   if (!deps.blobs) throw new Error("Message storage cleanup is unavailable");
   const storage = { db: deps.db, blobs: deps.blobs };
   await purgeMessageArtifacts(storage, orgId, input.files);
-  if (input.clipId) await dropMessageVoice(storage, orgId, input.clipId);
+  if (input.clipId) await dropMessageVoiceClip(storage, orgId, input.clipId);
 }

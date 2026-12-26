@@ -12,6 +12,8 @@
 - Superseded in part by [0347](0347-routine-script-validation.md) for failed reads in shadow and early widget repairs.
 - Superseded in part by [0351](0351-routine-scripts-judged-by-result.md) for the agent's own computer work, handovers,
   a widget's note in other words and numbers that moved during the proof (§3, §4, §6).
+- Amended 2026-12-25 by the 0053 addendum of that day: a run started by hand is asked for a script (§3) only where the
+  routine reports every time. Elsewhere it must speak when the routine wouldn't.
 
 ## Context
 

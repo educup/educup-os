@@ -5,7 +5,7 @@ import { type AiStatusDeps, backgroundAiState, rightHandWorkAi } from "../ai-sta
 import type { ModelScope } from "../brains/select";
 import { getMembership, type Membership } from "../organizations";
 import { isRightHand, ownAiPerson, RIGHT_HAND } from "../right-hand";
-import { runState } from "../run-state";
+import { AGENTS_PAUSED_WAIT, runState } from "../run-state";
 import { waitModel } from "../task-manager";
 import { mayContinuePause } from "../usage-pause";
 import { dashboardRights, viewerOf } from "./access";
@@ -29,6 +29,7 @@ export interface WidgetRunWait extends WidgetWaitView {
   resetKey: string | null;
   orgId: string;
   agentId: string;
+  channelId: string;
   triggerMessageId: string;
   ownerUserId: string | null;
   ownerRoleId: string | null;
@@ -54,6 +55,7 @@ export async function widgetRunWaits(db: Executor, routineIds: readonly string[]
       runId: agentRuns.id,
       orgId: agentRuns.orgId,
       agentId: agentRuns.agentId,
+      channelId: agentRuns.channelId,
       triggerMessageId: agentRuns.triggerMessageId,
       ownerUserId: agents.ownerUserId,
       ownerRoleId: agents.ownerRoleId,
@@ -104,7 +106,9 @@ export async function widgetRunWaits(db: Executor, routineIds: readonly string[]
           : { ...base, code: "computer" }
         : !r.code && at(r.outageAt)
           ? { ...base, code: "outage", resetsAt: at(r.outageAt) }
-          : null;
+          : r.code === AGENTS_PAUSED_WAIT
+            ? { ...base, code: "busy" }
+            : null;
     if (view)
       out.set(r.routineId, {
         ...view,
@@ -113,6 +117,7 @@ export async function widgetRunWaits(db: Executor, routineIds: readonly string[]
         resetKey: r.resetKey,
         orgId: r.orgId,
         agentId: r.agentId,
+        channelId: r.channelId,
         triggerMessageId: r.triggerMessageId,
         ownerUserId: r.ownerUserId,
         ownerRoleId: r.ownerRoleId,
@@ -124,9 +129,9 @@ export async function widgetRunWaits(db: Executor, routineIds: readonly string[]
 }
 
 /** Whether `userId` may press Continue now on a widget's paused refresh: Continuar agora's people (`mayContinuePause`). */
-export const mayContinueWidgetWait = (db: Executor, userId: string, membership: Membership, wait: WidgetRunWait) =>
+export const mayContinueWidgetWait = (db: Database, userId: string, membership: Membership, wait: WidgetRunWait) =>
   mayContinuePause(db, userId, membership, {
-    run: { orgId: wait.orgId, agentId: wait.agentId, triggerMessageId: wait.triggerMessageId },
+    run: wait,
     // A routine's run is asked by its brief, its creator's: `mayStopRun` reads that message itself.
     requester: null,
     ownerUserId: wait.ownerUserId,

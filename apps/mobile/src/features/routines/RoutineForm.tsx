@@ -14,6 +14,7 @@ import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { upperFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { splitAddresses } from "@agenteschat/client/lib/mail";
+import { plainInline } from "@agenteschat/client/lib/markdown";
 import { routineReachWarnings } from "@agenteschat/client/lib/reach";
 import { chatReady, isChatEvent } from "@agenteschat/client/lib/routine-chat";
 import { isGitHubPrEvent } from "@agenteschat/client/lib/routine-github";
@@ -41,6 +42,7 @@ import { Alert, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  CodeWords,
   fieldText,
   GROUPED_ROW,
   GroupedField,
@@ -76,7 +78,6 @@ import {
   draftChanges,
   draftInput,
   draftOf,
-  everyMinutes,
   INBOX,
   inboxOf,
   isDoneOnce,
@@ -271,12 +272,10 @@ function Form({ routine }: { routine: Routine | undefined }) {
       ? []
       : (preview.nextRuns?.slice(0, 3).map((iso) => runLabel(i18n.language, iso, d.rule.timezone)) ??
         upcomingLabels(i18n.language, d.rule));
-  const every = cron ? everyMinutes(cron.cron) : null;
-  const sentence = cron
-    ? every
-      ? t("recurrence.s.minutely", { count: every })
-      : cron.description
-    : `${ruleSentence(t, i18n.language, d.rule, new Date(), false)}${routineZoneNote(d.rule.timezone, i18n.language)}`;
+  const sentence =
+    cron && routine
+      ? whenText(routine)
+      : `${ruleSentence(t, i18n.language, d.rule, new Date(), false)}${routineZoneNote(d.rule.timezone, i18n.language)}`;
 
   // "Quando" as rows, each value from the system's list: Repetição, then the day it falls on, then the time.
   const preset: RulePreset = cron ? "custom" : presetOf(d.rule);
@@ -744,7 +743,7 @@ function Form({ routine }: { routine: Routine | undefined }) {
           <GroupedRow
             icon={kindIcon(d.kind)}
             label={t("routines.panel.when")}
-            sub={whenOpen ? undefined : whenSummary()}
+            sub={whenOpen ? undefined : plainInline(whenSummary())}
             subLines={0}
             onPress={() => setTiming(whenOpen ? "folded" : "open")}
           />
@@ -771,7 +770,7 @@ function Form({ routine }: { routine: Routine | undefined }) {
                 {cron ? (
                   <View style={styles.sentence}>
                     <Text variant="body" accessibilityLiveRegion="polite">
-                      {sentence}
+                      <CodeWords text={sentence} />
                     </Text>
                   </View>
                 ) : null}

@@ -1,7 +1,8 @@
 import type { AgentMail, DomainDns } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@agenteschat/db";
+import { mailLocalPart } from "@agenteschat/tokens/names";
 import { type EnqueueInput, enqueue, enqueueBatch } from "../outbox";
-import { localPart, nthName, reserveAddress, workspaceMailSlug } from "./names";
+import { nthName, reserveAddress, workspaceMailSlug } from "./names";
 
 const { agentAddresses, agentMailDomains, agents, organizationSettings, outbox } = schema;
 
@@ -32,15 +33,19 @@ export interface OwnDomains {
   dns: DomainDns;
 }
 
-let running: { mail: AgentMail; onlyOrgs: string[] | null; own: OwnDomains | null } | null = null;
+let running: { mail: AgentMail; onlyOrgs: string[] | null; own: OwnDomains | null; automatic: boolean } | null = null;
 
-/** Agents' own email on this server (`AGENT_MAIL_*`), set at boot; no adapter: there is none. */
+/**
+ * Agents' own email on this server (`AGENT_MAIL_*`), set at boot; no adapter: there is none. `automatic`: agents get an
+ * address without anyone asking (`givesAddresses`).
+ */
 export function setAgentMailServer(
   mail: AgentMail | null,
   onlyOrgs: string[] | null = null,
   own: OwnDomains | null = null,
+  automatic = true,
 ): void {
-  running = mail && { mail, onlyOrgs, own };
+  running = mail && { mail, onlyOrgs, own, automatic };
 }
 
 /** The adapter and the only workspaces that have the feature (null: all), whichever one is asked about. */
@@ -49,6 +54,9 @@ export const agentMailServer = () => running;
 /** The email adapter for a workspace's agents; null where the server or the workspace has none. */
 export const agentMailFor = (orgId: string): AgentMail | null =>
   running && (!running.onlyOrgs || running.onlyOrgs.includes(orgId)) ? running.mail : null;
+
+/** Whether agents get an address by themselves; if not, only one whose email a person turns on does. */
+export const givesAddresses = () => running?.automatic ?? false;
 
 /** Whether a workspace may put its agents' addresses on a domain of its own. */
 export function ownDomainAllowed(orgId: string): boolean {
@@ -143,7 +151,7 @@ async function addAddress(
   for (let n = 1; ; n++) {
     const [row] = await tx
       .insert(agentAddresses)
-      .values({ ...values, domainId: own.id, address: `${nthName(localPart(handle), n)}@${own.domain}` })
+      .values({ ...values, domainId: own.id, address: `${nthName(mailLocalPart(handle), n)}@${own.domain}` })
       .onConflictDoNothing({ target: agentAddresses.address })
       .returning();
     if (row) return row;
@@ -187,12 +195,13 @@ export async function holdAgents(tx: Executor, orgId: string, which?: SQL): Prom
     .for("no key update");
 }
 
-/** Every address of the agent, held. */
-const heldAddresses = (tx: Executor, agent: { id: string; orgId: string }) =>
+/** Every address of the agent, held: always in one order, so two that hold them never wait for each other. */
+export const heldAddresses = (tx: Executor, agent: { id: string; orgId: string }) =>
   tx
     .select()
     .from(agentAddresses)
     .where(and(eq(agentAddresses.agentId, agent.id), eq(agentAddresses.orgId, agent.orgId)))
+    .orderBy(agentAddresses.id)
     .for("update");
 
 /** Inboxes one workspace asks for together, so many each so long: under what the provider makes in an hour, for all. */
@@ -275,10 +284,11 @@ export async function currentAddress(db: Executor, agentId: string): Promise<Age
 /**
  * A new agent's address, inside the transaction that makes the agent. `wanted`: its creator's choice, else the
  * workspace's. Off is stored too: with no row the backfill would give it one. A failure never costs the agent: the
- * backfill gives it an address later. Except where that would turn on what its creator turned off.
+ * backfill gives it an address later. Except where that would turn on what its creator turned off. While agents get
+ * none by themselves, one nobody chose for is left for the backfill too.
  */
 export async function addressForNewAgent(tx: Database, agent: { id: string; orgId: string }, wanted?: boolean) {
-  if (!agentMailFor(agent.orgId)) return;
+  if (!agentMailFor(agent.orgId) || (wanted === undefined && !givesAddresses())) return;
   try {
     await tx.transaction(async (inner) => {
       await giveAddress(inner, agent, wanted ?? (await newAgentsGetAddress(inner, agent.orgId)));
@@ -298,18 +308,19 @@ async function newAgentsGetAddress(db: Executor, orgId: string) {
 
 /**
  * Has an address's inbox made (again), `at`: it never was, it failed, or it is gone at the provider. `state`: what it
- * reads meanwhile.
+ * reads meanwhile. `gone`: the inbox found missing there; one made since stays.
  */
 export async function provisionAgain(
   tx: Executor,
   addressId: string,
   state: AgentAddress["state"] = "creating",
   at = new Date(),
+  gone?: string,
 ) {
   const [row] = await tx
     .update(agentAddresses)
     .set({ inboxId: null, state, attempt: sql`${agentAddresses.attempt} + 1`, updatedAt: at })
-    .where(eq(agentAddresses.id, addressId))
+    .where(and(eq(agentAddresses.id, addressId), gone ? eq(agentAddresses.inboxId, gone) : undefined))
     .returning();
   if (row) await enqueue(tx, { ...provisionJob(row), runAt: at });
   return row ?? null;

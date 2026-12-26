@@ -11,6 +11,7 @@ import type {
 } from "@agenteschat/client";
 import {
   keys,
+  useIdleTaskCount,
   useIssue,
   useIssueColumns,
   useIssueProjectAction,
@@ -19,6 +20,7 @@ import {
   usePrivateBoard,
   useProjectIndicator,
   useTaskUnread,
+  useUnreadTasks,
 } from "@agenteschat/client";
 import { dateOnly, dueLabel, dueTone, joinNames, stoppedLine } from "@agenteschat/client/lib/format";
 import { githubFilters, githubStateKey } from "@agenteschat/client/lib/github-filters";
@@ -35,6 +37,7 @@ import {
 } from "@agenteschat/client/lib/issue-fields";
 import { NO_PROJECT, projectOfFilter } from "@agenteschat/client/lib/issue-projects";
 import { sortIssues, sortReads } from "@agenteschat/client/lib/issue-sorts";
+import { unreadElsewhere } from "@agenteschat/client/lib/issues";
 import {
   ISSUE_COLUMN_WIDTHS,
   type IssuesViewChange,
@@ -72,6 +75,7 @@ import {
   MenuItem,
   MenuSeparator,
   MoreMenu,
+  Notice,
   PageHeader,
   Refreshing,
   ResizeHandle,
@@ -121,11 +125,13 @@ import {
   cardStateText,
   cardWaits,
   groupByColumn,
+  idleDays,
   isAssignee,
   isCustomBoard,
   isOpen,
   isStalled,
   rankAt,
+  stoppedAgentId,
   type CardState as TaskState,
   taskAgentId,
   useAssigneeColor,
@@ -160,6 +166,9 @@ import { Colors, StageIcon, useTaskColors } from "./TaskColors";
 import "./issues.css";
 
 export { BOARD, PRIORITIES, STATUSES, splitCriteria } from "@/lib/issues";
+
+/** How many of the unread tasks the board leaves out are named at once; reading one brings the next. */
+const UNREAD_NAMED = 3;
 
 /**
  * Tarefas (issues in the code): agents working now, then the tasks as a board or a list, grouped by stage (the org's
@@ -208,11 +217,27 @@ function TasksPage() {
   const mine = useRouterState({ select: (s) => (s.location.search as { scope?: string }).scope === "mine" });
   const provider = view.github;
   const query = [provider, search].filter(Boolean).join(" ");
+  const board = useIssues(org.id, query, projectParam, { mine, enabled: !taskView.loading });
+  // Only the tasks nobody touched for a month (`?idle=1`), asked of the server, which knows the ones past the list's
+  // cap. With none left the whole board is back.
+  const [idleParam, setIdleParam] = useOpenParam("idle");
+  const idleQuery = useIdleTaskCount(org.id, projectParam);
+  const idleCount = idleQuery.data;
+  const idleOnly = idleParam !== null && idleCount !== 0;
+  // Out of the URL too, or the next task to become idle would narrow the board with nobody asking.
+  const noneIdle = idleParam !== null && idleCount === 0 && !idleQuery.isFetching;
+  useEffect(() => {
+    if (noneIdle) setIdleParam(null);
+  }, [noneIdle, setIdleParam]);
   // Which tasks is the view's to say.
-  const issues = useIssues(org.id, query, projectParam, { mine, enabled: !taskView.loading });
+  const issues = useIssues(org.id, query, projectParam, { mine, idle: idleOnly, enabled: !taskView.loading });
   // With "Assigned to me", mine are read apart too: the whole list stops at the latest ones, and the menu keeps everyone.
   const toMe = view.assignedToMe && !mine;
-  const own = useIssues(org.id, query, projectParam, { mine: true, enabled: toMe && !taskView.loading });
+  const own = useIssues(org.id, query, projectParam, {
+    mine: true,
+    idle: idleOnly,
+    enabled: toMe && !taskView.loading,
+  });
   const found = useMemo(
     () => (toMe ? withMine(issues.data ?? [], own.data ?? []) : (issues.data ?? [])),
     [toMe, issues.data, own.data],
@@ -222,10 +247,15 @@ function TasksPage() {
   const columns = columnsQuery.data;
   const todayOnly = useRouterState({ select: (s) => (s.location.search as { due?: string }).due === "today" }) && mine;
   const day = useDay();
-  const all = todayOnly ? dueToday(found, day) : found;
+  const all = board.data ?? [];
+  const loaded = todayOnly ? dueToday(found, day) : found;
   const sprints = useSprints(org.id);
   const shown = viewFor(view, me.user.id);
-  const filtered = all.filter((i) => issueInView(i, issueAssigneeKeys(i), shown, undefined, sprints.marks));
+  // The idle ones show whole, up to what one list reads: the view's filters are for the board.
+  const unfiltered = idleOnly && !issues.isPlaceholderData;
+  const filtered = unfiltered
+    ? loaded
+    : loaded.filter((i) => issueInView(i, issueAssigneeKeys(i), shown, undefined, sprints.marks));
   // The fields GitHub projects bring: the board's own project's, or every one's.
   const ownFields = useMemo(
     () => sprints.projects.filter((p) => !project || p.projectId === project.id).flatMap((p) => selectFields(p.fields)),
@@ -237,8 +267,8 @@ function TasksPage() {
     picked === null
       ? filtered
       : filtered.filter((i) => issueSliceKeys(i, view.slice, sliceScale(sprints, project?.id)).includes(picked));
-  const noIssues = issues.isSuccess && all.length === 0 && !query && !projectParam && !mine;
-  const emptyProject = issues.isSuccess && all.length === 0 && !query && Boolean(projectParam) && !mine;
+  const noIssues = board.isSuccess && all.length === 0 && !query && !projectParam && !mine;
+  const emptyProject = board.isSuccess && all.length === 0 && !query && Boolean(projectParam) && !mine;
   // A new task on a project's board starts in it. An archived project takes none, so its board offers none.
   const privateDrag = useRef<string | null>(null);
   const privateBoard = usePrivateBoard(org.id, project?.id, (key) => t(key as "githubApp.pickTask"));
@@ -251,14 +281,37 @@ function TasksPage() {
   const posts = can(org, "post");
   const adds = posts && !project?.archived;
   const open = all.filter(isOpen);
-  const listed = all.find((i) => i.number === openNumber) ?? null;
-  // On a project's board a task that isn't in it still opens (a link, or its project changed in its own dialog).
-  const outside = useIssue(
-    org.id,
-    openNumber ?? 0,
-    Boolean(projectParam) && openNumber !== null && issues.isSuccess && !listed,
-  );
-  const opened = listed ?? (projectParam && outside.data?.number === openNumber ? outside.data : null);
+  const listed = [...loaded, ...all].find((i) => i.number === openNumber) ?? null;
+  // A task that isn't among the ones loaded still opens: a link on a project's board, or one past the list's cap.
+  const outside = useIssue(org.id, openNumber ?? 0, openNumber !== null && issues.isSuccess && !listed);
+  // An edit or a reply can take the open task off the list: it stays as it was until its own read answers, or its
+  // dialog would close and another open in the middle of it.
+  const [seen, setSeen] = useState(listed);
+  if (listed && listed !== seen) setSeen(listed);
+  const opened =
+    listed ??
+    (outside.data?.number === openNumber
+      ? outside.data
+      : outside.isPending && seen?.number === openNumber
+        ? seen
+        : null);
+  // What the sidebar's count stands for and this board doesn't show, once it is all here (a search, or only the idle
+  // tasks, hides on purpose).
+  const unreadTasks = useUnreadTasks(org.id).data;
+  const settled =
+    issues.isSuccess && !issues.isPlaceholderData && !taskView.loading && !q.trim() && !search && !idleOnly;
+  const elsewhere = settled
+    ? unreadElsewhere(
+        unreadTasks,
+        filtered.map((i) => i.id),
+      )
+    : [];
+  // The task opened from there, whose dialog starts on its conversation.
+  const [talkOf, setTalkOf] = useState<number | null>(null);
+  const openTalk = (n: number) => {
+    setTalkOf(n);
+    setOpenParam(n);
+  };
   const navigate = useNavigate();
   const showEveryone = () =>
     void navigate({
@@ -323,22 +376,38 @@ function TasksPage() {
               )
             }
             count={
-              <>
-                <span>
-                  {t("issues.summary", {
-                    open: open.length,
-                    agents: open.filter((i) => i.assignees.some((a) => a.type === "agent")).length,
-                  })}
-                </span>
-                {open.some((i) => i.assignees.length === 0) && (
+              board.data && (
+                <>
                   <span>
-                    {" "}
-                    · {t("issues.unassigned", { count: open.filter((i) => i.assignees.length === 0).length })}
+                    {t("issues.summary", {
+                      open: open.length,
+                      agents: open.filter((i) => i.assignees.some((a) => a.type === "agent")).length,
+                    })}
                   </span>
-                )}
-                {project?.archived && <span> · {t("issues.projects.archivedMark")}</span>}
-                <StalledCount issues={all} onOpen={toggle} />
-              </>
+                  {open.some((i) => i.assignees.length === 0) && (
+                    <span>
+                      {" "}
+                      · {t("issues.unassigned", { count: open.filter((i) => i.assignees.length === 0).length })}
+                    </span>
+                  )}
+                  {project?.archived && <span> · {t("issues.projects.archivedMark")}</span>}
+                  <StalledCount issues={all} onOpen={toggle} />
+                  {idleCount ? (
+                    <span>
+                      {" · "}
+                      <Button
+                        variant="bare"
+                        className="issues-countlink"
+                        aria-pressed={idleOnly}
+                        onClick={() => setIdleParam(idleOnly ? null : 1)}
+                      >
+                        <Icon name={idleOnly ? "close" : "clock"} size={14} inline />{" "}
+                        <span>{t("issues.idle.count", { count: idleCount })}</span>
+                      </Button>
+                    </span>
+                  ) : null}
+                </>
+              )
             }
             actions={
               // The empty state takes over this button: one way in, in the middle of the page.
@@ -430,13 +499,15 @@ function TasksPage() {
                 valueText={(o) => o.label}
               />
             )}
-            <IssueFilters
-              view={view}
-              issues={all}
-              sprints={sprints.planned}
-              onChange={changeView}
-              onlyMine={mine ? { clear: showEveryone } : undefined}
-            />
+            {!idleOnly && (
+              <IssueFilters
+                view={view}
+                issues={all}
+                sprints={sprints.planned}
+                onChange={changeView}
+                onlyMine={mine ? { clear: showEveryone } : undefined}
+              />
+            )}
           </Toolbar>
           {privateBoard && (
             <section>
@@ -539,6 +610,24 @@ function TasksPage() {
             ) : (
               <LoadingList count={5} avatar={false} trailing />
             ))}
+          {elsewhere.length > 0 && (
+            <Notice
+              icon="message"
+              iconTone="ink"
+              className="issues-unread"
+              action={
+                <span className="ac-acts">
+                  {elsewhere.slice(0, UNREAD_NAMED).map((u) => (
+                    <Button key={u.issueId} size="sm" wrap onClick={() => openTalk(u.number)}>
+                      #{u.number} {u.title}
+                    </Button>
+                  ))}
+                </span>
+              }
+            >
+              {t("issues.unreadElsewhere", { count: elsewhere.length })}
+            </Notice>
+          )}
           {issues.isError && !issues.data && <ErrorState error={issues.error} onRetry={() => void issues.refetch()} />}
           <Refreshing busy={issues.isPlaceholderData} label={t("common.loading")} className={tasksSplit || undefined}>
             {noIssues && (
@@ -588,15 +677,17 @@ function TasksPage() {
                         setQ("");
                         setPicked(null);
                         if (mine) showEveryone();
-                        changeView({
-                          github: "",
-                          assignees: [],
-                          assignedToMe: false,
-                          priorities: [],
-                          labels: [],
-                          sprints: [],
-                          done: "all",
-                        });
+                        if (idleOnly) setIdleParam(null);
+                        else
+                          changeView({
+                            github: "",
+                            assignees: [],
+                            assignedToMe: false,
+                            priorities: [],
+                            labels: [],
+                            sprints: [],
+                            done: "all",
+                          });
                       }}
                     >
                       {copy.clearAll}
@@ -642,7 +733,7 @@ function TasksPage() {
                     sprints={sprints}
                     projectId={project?.id}
                     issues={sliced}
-                    all={all}
+                    all={loaded}
                     onChange={changeView}
                     openNumber={openNumber}
                     onOpen={toggle}
@@ -655,7 +746,15 @@ function TasksPage() {
           </Refreshing>
         </div>
         {opened && (
-          <IssueDialog issue={opened} focusMessageId={focusParam ?? undefined} onClose={() => setOpenParam(null)} />
+          <IssueDialog
+            issue={opened}
+            focusMessageId={focusParam ?? undefined}
+            startsTalking={talkOf === opened.number}
+            onClose={() => {
+              setTalkOf(null);
+              setOpenParam(null);
+            }}
+          />
         )}
         <NewIssueDialog
           open={creating !== false}
@@ -1117,7 +1216,7 @@ function StalledCount({ issues, onOpen }: { issues: Issue[]; onOpen: (n: number)
           {" · "}
           <Button
             variant="bare"
-            className="issues-stalledcount"
+            className="issues-countlink"
             title={t("issues.now.stalledText")}
             onClick={() => setOpen(true)}
           >
@@ -1323,26 +1422,42 @@ function StalledDialog({
   );
 }
 
+/** What a card says beside who has it: its state, else, with nothing going on for a month, for how long. */
+type ShownState = TaskState | { kind: "idle"; days: number };
+
 /** A state's mark: an agent at work in its color; what calls on a person in the attention one; stopped, quiet. */
-const STATE_ICON: Record<TaskState["kind"], IconName> = {
+const STATE_ICON: Record<ShownState["kind"], IconName> = {
   approval: "shield",
   question: "question",
   running: "bolt",
   stalled: "pause",
   blocked: "waiting",
+  idle: "clock",
 };
 
-/** The one state a task's card and row say beside who has it ("Pergunta algo", "Parado há 2 dias"). */
-function StateWords({ state }: { state: TaskState }) {
+/** A task's state in words; stopped work names its agent when the task is someone else's. */
+function useStateText() {
   const { t } = useTranslation();
+  const actors = useActors();
+  return (i: Issue, state: ShownState) => {
+    if (state.kind === "idle") return t("issues.idle.chip", { count: state.days });
+    const stopped = stoppedAgentId(i);
+    return cardStateText(t, state, undefined, stopped ? actors.name({ type: "agent", id: stopped }) : undefined);
+  };
+}
+
+/** The one thing a task's card and row say beside who has it ("Pergunta algo", "Parado há 2 dias", "Sem movimento…"). */
+function StateWords({ state, words }: { state: ShownState; words: string }) {
   const failed = state.kind === "blocked" && state.blocked.reason === "failed";
   return (
     <span
       className="issue-card__state"
-      data-tone={state.kind === "running" ? "agent" : state.kind === "stalled" ? "rest" : "warn"}
+      data-tone={
+        state.kind === "running" ? "agent" : state.kind === "stalled" || state.kind === "idle" ? "rest" : "warn"
+      }
     >
       <Icon name={failed ? "alert" : STATE_ICON[state.kind]} size={14} inline />
-      {cardStateText(t, state)}
+      {words}
     </span>
   );
 }
@@ -1354,8 +1469,9 @@ function StateWords({ state }: { state: TaskState }) {
  * Nobody and nothing going on: none.
  * With "Assignee" off in the view's options, the state still shows: it is what the card asks of the person.
  */
-function CardWho({ issue: i, state, assignee }: { issue: Issue; state: TaskState | null; assignee: boolean }) {
+function CardWho({ issue: i, state, assignee }: { issue: Issue; state: ShownState | null; assignee: boolean }) {
   const actors = useActors();
+  const stateText = useStateText();
   const all = assignee ? i.assignees : [];
   const [who] = all;
   if (!who && !state) return null;
@@ -1379,7 +1495,7 @@ function CardWho({ issue: i, state, assignee }: { issue: Issue; state: TaskState
       {state && (
         <>
           {who && " "}
-          <StateWords state={state} />
+          <StateWords state={state} words={stateText(i, state)} />
         </>
       )}
     </span>
@@ -1728,8 +1844,11 @@ function ListHead({
 function useTaskCard(i: Issue) {
   const { t } = useTranslation();
   const actors = useActors();
+  const stateText = useStateText();
   const whoId = useId();
-  const state = cardState(i, useTaskLive(i));
+  const task = cardState(i, useTaskLive(i));
+  const days = idleDays(i);
+  const state: ShownState | null = task ?? (days === null ? null : { kind: "idle", days });
   const name = t("issues.open", { number: i.number, title: i.title });
   const who = i.assignees.length > 0 && (
     <span id={whoId} hidden>
@@ -1737,8 +1856,9 @@ function useTaskCard(i: Issue) {
     </span>
   );
   return {
+    task,
     state,
-    label: state ? `${name}, ${cardStateText(t, state)}` : name,
+    label: state ? `${name}, ${stateText(i, state)}` : name,
     who,
     describedBy: (help: string) => (who ? `${whoId} ${help}` : help),
   };
@@ -1826,7 +1946,7 @@ const IssueCard = memo(function IssueCard({
   const { t } = useTranslation();
   const { org } = useOrg();
   const color = useAssigneeColor();
-  const { state, label, who, describedBy } = useTaskCard(i);
+  const { task, state, label, who, describedBy } = useTaskCard(i);
   const onOpen = () => openNumber(i.number);
   const menu = useIssueMenu()(i, () => !selected && onOpen());
   return (
@@ -1848,7 +1968,7 @@ const IssueCard = memo(function IssueCard({
         data-status={i.status}
         data-card={i.number}
       >
-        {cardWaits(state) && <CardSky color={color(i) ?? "sky"} />}
+        {cardWaits(task) && <CardSky color={color(i) ?? "sky"} />}
         <span className="issue-card__title">{codeAndBold(i.title)}</span>
         <CardFacts issue={i} fields={fields} light />
         <CardResult issue={i} />

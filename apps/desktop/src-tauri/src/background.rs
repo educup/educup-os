@@ -11,9 +11,9 @@ use std::sync::atomic::AtomicU8;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use tauri::{AppHandle, Manager};
-use tauri_plugin_notification::NotificationExt;
 
 use crate::main_window;
+use crate::notices::Notice;
 
 /// The windows that bring the Dock icon back: the popover and the notch are panels.
 pub const APP_WINDOWS: &[&str] = &[main_window::LABEL];
@@ -99,7 +99,11 @@ fn any_shown(app: &AppHandle, gone: Option<&str>) -> bool {
     APP_WINDOWS
         .iter()
         .filter(|label| Some(**label) != gone)
-        .any(|label| app.get_window(label).is_some_and(|w| w.is_visible().unwrap_or(false)))
+        // A minimized window isn't visible, and is in the Dock.
+        .any(|label| {
+            app.get_window(label)
+                .is_some_and(|w| w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false))
+        })
 }
 
 #[cfg(target_os = "macos")]

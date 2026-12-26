@@ -11,6 +11,7 @@ import type {
   CallRecordingView,
   CallStarted,
   CallsAvailability,
+  CallsRinging,
   CallTranscriptItem,
   CallView,
   CallVoiceOption,
@@ -25,6 +26,8 @@ import type {
 export interface CallsApi {
   /** Whether calls show at all in this workspace (the voice service is set up and on for it, and it is paying). */
   available(orgId: string): Promise<CallsAvailability>;
+  /** What rings me now, in any workspace of mine; `ringId`: how that ring ended too (`over`). */
+  ringing(ringId?: string): Promise<CallsRinging>;
   /** Live calls in conversations I can read: the sidebar's rosters. */
   live(orgId: string): Promise<CallView[]>;
   /** Who is in a live call now; the call's channel only where I may see it (never a DM). */
@@ -36,7 +39,8 @@ export interface CallsApi {
   token(orgId: string, callId: string): Promise<CallJoin>;
   /** Signaling for the call's media on this device (SDP, subscriptions, mic/camera/screen state), for an `sfu` join. */
   media(orgId: string, callId: string, request: MediaRequest): Promise<MediaResponse>;
-  leave(orgId: string, callId: string): Promise<void>;
+  /** `ago`: how long since the person left, where it is told again: a seat a device of theirs took since stays. */
+  leave(orgId: string, callId: string, ago?: number): Promise<void>;
   decline(orgId: string, callId: string): Promise<void>;
   /** I spoke or pressed Stay: the call isn't idle. */
   activity(orgId: string, callId: string): Promise<void>;
@@ -60,6 +64,8 @@ export interface CallsApi {
   transcript(orgId: string, callId: string): Promise<{ items: CallTranscriptItem[] }>;
   /** "Make tasks" on a recap: one task per action item, once. */
   makeTasks(orgId: string, callId: string): Promise<CallRecapCard>;
+  /** "Don't call me for this", about what an agent called me for (`closed` false takes it back). */
+  closeAgentCall(orgId: string, callId: string, closed: boolean): Promise<void>;
   /** Starts recording the call for everyone in it; the server refuses with the cause (`recording.*`). */
   startRecording(
     orgId: string,
@@ -80,8 +86,6 @@ export interface CallsApi {
   leaveMeeting(orgId: string, meetingId: string): Promise<CallMeetingCard>;
   /** Asks to join it once more, as a new meeting with a card of its own; only who sent it, until `againUntil`. */
   meetingAgain(orgId: string, meetingId: string): Promise<CallMeetingCard>;
-  /** Yes or no to something asked in the meeting (`asks`), once; only who sent Lodi there. */
-  decideMeetingAsk(orgId: string, meetingId: string, askId: string, yes: boolean): Promise<CallMeetingCard>;
   /** Shows one file to everyone in the meeting; null stops showing. */
   showInMeeting(orgId: string, meetingId: string, fileId: string | null): Promise<CallMeetingCard>;
   /** The person's answer to an invitation; one that no longer fits is refused with `meeting.invite_changed`. */
@@ -99,6 +103,7 @@ export function createCallsApi(request: Requester, options: { base?: string } = 
   const meeting = (orgId: string, meetingId: string) => `${org(orgId)}/meetings/${enc(meetingId)}`;
   return {
     available: (orgId) => request<CallsAvailability>(`${org(orgId)}/calls/available`),
+    ringing: (ringId) => request<CallsRinging>(`/api/app/calls/ringing${ringId ? `?ring=${enc(ringId)}` : ""}`),
     live: (orgId) => request<CallView[]>(`${org(orgId)}/calls/live`),
     presence: (orgId) => request<CallPresence[]>(`${org(orgId)}/calls/presence`),
     get: (orgId, callId) => request<CallView>(call(orgId, callId)),
@@ -106,7 +111,7 @@ export function createCallsApi(request: Requester, options: { base?: string } = 
       request<CallStarted>(`${org(orgId)}/channels/${enc(channelId)}/call`, { json: { clientId } }),
     token: (orgId, callId) => request<CallJoin>(`${call(orgId, callId)}/token`, { json: {} }),
     media: (orgId, callId, body) => request<MediaResponse>(`${call(orgId, callId)}/media/steps`, { json: body }),
-    leave: (orgId, callId) => request<void>(`${call(orgId, callId)}/leave`, { json: {} }),
+    leave: (orgId, callId, ago) => request<void>(`${call(orgId, callId)}/leave`, { json: {}, query: { ago } }),
     decline: (orgId, callId) => request<void>(`${call(orgId, callId)}/decline`, { json: {} }),
     activity: (orgId, callId) => request<void>(`${call(orgId, callId)}/activity`, { json: {} }),
     marks: (orgId, callId, media) => request<void>(`${call(orgId, callId)}/media`, { json: media }),
@@ -124,6 +129,8 @@ export function createCallsApi(request: Requester, options: { base?: string } = 
       request<CallView>(`${call(orgId, callId)}/people/${enc(userId)}/mute`, { json: {} }),
     transcript: (orgId, callId) => request<{ items: CallTranscriptItem[] }>(`${call(orgId, callId)}/transcript`),
     makeTasks: (orgId, callId) => request<CallRecapCard>(`${call(orgId, callId)}/recap/tasks`, { json: {} }),
+    closeAgentCall: (orgId, callId, closed) =>
+      request<void>(`${call(orgId, callId)}/agent-call`, { method: "PUT", json: { closed } }),
     startRecording: (orgId, callId, input) =>
       request<CallRecordingView>(`${call(orgId, callId)}/recordings`, { json: input }),
     stopRecording: (orgId, callId, recordingId) =>
@@ -136,8 +143,6 @@ export function createCallsApi(request: Requester, options: { base?: string } = 
       request<CallMeetingCard>(`${meeting(orgId, meetingId)}/leave`, { method: "POST" }),
     meetingAgain: (orgId, meetingId) =>
       request<CallMeetingCard>(`${meeting(orgId, meetingId)}/again`, { method: "POST" }),
-    decideMeetingAsk: (orgId, meetingId, askId, yes) =>
-      request<CallMeetingCard>(`${meeting(orgId, meetingId)}/asks/${enc(askId)}`, { json: { do: yes } }),
     showInMeeting: (orgId, meetingId, fileId) =>
       request<CallMeetingCard>(`${meeting(orgId, meetingId)}/file`, { method: "PUT", json: { fileId } }),
     answerMeetingInvite: (orgId, inviteId, answer) =>

@@ -9,6 +9,10 @@ export const APPROVALS_LEVELS: readonly ApprovalsLevel[] = ["always", "risky", "
 export const approvalsLevelOf = (agent: Pick<Agent, "approvalsLevel"> | null | undefined): ApprovalsLevel =>
   agent?.approvalsLevel ?? "risky";
 
+/** What a level means, in a sentence. `asked`: the server's `ASKED_MEANS_APPROVED` (`useAskedMeansApproved`). */
+export const approvalsLevelText = (t: TFunction, level: ApprovalsLevel, asked: boolean) =>
+  level === "risky" && asked ? t("approvalsLevel.risky.textAsked") : t(`approvalsLevel.${level}.text`);
+
 /** The level while a change is on its way: what was asked for, else what is saved. */
 export const shownApprovalsLevel = (
   agent: Pick<Agent, "approvalsLevel"> | null | undefined,

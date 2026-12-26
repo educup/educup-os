@@ -145,6 +145,12 @@ export interface MessageProps extends Omit<HTMLAttributes<HTMLElement>, "childre
    * never on the words: it shows beside the bubble on hover, keyboard focus or a long press, mine on its left.
    */
   aside?: ReactNode;
+  /**
+   * Its writer changed it: a quiet word beside its time (in a bubble inside it, else under my run's last row or on the
+   * name's line), after the words in `compact` and in a row that shows no time, under what it holds where there are
+   * none. It opens what it said before.
+   */
+  edited?: { label: string; onOpen: () => void };
   /** A line under the message, the same on a first and a grouped one (e.g. a receipt with words). */
   foot?: ReactNode;
   /**
@@ -231,6 +237,7 @@ export function Message({
   selfPlaced,
   stacked,
   aside,
+  edited,
   foot,
   menu,
   className,
@@ -363,8 +370,17 @@ export function Message({
   ) : (
     <span className="ac-msg__time">{shownTime}</span>
   );
+  const editedNode = edited && (
+    <button type="button" className="ac-msg__edited" aria-haspopup="dialog" onClick={edited.onOpen}>
+      {edited.label}
+    </button>
+  );
+  const editedOnHead = showName && !stamped && drawn !== "compact";
+  const editedInWords = !bare && !bubbles && !editedOnHead && !(footed && !status);
+  const editedUnder = !stamped && !editedOnHead && !editedInWords && !(footed && !status);
   const stampNode = stamped && (
     <span className="ac-msg__in-time">
+      {editedNode}
       {clock}
       {asideNode}
     </span>
@@ -382,6 +398,9 @@ export function Message({
       {status.label}
     </span>
   );
+  // Where a message came from (`tags`) follows its time, so the time stands right after every name. Bolhas shows no
+  // time there, and Compact's is a column of its own.
+  const tagsLast = drawn !== "compact" && !bubbles;
   const headStatus = !footed && (!bubbles || (showName && bare));
   const speaker =
     typeof author === "string" ? (
@@ -395,12 +414,14 @@ export function Message({
     <div className={!showHead ? "ac-visually-hidden" : bubbles ? "ac-msg__head ac-msg__bubble-head" : "ac-msg__head"}>
       <span className={cx("ac-msg__author", showHead && !showName && "ac-visually-hidden")}>
         {showName ? speaker : (authorLabel ?? author)}
-        {showName && tags}
+        {showName && !tagsLast && tags}
       </span>
       {showHead && !showName && tags}
       {!bubbles && !grouped && !waiting && !mine && markNode}
       {bubbles && workSlot}
       {!peekTime && !stamped && clock}
+      {editedOnHead && editedNode}
+      {showName && tagsLast && tags && <span className="ac-msg__tags">{tags}</span>}
       {note && (
         // Focusable so the reason is reachable without a mouse.
         <Tip
@@ -437,7 +458,8 @@ export function Message({
     ...(mine && drawn === "bubbles" ? { "--msg-mine": look?.mine } : {}),
     ...(nameColor && drawn === "bubbles" ? { "--msg-name": nameColor[0], "--msg-name-dark": nameColor[1] } : {}),
     // The words' last line keeps the stamp's room (`.ac-msg__text[data-stamp]`): a CSS string of the time.
-    ...(stamped ? { "--msg-stamp": JSON.stringify(timeText) } : {}),
+    // Two spaces between the word and the time hold their gap.
+    ...(stamped ? { "--msg-stamp": JSON.stringify(edited ? `${edited.label}\u00a0 ${timeText}` : timeText) } : {}),
   };
   const drawnRow = (
     <article
@@ -564,9 +586,12 @@ export function Message({
                     {!bubbleTail && endFace}
                     {!stamped && asideNode}
                   </>
-                ) : cornerAside || wordsAside ? (
-                  asideNode
-                ) : null,
+                ) : (
+                  <>
+                    {editedInWords && editedNode}
+                    {(cornerAside || wordsAside) && asideNode}
+                  </>
+                ),
               card: bubbleTail && endFace,
               stamp: stampNode,
             }}
@@ -591,6 +616,7 @@ export function Message({
             ) : (
               <>
                 {markNode}
+                {editedNode}
                 <Tip
                   className="ac-msg__own-time"
                   tip={meta}
@@ -612,8 +638,9 @@ export function Message({
         {barTime && <span className="ac-msg__bar-alone">{barTime}</span>}
         {ownFoot
           ? foot
-          : (foot || footAside) && (
+          : (foot || footAside || (edited && editedUnder)) && (
               <div className="ac-msg__foot">
+                {editedUnder && editedNode}
                 {footAside && (
                   <span className="ac-msg__aside">
                     {markNode}

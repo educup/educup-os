@@ -9,6 +9,8 @@
 //! web view.
 
 mod address;
+#[cfg(target_os = "windows")]
+mod alt_key;
 mod always_on;
 mod app_icon;
 mod brand;
@@ -17,6 +19,7 @@ mod background;
 mod bench;
 mod call_float;
 mod cache;
+mod comeback;
 mod cookies;
 mod cover;
 mod decoders;
@@ -38,9 +41,12 @@ mod notices;
 mod notices_mac;
 mod oauth_relay;
 mod popover;
+mod ownership;
 mod prepare;
 mod problem_report;
+mod processor;
 mod programs;
+mod ring;
 mod runners;
 #[cfg(target_os = "windows")]
 mod seen;
@@ -55,12 +61,14 @@ mod tray;
 mod updates;
 mod vitals;
 mod window_state;
+#[cfg(target_os = "windows")]
+mod windows_process;
 mod workspaces;
 
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -68,10 +76,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_positioner::{Position, WindowExt};
-use updates::update_check;
+use updates::{Update, update_check};
 
 // Native commands must refuse external reporting even when called directly.
 const FORK_PRIVACY: bool = true;
@@ -79,6 +86,7 @@ const FORK_PRIVACY: bool = true;
 const BUN_CRASH_ENV: [(&str, &str); 3] =
     [("DO_NOT_TRACK", "1"), ("BUN_ENABLE_CRASH_REPORTING", "0"), ("BUN_CRASH_REPORT_URL", "")];
 
+use comeback::Opens;
 use runners::{RunnerInfo, Runners};
 
 /// The app's windows besides the main one (the notch is its own, `notch.rs`): only the menu bar's popover. Everything
@@ -341,16 +349,27 @@ pub(crate) fn run_watched(
 
 /// Graceful quit: the children stop, then the app exits.
 pub(crate) fn begin_quit(app: AppHandle) {
-    leave(app, false);
+    leave(app, Then::Quit);
 }
 
-/// Quitting, or (`again`) reopening: once, the windows go at once (on a Mac the Dock icon with them), the children
-/// stop, then the app exits or opens anew.
-fn leave(app: AppHandle, again: bool) {
+#[derive(Clone, Copy, PartialEq)]
+enum Then {
+    Quit,
+    Reopen,
+    /// Reopens without coming in front of what the person has there (an update nobody asked for).
+    ReopenBehind,
+}
+
+/// Quitting, or reopening: once, the windows go at once (on a Mac the Dock icon with them), the children stop, then the
+/// app exits or opens anew.
+fn leave(app: AppHandle, then: Then) {
     let runners = app.state::<Runners>();
     if runners.is_quitting() {
         return;
     }
+    // Quit in the opening's first seconds: not the end that makes the next one draw without the graphics card.
+    #[cfg(target_os = "linux")]
+    cover::started(&app);
     if let Some(window) = app.get_window(main_window::LABEL) {
         window_state::remember(&window, false);
     }
@@ -362,10 +381,10 @@ fn leave(app: AppHandle, again: bool) {
     background::leaving(&app);
     std::thread::spawn(move || {
         stop_children(&app);
-        if again {
-            relaunch(&app);
-        } else {
+        if then == Then::Quit {
             app.exit(0);
+        } else {
+            relaunch(&app, then == Then::ReopenBehind);
         }
     });
 }
@@ -374,17 +393,20 @@ fn leave(app: AppHandle, again: bool) {
 /// gets a Dock icon of its own beside the one kept in the Dock, and the single-instance check may hand it back to
 /// the one quitting. Here a detached shell waits for this process to end, then opens the bundle without `-n`:
 /// LaunchServices starts it in the icon already there. Not in a bundle (a dev build): Tauri's own restart.
-fn relaunch(app: &AppHandle) {
+/// `behind`: LaunchServices leaves it in the background, and so does the app itself (`UPDATED_ARG`).
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+fn relaunch(app: &AppHandle, behind: bool) {
     #[cfg(target_os = "macos")]
     if let Some(bundle) = std::env::current_exe().ok().as_deref().and_then(bundle_of) {
         use std::os::unix::process::CommandExt;
-        let reopened = std::env::var_os(REOPENED_VAR).is_some();
+        let said = if behind { Some(UPDATED_ARG) } else { std::env::var_os(REOPENED_VAR).map(|_| REOPENED_ARG) };
         let spawned = Command::new("/bin/sh")
             .arg("-c")
             .arg(RELAUNCH_SCRIPT)
             .arg(bundle)
             .arg(std::process::id().to_string())
-            .args(relaunch_args(std::env::args(), reopened))
+            .arg(if behind { "-g" } else { "" })
+            .args(relaunch_args(std::env::args(), said))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -398,12 +420,13 @@ fn relaunch(app: &AppHandle) {
     app.restart();
 }
 
-/// `$0` the bundle, `$1` the pid to wait for (at most 30 s), the rest the app's arguments.
+/// `$0` the bundle, `$1` the pid to wait for (at most 30 s), `$2` an option of `open` or nothing, the rest the app's
+/// arguments.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const RELAUNCH_SCRIPT: &str = concat!(
-    r#"pid=$1; shift; i=0; "#,
+    r#"pid=$1; how=$2; shift 2; i=0; "#,
     r#"while kill -0 "$pid" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done; "#,
-    r#"exec /usr/bin/open "$0" --args "$@""#,
+    r#"exec /usr/bin/open $how "$0" --args "$@""#,
 );
 
 /// The `.app` a binary at `…/X.app/Contents/MacOS/x` belongs to.
@@ -417,15 +440,12 @@ fn bundle_of(exe: &Path) -> Option<std::path::PathBuf> {
         .then(|| bundle.to_path_buf())
 }
 
-/// The arguments the reopened app gets: its own (the program left out), `REOPENED_ARG` only for a person's Reopen.
-/// `open` hands the new app no environment of ours, so on macOS a Reopen is said with an argument.
+/// The arguments the reopened app gets: its own (the program left out), and `said`, what this reopening is
+/// (`REOPENED_ARG`, `UPDATED_ARG`), never carried on to the next. `open` hands the new app no environment of ours, so on
+/// macOS it is said with an argument.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn relaunch_args(args: impl Iterator<Item = String>, reopened: bool) -> Vec<String> {
-    let mut kept: Vec<String> = args.skip(1).filter(|a| a != REOPENED_ARG).collect();
-    if reopened {
-        kept.push(REOPENED_ARG.into());
-    }
-    kept
+fn relaunch_args(args: impl Iterator<Item = String>, said: Option<&str>) -> Vec<String> {
+    args.skip(1).filter(|a| a != REOPENED_ARG && a != UPDATED_ARG).chain(said.map(String::from)).collect()
 }
 
 #[tauri::command]
@@ -655,16 +675,10 @@ async fn autostart_set(app: AppHandle, on: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
-    app.notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show()
-        .map_err(|e| e.to_string())
+fn notify(app: AppHandle, title: String, body: String) {
+    notices::show(&app, notices::Notice::new(title, body));
 }
 
-/// The update being checked for or downloaded now: Cancel drops it (nothing is installed until it is whole).
 #[derive(Default)]
 struct UpdateDownload {
     busy: tauri::async_runtime::Mutex<()>,
@@ -693,7 +707,11 @@ async fn update_install(app: AppHandle, night: bool, idle: tauri::ipc::Channel<(
     // runner or a server still running: they stop first there (then the plugin's own cleanup, which this
     // replaces).
     let before_exit = app.clone();
-    let updater = updates::builder(&app)?
+    let mut builder = app.updater_builder();
+    if by_itself {
+        builder = builder.installer_arg("/S");
+    }
+    let updater = updates::builder(&builder)?
         .timeout(Duration::from_secs(30))
         // The plugin's requests never time out by themselves: a download that receives nothing for a minute
         // fails, while a slow one that still moves goes on (the limit resets on every read).
@@ -721,7 +739,7 @@ async fn update_install(app: AppHandle, night: bool, idle: tauri::ipc::Channel<(
             got += chunk as u64;
             // Once per percent, or per MB without a size: never once per chunk.
             let step = total.map_or(got / 1_048_576, |t| got * 100 / t.max(1));
-            if said != Some(step) {
+            if !by_itself && said != Some(step) {
                 said = Some(step);
                 let _ = progress.emit_to(app_layer::LABEL, UPDATE_PROGRESS_EVENT, (got, total));
             }
@@ -737,12 +755,17 @@ async fn update_install(app: AppHandle, night: bool, idle: tauri::ipc::Channel<(
     if let Ok(mut current) = download.abort.lock() {
         *current = None;
     }
-    let (update, bytes) = match done {
-        Ok(Ok(Some(found))) => found,
-        Ok(Ok(None)) => return Ok(false),
-        Ok(Err(e)) => return Err(e.to_string()),
-        Err(_) => return Err("cancelled".into()),
-    };
+    match done {
+        Ok(found) => found.map_err(|e| e.to_string()),
+        Err(_) => Err(CANCELLED.into()),
+    }
+}
+
+/// Installs it, stops the runners and the server here, and opens the new version, which starts its own.
+fn install_update(app: AppHandle, update: Update, bytes: Vec<u8>, by_itself: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    may_run(&app, &update, &bytes).map_err(|e| update_failed(&app, e.to_string()))?;
+    comeback::keep(&app, by_itself);
     // Ask for fresh runner state after signature verification. A stalled tray must never authorize a restart.
     if night {
         let (tx, rx) = mpsc::channel();
@@ -756,11 +779,131 @@ async fn update_install(app: AppHandle, night: bool, idle: tauri::ipc::Channel<(
         }
     }
     // Windows: the installer runs and the app ends here.
-    update.install(bytes).map_err(|e| e.to_string())?;
-    // The new app starts the server here's new version (`local_server`); one started at login stays in the
-    // background.
-    leave(app.clone(), true);
+    if let Err(e) = update.install(bytes) {
+        let e = update_failed(&app, e.to_string());
+        // Refused after all, with everything closed for it (`on_before_exit`): this version opens again as it was.
+        #[cfg(target_os = "windows")]
+        if app.state::<Runners>().is_shut_down() {
+            if let Ok(exe) = tauri::utils::platform::current_exe() {
+                let _ = Command::new(exe).arg(comeback::NOT_UPDATED_ARG).spawn();
+            }
+            std::process::exit(0);
+        }
+        comeback::forget(&app);
+        return Err(e);
+    }
+    leave(app, if by_itself { Then::ReopenBehind } else { Then::Reopen });
+    Ok(())
+}
+
+/// Whether Windows lets this installer run (a company's rule, an antivirus), found out before anything closes for it:
+/// it is started paused, and ended before it does anything.
+#[cfg(target_os = "windows")]
+fn may_run(app: &AppHandle, update: &Update, bytes: &[u8]) -> io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_SUSPENDED: u32 = 0x4;
+    // Named as the updater's own, which a rule may go by, in a folder `clear_old_installers` knows.
+    let named = format!("{}-{}", app.package_info().name, update.version);
+    let dir = std::env::temp_dir().join(format!("{named}{INSTALLER_DIR}paused"));
+    std::fs::create_dir_all(&dir)?;
+    let file = dir.join(format!("{named}-installer.exe"));
+    let ran = std::fs::write(&file, bytes)
+        .and_then(|()| Command::new(&file).creation_flags(CREATE_SUSPENDED).spawn())
+        .and_then(|mut paused| paused.kill().and_then(|()| paused.wait()));
+    let _ = std::fs::remove_dir_all(&dir);
+    ran.map(|_| ())
+}
+
+/// What the updater's folder for a downloaded installer has after the app's name and the version, before six letters
+/// or digits.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+const INSTALLER_DIR: &str = "-updater-";
+
+/// A folder the updater left in the temporary one: `agentes.chat-1.2.3-updater-aB3dE6`.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn is_installer_dir(name: &str, app: &str) -> bool {
+    let Some((version, end)) = name
+        .strip_prefix(app)
+        .and_then(|rest| rest.strip_prefix('-'))
+        .and_then(|rest| rest.rsplit_once(INSTALLER_DIR))
+    else {
+        return false;
+    };
+    version.starts_with(|c: char| c.is_ascii_digit())
+        && version.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+        && end.len() == 6
+        && end.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// The updater leaves each installer (over 100 MB) in the temporary folder. Those there at the start are done with, once
+/// the one that opened this version has had time to end.
+#[cfg(target_os = "windows")]
+fn clear_old_installers(app: &AppHandle) {
+    let name = app.package_info().name.clone();
+    std::thread::spawn(move || {
+        let Ok(entries) = std::fs::read_dir(std::env::temp_dir()) else { return };
+        let old: Vec<PathBuf> = entries
+            .flatten()
+            // A link to a folder isn't one here.
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .filter(|e| e.file_name().to_str().is_some_and(|n| is_installer_dir(n, &name)))
+            .map(|e| e.path())
+            .collect();
+        if old.is_empty() {
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(60));
+        for dir in old {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    });
+}
+
+/// Why an update failed, given back once it is in the app's log: without where on the disk, whose folders have the
+/// person's name.
+fn update_failed(app: &AppHandle, error: String) -> String {
+    if !matches!(error.as_str(), CANCELLED | ALREADY_DOWNLOADING) {
+        health::note(app, &format!("the update failed: {}", error.split(" at path ").next().unwrap_or_default()));
+    }
+    error
+}
+
+/// "Update and reopen": downloads the newer version, with its progress to the app's settings (the app layer), and
+/// installs it. `false`: nothing newer to install.
+#[tauri::command]
+async fn update_install(app: AppHandle) -> Result<bool, String> {
+    let found = download_update(&app, false).await.map_err(|e| update_failed(&app, e))?;
+    let Some((update, bytes)) = found else { return Ok(false) };
+    install_update(app.clone(), update, bytes, false)?;
     Ok(true)
+}
+
+/// The app updating itself downloads first and installs only once the popover looked again (`update_finish`), so a job
+/// that began meanwhile isn't cut. `false`: nothing newer to install, or nothing it can install unasked.
+#[tauri::command]
+async fn update_fetch(app: AppHandle) -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    if let Some(bundle) = std::env::current_exe().ok().as_deref().and_then(bundle_of) {
+        if !comeback::replaceable(&bundle) {
+            return Ok(false);
+        }
+    }
+    let found = download_update(&app, true).await.map_err(|e| update_failed(&app, e))?;
+    let any = found.is_some();
+    *app.state::<Updating>().fetched.lock().unwrap_or_else(|e| e.into_inner()) = found;
+    Ok(any)
+}
+
+/// Installs what `update_fetch` downloaded, or drops it. An update the person asked for meanwhile goes first.
+#[tauri::command]
+async fn update_finish(app: AppHandle, install: bool) -> Result<(), String> {
+    let updating = app.state::<Updating>();
+    let fetched = updating.fetched.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let asked = updating.going.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+    match fetched.filter(|_| install && !asked) {
+        Some((update, bytes)) => install_update(app.clone(), update, bytes, true),
+        None => Ok(()),
+    }
 }
 
 /// Set by a person's Reopen: the reopened app keeps the arguments it started with, `AUTOSTART_ARG` too, and opens its
@@ -768,12 +911,15 @@ async fn update_install(app: AppHandle, night: bool, idle: tauri::ipc::Channel<(
 const REOPENED_VAR: &str = "AGENTES_DESKTOP_REOPENED";
 /// The same, as the argument macOS's relaunch passes (`relaunch_args`): `open` doesn't carry the variable.
 const REOPENED_ARG: &str = "--reopened";
+/// macOS's relaunch after an update nobody asked for: the app doesn't come forward as it starts.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+const UPDATED_ARG: &str = "--updated";
 
 /// A person's Reopen: the runners and the server here finish their work first, as when quitting; then the app opens
 /// again, its windows shown.
 fn reopen(app: AppHandle) {
     std::env::set_var(REOPENED_VAR, "1");
-    leave(app, true);
+    leave(app, Then::Reopen);
 }
 
 /// The app's own file and its stamp (modified, size) at the start: an AppImage's (`APPIMAGE`), whose binary runs from a
@@ -812,6 +958,30 @@ fn reopen_if_replaced(app: &AppHandle) -> bool {
 /// A start at login stays in the background, unless a person's Reopen brought the app back with its arguments.
 fn started_at_login(mut args: impl Iterator<Item = String>, reopened: bool) -> bool {
     !reopened && args.any(|a| a == AUTOSTART_ARG)
+}
+
+/// What the app opens with.
+#[derive(Debug, PartialEq)]
+enum Launch {
+    /// No server chosen yet.
+    FirstRun,
+    /// The main window on the server open now, hidden when started at login: its page runs as it does closed to the
+    /// tray (conversations live, notifications, the badge), and opening the app shows it already loaded.
+    Window { shown: bool },
+    /// After an update nobody asked for: the window as it was, on the page it was on, or on the first run.
+    Back(Opens),
+    /// The same with no server chosen yet and no window on screen.
+    Nothing,
+}
+
+/// `back`: how the window was before an update nobody asked for.
+fn launch(chosen: bool, at_login: bool, back: Option<Opens>) -> Launch {
+    match (chosen, back) {
+        (false, Some(Opens::Hidden)) => Launch::Nothing,
+        (_, Some(opens)) => Launch::Back(opens),
+        (true, None) => Launch::Window { shown: !at_login },
+        (false, None) => Launch::FirstRun,
+    }
 }
 
 /// Preferences' Reopen now: a setting that only takes effect when the app starts (Compatibility mode).
@@ -893,6 +1063,7 @@ pub fn run() {
         .manage(deep_link::PendingLink::default())
         .manage(main_window::Bridge::default())
         .manage(notices::Notices::default())
+        .manage(ring::Ringing::default())
         .manage(workspaces::Workspaces::default())
         .manage(app_layer::Layer::default())
         .manage(main_window::HealthPublished::default())
@@ -904,7 +1075,7 @@ pub fn run() {
         .manage(window_state::LastSaved::default())
         .manage(call_float::Floating::default())
         .manage(prepare::Resumed::default())
-        .manage(UpdateDownload::default())
+        .manage(Updating::default())
         // Each command is marked as it starts: a main thread that stops answering is logged with it (health.rs).
         .invoke_handler(health::marked(tauri::generate_handler![
             runners_list,
@@ -929,6 +1100,9 @@ pub fn run() {
             update_check,
             update_idle,
             update_install,
+            update_fetch,
+            update_finish,
+            comeback::update_moment,
             update_cancel,
             notch_set,
             notch_info,
@@ -956,6 +1130,7 @@ pub fn run() {
             local_server::local_server_restore,
             local_server::local_server_erase,
             local_server::local_server_new_folder,
+            local_server::local_server_keep_folder,
             local_server::keep_running,
             local_server::open_system_settings,
             local_server::local_server_diagnostics,
@@ -1023,12 +1198,19 @@ pub fn run() {
             servers::load(&handle);
             // The tray's words, and whether the site may notify, as the popover said them last.
             menus::recall(&handle);
+            runners::settle(&handle);
             tray::create(&handle)?;
             bench::step("tray");
             #[cfg(target_os = "macos")]
             if let Some(ns) = handle.get_webview_window("popover").and_then(|w| w.ns_window().ok()) {
                 keep_out_of_window_list(ns);
             }
+            #[cfg(target_os = "windows")]
+            if let Some(popover) = handle.get_window("popover") {
+                alt_key::attach(&popover);
+            }
+            #[cfg(target_os = "windows")]
+            clear_old_installers(&handle);
             // The server here first (reads one small JSON file; migrates its address before the window opens and
             // starts the local server early if configured).
             local_server::load(&handle);
@@ -1069,7 +1251,7 @@ pub fn run() {
             popover::start(&handle, opens_site);
             // The last opening with the graphics card never painted: this one draws without it, and the app's
             // settings say so (when they next open, after a start at login).
-            if graphics::fall_back(&handle) && !at_login {
+            if graphics::fall_back(&handle) && !unasked {
                 let _ = app_layer::show(&handle, app_layer::Route::settings(Some(app_layer::Section::App), None));
             }
             // The app icon picked on this computer (ADR 0179); `main_window::build` already applied it when opened.
@@ -1088,10 +1270,11 @@ pub fn run() {
             }
             // Every server's workspaces, for the site's menu and Preferences (ADR 0154).
             workspaces::start(&handle);
-            main_window::stop_from_notices(&handle);
             bench::setup_done(&handle);
             Ok(())
         });
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(!std::env::args().any(|a| a == UPDATED_ARG));
     // After long in the background macOS may end a window's page to free memory, which leaves it blank:
     // it loads again (the site opens from the disk cache, so it is back at once).
     #[cfg(target_os = "macos")]
@@ -1111,6 +1294,7 @@ pub fn run() {
     let app = builder
         .build(context)
         .expect("error while building agentes.chat");
+    notices::listen(app.handle());
 
     app.run(|app, event| match event {
         RunEvent::ExitRequested { api, .. } => {
@@ -1165,12 +1349,14 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             }
         }
         WindowEvent::Focused(true) if window.label() == main_window::LABEL => {
+            ring::focused(window.app_handle(), true);
             main_window::focused(window.app_handle());
             // The window came back (maybe from System Settings): this computer's essentials again (ADR 0265 §7).
             always_on::on_front(window.app_handle());
             title_bar::focused(window.app_handle(), true);
         }
         WindowEvent::Focused(false) if window.label() == main_window::LABEL => {
+            ring::focused(window.app_handle(), false);
             main_window::keep_lights(window.app_handle());
             title_bar::focused(window.app_handle(), false);
         }
@@ -1179,6 +1365,7 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             // background (background.rs).
             api.prevent_close();
             if window.label() == main_window::LABEL {
+                ring::taken(window.app_handle());
                 window_state::remember(window, false);
                 // Settings and sheets end with the window (a setup on screen too, `prepare.rs`); the first run stays
                 // in it, its setup going on (Cancel stops it), and opening the app brings it back.
@@ -1243,6 +1430,28 @@ mod tests {
     }
 
     #[test]
+    fn a_start_at_login_loads_the_page_in_a_hidden_window() {
+        assert_eq!(launch(true, false, None), Launch::Window { shown: true });
+        assert_eq!(launch(true, true, None), Launch::Window { shown: false });
+        assert_eq!(launch(false, false, None), Launch::FirstRun);
+        assert_eq!(launch(false, true, None), Launch::FirstRun);
+    }
+
+    #[test]
+    fn after_an_update_nobody_asked_for_the_window_is_as_it_was() {
+        // Whether the app first started at login says nothing of how its window was since.
+        for at_login in [false, true] {
+            for opens in [Opens::Behind, Opens::Minimized, Opens::Hidden] {
+                assert_eq!(launch(true, at_login, Some(opens)), Launch::Back(opens));
+            }
+            assert_eq!(launch(false, at_login, Some(Opens::Hidden)), Launch::Nothing);
+            for opens in [Opens::Behind, Opens::Minimized] {
+                assert_eq!(launch(false, at_login, Some(opens)), Launch::Back(opens));
+            }
+        }
+    }
+
+    #[test]
     fn only_another_file_in_the_apps_place_is_a_newer_version() {
         let at = |secs: u64, len: u64| Some((SystemTime::UNIX_EPOCH + Duration::from_secs(secs), len));
         assert!(!newer_on_disk(at(10, 5), at(10, 5)));
@@ -1250,6 +1459,27 @@ mod tests {
         assert!(newer_on_disk(at(10, 5), at(10, 6)));
         assert!(!newer_on_disk(at(10, 5), None));
         assert!(!newer_on_disk(None, at(10, 5)));
+    }
+
+    #[test]
+    fn only_the_updaters_own_folders_are_cleared() {
+        let ours = |name: &str| is_installer_dir(name, "agentes.chat");
+        assert!(ours("agentes.chat-0.9.91-updater-XeubAf"));
+        assert!(ours("agentes.chat-1.0.0-beta.2+7-updater-a1B2c3"));
+        for other in [
+            "agentes.chat",
+            "agentes.chat-0.9.91-updater-",
+            "agentes.chat-0.9.91-updater-XeubAf7",
+            "agentes.chat-0.9.91-updater-Xeub_f",
+            "agentes.chat-0.9.91-backup-XeubAf",
+            "agentes.chat-notes-updater-XeubAf",
+            "agentes.chat-0.9 91-updater-XeubAf",
+            "agentes.chatter-0.9.91-updater-XeubAf",
+            "other-0.9.91-updater-XeubAf",
+            "my agentes.chat-0.9.91-updater-XeubAf",
+        ] {
+            assert!(!ours(other), "{other}");
+        }
     }
 
     #[test]
@@ -1265,11 +1495,14 @@ mod tests {
     #[test]
     fn a_relaunch_keeps_the_arguments_and_says_a_reopen_once() {
         let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>().into_iter();
-        assert_eq!(relaunch_args(args(&["agentes-chat", AUTOSTART_ARG]), false), vec![AUTOSTART_ARG]);
-        assert_eq!(relaunch_args(args(&["agentes-chat", AUTOSTART_ARG]), true), vec![AUTOSTART_ARG, REOPENED_ARG]);
+        let reopened = Some(REOPENED_ARG);
+        assert_eq!(relaunch_args(args(&["agentes-chat", AUTOSTART_ARG]), None), vec![AUTOSTART_ARG]);
+        assert_eq!(relaunch_args(args(&["agentes-chat", AUTOSTART_ARG]), reopened), vec![AUTOSTART_ARG, REOPENED_ARG]);
         // An update after a Reopen is no Reopen: the argument isn't carried on.
-        assert_eq!(relaunch_args(args(&["agentes-chat", REOPENED_ARG]), false), Vec::<String>::new());
-        assert_eq!(relaunch_args(args(&["agentes-chat", REOPENED_ARG]), true), vec![REOPENED_ARG]);
+        assert_eq!(relaunch_args(args(&["agentes-chat", REOPENED_ARG]), None), Vec::<String>::new());
+        assert_eq!(relaunch_args(args(&["agentes-chat", REOPENED_ARG]), reopened), vec![REOPENED_ARG]);
+        assert_eq!(relaunch_args(args(&["agentes-chat", REOPENED_ARG]), Some(UPDATED_ARG)), vec![UPDATED_ARG]);
+        assert_eq!(relaunch_args(args(&["agentes-chat", UPDATED_ARG]), reopened), vec![REOPENED_ARG]);
     }
 
     #[test]

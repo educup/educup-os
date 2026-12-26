@@ -1,7 +1,7 @@
 import type { OfficePreview } from "@agenteschat/client";
 import { formatBytes } from "@agenteschat/client/lib/files";
 import { isolatedPage } from "@agenteschat/client/lib/isolated-page";
-import { Button, EmptyState, Icon, type IconName, Logo, SkeletonList } from "@agenteschat/ui";
+import { Button, EmptyState, Icon, type IconName, Logo, Notice, SkeletonList } from "@agenteschat/ui";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import "./public-drive.css";
@@ -129,13 +129,46 @@ function FileView({ entry, url }: { entry: Entry; url: string }) {
 }
 
 /** A read-only, anonymous tree. Its navigation never puts file names or workspace paths into the address bar. */
-export function PublicDrive({ code }: { code: string }) {
-  const api = `/api/public-drive/${code}`;
-  const data = usePublicData<Listing>(code ? api : null);
-  return <PublicDriveListing key={code} api={api} data={code ? data : null} />;
+export interface PublicServer {
+  /** The product's name, or that of the registered host the page is on. */
+  product: string;
+  /** Someone reads reports here: Report is offered. */
+  report: boolean;
+}
+function PublicNotice({ code, server }: { code: string; server: PublicServer }) {
+  const { t } = useTranslation();
+  return (
+    <Notice tone="warn" role="note" className="public-drive__notice">
+      {t("publicLink.notice", { product: server.product })}
+      {server.report && (
+        <>
+          {" "}
+          <a className="ac-link public-drive__report" href={`/report${code ? `#${code}` : ""}`}>
+            {t("publicLink.report")}
+          </a>
+        </>
+      )}
+    </Notice>
+  );
 }
 
-export function PublicDriveListing({ api, data }: { api: string; data: Listing | null | undefined }) {
+export function PublicDrive({ code, server }: { code: string; server: PublicServer }) {
+  const api = `/api/public-drive/${code}`;
+  const data = usePublicData<Listing>(code ? api : null);
+  return <PublicDriveListing key={code} code={code} server={server} api={api} data={code ? data : null} />;
+}
+
+export function PublicDriveListing({
+  api,
+  data,
+  server,
+  code = "",
+}: {
+  api: string;
+  data: Listing | null | undefined;
+  server?: PublicServer;
+  code?: string;
+}) {
   const { t, i18n } = useTranslation();
   const [path, setPath] = useState<string[]>([]);
   const [chosen, choose] = useState<Entry | null>(null);
@@ -169,6 +202,7 @@ export function PublicDriveListing({ api, data }: { api: string; data: Listing |
   const url = `${api}/${opened?.key}`;
   return (
     <main className="public-drive">
+      {server && <PublicNotice server={server} code={code} />}
       <header className="public-drive__header">
         <Logo className="public-drive__brand" size={24} />
         {!data.single && (opened || path.length > 0) && (

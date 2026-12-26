@@ -30,9 +30,13 @@ const WORKSPACE_SWITCH = "the workspace's own CAPTCHA switch and cancellation co
 const PUBLIC_LINK = "the person changes or revokes an existing public URL in Share (ADR 0300)";
 const WIKI_GIT_SYNC =
   "a manager controls publication to the repository and reviews competing versions in the app (ADR 0340)";
+const HELD_EMAIL = "Spam of an agent's email: a person alone looks at an email held there and lets it out (ADR 0333)";
+const AGENTS_PAUSE =
+  "an admin's own switch over every agent, pressed in the task manager: no program or agent stops or starts them all (ADR 0340)";
 const PLUMBING = "the app's own plumbing: telemetry, vitals, previews, problem reports, parsing helpers";
 const UPLOAD = "takes a file the person uploads from their device";
 const INSTALL = "install-level settings of the server (self-hosted), not a workspace's";
+const OWN_SUMMARY = "a summary the app shows one person alone: asked in the chat, any agent sums it up there";
 const OWN_WORDS = "the person's own words in the chat: Lodi speaks as itself, never as the person";
 // EducUp fork (DIVERGENCE.md): an administrator's hold on a member's personal agent (ADR 0283 §9).
 const OWNER_PRIVATE =
@@ -71,6 +75,14 @@ const LODI_APP_ONLY: Record<string, string> = {
   "PUT /uploads/:uploadId/parts/:number": "bytes from a device, in parts",
   "POST /uploads/:uploadId/finish": "bytes from a device, in parts",
   "DELETE /uploads/:uploadId": "bytes from a device, in parts",
+  "POST /agents/:agentId/email/read": SCREEN_STATE,
+  "POST /agents/:agentId/email/threads/:threadId/read": SCREEN_STATE,
+  "DELETE /agents/:agentId/email/threads/:threadId/read": SCREEN_STATE,
+  "POST /agents/:agentId/email/threads/:threadId/spam": HELD_EMAIL,
+  "DELETE /agents/:agentId/email/threads/:threadId/spam": HELD_EMAIL,
+  "POST /agents/:agentId/email/threads/:threadId/items/:itemId/release": HELD_EMAIL,
+  "POST /agents-pause": AGENTS_PAUSE,
+  "DELETE /agents-pause": AGENTS_PAUSE,
   "PUT /captcha": WORKSPACE_SWITCH,
   "POST /captcha/:attemptId/cancel": WORKSPACE_SWITCH,
   "POST /api/app/account/email": PROVES_WHO,
@@ -103,6 +115,9 @@ const LODI_APP_ONLY: Record<string, string> = {
   "PATCH /api/app/me/surface-links/:id/nudge": PROVES_WHO,
   "PUT /api/app/me/surface-links/:id/workspace": PROVES_WHO,
   "POST /api/app/github-link-undo": PROVES_WHO,
+  "POST /api/app/me/meeting-google": PROVES_WHO,
+  "DELETE /api/app/me/meeting-google": PROVES_WHO,
+  "POST /api/app/me/meeting-google/skip": PROVES_WHO,
   "DELETE /api/app/account": EMAIL_CODE,
   "DELETE /api/app/account/deletion": EMAIL_CODE,
   "POST /api/app/account/deletion/code": EMAIL_CODE,
@@ -239,6 +254,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "PUT /agents/:agentId/coding": AT_THE_SCREEN,
   "POST /agents/:agentId/coding/projects": AT_THE_SCREEN,
   "POST /coding-tasks/:id": AT_THE_SCREEN,
+  "POST /coding-tasks/:id/merge": AT_THE_SCREEN,
   // The computer's owner enters the Wire code and controls disconnection in the app (ADR 0323).
   "POST /maestri": AT_THE_SCREEN,
   "DELETE /maestri/:id": AT_THE_SCREEN,
@@ -276,11 +292,11 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /channels/:channelId/meetings": AT_THE_SCREEN,
   "POST /meetings/:meetingId/leave": AT_THE_SCREEN,
   "POST /meetings/:meetingId/again": CARD_TAP,
-  "POST /meetings/:meetingId/asks/:askId": CARD_TAP,
   "PUT /meetings/:meetingId/file": AT_THE_SCREEN,
   "POST /meeting-invites/:inviteId": CARD_TAP,
   "POST /calls/:callId/recap/tasks": CARD_TAP,
   "PUT /artifacts/:artifactId/stills": AT_THE_SCREEN,
+  "PUT /calls/:callId/agent-call": CARD_TAP,
   "PUT /artifacts/:artifactId/wave": AT_THE_SCREEN,
   "POST /blocks/:artifactId/draw": AT_THE_SCREEN,
   "PUT /blocks/:artifactId/state": AT_THE_SCREEN,
@@ -440,9 +456,11 @@ const LODI_APP_ONLY: Record<string, string> = {
   "DELETE /api/app/speech-key": INSTALL,
   "DELETE /api/app/github-app/settings": INSTALL,
   "POST /storage/migrate": INSTALL,
+  "POST /channels/:channelId/summary": OWN_SUMMARY,
   "POST /channels/:channelId/messages": OWN_WORDS,
   "POST /dms": OWN_WORDS,
   "POST /threads": OWN_WORDS,
+  "POST /messages/:messageId/restore": OWN_WORDS,
   "POST /messages/:messageId/correction": OWN_WORDS,
   "DELETE /messages/:messageId": OWN_WORDS,
   "PATCH /messages/:messageId": OWN_WORDS,
@@ -504,9 +522,11 @@ const LODI_GAPS: Record<string, string> = {
   "PUT /agents/:agentId/repositories": AGENT_PAGE,
   "DELETE /agents/:agentId/secrets/:name": AGENT_PAGE,
   "POST /agents/:agentId/unarchive": AGENT_PAGE,
+  "POST /agents/:agentId/approval-rules": AGENT_PAGE,
   "DELETE /agents/:agentId/approval-rules/:ruleId": AGENT_PAGE,
   "POST /agent-setup": AGENT_PAGE,
   "POST /agents": AGENT_PAGE,
+  "POST /agents/:agentId/duplicate": AGENT_PAGE,
   "POST /agents/:agentId/audience/mail-loss": AGENT_PAGE,
   "DELETE /agents/:agentId/holds/:holdId": AGENT_PAGE,
   "PUT /agents/:agentId/notebook": AGENT_PAGE,
@@ -717,6 +737,7 @@ const LODI: Record<string, string> = {
   "PUT /agent-lines": "propose_settings_change",
   "PUT /agents/:agentId/skills": "propose_settings_change",
   "POST /agents/:agentId/usage-queue/cancel": `${ACTION}stop_work`,
+  "POST /agents/:agentId/usage-queue/retry": `${ACTION}continue_work`,
   "POST /runs/:runId/cancel": `${ACTION}stop_work`,
   "POST /runs/:runId/continue": `${ACTION}continue_work`,
   "POST /task-manager/continue": `${ACTION}continue_work`,

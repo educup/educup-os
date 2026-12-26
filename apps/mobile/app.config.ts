@@ -29,6 +29,11 @@ const variant = process.env.APP_VARIANT ?? "production";
 // EducUp OS keeps both store versions aligned with desktop. Store build numbers remain independent.
 const platform = process.env.APP_PLATFORM ?? process.env.EAS_BUILD_PLATFORM;
 const version = platform === "android" ? versions.android : versions.ios;
+/**
+ * Whether a call rings over the lock screen on Android (ADR 0298): Google Play wants its use declared before a build
+ * may ask for it (`USE_FULL_SCREEN_INTENT`). Without it a call rings as a banner. `true` once production's is.
+ */
+const RINGS_FULL_SCREEN = variant === "preview";
 const suffix = variant === "production" ? "" : `.${variant}`;
 const appId = process.env.APP_ID || "io.educup.os";
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "https://os.educup.io";
@@ -72,6 +77,7 @@ export const APP_LINK_PATTERNS = [
   "/org/*/members",
   "/org/*/settings",
   "/org/*/settings/account",
+  "/org/*/settings/appearance",
   "/org/*/settings/notifications",
   "/org/*/settings/links",
   "/org/*/settings/apps",
@@ -153,6 +159,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       backgroundColor: brand.color,
     },
     predictiveBackGestureEnabled: false,
+    ...(RINGS_FULL_SCREEN ? { permissions: ["android.permission.USE_FULL_SCREEN_INTENT"] } : {}),
     // Never read the phone's photos: the image picker is Android's photo picker and Salvar em Fotos only adds
     // (MediaStore needs no permission for it). Google Play asks a justification for the media reads, so keep them out
     // even if a library's manifest brings them. Playing in the background is wanted (a voice message, an audio file or
@@ -165,6 +172,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // Location only while in use (expo-location below): never in the background, never as a foreground service.
       "android.permission.ACCESS_BACKGROUND_LOCATION",
       "android.permission.FOREGROUND_SERVICE_LOCATION",
+      // Nor from a library's manifest, while it isn't declared.
+      ...(RINGS_FULL_SCREEN ? [] : ["android.permission.USE_FULL_SCREEN_INTENT"]),
     ],
     intentFilters: [
       {
@@ -206,7 +215,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         imageWidth: 120,
         resizeMode: "contain",
         backgroundColor: "#ffffff",
-        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#0f0f0e" },
+        dark: { image: "./assets/images/splash-icon.png", backgroundColor: "#000000" },
       },
     ],
     [

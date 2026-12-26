@@ -59,13 +59,13 @@ export const DESKTOP_CLOSE = {
 export function desktopCloseState(
   code: number,
   reason = "",
-  o: { preview?: boolean } = {},
+  o: { preview?: boolean; tile?: boolean } = {},
 ): { state: DesktopViewState; retry: DesktopRetry; full?: true } {
   const next = closeState(code, reason);
   if (!o.preview) return next;
   // The screen isn't running, and a card never starts it.
   if (code === DESKTOP_CLOSE.refused && reason === "desktop_off") return { state: "ended", retry: "never" };
-  return next.state === "connecting" ? next : { ...next, retry: "never" };
+  return next.state === "connecting" || (o.tile && next.state === "busy") ? next : { ...next, retry: "never" };
 }
 
 function closeState(code: number, reason: string): { state: DesktopViewState; retry: DesktopRetry; full?: true } {

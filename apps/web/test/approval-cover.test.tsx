@@ -43,7 +43,7 @@ describe("Configurações › Você › Aprovações (ADR 0139)", () => {
     expect(section().queryByRole("switch", { name: "Merge, deploy e outras ações de risco" })).toBeNull();
     expect(section().getByText(/Sempre com você: dinheiro/)).toBeTruthy();
 
-    await pick("Pessoa", joao(state));
+    await pick("Aprova por mim", joao(state));
     expect(last(state, "approvals.setCover")).toEqual([
       ORG_ID,
       { userId: "u-joao", mode: "while_out", risky: false, endsAt: null },
@@ -54,7 +54,7 @@ describe("Configurações › Você › Aprovações (ADR 0139)", () => {
     await pick("Quando", "Sempre");
     expect(last(state, "approvals.setCover")?.[1]).toMatchObject({ mode: "always", risky: true });
 
-    await pick("Pessoa", "Ninguém");
+    await pick("Aprova por mim", "Ninguém");
     expect(last(state, "approvals.endCover")).toEqual([ORG_ID, state.me?.user.id]);
   });
 

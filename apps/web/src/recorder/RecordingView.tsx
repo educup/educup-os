@@ -18,6 +18,7 @@ import {
 } from "@agenteschat/client";
 import { RECORDER_STOP, type RecorderClient, RecorderRefused } from "@agenteschat/client/calls/recorder";
 import { applyFaceEvent, FACE_IDLE } from "@agenteschat/client/lib/call-faces";
+import { GONE } from "@agenteschat/client/lib/call-seat";
 import { type CallMember, createCallStore, receiveCaption, useCallSnapshot } from "@agenteschat/client/lib/call-store";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
@@ -90,7 +91,7 @@ function RecorderCalls({
 }: {
   session: RecorderSession;
   client: RecorderClient;
-  /** A member the directory doesn't know joined: the session again, for their name and face. */
+  /** Someone the directory doesn't know rings or joined: the session again, for their name and face. */
   onSession: () => void;
   children: ReactNode;
 }) {
@@ -132,10 +133,16 @@ function RecorderCalls({
       captionsOn: captions,
       micOn: false,
     });
+    const named = (drawn: { id: string }[]) => {
+      if (drawn.some((p) => !known.current.has(p.id))) refresh.current();
+    };
     const stop = new AbortController();
     void client.events((event) => {
       if (event.type === RECORDER_STOP) return end();
       applyCallEvent(qc, orgId, event);
+      // Whoever is brought in has a tile from their first ring, long before the room has them.
+      const seats = (event as { call?: CallView }).call?.participants ?? [];
+      named(seats.filter((p) => !GONE.has(p.state)));
       if (event.type === "call.ended") end();
       for (const listener of listeners) listener(event);
     }, stop.signal);
@@ -148,7 +155,7 @@ function RecorderCalls({
       on: {
         members: (members: CallMember[]) => {
           store.set({ members });
-          if (members.some((m) => !known.current.has(m.id))) refresh.current();
+          named(members);
         },
         face: (identity: string, event: Parameters<typeof applyFaceEvent>[1]) =>
           store.set((s) => ({
@@ -212,6 +219,8 @@ function RecorderCalls({
       retryMic: () => {},
       clearEnded: () => {},
       ringing: null,
+      openRing: async () => false,
+      silenceRing: () => {},
       decline: () => {},
       answer: async () => {},
       attachVideo: videos.attach,

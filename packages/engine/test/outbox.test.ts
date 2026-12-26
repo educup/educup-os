@@ -816,7 +816,7 @@ test("a workspace holds at most its cap of a lane while another one has jobs due
   expect(alone).toHaveLength(50);
 });
 
-test("createOutboxPump: a workspace's burst takes a quarter of a lane while another workspace waits", async () => {
+test("createOutboxPump: a workspace's burst takes the free slots but a quarter of the lane, kept for the others", async () => {
   expect([1, 8, 9, 16, 48].map(workspaceCapOf)).toEqual([2, 2, 3, 4, 12]);
   const [other] = await db.insert(schema.organizations).values({ name: "Globex" }).returning();
   const otherOrg = other?.id ?? "";
@@ -831,16 +831,48 @@ test("createOutboxPump: a workspace's burst takes a quarter of a lane while anot
   const held = new Promise<void>((r) => {
     release = r;
   });
+  const handlers = { "agent_run.execute": () => held };
+  const slots = { workerId: "w", maxInFlight: 20, quickSlots: 4 };
+  const running = async (org: string) =>
+    (await rows()).filter((r) => r.status === "processing" && r.orgId === org).length;
+  // A cap the operator set holds, however many of the 16 long slots are free.
+  const capped = createOutboxPump(db, handlers, { ...slots, maxPerWorkspace: 4 });
+  expect(await capped.pump()).toBe(6);
+  expect([await running(orgId), await running(otherOrg)]).toEqual([4, 2]);
+  expect(await capped.pump()).toBe(0);
+  // By default the burst goes past its share, up to the last 4 free slots.
+  const pump = createOutboxPump(db, handlers, slots);
+  expect(await pump.pump()).toBe(12);
+  expect(await running(orgId)).toBe(16);
+  expect(await pump.pump()).toBe(0);
+  // The other workspace's next runs start at once in those, up to its own share.
+  for (let i = 0; i < 4; i++) await enqueue(db, { orgId: otherOrg, kind: "agent_run.execute", payload: { i } });
+  expect(await pump.pump()).toBe(2);
+  expect(await running(otherOrg)).toBe(4);
+  release();
+  await capped.idle();
+  await pump.idle();
+});
+
+test("createOutboxPump: a burst keeps the others' slots free past the quick jobs that took long ones", async () => {
+  const [other] = await db.insert(schema.organizations).values({ name: "Globex" }).returning();
+  const otherOrg = other?.id ?? "";
+  const run = (org: string) => ({ orgId: org, kind: "agent_run.execute", payload: {} });
+  for (let i = 0; i < 8; i++) await enqueue(db, { orgId, kind: "message.posted", payload: { i } });
+  await db.insert(schema.outbox).values([run(otherOrg), ...Array.from({ length: 100 }, () => run(orgId))]);
+  let release: () => void = () => {};
+  const held = new Promise<void>((r) => {
+    release = r;
+  });
   const pump = createOutboxPump(
     db,
-    { "agent_run.execute": () => held },
+    { "agent_run.execute": () => held, "message.posted": () => held },
     { workerId: "w", maxInFlight: 20, quickSlots: 4 },
   );
-  // 16 long slots: 4 for the burst's workspace, the other's 2 at once.
-  expect(await pump.pump()).toBe(6);
-  const running = (await rows()).filter((r) => r.status === "processing");
-  expect(running.filter((r) => r.orgId === orgId)).toHaveLength(4);
-  expect(running.filter((r) => r.orgId === otherOrg)).toHaveLength(2);
+  // 8 quick jobs, then runs in the 12 slots left but 4.
+  expect(await pump.pump()).toBe(16);
+  for (let i = 0; i < 3; i++) await enqueue(db, run(otherOrg));
+  expect(await pump.pump()).toBe(3);
   release();
   await pump.idle();
 });
@@ -891,19 +923,20 @@ test("workspaces take turns however long one workspace's backlog is", async () =
   expect(claimed.map((j) => j.orgId).sort()).toEqual([orgId, otherOrg].sort());
 }, 30_000);
 
-test("a worker process leaves a push to the app, the one process that knows who has the app open", async () => {
+test("a worker process leaves the app what only it knows: who has it open, and what it holds open for a call", async () => {
   await enqueue(db, job("push.send", { runAt: at(-60_000) }));
+  await enqueue(db, job("call.ai", { runAt: at(-60_000) }));
   await enqueue(db, job("message.posted"));
   const worker = createOutboxPump(
     db,
-    { "message.posted": async () => {} },
+    { "message.posted": async () => {}, "push.send": async () => {}, "call.ai": async () => {} },
     { workerId: "worker", skipKinds: APP_JOB_KINDS },
   );
   expect(await worker.pump()).toBe(1);
   await worker.idle();
-  // Its quick lane doesn't count the push it leaves, due a minute ago, as waiting.
+  // Its quick lane doesn't count what it leaves, due a minute ago, as waiting.
   expect((await worker.tune()).waits.quick).toBeLessThan(30_000);
-  expect((await claimJobs(db, { workerId: "app" })).map((j) => j.kind)).toEqual(["push.send"]);
+  expect((await claimJobs(db, { workerId: "app" })).map((j) => j.kind).sort()).toEqual(["call.ai", "push.send"]);
 });
 
 // Locks between connections: a real server only (`TEST_DATABASE_URL`); PGlite is one connection.

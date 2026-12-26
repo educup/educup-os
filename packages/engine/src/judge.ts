@@ -27,7 +27,8 @@ import type { ToolContext } from "./tools/types";
  * TypeSafe Jev answers when the installation has its key (fast, cheap, calibrated);
  * otherwise, or when it fails, the org's small model answers through the
  * Model Gateway with structured output. Images and `box` need Jev (its vision
- * model): the small model refuses them. Never used to grant anything.
+ * model): the small model refuses them. It grants nothing, but for one thing: it may confirm that a person's own typed
+ * words asked for an action that person may approve (`context/asked-to-do.ts`, ADR 0338).
  */
 export type JudgeQuestion =
   | { type: "noul"; instructions: string | Record<string, unknown>; criteria: { true: string; false: string } }
@@ -89,6 +90,11 @@ export interface JudgeRequest {
    * (or an instruction) where the image belongs, and every one must be used. Jev only.
    */
   images?: Record<string, JudgeImage>;
+  /**
+   * Asked for whoever runs the server, not for the workspace (`context/asked-measure.ts`): only Jev answers, and its cost
+   * is the server's (`recordExternalUsage`).
+   */
+  forServer?: true;
   /** Its own wait for Jev (ms), when the caller can wait longer or must wait less than the judge's default. */
   timeoutMs?: number;
   /** Told the tokens the call read and wrote, cached ones included, once the judge has them. */
@@ -221,6 +227,7 @@ export function createJevJudge(options: {
         inputTokens,
         outputTokens: body.usage?.output_tokens ?? 0,
         costNanoUsd: jevCostOf(body.usage),
+        forServer: request.forServer,
       })
       .catch(() => {});
     if (body.refused) throw withJudgeCall(jevModelRefused(), body.model ?? model, provider);
@@ -413,7 +420,7 @@ export function createLlmJudge(deps: {
     name: "llm",
     async ask(request) {
       refuseConfidential(request);
-      if (request.calibrated) throw new Error("judge: a calibrated judge is required (no Jev)");
+      if (request.calibrated || request.forServer) throw new Error("judge: a calibrated judge is required (no Jev)");
       if (judgeSeesImages(request)) throw new Error("judge: images and boxes need Jev");
       const model = await deps.resolveModel(request.orgId, request.sources);
       if (!model) throw new Error("judge: no small model on this workspace's keys");
@@ -551,7 +558,7 @@ export function withJudgeFallback(primary: Judge, fallback: Judge, primaryOn: ()
       try {
         return await primary.ask(request);
       } catch (error) {
-        if (request.calibrated) throw error;
+        if (request.calibrated || request.forServer) throw error;
         return fallback.ask(request).catch((second: unknown) => {
           throw judgeCallOf(second).judge_model ? second : error;
         });

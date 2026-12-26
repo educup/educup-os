@@ -1,13 +1,21 @@
 import { and, desc, eq, inArray, isNull, lt, schema, sql } from "@agenteschat/db";
 import { isConfidential } from "./confidential";
 import { getChannelCached } from "./context";
-import { type ContextDeps, isTrustedMessage, resolveSummaryWithSources, threadHistory } from "./context/summaries";
+import {
+  type ContextDeps,
+  isTrustedMessage,
+  resolveSummaryWithSources,
+  stillAsRead,
+  threadHistory,
+} from "./context/summaries";
 import { isPersonalDm } from "./dms";
 import type { EndpointSources } from "./endpoint-sources";
 import { publishChannelEvent } from "./events";
+import { withForwarded } from "./forwarded";
 import { mediaOf } from "./media";
-import { replyExcerpt } from "./messages";
+import { holdsThreadSql, replyExcerpt } from "./messages";
 import { visibleMessageSql } from "./personal-agents/activity";
+import { followThreadName } from "./threads";
 import { neutralizeUntrusted } from "./untrusted";
 
 const { messages, threads, users, agents } = schema;
@@ -99,7 +107,7 @@ type Row = typeof messages.$inferSelect;
 /**
  * A root and its latest replies (oldest first), each a line the model reads: who said it and what. `earlier`: a root
  * with no replies is read after the main timeline's messages just before it (a short ask names nothing on its own).
- * `askId`: the message an agent works on, marked "[the ask]".
+ * `askId`: the message an agent works on, marked "[the ask]". A deleted root says nothing: its thread is its replies.
  */
 async function conversationLines(db: ContextDeps["db"], orgId: string, root: Row, earlier = false, askId?: string) {
   const replies = (
@@ -139,7 +147,8 @@ async function conversationLines(db: ContextDeps["db"], orgId: string, root: Row
             .limit(ASSESS_EARLIER)
         ).reverse()
       : [];
-  const all = [...before, root, ...replies];
+  const inThread = root.deletedAt ? replies : [root, ...replies];
+  const all = [...before, ...inThread];
   const userIds = [...new Set(all.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
   const agentIds = [...new Set(all.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])))];
   const names = new Map<string, string>();
@@ -163,12 +172,12 @@ async function conversationLines(db: ContextDeps["db"], orgId: string, root: Row
   // A GIF or a sticker alone says what it was (never a GIF's title: outside text, ADR 0091).
   const said = (m: Row) => {
     const kind = mediaOf(m.meta)?.kind;
-    return replyExcerpt(m.body, ASSESS_EXCERPT) || (kind ? MEDIA_WORDS[kind] : "");
+    return replyExcerpt(withForwarded(m), ASSESS_EXCERPT) || (kind ? MEDIA_WORDS[kind] : "");
   };
   const line = (m: Row) =>
     `${m.id === askId ? "[the ask] " : ""}${isTrustedMessage(m) ? "" : "[untrusted] "}[${author(m)}]: ${neutralizeUntrusted(said(m))}`;
   const prompt = () => {
-    const thread = threadHistory([root, ...replies].map(line).join("\n"));
+    const thread = threadHistory(inThread.map(line).join("\n"));
     return {
       ...thread,
       earlier: before.map(line).join("\n"),
@@ -241,7 +250,7 @@ export async function nameWork(
       and(
         eq(messages.orgId, input.orgId),
         eq(messages.id, input.rootId),
-        isNull(messages.deletedAt),
+        holdsThreadSql(input.orgId),
         visibleMessageSql(null),
       ),
     );
@@ -268,12 +277,7 @@ export async function assessThread(
     .select()
     .from(messages)
     .where(
-      and(
-        eq(messages.orgId, orgId),
-        eq(messages.id, threadRootId),
-        isNull(messages.deletedAt),
-        visibleMessageSql(null),
-      ),
+      and(eq(messages.orgId, orgId), eq(messages.id, threadRootId), holdsThreadSql(orgId), visibleMessageSql(null)),
     );
   if (!root || root.threadId || isConfidential(root.meta)) return null;
   const channel = await getChannelCached(db, orgId, root.channelId);
@@ -310,20 +314,9 @@ export async function assessThread(
   const mayTitle = !row || row.title === null || row.titleAuto;
 
   const saved = await db.transaction(async (tx) => {
-    const ids = [root.id, ...replies.map((reply) => reply.id)];
-    const sources = await tx
-      .select({ id: messages.id, body: messages.body, deletedAt: messages.deletedAt })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), inArray(messages.id, ids)))
-      .orderBy(messages.id)
-      .for("update");
-    // An assessment already sent to the model must not replace a title after one of its sources was removed.
-    if (
-      sources.length !== ids.length ||
-      sources.some((m) => m.deletedAt) ||
-      sources.find((m) => m.id === root.id)?.body !== root.body
-    )
-      return null;
+    // Changes to any source, including forwarded words, invalidate this assessment. A root
+    // already gone when the replies were read can still hold their thread.
+    if (!(await stillAsRead(tx, orgId, [root, ...replies]))) return null;
     await tx
       .insert(threads)
       .values({ orgId, channelId: root.channelId, rootMessageId: root.id })
@@ -351,8 +344,11 @@ export async function assessThread(
     }
     return updated;
   });
+  if (saved === null) return assessThread(deps, input);
   if (!saved) return null;
-  const changed = (title && saved.title === title && title !== row?.title) || resolved !== !!row?.resolvedSuggestedAt;
+  const retitled = title !== null && saved.title === title && title !== row?.title;
+  if (retitled) await followThreadName(deps, root);
+  const changed = retitled || resolved !== !!row?.resolvedSuggestedAt;
   if (changed) {
     await publishChannelEvent(deps.pubsub, {
       type: "thread.updated",

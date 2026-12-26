@@ -25,6 +25,7 @@ import { planOnlyOwnerNameSql } from "./ai-accounts/reply";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
 import { decidesAgentApprovals } from "./approval-rules";
 import {
+  type AgentOwnerFields,
   agentOwnerIds,
   canTalkTo,
   isPersonalAgent,
@@ -50,7 +51,7 @@ import { isAgentOnlyDm, openAgentDm, openPersonAgentDm, personAgentDmKey } from 
 import { ForbiddenError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { originReadableSql } from "./external-agents/reach";
-import { cutText } from "./format";
+import { cutMarked, cutText } from "./format";
 import { adminIds } from "./gateway";
 import { JevOffError } from "./jev-key";
 import type { Judge } from "./judge";
@@ -82,7 +83,7 @@ import { personQuestionOf } from "./run-hold";
 import { stoppedToSend } from "./run-inbox";
 import { deliverNoticeIfHeard, deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { inConversationRun } from "./run-scope";
-import { runState } from "./run-state";
+import { AGENTS_PAUSED_WAIT, runState } from "./run-state";
 import { tellAgentStopped } from "./run-stopped";
 import { type ArtifactLink, REPLY_FILES_MAX } from "./run-tools";
 import {
@@ -1467,7 +1468,7 @@ async function sameRequestRun(db: Database, ctx: ToolContext, targetAgentId: str
     };
   const where =
     reply.threadId === replyThreadOf(ctx) ? "here" : reply.threadId ? "in another thread" : "in the main timeline";
-  const words = reply.body ? answerText(cutText(reply.body, 4000), run.handle, reply.meta.readOutside === true) : "";
+  const words = reply.body ? answerText(cutMarked(reply.body, 4000), run.handle, reply.meta.readOutside === true) : "";
   return {
     content: `@${run.handle} already answered this person's request ${where} (${messageLink(ctx.orgId, reply)})${words ? `:\n\n${words}` : "."}\n\nDon't ask it again. Answer the person directly here and link that message if you use it.`,
     data,
@@ -1769,7 +1770,9 @@ export async function handOffsFrom(
   }>(
     await db.execute(sql`select c.id, c.kind, c.status, c.question, c.answer, c.asker_run_id, c.target_run_id,
         a.handle, c.created_at, c.answered_at,
-        c.reported_at, t.status as target_status, t.waiting_machine_id,
+        -- Paused with every other agent it asks nobody anything: it hasn't gone on yet.
+        c.reported_at, case when coalesce(t.state, t.transcript)->'waitingForBrain'->>'code' = ${AGENTS_PAUSED_WAIT}
+          and t.status = 'waiting_input' then 'queued' else t.status::text end as target_status, t.waiting_machine_id,
         exists (select 1 from agent_consultations s where s.asker_run_id = t.id and s.status = 'open') as handed_on,
         (t.status = 'waiting_input' and coalesce(t.state, t.transcript) -> 'outage' is not null) as outage,
         (c.target_run_id is null and ${wakeWaitsSql(sql`c`)}) as parked
@@ -2116,10 +2119,11 @@ async function handBack(
                 : (closed.answer ?? "its run failed")
           }`,
     );
+    const joined = sql`concat_ws(${"\n\n"}::text, ${agentConsultations.answer}, ${line}::text)`;
     await tx
       .update(agentConsultations)
       .set({
-        answer: sql`left(concat_ws(${"\n\n"}::text, ${agentConsultations.answer}, ${line}::text), ${ANSWER_MAX}::int)`,
+        answer: sql`case when length(${joined}) > ${ANSWER_MAX}::int then left(${joined}, ${ANSWER_MAX - 1}::int) || '…' else ${joined} end`,
       })
       .where(
         and(
@@ -2194,7 +2198,7 @@ async function goOnBetween(deps: Deps, asker: AgentRun) {
         note: cutText(row.question, 1500),
         result:
           row.status === "answered" && row.answer
-            ? answerText(cutText(row.answer, 4000), handle, await answerReadOutside(deps.db, row))
+            ? answerText(cutMarked(row.answer, 4000), handle, await answerReadOutside(deps.db, row))
             : `(it couldn't: ${row.status === "expired" ? "it never got to it" : (row.answer ?? "its run failed")})`,
       };
     }),
@@ -2465,7 +2469,7 @@ async function settleOwed(
         deps,
         row,
         "failed",
-        cutText([why, row.answer].filter(Boolean).join("\n\n"), ANSWER_MAX),
+        cutMarked([why, row.answer].filter(Boolean).join("\n\n"), ANSWER_MAX),
         { owedBy: run.id, reason },
       );
       if (c) closed.push(c);
@@ -2477,7 +2481,7 @@ async function settleOwed(
   // Read again: what came back meanwhile joined them.
   const { rows, reply } = await owed();
   for (const row of rows) {
-    const text = cutText([reply, row.answer].filter(Boolean).join("\n\n"), ANSWER_MAX) || null;
+    const text = cutMarked([reply, row.answer].filter(Boolean).join("\n\n"), ANSWER_MAX) || null;
     if (!text) {
       // A hand-off too: its sender waits on what came of it, so it hears there was nothing (a heads-up never gets here).
       const c = await closeConsultation(deps, row, "failed", "no reply", { owedBy: run.id, reason: "no_reply" });
@@ -3263,7 +3267,7 @@ async function noteReply(
     return deliverNoticeToRun(
       tx,
       sender,
-      { kind: "agent_note", text: cutText(reply, 16_000), from: `@${handle}`, refs: { runId: run.id } },
+      { kind: "agent_note", text: cutMarked(reply, 16_000), from: `@${handle}`, refs: { runId: run.id } },
       { audience, origins },
     );
   });
@@ -3403,7 +3407,7 @@ export function consultationWait(run: {
   outage?: boolean;
   /** Parked on its plan's limit or its budget (`usageWaitSql`). */
   usage?: "plan" | "budget" | null;
-  /** What it is parked on (`waitingForBrain.code`): `work_queue` is behind its own long work. */
+  /** What it is parked on (`waitingForBrain.code`): `work_queue` is behind its own long work, `agents_paused` with every other agent. */
   code?: string | null;
 }): ConsultationWait | null {
   if (run.status === "queued") return "queued";
@@ -3412,7 +3416,7 @@ export function consultationWait(run: {
     if (run.waitingMachineId) return "computer";
     if (run.outage) return "outage";
     if (run.usage) return run.usage;
-    return run.code === "work_queue" ? "queued" : "input";
+    return run.code === "work_queue" || run.code === AGENTS_PAUSED_WAIT ? "queued" : "input";
   }
   // Asking its computer from the line it still waits (`computerWaitOf`).
   if (run.status === "running" && run.waitingMachineId) return "computer";
@@ -4172,7 +4176,8 @@ function stuckOn(
       "waited_computer",
       target.computerOnline ? CONSULTATION_KNOWN_WAIT_MS : CONSULTATION_HUNG_MS,
     );
-  if (target.code === null) return null;
+  // Paused with every other agent, the one that asked included: nobody waits on it meanwhile.
+  if (target.code === null || target.code === AGENTS_PAUSED_WAIT) return null;
   if (target.code === "work_queue") return hung("it stayed behind its own long work", "waited_work");
   if (USAGE_WAIT_CODES.has(target.code)) {
     // A run deep in its plan's line resumes well past the reset (`waitForUsage`: 60 s apart), at its own `until`.
@@ -4623,21 +4628,44 @@ const keptFromPeople = async (db: Executor, c: Pick<AgentConsultationRow, "orgId
   !!c.targetRunId && (await answersAgentsOnly(db, c.orgId, c.targetRunId));
 
 /**
+ * Whom the cards of a run a stranger's email started go to: the agent's owner, else an administrator. In a fixed order:
+ * every card of a run goes to the same person. `may`: the first of them it takes.
+ */
+export async function strangerCardReader(
+  db: Executor,
+  orgId: string,
+  agent: AgentOwnerFields,
+  may: (userId: string) => boolean | Promise<boolean> = () => true,
+): Promise<string | undefined> {
+  const owners = await agentOwnerIds(db, orgId, agent);
+  for (const id of (owners.length > 0 ? owners : await adminIds(db as Database, orgId)).sort())
+    if (await may(id)) return id;
+}
+
+/**
  * Where a run's card for a person is placed: `consultationOrigin`, except out of an email's room, which no person
  * opens. From there (the run's own room, or that of the run that asked it) it goes to the main timeline of the DM
  * between the run's own agent and who decides for it: the member who wrote, when they do, else its owner, else an
- * administrator. `apart`: such a card is a conversation of its own, under its own message. Null: it goes where the run
- * replies. `channelId`: the run's own. It may open that DM, so only what places a card calls it.
+ * administrator. `apart`: such a card is a conversation of its own, under its own message, for `readerId` alone. Null: it
+ * goes where the run replies. `channelId`: the run's own. `fromEmail`: a question of a run an email started, which goes
+ * to that DM wherever the run works. It may open that DM, so only what places a card calls it.
  */
 export async function cardOrigin(
   db: Executor,
   orgId: string,
   runId: string,
   channelId: string,
-): Promise<{ channelId: string; threadRootId: string; threadId: string | null; apart?: true } | null> {
+  fromEmail = false,
+): Promise<{
+  channelId: string;
+  threadRootId: string;
+  threadId: string | null;
+  apart?: true;
+  readerId?: string;
+} | null> {
   const origin = await consultationOrigin(db, orgId, runId);
   const place = await getChannelCached(db as Database, orgId, origin?.channelId ?? channelId);
-  if (!isMailRoomKey(place?.dmKey)) return origin;
+  if (!fromEmail && !isMailRoomKey(place?.dmKey)) return origin;
   const [run] = await db
     .select({ threadRootId: agentRuns.threadRootId, agent: agents })
     .from(agentRuns)
@@ -4646,14 +4674,13 @@ export async function cardOrigin(
   if (!run) return origin;
   const authority = await runAuthorityById(db, orgId, runId);
   const writer = mailFed(authority) ? authority.memberId : undefined;
-  // In a fixed order: every card of a run goes to the same person.
-  const [person] =
+  const person =
     writer && (await decidesAgentApprovals(db, orgId, writer, run.agent))
-      ? [writer]
-      : [...(await agentOwnerIds(db, orgId, run.agent)).sort(), ...(await adminIds(db as Database, orgId)).sort()];
+      ? writer
+      : await strangerCardReader(db, orgId, run.agent);
   if (!person) return origin;
   const dm = await openPersonAgentDm(db, orgId, person, run.agent.id);
-  return { channelId: dm.id, threadRootId: run.threadRootId, threadId: null, apart: true };
+  return { channelId: dm.id, threadRootId: run.threadRootId, threadId: null, apart: true, readerId: person };
 }
 
 /** What a tool says when its card would land where no person reads it. */

@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { resources } from "@agenteschat/i18n";
 import i18next from "i18next";
 import {
   APPROVALS_LEVELS,
   approvalsLevelLine,
   approvalsLevelOf,
+  approvalsLevelText,
   auditUnasked,
   changesWhenAsks,
   followsWorkspace,
@@ -14,6 +17,7 @@ import {
 } from "../src/lib/approvals-level";
 import { workspaceBudgetText } from "../src/lib/new-agent";
 
+const LOCALES = join(import.meta.dir, "../../i18n/src/locales");
 const i18n = i18next.createInstance();
 void i18n.init({ lng: "pt-BR", resources, initAsync: false, interpolation: { escapeValue: false } });
 
@@ -39,6 +43,23 @@ test("an agent's level: its own, and risky from a server that doesn't say", () =
   expect(approvalsLevelOf({ approvalsLevel: "never" })).toBe("never");
   expect(approvalsLevelOf({})).toBe("risky");
   expect(approvalsLevelOf(undefined)).toBe("risky");
+});
+
+test("the risky level says posts go out without asking only where the server lets them, in every language", () => {
+  const { t } = i18n;
+  expect(approvalsLevelText(t, "risky", false)).toBe("Pergunta antes de enviar, pagar ou apagar de vez.");
+  expect(approvalsLevelText(t, "risky", true)).toBe(
+    "Pergunta antes de enviar, pagar ou apagar de vez. Posts e links públicos que você pediu saem sem perguntar de novo.",
+  );
+  for (const level of ["always", "never"] as const)
+    expect(approvalsLevelText(t, level, true)).toBe(approvalsLevelText(t, level, false));
+  const languages = readdirSync(LOCALES).filter((f) => f.endsWith(".json") && !f.endsWith(".source.json"));
+  expect(languages).toHaveLength(12);
+  for (const file of languages) {
+    const { risky } = JSON.parse(readFileSync(`${LOCALES}/${file}`, "utf8")).approvalsLevel;
+    expect(risky.textAsked, file).toStartWith(risky.text);
+    expect(risky.textAsked.length, file).toBeGreaterThan(risky.text.length);
+  }
 });
 
 test("while a change is on its way the row shows what was asked for", () => {

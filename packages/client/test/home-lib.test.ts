@@ -76,15 +76,6 @@ describe("Início's sections", () => {
     expect(homeWidgetFailures(items, NOW)).toEqual([]);
   });
 
-  test("mentions: only the unread ones", () => {
-    const items = [
-      n({ id: "new", kind: "mention", actors: [{ type: "user", id: "joao" }] }),
-      n({ id: "read", kind: "mention", readAt: at(1) }),
-      n({ id: "dm", kind: "dm" }),
-    ];
-    expect(homeMentions(items, NOW).map((x) => x.id)).toEqual(["new"]);
-  });
-
   test("done since my last visit: what agents finished that I haven't read, from the last 7 days, newest first", () => {
     const items = [
       n({ id: "mission", kind: "mission_finished", updatedAt: at(120) }),

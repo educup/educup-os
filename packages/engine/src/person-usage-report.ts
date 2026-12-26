@@ -4,6 +4,7 @@ import { OWNER_COLUMNS, ownsAgent, personalActivityVisibleSql } from "./audience
 import { accountablePerson, runAuthority } from "./authority";
 import { readableChannelIds } from "./channels";
 import { ForbiddenError, NotFoundError } from "./errors";
+import { snippetOf } from "./message-preview";
 import { can, requireActiveMembership } from "./organizations";
 import {
   anyPersonLimit,
@@ -64,7 +65,10 @@ interface UsageGroup {
   last: Date | null;
 }
 
-/** API cost, or a plan's tokens at API prices ("≈ … pela API"): one unit for everything. */
+/**
+ * API cost, or a plan's tokens at API prices: one unit to compare people and count a limit by. Where any of it was a
+ * plan's, nobody paid it: it is shown as a part, never as an amount.
+ */
 const amountOf = (g: Pick<UsageGroup, "plan" | "model" | "input" | "output" | "cacheRead" | "cacheWrite" | "cost">) =>
   g.plan ? (apiNano(g.model, g) ?? 0) : g.cost;
 
@@ -232,7 +236,7 @@ async function titles(db: Database, orgId: string, ids: string[]) {
     .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...new Set(ids)])));
   // The mentions that called the agents in aren't part of what was asked.
   const line = (body: string) => (body.split("\n").find((l) => l.trim()) ?? "").replace(/^(\s*@[\w.-]+)+\s*/, "");
-  return new Map(rows.map((r) => [r.id, line(r.body).trim().slice(0, 120)]));
+  return new Map(rows.map((r) => [r.id, snippetOf(line(r.body), 120)]));
 }
 
 /** Where each run happened, as `viewerId` may see it (ADR 0141's privacy rule), with its title when readable. */
@@ -394,20 +398,26 @@ async function peopleUsageInRange(
   const sameMonth = since.getTime() === month.since.getTime() && until.getTime() === at.getTime();
   const monthGroups = sameMonth ? groups : await usageGroups(db, orgId, month.since, at);
   let total = 0;
+  let totalPaid = 0;
   let anyPlan = false;
   let anyApi = false;
   const people = members.map((m) => {
     const mine = groups.filter((g) => g.personId === m.userId);
     let amount = 0;
+    let paid = 0;
     let last: Date | null = null;
     for (const g of mine) {
       const a = amountOf(g);
       amount += a;
       if (g.plan) anyPlan = true;
-      else anyApi = true;
+      else {
+        anyApi = true;
+        paid += a;
+      }
       if (g.last && (!last || g.last > last)) last = g.last;
     }
     total += amount;
+    totalPaid += paid;
     const runsBy = counts.filter((c) => c.personId === m.userId);
     const runs = runsBy.reduce((n, c) => n + c.runs, 0);
     const top = runsBy
@@ -425,6 +435,7 @@ async function peopleUsageInRange(
       runs,
       costUsd: usd(amount),
       tokens: mine.reduce((n, g) => n + tokenTotal(g), 0),
+      paidUsd: usd(paid),
       estimated: mine.some((g) => g.plan),
       agents: top,
       ...limitView(
@@ -446,6 +457,7 @@ async function peopleUsageInRange(
     since: since.toISOString(),
     until: until.toISOString(),
     totalUsd: usd(total),
+    totalPaidUsd: usd(totalPaid),
     /** Only plans were used: amounts are API-equivalents that compare people, not money spent. */
     plansOnly: anyPlan && !anyApi,
     limitsOn: anyPersonLimit(limits),
@@ -524,6 +536,7 @@ async function personUsageInRange(
     day: r.day,
     agentId: r.agent_id,
     tokens: Number(r.i) + Number(r.o) + Number(r.cr) + Number(r.cw),
+    plan: r.plan === true,
     nano: amountOf({
       plan: r.plan === true,
       model: r.model,
@@ -698,8 +711,8 @@ const csvCell = (v: string | number) => {
 };
 
 /**
- * The export (ADR 0141): one row per person per day, never a message's text. Amounts in US$; a plan's at what its
- * tokens would cost through the API, apart.
+ * The export (ADR 0141): one row per person per day, never a message's text. The cost is what the API keys charged; a
+ * plan's use is in the tokens.
  */
 export async function peopleUsageCsv(db: Database, actorId: string, orgId: string, period: UsagePeriod = {}) {
   await requireUsageViewer(db, actorId, orgId);
@@ -748,7 +761,7 @@ async function peopleUsageCsvInRange(db: Database, orgId: string, { since, until
   );
   const days = new Map<
     string,
-    { personId: string; day: string; runs: number; tokens: number; api: number; plan: number; agents: Set<string> }
+    { personId: string; day: string; runs: number; tokens: number; api: number; agents: Set<string> }
   >();
   for (const r of rows) {
     const key = `${r.person_id}|${r.day}`;
@@ -758,18 +771,15 @@ async function peopleUsageCsvInRange(db: Database, orgId: string, { since, until
       runs: 0,
       tokens: 0,
       api: 0,
-      plan: 0,
       agents: new Set<string>(),
     };
-    const counts = { input: Number(r.i), output: Number(r.o), cacheRead: Number(r.cr), cacheWrite: Number(r.cw) };
     d.runs += Number(r.runs);
-    d.tokens += counts.input + counts.output + counts.cacheRead + counts.cacheWrite;
-    if (r.plan) d.plan += apiNano(r.model, counts) ?? 0;
-    else d.api += Number(r.cost);
+    d.tokens += Number(r.i) + Number(r.o) + Number(r.cr) + Number(r.cw);
+    if (!r.plan) d.api += Number(r.cost);
     if (r.agent_id) d.agents.add(agentNames.get(r.agent_id) ?? r.agent_id);
     days.set(key, d);
   }
-  const lines = [["person", "email", "roles", "day", "requests", "tokens", "cost_usd", "plan_estimate_usd", "agents"]];
+  const lines = [["person", "email", "roles", "day", "requests", "tokens", "cost_usd", "agents"]];
   for (const d of [...days.values()].sort(
     (a, b) => a.day.localeCompare(b.day) || a.personId.localeCompare(b.personId),
   )) {
@@ -785,7 +795,6 @@ async function peopleUsageCsvInRange(db: Database, orgId: string, { since, until
       String(d.runs),
       String(d.tokens),
       nanoUsdToUsd(d.api).toFixed(4),
-      nanoUsdToUsd(d.plan).toFixed(4),
       [...d.agents].sort().join("; "),
     ]);
   }

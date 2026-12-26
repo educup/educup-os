@@ -2,8 +2,8 @@
 
 - Status: Proposed
 - Date: 2026-12-12
-- Code: `packages/engine/src/calls/` (`calls.ts` start, join, ring, agents, idle end; `recap.ts` recap card and its
-  tasks; `bridge.ts` what the voice service reports and asks; `tools.ts` `read_call_transcript`), tables in
+- Code: `packages/engine/src/calls/` (`calls.ts` start, join, ring, agents, idle end; `agent-rings.ts` an agent
+  calling a person; `recap.ts` recap card and its tasks; `bridge.ts` what the voice service reports and asks; `tools.ts` `read_call_transcript`), tables in
   `packages/db/src/schema/calls.ts`, the voice-service adapter `packages/adapters/src/voice-service.ts`, app routes
   `apps/server/src/routes/app/calls.ts`, the voice bridge `apps/server/src/voice-bridge/app.ts`
 
@@ -43,15 +43,196 @@ its other people (`call.ringing` on their own topic, a `call_incoming` notificat
 brings that agent in.
 
 **Inviting people.** Invite in a call (`POST …/calls/{id}/people`) rings a person the same way, on every device of
-theirs: the ring dialog and its sound on the web; in the desktop app a notification whose icon keeps calling until they
-come; a push on Android's calls channel, and on an iPhone one whose buttons are Decline and Answer. A push sounds and
+theirs: the ring dialog and its sound on the web; in the desktop app its window in front too, without the keyboard
+(ADR 0265), and a notification whose icon keeps calling until they come; a push on Android's calls channel, and on an iPhone one whose buttons are Decline and Answer. A push sounds and
 vibrates once, so phones get it again every 5 s (`RING_AGAIN_MS`), each replacing the last, until someone answers,
 declines or the ring is over anywhere; a browser gets it once. It is kept for a device that is away only until the ring
 ends (`ttlSeconds`, which the push relay passes on). The open phone app vibrates and sounds for as long as its ring
 screen is up. Only someone who may be in the conversation rings: a DM's own people, a channel's members, or someone the
 caller may add to the channel (its creator or an admin), who is added first (else 403 `call.person_not_member`). Someone
-who declined or missed it can be rung again, each ring with its own 45 s. The phone's native call screens (the system's
+who declined or missed it can be rung again, each ring with its own 45 s. An iPhone's native call screens (the system's
 incoming call UI and call list) are not used yet: they need a VoIP push token per device.
+
+**One ring, one id.** A ring is its `call_incoming` row: written first, then announced, and its push carries the same id.
+It is said to the person, not to the workspace (`call.ring` on their own topic, with the names an app needs to draw it),
+so it rings with another workspace open; `call.ringing`, in the call's workspace alone, stays for apps from before, which
+would answer in the workspace on screen. Every end goes through `stopRinging`, which writes how it ended on the row once
+and says `call.ring_over` only then, so a join that ends no ring says nothing. A call that ends stops its rings before the
+recap and the voice service, which may take seconds; only a recording is stopped first. Someone taken out of the
+workspace mid-ring hears no end, as their rows go with them: that ring stops at `endsAt`. An app that opened mid-ring, or
+holds no socket, asks `GET /api/app/calls/ringing`, and with `?ring=` how that ring ended. A device starts a ring once
+whichever way it hears of it first, and stops it by itself at `endsAt`.
+
+**A call's pushes.** On a phone a ring, and that ring again, show under the ring's id (Android's `tag`, an iPhone's
+`collapseId`), and its missed call takes the same place (`line` in its push's data), so "is calling" goes away on apps
+already installed. The key is never the call's: released apps open each key once while they run, so Answer on a second
+ring of a call would do nothing. What that leaves on them: a ring tapped and then missed opens nothing from its missed
+call, which is still in Activity, and two misses of one call may show two lines. A missed call is pushed at once and
+urgent, whether the person has the app open or is in another call, and once more behind a ring's push that was still on
+its way. Missed again in that call, its one line in Activity is news again and is pushed again. An
+Android app from `ANDROID_RINGS_ALONE_SINCE` on keeps ringing by itself: it gets the ring once, with `endsAt` in its
+data (sent again only to a phone Firebase couldn't take it for), and when the ring ends early a push with no title nor
+text, kind `call_ring_over`, whose `ringId` is the ring push's `notificationId`: it takes down that ring alone, never a
+later one nor the missed call, and one that comes before its ring keeps that ring from starting. No release does this
+yet, so the constant stands above them all. iPhones never get it. An app that joins calls and asks something marks the
+person's phones registered as too old with the first version that joins calls, never its own: another phone would be
+sent what only that version understands.
+
+**An Android phone rings by itself** (`apps/mobile/modules/push-faces`: `RingBook` decides, `CallRings` does it). A
+ring's push with `endsAt`, the app away, is one notification in the system's call style that Android itself keeps
+sounding (`FLAG_INSISTENT`, on the `calls_ring` channel, whose sound is the phone's ringtone) and stops
+(`setTimeoutAfter`): silent mode, Do Not Disturb, a normal call and the volume are Android's to follow, and it goes on
+and stops with the app's process gone (Android 7 can't stop one by itself: there it sounds once). A volume key silences
+it, as any notification from Android 11, and so does a call beginning on the phone (from Android 12). No Telecom, no
+foreground service. `calls_ring` is made at the first such ring and takes over what the person chose on `calls` (off,
+quieter, no sound, their own sound, no vibration). What they chose to hide on a locked phone an app can't copy, so each
+ring reads it: hidden there, it never shows in full. `calls` stays, for servers that push again and again. In front, the
+app's ring screen sounds instead, and each side gives the ring to the other as the app comes and goes. Decline ends it
+on the phone at once, then runs the app's code with no screen, on the push's own server and account, until the server
+takes it or the ring's time is up; an Answer on a locked phone is tried again as long, and one given up before its call
+began is told by the same task: a seat it asked for is given back, a ring still going is declined. Over the lock screen go two
+activities alone: the ring's, and `LockedCallActivity`, a root with the answered call and nothing else. The app's own
+activity never does, so Android keeps the rest behind the lock. React Native isn't told of the locked call's activity,
+so the app behind it stays in the background: it marks nothing read, opens no socket, shows no dialog there, and loses
+none of its open sheets as the call ends. The ring over the lock screen is the open app's ring screen (`RingPage`) drawn
+again in Android's views (`RingScene`), as none of the app's code runs yet: the same sky, face, sizes and icons. What it
+can't work out there the app saves ahead beside the push faces: an agent's drawings, as numbers for the drawer the app's
+faces use, the app's own light or dark, and its words in its language. Why an agent calls shows there only where the
+phone lets notifications show what they say on the lock screen. The answered call keeps that sky, face and name, and the
+app's code draws only what is under them: what happens to the call, or its clock, or that the caller speaks or thinks,
+the workspace and how many are in it, never who. Once the phone is unlocked with that page in front, and the call
+connected, the app's own page of the call takes over. The swipe that unlocks a phone puts that page away first, and
+Android lets no app out of sight open a screen: so as the page is swiped away it opens itself again behind the lock,
+where it waits for 15 s, and is in front if the phone is unlocked by then. Left for longer, by the Home button or
+before Android 16, which allow no such start, nothing comes up. The open app is told that a
+call records on its connection, which the lock closes: there the call is asked every 10 s. Full screen needs
+`USE_FULL_SCREEN_INTENT`, which Google Play wants declared: `RINGS_FULL_SCREEN` in `app.config.ts` gives it to the
+preview app only. Android throws at a call style from an app that doesn't ask for it, so there the ring is a plain
+notification with the same two buttons. The release that brings this sets `ANDROID_RINGS_ALONE_SINCE` to its own Android
+version (`apps/mobile/versions.json`), in the server released with it.
+
+**The phone's call is its own, not a screen's** (`apps/mobile/src/features/calls/session.ts`). It carries the server and
+account it was joined as, its workspace and its name; its requests go there with that session, and it has a live
+connection of its own for as long as it lasts, whatever the app has on screen or in the background. Opened from anywhere
+(its notification, Android's chip, its bar over the pages), the app first goes to the call's workspace, account or
+server; until it is there, and where something not saved keeps the person, a small page shows what the call itself knows.
+Signing out of its account leaves it first. On Android a foreground service (`modules/call-service`) keeps the
+microphone, and a task of the app's code beside it keeps the timers: React Native stops them as the app's screen goes,
+and the heartbeat with them. Those timers fire on Android's frames, and Samsung's One UI gives an app none from 4 s
+after its last window went away, whatever services it runs. So React Native gets its frames from `CallClock`, given to
+it as the application starts: Android's own, and a stand-in for one that hasn't come in 100 ms, only while the call's
+service runs, or its page over the lock screen or a Decline is at work. The preview app's frames stop the same way on an
+emulator, where the walk of a call sees it go on. Its notification has Mute and Hang up on the locked phone too, unless
+the person hid calls there. The service also keeps the processor awake, which a muted call would not. "Still here?" is a notification with a
+sound where the call's page isn't in front, and pressing it is the answer. A call that couldn't reconnect ends by itself
+a minute later, or then as the app goes behind, and says so: on Android alone, as an iPhone stops the app once the call's
+sound is closed. Its clock counts from this phone's connection, or from the pick-up of a call it placed.
+
+**The call's page and its bar on the phone** (`CallScreen.tsx`, `CallBar.tsx`). While a call is on, a green bar stands
+over every page with the call's name, its clock, the microphone and Leave; a tap opens the call. The pages are laid
+out under it, native bars too, as under a taller status bar (`CallTop`): once around the workspace's own pages, and
+once around the whole app for the sign-in, the first run, an invitation or a suspended workspace. A sheet, the call's
+page among them, comes over it, and slides shown or a computer lying down have the screen to themselves
+(`useNoCallBar`). There is one call page at most (`page.ts`): every way to a call, a link or a notification too, finds
+the one that is up, or on its way, and shows the call in it, and a second ring waits for the first. One on its way out
+takes no call: the next one opens a page of its own. The app has no screens yet as a call's link starts it: another call
+asked for then shows in the page they bring, or opens once they are up. One other person or agent fills the page, their
+face, name and state where the ring had them (`RingPage`, `RingScene`), so answering or unlocking the phone moves
+nothing. An agent's room isn't drawn there, as a phone held upright has no place for it; from two others on everybody
+has a tile, agents in their rooms. A person's camera is the whole page. The screen stays on only with a camera or a
+shared screen to watch. A call that ends keeps that page: the same sky and face where they were, why under the name, and
+Close, Try again, Call again or Join here where its controls stood. An ordinary end closes by itself after 3 seconds.
+
+**On the web and in the desktop app** a browser is one device: a ring answered, declined or silenced in one tab ends in
+all of them and never starts again there, a reload included (`call-rings.ts` in `packages/client`, `ringsOver` in
+localStorage), and one tab sounds it (a Web Lock). Esc and a press outside only silence it; only Decline declines. Its
+notification is closed by the service worker, which asks for the ring every 2 s: the server never pushes an end to a
+browser, as a push that shows nothing ends Safari's subscription. Safari also gives that work 10 s at most, so there it
+asks for 8 s and the notification otherwise stays until a click, a page of the app, or the missed call's notice.
+
+**A missed call's line.** A direct call that ends with the person it rang never having come in leaves one line in the
+conversation (`missed-line.ts`): "Missed call" and Call back for who missed it, "No answer" and Call again for who
+called, two readings of one message. It is written in the transaction that ends the call, not at the miss: between two
+people the miss ends the call, and where an agent or a guest keeps it going, someone who answers later in it never has a
+line to take back. It still stands where the ring was missed (its `createdAt`), before what was written since. None for
+a declined ring, a channel's call or a guest, whose conversation it isn't. It is stored as the caller's but is nobody's
+words: a quiet notice (`call_missed`), so no unread, preview, search, notification or push comes of it (Activity's own
+`call_missed` says it), nobody quotes, answers or reacts to it, and agents read the bare fact (`missedCallText`), except
+one speaking in a call there, whose chat notes hold only what people typed. That notice has no `text`, so an app from
+before it shows the message's body, in the language of who missed the call.
+
+**An agent calls a person** (`agent-rings.ts`). One ring, no retry, always in their own direct conversation, kept on the
+call (`calls.agent_ring`), which `started_by_agent_id` names.
+
+- **On what ground.** They asked, in words of theirs the server finds: typed to that agent there or in their direct
+  conversation in the last 7 days (`ownTyped`, never a forwarded, relayed or deleted message), said to it in a call here,
+  or written in the routine that runs. Whole sentences only (`quotesWhole`): part of one may say the opposite. With no
+  such words it is urgent, and says so. Whom: the person the work is for; someone else only in a message of that person's
+  that names them, told who asked; for a routine whoever made it; for work nobody asked for the agent's owner. Never who
+  may not talk to the agent, nor from what an outside app, an email, a message a program relayed in a person's name or a
+  confidential thread started.
+- **Text from outside.** The server finds that the words exist, not that they ask for a call, so such text could have the
+  agent quote any line. Once the work read some, only words of that work count (the message it began with, or one written
+  into it), and a routine its webhook or mailbox feeds needs a sentence of its own instructions. Even so a call to the
+  person the work is for, or to a routine's maker, also one on a schedule that read a page, or from what a routine's
+  report woke (it may tell of a page), is held as one nobody asked for: under the switches, the three a day and the one a
+  night, though not said to be urgent. Unless what the person wrote, that message or the routine's instructions, asks for
+  a call by itself: the server's judge reads it alone (`asksForCall`), only what they typed or said (`wordsOf`: no quoted line,
+  and no button, block or pick in words an agent wrote), so an agent
+  that reads somebody's email all day still calls when they ask, at any hour. No judge, or an unsure one, leaves the
+  limits. A firing that read nothing itself is held the same when it began with such words
+  (`firingGivenOutside`): the record of a last firing that read some, or was given some, and what was said where it
+  reports. So a routine's firings hand this on for as long as they hand on the words.
+- **The tool** is `call_person`, for every agent: two cases to call in, else it writes. It answers what happened and
+  whether its words are left, so nothing is sent twice. An agent that always asks has a card first (ADR 0173). With
+  `stop`, who the work is for turns off the calls they didn't ask for, at once and for themselves alone.
+- **Asked means called.** A piece of work and a call with its result are two asks, and a small model at low effort takes the
+  answer it wrote for both. So a run that has the tool holds it from its first round, on Claude Code too (`upFront`, never behind
+  its tool search); reads one line on it (`CALL_WHEN_ASKED_LINE`, with the conversation, outside the text agents share, told again to a session already going when it comes or goes):
+  the work, then the ring, what is written being no call, and what it sets for later (a follow-up's note, a routine's
+  prompt) saying who asked, in their words; and the judgment at its turn's end reads whether a call is due and wasn't
+  made (`uncalled`, ADR 0097). No list of phrases anywhere: the model and the judge read any language.
+- **The switches.** A person's (`agentCalls`, with their notifications in that workspace) and an agent's
+  (`callPeople`, with its brakes, ADR 0131), both on. Off, a call the person asked for still rings, unless the work read
+  something from outside, and anything else is left as a message. The agent's leaves alone what somebody asked for
+  someone else, the person's doesn't.
+- **Where.** The workspaces the voice service's configuration lists in `agentCallOrgs` (`all`, or their ids), of those
+  whose agents speak on their own AI. Unlisted, or with a service from before the list, no agent has the tool and
+  `GET /calls/available` says `agentCalls: false`. It is read at most once a minute, so it changes with no deploy here.
+  Listed only once every server runs this, and unlisted before going back: one from before it loses the first words, and
+  leaves no message when it ends such a call.
+- **How often.** Once for each matter, by any agent and whatever came of it: the message the work began with and the one
+  asked in, either of which rung before closes it. A routine's is each firing, three a day, and a decline closes that day.
+  Three a day they didn't ask for themselves and ten in all, for each person across agents and workspaces, under one
+  lock. From 22:00 to 8:00 on their clock, one urgent ring and none for somebody else. Only what rang counts. One run
+  calls and writes to five people at most (`dmsSpent`), and the same agent trying the same matter again is told so, its
+  words not written a second time.
+- **"Don't call me for this"** (`closeAgentCall`, `PUT /calls/{callId}/agent-call`), pressed by the person called on what
+  the call left in the conversation, closes the matter for good, for any agent. Its message or its routine never rings
+  again, whatever is quoted: only their own Undo there opens it, asking the agent doesn't, and the agent is told so with
+  the day of that call. The same reason (`signatureOf`) come up in other work isn't rung for either, unless they ask for
+  a call then. The server knows a reason again only in the same words, numbers aside ("Invoice 12 is overdue" closes
+  invoice 13 too), so `call_person` also lists the agent what whoever it works for closed of its own calls, never to call
+  about in other words: only in their own conversation with it, and never for work asked in an outside meeting, whose
+  answer others hear. Whoever else asks it to call them is told only that it can't be now. What it calls to say is left as
+  a message.
+  `meta.agentCall` (whom, why, closed or not) is on that message, on the recap of a call they answered, or, where too
+  little was said for a recap, on one quiet line of that call's own (`call_answered`, `writeAnsweredLine`), nobody's
+  words as a missed call's. `agent_call.updated` tells their other devices.
+- **The agent comes in first**, and the ring starts after that, so an answer never meets silence. Before it no app lists
+  the call. It speaks on its own AI alone: with none for that person now, or no voice time left, or not in within 30 s, or
+  nothing of theirs that can ring, it doesn't ring, and what it had to say is left as a message, told as any it sends.
+  The same when, by the time it is in, they left the workspace, turned such calls off or are in another call.
+- **Its first words** are the message it called with, given to the voice service once, by a `call.say` job queued as the
+  person's device takes the agent's voice (its media `answer`: at `open` it hears nothing yet), or as the agent comes in
+  to someone who is there. What is under a line of `---` is written instead, and all of it if the call can't say it. The
+  job may run again after a restart: words the service may have had are never given again, only written, and once.
+- **The end.** Its people alone keep such a call going, and an agent gone before its first words, or out of voice time
+  while it rings, ends it. Missed or declined, it ends and leaves one ordinary message of the agent's with those words
+  and `meta.callMissed` (`from` the agent, `how`, `reason`, their own `words`), so an app from before it shows what the
+  agent wanted. It notifies nobody: a missed call has its notice, and a decline was seen.
+- **Who calls** is an agent in `call.ring`, `call.ringing`, `GET /calls/ringing`, the pushes and the missed call. `reason`
+  is optional there, in the person's language, written for a locked screen, and is those pushes' text.
 
 **Being called.** Nobody looks in a call before they can hear it. Someone called and not in yet, a person or an agent,
 rings on every device in it: their tile, their line in the people list, and nowhere counted. `callSeats`
@@ -82,7 +263,8 @@ them. When several of its voices sound the same there, it lists the first and na
 pickers (web and phone) show an agent with one of those under the listed voice.
 
 **Who answers.** For each person's turn while agents are in the call, the service asks the server who answers it
-(`POST /api/voice/v1/who`): the turn, the last lines said, the agents (name, role) and the people. `VOICE_WHO_MODEL`
+(`POST /api/voice/v1/who`): the turn, the last lines said, the agents (name, role) and the people.
+The agents' own AI decides (below). Where the switch leaves the workspace out, `VOICE_WHO_MODEL`
 picks the model: `reply` (the default), the calls' reply model (the server's own, else the workspace's small model)
 asked for a short JSON list of agents, with no structured output and the least thinking the model allows (a model that
 can't turn thinking off gets room to think before the JSON), the instructions and the call's agents and people first
@@ -153,7 +335,7 @@ for the call is over. "Stop" drops what the person asked and still waits, never 
 
 **Work that goes on through other agents.** An agent that asks a colleague ends its run and is woken by the reply. That
 run still speaks in the call while the agent is in it (`callAskBehind` follows the reply back to the ask, in the same
-conversation), and never in an outside meeting, whose people were promised only the answer to what they asked. An answer
+conversation), and in an outside meeting only for the member who asked it there. An answer
 already kept out of the chat for the call is posted when the call ends first.
 
 **The call's chat, for the voice.** The service gets the last messages as it brings an agent in (`recentChat`). What is
@@ -191,14 +373,45 @@ plan never leaves its computer.
   whether it is for the speaker alone (`forYou`). `call_participants.ai` shows it to the call, with `people` when only
   some can't be answered. It is looked at as an agent or a person joins, at a refusal and every 15 seconds while
   something is wrong (`call.ai` job). No word in time shows only after two in a row, until the next good answer. In a
-  meeting held elsewhere the line gives no reason: who sent the agent hears it. `/who` leaves out an agent that can't
+  meeting held elsewhere the line gives no reason: who sent the agent hears it. A computer this server runs
+  (`managed`, `host`) whose program is too old for calls updates itself: it is getting ready, looked at every 5 seconds
+  for its first 3 minutes. `/who` leaves out an agent that can't
   answer the speaker unless the line names it.
-- **The switch.** Where the voice service's configuration has `ownAiOrgs` and it leaves a workspace out, its agents answer
-  on the calls' own model or the workspace's small one, as below, never against their budget. A configuration that can't
-  be read, or has no such list, puts nobody there.
+- **The recap** is written the same way (`writeOnOwnAi`): on the AI of the call's agents in turn, for who brought each,
+  then for whom it answered, then for whoever was there with it. The right hand skips the last: it thinks on each
+  person's own plan, and someone who never asked it anything doesn't pay for its recap. On a computer it is one locked turn with
+  `voice` in a process of its own, closed after, and its JSON is checked here and asked for once more when it isn't the
+  card's. A CLI that takes its prompt as one argument (Cursor, Antigravity, Grok) reads a long call in parts, a turn
+  each, and the card holds what every part gave. A limit that resets, a computer away or getting ready is waited for up
+  to 6 hours, looked at every tenth of the wait so far (`BusyJobError`), whatever another agent's AI did meanwhile. When
+  nobody's AI can, the card is `failed` with `ai`, and the apps say why and offer to connect one while there is none.
+  Usage is kind `voice`.
+- **Who answers next** is decided the same way (`decideOnOwnAi`), on the first agent to have joined whose AI answers at
+  once: the workspace's key, on its small model, or a plan whose CLI's process stays open, on its everyday model, in a
+  process apart from those that speak and only where the plan serves who brought that agent. When none can now, as when
+  the processes that speak take all the room there is, or the one asked refuses, a rule picks: the agent the line names,
+  else the one whose words came last, else the only one there, else nobody. The agent's seat shows nothing of it. Usage
+  is kind `voice`. Any process of the server may be asked, and each remembers only what it opened itself. So the one told
+  that an agent left tells the others (`shareCallAgents`), and closes the session that decides by its id too, in case
+  whoever opened it stopped since. That id is found from the AI the agent has as it leaves: where that changed since, as
+  when its account was signed out, the computer's 10 idle minutes close it. And the computer, which alone knows of all of
+  them, never closes a process that speaks for one that decides (`yields`): it refuses that one, and the rule picks. When
+  one that speaks needs a place, the one that decides goes first, in the middle of a decision too. A computer whose
+  program is from before that (`VOICE_YIELDS_PROTOCOL`) is never asked to decide. Workers leave the `call.ai` job to the
+  app.
+- **Never the server's key.** With the switch on, no answer an agent says in a call, nor its recap, nor who answers next,
+  uses `VOICE_REPLY_*`,
+  `VOICE_TALK_MODEL` or a platform credential, after an error either. An agent with no AI says so. The same holds for the
+  run that work asked for out loud starts (`call_ask`), whose answer is spoken: its model calls get `ownKeysOnly`, for
+  the brain's choice, its fallback and the answer, while any other run of the agent keeps the chat's rules.
+- **The switch.** Where the voice service's configuration has `ownAiOrgs` and it leaves a workspace out, or has no such
+  list, its agents answer, and who answers is decided, on the calls' own model or the workspace's small one,
+  as below, never against their budget. One
+  that couldn't be read since the server started puts everyone on their own AI. A recap waits for it to be read instead,
+  up to the same 6 hours: what it finds then is for good.
 
-**The calls' own model.** For who answers each turn, the recap, and the spoken answers of a workspace the switch leaves
-out. A workspace signed in with a plan instead of an API key has no small model to answer
+**The calls' own model.** For who answers each turn, the recap and the spoken answers of a workspace the switch
+leaves out. A workspace signed in with a plan instead of an API key has no small model to answer
 with. `VOICE_REPLY_URL`, `VOICE_REPLY_API_KEY`, `VOICE_REPLY_MODEL` and `VOICE_REPLY_PRICES` (all four or none)
 name an OpenAI-compatible endpoint of the server's own that spoken answers and the recap use ahead of the
 workspace's models. Only the calls code holds it and hands it to `gateway.complete` per call (`OrgCall.server`), which
@@ -231,7 +444,23 @@ comes while they wait on it. When the last person only dropped (the service repo
 gone, they never pressed Leave), the call stays live for two minutes (`REJOIN_GRACE_MS`, the apps' own reconnect
 limit) so their app can rejoin it with a fresh token; the sweep ends it after that. A person core still has in the call but the
 service's own list doesn't, a minute after they last took a seat, left too: every device's heartbeat brings that list
-(`callMediaStep`), which a short drop stays on through the service's presence window. Two or more people stay connected in silence. The apps' activity pings
+(`callMediaStep`), which a short drop stays on through the service's presence window (30 s with nothing heard of a
+device). A device let go that way, because it slept or its app was paused, learns it from its next step and joins anew
+by itself, its microphone as it was. Core tells it which it is, as silence alone says nothing: the seat's `dropped` is
+set only by the service's word, never by a Leave or a removal, and answers `call.media_gone` where those answer
+`call.not_in`, which ends the call there. The seat also keeps its device's session (`media_sessions`): a device whose
+seat another one took while it was silent is told `call.media_replaced`, even once the person left on that other one. So
+only one nobody took out, left or replaced comes back. After a pause longer than a reconnect goes on for (two
+minutes) it says "Couldn't reconnect" and the person chooses: no microphone opens by itself that long after. Core holds
+to that for an app from before all this, which joins anew at any `call.media_gone`: past that time it answers
+`call.not_in`, with `dropped` in its details for the app that knows it. Closing
+that leaves a seat their other device holds alone. While a device gives its seat up or asks for one, the lists of calls
+still have the person the other way: every answer passes `my-seat.ts` (`packages/client/src/calls`) on its way into the
+web's and the phone's caches, which leaves that seat out until the server answers, so nothing reads it as another
+device's. A leave with no answer is told again for up to two minutes, by when the server has dropped the seat by itself,
+with how long ago the person left (`ago`): a seat a device of theirs took since stays. On the phone a join whose answer was
+lost gives back the seat the server may have kept for it the same way. A server from before `ago` takes it as a plain leave.
+Two or more people stay connected in silence. The apps' activity pings
 (`POST /calls/{id}/activity`, 4 a minute), the service's `activity` events and joins move `last_activity_at`. One
 `call.sweep` job a minute looks at every live call in one query; a call silent for 30 minutes whose room the service
 no longer has (`GET /v1/calls/{id}` answers 404) also ends.
@@ -262,9 +491,24 @@ anew whenever the work stops, goes on or ends (`pausedWork`), so a line told lat
 nobody is waited on. The first line of `/reply` says whether the agent's screen can show now
 (`screen`), since a person may have allowed it after the agent joined. An older service ignores both.
 
+**Who sees an agent's shared screen.** Everyone in the call, a guest too. With no right to that computer, a person
+watches its desktop exactly while they are `in` a live call where the agent is `in` with `screen_on` (`watchesInCall`,
+asked by `streamAccess` and the desktop's status, so older apps get it as they are). Watch only: control, the terminal,
+the files, the pictures and the browser's own view stay refused, and the status says `viaCall`, so the apps offer no way
+into the computer. The server closes the open stream within about two seconds of any of it ending
+(`STREAM_LIMITS.callRecheckMs`), and the tile goes back to the face. While the agent has work under way in a confidential
+thread on that screen, they see the face; work of other conversations hides nothing. Of the right hand they see only the
+place its work in that conversation is on: a guest of someone's own conversation with it sees neither. The recording
+sees what the call's people see, its stricter rules below unchanged. An outside meeting's call gives nobody anything,
+and the screen shown to one still needs the right of the person who allowed it. A desktop takes 50 viewers at once
+(`STREAM_LIMITS.viewersPerDesktop`, 12 on a computer not updated since). Past that, someone who watches only through the
+call gives their place to the recording and to whoever has a right to that computer, and their tile tries again by itself.
+Who has the agent's browser but not its whole computer keeps it: their status stays `browser_only`, with `available`
+for the tile.
+
 **Taking control in a call.** A person in the call who may control an agent's desktop (ADR 0058 §4, unchanged) takes it
-with `callId` (`POST …/desktop/takeover`); `browser_handoffs.call_id` keeps it. Meanwhile the people in that call who may
-already watch that desktop go on watching, and so does the call's recording (`seesControl`); everyone else's view closes
+with `callId` (`POST …/desktop/takeover`); `browser_handoffs.call_id` keeps it. Meanwhile the people in that call who watch
+that desktop go on watching, and so does the call's recording (`seesControl`); everyone else's view closes
 with 4409, as for a control taken outside a call, which stays private to the person even inside one. A person's own seat
 of the right hand is never shared. Help the agent asked for in its browser, on that same window, is given from here too,
 shared. The agent's tools wait as for any control, which the call is told in no line; its talker's notes and the other
@@ -323,9 +567,9 @@ moments, passed on as `call.room`: to each person in the call and, while it is f
 **Transcript and recap.** Only calls with an agent are heard. What was said is kept in `call_utterances` (a phrase
 is keyed by its speaker and start, so a resend is a no-op), read by people through `GET /calls/{id}/transcript` and
 by agents through `read_call_transcript`, both with the reader's access to the conversation. When such a call ends
-with 40 words or more, the `call.recap` job (long lane, once per call) sums it up on the workspace's summary model
-and the right hand posts one card in the conversation (`meta.callRecap`: action items with owners first, then
-decisions and the call's parts). Each names the time of the line it comes from, as the transcript shows it: the server
+with 40 words or more, the `call.recap` job (quick lane, once per call) sums it up on an agent's own AI, or on the
+workspace's summary model where the switch leaves it out, and the right hand posts one card in the conversation
+(`meta.callRecap`: action items with owners first, then decisions and the call's parts). Each names the time of the line it comes from, as the transcript shows it: the server
 turns it into that line's start for the parts, and drops an item or decision whose time is no line's. Something said and taken back, or said as a joke, is neither. "Make tasks" makes one task per item in that conversation, its owner assigned,
 decided once across devices. No audio is recorded.
 
@@ -360,24 +604,63 @@ Lodi answers 409 `meeting.off` and no tool is listed. Whoever sends it needs the
 
 - **One yes.** A link the person typed is the yes, in a conversation (`join_meeting`) or in a routine of theirs. A link
   that came in a forwarded or quoted message, or from text outsiders write, waits for one.
-- **A meeting is a crowd.** It is one member of the call (`u:meet_<id>`) that sends sound and hears agents. Nobody in it
-  has any permission: no other agent joins, no control moves and no work starts by itself from what is said there,
-  refused before anything is looked up, so the answer never tells who works here. People of the workspace only watch.
-- **What Lodi knows there** is the first name of who sent it, their language, and the words and files named for that
-  meeting (`outsideContext`): anyone there can ask for all it holds.
+- **Who is ours.** A meeting is one member of the call (`u:meet_<id>`) that sends sound and hears agents; the people in
+  it are its tiles (`seat_people`, `call_meetings.people`), and a line names the one that was lit (`by`). A tile is a
+  member's only when Google says so (`MeetingProof`). A name is no proof, typed, shown, said or written in the meeting's
+  chat, nor is an account's picture: anyone can have them, and they stop nobody either. Nobody is asked who they are.
+- **How Google says it.** On Google Meet a tile's own id ends in a number (`session`), and so does the name of one of the
+  device sessions Google's Meet API lists under a participant, each with the id of its Google account.
+  `readAccounts` (`meeting-google.ts`) lists who is signed in there (`google-meet.ts`, as `MEETING_GOOGLE_ADDRESS`
+  through `MEETING_GOOGLE_KEY`), asks for the devices only of accounts that are a member's of that workspace, and joins
+  the two by the number. An account two of its members have is nobody's. Google is asked as a tile with a number comes,
+  after 1, 3 and 8 seconds while one has no answer, and once more, at most every 3 seconds, as somebody unknown asks for
+  something of the workspace: that ask waits up to 2 seconds, so a member never asks twice. The log has counts and
+  Google's status, never an id, a name, an address or Google's words.
+- **How long it holds.** While the tile stays: a number is never given again, so who comes back is asked of Google anew. It
+  ends in the transaction that ends its reason (`unproveInMeetings`: the account unlinked, the membership over, the
+  person blocked, a new password), and a reading under way reads whose the account is again under the same lock; what
+  they had shown there goes and the work they asked for there stops (`meeting.unproven`). A reading that fails gives
+  nothing and takes nothing. It needs a voice service that never gives a tile's key again and leaves out `by` on a line
+  two people spoke in (`fresh` in its list). On Teams, with a voice service that sends no number, or without the key,
+  nobody is recognised.
+- **Which account.** The one they sign in with, or one they connect once for all their workspaces (`/me/meeting-google`,
+  `google-link.ts`): any Google account, kept on `users` as its id and address, with no token. It is never a way to sign
+  in and never a row of `accounts`. It is refused when somebody they share a workspace with signs in with it or
+  connected it. Its sign-in uses the server's own Google app, whose one return address for this is the connectors'
+  callback, with a state for one use by who started it; the "linked" email undoes it for 7 days, whichever account was
+  connected in its place since.
+- **After it.** When somebody nobody recognised was refused something of the workspace in a Google Meet, aloud or in its
+  chat, one yes is kept, on their tile where there is one (`told`, `people.asked`), never what or how often. For a week
+  the card it left (its recap, else its own) offers to connect Google to each member who reads it, may ask Lodi and isn't
+  known to it, unless whoever was refused was recognised later there. Only the server says to whom and on which card
+  (`/me/meeting-google/offer`), and connecting opens nothing of a meeting that is over. On Teams everyone hears that
+  nobody can be told apart there, and the card says so until it ends.
+- **Each speaker's own rights.** A member gets there what they would in the app: they hear the workspace's own context
+  (`memberPart`), and the conversation Lodi was sent from only when they read it. What they ask starts work as them, with
+  the lines said before it and the voice's own reading of the ask, both as other people's words: a stranger's may be in
+  them. When they don't read that conversation, the work goes to their own chat with Lodi, in a thread for that meeting
+  (`askPlace`), and its run reads that thread alone (`refs.apart`), since everyone there hears its answer.
+- **Everyone else has nothing.** A stranger, a colleague nothing proves yet and whoever has a colleague's name are
+  treated alike. A line of theirs that asks for work, a screen, a file or a camera is refused with the same words
+  (`refuseOutsider`) before anything is looked up, so the answer never tells whether there is any, nor whether that name
+  is one of ours. Where Google can say who people are, a tile's first refusal adds how a colleague is known. Nobody else
+  is told, and no one is asked to allow it. A line with no tile (typed in the meeting's chat, or said by someone who
+  left as it was heard) is nobody's, even with one member alone there. Said aloud, whoever it was is asked to say it
+  again, twice in a row at most, then hears the same refusal (`asksAgain`). A member's turn and everyone else's never
+  share a process: one remembers what it was told (`VoiceStanding`). What everyone may hear is the first name of who
+  sent Lodi, their language, and the words and files named for that meeting (`outsideContext`).
 - **Silent by default.** It comes in with its microphone and camera off, writes one line in the meeting's own chat
   (`call.outside.hello`, in the sender's language: an AI, who sent it, that it hears and sums up, how to call it and send
-  it away) and speaks only when someone there calls it. Its camera goes on when someone there asks for it, or its sender
-  turns it on from the call; anyone else who watches only turns it off. Told to go (`agent_state` with
+  it away) and speaks only when someone there calls it. Its camera goes on when a member there asks for it, or
+  someone who watches turns it on from the call. Told to go (`agent_state` with
   `asked_to_leave`), it leaves the meeting, not only the call.
-- **Asks.** What someone there wants that it can't answer from what it holds waits on the card for its sender alone
-  (`seat_ask`, `call_meetings.asks`, the newest five). Their yes, once, starts a run of Lodi's as them, with the words
-  marked as a stranger's: they teach it nothing and approve nothing. The meeting hears that run's answer, only while Lodi
-  is in, and the conversation keeps it; what the run waits on, what stopped it short or why it failed stays in the
-  conversation. Its talker reads none of the workspace's own state either (`voiceReply`): no step of that work, no limit it
-  is at, nobody in control of a computer. On a linked chat app, its sender hears there what the work waits for. Words the sender types for it to say there are said (`say_in_meeting`). An ask only to see something
-  already allowed (below) is done at once. Each is taken once (`ask_ids`), however often the voice service sends it. One over 200 characters takes no single press or word: its sender writes what
-  they want done.
+- **What comes back.** The meeting hears the answer of work asked there, only while Lodi is in and the tile of who
+  asked is still there and theirs, and the conversation it ran in keeps it. An answer that holds what only the member
+  may see is not said (`inApp`), nor is what the work waits on, what stopped it or why it failed: that stays with who
+  asked, where they asked from or in their own chat. An approval waits there as any other: a yes said aloud is none.
+  Words the sender types for Lodi to say there are said (`say_in_meeting`), and an agent working for someone there may
+  write in the meeting's own chat (`write_in_meeting`), as itself. Work that goes on from an ask in a later run acts on
+  no meeting: nobody there hears it.
 - **Invited on a calendar.** With `MEETING_CALENDAR_ADDRESS`, people also put Lodi on an event of their calendar
   (`meeting_invites`). The invitation only finds who to ask; what they answer on the card in their own chat with Lodi is the
   permission. The organizer is asked when that address is their confirmed one here (Google's word for who that is), else
@@ -402,19 +685,21 @@ Lodi answers 409 `meeting.off` and no tool is listed. Whoever sends it needs the
   goes once a date; in a call, any trace of the agent is its turn taken. An agent never adds itself: a proposal brings
   only the agents its card names, and the card shows the platform, never the link.
 - **From an outside chat.** Where a card can't show (the conversation is on a linked chat app), each change is a line
-  there (`tellSurfaceMeeting`), a quoted ask marked as outside content, and the sender's own words answer it
-  (`answer_meeting_ask`).
+  there (`tellSurfaceMeeting`).
 - **Shown.** The meeting sees one thing at a time on Lodi's shared window: a live file, or an agent's screen, watch only
-  (`shown_file_id`, `shown_agent_id`). Someone who writes in the conversation shows it (`show_in_meeting`), a file only as
-  who could give it a public link, a screen only as who may watch it, asked again every two seconds. The page's secret
-  opens that one screen while it is shown. While the agent's work in a conversation that person doesn't read runs or waits on someone, or someone
-  controls the screen, the window says so in place of it. Things named as Lodi was sent, or shown since, are in
-  `may_show`: asked for aloud, one of them is shown with no new yes. Stopped in the conversation it leaves that list, even while such words are being weighed, and
-  stopped aloud it only hides. A screen shows whatever is on it, its browser's other tabs hidden
-  as in any call where its computer can hide them, and never an empty desktop: its browser opens first, or nothing is
-  shown. The right hand's is its shared place when others read the conversation. The page is no person's view: it closes
-  the moment anyone takes that control, from a call too. No run shows one by itself.
-- **What is said there** stays in the transcript as that member's, and the recap is marked as outside content.
+  (`shown_file_id`, `shown_agent_id`). Someone who writes in the conversation shows it (`show_in_meeting`), or a member
+  there asks for it, each with their own rights (`may_show`): a file only as who could give it a public link, a screen
+  only as who may watch it, asked again every two seconds. What a member asked for there goes as soon as no tile is
+  theirs. The page's secret opens that one screen while it is shown.
+  While the agent's work in a conversation that person doesn't read runs or waits on someone, or someone controls the
+  screen, the window says so in place of it. A screen shows whatever is on it, its browser's other tabs hidden as in any
+  call where its computer can hide them, and never an empty desktop: its browser opens first, or nothing is shown. The
+  right hand's is the one of the place it works in for who asked. The page is no person's view: it closes the moment
+  anyone takes that control, from a call too.
+- **What is said there** stays in the transcript under the name of its tile (`call_utterances.speaker_name`), a member's
+  under their own name here, and the recap names who else was there and is marked as outside content. An agent working
+  for someone who asked there reads that call's transcript (`read_call_transcript`), whichever conversation the work is
+  in.
 - **Limits.** One Lodi a meeting, across workspaces (the voice service compares the link's `key`), three meetings at once
   and twenty a day for a workspace. A Meet link Lodi was let into for one workspace is refused to every other for 90 days
   (`other_workspace_before`): its host's yes was not for them.
@@ -442,8 +727,25 @@ their reach. Work asked before they came answers in the conversation, and the ca
 **Pace.** `agents.call_pace` (slower, normal, faster) is how fast an agent speaks, changed by whoever edits it, on its page or
 by asking it. Asked by someone who may not, it holds for that call alone.
 
+**Where a call sounds on a phone** (`apps/mobile/src/features/calls/audio-route.ts`, its rules in `sound-rules.ts`).
+What is connected comes first, and the sound follows what is connected or taken away during the call. The call library
+alone chooses the output (its audio session owns the phone's audio mode), and `modules/call-audio` reads back where the
+sound really is: a button shows that, never what was pressed. The app's own short sounds play as part of the call on
+Android, so at the ear they stay there.
+
+With nothing connected, a ring answered or a person called starts at the ear, a channel's call (joined from its page, the
+phone in the hand) and any call on a tablet on the loudspeaker. My camera or something opened full size takes it from the
+ear to the loudspeaker, unless the person chose where it sounds. At the ear the screen goes dark while something is close
+to it. A call that drops keeps its audio session until it is back or gives up, so the sound never leaves the ear, nor
+does the person's music start, in between.
+
+A phone call answered in the middle puts this one on hold (`CallSession.onHold`): my microphone is off for everyone and
+no voice or sound of this call plays, until the phone call ends and all is as it was. Android's own audio mode says it
+(asked every second before version 12, which tells nobody of a change). An iPhone says only that something took the
+audio, so there a ringing phone, an alarm or Siri holds the call too, for as long as they sound.
+
 **Realtime.** A call's roster goes only on its conversation's topic (`call.started`, `call.updated`, `call.ended`),
-where every subscriber passed the access check; rings on the callee's own topic; and the sidebar's lists hear an
+where every subscriber passed the access check; rings on the callee's own topics; and the sidebar's lists hear an
 id-free `calls.changed`.
 
 ## Consequences

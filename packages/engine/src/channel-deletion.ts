@@ -42,6 +42,8 @@ const {
   messagePins,
   messageReactions,
   messages,
+  messageForwards,
+  messageVersions,
   missions,
   notifications,
   searchDocuments,
@@ -194,7 +196,7 @@ export async function purgeChannel(
     .from(notifications)
     .where(and(eq(notifications.orgId, orgId), sql`${notifications.source}->>'channelId' = ${channelId}`));
   for (const { userId } of told) await clearChannelNotifications(deps, orgId, userId, channelId);
-  const inChannel = sql`${channelId}::uuid = any(${searchDocuments.channelIds})`;
+  const found = and(eq(searchDocuments.orgId, orgId), sql`${channelId}::uuid = any(${searchDocuments.channelIds})`);
   // ponytail: one transaction for the whole channel; page by `created_at` if a channel ever holds millions of messages.
   await untimedTransaction(db, async (tx) => {
     const ids = tx
@@ -231,7 +233,7 @@ export async function purgeChannel(
       : await tx.delete(issues).where(itsIssues).returning({ id: issues.id });
     // An index writer may have committed while one of these source mutations waited for its row lock.
     // Separate statements see that write. Files and restricted tasks can have scopes other than the channel ID.
-    await tx.delete(searchDocuments).where(and(eq(searchDocuments.orgId, orgId), inChannel));
+    await tx.delete(searchDocuments).where(found);
     await removeIndexedSources(
       tx,
       orgId,
@@ -252,6 +254,8 @@ export async function purgeChannel(
     );
     if (kept) for (const { id } of tasks) await enqueueIndex(tx, { orgId, kind: "issue", sourceId: id });
     for (const table of [
+      messageForwards,
+      messageVersions,
       threads,
       threadReflections,
       messagePins,
@@ -264,5 +268,7 @@ export async function purgeChannel(
       await tx.delete(table).where(and(eq(table.orgId, orgId), eq(table.channelId, channelId)));
     }
   });
+  // Again: a document stored while that transaction was open still saw its source there (`upsertWithEmbeddings`).
+  await untimedTransaction(db, (tx) => tx.delete(searchDocuments).where(found));
   if (deps.blobs) await dropChannelVoice({ db, blobs: deps.blobs }, orgId, channelId);
 }

@@ -19,8 +19,10 @@ export function MessageBody({
   resolveMention,
   mentionTone,
   renderMention,
+  renderRef,
   wikiLink,
   channelRefs,
+  quote,
   accent = "sky",
   pinFrom = null,
   passage,
@@ -33,10 +35,14 @@ export function MessageBody({
   mentionTone?: (handle: string) => AgentColor | undefined;
   /** Replaces the plain chip (e.g. a chip that opens the profile card). */
   renderMention?: (handle: string, key: string) => ReactNode;
+  /** What a `#name` is here besides a channel (a coding session). Null: a channel's. */
+  renderRef?: (name: string, text: string, key: string) => ReactNode | null;
   /** `[[Título]]`: wiki link chips (with a preview on hover). */
   wikiLink?: WikiLinkRenderer;
   /** The message's `meta.channelRefs`: the channel each `#name` meant when written (a renamed one still links). */
   channelRefs?: Record<string, string>;
+  /** The card of a passage quoted from another message, by its quote lines (`passageOf`). */
+  quote?: (words: string) => ReactNode;
   /** The writing agent's color: its charts take its tones. */
   accent?: AgentColor;
   /** An agent's saved message: its charts can be pinned to a board (ADR 0135). */
@@ -60,8 +66,9 @@ export function MessageBody({
     [resolveMention, mentionTone, renderMention],
   );
   const channel = useCallback<ChannelRenderer>(
-    (name, text, key) => <ChannelRef key={key} name={name} text={text} refs={channelRefs} />,
-    [channelRefs],
+    (name, text, key) =>
+      renderRef?.(name, text, key) ?? <ChannelRef key={key} name={name} text={text} refs={channelRefs} />,
+    [channelRefs, renderRef],
   );
   const [landing] = useState(() => pinFrom !== null && isLanding(pinFrom.messageId));
   const root = useContext(WordsRoot);
@@ -75,6 +82,7 @@ export function MessageBody({
           channel={channel}
           wikiLink={wikiLink}
           idRef={renderIdRef}
+          quote={quote}
           passage={passage}
           inParts={landing}
           className={className}

@@ -100,6 +100,7 @@ describe("message action bars", () => {
       "Responder em thread",
       "Responder em particular",
       "Dados da mensagem",
+      "Encaminhar",
       "Copiar texto",
       "Copiar link da mensagem",
       "Salvar",
@@ -325,6 +326,7 @@ describe("message action bars", () => {
         body: "",
         mentionedAgentIds: [],
         agentRunId: null,
+        meta: { artifacts: [{ id: "a-file", version: 1, name: "brief.pdf", contentType: "application/pdf", size: 1 }] },
         createdAt: new Date(NOW.getTime() - 30 * 60_000).toISOString(),
       });
       await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
@@ -332,7 +334,9 @@ describe("message action bars", () => {
       const tap = (id: string) =>
         click(document.querySelector(`article[data-message-id="${id}"] .ac-msg__text`) as HTMLElement);
       const press = (id: string) =>
-        hold(document.querySelector(`article[data-message-id="${id}"] .ac-msg__text`) as HTMLElement);
+        hold(
+          document.querySelector(`article[data-message-id="${id}"] :is(.ac-msg__text, .artifact-cards)`) as HTMLElement,
+        );
       // A plain tap does what a tap does anywhere: no menu.
       await tap("m-1");
       expect(screen().queryByRole("menu")).toBeNull();
@@ -356,6 +360,7 @@ describe("message action bars", () => {
         "Responder em thread",
         "Responder em particular",
         "Dados da mensagem",
+        "Encaminhar",
         "Copiar texto",
         "Copiar link da mensagem",
         "Salvar",
@@ -381,6 +386,7 @@ describe("message action bars", () => {
         "Responder em thread",
         "Responder em particular",
         "Dados da mensagem",
+        "Encaminhar",
         "Copiar link da mensagem",
         "Salvar",
         "Lembrar",
@@ -397,6 +403,7 @@ describe("message action bars", () => {
         "Responder em thread",
         "Responder em particular",
         "Dados da mensagem",
+        "Encaminhar",
         "Não ajudou",
         "Corrigir resposta",
         "Copiar texto",

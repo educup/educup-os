@@ -26,7 +26,7 @@ const start = (agentMail: boolean) =>
     db,
     handlers: {},
     pubsub: createMemoryPubSub(),
-    agentMail,
+    agentMail: agentMail ? { webhookUrl: "https://app.example.com/api/webhooks/agent-mail" } : undefined,
     builtInDatabase: true,
     log: createLogger("error"),
   });
@@ -49,6 +49,22 @@ test("without AGENT_MAIL_* no worker reads or writes anything of agents' email",
   const issued = await working(false, () => swept("confidentialPrune"));
   expect(issued.length).toBeGreaterThan(10);
   expect(issued.filter((query) => /agent_addresses|agent_mail|mail_names/.test(query))).toEqual([]);
+});
+
+test("turned off since, what it holds still goes in its time", async () => {
+  await db.insert(schema.serverTasks).values({ name: "sweep:agentMail", ranAt: new Date() });
+  const [agent] = await db.select().from(schema.agents);
+  await db.insert(schema.agentMailItems).values({
+    orgId: agent?.orgId ?? "",
+    agentId: agent?.id ?? "",
+    direction: "out",
+    state: "sent",
+    at: new Date(Date.now() - 8 * 86_400_000),
+  });
+  const left = () => db.select().from(schema.agentMailItems);
+  await working(false, async () => (await left()).length === 0);
+  expect(await left()).toEqual([]);
+  expect(await db.select().from(schema.agentAddresses)).toEqual([]);
 });
 
 test("with them, the sweep gives the agents there before an address", async () => {
@@ -75,4 +91,49 @@ test("however many processes sweep, they ask for one turn's inboxes a minute", a
   const issued = await working(true, () => swept("agentMailRetention"));
   expect(issued.some((query) => query.includes("server_tasks"))).toBe(true);
   expect(await given()).toBe(INBOXES_PER_TURN);
+});
+
+test("email that waits at the provider is an error in the log, once, with nobody's address", async () => {
+  const ms = createFakeMillionSend();
+  setAgentMailServer(ms.mail);
+  const [agent] = await db.select().from(schema.agents);
+  const at = new Date(Date.now() - 20 * 60_000);
+  const email = {
+    id: crypto.randomUUID(),
+    inboxId: crypto.randomUUID(),
+    threadId: crypto.randomUUID(),
+    from: "ada@acme.agents.example.com",
+    to: ["rui@example.net"],
+    cc: [],
+    bcc: [],
+    subject: "Opening hours",
+    text: "We open at nine.",
+    approved: false,
+    lastEvent: "queued",
+    attachments: [],
+    at,
+  };
+  ms.sent.push(email);
+  await db.insert(schema.agentMailItems).values({
+    orgId: agent?.orgId ?? "",
+    agentId: agent?.id ?? "",
+    direction: "out",
+    state: "sent",
+    providerEmailId: email.id,
+    toAddresses: email.to,
+    subject: email.subject,
+    at,
+  });
+  const errors = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const said = () =>
+      errors.mock.calls.map(([line]) => String(line)).filter((line) => line.includes("waiting at the provider"));
+    await working(true, async () => said().length > 0);
+    expect(said().map((line) => JSON.parse(line))).toEqual([
+      expect.objectContaining({ level: "error", emailsSeen: 1, oldestSeenMinutes: 20 }),
+    ]);
+    expect(said().join()).not.toMatch(new RegExp(`example|Opening|${email.id}`));
+  } finally {
+    errors.mockRestore();
+  }
 });

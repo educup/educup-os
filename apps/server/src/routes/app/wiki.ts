@@ -9,6 +9,7 @@ import {
   diffWikiVersions,
   ForbiddenError,
   getWikiFolderAudience,
+  getWikiFolderWriter,
   getWikiGitConflict,
   getWikiGitSync,
   getWikiPage,
@@ -1031,15 +1032,24 @@ export function wikiRoutes(deps: AppDeps) {
       summary: "A folder's audience and the closest limited folder above it (\"\" = the wiki's root)",
       request: { params: OrgParams, query: z.object({ folder: z.string().max(200) }) },
       responses: {
-        200: json(z.object({ own: FolderAudience.nullable(), above: FolderAudience.nullable() })),
+        200: json(
+          z.object({
+            own: FolderAudience.nullable(),
+            above: FolderAudience.nullable(),
+            writerAgentId: z.uuid().nullable().openapi({
+              description:
+                "The active agent that wrote most of the pages you see in it and its subfolders, if there is one.",
+            }),
+          }),
+        ),
         ...errors,
       },
     }),
-    async (c) =>
-      c.json(
-        await getWikiFolderAudience(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("query").folder),
-        200,
-      ),
+    async (c) => {
+      const at = [db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("query").folder] as const;
+      const audience = await getWikiFolderAudience(...at);
+      return c.json({ ...audience, writerAgentId: await getWikiFolderWriter(...at) }, 200);
+    },
   );
 
   app.openapi(

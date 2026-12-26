@@ -69,6 +69,7 @@ import {
   FRESH_LOOK_MS,
   findInPage,
   formatPlanReport,
+  HOLD_SECONDS,
   KNOWN_LOOK_MS,
   MAX_CODE_BOXES,
   MAX_PRESSES,
@@ -916,6 +917,16 @@ const PRESS_PROPS = {
   },
 } as const;
 
+/** A button that must be held down. */
+const HOLD_PROP = {
+  hold_seconds: {
+    type: "integer",
+    minimum: HOLD_SECONDS.min,
+    maximum: HOLD_SECONDS.max,
+    description: "`click`: keep the button down this long, for one that says to press and hold.",
+  },
+} as const;
+
 /** One step of `browser_do`. */
 const STEP_SCHEMA: JsonSchema = {
   type: "object",
@@ -931,6 +942,7 @@ const STEP_SCHEMA: JsonSchema = {
     value: { type: "string", description: "`select`: the option's value or visible text.", maxLength: 1000 },
     key: { type: "string", description: "`press`: `Enter`, `Tab`, `Escape`, `Control+a`…", maxLength: 64 },
     ...PRESS_PROPS,
+    ...HOLD_PROP,
     secret: {
       type: "string",
       description: "`type_secret`: the secret's name, asked with request_secret for this site.",
@@ -2279,12 +2291,12 @@ export function createBrowserToolSource(
     step(
       "browser_click",
       `${BROWSER_TOOL_INFO.browser_click.description} A banner or dialog in the way (cookies, a pop-up) is closed first when it clearly can be (a cookie banner${cookieWalls.accept ? " is accepted" : ': "Reject all" or "Only necessary" when offered, else accept'}). ${changes}`,
-      targetSchema(),
-      (input) => ({ do: "click", target: str(input.target) }),
+      targetSchema(HOLD_PROP),
+      (input) => screenStepOf({ ...input, do: "click" }, ["click"]) as ScreenStep,
     ),
     step(
       "browser_fill",
-      `${BROWSER_TOOL_INFO.browser_fill.description} It clears the field first. Never put passwords or codes here: use browser_type_secret. ${changes}`,
+      `${BROWSER_TOOL_INFO.browser_fill.description} It clears the field first. Never put passwords or codes here: use browser_type_secret. The one exception is a code sent to your own email address, which you read yourself. ${changes}`,
       targetSchema({ text: { type: "string", maxLength: 10_000 } }, ["text"]),
       (input) => ({ do: "fill", target: str(input.target), text: str(input.text) }),
     ),
@@ -2348,7 +2360,7 @@ export function createBrowserToolSource(
           target: {
             ...targetProp,
             description:
-              "The file field: its number from the page (`e7`), words (`the Attach file button`), or a CSS selector for a hidden one (`input[type=file]`).",
+              "The file field: its number from the page (`e7`), words (`the Attach file button`), or a CSS selector for a hidden one (`input[type=file]`). A button that opens the system's file picker works too: it is pressed for you, so don't click it first.",
           },
           path: { type: "string", description: "A file in your folder (`reports/q3.pdf`).", maxLength: 1000 },
         },

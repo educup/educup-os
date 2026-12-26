@@ -1,6 +1,8 @@
-import type { ConnectorDef } from "@agenteschat/client";
+import type { AgentAudience, ConnectorDef } from "@agenteschat/client";
 import {
   keys,
+  useAgentGroupAction,
+  useAgentGroups,
   useAgentProposal,
   useAiChoice,
   useAllAgents,
@@ -17,6 +19,7 @@ import {
 import { type Level, saveLevels } from "@agenteschat/client/lib/access-levels";
 import { proposedAudience } from "@agenteschat/client/lib/action-cards";
 import type { AiChoice } from "@agenteschat/client/lib/ai-choice";
+import { audiencePatch, PRIVATE_AUDIENCE, startingAudience } from "@agenteschat/client/lib/audience";
 import { personalServesAgents } from "@agenteschat/client/lib/connected";
 import { setDraftFor } from "@agenteschat/client/lib/drafts";
 import { errorText as failureText } from "@agenteschat/client/lib/errors";
@@ -34,6 +37,7 @@ import {
   agentTones,
   Button,
   ChipButton,
+  codeAndBold,
   cx,
   Dialog,
   DialogBody,
@@ -45,6 +49,7 @@ import {
   Icon,
   LimitLine,
   limitShown,
+  mailLocalPart,
   OptionList,
   overLimit,
   PixelSky,
@@ -52,6 +57,8 @@ import {
   playAgentReaction,
   prefersReducedMotion,
   randomAppearance,
+  SettingRow,
+  Switch,
   setGaze,
   spriteTone,
   Textarea,
@@ -76,6 +83,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useConnectedById } from "@/components/AccessLevels";
+import { AUDIENCE_ICON, NewAudience } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { LookPicker } from "@/components/AgentFields";
 import { AiChoicePicker, rowMark, rowOfChoice } from "@/components/ai/AiChoice";
@@ -86,6 +94,7 @@ import type { FlowState } from "@/components/connect-flow";
 import { MailIcon } from "@/components/MailIcon";
 import { useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
+import { SectorSelect } from "@/components/SectorSelect";
 import { agentCoverGround, agentCoverOptions, facePool } from "@/components/Sky";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { fullLook, lookOf } from "@/lib/look";
@@ -108,6 +117,7 @@ import {
   takenHandles,
 } from "@/lib/new-agent";
 import { proposedRoutineWhen } from "@/lib/recurrence";
+import { softBreaks } from "@/lib/soft-breaks";
 import { useToast } from "@/lib/toast";
 import { AgentStage } from "./AgentStage";
 import { AppsPickerDialog } from "./AppsPicker";
@@ -160,6 +170,8 @@ export interface Draft {
   name: string;
   /** Its role (the cargo under its name); unset, its starting point's. */
   role?: string;
+  /** Its department (`agent_groups`); unset, none. */
+  groupId?: string | null;
   /** What it does, in its own voice: its bubble on the card, its first message, its setup's `hello`. */
   what: string;
   look: Look;
@@ -169,6 +181,10 @@ export interface Draft {
   skills: string[] | null;
   /** How it works: its instructions, edited on the card. */
   instructions: string;
+  /** Whether it gets an email address that is on; unset, as the workspace has it for new agents. */
+  email?: boolean;
+  /** Who talks to it; unset, only its creator. */
+  audience?: AgentAudience;
   /** A proposal's own lines: the channels it joins (ids), the asker's mailboxes at their levels, its routine kept. */
   channels?: string[];
   mail?: Record<string, CardLevel>;
@@ -261,6 +277,8 @@ export function NewAgentDialog({
   const dms = useDms(org.id);
   const library = useSkills(org.id);
   const create = useCreateAgent(org.id);
+  const sectors = useAgentGroups(org.id).data ?? [];
+  const groupAction = useAgentGroupAction(org.id);
   // "Edit first" on an agent's proposal: the list's place holds the proposal; it starts on the AI it suggests.
   const review = request.proposal ?? null;
   const proposed = review?.card.params.draft;
@@ -378,6 +396,9 @@ export function NewAgentDialog({
           (proposed.mail ?? []).filter((m) => m.ownerUserId === me.user.id).map((m) => [m.accountId, m.level]),
         ),
         routine: Boolean(proposed.routine),
+        audience:
+          review?.audience ??
+          startingAudience(review?.card ?? { forUserId: null }, me.user.id, proposedAudience(proposed)),
       };
     }
     const role = roleOf(pick);
@@ -409,6 +430,10 @@ export function NewAgentDialog({
     };
   };
   const draft = drafts[sel] ?? fresh(sel);
+  const audience = draft.audience ?? PRIVATE_AUDIENCE;
+  // One deleted meanwhile is none.
+  const sector = sectors.find((g) => g.id === draft.groupId);
+  const groupId = sector?.id ?? null;
   const update = (patch: Partial<Draft>) => setDrafts((all) => ({ ...all, [sel]: { ...draft, ...patch } }));
   const look: Look = preview ? { ...draft.look, ...preview } : draft.look;
   const name = draft.name.trim();
@@ -684,23 +709,17 @@ export function NewAgentDialog({
           apps: setupApps,
         },
         ownerUserId: me.user.id,
-        // Who the proposal said may talk to it, from its first moment; else a personal workspace's agent answers only
-        // its owner (ADR 0159), a team's everyone.
-        audience: {
-          ...((reviewing && proposedAudience(proposed)) || {
-            mode: personal ? "owner" : "everyone",
-            userIds: [],
-            roleIds: [],
-          }),
-          consultable: true,
-        },
+        audience: audiencePatch(audience),
         appearance: draft.look,
+        ...(org.agentMail && draft.email !== undefined ? { email: draft.email } : {}),
         // Made from a proposal: its card is marked created (ADR 0081).
-        ...(reviewing && review ? { proposal: review.messageId } : {}),
+        ...(reviewing && review ? { proposal: review.messageId, audienceChosen: true } : {}),
       });
       // The rest one part at a time: what fails is said, and it still ends on the new agent.
       const failures: unknown[] = [];
       await savePart(failures, () => brain.apply(agent.id));
+      if (groupId)
+        await savePart(failures, () => groupAction.mutateAsync({ type: "move", agentId: agent.id, groupId }));
       // A proposal's channels as the card shows them (only where I may put an agent), and the one its routine reports in
       // while the routine stays.
       const joinIds = reviewing
@@ -868,6 +887,13 @@ export function NewAgentDialog({
     if (roleShown !== roleName.trim())
       change("role", <Icon name="flag" size={16} />, t("agent.roleLabel"), `${roleName} → ${roleShown || "…"}`, {
         role: undefined,
+      });
+    if (sector)
+      change("sector", <Icon name="members" size={16} />, t("agentGroups.group"), sector.name, { groupId: null });
+    const talked = was.audience ?? PRIVATE_AUDIENCE;
+    if (JSON.stringify(audiencePatch(audience)) !== JSON.stringify(audiencePatch(talked)))
+      change("audience", <Icon name={AUDIENCE_ICON[audience.mode]} size={16} />, t("audience.section"), changed, {
+        audience: talked,
       });
     if (draft.what.trim() !== was.what.trim())
       change("what", <Icon name="message" size={16} />, t("newAgentCard.what"), changed, { what: was.what });
@@ -1313,7 +1339,7 @@ export function NewAgentDialog({
         {draft.routine ? (
           <ChipButton className="nac__app" icon="routines" onClick={() => setRoutineOpen(true)}>
             {proposed.routine.name}
-            <span className="nac__level">{proposedRoutineWhen(t, i18n.language, proposed.routine)}</span>
+            <span className="nac__level">{codeAndBold(proposedRoutineWhen(t, i18n.language, proposed.routine))}</span>
           </ChipButton>
         ) : (
           <button type="button" className="ac-chip nac__add" onClick={() => update({ routine: true })}>
@@ -1415,6 +1441,24 @@ export function NewAgentDialog({
     </Field>
   );
   // Its role (Função, as on its page), one line that wraps when it is long, never cut.
+  const mail = org.agentMail;
+  const emailOn = draft.email ?? mail?.newAgents ?? false;
+  const emailRow = mail && (
+    <SettingRow
+      title={t("agentEmail.dialog.address")}
+      status={
+        emailOn && name && mail.suffix ? (
+          <span className="nac__email">{softBreaks(`${mailLocalPart(handle)}${mail.suffix}`, "@.")}</span>
+        ) : undefined
+      }
+    >
+      <Switch
+        checked={emailOn}
+        aria-label={t("agentEmail.dialog.address")}
+        onCheckedChange={(email) => update({ email })}
+      />
+    </SettingRow>
+  );
   const roleField = (
     <Field label={t("agent.roleLabel")}>
       <Textarea
@@ -1429,6 +1473,33 @@ export function NewAgentDialog({
         onBlur={() => setGaze(null)}
       />
     </Field>
+  );
+  const sectorSelect = managesAgents && sectors.length > 0 && (
+    <SectorSelect
+      id={reviewing ? "nac-sector" : undefined}
+      value={groupId}
+      onChange={(id) => update({ groupId: id })}
+      manage={false}
+    />
+  );
+  const sectorField = sectorSelect && <Field label={t("agentGroups.group")}>{sectorSelect}</Field>;
+  const audienceRow = (
+    <NewAudience
+      value={audience}
+      onChange={(next) => update({ audience: next })}
+      ownerUserId={me.user.id}
+      idPrefix="nac"
+      disabled={busy}
+    />
+  );
+  // On a proposal's card, a section like the ones around it.
+  const sectorSection = sectorSelect && (
+    <section className="nac__sec" aria-label={t("agentGroups.group")}>
+      <label className="nac__label" htmlFor="nac-sector">
+        {t("agentGroups.group")}
+      </label>
+      {sectorSelect}
+    </section>
   );
   // From scratch, while it has no name: three that fit what it will do, each tried on in its bubble when pointed at.
   const ideasLine = ideas.length > 0 && (
@@ -1646,6 +1717,8 @@ export function NewAgentDialog({
                       {handleLine}
                       {brainSection}
                       {roleSection}
+                      {audienceRow}
+                      {sectorSection}
                       {appsSection}
                       {skillsSection}
                       {proposalChannelsSection}
@@ -1689,6 +1762,9 @@ export function NewAgentDialog({
                         {nameField}
                         {roleField}
                       </div>
+                      {sectorField}
+                      {audienceRow}
+                      {emailRow}
                       {ideasLine}
                       {sel !== "zero" && whatField}
                       {similarLine}

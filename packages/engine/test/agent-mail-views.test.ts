@@ -3,6 +3,7 @@ import { ACCOUNTS_PROTOCOL, createFakeMillionSend } from "@agenteschat/adapters"
 import { and, countQueries, eq, gt, schema, sql } from "@agenteschat/db";
 import {
   type Agent,
+  addRunStep,
   addressForNewAgent,
   archiveAgent,
   createAgent,
@@ -12,6 +13,7 @@ import {
   EMAIL_THREADS_PAGE,
   getAgentEmail,
   getWorkspaceEmail,
+  insertMessage,
   listAgentEmail,
   listMemberships,
   operatorOrg,
@@ -24,6 +26,8 @@ import {
   updateAgentEmail,
   updateWorkspaceEmail,
 } from "../src";
+import { mailRoomKey } from "../src/routine-brief";
+import { openHiddenRoom } from "../src/routine-room";
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
@@ -82,18 +86,22 @@ async function thread(agent: Pick<Agent, "id">, subject: string, items: Item[], 
   return row.id;
 }
 
-async function run(agentId: string, status: "waiting_approval" | "failed") {
+async function run(agentId: string, status: "waiting_approval" | "failed" | "done", error: string | null = null) {
+  // Each conversation has a room of its own.
+  const dmKey = mailRoomKey(agentId, crypto.randomUUID());
+  const room = await openHiddenRoom(f.db, { orgId: f.org.id, agentId, dmKey, name: "mail" });
   const [row] = await f.db
     .insert(agentRuns)
     .values({
       orgId: f.org.id,
       agentId,
-      channelId: f.general.id,
+      channelId: room.id,
       threadRootId: crypto.randomUUID(),
       triggerMessageId: crypto.randomUUID(),
       trigger: "mention",
       hop: 0,
       status,
+      error,
     })
     .returning();
   if (!row) throw new Error("no run");
@@ -132,6 +140,7 @@ describe("an agent's email", () => {
     await thread(agent, "Answered", [{ direction: "in" }, { direction: "out", text: "Sure,\n\nhere it is." }]);
     await thread(agent, "Nobody allowed", [{ direction: "in", reason: "not_allowed" }]);
     await thread(agent, "Run failed", [{ direction: "in", runId: (await run(agent.id, "failed")).id }]);
+    await thread(agent, "Sender left", [{ direction: "in", runId: (await run(agent.id, "failed", "sender_left")).id }]);
     await thread(agent, "Bounced", [{ direction: "in" }, { direction: "out", state: "bounced" }]);
     await thread(agent, "Spam", [{ direction: "in", state: "held", reason: "spam", text: "Buy now" }]);
     const parked = await run(agent.id, "waiting_approval");
@@ -146,6 +155,7 @@ describe("an agent's email", () => {
       Spam: ["held", "spam"],
       Bounced: ["failed", "bounced"],
       "Run failed": ["not_answered", "run_failed"],
+      "Sender left": ["not_answered", "sender_left"],
       "Nobody allowed": ["not_answered", "not_allowed"],
       Answered: [null, null],
     });
@@ -157,13 +167,175 @@ describe("an agent's email", () => {
       lastIsOurs: true,
     });
     expect(page.threads.find((t) => t.subject === "Spam")?.snippet).toBe("");
-    expect(page.counts).toEqual({ waiting: 1, held: 1 });
+    expect(page.counts).toMatchObject({ waiting: 1, held: 1 });
+
+    // In Sent, the newest one sent that didn't arrive is said before what waits or is held, and only that one.
+    const bounced: Item = { direction: "out", state: "bounced", reason: "soft_bounce" };
+    const asks = await run(agent.id, "waiting_approval");
+    await asking(asks);
+    await thread(agent, "Bounced, and waits", [bounced, { direction: "in", runId: asks.id }]);
+    await thread(agent, "Never left, and held", [
+      { direction: "out", state: "failed", reason: "expired" },
+      { direction: "in", state: "held", reason: "spam" },
+    ]);
+    await thread(agent, "Bounced, then arrived", [bounced, { direction: "out", state: "delivered" }]);
+    const inFolder = async (filter: "sent" | "inbox") =>
+      states(await listAgentEmail(f.db, f.owner.id, f.org.id, agent.id, { filter }));
+    expect(await inFolder("sent")).toEqual({
+      "Bounced, then arrived": [null, null],
+      "Never left, and held": ["failed", "expired"],
+      "Bounced, and waits": ["failed", "soft_bounce"],
+      Bounced: ["failed", "bounced"],
+      Answered: [null, null],
+    });
+    expect((await inFolder("inbox"))["Bounced, and waits"]).toEqual(["waiting", null]);
 
     const waiting = await listAgentEmail(f.db, f.owner.id, f.org.id, agent.id, { filter: "waiting" });
-    expect(waiting.threads.map((t) => t.subject)).toEqual(["Needs a yes"]);
+    expect(waiting.threads.map((t) => t.subject)).toEqual(["Bounced, and waits", "Needs a yes"]);
     const held = await listAgentEmail(f.db, f.owner.id, f.org.id, agent.id, { filter: "held" });
-    expect(held.threads.map((t) => t.subject)).toEqual(["Spam"]);
-    expect(held.counts).toEqual({ waiting: 1, held: 1 });
+    expect(held.threads.map((t) => t.subject)).toEqual(["Never left, and held", "Spam"]);
+    expect(held.counts).toMatchObject({ waiting: 2, held: 2 });
+  });
+
+  test("one that waits says whether what waits in it is the reader's to decide", async () => {
+    await world();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await setAgentEditors(f.db, f.owner.id, f.org.id, f.agent.id, { userIds: [bia.id], roleIds: [] });
+    const parked = await run(f.agent.id, "waiting_approval");
+    await asking(parked);
+    await thread(f.agent, "Needs a yes", [{ direction: "in", runId: parked.id }]);
+    await thread(f.agent, "Answered", [{ direction: "in" }, { direction: "out" }]);
+    const mine = async (who: string) => {
+      const { threads } = await listAgentEmail(f.db, who, f.org.id, f.agent.id);
+      // Opened, each says what its line says.
+      for (const { id, subject, state, reason, mine } of threads)
+        expect(await readAgentEmailThread(f.db, who, f.org.id, f.agent.id, id)).toMatchObject({
+          subject,
+          state,
+          reason,
+          ...(mine !== undefined && { mine }),
+        });
+      return threads.map((t) => [t.subject, t.state, t.mine]);
+    };
+    const answered = ["Answered", null, undefined];
+    expect(await mine(f.owner.id)).toEqual([answered, ["Needs a yes", "waiting", true]]);
+    expect(await mine(bia.id)).toEqual([answered, ["Needs a yes", "waiting", false]]);
+  });
+
+  test("one whose answer nobody approved in time, or that could no longer leave, says it has none", async () => {
+    await world();
+    const ended = async (subject: string, more: Partial<typeof approvals.$inferInsert>, out: object[] = []) => {
+      const done = await run(f.agent.id, "done");
+      const card = await asking(done, "approved");
+      await f.db
+        .update(approvals)
+        .set({ tool: "mail_own_reply", ...more })
+        .where(eq(approvals.id, card.id));
+      const id = crypto.randomUUID();
+      const sent = out.map((o) => ({ direction: "out" as const, answersId: id, ...o }));
+      await thread(f.agent, subject, [{ id, direction: "in", runId: done.id }, ...sent]);
+      return id;
+    };
+    const failed = { result: { content: "This agent is archived.", isError: true } };
+    await ended("Too late", { status: "expired" });
+    await ended("Stopped", failed);
+    await ended("Refused", { status: "refused" });
+    await ended("Something else", { ...failed, tool: "send_email" });
+    await ended("Written again", failed, [{ text: "Here it is." }]);
+    await ended("Answered after a no", { status: "refused" }, [{ text: "Here it is." }]);
+    expect(states(await listAgentEmail(f.db, f.owner.id, f.org.id, f.agent.id))).toEqual({
+      "Too late": ["not_answered", "expired"],
+      Stopped: ["not_answered", "not_sent"],
+      Refused: ["not_answered", "refused"],
+      "Something else": [null, null],
+      "Written again": [null, null],
+      "Answered after a no": [null, null],
+    });
+  });
+
+  test("one the agent read and left without an answer says it needed none, unless something of it is still open", async () => {
+    await world();
+    const read = async (
+      subject: string,
+      more: (r: Awaited<ReturnType<typeof run>>) => Promise<unknown>,
+      out = false,
+    ) => {
+      const done = await run(f.agent.id, "done");
+      await more(done);
+      const id = crypto.randomUUID();
+      const sent = out ? [{ direction: "out" as const, answersId: id, state: "failed" as const }] : [];
+      // Before it: an answer that failed is the conversation's to say only while nothing came after.
+      const later = out ? [{ id, direction: "in" as const, runId: done.id, at: new Date() }] : [];
+      await thread(f.agent, subject, out ? [...sent, ...later] : [{ id, direction: "in", runId: done.id }]);
+    };
+    const card = (more: Partial<typeof approvals.$inferInsert>) => async (r: Awaited<ReturnType<typeof run>>) => {
+      const { id } = await asking(r, "approved");
+      await f.db.update(approvals).set(more).where(eq(approvals.id, id));
+    };
+    const nothing = async () => {};
+    await read("Thanks", nothing);
+    await read("Looked up", card({ result: { content: "Found it." } }));
+    await read("Asked again", card({ status: "canceled" }));
+    await read("Refused", card({ status: "refused" }));
+    await read("Ran out", card({ status: "expired" }));
+    await read("Broke", card({ result: { content: "No.", isError: true } }));
+    await read("Tried", nothing, true);
+    const checked = (action: string) => (r: Awaited<ReturnType<typeof run>>) =>
+      addRunStep(f.db, r, "context", { stuckCheck: { action } });
+    await read("Went in circles", checked("end"));
+    await read("Was told to move on", checked("note"));
+    const comesBack = async (state: string) => async (r: Awaited<ReturnType<typeof run>>) => {
+      await insertMessage(f.db, {
+        orgId: r.orgId,
+        channelId: r.channelId,
+        author: { type: "agent", agentId: r.agentId, runId: null, hop: 0, stretchId: null },
+        body: "Look at the parcel.",
+        meta: { notice: { kind: "follow_up", text: "Look at the parcel.", refs: { runId: r.id, state } } },
+      });
+    };
+    await read("Comes back", await comesBack("pending"));
+    await read("Came back", await comesBack("done"));
+    await read("Asks a colleague", async (r) => {
+      const other = await make("Ada");
+      await f.db.insert(schema.agentConsultations).values({
+        orgId: r.orgId,
+        askerRunId: r.id,
+        askerAgentId: r.agentId,
+        targetAgentId: other.id,
+        channelId: r.channelId,
+        messageId: crypto.randomUUID(),
+        waitId: crypto.randomUUID(),
+        question: "Did it ship?",
+        chain: [],
+        expiresAt: new Date(Date.now() + 3_600_000),
+      });
+    });
+    await thread(f.agent, "At work", [{ direction: "in", runId: (await run(f.agent.id, "waiting_approval")).id }]);
+    expect(states(await listAgentEmail(f.db, f.owner.id, f.org.id, f.agent.id))).toEqual({
+      Thanks: ["not_answered", "not_needed"],
+      "Looked up": ["not_answered", "not_needed"],
+      "Asked again": ["not_answered", "not_needed"],
+      "Came back": ["not_answered", "not_needed"],
+      Refused: [null, null],
+      "Ran out": [null, null],
+      Broke: [null, null],
+      Tried: [null, null],
+      "Went in circles": [null, null],
+      "Was told to move on": ["not_answered", "not_needed"],
+      "Comes back": [null, null],
+      "Asks a colleague": [null, null],
+      "At work": [null, null],
+    });
+  });
+
+  test("an email its run sent doesn't wait with what the run asks about something else", async () => {
+    await world();
+    const parked = await run(f.agent.id, "waiting_approval");
+    await asking(parked);
+    await thread(f.agent, "To Ana", [{ direction: "out", runId: parked.id }]);
+    const page = await listAgentEmail(f.db, f.owner.id, f.org.id, f.agent.id);
+    expect(states(page)).toEqual({ "To Ana": [null, null] });
+    expect(page.counts.waiting).toBe(0);
   });
 
   test("a page at a time, and a search in names, addresses, subjects and texts, its wildcards plain", async () => {
@@ -257,6 +429,42 @@ describe("an agent's email", () => {
     expect(await notice()).toBeNull();
   });
 
+  test("an agent that answers only some people says so while others may write, after what stops more", async () => {
+    await world();
+    const { agents, machineAccounts, organizations } = schema;
+    const set = (values: Partial<typeof agents.$inferInsert>) =>
+      f.db.update(agents).set(values).where(eq(agents.id, f.agent.id));
+    const notice = async () => {
+      const { notice } = await listAgentEmail(f.db, f.owner.id, f.org.id, f.agent.id);
+      // Its settings say the same.
+      expect((await getAgentEmail(f.db, f.owner.id, f.org.id, f.agent.id)).notice).toBe(notice);
+      return notice;
+    };
+    const writers = (input: Parameters<typeof updateAgentEmail>[4]) =>
+      updateAgentEmail(f.db, f.owner.id, f.org.id, f.agent.id, input);
+    expect(await notice()).toBeNull();
+    for (const audienceMode of ["owner", "people"] as const) {
+      await set({ audienceMode });
+      expect(await notice()).toBe("audience");
+      await writers({ writers: "list", writerRules: ["@example.org"] });
+      expect(await notice()).toBe("audience");
+      expect((await writers({ writers: "team" })).notice).toBeNull();
+      expect(await notice()).toBeNull();
+      expect((await writers({ writers: "anyone" })).notice).toBe("audience");
+    }
+    const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+      name: "Mac",
+      protocol: ACCOUNTS_PROTOCOL,
+      exec: true,
+    });
+    const plan = { id: crypto.randomUUID(), orgId: f.org.id, machineId, kind: "claude_code" as const, label: "Plan" };
+    await f.db.insert(machineAccounts).values({ ...plan, status: "active", createdBy: f.owner.id, replyMode: "owner" });
+    await set({ brain: "claude_code", brainAccountId: plan.id });
+    expect(await notice()).toBe("plan");
+    await f.db.update(organizations).set({ standing: "hold" }).where(eq(organizations.id, f.org.id));
+    expect(await notice()).toBe("workspace_paused");
+  });
+
   test("one conversation: the oldest first, a held email's text left out, and who let each one go", async () => {
     await world();
     const yes = await asking(await run(f.agent.id, "waiting_approval"), "approved");
@@ -286,6 +494,18 @@ describe("an agent's email", () => {
     await expect(readAgentEmailThread(f.db, f.owner.id, f.org.id, other.id, id)).rejects.toMatchObject({
       code: "agent_mail.thread_not_found",
     });
+  });
+
+  test("a conversation longer than what is read says it has earlier emails", async () => {
+    await world();
+    const emails = (n: number) => Array.from({ length: n }, () => ({ direction: "in" as const }));
+    const read = async (n: number) => {
+      const id = await thread(f.agent, "Order", emails(n));
+      const { items, more } = await readAgentEmailThread(f.db, f.owner.id, f.org.id, f.agent.id, id);
+      return [items.length, more];
+    };
+    expect(await read(200)).toEqual([200, false]);
+    expect(await read(201)).toEqual([200, true]);
   });
 
   test("only who edits the agent reads or sets it: its owner, its editors, who manages it", async () => {
@@ -519,6 +739,38 @@ test("where agents have no email, every read refuses with one code and nothing n
   expect((await operatorOrg(f.db, org))?.agentMail).toBeNull();
 });
 
+test("how the workspace's emails fare is in every read of it, the operator's too", async () => {
+  await world();
+  const fares = async (state: "delivered" | "bounced", count: number) =>
+    void (await thread(
+      f.agent,
+      state,
+      Array.from({ length: count }, () => ({ direction: "out" as const, state, at: new Date() })),
+    ));
+  await fares("delivered", 180);
+  const reads = async () => {
+    const [list, settings, workspace, operator] = await Promise.all([
+      listAgentEmail(f.db, f.owner.id, f.org.id, f.agent.id),
+      getAgentEmail(f.db, f.owner.id, f.org.id, f.agent.id),
+      getWorkspaceEmail(f.db, f.owner.id, f.org.id),
+      operatorOrg(f.db, f.org.id),
+    ]);
+    const all = [list.health, settings.health, workspace.health, operator?.agentMail?.health];
+    for (const health of all) expect(health).toEqual(list.health);
+    return list.health;
+  };
+  expect(await reads()).toEqual({ status: "ok", metric: null, rate: 0, limit: 0, sent: 0, resumesAt: null });
+  await fares("bounced", 20);
+  expect(await reads()).toEqual({
+    status: "paused",
+    metric: "bounce",
+    rate: 0.1,
+    limit: 0.05,
+    sent: 200,
+    resumesAt: expect.stringMatching(/T00:00:00\.000Z$/),
+  });
+});
+
 test("the operator reads counts by state, of the last days, and no address", async () => {
   await world();
   await make("Bob", { email: false });
@@ -531,9 +783,12 @@ test("the operator reads counts by state, of the last days, and no address", asy
     { direction: "out", state: "complained", ...now },
     { direction: "out", state: "failed", ...now },
   ]);
+  await thread(f.agent, "Three days ago", [
+    { direction: "out", state: "sent", at: new Date(now.at.getTime() - 3 * 86_400_000) },
+  ]);
   await thread(f.agent, "Long ago", [{ direction: "out", state: "bounced", at: new Date("2020-01-01") }]);
   const read = (await operatorOrg(f.db, f.org.id))?.agentMail;
   expect(read?.addresses).toEqual({ on: 0, off: 1, creating: 1, failed: 0 });
-  expect(read?.emails).toEqual({ received: 2, held: 1, sent: 3, bounced: 1, complained: 1 });
+  expect(read?.emails).toEqual({ received: 2, held: 1, sent: 4, sent2Days: 3, bounced: 1, complained: 1 });
   expect(JSON.stringify(read)).not.toContain("@");
 });

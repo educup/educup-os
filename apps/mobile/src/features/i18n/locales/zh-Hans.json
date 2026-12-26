@@ -99,9 +99,12 @@
     "search": "搜索",
     "withCount": "{{label}}，{{count}}"
   },
-  "dock": {
-    "goTo": "前往",
-    "goToWaiting": "{{label}}，{{waiting}}"
+  "menu": {
+    "title": "菜单",
+    "close": "关闭菜单",
+    "more": "更多",
+    "allWorkspaces": "查看全部",
+    "unreadElsewhere": "其他工作区有未读消息"
   },
   "home": {
     "greeting": {
@@ -191,6 +194,7 @@
       "kept": "正在显示应用中已有的内容。"
     },
     "favorites": "收藏",
+    "firstWidget": "添加你的第一个小组件",
     "recent": "最近",
     "view": {
       "title": "显示对话",
@@ -201,6 +205,7 @@
     },
     "seeAll": "查看所有聊天",
     "splitEmpty": "你的聊天会在这里打开。",
+    "draft": "草稿：",
     "wait": {
       "verb": {
         "approval": "需要你确认",
@@ -242,7 +247,20 @@
     "waitIn": "在 {{where}}",
     "swipe": {
       "mute": "静音",
-      "unmute": "取消静音"
+      "unmute": "取消静音",
+      "favorite": "收藏",
+      "read": "已读",
+      "unread": "未读",
+      "restore": "恢复"
+    },
+    "mutedMark": "已静音",
+    "filter": {
+      "label": "显示哪些聊天",
+      "all": "全部",
+      "unread": "未读",
+      "waiting": "待处理",
+      "noUnread": "全部已读",
+      "noWaiting": "没有待你处理的事"
     },
     "first": {
       "title": "从你的第一个智能体开始",
@@ -350,9 +368,6 @@
     "headerAgent": "{{who}}。打开资料",
     "headerChannel": "{{who}}。选项",
     "headerMembers": "{{who}}。查看成员",
-    "inPortrait": "群头像中的成员",
-    "otherParticipants": "其他成员（{{count}} 人）",
-    "seeParticipants": "查看所有成员（{{count}} 人）",
     "switchHint": "长按以切换对话",
     "switchTitle": "切换对话",
     "switchSearch": "搜索对话",
@@ -923,12 +938,14 @@
       "plan_lent_female_other": "{{names}} 把你的 {{plan}} 套餐连接到了 {{agent}}",
       "plan_serves_other": "你的 {{plan}} 现在服务整个 workspace",
       "plan_model_dropped_other": "{{model}} 已从 {{plan}} 下架。{{names}} 暂时使用 {{runs}}",
+      "plan_near_limit": "{{plan}} 已用掉额度的 {{percent}}%",
       "audience_narrowed_other": "现在只有你能和 {{names}} 对话：其他人的套餐已移除",
       "computer_disk_full_other": "一台电脑的磁盘快满了",
       "computer_no_chrome_other": "电脑需要 Google Chrome。请在 google.com/chrome 下载",
       "computer_down_other": "一台电脑没有响应",
       "computer_back_other": "一台电脑已恢复",
-      "app_created_other": "一个 AI 应用为你创建了内容"
+      "app_created_other": "一个 AI 应用为你创建了内容",
+      "unknown": "更新应用后即可查看此通知"
     },
     "markRead": "标为已读",
     "markUnread": "标为未读",
@@ -989,6 +1006,7 @@
     "placeholder": "搜索设置",
     "workspace": "工作区设置",
     "words": {
+      "email": "地址, 域名, 收件箱, 邮箱, mail",
       "status": "离开, 忙碌, 状态, 在线",
       "account": "名字, 照片, 邮箱, 时区, 密码, 用户名",
       "deleteAccount": "删除, 移除, 注销账户",
@@ -1033,6 +1051,7 @@
     "top": "顶部",
     "field": "{{name}} 的输入栏",
     "fieldHint": "在标题下方直接和 {{name}} 对话",
+    "favoritesHint": "显示为一排头像，而不是排在列表顶部",
     "parts": "显示的内容",
     "reset": "恢复默认",
     "move": "移动 {{name}}",
@@ -1248,6 +1267,7 @@
       "todo": "待办",
       "doneToday": "今天完成"
     },
+    "unreadElsewhere": "未读，未在下方显示",
     "filters": "筛选任务",
     "section": {
       "todo": "待办",
@@ -1507,6 +1527,16 @@
       "approval": "等你处理",
       "question": "等你回答",
       "mission": "等你审阅"
+    },
+    "waitLead": {
+      "approval": "等你同意：",
+      "question": "提问：",
+      "mission": "等你审阅："
+    },
+    "waitLeadBy": {
+      "approval": "{{name}}等你同意：",
+      "question": "{{name}}提问：",
+      "mission": "{{name}}等你审阅："
     },
     "doingLabel": "工作中：{{what}}",
     "first": {
@@ -2051,7 +2081,6 @@
     "search": "搜索或粘贴地址",
     "connected": "已连接",
     "seeAll": "查看全部",
-    "soon": "即将推出",
     "adminsOnly": "只有 {{org}} 的管理员可以连接应用。请联系其中一位。",
     "adminsOnlyPersonal": "只有管理这个工作区的人可以连接应用。请联系对方。",
     "asks": "{{text}} · 需要你审批",
@@ -3085,7 +3114,7 @@
     "orderSub": "达到限额时,智能体会换用下一个账号继续。",
     "skipped": "已跳过",
     "orderGroup": "{{plan}} · {{computer}}",
-    "noOrder": "一台电脑上有同一 AI 的两个账号时,它们的顺序会显示在这里。",
+    "noOrder": "一台电脑上有两个账号时,它们的顺序会显示在这里。",
     "keyFallback": "所有套餐都达到限额时,改用 API 密钥继续",
     "keyFallbackHint": "最后一个账号之后,智能体改用工作区的 API 密钥继续,按用量计费。任务永远不会换到密钥。",
     "keyFallbackLocked": "只有管理员可以更改。",
@@ -3206,9 +3235,11 @@
     "openChat": "打开聊天",
     "mute": "静音",
     "unmute": "取消静音",
-    "cameraOn": "摄像头",
-    "cameraOff": "关闭摄像头",
-    "speaker": "扬声器",
+    "microphone": "麦克风",
+    "camera": "摄像头",
+    "speaker": "免提",
+    "earpiece": "听筒",
+    "headphones": "耳机",
     "more": "更多",
     "leave": "离开",
     "captionsOn": "显示字幕",
@@ -3217,6 +3248,8 @@
     "inviteTitle": "邀请加入通话",
     "you": "你",
     "speaking": "{{name}} 正在说话",
+    "thinking": "{{name}} 正在思考",
+    "otherCall": "你正在接听另一通电话",
     "chip": {
       "thinking": "正在思考",
       "working": "工作中",
@@ -3245,7 +3278,6 @@
     "endedIdle": "安静了一段时间后，通话已结束。",
     "endedLength": "通话时长 {{time}}。",
     "endedOther": "所有人都已离开通话。",
-    "movedTitle": "在另一台设备上",
     "movedText": "你已在另一台设备上加入此通话。",
     "joinHere": "在此加入",
     "failedTitle": "通话未能接通",
@@ -3255,6 +3287,8 @@
     "voiceNoteWaits": "语音消息会等到通话结束",
     "channel": "通话",
     "channelDescription": "有人给你打电话",
+    "fullScreen": "全屏显示来电",
+    "fullScreenHint": "手机现在以横幅显示来电。允许全屏后，可在锁屏上看到来电。",
     "recap": {
       "title": "通话纪要",
       "outside": "外部会议",

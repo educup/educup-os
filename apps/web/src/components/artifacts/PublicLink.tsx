@@ -1,5 +1,5 @@
 import { type DriveLinkTarget, useDriveLink } from "@agenteschat/client";
-import { errorText, knownErrorText } from "@agenteschat/client/lib/errors";
+import { errorText, knownErrorText, restrictionLine } from "@agenteschat/client/lib/errors";
 import { clockHour } from "@agenteschat/client/lib/format";
 import {
   Button,
@@ -40,6 +40,7 @@ export function PublicLink({ target }: { target: DriveLinkTarget }) {
   );
   const data = inspection.data;
   const link = data?.link;
+  const ended = data?.ended && restrictionLine(t, "drive.link_ended", data.ended);
   const copy = () =>
     copyText(
       publicUrl,
@@ -65,7 +66,7 @@ export function PublicLink({ target }: { target: DriveLinkTarget }) {
             <Icon name="globe" size={20} />
             {t("publicLink.title")}
           </strong>
-          {!inspection.isError && data && (link || data.count > 0) && (
+          {!inspection.isError && data && !ended && (link || data.count > 0) && (
             <label htmlFor={switchId}>
               {t("publicLink.never")}
               <Switch
@@ -77,7 +78,7 @@ export function PublicLink({ target }: { target: DriveLinkTarget }) {
             </label>
           )}
         </div>
-        <p>{t(target.artifactId ? "publicLink.file" : "publicLink.files")}</p>
+        <p>{ended ?? t(target.artifactId ? "publicLink.file" : "publicLink.files")}</p>
         {inspection.isError ? (
           <div role="alert">
             {knownErrorText(t, inspection.error, i18n.language) ?? t("publicLink.failed")}{" "}
@@ -89,7 +90,7 @@ export function PublicLink({ target }: { target: DriveLinkTarget }) {
           <SkeletonGroup label={t("publicLink.loading")}>
             <Skeleton height={32} />
           </SkeletonGroup>
-        ) : link ? (
+        ) : ended ? null : link ? (
           <>
             <div className="public-link__address">
               <Input

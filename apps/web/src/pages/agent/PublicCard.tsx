@@ -160,7 +160,9 @@ export function AgentPublicCard({
                   ))}
                 </span>
               ) : (
-                <span className="small muted">{t("agentPage.overview.noChannels", { handle: agent.handle })}</span>
+                detail.data && (
+                  <span className="small muted">{t("agentPage.overview.noChannels", { handle: agent.handle })}</span>
+                )
               )}
             </Card>
             {!agent.external && facts && detail.data && (

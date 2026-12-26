@@ -1,6 +1,8 @@
 import { and, eq, gte, inArray, schema, sql } from "@agenteschat/db";
 import { type ArtifactDeps, fileBytesOf, storedFileOfArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
+import { SENT_DOCUMENT_HINT } from "./connectors/native/types";
+import { ownBodySql } from "./message-origin";
 import { FILE_CHANGED_REFUSAL, sendFilesGuarded } from "./personal-agents/files";
 import { BOUNDED_TOOL_REFUSAL, readUnlessReached } from "./personal-agents/tool-policy";
 import { replyThreadOf } from "./runs";
@@ -57,7 +59,7 @@ async function addressFrom(ctx: ToolContext, url: string): Promise<{ app: string
     }
   }
   const wrote = await ctx.db
-    .select({ body: schema.messages.body })
+    .select({ body: ownBodySql() })
     .from(schema.messages)
     .where(
       and(
@@ -90,7 +92,12 @@ export function createSendFileToolSource(deps: ArtifactDeps & { fetch: typeof fe
     inputSchema: {
       type: "object",
       properties: {
-        file_id: { type: "string", minLength: 36, maxLength: 36, description: "The Drive file's id." },
+        file_id: {
+          type: "string",
+          minLength: 36,
+          maxLength: 41,
+          description: `The Drive file's id. ${SENT_DOCUMENT_HINT}`,
+        },
         url: {
           type: "string",
           minLength: 9,
@@ -186,7 +193,7 @@ export function createSendFileToolSource(deps: ArtifactDeps & { fetch: typeof fe
           orgId: ctx.orgId,
           actor: { type: "agent", id: ctx.agentId },
           action: "artifact.sent",
-          target: { type: "artifact", id: str(input.file_id) },
+          target: { type: "artifact", id: str(input.file_id).slice(0, 36) },
           details: { host, name: file.name, size: file.bytes.byteLength, ...(from.app ? { app: from.app } : {}) },
           runId: ctx.runId,
           channelId: ctx.channelId,

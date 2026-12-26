@@ -2,6 +2,7 @@ import { StorageError } from "@agenteschat/adapters";
 import { BROWSER_EXTENSION_FILE, BROWSER_EXTENSION_PATH } from "@agenteschat/client/lib/browser-extension";
 import { escapeHtml } from "@agenteschat/client/lib/text";
 import { supportChatOf } from "@agenteschat/config";
+import { queryTrace } from "@agenteschat/db";
 import {
   hostLook,
   isAgentesCloud,
@@ -28,8 +29,9 @@ import { compressJson } from "./http/compress";
 import { errorPages, isPageRequest } from "./http/error-page";
 import { apiError, domainErrorResponse, routeOf, validationHook } from "./http/errors";
 import { isLoopbackHost } from "./http/native-hosts";
+import { pathOf } from "./http/path-ids";
 import { sendNamedFile, sendPageCompressed } from "./http/web-files";
-import { busyResponse } from "./load-shed";
+import { busyResponse, readsInLine } from "./load-shed";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { ownHosts } from "./operator/hosts";
 import { directPushSenders, relayServeSender } from "./push-senders";
@@ -91,6 +93,7 @@ import { liveRoutes } from "./routes/app/live";
 import { machineAccountRoutes } from "./routes/app/machine-accounts";
 import { mailRoutes } from "./routes/app/mail";
 import { managementRoutes } from "./routes/app/management";
+import { meetingGoogleRoutes } from "./routes/app/meeting-google";
 import { meetingRoutes } from "./routes/app/meetings";
 import { memoryRoutes } from "./routes/app/memory";
 import { missionRoutes } from "./routes/app/missions";
@@ -135,7 +138,7 @@ import {
   registerNativeRoutes,
 } from "./routes/desktop";
 import { deviceAppRoutes, registerConnectLinkInfo, registerConnectScripts } from "./routes/devices";
-import { driveLinkRoutes, registerDriveShortLinks } from "./routes/drive-links";
+import { contentHostGate, driveLinkRoutes, registerDriveShortLinks } from "./routes/drive-links";
 import { registerFonts } from "./routes/fonts";
 import { registerGitProxy } from "./routes/git";
 import { githubAppRoutes, registerGitHubAppWebhook } from "./routes/github-app";
@@ -163,6 +166,8 @@ export interface AppOptions {
   draining?: () => boolean;
   /** Why this process is overloaded now (`watchLoad`), or null: the apps' reads (and `/api/health?load=1`) answer 503. */
   overloaded?: () => string | null;
+  /** The apps' reads worked on at once (`readsInLine`), about the database pool's size; absent: no line. */
+  readsAtOnce?: number;
   /** Needed when modules register routes. */
   moduleContext?: ModuleContext;
   /** Database, auth and adapters. Without them only system routes are mounted (some tests). */
@@ -202,6 +207,8 @@ export interface AppOptions {
  * - `/api/push-relay/v1/*` other installations' phone pushes, server to server (only with PUSH_RELAY_SERVE, ADR 0152)
  * - `/mcp`                AI apps' MCP endpoint, bearer tokens only (ADR 0119); `/.well-known/oauth-*` its discovery
  * - `/oauth/connector-client` public: our client ID metadata document as a client of other MCP servers (ADR 0297)
+ * - `/s/*`, `/api/public-drive/*` public Drive links, `/report` their report form; with `DRIVE_PUBLIC_URL`, that origin
+ *                         answers these alone and the others redirect the links there (ADR 0302)
  * - `/api/ws`             WebSocket (real-time)
  * - `/api/live`           WebSocket: one live file, a spreadsheet, presentation or canvas (ADR 0196)
  * - `/api/openapi.json`   OpenAPI 3.1 document; `/api/reference` developer shortcut to the OpenAPI document
@@ -406,7 +413,8 @@ export function createApp(options: AppOptions) {
     mount(voiceRoutes(deps));
     mount(callRoutes(deps));
     mount(meetingRoutes(deps));
-    mount(surfaceRoutes(deps));
+    mount(meetingGoogleRoutes(deps));
+    api.route("/app", surfaceRoutes(deps));
     mount(viewRoutes(deps));
     mount(webhookAdminRoutes(deps));
     // Integration apps (ADR 0251): Settings › Integrations, and their own public API.
@@ -499,8 +507,11 @@ export function createApp(options: AppOptions) {
     });
   }
 
-  const app = new OpenAPIHono();
+  const app = new OpenAPIHono({ getPath: pathOf });
   app.onError((error, c) => failed(error, c, routeOf(c)));
+  // Before anything else reads the request: on the content origin only public links answer, and everywhere else those
+  // links are sent there (ADR 0302).
+  if (options.services) app.use("*", contentHostGate({ log, ...options.services }));
   // Ties a request's failure in the log to its report, and to what the client saw (`X-Request-Id`).
   app.use("/api/*", requestId());
   // Each route's p95 and SQL statements over the minute, on the operator's `GET /vitals` (`route-times.ts`,
@@ -524,7 +535,12 @@ export function createApp(options: AppOptions) {
     await next();
     const h = c.res.headers;
     if (!h.has("x-frame-options")) h.set("x-frame-options", "DENY");
-    if (!h.has("content-security-policy")) h.set("content-security-policy", csp);
+    // What the API answers with is data: opened in a browser, nothing in it runs. Its few pages bring a policy.
+    if (!h.has("content-security-policy"))
+      h.set(
+        "content-security-policy",
+        c.req.path.startsWith("/api/") ? `script-src 'none'; form-action 'none'; ${csp}` : csp,
+      );
     if (!h.has("x-content-type-options")) h.set("x-content-type-options", "nosniff");
     // Never on a loopback address: a native server's own window opens it over http there (ADR 0265 §5).
     if (httpsPublicUrl && !h.has("strict-transport-security") && !isLoopbackHost(c.req.header("host"))) {
@@ -548,6 +564,26 @@ export function createApp(options: AppOptions) {
       const read = c.req.method === "GET" && !isPageRequest(c.req.raw.headers, "GET");
       const why = read ? overloaded() : null;
       return why && why !== "sockets" ? busyResponse() : next();
+    });
+  }
+  if (options.readsAtOnce) {
+    const inLine = readsInLine(options.readsAtOnce);
+    app.use("/api/app/*", async (c, next) => {
+      if (c.req.method !== "GET" || isPageRequest(c.req.raw.headers, "GET")) return next();
+      let late = true;
+      const trace = queryTrace.getStore();
+      // Whose read it is, before the session is looked up: a browser's cookies, an app's key.
+      const who = c.req.header("cookie") ?? c.req.header("authorization") ?? "";
+      const answer = await inLine(
+        who,
+        async () => {
+          late = false;
+          // Whoever hung up while in line gets no answer worked out.
+          return c.req.raw.signal.aborted ? new Response(null, { status: 499 }) : next();
+        },
+        () => trace?.count ?? 0,
+      );
+      return late ? busyResponse() : (answer ?? undefined);
     });
   }
   app.route("/api", api);

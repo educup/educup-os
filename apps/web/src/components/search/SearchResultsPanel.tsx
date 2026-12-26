@@ -199,7 +199,7 @@ export function SearchResultsPanel({
             trigger={
               <Button
                 size="sm"
-                icon="swap"
+                icon="sortDesc"
                 iconOnly
                 className="search-panel__sort"
                 aria-label={t("searchPage.sort.label")}

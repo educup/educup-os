@@ -7,6 +7,7 @@ import { canTalkTo, seesAgentDetails, speakerFor } from "./audience";
 import { UUID } from "./authority";
 import { readableChannelIds } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { cutText } from "./format";
 import { inStandby, machineOnline } from "./machines";
 import { getMembership } from "./organizations";
 import { personBehindCall } from "./requester";
@@ -41,6 +42,7 @@ const PAUSE_WAY_OUT: Record<string, string> = {
   agent_not_in_channel: "add the agent to that channel (propose_settings_change channel_add)",
   agent_archived: "bring the agent back, or give the routine to another agent (offer_open_page routines)",
   failing: "fix the cause of its last failures below, then resume it (offer_open_page routines)",
+  done: "nothing to fix; to have it watch again, resume it (offer_open_page routines)",
 };
 
 /** A failed or missed firing's code, in words, with its way out where it has one. */
@@ -49,11 +51,16 @@ const FIRING_WAY_OUT: Record<string, string> = {
   waiting_budget: "it waited for the agent's budget. Way out: raise its budget (propose_settings_change)",
   waiting_budget_late: "the agent's budget renewed too late. Way out: raise its budget (propose_settings_change)",
   no_ai: "the agent had no AI to think with. Way out: offer_connect_ai",
+  ai_late: "the agent still had no AI to think with. Way out: offer_connect_ai",
   not_logged_in: "the agent's AI account was signed out. Way out: sign it in again (offer_connect_ai)",
   person_limit: "its creator's monthly limit was reached",
   computer_failed: "the agent's computer had a problem. Way out: offer_open_page computers",
   computer_timeout: "the agent's computer took too long to answer. Way out: offer_open_page computers",
+  cli_failed:
+    "the AI program on the agent's computer stopped with an error. Way out: run it again (offer_open_page routines); if it keeps failing, offer_open_page computers",
   waiting_computer: "it waited for the agent's computer. Way out: offer_open_page computers",
+  waiting_ai:
+    "the agent's AI couldn't run on its computer (signed out, turned off or out of date there). Way out: offer_open_page computers",
   stale: "the agent's computer came back too late. Way out: offer_open_page computers",
   waiting_plan: "it waited for the AI plan's limit to reset",
   waiting_plan_late: "the AI plan's limit reset too late",
@@ -333,7 +340,8 @@ export function explainTools(deps: { ai?: Pick<AiStatusDeps, "gateway" | "machin
       else lines.push("Last firings, newest first:");
       for (const f of firings.slice(0, FIRINGS)) {
         const why = firingWords(f.code);
-        lines.push(`- ${f.at}: ${f.status}${why ? `, ${why}` : ""}.`);
+        const said = f.codeParams?.detail ? ` It said: "${cutText(f.codeParams.detail, 160)}"` : "";
+        lines.push(`- ${f.at}: ${f.status}${why ? `, ${why}` : ""}.${said}`);
       }
       return { content: lines.join("\n") };
     },

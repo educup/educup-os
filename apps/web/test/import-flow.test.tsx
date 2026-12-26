@@ -193,7 +193,9 @@ describe("Configurações → Importar e exportar", () => {
     const card = screen().getByRole("region", { name: "Exportar" });
     expect(card.querySelector(".ac-card__sub, ul, .ac-card__foot")).toBeNull();
     // Whoever shares the file needs to know what never goes in it: one line. The full list is on the help page.
-    expect(card.querySelector(".imp-note")?.textContent).toBe("Nunca leva chaves, senhas, logins nem conversas.");
+    expect(card.querySelector(".imp-note")?.textContent).toBe(
+      "Leva a wiki e os arquivos. Nunca chaves, senhas, logins nem conversas.",
+    );
     const whatsIn = within(card).getByRole("link", { name: "O que vai no arquivo" });
     expect(whatsIn.getAttribute("href")).toBe("https://agentes.chat/pt/docs/import#export");
     expect(whatsIn.className).toBe("ac-link ac-link--muted");
@@ -298,7 +300,7 @@ describe("Configurações → Importar e exportar", () => {
     expect(document.querySelector(".imp-drop")).toBeNull();
     expect(screen().queryByLabelText("Ou cole um link do GitHub ou a resposta do outro app")).toBeNull();
     await click(button("Tenho um arquivo ou link"), 4);
-    const sheet = sheetOf("Trazer de um arquivo ou link");
+    const sheet = sheetOf("Importar agentes de um arquivo ou link");
     expect(sheet.querySelector(".imp-drop__area")?.textContent).toBe(
       "Solte aqui a pasta, o arquivo ou o .zipou clique para escolher",
     );
@@ -563,7 +565,7 @@ describe("Configurações → Importar e exportar", () => {
     const sheet = sheetOf("Trazer de outro workspace");
     expect([...sheet.querySelectorAll(".imp-do .ac-mediarow__head")].map((b) => b.textContent)).toEqual([
       "Baixe o arquivo do outro workspace",
-      "Solte aqui o .json",
+      "Solte aqui",
     ]);
     expect(sheet.textContent).toContain(
       "Lá, em Configurações\u00a0›\u00a0Importar e exportar\u00a0›\u00a0Baixar o arquivo.",

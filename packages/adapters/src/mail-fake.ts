@@ -97,6 +97,7 @@ export function createFakeMailConnector(
       messageIdHeader: m.messageIdHeader ?? `<${m.id}@example.com>`,
       references: m.references ?? [],
       attachments: m.attachments ?? [],
+      ...(m.attachedToo ? { attachedToo: m.attachedToo } : {}),
     };
     messages.set(full.id, full);
     return full;
