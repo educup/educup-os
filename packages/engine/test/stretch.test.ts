@@ -273,7 +273,10 @@ describe("the fuse: 50 runs agents start on their own, then one card with Contin
     // This routine has no human requester. Only agents open to everyone can continue the exchange.
     // The agents' owner never joined #general.
     const bia = await addMember(f.db, f.org.id, "member", "bia");
-    await f.db.update(schema.agents).set({ ownerUserId: bia.id, audienceMode: "everyone" }).where(eq(schema.agents.orgId, f.org.id));
+    await f.db
+      .update(schema.agents)
+      .set({ ownerUserId: bia.id, audienceMode: "everyone" })
+      .where(eq(schema.agents.orgId, f.org.id));
     const report = await f.db.transaction((tx) =>
       deliverNotice(tx, {
         orgId: f.org.id,

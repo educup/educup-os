@@ -118,8 +118,8 @@ export function useLiveRow<T>(live: Live<T>, id: string): T | undefined {
   return useSyncExternalStore(subscribe, () => live.get(id));
 }
 
-/** A number (or a yes or no) of some of them, drawn again when it changes. */
-export function useOfLive<T, V extends number | boolean>(
+/** A primitive value derived from selected rows, drawn again when it changes. */
+export function useOfLive<T, V extends number | boolean | string>(
   live: Live<T>,
   ids: readonly string[],
   of: (items: T[]) => V,

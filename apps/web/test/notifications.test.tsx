@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
-import { moreItems as entriesOf } from "./render";
 
 setupDom();
 
@@ -19,7 +18,6 @@ afterEach(() => {
   cleanup();
 });
 
-const MORE = ["Abrir", "Feito", "Em 1 hora", "Amanhã às 9h", "Próxima semana"];
 const click = (el: Element) => act(async () => fireEvent.click(el));
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
 const key = (el: Element | Window, k: string, extra: KeyboardEventInit = {}) =>
@@ -272,7 +270,7 @@ describe("Notificações", () => {
     expect(head.querySelector(".ac-pagehead__bar .ib-filters .ac-filter")).not.toBeNull();
     const titleRow = head.querySelector(".ac-pagehead__row") as HTMLElement;
     expect(titleRow.querySelector("h1")?.textContent).toBe("Caixa de entrada");
-    expect(head.querySelector(".ac-pagehead__metaline > .ib-readall")).not.toBeNull();
+    expect(head.querySelector(".ac-pagehead__metaline .ib-head__acts > .ib-readall")).not.toBeNull();
     const line = head.querySelector(".ac-pagehead__metaline") as HTMLElement;
     expect(line.querySelector(".ac-pagehead__meta")?.textContent).toBe("1 coisa esperando você\u00a0· 3 não lidas");
     // The filter alone beside the count: with a second button there a phone sends both to a line of their own.
@@ -556,11 +554,12 @@ describe("Notificações", () => {
     expect(within(card).getByRole("button", { name: /segure para confirmar/ })).toBeTruthy();
     // Remind me later and Done are the open item's menu, for an approval as for anything else.
     expect(card.querySelector(".nt-tail")).toBeNull();
-    expect(await moreItems()).toEqual(expectedMore());
-    // Who decides it and manages agents can change when Atlas asks, right on the item: its decision's ⋯.
-    expect((await entriesOf(card.querySelector(".rqp__acts") as HTMLElement)).map((e) => e.name)).toContain(
+    expect(await moreItems()).toEqual([
+      "Aprovar sempreEste pedido vale só desta vez.",
       "Mudar quando perguntar",
-    );
+      ...expectedMore(),
+    ]);
+    expect(card.querySelector(".nt-tail")).toBeNull();
     await click(within(card).getByRole("button", { name: "Recusar" }));
     expect(card.querySelector("textarea")).toBeTruthy();
   });
@@ -1843,7 +1842,7 @@ describe("Esperando você: what only points somewhere opens beside the list, wit
     for (const id of ["n-q", "n-ap", "n-join"]) {
       await open(id);
       // An approval's own entries come first, in the same menu.
-      expect((await moreItems()).slice(-MORE.length)).toEqual(expectedMore());
+      expect((await moreItems()).slice(-expectedMore().length)).toEqual(expectedMore());
       // Remind me later and Done are not on the cards themselves.
       expect(read().querySelector(".nt-tail")).toBeNull();
     }
@@ -2085,7 +2084,7 @@ describe("one inbox (ADR 0218)", () => {
     expect(row("n-q").querySelector(".ib-row__badge")?.textContent).toBe("Resposta");
     expect(row("n-thread").querySelector(".ib-row__badge")).toBeNull();
     expect(summary().getAttribute("aria-current")).toBeNull();
-    expect(summary().textContent).toContain("1 pendência · 2 atualizações");
+    expect(summary().textContent).toContain("1 coisa esperando você · 2 atualizações");
     await click(summary());
     expect(summary().getAttribute("aria-current")).toBe("true");
     expect(document.querySelector(".ib-list .is-on")).toBeNull();
@@ -2100,7 +2099,7 @@ describe("one inbox (ADR 0218)", () => {
     expect(openCard().getAttribute("data-ask-kind")).toBe("question");
     await key(row("n-q"), "k");
     expect(document.activeElement).toBe(summary());
-    await click(within(read()).getByRole("button", { name: "Revisar 1 pendência" }));
+    await click(within(read()).getByRole("button", { name: "Revisar" }));
     await settle(4);
     expect(row("n-q").getAttribute("aria-current")).toBe("true");
     // Another tab has none.

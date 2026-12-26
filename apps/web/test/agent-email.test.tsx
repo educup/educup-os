@@ -1106,6 +1106,9 @@ test("an agent's card shows its address with a button that copies it", async () 
 test("Create agent follows the name with its address, and left off the agent gets none", async () => {
   const { fake, state } = await open("/team");
   await click(button("Create agent"));
+
+  await click(screen().getByRole("button", { name: "Create in EducUp OS" }));
+  await settle(5);
   const dialog = screen().getByRole("dialog", { name: "Create agent" });
   await click(within(dialog).getByRole("option", { name: /^Iris/ }));
   await click(within(dialog).getByRole("button", { name: /^Continue/ }));
@@ -1121,6 +1124,9 @@ test("Create agent follows the name with its address, and left off the agent get
 test("Create agent shows the address the server gives for a name it keeps for itself", async () => {
   const { fake, state } = await open("/team");
   await click(button("Create agent"));
+
+  await click(screen().getByRole("button", { name: "Create in EducUp OS" }));
+  await settle(5);
   const dialog = screen().getByRole("dialog", { name: "Create agent" });
   await click(within(dialog).getByRole("option", { name: /^Iris/ }));
   await click(within(dialog).getByRole("button", { name: /^Continue/ }));

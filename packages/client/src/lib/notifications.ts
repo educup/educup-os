@@ -904,6 +904,10 @@ export const isDirectNotice = (n: AppNotification) =>
   MENTION_KINDS.includes(n.kind) ||
   n.kind === "issue_assigned" ||
   n.kind === "run_failed" ||
+  n.kind === "message_reminder" ||
+  n.kind === "mail_domain" ||
+  n.kind === "mail_paused" ||
+  n.kind === "mail_unanswered" ||
   n.kind === "agent_unreached";
 
 function priority(n: AppNotification) {

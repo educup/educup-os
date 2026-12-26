@@ -951,20 +951,23 @@ const InboxRow = memo(function InboxRow({
   // What a screen reader hears for the row: the workspace's own headline, who asks to join (someone asking is no
   // member yet, and a notice that someone joined names them itself, ADR 0090), else who it is from.
   const asked = n.kind === "join_request" ? askersOf(n) : null;
-  const label = own
-    ? t(own, { name: headlineName(n) })
-    : n.kind === "app_created"
-      ? appCreatedLine(t, n)
-      : asked
-        ? asked.total > 1
-          ? t("notifications.wait.joinRequestNames", { names: namesText(t, asked.names, 2, asked.total) })
-          : t("notifications.wait.joinRequest", { count: 1, name: asked.names[0] })
-        : ((n.kind === "invitation_accepted" ? joinerOf(t, dir, n) : undefined) ??
-          // A computer's own sign-in row has no one behind it: its headline is the name.
-          (name ||
-            (n.kind === "message_reminder"
-              ? t("notifications.what.messageReminderMine")
-              : (teamWatchLine(t, n) ?? ""))));
+  const label =
+    n.kind === "mail_unanswered"
+      ? t("agentEmail.unansweredNotice", { name, count: n.count })
+      : own
+        ? t(own, { name: headlineName(n) })
+        : n.kind === "app_created"
+          ? appCreatedLine(t, n)
+          : asked
+            ? asked.total > 1
+              ? t("notifications.wait.joinRequestNames", { names: namesText(t, asked.names, 2, asked.total) })
+              : t("notifications.wait.joinRequest", { count: 1, name: asked.names[0] })
+            : ((n.kind === "invitation_accepted" ? joinerOf(t, dir, n) : undefined) ??
+              // A computer's own sign-in row has no one behind it: its headline is the name.
+              (name ||
+                (n.kind === "message_reminder"
+                  ? t("notifications.what.messageReminderMine")
+                  : (teamWatchLine(t, n) ?? ""))));
   const subject = threadSubject(n);
   const words = itemWords(t, n, dir, channelName, i18n.language);
   const sub = n.waiting
@@ -988,9 +991,11 @@ const InboxRow = memo(function InboxRow({
       aria-label={
         subject
           ? [subject, label, unread ? t("notifications.filter.unread") : null].filter(Boolean).join(" · ")
-          : unread
-            ? t("notifications.unreadItem", { name: label })
-            : label
+          : !label
+            ? undefined
+            : unread
+              ? t("notifications.unreadItem", { name: label })
+              : label
       }
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey) onOpenNew(n);
@@ -1025,6 +1030,7 @@ const InboxRow = memo(function InboxRow({
           </span>
         )}
       </span>
+      {unread && !subject && !label && <span className="ac-visually-hidden">{t("shell.unreadMark")}</span>}
       {/* When it came, never the time left on a request (ADR 0273). */}
       <span className="ib-row__end">{clock ? formatTime(i18n.language, n.updatedAt) : said(n.updatedAt)}</span>
     </Button>
@@ -1139,37 +1145,28 @@ function ItemMenu({
   const times = useReminderChoices();
   const entries = (
     <>
-      <>
-        <MenuItem icon="external" hint="↵" onSelect={() => h.onOpen(n)}>
-          {t("notifications.open")}
-        </MenuItem>
-        <MenuItem icon={n.doneAt ? "undo" : "check"} hint="E" disabled={busy} onSelect={() => h.onDone(n)}>
-          {n.doneAt ? t("notifications.restore") : t("notifications.done")}
-        </MenuItem>
-        {!n.doneAt && (
-          <>
-            <MenuSeparator />
-            <MenuHeading>{t("notifications.snoozeMenu.heading")}</MenuHeading>
-            {times.map(({ option, label, time, icon }) => (
-              <MenuItem key={option} icon={icon} hint={time} disabled={busy} onSelect={() => h.onSnooze(n, option)}>
-                {label}
-              </MenuItem>
-            ))}
-            <MenuItem icon="calendar" disabled={busy} onSelect={() => setDialog("custom")}>
-              {t("inboxOptions.custom")}
+      <MenuItem icon="external" hint="↵" onSelect={() => h.onOpen(n)}>
+        {t("notifications.open")}
+      </MenuItem>
+      <MenuItem icon={n.doneAt ? "undo" : "check"} hint="E" disabled={busy} onSelect={() => h.onDone(n)}>
+        {n.doneAt ? t("notifications.restore") : t("notifications.done")}
+      </MenuItem>
+      {!n.doneAt && (
+        <>
+          <MenuSeparator />
+          <MenuHeading>{t("notifications.snoozeMenu.heading")}</MenuHeading>
+          {times.map(({ option, label, time, icon }) => (
+            <MenuItem key={option} icon={icon} hint={time} disabled={busy} onSelect={() => h.onSnooze(n, option)}>
+              {label}
             </MenuItem>
-            <MenuItem icon="settings" onSelect={() => setDialog("options")}>
-              {t("inboxOptions.options")}
-            </MenuItem>
-          </>
-        )}
-      </>
-      {dialog && (
-        <InboxReminders
-          custom={dialog === "custom"}
-          close={() => setDialog(null)}
-          submit={(date) => h.onSnooze(n, date)}
-        />
+          ))}
+          <MenuItem icon="calendar" disabled={busy} onSelect={() => setDialog("custom")}>
+            {t("inboxOptions.custom")}
+          </MenuItem>
+          <MenuItem icon="settings" onSelect={() => setDialog("options")}>
+            {t("inboxOptions.options")}
+          </MenuItem>
+        </>
       )}
     </>
   );
@@ -1186,6 +1183,13 @@ function ItemMenu({
         </ApprovalMore>
       ) : (
         <MoreMenu label={t("notifications.actions")}>{entries}</MoreMenu>
+      )}
+      {dialog && (
+        <InboxReminders
+          custom={dialog === "custom"}
+          close={() => setDialog(null)}
+          submit={(date) => h.onSnooze(n, date)}
+        />
       )}
     </span>
   );

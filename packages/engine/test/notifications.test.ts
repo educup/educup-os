@@ -715,6 +715,17 @@ test("a merged request-to-join notice keeps the first two names, each once, and 
   expect([row?.count, row?.latest]).toEqual([4, { title: "Carla Dias", names: ["Ana Souza", "Bruno Lima"] }]);
 });
 
+test("mail incidents and unanswered conversations are direct notices for their recipient", async () => {
+  f = await setup();
+  const { bia } = await people();
+  const kinds = ["mail_paused", "mail_domain", "mail_unanswered"] as const;
+  for (const kind of kinds)
+    await notify(deps(), { orgId: f.org.id, userIds: [bia.id], kind, groupKey: kind + ":fixture", source: {} });
+  expect((await inbox(bia.id, "forYou")).items.map((row) => row.kind).sort()).toEqual([...kinds].sort());
+  expect((await inbox(bia.id, "following")).items).toHaveLength(0);
+  expect((await inbox(f.owner.id, "forYou")).items).toHaveLength(0);
+});
+
 test("snoozed notifications leave the inbox and come back on top when their time comes", async () => {
   f = await setup();
   const { bia } = await people();

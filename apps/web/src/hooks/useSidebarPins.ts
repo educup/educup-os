@@ -59,7 +59,13 @@ export function useSidebarFavorites() {
   const list = favoritesOf(saved, [], known);
   const save = (key: string, action: "add" | "remove" | "move", next: string[]) => {
     const before = next[next.indexOf(key) + 1] ?? null;
-    setView((now) => ({ ...now, favorites: next }), { key, action, before: action === "move" ? before : null });
+    setView(
+      (now) => ({
+        ...(action === "add" && key.startsWith("agent:") ? showAgent(now, key.slice(6)) : now),
+        favorites: next,
+      }),
+      { key, action, before: action === "move" ? before : null },
+    );
   };
   const toggle = (kind: FavoriteKind, id: string) => {
     const key = favoriteKey(kind, id);

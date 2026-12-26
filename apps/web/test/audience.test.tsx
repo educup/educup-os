@@ -264,6 +264,9 @@ describe("Quem pode falar com a Ada", () => {
       const state = await go("team");
       await click(screen().getAllByRole("button", { name: "Criar agente" })[0] as HTMLElement);
       await settle(8);
+
+      await click(screen().getByRole("button", { name: "Criar em EducUp OS" }));
+      await settle(5);
       const dialog = screen().getByRole("dialog", { name: "Criar agente" });
       await click(within(dialog).getByRole("option", { name: /^Iris/ }));
       await click(within(dialog).getByRole("button", { name: /^Continuar/ }));

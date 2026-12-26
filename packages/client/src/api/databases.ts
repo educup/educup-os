@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "./context";
 import { keys } from "./keys";
+import { queryWith } from "./queries";
 import type { AgentDatabase, AgentDatabaseInput, DatabaseActionName, DatabaseConnectionInput } from "./types";
 
 /** The organization's databases (no passwords), with the agents that read each. */
@@ -42,7 +43,7 @@ export const useServerDatabases = (orgId: string, connectionId: string, enabled 
     mutationFn: () => api.databases.serverDatabases(orgId, connectionId, true),
     onSuccess: (names) => qc.setQueryData(keys.serverDatabases(orgId, connectionId), names),
   });
-  return { ...query, refresh };
+  return queryWith(query, { refresh });
 };
 
 /** An agent's access and rules per database. */

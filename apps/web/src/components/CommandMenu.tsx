@@ -333,7 +333,10 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
                 name: a.name,
                 what: tab === "overview" ? t("palette.agentPage") : t(`agentPage.tabs.${tab}`),
               }),
-              keywords,
+              keywords:
+                tab === "overview" && !startsDm(org, a)
+                  ? [keywords, groupOf(sectors, a.id)?.name].filter(Boolean).join(" ")
+                  : keywords,
               mark,
               searchOnly: true,
               subject: tab === "overview" ? undefined : subject,

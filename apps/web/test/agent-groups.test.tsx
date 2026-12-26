@@ -361,6 +361,9 @@ describe("a department where agents are picked", () => {
     await click(
       within(document.querySelector(".ac-pagehead") as HTMLElement).getByRole("button", { name: "Criar agente" }),
     );
+
+    await click(screen().getByRole("button", { name: "Criar em EducUp OS" }));
+    await settle(5);
     const root = screen().getByRole("dialog", { name: "Criar agente" });
     await click(within(root).getByRole("option", { name: /^Iris/ }));
     await click(within(root).getByRole("button", { name: /^Continuar/ }));

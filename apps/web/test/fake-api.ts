@@ -3095,9 +3095,16 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.sidebarToolOrder = order ? [...order] : undefined;
         return [...(order ?? sidebarItemOrder(personalOrg(orgId)))];
       },
-      sidebarView: async () => structuredClone(state.sidebarView ?? { agentSort: "workspace", pins: null }),
+      sidebarView: async () =>
+        structuredClone({ hiddenAgents: [], ...(state.sidebarView ?? { agentSort: "workspace", pins: null }) }),
       setSidebarView: async (orgId, view, favorite) => {
-        const saved: SidebarView = { agentSort: "workspace", pins: null, ...state.sidebarView, ...view };
+        const saved: SidebarView = {
+          agentSort: "workspace",
+          pins: null,
+          hiddenAgents: [],
+          ...state.sidebarView,
+          ...view,
+        };
         if (favorite) {
           const { key, action, before } = favorite;
           const from = favoritesOf(saved);
@@ -3109,7 +3116,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             saved.favorites = rest;
           }
         }
-        log("orgs.setSidebarView", orgId, saved, favorite);
+        log("orgs.setSidebarView", orgId, view, favorite);
         state.sidebarView = structuredClone(saved);
         return structuredClone(saved);
       },
