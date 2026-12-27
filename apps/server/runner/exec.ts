@@ -139,12 +139,16 @@ export const agentsGoLast = (on: boolean) => {
 
 /**
  * An agent's process, just started: on a person's own computer it goes below normal, so their programs come first when
- * the processor is short. What it starts from then on is as low (on Windows a below-normal class is handed down). Only
+ * the processor is short. What it starts from then on is as low when the OS inherits that priority. Only
  * ever lowered, and a priority that can't be set changes nothing else.
  *
  * What a person waits on live stays out: a call's voice, the agents' screens and phones, sign-ins and installs.
  */
 export function behindPerson<P extends { pid?: number }>(child: P): P {
+  // Bun on Windows can lose the child's output and exit notification after setPriority,
+  // including for a one-line cmd.exe echo (reproduced with both JS and native 1.5.0).
+  // Keep the inherited class there. A scheduling hint must not turn a successful job into a timeout.
+  if (process.platform === "win32" && process.versions.bun) return child;
   const low = constants.priority.PRIORITY_BELOW_NORMAL;
   try {
     if (lastHere && child.pid && getPriority(child.pid) < low) setPriority(child.pid, low);

@@ -255,10 +255,17 @@ test("service definitions are user-only, contain no tokens and uninstall only th
   expect(readFileSync(legacy, "utf8")).toBe("untouched");
   expect(calls.filter(([f]) => f === "systemctl").every(([, arg]) => arg === "--user")).toBe(true);
   const windows = windowsTask(d, "install");
-  expect(windows).toContain("Interactive -RunLevel Limited");
-  expect(windows).toContain("ExecutionTimeLimit ([TimeSpan]::Zero)");
+  expect(windows).toContain("$d.Principal.RunLevel=0");
+  expect(windows).toContain("$d.Principal.LogonType=3");
+  expect(windows).toContain("$t.UserId=$sid");
+  expect(windows).toContain("(A;;FRFXSD;;;'+$sid+')");
+  expect(windows).toContain("$root.RegisterTaskDefinition($task,$d,6,$sid,$null,3,$acl)");
+  expect(windows).toContain("$s.MultipleInstances=2");
+  expect(windows).toContain("ExecutionTimeLimit='PT0S'");
+  expect(windows).toContain("$s.Priority=6");
   expect(windows).not.toContain(fake);
-  expect(windowsTask(d, "uninstall")).toContain("Unregister-ScheduledTask");
+  expect(windowsTask(d, "uninstall")).toContain("$root.DeleteTask($task,0)");
+  expect(windowsTask(d, "start")).toContain("$job.Run($null)");
   expect(() => computerService({ ...c, id: "../oops" })).toThrow();
 });
 
@@ -361,4 +368,28 @@ test("confirmed revocation clears the pairing proof and disables only the revoke
       throw Error("cannot connect again");
     }),
   ).toBe(0);
+});
+
+test("a revoked LaunchAgent drops its supervisor lock after removing the plist and before bootout", () => {
+  const c = newComputer();
+  const service = computerService(c, ["/Applications/EducUp OS/educup-os"]);
+  const file = launchdPlistPath(root, service.label);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "login");
+  const events: string[] = [];
+  serviceAction(
+    service,
+    "uninstall",
+    "darwin",
+    (_file, args) => {
+      events.push(String(args[0]));
+      return { code: 0, output: "" };
+    },
+    root,
+    () => {
+      expect(existsSync(file)).toBe(false);
+      events.push("unlock");
+    },
+  );
+  expect(events).toEqual(["print", "unlock", "bootout"]);
 });

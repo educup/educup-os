@@ -63,20 +63,46 @@ export function windowsTask(d: ServiceDefinition, action: Action) {
   const args = [...rest, ...d.args].map((v) => '"' + v + '"').join(" ");
   return [
     "$ErrorActionPreference='Stop'",
-    "$user=[System.Security.Principal.WindowsIdentity]::GetCurrent().Name",
+    "$identity=[System.Security.Principal.WindowsIdentity]::GetCurrent()",
+    "$sid=$identity.User.Value",
     "$task=" + psQuote(d.label),
+    // Use the native scheduler on every edition of Windows. Loading the ScheduledTasks CIM
+    // module on each invocation can take longer than the worker's entire restart timeout.
+    "$scheduler=New-Object -ComObject Schedule.Service",
+    "$scheduler.Connect()",
+    "$root=$scheduler.GetFolder('\\')",
     ...(action === "install"
       ? [
-          "$a=New-ScheduledTaskAction -Execute " + psQuote(exe) + " -Argument " + psQuote(args),
-          "$p=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited",
-          "$t=New-ScheduledTaskTrigger -AtLogOn -User $user",
-          "$s=New-ScheduledTaskSettingsSet -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 30 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew",
-          "Register-ScheduledTask -TaskName $task -Action $a -Principal $p -Trigger $t -Settings $s -Force | Out-Null",
+          "$d=$scheduler.NewTask(0)",
+          "$d.Principal.UserId=$sid",
+          "$d.Principal.LogonType=3", // TASK_LOGON_INTERACTIVE_TOKEN
+          "$d.Principal.RunLevel=0", // TASK_RUNLEVEL_LUA, even if the installing terminal was elevated
+          "$a=$d.Actions.Create(0)",
+          "$a.Path=" + psQuote(exe),
+          "$a.Arguments=" + psQuote(args),
+          "$t=$d.Triggers.Create(9)", // TASK_TRIGGER_LOGON
+          "$t.UserId=$sid",
+          "$s=$d.Settings",
+          "$s.Hidden=$true",
+          "$s.DisallowStartIfOnBatteries=$false",
+          "$s.StopIfGoingOnBatteries=$false",
+          "$s.StartWhenAvailable=$true",
+          "$s.ExecutionTimeLimit='PT0S'",
+          "$s.RestartInterval='PT1M'",
+          "$s.RestartCount=30",
+          "$s.MultipleInstances=2", // TASK_INSTANCES_IGNORE_NEW
+          // Give the worker and its approved commands the same normal priority as a terminal.
+          "$s.Priority=6",
+          // A terminal can have an elevated token while the interactive task always runs limited.
+          // The same user must still be able to run and retire this task after a server revocation.
+          "$acl='D:(A;;FA;;;SY)(A;;FA;;;BA)(A;;FRFXSD;;;'+$sid+')'",
+          "$null=$root.RegisterTaskDefinition($task,$d,6,$sid,$null,3,$acl)",
         ]
       : action === "start"
-        ? ["Start-ScheduledTask -TaskName $task"]
+        ? ["$job=$root.GetTask($task)", "$null=$job.Run($null)"]
         : [
-            "if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $task -Confirm:$false }",
+            // Missing is idempotent. Access denied must remain visible to doctor and uninstall.
+            "try { $root.DeleteTask($task,0) } catch { if ($_.Exception.GetBaseException().HResult -ne -2147024894) { throw } }",
           ]),
   ].join("\n");
 }
@@ -87,6 +113,7 @@ export function serviceAction(
   platform: NodeJS.Platform = process.platform,
   run: RunCommand = runSync,
   userHome = os.homedir(),
+  beforeUnload?: () => void,
 ) {
   const exec = (file: string, args: string[]) => {
     const result = run(file, args);
@@ -123,7 +150,12 @@ export function serviceAction(
     } else {
       // A revoked LaunchAgent may be removing itself. Do not leave a file that starts it on the next login.
       if (action === "uninstall") rmSync(file, { force: true });
-      if (loaded) exec("launchctl", ["bootout", user + "/" + d.label]);
+      if (loaded) {
+        // bootout can terminate the very supervisor removing this job, even before finally runs.
+        // The marker is signed out and the plist is gone, so release only its own lock now.
+        if (action === "uninstall") beforeUnload?.();
+        exec("launchctl", ["bootout", user + "/" + d.label]);
+      }
       if (action === "install") {
         mkdirSync(path.dirname(file), { recursive: true });
         atomicPrivate(file, launchdPlistText(d));
@@ -260,11 +292,15 @@ export async function withSupervisor(home: string, run: () => Promise<number>) {
   if (liveSupervisor(home)) return 0;
   const lock = acquireLock(home, "supervisor", { file: SUPERVISOR_LOCK });
   if (!lock.ok) return 0;
+  const retire = () =>
+    retireLoginService(home, (d) =>
+      serviceAction(d, "uninstall", process.platform, runSync, os.homedir(), lock.release),
+    );
   try {
-    if (retireLoginService(home)) return 0;
+    if (retire()) return 0;
     boundConfig(home);
     const code = await run();
-    if (retireLoginService(home)) return 0;
+    if (retire()) return 0;
     return code;
   } finally {
     lock.release();

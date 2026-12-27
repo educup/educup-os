@@ -34,6 +34,7 @@ let closed = false;
 let once = 0;
 let denied = false;
 let granted = false;
+let commandExit: number | undefined;
 let workspace = "";
 let installed = false;
 let paired = false;
@@ -98,7 +99,8 @@ const server = Bun.serve({
       } else if (msg.type === "result") {
         if (msg.id === "denied") denied = msg.ok === false;
         if (msg.id === "approved") {
-          granted = msg.ok === true && msg.data?.stdout?.includes("educup-native-ok");
+          commandExit = typeof msg.data?.exitCode === "number" ? msg.data.exitCode : -1;
+          granted = msg.ok === true && commandExit === 0 && msg.data?.stdout?.includes("educup-native-ok");
           removeComputer = () =>
             ws.send(JSON.stringify({ type: "refused", reason: "revoked", message: "Removed in test" }));
         }
@@ -156,7 +158,9 @@ try {
   assert.equal(welcomed, count);
   await cli("tools", "enable", "commands", "--workspace", workspace);
   await cli("restart");
-  await until(() => granted, "approved command");
+  await until(() => commandExit !== undefined, "approved command result");
+  assert.equal(commandExit, 0, "Approved command exit code");
+  assert(granted, "Approved command output");
   assert.equal(once, 1);
   if (revoke) {
     assert(removeComputer);
@@ -221,7 +225,27 @@ try {
       })
       .catch(() => {});
   await server.stop(true);
-  if (installed || existsSync(join(state, "orgs", workspace, "computer-control.json")))
+  if (installed || existsSync(join(state, "orgs", workspace, "computer-control.json"))) {
     console.error("Check test service cleanup in " + temp);
-  else rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    process.exitCode = 1;
+  } else await removeTestDirectory();
+}
+
+async function removeTestDirectory() {
+  // On Windows the worker and its child probes may still be releasing handles after shutdown.
+  // Bun's synchronous recursive rm can ignore maxRetries. Yield between attempts and fail if still busy.
+  for (let n = 0; ; n++) {
+    try {
+      rmSync(temp, { recursive: true, force: true });
+      break;
+    } catch (error) {
+      if (
+        process.platform !== "win32" ||
+        n >= 90 ||
+        !["EBUSY", "ENOTEMPTY", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "")
+      )
+        throw error;
+      await Bun.sleep(1000);
+    }
+  }
 }
