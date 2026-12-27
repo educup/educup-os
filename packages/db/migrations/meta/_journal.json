@@ -4019,6 +4019,48 @@
       "when": 1798336276963,
       "tag": "0578_educup_support_desk",
       "breakpoints": true
+    },
+    {
+      "idx": 579,
+      "version": "7",
+      "when": 1798342179785,
+      "tag": "0579_educup_workspace_apps",
+      "breakpoints": true
+    },
+    {
+      "idx": 580,
+      "version": "7",
+      "when": 1798342277136,
+      "tag": "0580_educup_app_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 581,
+      "version": "7",
+      "when": 1798342306989,
+      "tag": "0581_educup_app_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 582,
+      "version": "7",
+      "when": 1798342495722,
+      "tag": "0582_educup_managed_apps",
+      "breakpoints": true
+    },
+    {
+      "idx": 583,
+      "version": "7",
+      "when": 1798344348485,
+      "tag": "0583_educup_app_oauth_resources",
+      "breakpoints": true
+    },
+    {
+      "idx": 584,
+      "version": "7",
+      "when": 1798349097349,
+      "tag": "0584_educup_app_connections",
+      "breakpoints": true
     }
   ]
 }

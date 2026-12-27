@@ -1,9 +1,17 @@
 import type { AppAccess, AppsList, ConnectedApp, Me, PersonalToken, PersonalTokenInput } from "@agenteschat/client";
 import { ApiError, keys, useAppActions, useApps, useMe } from "@agenteschat/client";
 import { APP_CLIENT_GROUPS, APP_CLIENTS, type AppClient, type GuideStep } from "@agenteschat/client/lib/app-clients";
-import { appFacts, appMark, isAppsEmpty, newlyConnected, tokenFacts } from "@agenteschat/client/lib/apps";
+import {
+  appFacts,
+  appMark,
+  isAppsEmpty,
+  newlyConnected,
+  tokenFacts,
+  visibleAppLinks,
+} from "@agenteschat/client/lib/apps";
 import { errorCode, errorText, REAUTH_SIGN_IN } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
+import { studioConsent } from "@agenteschat/client/lib/studio-consent";
 import {
   Alert,
   Button,
@@ -43,6 +51,7 @@ import { useSignInAgain } from "@/hooks/useSignInAgain";
 import { TYPED_VALUES } from "@/i18n";
 import { Trans } from "@/i18n/Trans";
 import { useToast } from "@/lib/toast";
+import { AppProjects } from "./AppProjects";
 import "./ai-apps.css";
 
 /** How long the connect dialog keeps checking for the new app, and how often. */
@@ -79,7 +88,10 @@ export function AiAppsSection() {
   const { org } = useOrg();
   const admin = can(org, "manage_members");
   const [view, setView] = useState<"mine" | "all">("mine");
+  const [search, setSearch] = useState("");
   const list = useApps(org.id, view === "all");
+  const catalog = list.isError ? undefined : list.data?.catalog;
+  const links = visibleAppLinks(catalog, org.id, search);
   const [connecting, setConnecting] = useState(false);
   const [creating, setCreating] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -91,6 +103,32 @@ export function AiAppsSection() {
           {t("apps.connect")}
         </Button>
       </SettingsHeadActions>
+      {catalog?.orgId === org.id && catalog.projects && (
+        <AppProjects key={org.id} catalog={catalog} endpoint={`${data?.serverUrl}/apps`} />
+      )}
+      {catalog?.orgId === org.id && catalog.items.length > 0 && (
+        <Card aria-labelledby="linked-apps">
+          <CardHeader id="linked-apps" title={t("apps.linkedTitle")} />
+          <Input
+            value={search}
+            aria-label={t("apps.linkedSearch")}
+            placeholder={t("apps.linkedSearch")}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          {links.length ? (
+            links.map((item) => (
+              <div key={item.id}>
+                <a href={item.url} target="_blank" rel="noopener noreferrer">
+                  {item.name}
+                </a>{" "}
+                · {item.category} · {item.url}
+              </div>
+            ))
+          ) : (
+            <EmptyState title={t("apps.linkedEmpty")} />
+          )}
+        </Card>
+      )}
       <Card aria-labelledby="apps-server">
         {/* The settings cards' one title, its help and the one-workspace rule behind its ⓘ. */}
         <CardHeader
@@ -230,7 +268,7 @@ function AppRow({ app, onDisconnect }: { app: ConnectedApp; onDisconnect: () => 
       <span className="ac-mediarow__head">
         <span className="list-title">
           <span className="app-row__name">{app.name}</span>
-          <AccessChip access={app.access} />
+          <AccessChip access={app.access} resource={app.resource} />
         </span>
       </span>
       <span className="ac-mediarow__end">
@@ -265,10 +303,13 @@ function TokenRow({ token, onRevoke }: { token: PersonalToken; onRevoke: () => v
   );
 }
 
-function AccessChip({ access }: { access: AppAccess }) {
-  const { t } = useTranslation();
+function AccessChip({ access, resource }: { access: AppAccess; resource?: string }) {
+  const { t, i18n } = useTranslation();
+  const scope = studioConsent(i18n.language, resource);
   return (
-    <Chip icon={access === "manage" ? "agent" : access === "write" ? "send" : "eye"}>{t(`apps.access.${access}`)}</Chip>
+    <Chip icon={access === "manage" ? "agent" : access === "write" ? "send" : "eye"}>
+      {scope ? (access === "read" ? scope.read : scope.write) : t(`apps.access.${access}`)}
+    </Chip>
   );
 }
 

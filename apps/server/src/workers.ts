@@ -176,6 +176,10 @@ export function logJobFailure(log: Logger, job: OutboxJob, error: unknown, outco
 }
 
 export interface WorkerDeps {
+  /** Optional, scoped provider queue. Two slots keep a slow build from blocking another draft. */
+  studioWork?: () => Promise<boolean>;
+  studioEvent?: () => Promise<boolean>;
+  studioSchedule?: () => Promise<boolean>;
   db: Database;
   handlers: JobHandlers;
   pubsub: PubSub;
@@ -780,6 +784,30 @@ export function startWorkers(deps: WorkerDeps) {
     if (requests > 0) log.info("pruned join requests", { pruned: requests });
   });
 
+  for (const [slot, work, interval] of [
+    ["appEvents", deps.studioEvent, 2500],
+    ["appSchedules", deps.studioSchedule, 10000],
+  ] as const) {
+    if (work)
+      every(slot, interval, async () => {
+        for (let i = 0; i < 16 && !stopped; i++) if (!(await work())) break;
+      });
+  }
+  const processStudio = deps.studioWork;
+  const wakeStudio = () => {
+    if (!processStudio) return;
+    void ticks.get("appWork")?.();
+    void ticks.get("appWorkSecond")?.();
+  };
+  if (processStudio) {
+    const run = async () => {
+      for (let i = 0; i < 8 && !stopped; i++) {
+        if (!(await processStudio())) break;
+      }
+    };
+    every("appWork", 2500, run);
+    every("appWorkSecond", 5000, run, 1250);
+  }
   every("deletions", WORKER_INTERVALS_MS.deletions, async () => {
     await pruneDeletionCodes(db);
     await pruneEmailChanges(db);
@@ -1113,6 +1141,7 @@ export function startWorkers(deps: WorkerDeps) {
   const offCancel = listenForRunCancels(deps.pubsub);
 
   return {
+    wakeStudio,
     /** Process the outbox now instead of waiting for the next interval. */
     wake() {
       void ticks.get("outbox")?.();

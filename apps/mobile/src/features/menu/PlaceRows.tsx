@@ -1,5 +1,6 @@
-import { useArchivedChannels, useIssues, useOverview } from "@agenteschat/client";
+import { useArchivedChannels, useAuthConfig, useIssues, useOverview } from "@agenteschat/client";
 import { can } from "@agenteschat/client/lib/permissions";
+import { appsTitle } from "@agenteschat/client/lib/studio-link";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { Href } from "expo-router";
 import { type ReactNode, useEffect, useMemo } from "react";
@@ -57,6 +58,7 @@ export function PlaceRows({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const apps = useAuthConfig().data?.workspaceApps;
   const { first } = menuPlaces({ personal: isPersonal(org), gone: NONE });
   const row = (place: MenuPlace) => (
     <MenuRow
@@ -73,6 +75,21 @@ export function PlaceRows({
   );
   return (
     <View>
+      {apps && (
+        <Lagged key="studio" x={x} width={width} lag={lag}>
+          <MenuRow
+            look="place"
+            lead={<PlaceIcon name="apps" />}
+            label={appsTitle}
+            end={null}
+            onPress={() => {
+              haptics.light();
+              close();
+              router.push("/apps" as Href);
+            }}
+          />
+        </Lagged>
+      )}
       {first.map((place, i) => (
         <Lagged key={place} x={x} width={width} lag={lag + i}>
           {row(place)}

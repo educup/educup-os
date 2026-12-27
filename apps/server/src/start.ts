@@ -126,6 +126,7 @@ import {
   setWorkspaceComputers,
   shareCacheInvalidations,
   shareCallAgents,
+  studio,
   surfaceRoomFiles,
   surfacesFromConfig,
   vapidKeys,
@@ -170,6 +171,7 @@ import { takeRouteTimes } from "./route-times";
 import type { AppDeps } from "./routes/app/context";
 import { workerHealth } from "./routes/health";
 import { reportRunProfile } from "./run-reports";
+import { resolveStudioProfiles } from "./studio-providers";
 import { startTelemetry } from "./telemetry";
 import { releaseOf, version } from "./version";
 import { type BootTask, startWorkers } from "./workers";
@@ -782,7 +784,17 @@ async function boot(
   // SVG pictures drawn as PNGs for exports and models (ADR 0196 §8); without it they are left out of those.
   if (!(await enableSvgRasterizer())) log.warn("svg pictures", { drawn: false, because: "resvg didn't load" });
   const activity = watchActivity({ jobsRunning: inFlightNow });
+  const appProfiles = config.WORKSPACE_APPS
+    ? resolveStudioProfiles(config, {
+        app: () => engine.githubApp.current(),
+        http: engine.githubAccess.http,
+        keyWrapper: adapters.keyWrapper,
+      })
+    : undefined;
   const workers = startWorkers({
+    studioEvent: appProfiles ? () => studio.deliverStudioEvent(database.db, appProfiles.providers) : undefined,
+    studioSchedule: appProfiles ? () => studio.tickSchedule(database.db) : undefined,
+    studioWork: appProfiles ? async () => !!(await studio.workOnce(database.db, appProfiles.providers)) : undefined,
     db: database.db,
     // By the signal a deploy sends: the same way out, with its drain and its hand-back.
     ...(worker && { startOver: () => void process.kill(process.pid, "SIGTERM") }),
@@ -873,6 +885,7 @@ async function boot(
     config,
     adapters,
     wakeWorkers: workers.wakeAll,
+    wakeStudio: workers.wakeStudio,
     extras: {
       tools: engine.tools,
       siteIcons,

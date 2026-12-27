@@ -54,6 +54,7 @@ export const APP_LINK_PATTERNS = [
   "/signup",
   "/surface-link",
   "/org/*/home",
+  "/org/*/apps",
   "/org/*/dashboards",
   "/org/*/dashboards/*",
   "/org/*/c/*",

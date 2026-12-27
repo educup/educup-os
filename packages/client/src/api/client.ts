@@ -200,6 +200,7 @@ import type {
   DirectMessage,
   DmRead,
   DmTarget,
+  DraftCommand,
   DriveFolder,
   DriveLink,
   DriveLinkInspection,
@@ -372,6 +373,7 @@ import type {
   ProblemReportPreview,
   ProblemReportPreviewInput,
   ProblemReportSendInput,
+  ProjectDraft,
   ProjectSprints,
   Proposal,
   PushDeviceInput,
@@ -1979,6 +1981,12 @@ export interface ApiClient {
      */
     keepSignedInAccount(orgId: string, machineId: string, accountId: string, email: string): Promise<MachineAccount>;
   };
+  studio<T>(orgId: string, action: string, input?: object, signal?: AbortSignal): Promise<T>;
+  studioLink(
+    orgId: string,
+    input: { name: string; url: string; category: string; audience: "personal" | "workspace" },
+  ): Promise<{ id: string }>;
+  studioUnlink(orgId: string, appId: string): Promise<void>;
   /** On demand only. Never persist owner previews or plaintext credentials in the query cache. */
   /** Ephemeral and audience-bound. No customer payload or provider grant in durable client storage. */
   supportDesk<T>(
@@ -3507,6 +3515,7 @@ export interface ApiClient {
      */
     decide(requestId: string, input: AppConsentDecision): Promise<{ redirectTo: string }>;
     /** Yours here; `all`: everyone's, with `person` (needs `manage_members`). */
+    project(orgId: string, input: DraftCommand): Promise<ProjectDraft>;
     list(orgId: string, all?: boolean): Promise<AppsList>;
     disconnect(orgId: string, grantId: string): Promise<void>;
     /** 409 `token_limit` past 10 live tokens per person here. */

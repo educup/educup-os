@@ -86,6 +86,8 @@ import {
   splitPinned,
   toolsModeOf,
 } from "@agenteschat/client/lib/sidebar-view";
+import { type Catalog, useStudio, useStudioQuery } from "@agenteschat/client/lib/studio-data";
+import { appsTitle } from "@agenteschat/client/lib/studio-link";
 import { badgeCount, looksUnread } from "@agenteschat/client/lib/unread";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
@@ -376,6 +378,7 @@ export const Sidebar = memo(function Sidebar() {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
+  const appsEnabled = useAuthConfig().data?.workspaceApps;
   const [reach] = useState(createReach);
   const api = useApi();
   const personal = isPersonal(org);
@@ -913,6 +916,7 @@ export const Sidebar = memo(function Sidebar() {
     tools: !rail && (
       <div className="sidebar__block" data-section="tools" data-tools={toolsMode}>
         <SidebarTools place="block" toolsMode={toolsMode} sections={sections} onCustomize={customize} />
+        {appsEnabled && <StudioLinks orgId={orgId} userId={me.user.id} />}
       </div>
     ),
     favorites: favoriteRows.length > 0 && (
@@ -3754,6 +3758,7 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const place = useServerPlace();
+  const appsEnabled = useAuthConfig().data?.workspaceApps;
   const navigate = useNavigate();
   const invite = useInviteDialog();
   const afterMenu = useRef<(() => void) | null>(null);
@@ -3820,6 +3825,11 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
       <MenuItem icon="members" onSelect={settings("members")}>
         {t("shell.members")}
       </MenuItem>
+      {appsEnabled && (
+        <MenuItem icon="apps" onSelect={() => void navigate({ to: "/org/$orgId/apps", params: { orgId: org.id } })}>
+          {appsTitle}
+        </MenuItem>
+      )}
       <MenuItem icon="inbox" onSelect={() => void navigate({ to: "/org/$orgId/support", params: { orgId: org.id } })}>
         {t("supportInbox.title")}
       </MenuItem>
@@ -3953,5 +3963,31 @@ function SidebarFind() {
         <Kbd>K</Kbd>
       </span>
     </button>
+  );
+}
+
+function StudioLinks({ orgId, userId }: { orgId: string; userId: string }) {
+  const c = useStudio(orgId, userId);
+  const list = useStudioQuery<Catalog>(c, "catalog", { filter: "pinned", limit: 10 }, { staleTime: 30000 });
+  return (
+    <>
+      <Link to="/org/$orgId/apps" params={{ orgId }} className="sidebar__item">
+        <Icon name="apps" />
+        <RowLabel>{appsTitle}</RowLabel>
+      </Link>
+      {!list.isError &&
+        list.data?.items.map((item) => (
+          <Link
+            key={item.appId}
+            to="/org/$orgId/apps"
+            params={{ orgId }}
+            search={{ app: item.appId }}
+            className="sidebar__item"
+          >
+            <Icon name="pin" />
+            <RowLabel>{item.name}</RowLabel>
+          </Link>
+        ))}
+    </>
   );
 }

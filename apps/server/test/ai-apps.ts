@@ -59,6 +59,7 @@ export async function connectApp(
     redirectUri?: string;
     access?: "read" | "write" | "manage";
     clientId?: string;
+    resource?: string;
     scope?: string;
   } = {},
 ): Promise<Connected> {
@@ -78,7 +79,7 @@ export async function connectApp(
     code_challenge_method: "S256",
     state: "st4te",
     scope: options.scope ?? "read write",
-    resource: `${ORIGIN}/mcp`,
+    resource: options.resource ?? `${ORIGIN}/mcp`,
   });
   const req = requestIdOf(location);
   if (!req) throw new Error(`authorize: ${location}`);
@@ -92,6 +93,7 @@ export async function connectApp(
     grant_type: "authorization_code",
     code,
     code_verifier: verifier,
+    ...(options.resource ? { resource: options.resource } : {}),
     client_id: clientId,
     redirect_uri: redirectUri,
   });

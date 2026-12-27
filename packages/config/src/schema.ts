@@ -128,6 +128,33 @@ const allowedRange = (entry: string) => {
 };
 
 export const envVars = {
+  WORKSPACE_APPS: {
+    schema: z.stringbool().default(false),
+    description:
+      "Enable workspace apps, projects, release approvals and separate development and business MCP resources. External runtimes need explicit provider setup.",
+    section: "Server",
+    example: "false",
+  },
+  WORKSPACE_APPS_ORIGIN: {
+    schema: z.url().optional(),
+    description:
+      "Optional HTTPS parent origin reserved for isolated apps. Configure wildcard hosts on a domain separate from Chat.",
+    section: "Server",
+  },
+  WORKSPACE_APPS_PROVIDERS: {
+    schema: z.string().optional(),
+    description:
+      "Private JSON object keyed by organization UUID. Configure optional isolated sandbox, Cloudflare, Supabase and per-operation prices in cents. Leave empty for local static apps.",
+    section: "Server",
+    secret: true,
+  },
+  WORKSPACE_APPS_ISSUER_KEYS: {
+    schema: z.string().optional(),
+    description:
+      "Managed app identity keyring generated with scripts/app-issuer-key.ts. Serve the current and previous public keys from each app issuer.",
+    section: "Server",
+    secret: true,
+  },
   NODE_ENV: {
     schema: z.enum(["development", "test", "production"]).default("development"),
     description: "Runtime mode. Use `production` for any real deployment.",

@@ -52,6 +52,21 @@ export function wikiGitError(t: TFunction, code: string) {
  * takes `untranslatedText`; a guard test (`error-words.test.ts`) fails on a new code that isn't here or on its list.
  */
 const KNOWN = {
+  // Apps adds action-specific recovery on its own screen. These lines also cover shared surfaces.
+  app_limit: "errors.said.tooMany",
+  app_budget: "errors.said.tooMany",
+  draft_limit: "errors.said.tooMany",
+  app_schema_mismatch: "errors.said.input",
+  app_provider_unconfigured: "errors.said.offHere",
+  app_build_failed: "errors.said.input",
+  app_build_required: "errors.said.conflict",
+  app_preview_unavailable: "errors.said.conflict",
+  deployment_unverified: "errors.said.conflict",
+  draft_conflict: "errors.said.changed",
+  key_conflict: "errors.said.conflict",
+  review_required: "errors.said.conflict",
+  source_merge_required: "errors.said.conflict",
+  transfer_required: "errors.said.conflict",
   challenge_failed: "errors.said.checkAddress",
   invalid_manifest: "errors.said.input",
   invalid_operation: "errors.said.input",

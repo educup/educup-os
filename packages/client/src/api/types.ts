@@ -348,6 +348,7 @@ export interface AuthConfig {
    * A Chatwoot-compatible support chat (`lib/support-chat.ts`): the apps offer Contact us, signed in through
    * `account.supportChatIdentity`. Null or absent: none.
    */
+  workspaceApps?: boolean;
   supportChat?: { url: string; websiteToken: string } | null;
   /**
    * The server collects product analytics (ADR 0274): the app runs its tracker (`@agenteschat/analytics`, through
@@ -11324,6 +11325,7 @@ export type AppDisplayKind = "verified" | "https" | "loopback" | "app_scheme";
 /** `GET /api/app/authorize/{req}`: what the consent page shows. */
 export interface AppConsent {
   request: {
+    resource?: string;
     id: string;
     expiresAt: string;
     access: { requested: AppAccess[] };
@@ -11376,6 +11378,7 @@ export interface ConnectedApp {
   id: string;
   kind: "oauth";
   displayKind: AppDisplayKind;
+  resource?: string;
   name: string;
   host: string | null;
   brand: string | null;
@@ -11397,10 +11400,51 @@ export interface PersonalToken {
 }
 
 /** `GET …/apps`: this server's `/mcp`, the connected apps and the personal tokens. */
+export type DraftCommand = { projectId: string } & (
+  | { action: "queue"; expected: number; base: number }
+  | { action: "publish" | "rollback" | "cancel" | "download"; sequence: number; base: number }
+  | { action: "create"; name: string; template: "website" | "blank"; editorRoleId?: string }
+  | { action: "save"; expected: number; content: string }
+  | { action: "restore"; expected: number; checkpoint: number }
+  | { action: "open" | "issue" | "revoke" | "export" }
+);
+export interface ProjectDraft {
+  bundle?: string;
+  publisher?: boolean;
+  releases?: {
+    sequence: number;
+    base: number;
+    revision: number;
+    state: "queued" | "published" | "rollback" | "cancelled" | "conflict";
+    target: number | null;
+    digest: string;
+    commit: string;
+  }[];
+  projectId: string;
+  name: string;
+  content: string;
+  revision: number;
+  checkpoints: number[];
+  token?: string;
+  archive?: string;
+}
 export interface AppsList {
   serverUrl: string;
   /** Apps that call from their own servers (claude.ai, ChatGPT) can reach it: https on a public name. */
   serverPublic: boolean;
+  catalog?: {
+    orgId: string;
+    manage: boolean;
+    projects?: { id: string; name: string; template: "website" | "blank" }[];
+    items: {
+      id: string;
+      ownerId: string;
+      name: string;
+      url: string;
+      category: string;
+      audience: "workspace" | "personal";
+    }[];
+  };
   apps: ConnectedApp[];
   tokens: PersonalToken[];
 }

@@ -38,6 +38,7 @@ import { Route as VKindRouteImport } from './routes/v_.$kind'
 import { Route as WelcomeOrgIdRouteImport } from './routes/welcome.$orgId'
 import { Route as OrgOrgIdIndexRouteImport } from './routes/org.$orgId.index'
 import { Route as OrgOrgIdApprovalsRouteImport } from './routes/org.$orgId.approvals'
+import { Route as OrgOrgIdAppsRouteImport } from './routes/org.$orgId.apps'
 import { Route as OrgOrgIdCalendarRouteImport } from './routes/org.$orgId.calendar'
 import { Route as OrgOrgIdConnectorsRouteImport } from './routes/org.$orgId.connectors'
 import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
@@ -227,6 +228,11 @@ const OrgOrgIdIndexRoute = OrgOrgIdIndexRouteImport.update({
 const OrgOrgIdApprovalsRoute = OrgOrgIdApprovalsRouteImport.update({
   id: '/approvals',
   path: '/approvals',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdAppsRoute = OrgOrgIdAppsRouteImport.update({
+  id: '/apps',
+  path: '/apps',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdCalendarRoute = OrgOrgIdCalendarRouteImport.update({
@@ -493,6 +499,7 @@ export interface FileRoutesByFullPath {
   '/v/$kind': typeof VKindRoute
   '/welcome/$orgId': typeof WelcomeOrgIdRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
+  '/org/$orgId/apps': typeof OrgOrgIdAppsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
   '/org/$orgId/connectors': typeof OrgOrgIdConnectorsRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
@@ -568,6 +575,7 @@ export interface FileRoutesByTo {
   '/v/$kind': typeof VKindRoute
   '/welcome/$orgId': typeof WelcomeOrgIdRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
+  '/org/$orgId/apps': typeof OrgOrgIdAppsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
   '/org/$orgId/connectors': typeof OrgOrgIdConnectorsRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
@@ -645,6 +653,7 @@ export interface FileRoutesById {
   '/v_/$kind': typeof VKindRoute
   '/welcome/$orgId': typeof WelcomeOrgIdRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
+  '/org/$orgId/apps': typeof OrgOrgIdAppsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
   '/org/$orgId/connectors': typeof OrgOrgIdConnectorsRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
@@ -723,6 +732,7 @@ export interface FileRouteTypes {
     | '/v/$kind'
     | '/welcome/$orgId'
     | '/org/$orgId/approvals'
+    | '/org/$orgId/apps'
     | '/org/$orgId/calendar'
     | '/org/$orgId/connectors'
     | '/org/$orgId/drive'
@@ -798,6 +808,7 @@ export interface FileRouteTypes {
     | '/v/$kind'
     | '/welcome/$orgId'
     | '/org/$orgId/approvals'
+    | '/org/$orgId/apps'
     | '/org/$orgId/calendar'
     | '/org/$orgId/connectors'
     | '/org/$orgId/drive'
@@ -874,6 +885,7 @@ export interface FileRouteTypes {
     | '/v_/$kind'
     | '/welcome/$orgId'
     | '/org/$orgId/approvals'
+    | '/org/$orgId/apps'
     | '/org/$orgId/calendar'
     | '/org/$orgId/connectors'
     | '/org/$orgId/drive'
@@ -1155,6 +1167,13 @@ declare module '@tanstack/react-router' {
       path: '/approvals'
       fullPath: '/org/$orgId/approvals'
       preLoaderRoute: typeof OrgOrgIdApprovalsRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
+    '/org/$orgId/apps': {
+      id: '/org/$orgId/apps'
+      path: '/apps'
+      fullPath: '/org/$orgId/apps'
+      preLoaderRoute: typeof OrgOrgIdAppsRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
     '/org/$orgId/calendar': {
@@ -1477,6 +1496,7 @@ declare module '@tanstack/react-router' {
 
 interface OrgOrgIdRouteChildren {
   OrgOrgIdApprovalsRoute: typeof OrgOrgIdApprovalsRoute
+  OrgOrgIdAppsRoute: typeof OrgOrgIdAppsRoute
   OrgOrgIdCalendarRoute: typeof OrgOrgIdCalendarRoute
   OrgOrgIdConnectorsRoute: typeof OrgOrgIdConnectorsRoute
   OrgOrgIdDriveRoute: typeof OrgOrgIdDriveRoute
@@ -1527,6 +1547,7 @@ interface OrgOrgIdRouteChildren {
 
 const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdApprovalsRoute: OrgOrgIdApprovalsRoute,
+  OrgOrgIdAppsRoute: OrgOrgIdAppsRoute,
   OrgOrgIdCalendarRoute: OrgOrgIdCalendarRoute,
   OrgOrgIdConnectorsRoute: OrgOrgIdConnectorsRoute,
   OrgOrgIdDriveRoute: OrgOrgIdDriveRoute,

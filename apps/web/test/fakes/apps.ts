@@ -85,6 +85,9 @@ export function createFakeApps(log: (method: string, ...args: unknown[]) => void
     return c;
   };
   fake.client = {
+    project: async () => {
+      throw new ApiError(404, "not_found", "Workspace apps disabled");
+    },
     consent: async (id) => {
       log("apps.consent", id);
       failOnce();

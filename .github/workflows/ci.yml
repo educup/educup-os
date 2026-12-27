@@ -374,6 +374,14 @@ jobs:
         run: |
           bun test scripts/check-licenses.test.ts
           bun run check:licenses
+      # The optional preview Worker is an independent deployable. Its pinned CLI
+      # must not become a dependency of a normal server or client installation.
+      - name: Install and test the isolated preview gateway
+        if: success() || failure()
+        working-directory: deploy/studio-sandbox
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun test test/gateway.test.ts
       - name: Typecheck
         if: success() || failure()
         # Packages run in parallel with GOMAXPROCS balanced across cores (e.g. 2 packages x 2 threads on 4 vCPUs),

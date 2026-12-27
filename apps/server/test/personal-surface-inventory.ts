@@ -538,6 +538,7 @@ class InventoryCollector {
       if (calls) graph.set(name, calls);
     }
     const mcpBuilders = {
+      draft: "serveAppDraft",
       person: "buildAppsMcpServer",
       integration: "buildIntegrationMcpServer",
       "external-agent": "buildExternalAgentMcpServer",

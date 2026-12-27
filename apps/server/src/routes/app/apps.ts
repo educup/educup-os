@@ -1,14 +1,20 @@
 import {
   APP_SCOPES,
   appsUrls,
+  archiveWorkspaceApp,
   ConflictError,
   consentView,
   createPersonalToken,
   decideConsent,
+  linkWorkspaceApp,
+  listAppProjects,
   listApps,
+  projectCommand,
   reachableFromInternet,
   revokeGrant,
+  runProjectCommand,
   TOKEN_EXPIRY_DAYS,
+  workspaceCatalog,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { signedInLately } from "../../auth";
@@ -46,6 +52,7 @@ const T3Bridge = z
 const ConsentView = z.object({
   request: z.object({
     id: z.string(),
+    resource: z.string().optional(),
     expiresAt: z.string(),
     access: z.object({ requested: z.array(z.enum(APP_SCOPES)) }),
     client: z.object({
@@ -95,7 +102,23 @@ const ConsentView = z.object({
   ),
 });
 
+const LinkFields = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    category: z.string().trim().min(1).max(48),
+    audience: z.enum(["personal", "workspace"]),
+    url: z.string().max(2048),
+  })
+  .strict();
 const AppsList = z.object({
+  catalog: z
+    .object({
+      orgId: z.uuid(),
+      manage: z.boolean(),
+      projects: z.array(z.object({ id: z.uuid(), name: z.string(), template: z.enum(["website", "blank"]) })),
+      items: z.array(LinkFields.extend({ id: z.uuid(), ownerId: z.string() })),
+    })
+    .optional(),
   serverUrl: z.string().openapi({ description: "What people paste into their app: this server's `/mcp`." }),
   serverPublic: z.boolean().openapi({
     description:
@@ -106,6 +129,7 @@ const AppsList = z.object({
       id: z.string(),
       kind: z.literal("oauth"),
       displayKind: z.string(),
+      resource: z.string().optional(),
       name: z.string(),
       host: z.string().nullable(),
       brand: z.string().nullable(),
@@ -142,7 +166,7 @@ const RequestParams = z.object({
 export function appRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
-  const oauth = { db, publicUrl: deps.config.PUBLIC_URL };
+  const oauth = { db, publicUrl: deps.config.PUBLIC_URL, workspaceApps: deps.config.WORKSPACE_APPS };
   app.use("/authorize/*", requireSession(deps.auth));
   app.use("/organizations/:orgId/apps/*", requireSession(deps.auth));
   app.use("/organizations/:orgId/apps", requireSession(deps.auth));
@@ -276,6 +300,15 @@ export function appRoutes(deps: AppDeps) {
           serverUrl: appsUrls(deps.config.PUBLIC_URL).resource,
           serverPublic: await reachableFromInternet(deps.config.PUBLIC_URL),
           ...list,
+          ...(deps.config.WORKSPACE_APPS
+            ? {
+                catalog: {
+                  orgId,
+                  projects: await listAppProjects(db, c.get("user").id, orgId),
+                  ...(await workspaceCatalog(db, c.get("user").id, orgId)),
+                },
+              }
+            : {}),
         },
         200,
       );
@@ -373,5 +406,87 @@ export function appRoutes(deps: AppDeps) {
     },
   );
 
+  if (deps.config.WORKSPACE_APPS) {
+    app.openapi(
+      createRoute({
+        method: "post",
+        path: "/organizations/{orgId}/apps/projects",
+        tags,
+        security,
+        summary: "Create a static project or work with your own draft",
+        request: { params: OrgParams, body: body(projectCommand) },
+        responses: {
+          200: json(
+            z.object({
+              projectId: z.uuid(),
+              name: z.string(),
+              content: z.string(),
+              revision: z.number(),
+              checkpoints: z.array(z.number()),
+              token: z.string().optional(),
+              archive: z.string().optional(),
+              bundle: z.string().optional(),
+              publisher: z.boolean().optional(),
+              releases: z
+                .array(
+                  z.object({
+                    sequence: z.number(),
+                    base: z.number(),
+                    revision: z.number(),
+                    state: z.enum(["queued", "published", "rollback", "cancelled", "conflict"]),
+                    target: z.number().nullable(),
+                    digest: z.string(),
+                    commit: z.string(),
+                  }),
+                )
+                .optional(),
+            }),
+          ),
+          ...errors,
+        },
+      }),
+      async (c) => {
+        const { orgId } = c.req.valid("param");
+        const command = c.req.valid("json");
+        const userId = c.get("user").id;
+        if (command.action === "issue" && !(await signedInLately(deps.auth, c.req.raw.headers, userId)))
+          return apiError(c, 403, "reauth.sign_in", "Sign in again");
+        c.header("Cache-Control", "no-store");
+        return c.json(await runProjectCommand(db, userId, orgId, command), 200);
+      },
+    );
+    const path = "/organizations/{orgId}/apps/links";
+    app.openapi(
+      createRoute({
+        method: "post",
+        path,
+        tags,
+        security,
+        summary: "Link an external workspace app",
+        request: { params: OrgParams, body: body(LinkFields) },
+        responses: { 201: json(z.object({ id: z.uuid() })), ...errors },
+      }),
+      async (c) => {
+        const { orgId } = c.req.valid("param");
+        return c.json(await linkWorkspaceApp(db, c.get("user").id, orgId, c.req.valid("json")), 201);
+      },
+    );
+    app.openapi(
+      createRoute({
+        method: "delete",
+        path: `${path}/{appId}`,
+        tags,
+        security,
+        summary: "Archive an app link without touching the external service",
+        request: { params: OrgParams.extend({ appId: z.uuid() }) },
+        responses: { ...noContent, ...errors },
+      }),
+      async (c) => {
+        const { orgId, appId } = c.req.valid("param");
+        await archiveWorkspaceApp(db, c.get("user").id, orgId, appId);
+        return c.body(null, 204);
+      },
+    );
+  }
   return app;
 }

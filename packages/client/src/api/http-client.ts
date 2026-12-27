@@ -289,6 +289,7 @@ import type {
   PlanServes,
   Poll,
   ProblemReportPreview,
+  ProjectDraft,
   ProjectSprints,
   Proposal,
   ReactionCount,
@@ -2079,6 +2080,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
     },
     apps: {
+      project: (orgId, json) => request<ProjectDraft>(`${org(orgId)}/apps/projects`, { json }),
       consent: (requestId) => request<AppConsent>(`/api/app/authorize/${enc(requestId)}`),
       // Connecting as an external agent has its own route (ADR 0281): a server without it answers 404, never a
       // connection as the person.
@@ -2188,6 +2190,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       resetQuota: (orgId, agentId) =>
         request<ExternalAgentQuota>(`${org(orgId)}/external-agents/${enc(agentId)}/quota/reset`, { json: {} }),
     },
+    studio: async <T>(orgId: string, action: string, input: object = {}, signal?: AbortSignal) =>
+      (await request<{ result: T }>(org(orgId) + "/studio", { json: { action, input }, signal })).result,
+    studioLink: (orgId, input) => request(org(orgId) + "/apps/links", { json: input }),
+    studioUnlink: (orgId, id) => request(org(orgId) + "/apps/links/" + enc(id), { method: "DELETE" }),
     supportDesk: (orgId, segments, options) =>
       request([org(orgId) + "/support-desk", ...segments.map(enc)].join("/"), options),
     configuration: (orgId, segments, options) =>

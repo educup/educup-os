@@ -74,8 +74,15 @@ export function unpackWords(sections: Section[], words: string[]): LocaleStrings
 export function wordsSource(words: string[]): string {
   if (words.length > 0) {
     for (const separator of ["^", "~", "\t", "\r"]) {
-      if (!words.some((word) => word.includes(separator)))
-        return `${JSON.stringify(words.join(separator))}.split(${JSON.stringify(separator)})`;
+      if (words.some((word) => word.includes(separator))) continue;
+      const joined = words.join(separator);
+      // These two placeholders occur thousands of times, far apart. Only use short markers that are
+      // absent from the whole stream, including the delimiter. Decode before splitting into words.
+      const short = joined.length > 16384 && !/[\t\r]/.test(joined);
+      const packed = short ? joined.replaceAll("{{name}}", "\t").replaceAll("{{count}}", "\r") : joined;
+      // The minifier folds literal replaceAll calls back to the uncompressed string.
+      const expand = short ? String.raw`.replace(/\t/g,"{{name}}").replace(/\r/g,"{{count}}")` : "";
+      return `${JSON.stringify(packed)}${expand}.split(${JSON.stringify(separator)})`;
     }
   }
   return `JSON.parse(${JSON.stringify(JSON.stringify(words))})`;

@@ -14066,3 +14066,85 @@ export function useGithubComments(orgId: string, issueId: string, open: boolean)
     cancel: () => review(null),
   };
 }
+
+// Mount keyed by workspace. Draft text and the one-time credential never enter the query cache.
+export function useProjectDraft(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const [draft, setDraft] = useState<import("./types").ProjectDraft>();
+  const [text, setText] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [template, setTemplate] = useState<"website" | "blank">("website");
+  const [role, setRole] = useState("");
+  const pending = useRef(false);
+  const dirty = !!draft && draft.content !== text;
+  async function send(command: import("./types").DraftCommand) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const next = await api.apps.project(orgId, command);
+      setDraft(next);
+      setText(next.content);
+      if (command.action === "create") {
+        setName("");
+        void qc.invalidateQueries({ queryKey: ["org", orgId, "apps"] });
+      }
+    } catch (e) {
+      setError(e);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+  const create = () =>
+    send({ action: "create", projectId: newClientId(), name, template, editorRoleId: role || undefined });
+  const open = (projectId: string) => send({ action: "open", projectId });
+  const save = () =>
+    draft && send({ action: "save", projectId: draft.projectId, expected: draft.revision, content: text });
+  const restore = (checkpoint: number) =>
+    draft && send({ action: "restore", projectId: draft.projectId, expected: draft.revision, checkpoint });
+  const receipts = draft?.releases ?? [];
+  const live = receipts
+    .slice()
+    .reverse()
+    .find((r) => r.state === "published" || r.state === "rollback");
+  const base = live?.sequence ?? 0;
+  const head = receipts.find((r) => r.state === "queued");
+  const queue = () => draft && send({ action: "queue", projectId: draft.projectId, expected: draft.revision, base });
+  const release = (action: "publish" | "cancel" | "rollback" | "download", sequence: number) =>
+    draft && send({ action, sequence, base, projectId: draft.projectId });
+  const extra = (action: "issue" | "revoke" | "export") => draft && send({ action, projectId: draft.projectId });
+  return {
+    draft,
+    text,
+    setText,
+    name,
+    setName,
+    busy,
+    error,
+    template,
+    setTemplate,
+    role,
+    setRole,
+    dirty,
+    create,
+    open,
+    save,
+    restore,
+    extra,
+    queue,
+    head,
+    release,
+    live,
+    receipts,
+    close: () => {
+      setDraft(undefined);
+      setText("");
+      setError(undefined);
+    },
+  };
+}

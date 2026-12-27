@@ -48,6 +48,11 @@ export const DCR_CLIENT_PREFIX = "agcl_";
 export const AGENT_ACCESS_TOKEN_PREFIX = "agxa_";
 export const AGENT_REFRESH_TOKEN_PREFIX = "agxf_";
 export const AGENT_CODE_PREFIX = "agxc_";
+export const STUDIO_ACCESS_PREFIX = "asoa_";
+export const STUDIO_REFRESH_PREFIX = "asor_";
+export const STUDIO_CODE_PREFIX = "asoc_";
+const studioCredential = (value: string) =>
+  [STUDIO_ACCESS_PREFIX, STUDIO_REFRESH_PREFIX, STUDIO_CODE_PREFIX].some((prefix) => value.startsWith(prefix));
 
 /** A code or token of a connection made as an external agent. */
 export const isAgentCredential = (raw: string) =>
@@ -64,7 +69,11 @@ export const AGENT_SECRET_HASH_PREFIX = "agx:";
  * string at all) is 64 hex characters and can never equal an agent's stored value.
  */
 export const appSecretHash = (raw: string) =>
-  isAgentCredential(raw) ? `${AGENT_SECRET_HASH_PREFIX}${sha256(raw)}` : sha256(raw);
+  studioCredential(raw)
+    ? `studio:${sha256(raw)}`
+    : isAgentCredential(raw)
+      ? `${AGENT_SECRET_HASH_PREFIX}${sha256(raw)}`
+      : sha256(raw);
 
 export const APP_LIMITS = {
   requestMs: 30 * 60_000,
@@ -111,7 +120,7 @@ export function appsUrls(publicUrl: string) {
 export function normalizeResource(raw: string): string | null {
   try {
     const url = new URL(raw);
-    if (url.hash || url.search) return null;
+    if (url.username || url.password || url.hash || url.search) return null;
     const port = url.port && !(url.protocol === "https:" && url.port === "443") ? `:${url.port}` : "";
     const path = url.pathname.replace(/\/$/, "");
     return `${url.protocol}//${url.hostname.toLowerCase()}${port}${path}`;
@@ -169,4 +178,20 @@ export async function reachableFromInternet(
   if (!resolved.ok && resolved.reason === "unreachable") return true;
   reachable.set(publicUrl, resolved.ok);
   return resolved.ok;
+}
+
+/** RFC 8707. Exactly one server-owned resource, identified before consent, at exchange and on refresh. */
+export function oauthResource(publicUrl: string, raw: string | undefined | null, studio = false) {
+  const general = appsUrls(publicUrl).resource;
+  const base = normalizeResource(general);
+  if (!base) return null;
+  if (raw === undefined || raw === null) return "";
+  const target = normalizeResource(raw);
+  if (!target) return null;
+  if (target === base) return "";
+  if (!studio || !target.startsWith(base + "/apps")) return null;
+  const end = target.slice((base + "/apps").length);
+  if (end !== "" && !/^\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(end))
+    return null;
+  return target;
 }

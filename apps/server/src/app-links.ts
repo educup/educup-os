@@ -21,6 +21,7 @@ export const APP_LINK_PATHS = [
   "/signup",
   "/surface-link",
   "/org/*/home",
+  "/org/*/apps",
   "/org/*/dashboards",
   "/org/*/dashboards/*",
   "/org/*/c/*",

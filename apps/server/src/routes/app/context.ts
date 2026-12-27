@@ -39,6 +39,7 @@ export interface AppDeps {
   adapters: Adapters;
   /** Wakes the in-process workers after something was enqueued (lower latency than the poll interval). */
   wakeWorkers?: () => void;
+  wakeStudio?: () => void;
   /** Backend services (see `extras.ts`). */
   extras?: AppExtras;
   log?: Logger;

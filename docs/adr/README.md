@@ -315,3 +315,5 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0355](0355-configuration-sources.md) | Publishing agent configuration without transferring authority |
 | [0356](0356-support-panel-sessions.md) | Support panel sessions, tool audiences and single-use decisions |
 | [0357](0357-support-desk.md) | Separate provider state, local collaboration and customer delivery |
+| [0358](0358-workspace-apps.md) | Separate installation identity from workspace app execution |
+| [0359](0359-workspace-app-runtime.md) | Isolate edit, review, execution and publication of workspace apps |

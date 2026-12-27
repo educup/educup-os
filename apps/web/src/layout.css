@@ -739,7 +739,15 @@ p {
     .wiki-editor__preview,
     .wiki-history__diff,
     .wiki-history__list,
-    .wiki-scene__panel
+    .wiki-scene__panel,
+    .wsapp-diff,
+    .wsapp-header,
+    .wsapp-options,
+    .wsapp-paths,
+    .wsapp-raw,
+    .wsapp-runbar,
+    .wsapp-scroll,
+    .wsapp-description
   ) {
   column-rule-color: transparent;
 }
@@ -875,7 +883,15 @@ p {
     .wiki-editor__preview,
     .wiki-history__diff,
     .wiki-history__list,
-    .wiki-scene__panel
+    .wiki-scene__panel,
+    .wsapp-diff,
+    .wsapp-header,
+    .wsapp-options,
+    .wsapp-paths,
+    .wsapp-raw,
+    .wsapp-runbar,
+    .wsapp-scroll,
+    .wsapp-description
   )::-webkit-scrollbar-thumb {
   --scroll-shown: 0%;
 }

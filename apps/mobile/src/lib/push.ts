@@ -174,7 +174,7 @@ export async function ensureCallsChannel(name: string, description: string) {
     name,
     description,
     importance: Notifications.AndroidImportance.MAX,
-    sound: "default",
+    // Omitting sound selects Android’s system default. Expo treats any string as a bundled filename.
     vibrationPattern: [0, 400, 300, 400],
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
   }).catch(() => {});

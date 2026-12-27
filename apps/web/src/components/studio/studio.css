@@ -1,0 +1,500 @@
+/* Size this workspace to the available pane, including when a call or rail is open. */
+.wsapp-root {
+  container: workspace-apps / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  color: var(--ink);
+  background: var(--pane);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+.wsapp-flow {
+  color: var(--ink);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+:is(.wsapp-root, .wsapp-flow) :where(h1, h2, h3, p, dl, dd, pre, article) {
+  margin: 0;
+}
+:is(.wsapp-root, .wsapp-flow) :where(h1, h2) {
+  font-size: var(--text-h2);
+  font-weight: 650;
+  line-height: 1.3;
+}
+:is(.wsapp-root, .wsapp-flow) :where(h3, strong) {
+  font-size: var(--text-base);
+  font-weight: 610;
+  line-height: 1.4;
+}
+:is(.wsapp-root, .wsapp-flow) :where(small, time, dt) {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  line-height: 1.56;
+  display: block;
+}
+:is(.wsapp-root, .wsapp-flow) :where(p, dd) {
+  line-height: 1.5;
+}
+:is(.wsapp-root, .wsapp-flow) :where(a) {
+  color: var(--info);
+  text-underline-offset: 0.18em;
+}
+:is(.wsapp-root, .wsapp-flow) :where(pre, code, dd) {
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+:is(.wsapp-root, .wsapp-flow) :where(code, pre) {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  font-size: var(--text-sm);
+}
+:is(.wsapp-root, .wsapp-flow) :where(meter) {
+  width: 100%;
+  accent-color: var(--success);
+}
+.wsapp-scroll {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.wsapp-width,
+.wsapp-small {
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  padding: var(--space-6);
+  box-sizing: border-box;
+}
+.wsapp-small {
+  max-width: 560px;
+}
+.wsapp-fill > .wsapp-width {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.wsapp-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6) var(--space-2);
+  background: var(--pane);
+  max-height: 43%;
+  overflow: auto;
+  flex: none;
+}
+.wsapp-header h1 {
+  font-size: var(--text-h2);
+}
+.wsapp-tabs,
+.wsapp-bar,
+.wsapp-between,
+.wsapp-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.wsapp-between {
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.wsapp-end {
+  justify-content: flex-end;
+}
+.wsapp-sections {
+  display: none;
+  max-width: 100%;
+}
+.wsapp-tabs {
+  padding: var(--space-1);
+  gap: var(--space-1);
+  max-width: 100%;
+}
+.wsapp-tabs button,
+.wsapp-icon {
+  color: var(--ink-muted);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  line-height: 1.45;
+}
+.wsapp-tabs button[aria-current],
+.wsapp-paths button[aria-current] {
+  color: var(--ink);
+  background: var(--side-hover);
+  font-weight: 630;
+}
+.wsapp-tabs button:hover,
+.wsapp-paths button:hover,
+.wsapp-icon:hover {
+  color: var(--ink);
+  background: var(--side-hover);
+}
+.wsapp-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: var(--space-1);
+  border-radius: var(--radius-full);
+}
+.wsapp-icon[aria-pressed="true"] {
+  color: var(--info);
+  background: color-mix(in srgb, var(--info) 11%, var(--pane));
+}
+.wsapp-icon[aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.wsapp-find {
+  width: min(100%, 280px);
+  flex: 0 1 280px;
+}
+.wsapp-grid,
+.wsapp-columns,
+.wsapp-layout,
+.wsapp-browser,
+.wsapp-options {
+  display: grid;
+  align-items: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.wsapp-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  align-items: stretch;
+}
+.wsapp-layout {
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: var(--space-6);
+}
+.wsapp-columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.wsapp-options {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-2);
+  max-height: 44vh;
+  overflow: auto;
+  padding: var(--space-1);
+}
+.wsapp-stack,
+.wsapp-card,
+.wsapp-tile,
+.wsapp-dl,
+.wsapp-file {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.wsapp-stack > .wsapp-card + .wsapp-card {
+  margin-top: var(--space-1);
+}
+.wsapp-card,
+.wsapp-tile {
+  border: 1px solid var(--line2);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  padding: var(--space-4);
+}
+.wsapp-card {
+  gap: var(--space-4);
+}
+.wsapp-tile {
+  gap: var(--space-3);
+}
+.wsapp-tile:focus-within,
+.wsapp-tile:hover {
+  border-color: var(--line-strong);
+}
+.wsapp-description {
+  color: var(--ink-muted);
+  flex: 1;
+  white-space: pre-wrap;
+  max-height: 12em;
+  overflow: auto;
+}
+.wsapp-primary {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+  text-align: start;
+  width: 100%;
+  border-radius: var(--radius-md);
+}
+.wsapp-primary > span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.wsapp-primary strong {
+  font-size: var(--text-lg);
+}
+.wsapp-primary:hover .wsapp-name {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.wsapp-mark {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-btn);
+  color: var(--info);
+  background: color-mix(in srgb, currentColor 11%, var(--pane));
+  font-size: var(--text-h2);
+  font-weight: 700;
+}
+.wsapp-mark[data-color="1"] {
+  color: var(--success);
+}
+.wsapp-mark[data-color="2"] {
+  color: var(--warn);
+}
+.wsapp-mark[data-color="3"] {
+  color: var(--ink2);
+}
+.wsapp-mark[data-color="4"] {
+  color: var(--danger);
+}
+.wsapp-header .wsapp-mark,
+.wsapp-host .wsapp-mark {
+  width: 30px;
+  height: 30px;
+  font-size: var(--text-base);
+  border-radius: var(--radius-md);
+}
+.wsapp-row {
+  padding-block: var(--space-3);
+  min-width: 0;
+}
+.wsapp-dl {
+  gap: var(--space-2);
+}
+.wsapp-dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--space-2);
+  align-items: baseline;
+}
+.wsapp-dl dd {
+  font-size: var(--text-sm);
+}
+.wsapp-toggle {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  padding-block: var(--space-1);
+}
+.wsapp-toggle label {
+  line-height: 1.45;
+  cursor: pointer;
+}
+.wsapp-state {
+  font-weight: 560;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  border-radius: var(--radius-full);
+  padding: var(--space-1) var(--space-2);
+  color: var(--ink-muted);
+  background: color-mix(in srgb, currentColor 9%, var(--pane));
+  align-self: center;
+}
+.wsapp-state:is(
+  [data-state="production"],
+  [data-state="approved"],
+  [data-state="active"],
+  [data-state="ready"],
+  [data-state="verified"],
+  [data-state="sent"]
+) {
+  color: var(--success);
+}
+.wsapp-state:is([data-state="failed"], [data-state="blocked"], [data-state="conflict"], [data-state="expired"]) {
+  color: var(--danger);
+}
+.wsapp-state:is([data-state="approval"], [data-state="submitted"], [data-state="draft"]) {
+  color: var(--warn);
+}
+.wsapp-state:is([data-state="queued"], [data-state="working"]) {
+  color: var(--info);
+}
+.wsapp-raw,
+.wsapp-diff {
+  max-width: 100%;
+  max-height: 55vh;
+  overflow: auto;
+  line-height: 1.55;
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  white-space: pre-wrap;
+}
+.wsapp-diff {
+  white-space: normal;
+  user-select: text;
+}
+.wsapp-notice,
+.wsapp-warn {
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  border-radius: var(--radius-md);
+  color: var(--ink-muted);
+  background: var(--surface-sunken);
+  line-height: 1.5;
+  flex-wrap: wrap;
+}
+.wsapp-warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+.wsapp-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: var(--space-8) var(--space-4);
+  gap: var(--space-3);
+  color: var(--ink-muted);
+  min-height: 180px;
+}
+.wsapp-empty strong {
+  color: var(--ink);
+}
+.wsapp-empty p {
+  max-width: 48ch;
+}
+.wsapp-browser {
+  grid-template-columns: minmax(210px, 1fr) minmax(0, 3fr);
+  align-items: stretch;
+}
+.wsapp-tree {
+  min-width: 0;
+}
+.wsapp-paths {
+  display: grid;
+  padding: var(--space-1);
+  min-width: 0;
+  gap: var(--space-1);
+  overflow: auto;
+  max-height: 54vh;
+  align-content: start;
+}
+.wsapp-paths button {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  text-align: start;
+  white-space: pre-wrap;
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+html .wsapp-editor .cm-scroller:focus-visible:not([data-pointed]) {
+  outline-offset: -3px;
+}
+.wsapp-editor {
+  height: 60vh;
+  min-height: 260px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+}
+.wsapp-host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 280px;
+  min-width: 0;
+  background: var(--pane);
+}
+.wsapp-runbar {
+  padding: var(--space-3) var(--space-4);
+  flex: none;
+}
+.wsapp-host[data-full="true"] {
+  position: fixed;
+  inset: var(--window-top) 0 0;
+  z-index: 20;
+}
+.wsapp-sandbox {
+  display: block;
+  flex: 1;
+  width: 100%;
+  border: none;
+  background: var(--surface);
+  min-height: 0;
+}
+@container workspace-apps (max-width: 760px) {
+  .wsapp-layout,
+  .wsapp-browser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wsapp-width,
+  .wsapp-small {
+    padding: var(--space-4);
+  }
+  .wsapp-header {
+    padding: var(--space-3) var(--space-4) var(--space-2);
+  }
+  .wsapp-paths {
+    max-height: 25vh;
+  }
+}
+@container workspace-apps (max-width: 640px) {
+  .wsapp-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wsapp-header,
+  .wsapp-width,
+  .wsapp-small {
+    padding: var(--space-3);
+  }
+  .wsapp-header {
+    gap: var(--space-2);
+  }
+  .wsapp-tabs {
+    display: none;
+  }
+  .wsapp-sections {
+    display: block;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .wsapp-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .wsapp-find {
+    flex: 1 0 100%;
+  }
+  .wsapp-tile,
+  .wsapp-card {
+    padding: var(--space-3);
+  }
+  .wsapp-runbar {
+    max-height: 42%;
+    overflow: auto;
+  }
+  .wsapp-header h1,
+  .wsapp-host h1 {
+    font-size: var(--text-base);
+  }
+}

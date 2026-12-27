@@ -32,10 +32,13 @@ import {
   appScopesFor,
   appSecretHash,
   appsUrls,
-  normalizeResource,
+  oauthResource,
   parseScopes,
   REFRESH_TOKEN_PREFIX,
   randomBase62,
+  STUDIO_ACCESS_PREFIX,
+  STUDIO_CODE_PREFIX,
+  STUDIO_REFRESH_PREFIX,
 } from "./urls";
 
 const { agents, oauthAppRequests, oauthAppClients, appGrants, appTokens, users } = schema;
@@ -48,6 +51,7 @@ const { agents, oauthAppRequests, oauthAppClients, appGrants, appTokens, users }
 
 export interface OauthDeps {
   db: Database;
+  workspaceApps?: boolean;
   publicUrl: string;
   fetchDocument?: FetchAppDocument;
   /** Whether this grant may refresh again now (60 an hour); absent = always. */
@@ -90,8 +94,8 @@ export async function startAuthorization(deps: OauthDeps, query: Record<string, 
   const challenge = query.code_challenge ?? "";
   if (!/^[A-Za-z0-9_-]{43,128}$/.test(challenge)) return fail("invalid_request", "code_challenge (S256) is required");
   if (state && state.length > APP_LIMITS.stateChars) return fail("invalid_request", "state is too long");
-  if (query.resource !== undefined && normalizeResource(query.resource) !== normalizeResource(urls.resource))
-    return fail("invalid_target", "unknown resource");
+  const resource = oauthResource(publicUrl, query.resource, deps.workspaceApps);
+  if (resource === null) return fail("invalid_target", "unknown resource");
   try {
     const [row] = await db
       .insert(oauthAppRequests)
@@ -100,8 +104,8 @@ export async function startAuthorization(deps: OauthDeps, query: Record<string, 
         redirectUri,
         state: state ?? null,
         codeChallenge: challenge,
-        scopes: parseScopes(query.scope),
-        resource: query.resource ? urls.resource : null,
+        scopes: parseScopes(query.scope).filter((scope) => !resource || scope !== "manage"),
+        resource: resource || (query.resource ? urls.resource : null),
         expiresAt: new Date(Date.now() + APP_LIMITS.requestMs),
       })
       .returning({ id: oauthAppRequests.id });
@@ -127,7 +131,13 @@ async function pendingRequest(db: Executor, requestId: string) {
 }
 
 export interface ConsentView {
-  request: { id: string; expiresAt: string; access: { requested: AppScope[] }; client: Omit<AppIdentity, "cursor"> };
+  request: {
+    id: string;
+    expiresAt: string;
+    resource?: string;
+    access: { requested: AppScope[] };
+    client: Omit<AppIdentity, "cursor">;
+  };
   account: { name: string; email: string };
   workspaces: {
     id: string;
@@ -159,15 +169,20 @@ export async function consentView(deps: OauthDeps, userId: string, requestId: st
     .where(eq(users.id, userId));
   if (!account) throw new ForbiddenError("Sign in to continue");
   const { cursor: _cursor, ...identity } = appIdentity(client, request.redirectUri, new URL(deps.publicUrl).hostname);
+  const resource = oauthResource(deps.publicUrl, request.resource, deps.workspaceApps);
+  if (resource === null) throw new ForbiddenError();
   const memberships = await listMemberships(deps.db, userId);
   const orgIds = memberships.map((m) => m.orgId);
-  const external = await managedExternalAgents(deps.db, userId, orgIds, request.id);
+  const external = resource ? undefined : await managedExternalAgents(deps.db, userId, orgIds, request.id);
   const allowsPersonal = new Map(
-    await Promise.all(orgIds.map(async (id) => [id, (await personalAgentSettings(deps.db, id)).enabled] as const)),
+    resource
+      ? []
+      : await Promise.all(orgIds.map(async (id) => [id, (await personalAgentSettings(deps.db, id)).enabled] as const)),
   );
   return {
     request: {
       id: request.id,
+      ...(resource ? { resource } : {}),
       expiresAt: request.expiresAt.toISOString(),
       access: { requested: request.scopes as AppScope[] },
       client: identity,
@@ -182,7 +197,7 @@ export async function consentView(deps: OauthDeps, userId: string, requestId: st
       current: i === 0,
       createdAt: m.orgCreatedAt?.toISOString(),
       ...(m.standing?.deletionDueAt ? { deletion: { dueAt: m.standing.deletionDueAt.toISOString() } } : {}),
-      ...(external.get(m.orgId)?.length ? { externalAgents: external.get(m.orgId) } : {}),
+      ...(external?.get(m.orgId)?.length ? { externalAgents: external.get(m.orgId) } : {}),
       ...(allowsPersonal.get(m.orgId) ? { newPersonalAgent: true as const } : {}),
     })),
   };
@@ -350,6 +365,15 @@ export async function decideConsent(
   if (workRefusalBeforePlan(membership.standing))
     throw new ConflictError("This workspace is paused", "workspace_paused");
   const identity = appIdentity(client, request.redirectUri, new URL(publicUrl).hostname);
+  const resource = oauthResource(publicUrl, request.resource, deps.workspaceApps);
+  if (resource === null || (resource && (input.agentId || input.newPersonalAgent || input.t3Bridge !== undefined)))
+    throw new ForbiddenError();
+  if (resource && !resource.endsWith("/apps")) {
+    const appId = resource.split("/").at(-1);
+    if (!appId) throw new ForbiddenError();
+    const { access, need } = await import("../studio/access");
+    need(await access(db, { orgId: input.orgId, userId }, appId), "run");
+  }
   if (input.agentId && input.newPersonalAgent)
     throw new ForbiddenError("Connect as one agent", "external_agent.not_managed");
   const named = input.agentId ? await connectableAgent(db, userId, input.orgId, input.agentId) : null;
@@ -360,10 +384,10 @@ export async function decideConsent(
   // A refresh, an existing family or a connection as an agent grants no new file access.
   const scopes = [
     ...(request.scopes as AppScope[]).filter((s) => allowed.includes(s) && (!asAgent || s !== "manage")),
-    ...(asAgent ? [] : [APP_FILES_SCOPE]),
+    ...(asAgent || resource ? [] : [APP_FILES_SCOPE]),
   ];
   // A code for a connection as an agent has its own prefix and hash: a server without external agents can't redeem it.
-  const code = `${asAgent ? AGENT_CODE_PREFIX : ""}${randomBase62(43)}`;
+  const code = `${asAgent ? AGENT_CODE_PREFIX : resource ? STUDIO_CODE_PREFIX : ""}${randomBase62(43)}`;
   const result = await db.transaction(async (tx) => {
     if (input.t3Bridge !== undefined) {
       if (!named || !scopes.includes("read") || named.adminHoldAt || named.operatorHoldAt) throw new ForbiddenError();
@@ -410,7 +434,8 @@ export async function decideConsent(
         and(
           eq(appGrants.userId, userId),
           eq(appGrants.orgId, input.orgId as string),
-          eq(appGrants.clientId, client.id),
+          eq(resource ? appGrants.resourceClientId : appGrants.clientId, client.id),
+          eq(appGrants.resource, resource),
           eq(appGrants.kind, "oauth"),
           agent ? eq(appGrants.agentId, agent.id) : isNull(appGrants.agentId),
         ),
@@ -439,7 +464,8 @@ export async function decideConsent(
             orgId: input.orgId as string,
             userId,
             kind: "oauth",
-            clientId: client.id,
+            resource,
+            ...(resource ? { resourceClientId: client.id } : { clientId: client.id }),
             agentId: agent?.id ?? null,
             ...display,
           })
@@ -536,7 +562,7 @@ const tokenError = (error: string, description?: string, status: 400 | 401 = 400
  */
 async function mintPair(
   tx: Executor,
-  grant: { id: string; orgId: string; agentId: string | null },
+  grant: { id: string; orgId: string; agentId: string | null; resource: string },
   options: {
     familyId?: string;
     parentId?: string | null;
@@ -546,8 +572,8 @@ async function mintPair(
   },
 ) {
   // A connection as an external agent gets the agent's prefixes (ADR 0281), never a person's `aga_`/`agf_`.
-  const access = `${grant.agentId ? AGENT_ACCESS_TOKEN_PREFIX : ACCESS_TOKEN_PREFIX}${randomBase62(43)}`;
-  const refresh = `${grant.agentId ? AGENT_REFRESH_TOKEN_PREFIX : REFRESH_TOKEN_PREFIX}${randomBase62(43)}`;
+  const access = `${grant.agentId ? AGENT_ACCESS_TOKEN_PREFIX : grant.resource ? STUDIO_ACCESS_PREFIX : ACCESS_TOKEN_PREFIX}${randomBase62(43)}`;
+  const refresh = `${grant.agentId ? AGENT_REFRESH_TOKEN_PREFIX : grant.resource ? STUDIO_REFRESH_PREFIX : REFRESH_TOKEN_PREFIX}${randomBase62(43)}`;
   const familyId = options.familyId ?? Bun.randomUUIDv7();
   const now = Date.now();
   const family = { scopes: options.scopes, accessSeconds: Math.round(options.accessMs / 1000) };
@@ -638,7 +664,13 @@ export async function exchangeCode(deps: OauthDeps, form: Record<string, string 
             and(
               eq(appGrants.userId, r.userId),
               eq(appGrants.orgId, r.orgId),
-              eq(appGrants.clientId, r.clientId),
+              eq(
+                oauthResource(publicUrl, r.resource, deps.workspaceApps)
+                  ? appGrants.resourceClientId
+                  : appGrants.clientId,
+                r.clientId,
+              ),
+              eq(appGrants.resource, oauthResource(publicUrl, r.resource, deps.workspaceApps) ?? "unavailable"),
               eq(appGrants.kind, "oauth"),
               r.agentId ? eq(appGrants.agentId, r.agentId) : isNull(appGrants.agentId),
             ),
@@ -652,9 +684,11 @@ export async function exchangeCode(deps: OauthDeps, form: Record<string, string 
       return tokenError("invalid_grant", "PKCE verification failed");
     if (form.redirect_uri !== undefined && form.redirect_uri !== request.redirectUri)
       return tokenError("invalid_grant", "redirect_uri does not match");
+    const target = oauthResource(publicUrl, request.resource, deps.workspaceApps);
     if (
-      form.resource !== undefined &&
-      normalizeResource(form.resource) !== normalizeResource(appsUrls(publicUrl).resource)
+      target === null ||
+      Boolean(target) !== code.startsWith(STUDIO_CODE_PREFIX) ||
+      (form.resource !== undefined && oauthResource(publicUrl, form.resource, deps.workspaceApps) !== target)
     )
       return tokenError("invalid_target", "unknown resource");
   }
@@ -736,7 +770,7 @@ export async function exchangeCode(deps: OauthDeps, form: Record<string, string 
           oauthRevision: crypto.randomUUID(),
           reverseOAuth: {
             code: familyCode(binding, {
-              client: grant.clientId,
+              client: grant.resourceClientId ?? grant.clientId,
               id: grant.id,
               generation: grant.generation,
               family: familyId,
@@ -784,7 +818,10 @@ export async function refreshTokens(deps: OauthDeps, form: Record<string, string
   const { db } = deps;
   const raw = form.refresh_token ?? "";
   const agentToken = raw.startsWith(AGENT_REFRESH_TOKEN_PREFIX);
-  if ((!raw.startsWith(REFRESH_TOKEN_PREFIX) && !agentToken) || !form.client_id)
+  if (
+    (!raw.startsWith(REFRESH_TOKEN_PREFIX) && !agentToken && !raw.startsWith(STUDIO_REFRESH_PREFIX)) ||
+    !form.client_id
+  )
     return tokenError("invalid_request", "refresh_token and client_id are required");
   const [row] = await db
     .select({ token: appTokens, grant: appGrants })
@@ -793,9 +830,16 @@ export async function refreshTokens(deps: OauthDeps, form: Record<string, string
     .where(and(eq(appTokens.tokenHash, codeOrTokenHash(raw)), eq(appTokens.kind, "refresh")));
   if (!row) return tokenError("invalid_grant", "Unknown refresh token");
   const { token, grant } = row;
+  if (
+    Boolean(grant.resource) !== raw.startsWith(STUDIO_REFRESH_PREFIX) ||
+    (grant.resource && !deps.workspaceApps) ||
+    (form.resource !== undefined && oauthResource(deps.publicUrl, form.resource, deps.workspaceApps) !== grant.resource)
+  )
+    return tokenError("invalid_target", "unknown resource");
   // An agent's refresh token refreshes only a connection as an agent, a person's only a person's.
   if (agentToken !== (grant.agentId !== null)) return tokenError("invalid_grant", "Unknown refresh token");
-  if (grant.clientId !== form.client_id) return tokenError("invalid_grant", "The token was issued to another client");
+  const boundClient = grant.resourceClientId ?? grant.clientId;
+  if (boundClient !== form.client_id) return tokenError("invalid_grant", "The token was issued to another client");
   // Revoked with its family, or a sibling that lost a concurrent refresh (below): nothing left to end.
   if (token.revokedAt) return tokenError("invalid_grant", "The token was revoked");
   if (token.expiresAt && token.expiresAt.getTime() <= Date.now())
@@ -858,7 +902,7 @@ export async function refreshTokens(deps: OauthDeps, form: Record<string, string
   });
   if (outcome === "race") return refreshTokens(deps, form);
   if (!outcome) return tokenError("invalid_grant", "The token was already used");
-  if (grant.clientId) await touchApp(db, grant.clientId);
+  if (boundClient) await touchApp(db, boundClient);
   return { ok: true, body: outcome };
 }
 

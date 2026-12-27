@@ -20,6 +20,7 @@ import {
   appSecretHash,
   PERSONAL_TOKEN_PREFIX,
   randomBase62,
+  STUDIO_ACCESS_PREFIX,
 } from "./urls";
 
 const { appGrants, appTokens, appSends, oauthAppRequests, oauthAppClients, users, organizations } = schema;
@@ -63,7 +64,7 @@ export async function principalOfGrant(db: Database, grantId: string): Promise<A
     .select(GRANT_ROW)
     .from(appGrants)
     .innerJoin(users, eq(users.id, appGrants.userId))
-    .where(and(eq(appGrants.id, grantId), isNull(appGrants.revokedAt)));
+    .where(and(eq(appGrants.id, grantId), eq(appGrants.resource, ""), isNull(appGrants.revokedAt)));
   return row ? appPrincipal(db, { ...row, tokenScopes: null }) : null;
 }
 
@@ -72,15 +73,21 @@ export async function principalOfGrant(db: Database, grantId: string): Promise<A
  * one (`agp_`), alive, its grant not revoked, its person still in the workspace. A person who left loses the grant
  * here (the app signs in again and may pick another workspace). Null: answer with the 401 challenge. Never reads cookies.
  */
-export async function authenticateAppBearer(db: Database, header: string | undefined | null) {
+export async function authenticateAppBearer(db: Database, header: string | undefined | null, resource = "") {
   const match = /^Bearer\s+(\S+)$/i.exec(header ?? "");
   const raw = match?.[1] ?? "";
   const agentToken = raw.startsWith(AGENT_ACCESS_TOKEN_PREFIX);
-  if (!raw.startsWith(ACCESS_TOKEN_PREFIX) && !raw.startsWith(PERSONAL_TOKEN_PREFIX) && !agentToken) return null;
+  if (
+    resource
+      ? !raw.startsWith(STUDIO_ACCESS_PREFIX)
+      : !raw.startsWith(ACCESS_TOKEN_PREFIX) && !raw.startsWith(PERSONAL_TOKEN_PREFIX) && !agentToken
+  )
+    return null;
   const [row] = await db
     .select({
       ...GRANT_ROW,
       tokenId: appTokens.id,
+      tokenFamily: appTokens.familyId,
       tokenKind: appTokens.kind,
       tokenScopes: appTokens.scopes,
       /** The workspace's own `/mcp` limit per 10 minutes (`limits.ts`); null: the server's default. */
@@ -93,6 +100,7 @@ export async function authenticateAppBearer(db: Database, header: string | undef
     .where(
       and(
         eq(appTokens.tokenHash, appSecretHash(raw)),
+        eq(appGrants.resource, resource),
         isNull(appTokens.revokedAt),
         isNull(appGrants.revokedAt),
         or(isNull(appTokens.expiresAt), gt(appTokens.expiresAt, new Date())),
@@ -178,6 +186,7 @@ export interface AppsList {
     id: string;
     kind: "oauth";
     displayKind: string;
+    resource?: string;
     name: string;
     host: string | null;
     brand: string | null;
@@ -236,6 +245,7 @@ export async function listApps(
       .map((r) => ({
         id: r.grant.id,
         kind: "oauth" as const,
+        ...(r.grant.resource ? { resource: r.grant.resource } : {}),
         displayKind: r.grant.displayKind,
         name: r.grant.displayName,
         host: r.grant.displayHost,

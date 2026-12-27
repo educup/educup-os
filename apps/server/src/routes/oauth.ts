@@ -16,8 +16,10 @@ import {
   connectorClientDocument,
   consumeIntegrationCall,
   createAppsMcpHandler,
+  draftPrincipal,
   exchangeCode,
   type FetchAppDocument,
+  ForbiddenError,
   grantAgentPrincipal,
   INTEGRATION_RATE,
   isAgentesCloud,
@@ -35,7 +37,9 @@ import {
   registerApp,
   revokeToken,
   scopesHeld,
+  serveAppDraft,
   startAuthorization,
+  studio,
   TooManyError,
   touchGrant,
 } from "@agenteschat/engine";
@@ -48,6 +52,7 @@ import { cors } from "hono/cors";
 import { withUploadRoom } from "../http/body-limit";
 import { requestLimitIp } from "../http/client-ip";
 import { apiError } from "../http/errors";
+import { appProviders } from "../studio-providers";
 import { actionCardDeps } from "./app/actions";
 import { endpointNet } from "./app/agents";
 import { disconnectConnection } from "./app/connectors";
@@ -119,6 +124,7 @@ export interface AppsRouteOptions {
 }
 
 const oauthDeps = (deps: AppDeps, options: AppsRouteOptions): OauthDeps => ({
+  workspaceApps: deps.config.WORKSPACE_APPS,
   db: deps.db,
   publicUrl: deps.config.PUBLIC_URL,
   fetchDocument: options.fetchDocument,
@@ -218,6 +224,77 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
   const largeBody = (c: Context) => Number(c.req.header("content-length")) > MCP_MAX_BODY;
   const smallBody = bodyUpTo(MCP_MAX_BODY);
   const filesBody = bodyUpTo(MCP_MAX_FILES_BODY);
+  if (deps.config.WORKSPACE_APPS) {
+    for (const suffix of ["/apps", "/apps/:appId"]) {
+      const doc = "/.well-known/oauth-protected-resource/mcp" + suffix;
+      app.use(doc, publicCors);
+      app.get(doc, (c) => {
+        const id = c.req.param("appId");
+        if (id && !studio.uuid.safeParse(id).success) return c.body(null, 404);
+        return c.json(
+          {
+            ...protectedResource,
+            resource: studio.resourceFor(deps.config.PUBLIC_URL, id),
+            scopes_supported: ["read", "write"],
+          },
+          200,
+          cached,
+        );
+      });
+      for (const slash of ["", "/"]) {
+        const path = "/mcp" + suffix + slash;
+        app.on(["GET", "DELETE"], path, (c) => c.body(null, 405, { allow: "POST" }));
+        app.post(path, bodyLimit({ maxSize: MCP_MAX_BODY }), async (c) => {
+          const origin = c.req.header("origin");
+          if (origin && origin !== new URL(deps.config.PUBLIC_URL).origin) return c.body(null, 403);
+          const appId = c.req.param("appId");
+          if (appId && !studio.uuid.safeParse(appId).success) return c.body(null, 404);
+          const limit = await deps.adapters.rateLimiter.consume(
+            `app-draft:${requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES)}`,
+            MCP_RATE.minute,
+          );
+          if (!limit.allowed) return c.body(null, 429);
+          const bearer = c.req.header("authorization");
+          const actor = await studio.authenticate(deps.db, bearer, deps.config.PUBLIC_URL, appId);
+          const principal =
+            actor || appId
+              ? undefined
+              : await draftPrincipal(deps.db, bearer).catch((error) => {
+                  if (error instanceof ForbiddenError) return undefined;
+                  throw error;
+                });
+          if (!principal && !actor)
+            return c.body(null, 401, {
+              "www-authenticate": `Bearer resource_metadata="${urls.resourceMetadata}/apps${appId ? "/" + appId : ""}", scope="read write"`,
+              ...noStore,
+            });
+          if (actor) {
+            const quota = await deps.adapters.rateLimiter.consume(
+              `studio:${actor.orgId}:${actor.userId}`,
+              MCP_RATE.minute,
+            );
+            if (!quota.allowed) return c.body(null, 429);
+          }
+          const text = await c.req.text();
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            return c.body(null, 400);
+          }
+          if (Array.isArray(parsed)) return c.body(null, 400);
+          const headers = mcpRequestHeaders(c.req.raw.headers, parsed);
+          headers.delete("authorization");
+          headers.delete("cookie");
+          const req = new Request(c.req.url, { method: "POST", headers, body: text });
+          if (actor)
+            return studio.serve(deps.db, actor, req, appId, appProviders(deps).providers(actor.orgId), deps.wakeStudio);
+          if (!principal) return c.body(null, 401);
+          return serveAppDraft(deps.db, principal, req);
+        });
+      }
+    }
+  }
 
   // With and without the trailing slash people paste: the resource matching accepts both.
   for (const path of ["/mcp", "/mcp/"]) {
@@ -555,13 +632,18 @@ export function registerOauthRoutes(api: OpenAPIHono, deps: AppDeps, options: Ap
   api.get("/oauth/authorize", async (c) => {
     const limit = await rateLimiter.consume(`oauth:authorize:${ipOf(c)}`, LIMITS.authorize);
     if (!limit.allowed) return c.redirect(`${consentPage}?erro=muitas_tentativas`, 302);
+    if ((c.req.queries("resource")?.length ?? 0) > 1)
+      return oauthError(c, 400, "invalid_target", "Choose a single resource");
     return c.redirect(await startAuthorization(oauthDeps(deps, options), c.req.query()), 302);
   });
 
   api.post("/oauth/token", formLimit, async (c) => {
     if (!(c.req.header("content-type") ?? "").startsWith("application/x-www-form-urlencoded"))
       return oauthError(c, 400, "invalid_request", "Send application/x-www-form-urlencoded");
-    const form = Object.fromEntries(new URLSearchParams(await c.req.text()));
+    const parameters = new URLSearchParams(await c.req.text());
+    if (parameters.getAll("resource").length > 1)
+      return oauthError(c, 400, "invalid_target", "Choose a single resource");
+    const form = Object.fromEntries(parameters);
     const grantType = form.grant_type;
     const result =
       grantType === "authorization_code"
