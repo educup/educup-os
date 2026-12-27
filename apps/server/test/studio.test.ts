@@ -129,6 +129,13 @@ test("web and phone use one console. A workspace app runs without credentials fo
     const {
       result: { token: bearer },
     } = (await result.json()) as { result: { token: string } };
+    const [artifact] = await t.db.select({ digest: schema.studioVersions.digest }).from(schema.studioVersions);
+    const key = { digest: artifact?.digest, key: "index.html" };
+    expect((await post("serving", key)).status).toBe(403);
+    expect((await post("serving", key, bearer)).status).toBe(200);
+    expect((await post("serving", { ...key, digest: "0".repeat(64) }, bearer)).status).toBe(404);
+    expect((await post("serving", { ...key, key: "AGENTS.md" }, bearer)).status).toBe(404);
+    expect((await post("serving", key, bearer, "https://different.example.org")).status).toBe(403);
     const opened = await post("context", {}, bearer);
     expect(opened.status).toBe(200);
     expect(await opened.json()).toMatchObject({ result: { appId, releaseId } });
@@ -140,6 +147,7 @@ test("web and phone use one console. A workspace app runs without credentials fo
     expect(await jwks.text()).not.toContain(keys.active.d);
     expect(jwks.status).toBe(200);
     await call(owner, "archive", { appId, expected: 2 });
+    expect((await post("serving", key, bearer)).status).toBe(404);
     await call(viewer, "context", { appId }, 404);
     expect((await call(viewer, "catalog")).items).toHaveLength(0);
   } finally {

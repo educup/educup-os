@@ -247,6 +247,7 @@ export function studioPublicRoutes(d: AppDeps) {
         return s.exchangeLaunch(d.db, env, origin, { ...target, code, environment: "production" });
       }
       const token = /^Bearer (sls_[\w-]+)$/.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
+      if (action === "serving") return s.authorizeAsset(d.db, env, target, origin, token, s.serving.parse(body));
       const actor = await s.runtimeActor(d.db, env, target, token, origin);
       if (action === "context") return s.describeRuntime(d.db, actor, target.appId);
       if (action === "call") return s.runOperation(d.db, actor, target.appId, s.bridgeRequest.parse(body));

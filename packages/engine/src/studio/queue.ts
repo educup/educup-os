@@ -175,7 +175,13 @@ export async function managedBackend(db: Database, s: Scope) {
   if (!record?.project) throw missingProvider("backend");
   return record.project;
 }
-async function deployStudioJob(db: Database, profiles: Providers, a: Access, j: Job, guard: Recheck): Promise<Progress> {
+async function deployStudioJob(
+  db: Database,
+  profiles: Providers,
+  a: Access,
+  j: Job,
+  guard: Recheck,
+): Promise<Progress> {
   const hosting = checkProvider(profiles.hosting, "hosting");
   const plan = await validateActivation(db, a, j);
   const source = await snapshot(db, a.app, plan.version);
@@ -202,7 +208,7 @@ async function deployStudioJob(db: Database, profiles: Providers, a: Access, j: 
   }
   await guard();
   const git = a.app.source.repository ? sourceRef({ ...a.app.source, gitSha: source.gitSha }) : undefined;
-  const receipt = await hosting.deployStudioJob(
+  const receipt = await hosting.deploy(
     scope,
     {
       key: j.id,
@@ -225,7 +231,13 @@ async function deployStudioJob(db: Database, profiles: Providers, a: Access, j: 
   };
 }
 
-async function executeStudioJob(db: Database, profiles: Providers, a: Access, j: Job, guard: Recheck): Promise<Progress> {
+async function executeStudioJob(
+  db: Database,
+  profiles: Providers,
+  a: Access,
+  j: Job,
+  guard: Recheck,
+): Promise<Progress> {
   const { app } = a;
   const scope = scopeOf(app);
   if (j.kind === "provision_repository") {

@@ -1,7 +1,7 @@
 import { and, type Database, type Executor, eq, gt, isNull } from "@agenteschat/db";
 import { z } from "zod";
 import { randomToken, sha256 } from "../crypto";
-import { ForbiddenError } from "../errors";
+import { ForbiddenError, NotFoundError } from "../errors";
 import {
   access,
   apps,
@@ -21,7 +21,7 @@ import { active } from "./activation";
 import { effectiveOperations, invokeOperation } from "./business";
 import { update } from "./drafts";
 import { prepare } from "./manifest";
-import { draftFor, snapshot } from "./source";
+import { draftFor, filePath, snapshot } from "./source";
 
 export type AssetBundle = { entry: string; files: Record<string, string>; digest: string };
 export type SessionContext = { publicUrl: string; serviceOrigin?: string };
@@ -330,4 +330,30 @@ export async function previewDraft(db: Database, actor: Caller, input: z.infer<t
       files: JSON.parse(built.artifact) as Record<string, string>,
     },
   };
+}
+export const serving = z.object({ digest: z.string().regex(/^[a-f0-9]{64}$/), key: filePath }).strict();
+export async function authorizeAsset(
+  db: Database,
+  env: SessionContext,
+  s: Scope,
+  origin: string,
+  token: string,
+  input: z.infer<typeof serving>,
+) {
+  const { digest, key } = serving.parse(input);
+  await permittedOrigin(db, s, env, origin, false);
+  const [current] = await db
+    .select()
+    .from(apps)
+    .where(scoped(apps, s, isNull(apps.archivedAt)));
+  if (!current?.releaseId) throw new NotFoundError();
+  const { version, release } = await active(db, current);
+  if (version.digest !== digest || !Object.hasOwn(JSON.parse(version.artifact), key)) throw new NotFoundError();
+  const listed = version.manifest.publicRoutes;
+  if (!["public", "hybrid"].includes(current.audience) || !Array.isArray(listed) || !listed.includes(key)) {
+    const actor = await runtimeActor(db, env, s, token, origin);
+    const runningNow = await running(db, actor, s.appId);
+    if (runningNow.release.id !== release.id) throw new ForbiddenError();
+  }
+  return { allowed: true };
 }

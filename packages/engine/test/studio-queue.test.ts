@@ -263,7 +263,7 @@ test("domain verification requests both DNS proofs and detaching invalidates a l
     const { admin, db, appId, orgId, viewer } = f;
     const scope = { appId, orgId };
     const { profiles, domains } = pilot();
-    const releaseId=await f.publish(await f.accept(await f.open()));
+    const releaseId = await f.publish(await f.accept(await f.open()));
     const h = "custom.customer.example.org";
     const change = (action: "add" | "verify" | "detach") =>
       changeDomain(db, admin, profiles, { action, hostname: h, key: randomUUID(), appId });
@@ -284,7 +284,11 @@ test("domain verification requests both DNS proofs and detaching invalidates a l
     expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "ready" });
     const origin = "https://" + h;
     const started = await launch(db, viewer, profiles, { appId, releaseId, origin, embedded: false });
-    const { token } = await exchangeLaunch(db, profiles, origin, { ...scope, environment:"production", code: started.code });
+    const { token } = await exchangeLaunch(db, profiles, origin, {
+      ...scope,
+      environment: "production",
+      code: started.code,
+    });
     expect((await runtimeActor(db, profiles, scope, token, origin)).userId).toBe(viewer.userId);
     await change("detach");
     await expect(runtimeActor(db, profiles, scope, token, origin)).rejects.toThrow();
