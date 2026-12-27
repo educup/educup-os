@@ -7,6 +7,7 @@ import { unaccent } from "@electric-sql/pglite/contrib/unaccent";
 import { NodeFS } from "@electric-sql/pglite/nodefs";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { pgDump } from "@electric-sql/pglite-tools/pg_dump";
+import { dumpStream } from "./dump-stream";
 
 /**
  * The database built into the server (native mode, ADR 0060 §2): PGlite, Postgres compiled to
@@ -336,6 +337,7 @@ export async function dumpPglite(folder: string): Promise<string> {
   const { pg, ready } = openPglite(folder);
   try {
     await ready;
+    pg.execProtocolRawStream = dumpStream(pg.execProtocolRawStream.bind(pg));
     const file = await pgDump({ pg, args: ["--rows-per-insert=100", "--no-owner", "--no-privileges"] });
     return await file.text();
   } finally {
