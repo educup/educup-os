@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { ApiProvider } from "@agenteschat/client";
+import { Dialog, DialogBody } from "@agenteschat/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { I18nextProvider } from "react-i18next";
@@ -49,14 +50,18 @@ test("the queue loads on demand, receipts preserve state and changing accounts d
     <QueryClientProvider client={client}>
       <ApiProvider client={api}>
         <I18nextProvider i18n={i18n}>
-          <SupportQueue orgId={ORG_ID} userId="operator" connectionId={id} />
+          <Dialog open title="Intercom" closeLabel={i18n.t("common.close")} onOpenChange={() => {}}>
+            <DialogBody className="store-dialog__body conn-dialog__body">
+              <SupportQueue orgId={ORG_ID} userId="operator" connectionId={id} />
+            </DialogBody>
+          </Dialog>
         </I18nextProvider>
       </ApiProvider>
     </QueryClientProvider>
   );
   const view = render(screen("Example A"));
   expect(requests).toBe(0);
-  fireEvent.click(view.getByRole("button"));
+  fireEvent.click(view.getByRole("button", { name: i18n.t("unreads.conversations") }));
   fireEvent.click(await view.findByText("Example A"));
   await waitFor(() => expect(requests).toBe(2));
   expect(reads).toBe(1);

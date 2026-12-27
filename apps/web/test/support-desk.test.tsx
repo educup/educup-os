@@ -73,6 +73,9 @@ test("settings renders operator permissions and waits for an explicit preview be
   const s = screen();
   await button("Access");
   expect(await s.findByText("Triage")).toBeTruthy();
+  const fields = s.getAllByRole("combobox");
+  expect(fields.length).toBeGreaterThan(0);
+  for (const field of fields) expect(field.textContent?.trim()).toBeTruthy();
   await button("Preview");
   const preview = within(await s.findByRole("dialog"));
   expect(preview.getByText(/School/)).toBeTruthy();

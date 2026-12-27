@@ -104,6 +104,7 @@ export function Choice({
   return (
     <Field label={label}>
       <Select
+        placeholder={label}
         value={value || absent}
         disabled={disabled}
         onValueChange={(key) => change(key === absent ? "" : key)}

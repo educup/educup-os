@@ -352,7 +352,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           />
           {mode === "chat" && <TeamMentions item={item} composer={composer} />}
           {mode !== "chat" && <Attachments composer={composer} />}
-          <Bar>
+          <div className="sd-bar sd-send">
             {mode !== "chat" && (
               <Button size="sm" variant="ghost" onClick={() => display("macros")}>
                 {l("macros")}
@@ -373,7 +373,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             >
               {mode === "chat" ? l("sendChat") : l("review") + " · " + l(mode)}
             </Button>
-          </Bar>
+          </div>
           <Alert value={error || (item.work.isError ? message(item.work.error) : "")} />
         </div>
       </section>
