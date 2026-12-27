@@ -44,6 +44,7 @@ export * from "./sharing";
 export * from "./site-icons";
 export * from "./skills";
 export * from "./storage";
+export * from "./studio";
 export * from "./support-desk";
 export * from "./support-inbox";
 export * from "./surfaces";

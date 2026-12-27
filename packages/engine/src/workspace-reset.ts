@@ -160,6 +160,19 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats"] as const;
  * `MESSAGE_BATCH` at a time and then whatever came meanwhile.
  */
 export const RESET_ERASES = [
+  "studio_secrets",
+  "studio_receipts",
+  "studio_records",
+  "studio_credentials",
+  "studio_domains",
+  "studio_jobs",
+  "studio_preferences",
+  "studio_releases",
+  "studio_versions",
+  "studio_drafts",
+  "studio_commits",
+  "studio_apps",
+  "studio_policies",
   "app_releases",
   "app_drafts",
   "app_projects",
