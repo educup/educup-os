@@ -1,4 +1,12 @@
 {
+  "supportInbox": {
+    "note": "内部备注",
+    "message": "消息",
+    "event": "动态",
+    "empty": "没有可见的会话",
+    "snoozed": "已暂缓",
+    "pending": "待处理"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · 你的团队和智能体，在同一对话中"

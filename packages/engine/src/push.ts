@@ -1,3 +1,4 @@
+import { supportNoticeVisible } from "./support-visibility";
 import {
   isPushPhotoAddress,
   type Presence,
@@ -961,6 +962,7 @@ export async function deliverPush(
     .where(
       and(
         eq(notifications.id, notificationId),
+        supportNoticeVisible,
         sql`not exists (select 1 from moderation_suspensions ms where ms.org_id = ${notifications.orgId} and ms.user_id = ${notifications.userId})`,
         personalNotificationVisibleSql(sql`${notifications.userId}`),
       ),

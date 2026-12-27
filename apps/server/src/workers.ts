@@ -114,6 +114,7 @@ import {
   sweepFileUploads,
   sweepLiveActivityChannels,
   sweepPlugins,
+  sweepSupportDeadlines,
   sweepSupportRequests,
   sweepWidgetDrafts,
   sweptBefore,
@@ -789,6 +790,10 @@ export function startWorkers(deps: WorkerDeps) {
       log.info("workspace deletions due", { due, accounts, resets });
       void ticks.get("outbox")?.();
     }
+  });
+
+  every("support-deadlines", 60_000, async () => {
+    await sweepSupportDeadlines(db, deps.pubsub);
   });
 
   every("approvals", WORKER_INTERVALS_MS.approvals, async () => {
