@@ -190,6 +190,11 @@ async function deployStudioJob(
   const previousFiles = previous ? (await snapshot(db, a.app, previous.version.sha)).files : {};
   const restored = plan.restored ? await releaseFor(db, a.app, plan.restored) : undefined;
   const scope = scopeOf(a.app);
+  const git = a.app.source.repository ? sourceRef({ ...a.app.source, gitSha: source.gitSha }) : undefined;
+  const buildId =
+    git && !restored && hosting.verifySource
+      ? await hosting.verifySource(git, guard, j.attempts === 1 || j.result.code === "build_setup")
+      : undefined;
   let computeCost = 0;
   if (
     a.app.backend === "managed" ||
@@ -207,7 +212,6 @@ async function deployStudioJob(
     computeCost = receipt.spentCents ?? 0;
   }
   await guard();
-  const git = a.app.source.repository ? sourceRef({ ...a.app.source, gitSha: source.gitSha }) : undefined;
   const receipt = await hosting.deploy(
     scope,
     {
@@ -227,7 +231,7 @@ async function deployStudioJob(
   return {
     providerId: receipt.deployment,
     spentCents: computeCost + (receipt.spentCents ?? j.estimatedCents),
-    data: { ...receipt, compatible: true },
+    data: { ...receipt, buildId, compatible: true },
   };
 }
 
@@ -374,6 +378,7 @@ async function completeStudioJob(db: Database, profiles: Providers, j: Job, resu
       if (data.verified !== true || data.compatible !== true || !providerId) throw invalid("deployment_unverified");
       return activate(tx, a, j, {
         deployment: providerId,
+        buildId: typeof data.buildId === "string" ? data.buildId : undefined,
         digest: String(data.digest),
         verified: true,
         compatible: true,
@@ -466,7 +471,7 @@ export function classifyFailure(error: unknown) {
 }
 async function failedStudioJob(db: Database, j: Job, error: unknown, providerReturned: boolean) {
   const issue = classifyFailure(error);
-  const deferred = issue.kind === "busy" && j.attempts < 5;
+  const deferred = (issue.kind === "busy" && j.attempts < 5) || (issue.kind === "waiting" && j.attempts < 60);
   const uncertain = issue.kind === "unknown" || providerReturned;
   const state = uncertain
     ? "unknown"
@@ -475,7 +480,8 @@ async function failedStudioJob(db: Database, j: Job, error: unknown, providerRet
       : ["refused", "unconfigured", "busy", "waiting"].includes(issue.kind)
         ? "blocked"
         : "failed";
-  const leaseUntil = state === "queued" ? new Date(Date.now() + (issue.retryAfterMs ?? 10_000) * j.attempts) : null;
+  const leaseUntil =
+    state === "queued" ? new Date(Date.now() + (issue.retryAfterMs ?? 10_000) * Math.min(j.attempts, 4)) : null;
   const code = /^[a-z][a-z0-9_]{0,72}$/.test(issue.reason) ? issue.reason : "provider_error";
   return db.transaction(async (tx) => {
     const [job] = await tx

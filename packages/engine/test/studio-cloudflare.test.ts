@@ -254,3 +254,95 @@ test("hostnames are claimed and detached only with matching ownership and proof"
   await c.api.domain(scope, { ...domain, action: "detach", providerId: connected.providerId }, guard);
   expect(c.summary().custom).toBeNull();
 });
+test("Workers Builds starts at the accepted GitHub commit, waits without a second paid build and refuses auto-deploy triggers", async () => {
+  const worker = "a".repeat(32),
+    tokenId = randomUUID(),
+    triggerId = randomUUID(),
+    command = "bun test && bun run build";
+  const options = {
+    ...config,
+    buildAccount: { worker, githubOwner: "company", githubOwnerId: "77", tokenId, command },
+  };
+  const repo = {
+    provider_account_name: "company",
+    repo_id: "23",
+    repo_name: "app",
+    provider_type: "github",
+    repo_connection_uuid: randomUUID(),
+  };
+  const git = {
+    repoId: "23",
+    branch: "main",
+    gitSha: "3".repeat(40),
+    repository: "company/app",
+    installationId: "123",
+  };
+  const trigger = {
+    trigger_uuid: triggerId,
+    external_script_id: worker,
+    build_command: command,
+    deploy_command: "true",
+    build_token_uuid: tokenId,
+    repo_connection: repo,
+  };
+  const record = {
+    trigger,
+    build_uuid: randomUUID(),
+    status: "running",
+    build_outcome: "",
+    build_trigger_metadata: {
+      ...repo,
+      build_token_uuid: tokenId,
+      build_command: command,
+      deploy_command: "true",
+      commit_hash: git.gitSha,
+    },
+  };
+  let started = 0,
+    registered = 0;
+  const respond = (result: unknown) => Response.json({ result, success: true });
+  const fake = async (url: string, init: RequestInit) => {
+    const msg = new Request(url, init);
+    const route = new URL(url).pathname;
+    if (route.endsWith("/repos/connections")) {
+      const body = (await msg.json()) as { provider_account_id: string };
+      expect(msg.method).toBe("PUT");
+      expect(body.provider_account_id).toBe("77");
+      return respond(repo);
+    }
+    if (route.endsWith("/triggers")) {
+      if (msg.method === "GET") return respond(registered ? [trigger] : []);
+      const body = await msg.json();
+      expect(body).toMatchObject({
+        branch_excludes: ["*"],
+        deploy_command: "true",
+        external_script_id: worker,
+        build_token_uuid: tokenId,
+      });
+      registered++;
+      return respond(trigger);
+    }
+    if (route.endsWith("/builds")) {
+      if (msg.method === "GET") return respond(started ? [record] : []);
+      expect(await msg.json()).toEqual({ commit_hash: git.gitSha });
+      started++;
+      return respond(record);
+    }
+    if (route.endsWith("/builds/" + record.build_uuid)) return respond(record);
+    throw new Error("Unexpected request");
+  };
+  const hosting = cloudflareHosting(options, { ...env, fetcher: fake as unknown as typeof fetch });
+  const run = (canStart = true) =>
+    hosting.verifySource?.(git, async () => {}, canStart) ?? Promise.reject(new Error("verification unavailable"));
+  await expect(run()).rejects.toThrow("build_running");
+  await expect(run(false)).rejects.toThrow("build_running");
+  record.status = "stopped";
+  record.build_outcome = "success";
+  expect(await run(false)).toBe(record.build_uuid);
+  expect(started).toBe(1);
+  expect(registered).toBe(1);
+  record.build_outcome = "fail";
+  await expect(run()).rejects.toThrow("build_failed");
+  trigger.deploy_command = "cf deploy";
+  await expect(run()).rejects.toThrow("build_policy");
+});

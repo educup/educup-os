@@ -114,6 +114,8 @@ export interface DatabaseProvider {
 }
 export type PublishedArtifact = { files: Files; digest: string; manifest: Record<string, unknown> };
 export interface HostingProvider {
+  verifySource?(git: RepoRef, guard: Recheck, canStart: boolean): Promise<string>;
+
   deploy(
     s: Scope,
     input: PublishedArtifact & {

@@ -4,7 +4,7 @@ import { sha256 } from "../crypto";
 import { canonicalJson } from "../tools/json-schema";
 import type { Files, Scope } from "./access";
 import { edgeProgram } from "./edge";
-import { type HostingProvider, invalid, ProviderFailure, type Recheck } from "./providers";
+import { type HostingProvider, invalid, ProviderFailure, type Recheck, type RepoRef } from "./providers";
 import { httpsOrigin } from "./runtime";
 import { checkTree, sortedFiles } from "./source";
 
@@ -16,6 +16,22 @@ export const cloudflareConfig = z
     account: cfId,
     zone: cfId,
     customHostnames: z.boolean().default(false),
+    buildAccount: z
+      .object({
+        githubOwner: z.string().regex(/^[A-Za-z0-9-]{1,39}$/),
+        githubOwnerId: z.string().regex(/^[1-9][0-9]{0,15}$/),
+        worker: cfId,
+        tokenId: z.uuid(),
+        command: z.string().min(1).max(1024),
+      })
+      .strict()
+      .optional(),
+    builds: z
+      .record(
+        z.string().regex(/^[1-9][0-9]{0,15}$/),
+        z.object({ worker: cfId, trigger: z.uuid(), tokenId: z.uuid(), command: z.string().min(1).max(1024) }).strict(),
+      )
+      .optional(),
   })
   .strict();
 export type CloudflareConfig = z.infer<typeof cloudflareConfig>;
@@ -271,6 +287,9 @@ export function cloudflareHosting(config: CloudflareConfig, env: CloudflareEnv):
     throw invalid("hosting_origin");
   const hostname = (s: Scope) => s.appId + "." + root;
   return {
+    async verifySource(git, guard, canStart) {
+      return verifiedCloudflareBuild(api, git, guard, canStart);
+    },
     async deploy(s, input, guard) {
       const origin = "https://" + hostname(s),
         script = api.account + "/workers/scripts/" + workerName(s),
@@ -388,4 +407,139 @@ export function cloudflareHosting(config: CloudflareConfig, env: CloudflareEnv):
       return { target, providerId: saved.id, state };
     },
   };
+}
+const repoConnection = z.object({
+  provider_type: z.string(),
+  provider_account_name: z.string(),
+  repo_id: z.coerce.string(),
+  repo_name: z.string(),
+  repo_connection_uuid: z.string(),
+});
+const buildTrigger = z.object({
+  trigger_uuid: z.string(),
+  external_script_id: z.string(),
+  build_command: z.string(),
+  deploy_command: z.string(),
+  build_token_uuid: z.string().nullish(),
+  repo_connection: repoConnection,
+});
+const buildReceipt = z.object({
+  build_uuid: z.string(),
+  status: z.string(),
+  build_outcome: z.string().nullish(),
+  build_trigger_metadata: z.object({
+    commit_hash: z.string(),
+    provider_type: z.string(),
+    provider_account_name: z.string(),
+    repo_name: z.string(),
+    build_command: z.string(),
+    deploy_command: z.string(),
+    build_token_uuid: z.string().optional(),
+  }),
+  trigger: z.object({ trigger_uuid: z.string(), external_script_id: z.string() }).nullable().optional(),
+});
+const equalRepo = (owner: string, name: string, r: RepoRef) =>
+  (owner + "/" + name).toLowerCase() === r.repository.toLowerCase();
+/** Workers Builds is an independent, unprivileged GitHub check. It has no production
+ * deploy command. Approval uploads the already reviewed bytes rather than trusting a moving branch. */
+export async function verifiedCloudflareBuild(api: CloudflareApi, git: RepoRef, guard: Recheck, canStart: boolean) {
+  const manual = api.config.builds?.[git.repoId];
+  const plan = manual ?? api.config.buildAccount;
+  const [owner = "", name = ""] = git.repository.split("/");
+  if (!plan || ("githubOwner" in plan && owner.toLowerCase() !== plan.githubOwner.toLowerCase()))
+    throw new ProviderFailure("unconfigured", "build_setup");
+  const prefix = api.account + "/builds",
+    source = prefix + "/workers/" + plan.worker;
+  const triggers = unwrap(await api.api(source + "/triggers", z.array(buildTrigger)));
+  let trigger = triggers.find((t) =>
+    manual ? t.trigger_uuid === manual.trigger : t.repo_connection.repo_id === git.repoId,
+  );
+  if (!trigger && "githubOwnerId" in plan) {
+    const connection = unwrap(
+      await api.api(prefix + "/repos/connections", repoConnection, {
+        method: "PUT",
+        guard,
+        data: {
+          provider_account_id: plan.githubOwnerId,
+          provider_account_name: owner,
+          provider_type: "github",
+          repo_id: git.repoId,
+          repo_name: name,
+        },
+      }),
+    );
+    if (connection.repo_id !== git.repoId || !equalRepo(connection.provider_account_name, connection.repo_name, git))
+      throw conflict();
+    trigger = unwrap(
+      await api.api(prefix + "/triggers", buildTrigger, {
+        method: "POST",
+        guard,
+        data: {
+          trigger_name: "Workspace check " + git.repoId,
+          external_script_id: plan.worker,
+          repo_connection_uuid: connection.repo_connection_uuid,
+          build_token_uuid: plan.tokenId,
+          build_command: plan.command,
+          deploy_command: "true",
+          root_directory: "/",
+          branch_includes: ["workspace-manual-" + git.repoId],
+          branch_excludes: ["*"],
+          path_includes: ["*"],
+          path_excludes: [],
+          build_caching_enabled: false,
+        },
+      }),
+    );
+  }
+  if (!trigger || trigger.external_script_id !== plan.worker) throw conflict();
+  const repo = trigger.repo_connection;
+  if (
+    repo.provider_type !== "github" ||
+    git.repoId !== repo.repo_id ||
+    !equalRepo(repo.provider_account_name, repo.repo_name, git) ||
+    trigger.build_command !== plan.command ||
+    !["true", "exit 0"].includes(trigger.deploy_command.trim()) ||
+    (trigger.build_token_uuid && trigger.build_token_uuid !== plan.tokenId)
+  )
+    throw new ProviderFailure("refused", "build_policy");
+  const results = unwrap(
+    await api.api(
+      source + "/builds",
+      z.array(
+        z.object({
+          build_uuid: z.string(),
+          build_trigger_metadata: z.object({ commit_hash: z.string().optional() }).nullish(),
+          trigger: z.object({ trigger_uuid: z.string() }).nullish(),
+        }),
+      ),
+    ),
+  );
+  const seen = results.find(
+    (b) => b.build_trigger_metadata?.commit_hash === git.gitSha && b.trigger?.trigger_uuid === trigger.trigger_uuid,
+  );
+  if (!seen && !canStart) throw new ProviderFailure("waiting", "build_unconfirmed", 10000);
+  const record = unwrap(
+    seen
+      ? await api.api(prefix + "/builds/" + opaque.parse(seen.build_uuid), buildReceipt)
+      : await api.api(prefix + "/triggers/" + trigger.trigger_uuid + "/builds", buildReceipt, {
+          method: "POST",
+          guard,
+          data: { commit_hash: git.gitSha },
+        }),
+  );
+  const meta = record.build_trigger_metadata;
+  if (
+    record.trigger?.trigger_uuid !== trigger.trigger_uuid ||
+    record.trigger.external_script_id !== plan.worker ||
+    !equalRepo(meta.provider_account_name, meta.repo_name, git) ||
+    meta.provider_type !== "github" ||
+    meta.commit_hash !== git.gitSha ||
+    meta.build_command !== plan.command ||
+    meta.deploy_command !== trigger.deploy_command ||
+    meta.build_token_uuid !== plan.tokenId
+  )
+    throw conflict();
+  if (record.status !== "stopped") throw new ProviderFailure("waiting", "build_running", 6000);
+  if (record.build_outcome !== "success") throw new ProviderFailure("failed", "build_failed");
+  return opaque.parse(record.build_uuid);
 }

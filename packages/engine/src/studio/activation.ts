@@ -255,6 +255,7 @@ export async function activate(
     compatible: boolean;
     spentCents?: number;
     origin?: string;
+    buildId?: string;
   },
 ) {
   const { app, actor } = a;
@@ -274,7 +275,14 @@ export async function activate(
       actorId: actor.userId,
       environment: "production",
       providerId: receipt?.deployment,
-      receipt: { digest: plan.digest, jobId: job.id, verified: !!receipt, compatible: true },
+      receipt: {
+        digest: plan.digest,
+        jobId: job.id,
+        verified: !!receipt,
+        compatible: true,
+        buildId: receipt?.buildId,
+        origin: receipt?.origin,
+      },
     })
     .returning();
   if (!r) throw new ConflictError("Could not activate the release");
