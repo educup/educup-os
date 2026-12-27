@@ -225,9 +225,10 @@ try {
       })
       .catch(() => {});
   await server.stop(true);
-  if (installed || existsSync(join(state, "orgs", workspace, "computer-control.json")))
+  if (installed || existsSync(join(state, "orgs", workspace, "computer-control.json"))) {
     console.error("Check test service cleanup in " + temp);
-  else await removeTestDirectory();
+    process.exitCode = 1;
+  } else await removeTestDirectory();
 }
 
 async function removeTestDirectory() {
@@ -240,11 +241,11 @@ async function removeTestDirectory() {
     } catch (error) {
       if (
         process.platform !== "win32" ||
-        n >= 30 ||
+        n >= 90 ||
         !["EBUSY", "ENOTEMPTY", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "")
       )
         throw error;
-      await Bun.sleep(400);
+      await Bun.sleep(1000);
     }
   }
 }

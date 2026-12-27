@@ -255,10 +255,17 @@ test("service definitions are user-only, contain no tokens and uninstall only th
   expect(readFileSync(legacy, "utf8")).toBe("untouched");
   expect(calls.filter(([f]) => f === "systemctl").every(([, arg]) => arg === "--user")).toBe(true);
   const windows = windowsTask(d, "install");
-  expect(windows).toContain("Interactive -RunLevel Limited");
-  expect(windows).toContain("ExecutionTimeLimit ([TimeSpan]::Zero)");
+  expect(windows).toContain("$d.Principal.RunLevel=0");
+  expect(windows).toContain("$d.Principal.LogonType=3");
+  expect(windows).toContain("$t.UserId=$sid");
+  expect(windows).toContain("(A;;FRFXSD;;;'+$sid+')");
+  expect(windows).toContain("$root.RegisterTaskDefinition($task,$d,6,$sid,$null,3,$acl)");
+  expect(windows).toContain("$s.MultipleInstances=2");
+  expect(windows).toContain("ExecutionTimeLimit='PT0S'");
+  expect(windows).toContain("$s.Priority=6");
   expect(windows).not.toContain(fake);
-  expect(windowsTask(d, "uninstall")).toContain("Unregister-ScheduledTask");
+  expect(windowsTask(d, "uninstall")).toContain("$root.DeleteTask($task,0)");
+  expect(windowsTask(d, "start")).toContain("$job.Run($null)");
   expect(() => computerService({ ...c, id: "../oops" })).toThrow();
 });
 
