@@ -35,6 +35,18 @@ let once = 0;
 let denied = false;
 let granted = false;
 let commandExit: number | undefined;
+let commandFailure: string | undefined;
+function failureOf(msg: { ok: boolean; error?: { code?: unknown; message?: unknown } }) {
+  if (msg.ok) return "response missing exit code";
+  const code =
+    typeof msg.error?.code === "string" && /^[a-z_]{1,50}$/.test(msg.error.code) ? msg.error.code : "unknown";
+  // Report the failure class without including raw output, the temporary pairing, paths or host settings.
+  const text = typeof msg.error?.message === "string" ? msg.error.message : "";
+  const hints = text.match(
+    /\b(?:EACCES|ENOENT|EISDIR|ENOTDIR|EIO|EPERM|EEXIST|EADDRINUSE|EBUSY|ECONNRESET|ERR_[A-Z_]+|path|folder|workspace|disabled|paused|worker|supervisor|exit|permission|approval|timeout|spawn|invalid|command|access|process|session|restart|interrupted|stopped|closed|read|write|mkdir|stat|rename|lock|unsupported|system|signal|denied|exception|cannot|git|sandbox|parse|serve)\b/gi,
+  );
+  return (code + " " + [...new Set(hints ?? [])].slice(0, 12).join(" ")).trim();
+}
 let workspace = "";
 let installed = false;
 let paired = false;
@@ -99,7 +111,8 @@ const server = Bun.serve({
       } else if (msg.type === "result") {
         if (msg.id === "denied") denied = msg.ok === false;
         if (msg.id === "approved") {
-          commandExit = typeof msg.data?.exitCode === "number" ? msg.data.exitCode : -1;
+          if (msg.ok === true && typeof msg.data?.exitCode === "number") commandExit = msg.data.exitCode;
+          else commandFailure = failureOf(msg);
           granted = msg.ok === true && commandExit === 0 && msg.data?.stdout?.includes("educup-native-ok");
           removeComputer = () =>
             ws.send(JSON.stringify({ type: "refused", reason: "revoked", message: "Removed in test" }));
@@ -158,7 +171,8 @@ try {
   assert.equal(welcomed, count);
   await cli("tools", "enable", "commands", "--workspace", workspace);
   await cli("restart");
-  await until(() => commandExit !== undefined, "approved command result");
+  await until(() => commandExit !== undefined || commandFailure !== undefined, "approved command result");
+  if (commandFailure) throw new Error("Approved command rejected by native runner: " + commandFailure);
   assert.equal(commandExit, 0, "Approved command exit code");
   assert(granted, "Approved command output");
   assert.equal(once, 1);

@@ -1,3 +1,4 @@
+import { canonicalFolder } from "./canonical-folder";
 /**
  * agentes-runner: connects this computer to an agentes.chat organization
  * (ADR 0025). Bundled to one file for Node.js 22+ and Bun:
@@ -7,7 +8,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -1230,7 +1231,7 @@ function folders(p: Parsed): number {
 
 function safeReal(p: string) {
   try {
-    return realpathSync(p);
+    return canonicalFolder(p);
   } catch {
     return p;
   }
