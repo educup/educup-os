@@ -1467,6 +1467,9 @@ event-type	verification	not-personal-reachable	source:643d54371042	Protocol name
 event-type	voice.dropped	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 event-type	wake	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 event-type	wiki.page.updated	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
+mcp	draft.drafts_open	personal-safe	guard:invokePrivateDraft	The draft belongs to the token holder and is scoped by workspace and project on every call.
+mcp	draft.drafts_restore	personal-safe	guard:invokePrivateDraft	The draft belongs to the token holder and is scoped by workspace and project on every call.
+mcp	draft.drafts_save	personal-safe	guard:invokePrivateDraft	The draft belongs to the token holder and is scoped by workspace and project on every call.
 mcp	external-agent.claim_approval	personal-safe	guard:claimApproval	The source must be a readable human message with current membership and permissions.
 mcp	external-agent.download_attachment	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_agent_guidance	personal-safe	guard:readReleasedConfiguration	Only guidance and files released for this agent and its current private invocation can be read.
@@ -1871,6 +1874,7 @@ route	DELETE /api/v1/configuration-sources/{id}/plans/{plan}	personal-safe	guard
 route	DELETE /mcp	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	DELETE /mcp/	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	GET /	not-personal-reachable	source:f8bd723a03cc	Serves the static front page by content host, without reading workspace or agent state.
+route	DELETE /mcp/apps	not-personal-reachable	source:b5bc59f6dc2b	Rejects unsupported methods with 405 and no content.
 route	GET /.well-known/apple-app-site-association	not-personal-reachable	source:1b382f5ed010	Publishes service metadata, protocol discovery or a health response.
 route	GET /.well-known/assetlinks.json	not-personal-reachable	source:c3d486403ee3	Publishes service metadata, protocol discovery or a health response.
 route	GET /.well-known/oauth-authorization-server	not-personal-reachable	source:9d9f624d14d6	Publishes service metadata, protocol discovery or a health response.
@@ -2282,6 +2286,7 @@ route	GET /install.sh	not-personal-reachable	source:0f485586fff9	Installation, a
 route	GET /install/docker-compose.yml	not-personal-reachable	source:cd9df4a1c6af	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /mcp	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	GET /mcp/	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
+route	GET /mcp/apps	not-personal-reachable	source:b5bc59f6dc2b	Rejects unsupported methods with 405 and no content.
 route	GET /migrate.ps1	not-personal-reachable	source:76a110b69c08	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /migrate.sh	not-personal-reachable	source:cffda09a14d8	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	PATCH /api/app/organizations/{orgId}/channels/{channelId}/forum/posts/{postId}	personal-safe	guard:requireChannelAccess	Normal channel membership, message visibility and posting permissions apply.
@@ -2291,6 +2296,7 @@ route	PATCH /api/app/organizations/{orgId}/personal-agents/settings	personal-saf
 route	POST /api/app/organizations/{orgId}/agent-hub/{agentId}	personal-safe	guard:manageHub	Management requires access to this agent in the current workspace.
 route	POST /api/app/organizations/{orgId}/agent-hub/{agentId}/{action}	personal-safe	guard:manageHub	Management requires access to this agent in the current workspace.
 route	POST /api/app/organizations/{orgId}/apps/links	personal-safe	guard:linkWorkspaceApp	Fresh membership and connector management are required to register links.
+route	POST /api/app/organizations/{orgId}/apps/projects	personal-safe	guard:runProjectCommand	Session user needs workspace membership and project ownership or editor role. Creation requires connector management.
 route	POST /api/app/organizations/{orgId}/channels/{channelId}/forum/posts	personal-safe	guard:requireChannelAccess	Normal channel membership, message visibility and posting permissions apply.
 route	POST /api/app/organizations/{orgId}/channels/{channelId}/messages/{messageId}/approval	personal-safe	guard:decideExternalApproval	The authenticated requester must still belong to the private channel and hold a required role.
 route	POST /api/app/organizations/{orgId}/data-sharing/agents/{agentId}	personal-safe	guard:manageSharing	A session is required and policy sources and pending replies stay private to their owner.
@@ -2327,6 +2333,7 @@ route	POST /api/v1/channels/{channelId}/forum/posts/{externalId}/replies	persona
 route	PUT /api/app/organizations/{orgId}/configuration-sources/{id}/agents/{agentId}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	PUT /api/app/organizations/{orgId}/configuration-sources/{id}/copy	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	PUT /api/app/organizations/{orgId}/issue-projects/{projectId}/sprints	personal-safe	guard:getMembership	Only members who may create tasks, and never a project shared from GitHub.
+route	POST /mcp/apps	personal-safe	guard:draftPrincipal	A current draft token and live membership and project role restrict access to the issuing editor.
 route	PUT /api/app/organizations/{orgId}/channels/{channelId}/forum/settings	personal-safe	guard:setForumSettings	Only a channel manager can read or replace the rule list. AI targets are workspace agents in this channel.
 route	PUT /api/app/organizations/{orgId}/personal-keys/{credentialId}	personal-safe	guard:ownKey	Resolves and rotates keys scoped to their owner.
 route	PUT /api/external-agents/v1/me/manifest	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.

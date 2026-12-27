@@ -200,6 +200,7 @@ import type {
   DirectMessage,
   DmRead,
   DmTarget,
+  DraftCommand,
   DriveFolder,
   DriveLink,
   DriveLinkInspection,
@@ -373,6 +374,7 @@ import type {
   ProblemReportPreviewInput,
   ProblemReportSendInput,
   ProjectSprints,
+  ProjectDraft,
   Proposal,
   PushDeviceInput,
   ReactionCount,
@@ -3507,6 +3509,7 @@ export interface ApiClient {
      */
     decide(requestId: string, input: AppConsentDecision): Promise<{ redirectTo: string }>;
     /** Yours here; `all`: everyone's, with `person` (needs `manage_members`). */
+    project(orgId: string, input: DraftCommand): Promise<ProjectDraft>;
     list(orgId: string, all?: boolean): Promise<AppsList>;
     disconnect(orgId: string, grantId: string): Promise<void>;
     /** 409 `token_limit` past 10 live tokens per person here. */

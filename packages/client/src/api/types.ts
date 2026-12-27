@@ -11397,6 +11397,21 @@ export interface PersonalToken {
 }
 
 /** `GET …/apps`: this server's `/mcp`, the connected apps and the personal tokens. */
+export type DraftCommand = { projectId: string } & (
+  | { action: "create"; name: string; template: "website" | "blank"; editorRoleId?: string }
+  | { action: "save"; expected: number; content: string }
+  | { action: "restore"; expected: number; checkpoint: number }
+  | { action: "open" | "issue" | "revoke" | "export" }
+);
+export interface ProjectDraft {
+  projectId: string;
+  name: string;
+  content: string;
+  revision: number;
+  checkpoints: number[];
+  token?: string;
+  archive?: string;
+}
 export interface AppsList {
   serverUrl: string;
   /** Apps that call from their own servers (claude.ai, ChatGPT) can reach it: https on a public name. */
@@ -11404,6 +11419,7 @@ export interface AppsList {
   catalog?: {
     orgId: string;
     manage: boolean;
+    projects?: { id: string; name: string; template: "website" | "blank" }[];
     items: {
       id: string;
       ownerId: string;

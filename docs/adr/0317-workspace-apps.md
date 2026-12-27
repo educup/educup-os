@@ -15,3 +15,7 @@ No provider calls or billable resources. Local compute cost unmetered. Cloudflar
 ## Operator trial
 
 Apply migrations normally. Leave WORKSPACE_APPS unset to omit the catalog and its mutation routes. To trial, enable it and restart. With a signed-in session and normal CSRF protection, a connector administrator can POST `{"name":"Hours","category":"Time","url":"https://example.com/hours","audience":"personal"}` to `/api/app/organizations/{orgId}/apps/links`. Use `workspace` for all members. Never put tokens in links. Search under Settings > AI apps. A missing section means no visible entries or a disabled feature. DELETE the same path with `/{appId}` appended to archive. A 403 requires a fresh membership and management check. A 404 can indicate an archived entry. No linked service changes. Back up the catalog and its audit events with the existing database backup. Disable the flag and restart to hide the feature without deleting records.
+
+## Static project follow-up
+
+Allow private plain text checkpoints and portable static export before enabling any runtime. Use a per-project, per-member row with pessimistic locking and expected revision checks. Only the host session may issue a 15 minute draft token. The separate draft resource exposes three fixed text operations and no shared Chat scopes. OAuth and sandbox execution remain gated. See [operator and agent instructions](../workspace-apps.md) for limits and recovery.

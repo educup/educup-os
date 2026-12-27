@@ -4026,6 +4026,13 @@
       "when": 1798342179785,
       "tag": "0579_educup_workspace_apps",
       "breakpoints": true
+    },
+    {
+      "idx": 580,
+      "version": "7",
+      "when": 1798342277136,
+      "tag": "0580_educup_app_projects",
+      "breakpoints": true
     }
   ]
 }

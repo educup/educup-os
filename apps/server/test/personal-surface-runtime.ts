@@ -36,7 +36,15 @@ function mountedRoutes(routes: readonly MountedRoute[], listener = ""): Register
 }
 
 async function registeredTools(t: TestServer, bearer: string, principal: string): Promise<RegisteredSurface[]> {
-  const response = await mcp(t, bearer, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+  const body = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+  const response =
+    principal === "draft"
+      ? await t.app.request("/mcp/apps", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${bearer}` },
+          body: JSON.stringify(body),
+        })
+      : await mcp(t, bearer, body);
   const payload = (await response.json()) as { result?: { tools: { name: string }[]; nextCursor?: string } };
   if (!response.ok || !payload.result || payload.result.nextCursor)
     throw new Error(`Could not inventory every MCP tool for ${principal}: ${response.status}`);
@@ -75,7 +83,20 @@ export async function registeredPersonalSurfaces(): Promise<RegisteredSurface[]>
     });
     if (!integration.ok) throw new Error(`Inventory integration: ${integration.status}`);
     const { token } = (await integration.json()) as { token: string };
-    const toolLists = [registeredTools(t, person.access, "person"), registeredTools(t, token, "integration")];
+    const projectId = crypto.randomUUID();
+    const projects = `${org}/apps/projects`;
+    const created = await b(projects, {
+      json: { action: "create", projectId, name: "Static page", template: "blank" },
+    });
+    if (!created.ok) throw new Error(`Inventory project: ${created.status}`);
+    const issued = await b(projects, { json: { action: "issue", projectId } });
+    if (!issued.ok) throw new Error(`Inventory draft: ${issued.status}`);
+    const draft = (await issued.json()) as { token: string };
+    const toolLists = [
+      registeredTools(t, draft.token, "draft"),
+      registeredTools(t, person.access, "person"),
+      registeredTools(t, token, "integration"),
+    ];
     // Upstream's feature branch does not include external agents. Exercise their registry wherever mounted.
     if (routes.some((route) => route.entry === "POST /api/app/organizations/{orgId}/external-agents")) {
       const external = await b(`${org}/external-agents`, {

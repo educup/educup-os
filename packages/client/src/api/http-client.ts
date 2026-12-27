@@ -290,6 +290,7 @@ import type {
   Poll,
   ProblemReportPreview,
   ProjectSprints,
+  ProjectDraft,
   Proposal,
   ReactionCount,
   RecentPlace,
@@ -2079,6 +2080,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
     },
     apps: {
+      project: (orgId, json) => request<ProjectDraft>(`${org(orgId)}/apps/projects`, { json }),
       consent: (requestId) => request<AppConsent>(`/api/app/authorize/${enc(requestId)}`),
       // Connecting as an external agent has its own route (ADR 0281): a server without it answers 404, never a
       // connection as the person.

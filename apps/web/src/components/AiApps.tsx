@@ -50,6 +50,7 @@ import { useSignInAgain } from "@/hooks/useSignInAgain";
 import { TYPED_VALUES } from "@/i18n";
 import { Trans } from "@/i18n/Trans";
 import { useToast } from "@/lib/toast";
+import { AppProjects } from "./AppProjects";
 import "./ai-apps.css";
 
 /** How long the connect dialog keeps checking for the new app, and how often. */
@@ -101,6 +102,9 @@ export function AiAppsSection() {
           {t("apps.connect")}
         </Button>
       </SettingsHeadActions>
+      {catalog?.orgId === org.id && catalog.projects && (
+        <AppProjects key={org.id} catalog={catalog} endpoint={`${data?.serverUrl}/apps`} />
+      )}
       {catalog?.orgId === org.id && catalog.items.length > 0 && (
         <Card aria-labelledby="linked-apps">
           <CardHeader id="linked-apps" title={t("apps.linkedTitle")} />
