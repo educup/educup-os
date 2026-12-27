@@ -1,3 +1,5 @@
+/** Product name shared by the navigation entry and its lazy page in every shipped locale. */
+export const appsTitle = "Apps";
 export type Values = Record<string, unknown>;
 export const filters = ["all", "favorites", "recent", "mine", "manage"] as const;
 export type Filter = (typeof filters)[number] | "pinned";

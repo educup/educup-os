@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { allowed, type Client, type Draft, type Page, type RecordApp } from "./studio-data";
+import { allowed, type Client, type Draft, type Page, type RecordApp, refOf } from "./studio-data";
 export type Node = { path: string; hash: string; bytes: number };
 export type Tree = Page<Node> & { total: number };
 export type FilePage = { path: string; size: number; hash: string; content: string; next: number | null };
@@ -51,6 +51,22 @@ export type Candidate = {
 };
 export function writable(app: RecordApp, d?: Draft) {
   return !!d?.editable && d.state === "active" && allowed(app, "edit");
+}
+/** Restore is a confirmation about two revisions. Polling must never retarget the user's pending action. */
+export function proposeRestore(draft: Draft, item: Checkpoint) {
+  return { message: item.message, request: { ...refOf(draft), target: item.sha } };
+}
+export type RestorePlan = ReturnType<typeof proposeRestore>;
+export function restoreIsCurrent(plan: RestorePlan, app: RecordApp, draft?: Draft) {
+  const { appId, draftId, expected, target } = plan.request;
+  return (
+    app.appId === appId &&
+    draft?.appId === appId &&
+    draft.draftId === draftId &&
+    draft.head === expected &&
+    target !== expected &&
+    writable(app, draft)
+  );
 }
 export function useFile(c: Client, appId: string, revision: string, path?: string) {
   return useQuery({

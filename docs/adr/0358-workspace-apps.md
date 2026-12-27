@@ -1,6 +1,6 @@
 # 0358. Separate installation identity from workspace app execution
 
-Status: accepted for local trials only.
+Status: accepted for local trials. [ADR 0359](0359-workspace-app-runtime.md) extends the opt-in installation with separate development, review, runtime and business surfaces.
 
 Use InstallationContextV1 for host-resolved bindings. Match all fields exactly and require fresh membership and action authorization independently. Changing the connection, audience, resource or revision invalidates an approval. External MCP panels need no builder. Repository creation, linking and task access are independent grants. No task credential may create repositories.
 

@@ -168,7 +168,13 @@ export interface HostingProvider {
   ): Promise<{ verified: true; deployment: string; origin: string; digest: string; spentCents?: number }>;
   domain(
     s: Scope,
-    input: { action: "verify" | "connect" | "detach"; hostname: string; challenge: string; providerId?: string },
+    input: {
+      action: "verify" | "connect" | "detach";
+      hostname: string;
+      challenge: string;
+      providerId?: string;
+      deployment?: string;
+    },
     guard: Recheck,
   ): Promise<{
     state: "pending" | "certificate" | "active" | "detached" | "failed";

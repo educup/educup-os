@@ -23,7 +23,7 @@ import {
   uuid,
   version,
 } from "./access";
-import { findRetry, jobSummary } from "./activation";
+import { findRetry, jobSummary, releaseFor } from "./activation";
 import { checkProvider, ProviderFailure, type Providers } from "./providers";
 import { scheduleRates } from "./requests";
 import { httpsOrigin } from "./runtime";
@@ -285,9 +285,16 @@ export async function domainReceipt(db: Database, profiles: Providers, a: Access
     if (!names.some((n) => n.toLowerCase().replace(/\.$/, "") === row.target))
       throw new ProviderFailure("failed", "domain_alias_required");
   }
+  const live = action !== "detach" && a.app.releaseId ? await releaseFor(db, a.app, a.app.releaseId) : null;
   const result = await provider.domain(
     scopeOf(a.app),
-    { action, hostname: row.hostname, challenge: row.challenge, providerId: row.providerId ?? undefined },
+    {
+      action,
+      hostname: row.hostname,
+      challenge: row.challenge,
+      providerId: row.providerId ?? undefined,
+      deployment: live?.providerId ?? undefined,
+    },
     guard,
   );
   const domainState = result.state;

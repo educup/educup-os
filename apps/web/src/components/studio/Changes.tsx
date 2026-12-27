@@ -9,11 +9,13 @@ import {
 } from "@agenteschat/client/lib/studio-data";
 import {
   type Candidate,
-  type Checkpoint,
   type CommitHistory,
   type Comparison,
   fileChange,
   nextPanel,
+  proposeRestore,
+  type RestorePlan,
+  restoreIsCurrent,
   writable,
 } from "@agenteschat/client/lib/studio-source";
 import { Button, Diff, diffLines } from "@agenteschat/ui";
@@ -43,7 +45,8 @@ export default function Changes(props: PageProps) {
   const { l, date } = useLabels();
   const [offset, page] = useState(0);
   const [pair, compare] = useState<{ before: string; after: string }>();
-  const [restore, set] = useState<Checkpoint>();
+  const [restore, set] = useState<RestorePlan>();
+  const staleRestore = !!restore && !restoreIsCurrent(restore, app, draft);
   const history = useStudioQuery<CommitHistory>(c, "history", { appId: app.appId, draftId: draft?.draftId, offset });
   const job = useJob(c);
   const before = pair?.before ?? draft?.base ?? history.data?.items[0]?.parent;
@@ -51,7 +54,8 @@ export default function Changes(props: PageProps) {
   const change = () =>
     void job.run(async () => {
       if (!restore || !draft) return;
-      await c.call("restore", { ...refOf(draft), target: restore.sha });
+      if (staleRestore) return;
+      await c.call("restore", restore.request);
       set(undefined);
       compare(undefined);
       page(0);
@@ -105,8 +109,8 @@ export default function Changes(props: PageProps) {
                           {l("compare")}
                         </Button>
                       )}
-                      {writable(app, draft) && draft?.head !== r.sha && (
-                        <Button size="sm" variant="default" onClick={() => set(r)}>
+                      {draft && writable(app, draft) && draft.head !== r.sha && (
+                        <Button size="sm" variant="default" onClick={() => set(proposeRestore(draft, r))}>
                           {l("restore")}
                         </Button>
                       )}
@@ -127,14 +131,15 @@ export default function Changes(props: PageProps) {
           close={() => set(undefined)}
           busy={job.busy}
           actions={
-            <Button disabled={job.busy} onClick={change}>
+            <Button disabled={job.busy || staleRestore} onClick={change}>
               {l("confirm")}
             </Button>
           }
         >
           <p>{l("restoreHint")}</p>
+          {staleRestore && <Alert value={l("stale")} />}
           <strong>{restore.message}</strong>
-          <code>{restore.sha}</code>
+          <code>{restore.request.target}</code>
           <Alert value={job.error} />
         </Modal>
       )}
@@ -426,10 +431,10 @@ function CandidateView({ c, app, draft: d, select, catalog }: PageProps & { draf
                   {stale && <Alert value={l("stale")} />}
                   <ValueList
                     items={[
-                      [l("draft"), open.candidate.head],
-                      [l("main"), open.candidate.currentMain],
-                      [l("combined"), open.candidate.candidate],
-                      [l("digest"), open.candidate.artifact],
+                      [l("draft"), <code key="head">{open.candidate.head}</code>],
+                      [l("main"), <code key="currentMain">{open.candidate.currentMain}</code>],
+                      [l("combined"), <code key="candidate">{open.candidate.candidate}</code>],
+                      [l("digest"), <code key="artifact">{open.candidate.artifact}</code>],
                     ]}
                   />
                   {app.effectiveAutomatic && <p className="wsapp-warn">{l("automatic")}</p>}

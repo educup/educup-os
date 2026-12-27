@@ -1,5 +1,6 @@
 import { useArchivedChannels, useAuthConfig, useIssues, useOverview } from "@agenteschat/client";
 import { can } from "@agenteschat/client/lib/permissions";
+import { appsTitle } from "@agenteschat/client/lib/studio-link";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { Href } from "expo-router";
 import { type ReactNode, useEffect, useMemo } from "react";
@@ -79,7 +80,7 @@ export function PlaceRows({
           <MenuRow
             look="place"
             lead={<PlaceIcon name="apps" />}
-            label="Apps"
+            label={appsTitle}
             end={null}
             onPress={() => {
               haptics.light();

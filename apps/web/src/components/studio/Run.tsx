@@ -182,7 +182,7 @@ function Frame({
   }, [full, screen]);
   return (
     <section className="wsapp-host" data-full={full}>
-      <header className="wsapp-between">
+      <header className="wsapp-between wsapp-runbar">
         {draft ? (
           <Bar>
             <Status value="draft" />

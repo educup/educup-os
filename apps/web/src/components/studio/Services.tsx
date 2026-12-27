@@ -367,7 +367,7 @@ function Domains({ app, c, catalog }: PageProps) {
           ))}
           {p.deployments && query.data.automatic && (
             <>
-              <Line label={l("domain")} value={host} change={set} limit={253} placeholder="app.example.org" />
+              <Line label={l("domain")} value={host} change={set} limit={253} placeholder={l("domainExample")} />
               <Bar end>
                 <Button
                   size="sm"

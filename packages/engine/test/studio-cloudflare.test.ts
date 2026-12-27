@@ -169,9 +169,15 @@ function cloud() {
     if (path.endsWith("/workers/routes")) {
       if (req.method === "GET") return reply(routes);
       const data = (await req.json()) as { pattern: string; script: string };
-      const row = { ...data, id: "one" };
+      const row = { ...data, id: randomUUID() };
       routes.push(row);
       return reply(row);
+    }
+    if (path.includes("/workers/routes/") && req.method === "DELETE") {
+      const found = routes.findIndex((r) => r.id === path.split("/").pop());
+      if (found < 0) throw new Error("Unexpected route");
+      routes.splice(found, 1);
+      return reply({});
     }
     if (path.endsWith("/custom_hostnames")) {
       if (req.method === "GET") return reply(custom ? [custom] : []);
@@ -192,7 +198,7 @@ function cloud() {
   const api = cloudflareHosting(config, { ...env, fetcher: fake as unknown as typeof fetch, delay: async () => {} });
   return {
     api,
-    summary: () => ({ current, uploaded, assigned, liveChecks, declines, custom }),
+    summary: () => ({ current, uploaded, assigned, liveChecks, declines, custom, routes }),
     change: () => {
       unrelated = true;
     },
@@ -240,9 +246,20 @@ test("asset uploads use scoped bucket tokens, pin the exact version, wait for pr
 test("hostnames are claimed and detached only with matching ownership and proof", async () => {
   const c = cloud();
   const guard = async () => {};
-  const domain = { hostname: "customer.example.org", challenge: "custom-verification" };
+  const claim = { hostname: "customer.example.org", challenge: "custom-verification" };
+  await expect(c.api.domain(scope, { ...claim, action: "connect" }, guard)).rejects.toThrow("hosted_release_required");
+  expect(c.summary().custom).toBeNull();
+  const { deployment } = await c.api.deploy(scope, input, guard);
+  const domain = { ...claim, deployment };
+  await expect(c.api.domain(scope, { ...domain, deployment: "old", action: "connect" }, guard)).rejects.toThrow(
+    "cloudflare_changed",
+  );
   const connected = await c.api.domain(scope, { ...domain, action: "connect" }, guard);
   expect(connected.state).toBe("active");
+  const customer = { pattern: claim.hostname + "/*", script: workerName(scope) };
+  expect(c.summary().routes).toContainEqual(expect.objectContaining(customer));
+  await c.api.domain(scope, { ...domain, action: "verify", providerId: connected.providerId }, guard);
+  expect(c.summary().routes).toHaveLength(2);
   await expect(
     c.api.domain(
       { ...scope, appId: randomUUID() },
@@ -252,6 +269,23 @@ test("hostnames are claimed and detached only with matching ownership and proof"
   ).rejects.toThrow("cloudflare_changed");
   expect(c.summary().custom).not.toBeNull();
   await c.api.domain(scope, { ...domain, action: "detach", providerId: connected.providerId }, guard);
+  expect(c.summary().custom).toBeNull();
+  expect(c.summary().routes).toHaveLength(1);
+  expect(c.summary().routes[0]?.pattern).toBe(new URL(origin).hostname + "/*");
+});
+test("a customer route rebound by an operator blocks activation and survives detach", async () => {
+  const c = cloud();
+  const guard = async () => {};
+  const { deployment } = await c.api.deploy(scope, input, guard);
+  const domain = { hostname: "external.example.org", challenge: "proof", deployment };
+  const saved = await c.api.domain(scope, { ...domain, action: "connect" }, guard);
+  const route = c.summary().routes.find((r) => r.pattern === domain.hostname + "/*");
+  if (!route) throw new Error("Missing customer route");
+  route.script = "another-script";
+  const observed = { ...domain, providerId: saved.providerId };
+  await expect(c.api.domain(scope, { ...observed, action: "verify" }, guard)).rejects.toThrow("cloudflare_changed");
+  await c.api.domain(scope, { ...observed, action: "detach" }, guard);
+  expect(c.summary().routes).toContainEqual(route);
   expect(c.summary().custom).toBeNull();
 });
 test("Workers Builds starts at the accepted GitHub commit, waits without a second paid build and refuses auto-deploy triggers", async () => {

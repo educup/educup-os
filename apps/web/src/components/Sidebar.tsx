@@ -87,6 +87,7 @@ import {
   toolsModeOf,
 } from "@agenteschat/client/lib/sidebar-view";
 import { type Catalog, useStudio, useStudioQuery } from "@agenteschat/client/lib/studio-data";
+import { appsTitle } from "@agenteschat/client/lib/studio-link";
 import { badgeCount, looksUnread } from "@agenteschat/client/lib/unread";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
@@ -3826,7 +3827,7 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
       </MenuItem>
       {appsEnabled && (
         <MenuItem icon="apps" onSelect={() => void navigate({ to: "/org/$orgId/apps", params: { orgId: org.id } })}>
-          Apps
+          {appsTitle}
         </MenuItem>
       )}
       <MenuItem icon="inbox" onSelect={() => void navigate({ to: "/org/$orgId/support", params: { orgId: org.id } })}>
@@ -3972,7 +3973,7 @@ function StudioLinks({ orgId, userId }: { orgId: string; userId: string }) {
     <>
       <Link to="/org/$orgId/apps" params={{ orgId }} className="sidebar__item">
         <Icon name="apps" />
-        <RowLabel>Apps</RowLabel>
+        <RowLabel>{appsTitle}</RowLabel>
       </Link>
       {!list.isError &&
         list.data?.items.map((item) => (

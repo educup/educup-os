@@ -1,8 +1,9 @@
 /** Exercise the real template and React host. No app or workspace session is used. */
 
 import type { Bundle, Client, Session } from "@agenteschat/client/lib/studio-data";
-import { hostBridge, phoneShell } from "@agenteschat/client/lib/studio-frame";
+import { hostBridge } from "@agenteschat/client/lib/studio-frame";
 import { createRoot } from "react-dom/client";
+import { phoneShell } from "../../mobile/src/features/studio/phone-shell";
 import { Isolated, type Port } from "../src/components/studio/Isolated";
 
 const bundle = JSON.parse(document.querySelector("#fixture")?.textContent ?? "null") as Bundle;

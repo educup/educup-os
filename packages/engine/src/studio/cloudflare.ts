@@ -178,7 +178,7 @@ export async function uploadAssets(api: CloudflareApi, script: string, files: Fi
 }
 const version = z.object({ id: opaque, annotations: z.record(z.string(), z.string()).optional() });
 const listVersions = z.object({ items: z.array(version) });
-const routing = z.object({ id: opaque, pattern: z.string(), script: z.string().optional() });
+const routing = z.object({ id: opaque, pattern: z.string(), script: z.string().nullish() });
 const deployment = z.object({
   id: opaque,
   versions: z.array(z.object({ version_id: opaque, percentage: z.number() })),
@@ -248,17 +248,37 @@ async function ensureIsolated(api: CloudflareApi, s: Scope, path: string, guard:
     if (after.enabled || after.previews_enabled) throw invalid("cloudflare_subdomain");
   }
 }
+async function routeFor(api: CloudflareApi, host: string) {
+  const routes = unwrap(await api.api(api.zone + "/workers/routes", z.array(routing)));
+  const matches = routes.filter((route) => route.pattern.replace(/^https:\/\//, "") === host + "/*");
+  if (matches.length > 1) throw conflict();
+  return matches[0];
+}
 async function ensureRoute(api: CloudflareApi, s: Scope, host: string, guard: Recheck) {
   const pattern = host + "/*",
-    script = workerName(s),
-    path = api.zone + "/workers/routes";
-  const routes = unwrap(await api.api(path, z.array(routing)));
-  const existing = routes.find((route) => route.pattern.replace(/^https?:\/\//, "") === pattern);
+    script = workerName(s);
+  const existing = await routeFor(api, host);
   if (existing) {
     if (existing.script !== script) throw conflict();
     return;
   }
-  await api.api(path, z.object({ id: opaque }), { method: "POST", data: { pattern, script }, guard });
+  const saved = unwrap(
+    await api.api(api.zone + "/workers/routes", z.object({ id: opaque }), {
+      method: "POST",
+      data: { pattern, script },
+      guard,
+    }),
+  );
+  const check = await routeFor(api, host);
+  if (!check) throw pending();
+  if (check.id !== saved.id || check.script !== script) throw conflict();
+}
+async function removeRoute(api: CloudflareApi, s: Scope, host: string, guard: Recheck) {
+  const current = await routeFor(api, host);
+  // If the operator re-bound this route, leave their replacement alone.
+  if (!current || current.script !== workerName(s)) return;
+  await api.api(api.zone + "/workers/routes/" + current.id, z.unknown(), { method: "DELETE", guard, missing: true });
+  if ((await routeFor(api, host))?.id === current.id) throw pending();
 }
 async function sameRevision(fetcher: typeof fetch, origin: string, revision: string) {
   const read = async (p: string) => {
@@ -366,6 +386,15 @@ export function cloudflareHosting(config: CloudflareConfig, env: CloudflareEnv):
         target = hostname(s),
         owner = ownerTag(s);
       const match = sha256(input.challenge).slice(0, 32);
+      if (input.action !== "detach") {
+        // An active certificate alone is insufficient. A DNS-only customer alias
+        // enters the SaaS zone using its own hostname, not the CNAME target.
+        if (!input.deployment) throw new ProviderFailure("failed", "hosted_release_required");
+        const script = api.account + "/workers/scripts/" + workerName(s);
+        const settings = await api.api(script + "/settings", metadata, { missing: true });
+        if (!settings?.tags?.includes(owner) || (await lastDeployment(api, script)) !== input.deployment)
+          throw conflict();
+      }
       let saved = input.providerId
         ? await api.api(apiPath + "/" + opaque.parse(input.providerId), host, { missing: true })
         : unwrap(await api.api(apiPath + "?hostname=" + enc(input.hostname), z.array(host))).find(
@@ -390,11 +419,13 @@ export function cloudflareHosting(config: CloudflareConfig, env: CloudflareEnv):
       }
       if (
         saved.hostname !== input.hostname ||
+        saved.custom_metadata?.workspace_app !== s.appId ||
         saved.custom_metadata?.workspace_owner !== owner ||
         saved.custom_metadata?.workspace_claim !== match
       )
         throw conflict();
       if (input.action === "detach") {
+        await removeRoute(api, s, input.hostname, guard);
         await api.api(apiPath + "/" + saved.id, z.unknown(), { method: "DELETE", guard });
         return { state: "detached", target };
       }
@@ -404,6 +435,7 @@ export function cloudflareHosting(config: CloudflareConfig, env: CloudflareEnv):
           : ["blocked", "deleted", "moved"].includes(saved.status)
             ? "failed"
             : "certificate";
+      if (state === "active") await ensureRoute(api, s, input.hostname, guard);
       return { target, providerId: saved.id, state };
     },
   };

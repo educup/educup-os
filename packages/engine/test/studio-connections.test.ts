@@ -119,7 +119,11 @@ test("a model summary reserves both budgets, never reissues a paid call and keep
     let { session, token } = await f.sessionFor(admin);
     let paid = 0;
     const gateway = {
-      complete: async () => {
+      complete: async (call: { messages: unknown; orgId: string; personId: string; kind: string }) => {
+        expect(call.messages).toEqual([{ role: "user", content: "Private input" }]);
+        expect(call.orgId).toBe(admin.orgId);
+        expect(call.personId).toBe(admin.userId);
+        expect(call.kind).toBe("summary");
         paid++;
         return { text: "Private result", costNanoUsd: 1000000 };
       },

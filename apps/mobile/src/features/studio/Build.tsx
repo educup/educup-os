@@ -126,7 +126,7 @@ export function Build(p: Base & { catalog: Catalog; close: () => void }) {
           {link ? (
             <>
               <Hint>{l("urlHelp")}</Hint>
-              <Field title="URL" value={target} change={setTarget} limit={2048} />
+              <Field title={l("callback")} value={target} change={setTarget} limit={2048} />
             </>
           ) : (
             <>

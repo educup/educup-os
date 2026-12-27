@@ -7,6 +7,9 @@ import {
   fileChange,
   type Matches,
   nextPanel,
+  proposeRestore,
+  type RestorePlan,
+  restoreIsCurrent,
   type Tree,
   useFile,
   writable,
@@ -175,13 +178,15 @@ export function Changes(p: AppPage) {
   const { l, time } = useLabels();
   const [offset, page] = useState(0),
     [selected, select] = useState<Checkpoint>(),
-    [restore, stage] = useState<Checkpoint>();
+    [restore, stage] = useState<RestorePlan>();
+  const staleRestore = !!restore && !restoreIsCurrent(restore, app, draft);
   const rows = useStudioQuery<CommitHistory>(c, "history", { appId: app.appId, draftId: draft?.draftId, offset });
   const job = useJob(c);
   const submit = () =>
     void job.run(async () => {
       if (!draft || !restore) return;
-      await c.call("restore", { ...refOf(draft), target: restore.sha });
+      if (staleRestore) return;
+      await c.call("restore", restore.request);
       stage(undefined);
       select(undefined);
       page(0);
@@ -217,8 +222,12 @@ export function Changes(p: AppPage) {
           {selected && (
             <>
               <Body>{selected.sha}</Body>
-              {writable(app, draft) && selected.sha !== draft?.head && (
-                <Button variant="secondary" label={l("restore")} onPress={() => stage(selected)} />
+              {draft && writable(app, draft) && selected.sha !== draft.head && (
+                <Button
+                  variant="secondary"
+                  label={l("restore")}
+                  onPress={() => stage(proposeRestore(draft, selected))}
+                />
               )}
             </>
           )}
@@ -228,10 +237,11 @@ export function Changes(p: AppPage) {
       {restore && (
         <Form title={l("restore")} close={() => stage(undefined)}>
           <Hint>{l("restoreHint")}</Hint>
+          {staleRestore && <Hint>{l("stale")}</Hint>}
           <Body>{restore.message}</Body>
-          <Body>{restore.sha}</Body>
+          <Body>{restore.request.target}</Body>
           <Notice reason={job.error} />
-          <Button variant="primary" label={l("confirm")} onPress={submit} disabled={job.busy} />
+          <Button variant="primary" label={l("confirm")} onPress={submit} disabled={job.busy || staleRestore} />
         </Form>
       )}
     </Stack>

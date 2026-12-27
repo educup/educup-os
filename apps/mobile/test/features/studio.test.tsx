@@ -1,0 +1,64 @@
+import { expect, test } from "bun:test";
+import type { Address } from "@agenteschat/client/lib/studio-data";
+import { studioText } from "@agenteschat/client/lib/studio-words";
+import { digest, draftId, foo, sampleStudio } from "../../../web/test/fakes/studio";
+import { on, press, pressable, pull, seedState, show } from "../render";
+
+const { AppScreen } = await import("../../src/features/studio/AppScreen");
+const l = studioText("en");
+const source: Address = { app: foo, view: "code", draft: draftId, path: "index.html" };
+async function start(address: Address, manage = true, enabled = true) {
+  let fixture!: ReturnType<typeof sampleStudio>;
+  await show(<AppScreen address={address} />, {
+    state: seedState({ authConfig: { workspaceApps: enabled } }),
+    server(api) {
+      fixture = sampleStudio(api, manage);
+    },
+  });
+  return fixture;
+}
+
+test("a disabled phone route does not query the private catalog", async () => {
+  const { calls } = await start(source, true, false);
+  expect(on().getByText(l("disabled"))).toBeTruthy();
+  expect(calls).toEqual([]);
+});
+test("a run-only member follows a draft link without reading a source file", async () => {
+  const { calls } = await start(source, false);
+  expect(on().getByText(l("notPublished"))).toBeTruthy();
+  expect(calls.some((c) => ["drafts", "read", "tree", "history"].includes(c.action))).toBeFalse();
+});
+test("a phone refresh removes an open file after access is revoked", async () => {
+  const { session, calls } = await start(source);
+  expect(on().getByText(/private file/)).toBeTruthy();
+  expect(calls.find((c) => c.action === "read")?.input).toMatchObject({ appId: foo, path: "index.html" });
+  session.access = false;
+  await pull();
+  expect(on().queryByText(/private file/)).toBeNull();
+  expect(on().getByText(l("missing"))).toBeTruthy();
+});
+test("a release needs a second phone action and an unchanged version", async () => {
+  const { session, calls } = await start({ app: foo, view: "versions" });
+  await press(l("review"));
+  expect(on().getByText(new RegExp(digest))).toBeTruthy();
+  expect(pressable(l("publishNow"))).toBeTruthy();
+  session.active = "another";
+  await pull();
+  expect(on().getByText(l("stale"))).toBeTruthy();
+  expect(pressable(l("publishNow"))).toBeFalsy();
+  expect(calls.some((c) => c.action === "publication")).toBeFalse();
+});
+
+test("a refresh cannot restore an old version over new edits", async () => {
+  const { draft, calls } = await start({ app: foo, view: "changes", draft: draftId });
+  draft.state = "active";
+  await pull();
+  await press(/First version/);
+  await press(l("restore"));
+  expect(pressable(l("confirm"))).toBeTruthy();
+  draft.head = "e".repeat(64);
+  await pull();
+  expect(on().getByText(l("stale"))).toBeTruthy();
+  expect(pressable(l("confirm"))).toBeFalsy();
+  expect(calls.some((c) => c.action === "restore")).toBeFalse();
+});

@@ -7,7 +7,7 @@ import {
   useStudioQuery,
   type Values,
 } from "@agenteschat/client/lib/studio-data";
-import { Button, Disclosure } from "@agenteschat/ui";
+import { Button, Disclosure, useNow } from "@agenteschat/ui";
 import { useState } from "react";
 import { publicOrigin } from "@/lib/public-origin";
 import { Receipts } from "./Confirmations";
@@ -56,8 +56,8 @@ export default function Tools(props: PageProps) {
               title={l("operations")}
               action={
                 allowed(app, "source") && (
-                  <Button size="sm" variant="ghost" onClick={() => select("code", { path: "app.yaml" })}>
-                    app.yaml
+                  <Button size="sm" variant="ghost" onClick={() => select("code", { path: manifestFile })}>
+                    {manifestFile}
                   </Button>
                 )
               }
@@ -96,7 +96,7 @@ export default function Tools(props: PageProps) {
               <Receipts app={app} c={c} />
             </Card>
           )}
-          <Card title="MCP · OAuth">
+          <Card title={l("clientProtocol")}>
             <p>{l("clientHint")}</p>
             {allowed(app, "run") && <Config url={publicOrigin() + "/mcp/apps/" + app.appId} label={l("business")} />}
             {allowed(app, "source") && <Config url={publicOrigin() + "/mcp/apps"} label={l("development")} />}
@@ -119,8 +119,10 @@ function Config({ url, label }: { url: string; label: string }) {
   );
 }
 type Issued = { id: string; token: string; resource: string; expiresAt: string };
+const manifestFile = "app.yaml";
 export function ClientKeys({ app, c }: { app?: RecordApp; c: Client }) {
   const { l, word, date } = useLabels();
+  const now = useNow(60_000);
   const job = useJob(c);
   const query = useStudioQuery<Token[]>(c, "keys", { appId: app?.appId });
   const [issue, show] = useState(false),
@@ -179,7 +181,7 @@ export function ClientKeys({ app, c }: { app?: RecordApp; c: Client }) {
               <strong>{t.name}</strong>
               {t.revokedAt ? (
                 <Status value="revoked" />
-              ) : Date.parse(t.expiresAt) <= Date.now() ? (
+              ) : Date.parse(t.expiresAt) <= now ? (
                 <Status value="expired" />
               ) : (
                 <Button variant="ghost" size="sm" onClick={() => select(t)}>

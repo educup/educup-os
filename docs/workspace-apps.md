@@ -1,5 +1,7 @@
 # Static workspace projects
 
+This page covers the earlier four-file projects in Settings. For the Apps catalog, agent development, managed data and releases, see the [Workspace Apps guide](workspace-apps/README.md). The restricted token described here only grants access to its original project.
+
 Enable WORKSPACE_APPS only on an installation with the catalog and project migrations. Leave it unset to keep the current installation flow. Disabling it removes the project and draft routes. Stored projects remain in PostgreSQL. Back up the project, draft and catalog tables together using the existing database procedure. Restoring a database can restore a previously valid token hash. Clear draft token hashes and expiries before reopening a restored service.
 
 ## Create and recover

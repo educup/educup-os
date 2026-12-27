@@ -9,6 +9,7 @@ import {
 } from "@agenteschat/client";
 import { showsAbout } from "@agenteschat/client/lib/about";
 import { can } from "@agenteschat/client/lib/permissions";
+import { appsTitle } from "@agenteschat/client/lib/studio-link";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { changelogUrl, docsUrl } from "@agenteschat/i18n/docs";
 import { appLocale, isAppLocale, localeInfo } from "@agenteschat/i18n/locale";
@@ -283,7 +284,7 @@ function MePage() {
     store: (
       <AppRows key="store">
         {server?.workspaceApps && (
-          <GroupedRow key="studio" icon="apps" label="Apps" chevron onPress={() => open("/apps")} />
+          <GroupedRow key="studio" icon="apps" label={appsTitle} chevron onPress={() => open("/apps")} />
         )}
         <GroupedRow
           key="store"

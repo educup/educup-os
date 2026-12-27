@@ -11,7 +11,6 @@ import {
   useJob,
   type Values,
 } from "@agenteschat/client/lib/studio-data";
-import { phoneShell } from "@agenteschat/client/lib/studio-frame";
 import { useApplication, useFrameControls } from "@agenteschat/client/lib/studio-session";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
@@ -20,6 +19,7 @@ import { Button, useTheme } from "@/ui";
 import { openOwnPage } from "../links/own-page";
 import { Approve, Permission } from "./Approve";
 import { type Base, Body, Heading, Hint, join, Notice, navigate, Stack, short, useLabels } from "./common";
+import { phoneShell } from "./phone-shell";
 
 type Props = Base & { app: RecordApp; draft?: Draft; catalog: Catalog };
 export function Execute(p: Props) {

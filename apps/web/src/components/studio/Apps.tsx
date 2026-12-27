@@ -13,8 +13,8 @@ import {
   useStudio,
   useStudioQuery,
 } from "@agenteschat/client/lib/studio-data";
-import { Button, Icon, Input } from "@agenteschat/ui";
-import { lazy, type ReactNode, Suspense, useDeferredValue, useLayoutEffect, useRef, useState } from "react";
+import { Button, Icon, Input, Select } from "@agenteschat/ui";
+import { lazy, Suspense, useDeferredValue, useState } from "react";
 import { useOrg } from "@/components/org-context";
 import { usePageTitle } from "@/lib/page-title";
 import {
@@ -51,31 +51,46 @@ const Activity = lazy(() => import("./Activity"));
 const Tools = lazy(() => import("./Tools"));
 const Access = lazy(() => import("./Access"));
 
-function Tabs({ label, current, children }: { label: string; current: string; children: ReactNode }) {
-  const bar = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const el = bar.current;
-    if (!el) return;
-    const active = el.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!active || active.dataset.view !== current) return;
-    const reveal = () => {
-      if (el.scrollWidth <= el.clientWidth) return;
-      const tab = active.getBoundingClientRect(),
-        area = el.getBoundingClientRect();
-      if (tab.left < area.left || tab.right > area.right)
-        el.scrollLeft += tab.left + (tab.width - area.width) / 2 - area.left;
-    };
-    reveal();
-    if (!globalThis.ResizeObserver) return;
-    const resize = new ResizeObserver(reveal);
-    resize.observe(el);
-    resize.observe(active);
-    return () => resize.disconnect();
-  }, [current]);
+function Tabs<T extends string>({
+  label,
+  current,
+  items,
+  change,
+}: {
+  label: string;
+  current: T;
+  items: readonly T[];
+  change: (v: T) => void;
+}) {
+  const { word } = useLabels();
   return (
-    <nav className="wsapp-tabs" aria-label={label} ref={bar}>
-      {children}
-    </nav>
+    <>
+      <nav className="wsapp-tabs" aria-label={label}>
+        {items.map((item) => (
+          <Button
+            variant="bare"
+            type="button"
+            key={item}
+            aria-current={current === item ? "page" : undefined}
+            onClick={() => change(item)}
+          >
+            {word(item)}
+          </Button>
+        ))}
+      </nav>
+      <div className="wsapp-sections">
+        <Select
+          aria-label={label}
+          placeholder={label}
+          value={current}
+          options={items.map((item) => ({ value: item, label: word(item) }))}
+          onValueChange={(value) => {
+            const item = items.find((i) => i === value);
+            if (item) change(item);
+          }}
+        />
+      </div>
+    </>
   );
 }
 export default function Apps(props: LocationProps) {
@@ -134,20 +149,12 @@ function Library({ c, search, go }: LocationProps & { c: Client }) {
           </Bar>
         </div>
         <div className="wsapp-between">
-          <Tabs label={l("title")} current={filter}>
-            {[...filters, ...(filter === "pinned" ? ["pinned" as const] : [])].map((f) => (
-              <Button
-                variant="bare"
-                type="button"
-                key={f}
-                data-view={f}
-                aria-current={filter === f ? "page" : undefined}
-                onClick={() => change(f)}
-              >
-                {l(f)}
-              </Button>
-            ))}
-          </Tabs>
+          <Tabs
+            label={l("title")}
+            current={filter}
+            items={filter === "pinned" ? [...filters, "pinned"] : filters}
+            change={change}
+          />
           <Input
             type="search"
             className="wsapp-find"
@@ -250,13 +257,15 @@ function Tile({ app, c, go }: { app: RecordApp; c: Client; go: LocationProps["go
       <Button variant="bare" type="button" className="wsapp-primary" onClick={open}>
         <Mark app={app} />
         <span>
-          <strong>{app.name}</strong>
+          <strong className="wsapp-name">{app.name}</strong>
           <small>
             {app.category} · {l(app.audience)}
           </small>
         </span>
       </Button>
-      <p>{app.description || l(app.kind === "link" ? "link" : app.releaseId ? "live" : "notPublished")}</p>
+      <p className="wsapp-description">
+        {app.description || l(app.kind === "link" ? "link" : app.releaseId ? "live" : "notPublished")}
+      </p>
       <div className="wsapp-between">
         <Options app={app} c={c} />
         <Bar>
@@ -443,20 +452,7 @@ function Manage(home: Home & { entry: RecordApp; back: () => void }) {
             )}
           </Bar>
         </div>
-        <Tabs label={l("manageApp")} current={view}>
-          {tabs.map((tab) => (
-            <Button
-              variant="bare"
-              type="button"
-              key={tab}
-              data-view={tab}
-              aria-current={tab === view ? "page" : undefined}
-              onClick={() => props.select(tab)}
-            >
-              {l(tab)}
-            </Button>
-          ))}
-        </Tabs>
+        <Tabs label={l("manageApp")} current={view} items={tabs} change={props.select} />
       </header>
       <div className={"wsapp-scroll" + (view === "preview" ? " wsapp-fill" : "")} key={view + ":" + search.draft}>
         <div className="wsapp-width">

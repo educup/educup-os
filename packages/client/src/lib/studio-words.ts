@@ -1,5 +1,9 @@
+import { appsTitle } from "./studio-link";
+
 const words = {
-  title: ["Apps", "Apps", "Apps"],
+  title: [appsTitle, appsTitle, appsTitle],
+  domainExample: ["app.example.org", "app.example.org", "app.example.org"],
+  clientProtocol: ["MCP · OAuth", "MCP · OAuth", "MCP · OAuth"],
   catalog: ["All apps", "Todas las apps", "Todos os apps"],
   all: ["All apps", "Todas", "Todos"],
   favorites: ["Favorites", "Favoritas", "Favoritos"],
