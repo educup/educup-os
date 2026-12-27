@@ -39,6 +39,8 @@ In **Settings → Computers**, check that the same computer is online. To keep i
 - `update` stages a newer signed runner if one exists. Activation waits for idle and a welcome from the server. The supervisor falls back when the trial fails. `status` shows the running version, which may be newer than the installed launcher. Reinstall the launcher to update the command help or installer.
 - `logout` revokes the pairing and clears its local sign-in after server confirmation. A network failure leaves the pairing available for retry. `forget --confirm` removes signed-out standalone profile data, leaving the working directory intact. It refuses to delete adopted homes. Do not publish the migration preview, service logs or configuration.
 
+Windows always runs the task with the interactive user's limited token. Installing from a different shell can give the installer a different token. The registration explicitly allows the same account to read, run and remove its own task, including when the server revokes the pairing. If the scheduler refuses removal, `doctor` keeps showing startup as enabled. Retry `service uninstall --workspace ID` from that user's account after checking Task Scheduler.
+
 ## Check startup after a restart
 
 Sign in to the same operating system account that installed the service. Leave the desktop app closed and run `educup-os status --workspace ID`, followed by `educup-os doctor --workspace ID`. Confirm the original computer appears once and connects without a second login. For an offline computer, check the server address, network, sleep settings and the user login service. On Windows allow Task Scheduler time to finish starting the task. Do not pair again to troubleshoot a stopped service.
