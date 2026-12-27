@@ -2179,6 +2179,36 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     return budget > 0 ? Math.round((spent / budget) * 1000) / 10 : 0;
   };
   return {
+    studio: async <T>(_orgId: string, action: string) => {
+      if (action !== "catalog") throw new Error("Missing app");
+      return {
+        items: [],
+        total: 0,
+        next: null,
+        canCreate: false,
+        manageLinks: false,
+        templates: [],
+        review: true,
+        region: "auto",
+        providers: {
+          github: false,
+          deployments: false,
+          isolatedDevelopment: false,
+          managedData: false,
+          preview: "static",
+          defaultFramework: "static",
+          serviceOrigin: null,
+          rates: { backend: 0, sandbox: 0, domain: 0, build: 0, deploy: 0 },
+          regions: [],
+        },
+      } as T;
+    },
+    studioLink: async () => {
+      throw new Error("No app link in this fixture");
+    },
+    studioUnlink: async () => {
+      throw new Error("No app link in this fixture");
+    },
     supportDesk: async <T>(_orgId: string, segments: readonly string[]) => {
       if (segments.length) throw new Error("Missing support account");
       return { items: [], manage: false, oauth: false, privateInstall: false } as T;

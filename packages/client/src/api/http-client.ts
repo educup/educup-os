@@ -2190,6 +2190,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       resetQuota: (orgId, agentId) =>
         request<ExternalAgentQuota>(`${org(orgId)}/external-agents/${enc(agentId)}/quota/reset`, { json: {} }),
     },
+    studio: async <T>(orgId: string, action: string, input: object = {}, signal?: AbortSignal) =>
+      (await request<{ result: T }>(org(orgId) + "/studio", { json: { action, input }, signal })).result,
+    studioLink: (orgId, input) => request(org(orgId) + "/apps/links", { json: input }),
+    studioUnlink: (orgId, id) => request(org(orgId) + "/apps/links/" + enc(id), { method: "DELETE" }),
     supportDesk: (orgId, segments, options) =>
       request([org(orgId) + "/support-desk", ...segments.map(enc)].join("/"), options),
     configuration: (orgId, segments, options) =>

@@ -1,6 +1,7 @@
 import type { ApiClient, MessageCard } from "@agenteschat/client";
 import { emailFolder } from "@agenteschat/client/lib/agent-email";
 import { messagePath } from "@agenteschat/client/lib/message-links";
+import { nativeStudioPath, parseAppAddress } from "@agenteschat/client/lib/studio-link";
 import { isSurfaceLinkResult } from "@agenteschat/client/lib/surface-links";
 import { liveActivityTargetOf } from "../live-activity/props";
 import { isSafeId } from "../shared/logic";
@@ -101,6 +102,8 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
     case "":
     case "home":
       return widget ? `/widget/${widget}` : "/";
+    case "apps":
+      return id === undefined ? nativeStudioPath(parseAppAddress(q)) : null;
     case "dashboards":
       if (widget) return `/widget/${widget}`;
       if (id === undefined) return "/dashboards";

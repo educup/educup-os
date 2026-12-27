@@ -29,6 +29,19 @@ const linkOf = (url: string) => {
 };
 
 describe("web addresses → the app's screens", () => {
+  test("a workspace app and a draft path stay in that workspace, without forwarding untrusted options", () => {
+    const app = "42f1e1b1-d88f-4440-a13a-4d3828dc7023";
+    const draft = "25fe2a85-ce1b-40f5-9c54-e318de5f09fd";
+    const go = (s: string) => linkOf(`${W}/org/${O}/apps${s}`);
+    expect(go("")).toEqual({ org: O, to: "/apps" });
+    expect(go(`?app=${app}&draft=${draft}&view=code&path=a%2Fb%20c.ts&token=ignored`)).toEqual({
+      org: O,
+      to: `/apps?app=${app}&draft=${draft}&view=code&path=a%2Fb%20c.ts`,
+    });
+    expect(go("?app=../me&draft=no&view=bogus&standalone=http://invalid")).toEqual({ org: O, to: "/apps" });
+    expect(go("/unknown")).toEqual({ web: `/org/${O}/apps/unknown` });
+  });
+
   test("a conversation at a message, a DM, a thread, in their workspace", () => {
     expect(linkOf(`${W}/org/${O}/c/c1?m=m1`)).toEqual({ org: O, to: "/chat/c1?m=m1" });
     expect(linkOf(`${W}/org/${O}/c/c1`)).toEqual({ org: O, to: "/chat/c1" });

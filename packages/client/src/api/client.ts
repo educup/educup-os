@@ -1981,6 +1981,12 @@ export interface ApiClient {
      */
     keepSignedInAccount(orgId: string, machineId: string, accountId: string, email: string): Promise<MachineAccount>;
   };
+  studio<T>(orgId: string, action: string, input?: object, signal?: AbortSignal): Promise<T>;
+  studioLink(
+    orgId: string,
+    input: { name: string; url: string; category: string; audience: "personal" | "workspace" },
+  ): Promise<{ id: string }>;
+  studioUnlink(orgId: string, appId: string): Promise<void>;
   /** On demand only. Never persist owner previews or plaintext credentials in the query cache. */
   /** Ephemeral and audience-bound. No customer payload or provider grant in durable client storage. */
   supportDesk<T>(

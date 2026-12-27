@@ -348,6 +348,7 @@ export interface AuthConfig {
    * A Chatwoot-compatible support chat (`lib/support-chat.ts`): the apps offer Contact us, signed in through
    * `account.supportChatIdentity`. Null or absent: none.
    */
+  workspaceApps?: boolean;
   supportChat?: { url: string; websiteToken: string } | null;
   /**
    * The server collects product analytics (ADR 0274): the app runs its tracker (`@agenteschat/analytics`, through

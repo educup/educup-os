@@ -15,7 +15,7 @@ import { appLocale, isAppLocale, localeInfo } from "@agenteschat/i18n/locale";
 import { useMutation } from "@tanstack/react-query";
 import Constants from "expo-constants";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { type ReactNode, useEffect, useState } from "react";
+import { Fragment as AppRows, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeInUp, useAnimatedRef } from "react-native-reanimated";
@@ -281,13 +281,18 @@ function MePage() {
     // The app store (ADR 0016 addendum of 2026-12-13), as the web's sidebar row under the inbox: Apps, what is
     // connected, is in Settings and one tap inside the store.
     store: (
-      <GroupedRow
-        key="store"
-        icon="apps"
-        label={t("appStore.title")}
-        chevron
-        onPress={() => open("/connectors/store")}
-      />
+      <AppRows key="store">
+        {server?.workspaceApps && (
+          <GroupedRow key="studio" icon="apps" label="Apps" chevron onPress={() => open("/apps")} />
+        )}
+        <GroupedRow
+          key="store"
+          icon="apps"
+          label={t("appStore.title")}
+          chevron
+          onPress={() => open("/connectors/store")}
+        />
+      </AppRows>
     ),
     support: can(org.org, "read") ? (
       <GroupedRow key="support" icon="inbox" label={t("supportInbox.title")} chevron onPress={() => open("/support")} />
