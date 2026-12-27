@@ -574,6 +574,7 @@ export * from "./storage";
 export * from "./streams";
 export * from "./stretch";
 export * from "./stuck";
+export * as studio from "./studio";
 export * as supportDesk from "./support-desk";
 export { supportDetail } from "./support-detail";
 export { readSupportCase, supportQueue, sweepSupportDeadlines } from "./support-inbox";

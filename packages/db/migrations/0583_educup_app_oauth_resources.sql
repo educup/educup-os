@@ -1,0 +1,4 @@
+ALTER TABLE "app_grants" ADD COLUMN "resource" text DEFAULT '' NOT NULL;--> statement-breakpoint
+ALTER TABLE "app_grants" ADD COLUMN "resource_client_id" text;--> statement-breakpoint
+ALTER TABLE "app_grants" ADD CONSTRAINT "app_grants_resource_client_id_oauth_app_clients_id_fk" FOREIGN KEY ("resource_client_id") REFERENCES "public"."oauth_app_clients"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "app_grants_resource_unique" ON "app_grants" USING btree ("user_id","org_id","resource_client_id","resource") WHERE "app_grants"."resource_client_id" is not null;

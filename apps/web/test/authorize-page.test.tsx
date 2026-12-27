@@ -480,3 +480,20 @@ describe("/autorizar: an AI app asks to act as this person (ADR 0119)", () => {
     expect(localStorage.getItem("agentes.locale")).toBe(kept);
   });
 });
+for (const [suffix, permission] of [
+  ["", "editar projetos autorizados"],
+  ["/" + REQ, "Cada gravação exige sua aprovação"],
+] as const) {
+  test("Apps OAuth explains the precise destination and permitted actions for /mcp/apps" + suffix, async () => {
+    const resource = "https://example.test/mcp/apps" + suffix;
+    await open((apps) => {
+      apps.addConsent(REQ);
+      const c = apps.consents.get(REQ);
+      if (c) c.request.resource = resource;
+    });
+    expect(page().textContent).toContain(resource);
+    expect(page().textContent).toContain(permission);
+    expect(page().textContent).not.toContain("mandar tarefas aos agentes");
+    expect(page().textContent).toContain("Apenas este endereço");
+  });
+}

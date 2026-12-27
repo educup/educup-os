@@ -11,6 +11,7 @@ import {
 } from "@agenteschat/client/lib/apps";
 import { errorCode, errorText, REAUTH_SIGN_IN } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
+import { studioConsent } from "@agenteschat/client/lib/studio-consent";
 import {
   Alert,
   Button,
@@ -267,7 +268,7 @@ function AppRow({ app, onDisconnect }: { app: ConnectedApp; onDisconnect: () => 
       <span className="ac-mediarow__head">
         <span className="list-title">
           <span className="app-row__name">{app.name}</span>
-          <AccessChip access={app.access} />
+          <AccessChip access={app.access} resource={app.resource} />
         </span>
       </span>
       <span className="ac-mediarow__end">
@@ -302,10 +303,13 @@ function TokenRow({ token, onRevoke }: { token: PersonalToken; onRevoke: () => v
   );
 }
 
-function AccessChip({ access }: { access: AppAccess }) {
-  const { t } = useTranslation();
+function AccessChip({ access, resource }: { access: AppAccess; resource?: string }) {
+  const { t, i18n } = useTranslation();
+  const scope = studioConsent(i18n.language, resource);
   return (
-    <Chip icon={access === "manage" ? "agent" : access === "write" ? "send" : "eye"}>{t(`apps.access.${access}`)}</Chip>
+    <Chip icon={access === "manage" ? "agent" : access === "write" ? "send" : "eye"}>
+      {scope ? (access === "read" ? scope.read : scope.write) : t(`apps.access.${access}`)}
+    </Chip>
   );
 }
 

@@ -1,0 +1,149 @@
+import { expect, test } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { schema } from "@agenteschat/db";
+import { studio } from "@agenteschat/engine";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { connectApp } from "./ai-apps";
+import { browser, createTestServer, joinByInvitation, ORIGIN, seedOrg, signUp } from "./harness";
+
+test("public MCP journey from a clean client to reviewed publication and approved leave request", async () => {
+  const t = await createTestServer({ env: { WORKSPACE_APPS: "true" } });
+  const clients: Client[] = [];
+  try {
+    const person = browser(t);
+    await signUp(person, "owner@example.com");
+    const { orgId } = await seedOrg(person);
+    await joinByInvitation(t, person, orgId, "reviewer@example.com", { role: "admin" });
+    const users = await t.db.select().from(schema.users);
+    const as = (email: string) => {
+      const user = users.find((u) => u.email === email);
+      if (!user) throw Error("Unknown test user");
+      return { orgId, userId: user.id };
+    };
+    const owner = as("owner@example.com");
+    const reviewer = as("reviewer@example.com");
+    const { db } = t;
+    const appId = randomUUID();
+    const main = studio.resourceFor(ORIGIN);
+    const business = studio.resourceFor(ORIGIN, appId);
+    for (const target of [main, business]) {
+      const challenge = await t.app.request(target, { method: "POST", body: "{}" });
+      expect(challenge.status).toBe(401);
+      const url = challenge.headers.get("www-authenticate")?.match(/resource_metadata="([^"]+)"/)?.[1];
+      if (!url) throw Error("Missing metadata");
+      expect(await (await t.app.request(url)).json()).toMatchObject({
+        resource: target,
+        scopes_supported: ["read", "write"],
+      });
+    }
+    async function sdk(resource: string, bearer: string) {
+      const client = new Client({ name: "public-sample", version: "1.0.0" });
+      clients.push(client);
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL(resource), {
+          requestInit: { headers: { authorization: "Bearer " + bearer } },
+          fetch: async (url, init) => t.app.request(String(url), init as RequestInit),
+        }),
+      );
+      const call = async (name: string, args: Record<string, unknown>, refused = false) => {
+        const result = await client.callTool({ name, arguments: args });
+        if (Boolean(result.isError) !== refused)
+          throw Error(name + " unexpected result " + JSON.stringify(result.content).slice(0, 320));
+        return result.structuredContent as Record<string, unknown>;
+      };
+      return { call, names: async () => (await client.listTools()).tools.map((t) => t.name) };
+    }
+    const dev = await connectApp(t, person, orgId, { resource: main });
+    const d = await sdk(main, dev.access);
+    expect(await d.names()).toContain("apps_context");
+    expect(await d.names()).not.toContain("request_leave");
+    const held = await sdk(main, (await connectApp(t, person, orgId, { resource: main, access: "read" })).access);
+    expect(await held.names()).not.toContain("drafts_open");
+    await held.call("apps_create", {}, true);
+    const project = {
+      appId,
+      name: "Leave",
+      description: "Plan time off",
+      category: "Team",
+      backend: "static",
+      audience: "workspace",
+      template: "leave",
+    };
+    expect(await d.call("apps_create", project)).toMatchObject({ appId });
+    expect(await db.select().from(schema.studioApps)).toHaveLength(0);
+    await d.call("apps_create", { ...project, confirm: true });
+    await d.call("apps_create", { ...project, confirm: true });
+    expect(await db.select().from(schema.studioApps)).toHaveLength(1);
+    const ref = { appId, draftId: randomUUID() };
+    const draft = await d.call("drafts_open", { ...ref, title: "Start" });
+    expect(draft.head).toBeString();
+    const read = await d.call("files_read", { appId, path: "README.md", revision: draft.head });
+    expect(read.content).toBeString();
+    const edit = {
+      ...ref,
+      requestKey: randomUUID(),
+      expected: draft.head,
+      message: "Add handoff",
+      changes: [{ path: "handoff.md", content: "Review" }],
+    };
+    const next = await d.call("files_edit", edit);
+    expect(next.head).not.toBe(draft.head);
+    expect(await d.call("files_edit", edit)).toEqual(next);
+    await d.call("files_edit", { ...edit, message: "New payload" }, true);
+    const update = { ...ref, expected: String(next.head) };
+    await d.call("drafts_manage", { ...update, requestKey: randomUUID(), state: "submit" });
+    const review = await d.call("changes_review", update);
+    const decision = { ...update, main: String(review.currentMain), digest: String(review.digest) };
+    await d.call("drafts_accept", decision, true);
+    await d.call("drafts_approve", decision, true);
+    await studio.approveDraft(db, reviewer, decision);
+    const accepted = await d.call("drafts_accept", decision);
+    const request = await d.call("releases_publish", {
+      appId,
+      expected: null,
+      key: randomUUID(),
+      version: accepted.version,
+    });
+    expect(request.state).toBe("approval");
+    const pending = (await studio.releaseQueue(db, owner, appId)).jobs.find((j) => j.jobId === request.jobId);
+    if (!pending?.approval) throw Error("Missing approval");
+    await studio.decidePublication(db, owner, appId, pending.jobId, pending.approval, true);
+    const app = await connectApp(t, person, orgId, { resource: business, clientId: dev.clientId });
+    const operations = await sdk(business, app.access);
+    expect(await operations.names()).toContain("request_leave");
+    expect(await operations.names()).not.toContain("files_read");
+    await operations.call("files_read", { appId, path: "README.md", revision: draft.head }, true);
+    expect(await operations.call("list_requests", {})).toMatchObject({ result: { items: [] } });
+    const args = { title: "Leave", days: 1, requestKey: randomUUID() };
+    const approval = await operations.call("request_leave", args);
+    expect(approval.status).toBe("approval");
+    const [receipt] = await studio.operationReceipts(db, owner, appId);
+    if (!receipt) throw Error("No receipt");
+    await studio.decideOperation(db, owner, appId, receipt.receiptId, receipt.approval, true);
+    expect(await operations.call("request_leave", args)).toMatchObject({
+      receiptId: receipt.receiptId,
+      status: "done",
+    });
+    const service = await studio.createKey(db, owner, ORIGIN, {
+      appId,
+      kind: "service",
+      name: "Reader",
+      purpose: "business",
+      days: 1,
+      rights: ["run"],
+    });
+    const team = await sdk(business, service.token);
+    expect(await team.names()).toEqual(["list_requests"]);
+    await team.call("request_leave", args, true);
+    expect(await team.call("list_requests", {})).toMatchObject({
+      result: { items: [{ fields: { title: "Leave", days: 1 } }] },
+    });
+    await studio.revokeKey(db, owner, service.id);
+    await expect(team.names()).rejects.toThrow();
+    expect(await d.names()).toContain("apps_list");
+  } finally {
+    await Promise.allSettled(clients.map((c) => c.close()));
+    await t.close();
+  }
+}, 60000);

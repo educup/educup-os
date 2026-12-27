@@ -1,4 +1,4 @@
-import { and, type Database, desc, type Executor, eq, gt, isNull, sql } from "@agenteschat/db";
+import { type Database, desc, type Executor, eq, sql } from "@agenteschat/db";
 import type { z } from "zod";
 import { ConflictError, ForbiddenError } from "../errors";
 import {
@@ -7,7 +7,6 @@ import {
   apps,
   type Caller,
   checkRevision,
-  credentials,
   type Draft,
   drafts,
   event,
@@ -24,6 +23,7 @@ import {
   versions,
 } from "./access";
 import { update, updateDraft } from "./drafts";
+import { liveDeveloper } from "./identity";
 import { planMigrations, prepare, readManifest } from "./manifest";
 import { checkpoint, combine, delta, draftFor, fingerprint, snapshot } from "./source";
 
@@ -61,22 +61,8 @@ export async function requireCurrentAuthor(db: Database, a: Access, d: Draft) {
   const author = { orgId: a.app.orgId, userId: d.ownerId };
   const current = await membership(db, author);
   if (!rightsFor(a.app, author, current).has("edit")) throw new ForbiddenError("The author lost edit access");
-  if (d.agentId) {
-    const [live] = await db
-      .select()
-      .from(credentials)
-      .where(
-        and(
-          eq(credentials.orgId, d.orgId),
-          eq(credentials.ownerId, d.ownerId),
-          eq(credentials.id, d.agentId),
-          isNull(credentials.revokedAt),
-          gt(credentials.expiresAt, new Date()),
-        ),
-      );
-    if (!live || (live.appId && live.appId !== a.app.appId) || !live.rights.includes("edit"))
-      throw new ForbiddenError("The draft credential is no longer available");
-  }
+  if (d.agentId && !(await liveDeveloper(db, d.orgId, d.appId, d.ownerId, d.agentId)))
+    throw new ForbiddenError("The draft credential is no longer available");
 }
 
 export async function remoteEvidence(db: Executor, a: Access, key: string, kind: string) {

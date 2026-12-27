@@ -6,6 +6,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { joinSentences } from "@agenteschat/client/lib/format";
 import { signInPath } from "@agenteschat/client/lib/guards";
 import { PRESET_LOOK } from "@agenteschat/client/lib/onboarding";
+import { studioConsent } from "@agenteschat/client/lib/studio-consent";
 import { visibleText } from "@agenteschat/client/lib/text";
 import { isAppLocale } from "@agenteschat/i18n/locale";
 import {
@@ -288,6 +289,7 @@ function ConsentForm({
         : client.displayKind === "app_scheme"
           ? "Cursor"
           : name;
+  const scope = studioConsent(i18n.language, consent.request.resource);
   const canWrite = consent.request.access.requested.includes("write");
   const picked = consent.workspaces.find((w) => w.id === orgId);
   const externals = picked?.externalAgents ?? [];
@@ -303,9 +305,19 @@ function ConsentForm({
       ? [{ value: "manage" as const, title: t("apps.consent.manage"), description: t("apps.consent.manageHelp") }]
       : []),
     ...(canWrite
-      ? [{ value: "write" as const, title: t("apps.consent.write"), description: t("apps.consent.writeHelp") }]
+      ? [
+          {
+            value: "write" as const,
+            title: scope?.write ?? t("apps.consent.write"),
+            description: scope?.writeHelp ?? t("apps.consent.writeHelp"),
+          },
+        ]
       : []),
-    { value: "read" as const, title: t("apps.consent.read"), description: t("apps.consent.readHelp") },
+    {
+      value: "read" as const,
+      title: scope?.read ?? t("apps.consent.read"),
+      description: scope?.readHelp ?? t("apps.consent.readHelp"),
+    },
   ];
   const only = consent.workspaces.length === 1 ? consent.workspaces[0] : null;
   // Every workspace paused (on hold until billing is paid, say): Permitir can't be pressed, so the page says why.
@@ -318,7 +330,10 @@ function ConsentForm({
       w.paused && !w.deletion && !(only && nonePickable) ? t("apps.consent.paused", { name: w.name }) : w.name,
       notes.get(w.id),
     );
-  const never = { name: t("common.about", { label: t("apps.tokens.access") }), text: t("apps.consent.neverLine") };
+  const never = {
+    name: t("common.about", { label: t("apps.tokens.access") }),
+    text: scope?.bound ?? t("apps.consent.neverLine"),
+  };
   return (
     <form
       className="auth__form"
@@ -368,6 +383,11 @@ function ConsentForm({
       </div>
       <div className="auth__step">
         <Locked when={busy}>
+          {scope && (
+            <Alert tone="neutral">
+              <bdi className="consent__resource">{consent.request.resource}</bdi>
+            </Alert>
+          )}
           {client.reservedNameWarning && <Alert>{t("apps.consent.reservedName")}</Alert>}
           {!only && (
             <Field label={t("apps.consent.workspace")} id="consent-org">
@@ -447,7 +467,7 @@ function ConsentForm({
                 id="consent-access"
                 group
                 hint={never}
-                example={t("apps.consent.never")}
+                example={scope?.bound ?? t("apps.consent.never")}
               >
                 {/* One access asked for is no choice: its title and line, not a lone selected card. */}
                 {accessOptions.length === 1 ? (

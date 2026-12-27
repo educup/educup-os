@@ -52,6 +52,7 @@ const T3Bridge = z
 const ConsentView = z.object({
   request: z.object({
     id: z.string(),
+    resource: z.string().optional(),
     expiresAt: z.string(),
     access: z.object({ requested: z.array(z.enum(APP_SCOPES)) }),
     client: z.object({
@@ -128,6 +129,7 @@ const AppsList = z.object({
       id: z.string(),
       kind: z.literal("oauth"),
       displayKind: z.string(),
+      resource: z.string().optional(),
       name: z.string(),
       host: z.string().nullable(),
       brand: z.string().nullable(),
@@ -164,7 +166,7 @@ const RequestParams = z.object({
 export function appRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
-  const oauth = { db, publicUrl: deps.config.PUBLIC_URL };
+  const oauth = { db, publicUrl: deps.config.PUBLIC_URL, workspaceApps: deps.config.WORKSPACE_APPS };
   app.use("/authorize/*", requireSession(deps.auth));
   app.use("/organizations/:orgId/apps/*", requireSession(deps.auth));
   app.use("/organizations/:orgId/apps", requireSession(deps.auth));

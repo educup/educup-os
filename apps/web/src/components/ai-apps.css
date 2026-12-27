@@ -233,3 +233,7 @@ html .apps-client:focus-visible:not([data-pointed]) {
     justify-self: stretch;
   }
 }
+.consent__resource {
+  direction: ltr;
+  overflow-wrap: anywhere;
+}

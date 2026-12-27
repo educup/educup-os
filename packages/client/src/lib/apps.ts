@@ -165,6 +165,7 @@ export const newlyConnected = (list: AppsList | undefined, seen: ReadonlySet<str
 export function appFacts(t: TFunction, locale: string, app: ConnectedApp, now = new Date()) {
   return [
     app.displayKind === "loopback" ? t("apps.onThisComputer") : app.host,
+    app.resource ?? null,
     app.person ? t("apps.of", { name: app.person.name }) : null,
     t("apps.connectedAt", { when: relativeTime(t, locale, app.connectedAt, now) }),
     app.lastUsedAt ? t("apps.usedAt", { when: relativeTime(t, locale, app.lastUsedAt, now) }) : t("apps.neverUsed"),

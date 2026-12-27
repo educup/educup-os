@@ -1,4 +1,4 @@
-import { and, type Database, desc, type Executor, eq, gt, inArray, isNull } from "@agenteschat/db";
+import { type Database, desc, type Executor, eq, inArray } from "@agenteschat/db";
 import { z } from "zod";
 import { sha256 } from "../crypto";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
@@ -9,7 +9,6 @@ import {
   apps,
   type Caller,
   checkRevision,
-  credentials,
   event,
   type Job,
   jobs,
@@ -25,6 +24,7 @@ import {
   uuid,
   versions,
 } from "./access";
+import { liveDeveloper } from "./identity";
 import { compatibleHistory } from "./manifest";
 import { fingerprint } from "./source";
 
@@ -223,21 +223,11 @@ export async function validateActivation(tx: Database, a: Access, job: Job) {
     throw new ConflictError("Release inputs changed", "review_required");
   const caller = await access(tx, { orgId: app.orgId, userId: job.actorId }, app.appId);
   if (!caller.rights.has("publish") && (p.target || !caller.rights.has("edit"))) throw new ForbiddenError();
-  if (typeof job.request.client === "string") {
-    const [live] = await tx
-      .select()
-      .from(credentials)
-      .where(
-        and(
-          eq(credentials.orgId, app.orgId),
-          eq(credentials.id, job.request.client),
-          eq(credentials.ownerId, job.actorId),
-          gt(credentials.expiresAt, new Date()),
-          isNull(credentials.revokedAt),
-        ),
-      );
-    if (!live) throw new ForbiddenError();
-  }
+  if (
+    typeof job.request.client === "string" &&
+    !(await liveDeveloper(tx, app.orgId, app.appId, job.actorId, job.request.client))
+  )
+    throw new ForbiddenError();
   return plan;
 }
 

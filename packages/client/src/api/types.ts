@@ -11324,6 +11324,7 @@ export type AppDisplayKind = "verified" | "https" | "loopback" | "app_scheme";
 /** `GET /api/app/authorize/{req}`: what the consent page shows. */
 export interface AppConsent {
   request: {
+    resource?: string;
     id: string;
     expiresAt: string;
     access: { requested: AppAccess[] };
@@ -11376,6 +11377,7 @@ export interface ConnectedApp {
   id: string;
   kind: "oauth";
   displayKind: AppDisplayKind;
+  resource?: string;
   name: string;
   host: string | null;
   brand: string | null;

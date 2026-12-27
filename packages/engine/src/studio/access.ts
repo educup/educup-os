@@ -130,6 +130,11 @@ export async function membership(db: Database, actor: Caller) {
   assertActiveMembership(m);
   if (actor.principal) {
     const p = actor.principal;
+    if (p.kind === "oauth") {
+      const { currentOAuth } = await import("./identity");
+      await currentOAuth(db, actor);
+      return m;
+    }
     const [current] = await db
       .select()
       .from(credentials)

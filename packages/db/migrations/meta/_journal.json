@@ -4047,6 +4047,13 @@
       "when": 1798342495722,
       "tag": "0582_educup_managed_apps",
       "breakpoints": true
+    },
+    {
+      "idx": 583,
+      "version": "7",
+      "when": 1798344348485,
+      "tag": "0583_educup_app_oauth_resources",
+      "breakpoints": true
     }
   ]
 }

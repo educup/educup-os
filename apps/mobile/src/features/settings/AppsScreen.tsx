@@ -3,19 +3,12 @@ import { useAppActions, useApps } from "@agenteschat/client";
 import { appFacts, appMark, appsSettingsUrl, tokenFacts, visibleAppLinks } from "@agenteschat/client/lib/apps";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { studioConsent } from "@agenteschat/client/lib/studio-consent";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import {
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  ProviderLogo,
-  SearchField,
-  SkeletonList,
-  useToast,
-} from "@/ui";
+import { GroupedHeader, GroupedList, GroupedRow, ProviderLogo, SearchField, SkeletonList, useToast } from "@/ui";
 import { openPage } from "../ai/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
@@ -130,7 +123,10 @@ export function AppsScreen() {
                   <GroupedRow
                     key={app.id}
                     label={app.name}
-                    sub={t(`apps.access.${app.access}`)}
+                    sub={
+                      studioConsent(i18n.language, app.resource)?.[app.access === "read" ? "read" : "write"] ??
+                      t(`apps.access.${app.access}`)
+                    }
                     belowText={appFacts(t, i18n.language, app)}
                     {...(mark.kind === "computer"
                       ? { icon: "laptop" as const }

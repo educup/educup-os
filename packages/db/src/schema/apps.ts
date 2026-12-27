@@ -91,6 +91,10 @@ export const appGrants = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     kind: text().$type<"oauth" | "token">().notNull(),
+    /** Empty for the original /mcp audience. Development and per-app OAuth grants are independent. */
+    resource: text().notNull().default(""),
+    // An older Chat server only looks up clientId. It must never select a scoped grant on rollback.
+    resourceClientId: text().references(() => oauthAppClients.id, { onDelete: "set null" }),
     /** Null for a personal token, and for an app whose registration was purged. */
     clientId: text().references(() => oauthAppClients.id, { onDelete: "set null" }),
     displayKind: text().$type<"verified" | "https" | "loopback" | "app_scheme" | "token">().notNull(),
@@ -123,6 +127,9 @@ export const appGrants = pgTable(
     uniqueIndex("app_grants_oauth_unique")
       .on(t.userId, t.orgId, t.clientId)
       .where(sql`${t.kind} = 'oauth' and ${t.agentId} is null`),
+    uniqueIndex("app_grants_resource_unique")
+      .on(t.userId, t.orgId, t.resourceClientId, t.resource)
+      .where(sql`${t.resourceClientId} is not null`),
     // One connection of an app as each external agent, per person who connected it (ADR 0281).
     uniqueIndex("app_grants_agent_unique")
       .on(t.userId, t.orgId, t.clientId, t.agentId)
