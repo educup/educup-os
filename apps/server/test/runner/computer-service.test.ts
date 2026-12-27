@@ -362,3 +362,27 @@ test("confirmed revocation clears the pairing proof and disables only the revoke
     }),
   ).toBe(0);
 });
+
+test("a revoked LaunchAgent drops its supervisor lock after removing the plist and before bootout", () => {
+  const c = newComputer();
+  const service = computerService(c, ["/Applications/EducUp OS/educup-os"]);
+  const file = launchdPlistPath(root, service.label);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, "login");
+  const events: string[] = [];
+  serviceAction(
+    service,
+    "uninstall",
+    "darwin",
+    (_file, args) => {
+      events.push(String(args[0]));
+      return { code: 0, output: "" };
+    },
+    root,
+    () => {
+      expect(existsSync(file)).toBe(false);
+      events.push("unlock");
+    },
+  );
+  expect(events).toEqual(["print", "unlock", "bootout"]);
+});

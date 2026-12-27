@@ -87,6 +87,7 @@ export function serviceAction(
   platform: NodeJS.Platform = process.platform,
   run: RunCommand = runSync,
   userHome = os.homedir(),
+  beforeUnload?: () => void,
 ) {
   const exec = (file: string, args: string[]) => {
     const result = run(file, args);
@@ -123,7 +124,12 @@ export function serviceAction(
     } else {
       // A revoked LaunchAgent may be removing itself. Do not leave a file that starts it on the next login.
       if (action === "uninstall") rmSync(file, { force: true });
-      if (loaded) exec("launchctl", ["bootout", user + "/" + d.label]);
+      if (loaded) {
+        // bootout can terminate the very supervisor removing this job, even before finally runs.
+        // The marker is signed out and the plist is gone, so release only its own lock now.
+        if (action === "uninstall") beforeUnload?.();
+        exec("launchctl", ["bootout", user + "/" + d.label]);
+      }
       if (action === "install") {
         mkdirSync(path.dirname(file), { recursive: true });
         atomicPrivate(file, launchdPlistText(d));
@@ -260,11 +266,15 @@ export async function withSupervisor(home: string, run: () => Promise<number>) {
   if (liveSupervisor(home)) return 0;
   const lock = acquireLock(home, "supervisor", { file: SUPERVISOR_LOCK });
   if (!lock.ok) return 0;
+  const retire = () =>
+    retireLoginService(home, (d) =>
+      serviceAction(d, "uninstall", process.platform, runSync, os.homedir(), lock.release),
+    );
   try {
-    if (retireLoginService(home)) return 0;
+    if (retire()) return 0;
     boundConfig(home);
     const code = await run();
-    if (retireLoginService(home)) return 0;
+    if (retire()) return 0;
     return code;
   } finally {
     lock.release();
