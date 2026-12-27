@@ -10,6 +10,7 @@ export * from "./calls";
 export * from "./captcha";
 export * from "./chat";
 export * from "./code";
+export * from "./configuration";
 export * from "./connectors";
 export * from "./context";
 export * from "./dashboards";

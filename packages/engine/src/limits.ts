@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   ne,
+  or,
   type SQL,
   schema,
   sql,
@@ -71,6 +72,8 @@ const {
   artifactVersions,
   fileUploads,
   skillFiles,
+  configurationObjects,
+  configurationSources,
   usageRecords,
   liveAssets,
   connectorUsageDays,
@@ -254,7 +257,7 @@ export async function storageUsage(
     viewer === undefined
       ? undefined
       : (fileId: SQL) => sql`not ${fileHeldFromSql(fileId, viewer === null ? null : [viewer])}`;
-  const [stored, [files], [skills], [pictures]] = await Promise.all([
+  const [stored, [files], [skills], [sources], [pictures]] = await Promise.all([
     storedBytes(db, orgId, viewer),
     db
       .select({ day: sql<string>`coalesce(sum(${artifactVersions.size}), 0)` })
@@ -278,6 +281,23 @@ export async function storageUsage(
           gt(skillFiles.createdAt, LAST_DAY),
         ),
       ),
+    db
+      .select({ day: sql<string>`coalesce(sum(${configurationObjects.bytes}), 0)` })
+      .from(configurationObjects)
+      .innerJoin(configurationSources, eq(configurationSources.id, configurationObjects.sourceId))
+      .where(
+        and(
+          eq(configurationObjects.orgId, orgId),
+          isNull(configurationObjects.storageConfigId),
+          gt(configurationObjects.createdAt, LAST_DAY),
+          viewer === undefined
+            ? undefined
+            : or(
+                isNull(configurationSources.ownerUserId),
+                viewer ? eq(configurationSources.ownerUserId, viewer) : undefined,
+              ),
+        ),
+      ),
     // Pictures added to live files (ADR 0196 §8): uploads like any other.
     db
       .select({ day: sql<string>`coalesce(sum(${liveAssets.size}), 0)` })
@@ -291,7 +311,8 @@ export async function storageUsage(
         ),
       ),
   ]);
-  const day = Number(files?.day ?? 0) + Number(skills?.day ?? 0) + Number(pictures?.day ?? 0);
+  const day =
+    Number(files?.day ?? 0) + Number(skills?.day ?? 0) + Number(sources?.day ?? 0) + Number(pictures?.day ?? 0);
   return { usedBytes: stored.platformBytes, uploadBytes24h: day };
 }
 

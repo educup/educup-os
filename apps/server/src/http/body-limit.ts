@@ -44,6 +44,7 @@ const SKILL_ZIP_BYTES = SKILL_ZIP_BASE64_CHARS + MIB;
  * `/api/auth/` is left without a limit by how its path ends. A new route with a large JSON body gets a line here.
  */
 const LIMITS: [RegExp, number][] = [
+  [/^\/api\/v1\/configuration-sources\/[^/]+\/uploads$/, 12 * MIB],
   // Signing in and up: read before anyone is known, and never more than a few fields.
   [/^\/api\/auth\//, 256 * KIB],
   [/\/organizations\/[^/]+\/skills\/import$/, SKILL_ZIP_BYTES],

@@ -14,6 +14,7 @@ import {
   claimSweep,
   cleanAgentMail,
   clearOldOutboxPayloads,
+  configuration,
   createAgentMailCatchUp,
   createAgentMailSweep,
   createOutboxPump,
@@ -763,6 +764,10 @@ export function startWorkers(deps: WorkerDeps) {
     if (surfaceRows > 0) log.info("pruned surface rows", { pruned: surfaceRows });
     const events = await pruneOperatorEvents(db);
     if (events > 0) log.info("pruned operator events", { pruned: events });
+    if (deps.voice?.blobs) {
+      const staged = await configuration.cleanConfigurationStaging({ db, blobs: deps.voice.blobs });
+      if (staged.plans + staged.objects > 0) log.info("pruned configuration uploads", staged);
+    }
     const doneJobs = await pruneDoneJobs(db);
     if (doneJobs.jobs + doneJobs.keys > 0) log.info("pruned done jobs", doneJobs);
     const cleared = await clearOldOutboxPayloads(db);

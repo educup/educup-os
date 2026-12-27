@@ -3991,6 +3991,13 @@
       "when": 1798328757785,
       "tag": "0574_educup_computer_pairing",
       "breakpoints": true
+    },
+    {
+      "idx": 575,
+      "version": "7",
+      "when": 1798331349354,
+      "tag": "0575_educup_configuration_sources",
+      "breakpoints": true
     }
   ]
 }
