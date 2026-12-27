@@ -169,7 +169,7 @@ import {
   type ScheduleRule,
 } from "./rrule";
 import { AGENTS_PAUSED_WAIT, runState } from "./run-state";
-import { classifyRoutineBrainFailure, providerFailure, runErrorDetail, waitsForComputer } from "./runs";
+import { classifyRoutineBrainFailure, providerFailure, waitsForComputer } from "./runs";
 import { describeWhen, parseSchedule, readSchedule, type ScheduleParse } from "./schedule";
 import { localDateTimeOf, splitLocalDateTime } from "./schedule-reader";
 import {
@@ -2205,21 +2205,21 @@ const takeOver = () =>
   new ForbiddenError("Take the routine over before setting what it does as it acts", "routine.act_take_over");
 
 /**
- * A routine hears its creator's own bot and connections, now or once they connect one, so only its creator puts it on
- * Telegram or says where what it hears goes. Asked of an edit and of an Undo, which writes the old values back.
+ * A routine reads and hears what its creator does (their rooms, their own bot and connections, now or once they connect
+ * one), so only its creator says where that goes or puts it on Telegram. Asked of an edit and of an Undo, which writes
+ * the old values back: the instructions and own actions it had before someone took it over are not theirs to run as
+ * (`prompt`, `ownActions`).
  */
-export async function requireHearingsOwner(
-  db: Database,
+export function requireHearingsOwner(
   actorId: string,
   current: RoutineRow,
-  next: { event: string | null | undefined; target: unknown },
+  next: { event: string | null | undefined; target: unknown; prompt?: string; ownActions?: string[] },
 ) {
   if (actorId === current.createdByUserId) return;
-  const retargeted = !Bun.deepEquals(next.target, targetOf(current));
-  if (next.event === "telegram.message" && (retargeted || current.event !== next.event)) throw takeOver();
-  const heard = retargeted ? await connectorOf(db, current.id) : null;
-  const theirs = { orgId: current.orgId, createdByUserId: actorId };
-  if (heard && (await connectorRefusal(db, theirs, heard.connectionId))) throw takeOver();
+  if (next.prompt !== undefined && next.prompt !== current.prompt) throw takeOver();
+  if (next.ownActions?.some((a) => !current.ownActions.includes(a))) throw takeOver();
+  if (!Bun.deepEquals(next.target, targetOf(current))) throw takeOver();
+  if (next.event === "telegram.message" && current.event !== next.event) throw takeOver();
 }
 
 /**
@@ -2377,7 +2377,7 @@ export async function updateRoutine(
   // A GitHub routine's repositories must be its agent's.
   const eventFilter = patch.trigger !== undefined ? set.eventFilter : current.eventFilter;
   const event = patch.trigger !== undefined ? set.event : current.event;
-  await requireHearingsOwner(db, actorId, current, { event, target });
+  requireHearingsOwner(actorId, current, { event, target });
   if (event === "telegram.message" && (patch.trigger !== undefined || set.agentId))
     await checkTelegramTrigger(db, orgId, agentId, current.createdByUserId);
   if (eventFilter && isGitHubPrEvent(event) && (patch.trigger !== undefined || set.agentId)) {
@@ -2966,15 +2966,16 @@ export async function handRoutinesTo(
         const connector = await connectorOf(tx, r.id);
         if (connector) await checkConnectorTrigger(tx, orgId, toId, connector, r.createdByUserId);
         if (startsRuns(r.triggerType, target)) await checkRoutineCap(tx, orgId, toId, r.id);
+        // The widget before its routine, as every write that takes both (`lockWidget`).
+        await tx
+          .update(dashboardWidgets)
+          .set({ agentId: toId, updatedAt: new Date() })
+          .where(and(eq(dashboardWidgets.orgId, orgId), eq(dashboardWidgets.routineId, r.id)));
         await tx
           .update(routines)
           .set({ agentId: toId, scriptAskedAt: null, updatedAt: new Date() })
           .where(and(eq(routines.id, r.id), eq(routines.orgId, orgId)));
         await retireScript(tx, { orgId, routineId: r.id, reason: "agent_changed", byUserId: actorId });
-        await tx
-          .update(dashboardWidgets)
-          .set({ agentId: toId, updatedAt: new Date() })
-          .where(and(eq(dashboardWidgets.orgId, orgId), eq(dashboardWidgets.routineId, r.id)));
         await recordAudit(tx, {
           orgId,
           actor: { type: "person", id: actorId },
@@ -3275,13 +3276,21 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   const reminder = target.type === "conversation" && target.reminder === true;
   const refusal = await (reminder ? operatorRefusal : standingRefusal)(db, run.orgId, routine.agentId);
   if (refusal) return skip(refusal instanceof AgentsPausedError ? "org_paused" : refusal.code.replace(".", "_"));
+  const asker = targetOf(routine).type === "widget" ? (widgetChangeOf(run.event)?.byUserId ?? null) : null;
+  const ref = { orgId: routine.orgId, routineId: routine.id, routineRunId: run.id };
   const paused = async (reason: RoutinePausedReason) => {
+    // Only the ask can't run: the routine is still its creator's to keep.
+    if (asker && asker !== routine.createdByUserId && reason !== "agent_archived") {
+      await endRoutineRun(deps, ref, { status: "canceled", code: reason });
+      return;
+    }
     await pauseRoutine(deps, routine, reason);
     // A widget's routine says it on its widget (ADR 0135 §6).
     if (targetOf(routine).type === "widget") await widgetRoutineHeld(deps, routine, reason).catch(() => {});
     return skip(reason);
   };
-  const creator = routine.createdByUserId;
+  // A change asked of a widget is that person talking to its agent: the run works as them, never as who made it.
+  const creator = asker ?? routine.createdByUserId;
   const membership = creator ? await getMembership(db, creator, routine.orgId) : null;
   // Their account waits for its deletion and may come back: the slot passes, the routine keeps its schedule.
   if (creator && !membership && (await deletionPending(db, creator))) return skip("creator_left");
@@ -3302,7 +3311,6 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
       await cancelRoutineAhead(deps, routine.orgId, routine.id, null);
     }
   };
-  const ref = { orgId: routine.orgId, routineId: routine.id, routineRunId: run.id };
 
   const chat = run.event && isChatEvent(run.event.type);
   if (
@@ -3398,7 +3406,6 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   // The right hand's: whose AI this firing thinks with (ADR 0137 §11), its creator's when it can, else the workspace's.
   let aiUserId: string | null | undefined;
   if (target.type === "widget") {
-    const asker = widgetChangeOf(run.event)?.byUserId;
     const firing = await widgetFiring(deps, routine.orgId, target, creator, membership, asker);
     if ("skip" in firing) return skip(firing.skip);
     if ("pause" in firing) return paused(firing.pause);
@@ -3503,7 +3510,8 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     orgId: routine.orgId,
     agentId: agent.id,
     brief,
-    body: routine.prompt,
+    // A widget's words and whose they are, read together (`widgetFiring`).
+    body: widget?.prompt?.trim() || routine.prompt,
     brain: brainOf(agent.brain),
     chat: Boolean(chat),
   });

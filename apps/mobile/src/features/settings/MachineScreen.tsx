@@ -26,7 +26,6 @@ import { maintenanceDetails, maintenanceOf, maintenanceShort } from "@agentescha
 import {
   computerLine,
   doctorShown,
-  mayChangeTasks,
   offlineCauseText,
   processorText,
   RUNNER_DOCTOR_COMMAND,
@@ -51,6 +50,7 @@ import {
   computerShape,
   computerState,
   egressOfflineText,
+  egressOnlyEndedText,
   egressViaText,
   folderName,
   hostDescKey,
@@ -668,6 +668,7 @@ export function MachineDetailsScreen({ machineId }: { machineId: string }) {
           m.mode === "system" && !managed && m.kind !== "host" ? t("machines.agentUsers") : null,
           managed && m.online && m.egressWaiting ? t("machines.egress.waiting") : null,
           egressOfflineText(t, m),
+          egressOnlyEndedText(t, m),
           // Ours reconnecting says the same as the egress wait above: once.
           managed && m.online && m.egressWaiting ? null : noInternetText(t, m),
           egressViaText(t, m),

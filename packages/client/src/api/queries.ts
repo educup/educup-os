@@ -3563,12 +3563,22 @@ export async function catchUpChannel(
   }: { recent?: number; heard?: ReadonlySet<string>; reconnectedAt?: number | undefined } = {},
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
+  // What the lists held before any waiting: one that left them since was taken away, and an older answer still has it.
+  const started = idsInLists(qc, prefix);
+  // The lists whose read was on its way and landed: on the first subscribe (`recent`) it brought what is new, and asking
+  // again right after would be redundant. Not one that ended otherwise: a change of the person's cancels it.
+  const landed = new Set<string>();
+  const off = qc.getQueryCache().subscribe((e) => {
+    if (e.type === "updated" && e.action.type === "success" && !e.action.manual) landed.add(e.query.queryHash);
+  });
   // An in-flight page can be a snapshot taken before subscribe. Let it settle before
   // merging the gap, but don't wait on unrelated channel reads (members, files, etc.).
-  await qc.refetchQueries(
-    { queryKey: prefix, fetchStatus: "fetching", predicate: (q) => isMessageList(q.queryKey) },
-    { cancelRefetch: false },
-  );
+  await qc
+    .refetchQueries(
+      { queryKey: prefix, fetchStatus: "fetching", predicate: (q) => isMessageList(q.queryKey) },
+      { cancelRefetch: false },
+    )
+    .finally(off);
   const held = recent ? idsInLists(qc, prefix) : null;
   const asked = Date.now();
   const missed =
@@ -3601,6 +3611,7 @@ export async function catchUpChannel(
     .getQueryCache()
     .findAll({ queryKey: prefix, type: "active" })
     .flatMap((q) => {
+      if (recent && !missed && landed.has(q.queryHash)) return [];
       const [, , , , list, rootId] = q.queryKey;
       return list === "messages"
         ? [read(null, MESSAGES_PAGE)]
@@ -3621,7 +3632,7 @@ export async function catchUpChannel(
     got.filter((m) => m.deletedAt),
   );
   const known = idsInLists(qc, prefix);
-  const added = got.filter((m) => !known.has(m.id));
+  const added = got.filter((m) => !known.has(m.id) && !started.has(m.id));
   catchUpHeld(
     qc,
     orgId,

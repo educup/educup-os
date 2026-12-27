@@ -102,14 +102,23 @@ phone lets notifications show what they say on the lock screen. The answered cal
 app's code draws only what is under them: what happens to the call, or its clock, or that the caller speaks or thinks,
 the workspace and how many are in it, never who. Once the phone is unlocked with that page in front, and the call
 connected, the app's own page of the call takes over. The swipe that unlocks a phone puts that page away first, and
-Android lets no app out of sight open a screen: so as the page is swiped away it opens itself again behind the lock,
-where it waits for 15 s, and is in front if the phone is unlocked by then. Left for longer, by the Home button or
-before Android 16, which allow no such start, nothing comes up. The open app is told that a
-call records on its connection, which the lock closes: there the call is asked every 10 s. Full screen needs
+Android lets no app out of sight open a screen, nor one still in view once its launcher has said the person goes home
+(`stopAppSwitches`, which One UI's does on that swipe and the Home button everywhere). What the system itself opens is
+never refused: so as the page is swiped away on a locked phone, a notification with no sound asks for it full screen
+(`CallRings.comeBack`), and it waits behind the lock for 15 s, in front if the phone is unlocked by then. Left for
+longer, or by Back or the Home button, nothing comes up. Where Android may not open it (no full screen for the app, that
+notification's channel turned down, Do Not Disturb) the page starts itself as well, which some phones allow. Where they
+don't, the way back is the call's ongoing notification, as in any calling app. The open app is told that a call records
+on its connection, which the lock closes: there the call is asked every 10 s. Full screen needs
 `USE_FULL_SCREEN_INTENT`, which Google Play wants declared: `RINGS_FULL_SCREEN` in `app.config.ts` gives it to the
 preview app only. Android throws at a call style from an app that doesn't ask for it, so there the ring is a plain
-notification with the same two buttons. The release that brings this sets `ANDROID_RINGS_ALONE_SINCE` to its own Android
-version (`apps/mobile/versions.json`), in the server released with it.
+notification with the same two buttons, from Android 15 a message of its caller's conversation: for 2 min after a
+restart, a change of user or the end of airplane mode Android lets such a message be heard and shown, and no plain one.
+From Android 10, Answer on a locked phone there has the person unlock it, and only then opens the app on the call. From
+Android 16 such a ring counts as a notification's sound, never a ringtone's, so a message of the app that comes while it
+rings ends its sound; and the notification cooldown lowers or mutes a ring that follows other notifications of the app.
+A ring pushed once stays so to its end. `ANDROID_RINGS_ALONE_SINCE` is therefore set to the first Android version
+(`apps/mobile/versions.json`) whose ring is heard in those cases too, in the server released with it or later.
 
 **The phone's call is its own, not a screen's** (`apps/mobile/src/features/calls/session.ts`). It carries the server and
 account it was joined as, its workspace and its name; its requests go there with that session, and it has a live
@@ -436,6 +445,18 @@ resend writes it once.
 At the limit an agent stops speaking but keeps listening, taking notes and answering in the chat; the first time in
 a call the right hand says so once in that conversation (`chat.body.call_voice_capped`, with the day voice comes
 back). Nothing shows usage before that.
+
+**Hanging up.** Either of the two of a direct call hangs up and it is over for both, at once, as on any phone: the server
+ends it (`personLeft`, `hung_up`), so apps from before this show an ended call too. It also ends where the other is still
+on their way in. It goes on while whoever is left has company there: another person, one who only dropped and may be back
+(`REJOIN_GRACE_MS`), one it still rings, or an agent, since a person and the right hand they brought in can go on
+talking. Somebody taken out hung up on nobody. A channel's call is a room and goes on. Only a Leave is a hang-up: the
+media server's word that a device is gone, a silent phone, a closed app and a seat another device took are not, nor is a
+leave with `failed`, by which an app gives back a seat it couldn't join or reconnect with. An app from before `failed`
+says a plain leave there, which the server can't tell from a hang-up. So its failed answer ends a direct call, and so
+does a phone's that, behind, gives up by itself on a call it couldn't reconnect, three minutes after the drop. A Leave
+pressed with no signal is told again (`ago`, below) and counts though the server took the person for dropped meanwhile.
+The app that hung up shows no call to join from that moment (`hungUp` in `my-seat.ts`), before the server has answered.
 
 **Idle end.** A call ends at once when its last person presses Leave, and with one person who said nothing for five
 minutes (their app asks "Still here?" a minute before). An agent in the call speaking, thinking or at work on a job

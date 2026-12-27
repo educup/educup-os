@@ -160,6 +160,8 @@ jobs:
               - "apps/browser-extension/**"
               - "scripts/geometry/**"
               - "scripts/compiled/**"
+              - "scripts/reconnect-e2e.ts"
+              - "scripts/work-conversation-e2e.ts"
               - "scripts/ci-shard.ts"
               - "packages/ui/**"
             mobile:
@@ -299,7 +301,7 @@ jobs:
       # the secrets job, which docs-only changes run too.
       - name: Boundaries, CI script and fork workflow tests
         if: success() || failure()
-        run: bun test scripts/compile-aot.test.ts scripts/mobile-parity.test.ts scripts/check-boundaries.test.ts scripts/fork-workflows.test.ts scripts/ci-shard.test.ts scripts/ci-typecheck.test.ts
+        run: bun test scripts/compile-aot.test.ts scripts/mobile-parity.test.ts scripts/check-boundaries.test.ts scripts/fork-workflows.test.ts scripts/release-keys.test.ts scripts/ci-shard.test.ts scripts/ci-typecheck.test.ts
       - name: Check the compiled runner on Linux
         if: github.repository_id == '1489106687' && needs.changes.outputs.desktop == 'true'
         run: |
@@ -335,6 +337,9 @@ jobs:
       - name: Bundle budget's own test
         if: success() || failure()
         run: bun test scripts/bundle-budget.test.ts
+      - name: Release keys stay in their environments
+        if: success() || failure()
+        run: bun test scripts/release-keys.test.ts
       - name: UI check's own test
         if: success() || failure()
         run: bun test scripts/ui-check.test.ts scripts/ui-counters.test.ts
@@ -436,7 +441,7 @@ jobs:
     if: needs.changes.outputs.web_build == 'true'
     runs-on: ubuntu-latest
     # The conversation E2E shares this job's web build and has a ten-minute browser watchdog.
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
@@ -500,6 +505,13 @@ jobs:
         if: (success() || failure()) && needs.changes.outputs.shifts == 'true' && steps.build.outcome == 'success'
         timeout-minutes: 5
         run: bun run check:work-conversation --transfer --shots work-conversation-shots
+      - name: Reconnect an open conversation with the tab in view and hidden
+        if: (success() || failure()) && needs.changes.outputs.shifts == 'true' && steps.build.outcome == 'success'
+        timeout-minutes: 11
+        run: |
+          for tab in visible hidden; do
+            bun run check:reconnect --tab "$tab" --shots "work-conversation-shots/reconnect-$tab"
+          done
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1267,13 +1279,17 @@ jobs:
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
+    # The updater's key: the environment takes `v*` tags. What it signs never comes from Actions' cache.
+    environment:
+      name: release
+      deployment: false
+    cache-mode: none
     timeout-minutes: 20
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun
-      - *cache-bun-restore
       - *install
       - name: Build the packages
         env:
@@ -1287,6 +1303,15 @@ jobs:
         run: |
           bun run tauri signer sign "$RUNNER_TEMP/native/native.json"
           test -s "$RUNNER_TEMP/native/native.json.sig"
+      # Installed apps and the installer take only what the key they carry signed; the key's id is in both.
+      - name: Signed with the key the apps carry
+        shell: bash
+        run: |
+          id() { base64 -d | sed -n 2p | base64 -d | head -c 10 | tail -c 8 | od -An -tx1; }
+          want=$(jq -r .plugins.updater.pubkey "$GITHUB_WORKSPACE/apps/desktop/src-tauri/tauri.conf.json" | id)
+          for sig in "$RUNNER_TEMP"/native/*.sig; do
+            [ "$(id < "$sig")" = "$want" ] || { echo "::error::$sig isn't signed with the key the apps carry (TAURI_SIGNING_PRIVATE_KEY)"; exit 1; }
+          done
       - name: Attach them to the release
         env:
           GH_TOKEN: ${{ github.token }}

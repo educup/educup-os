@@ -113,10 +113,12 @@ import {
   RealtimeConnection,
   type ReceiptsState,
   readBackToTab,
+  readBoot,
   realtimeUrl,
   recheckRuns,
   reconcileConsults,
   reconcileRuns,
+  reconcileWorkspaceDeletions,
   refreshMission,
   refreshProposals,
   refreshRepliedThread,
@@ -154,6 +156,7 @@ import { useSeat } from "@agenteschat/client/lib/seat-context";
 import { pushTagsToClear } from "@agenteschat/client/lib/shown-pushes";
 import { playSound, soundForEvent } from "@agenteschat/client/lib/sounds";
 import { BoundedMap, playAgentReaction } from "@agenteschat/ui";
+import { pageHidden } from "@agenteschat/ui/sight";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import {
@@ -180,6 +183,7 @@ import { notificationAudience, systemSounds } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
 import { settleShownPushes } from "@/lib/web-push";
+import { createCatchUp } from "./catch-up";
 
 /** Live state shared by the channel and the sidebar: runs, receipts and who is typing. */
 export interface LiveState {
@@ -650,15 +654,23 @@ export function RealtimeProvider({
       countReconnect();
     });
     // Catch up over HTTP after a reconnect or a server's resync: events sent meanwhile are gone.
-    const offCatchUp = conn.onCatchUp((full) => {
-      // Reactions heard live may be stale now: the refetched message lists carry them again.
-      if (full) qc.removeQueries({ queryKey: ["org", orgId, "reactions"] });
-      // Nothing sent while the socket was down reached this tab, so everything the workspace holds may be old: what
-      // is on screen reads again now, the rest when it is shown.
+    const catchUp = createCatchUp(qc, orgId, batchFrames() ? {} : { restAfterMs: [0, 0] });
+    let bootPending = false;
+    const refreshBoot = () => {
+      if (pageHidden()) {
+        bootPending = true;
+        return;
+      }
+      bootPending = false;
       earlyReads.ask(orgId, openConversationIds(qc, orgId));
-      void catchUpShown(qc, api, orgId, full);
+      void reconcileWorkspaceDeletions(api, qc, orgId);
+      void readBoot(qc, api, orgId, { force: true });
+    };
+    const offCatchUp = conn.onCatchUp((full) => {
+      catchUp.run(full);
+      refreshBoot();
     });
-    // Something changed since: an answer still on its way, which nobody has taken, may be from before it.
+    // A user event can make an unclaimed early response stale.
     const offEarly = conn.onUserEvent(() => earlyReads.drop());
     // The first open too, for what a return from the billing service changes: a new plan's limits, standing and
     // computer can land in core between this page's first reads and the socket's open, and that event reaches no one.
@@ -814,7 +826,7 @@ export function RealtimeProvider({
     conn.start();
     setConnection(conn);
     // Back from a sleep or a network change, the socket may be dead while it still says open: check it now (and a
-    // reconnect still waiting dials within the first step).
+    // reconnect still waiting dials within the first step). Then what the tab didn't read while hidden.
     let alone: ReturnType<typeof setTimeout> | undefined;
     const wake = () => {
       if (document.visibilityState !== "visible") return;
@@ -826,6 +838,8 @@ export function RealtimeProvider({
         }, REOPEN_GRACE_MS);
       }
       conn.checkAlive();
+      if (bootPending) refreshBoot();
+      catchUp.shown();
     };
     const offSleep = followSleep(() => conn.waking);
     document.addEventListener("visibilitychange", wake);
@@ -844,6 +858,7 @@ export function RealtimeProvider({
       offReconnect();
       offCatchUp();
       offEarly();
+      catchUp.stop();
       offOpen();
       offUser();
       offError();
@@ -1100,8 +1115,16 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
   useEffect(() => {
     if (!connection || !enabled) return;
     let subscribedOnce = false;
+    // A hidden tab takes one snapshot and reads the missed messages when it comes back.
+    let missed = false;
     let generation = 0;
     const check = (since?: number) => {
+      if (subscribedOnce && pageHidden()) {
+        generation++;
+        if (!missed) heard.current = new Set();
+        missed = true;
+        return;
+      }
       // A slow fallback response must not overwrite the newer post-subscribe snapshot.
       const request = ++generation;
       const current = () => request === generation;
@@ -1110,7 +1133,8 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       });
     };
     const resync = (reconnect: boolean, reconnectedAt?: number) => {
-      heard.current = new Set();
+      if (!missed) heard.current = new Set();
+      missed = false;
       catchUpLists(api, qc, streams, orgId, channelId, {
         recent: CATCH_UP_RECENT,
         heard: heard.current,
@@ -1129,7 +1153,8 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       clearTimeout(alone);
       const isReconnect = subscribedOnce;
       subscribedOnce = true;
-      if (missedNothing) heard.current = new Set();
+      if (isReconnect && pageHidden()) return;
+      if (!missed && missedNothing) heard.current = new Set();
       else resync(isReconnect, reconnectedAt);
     };
     // A run shown here that the server no longer has is checked whatever it says.
@@ -1146,7 +1171,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       }
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
-      if (away < RESYNC_AFTER_HIDDEN_MS) return;
+      if (!missed && away < RESYNC_AFTER_HIDDEN_MS) return;
       // What was said is read now whatever the socket's state. Found dead (`checkAlive`, which hears this event first),
       // its replacement reads the rest as it opens, so here that waits: asking now had it all asked twice.
       resync(true);

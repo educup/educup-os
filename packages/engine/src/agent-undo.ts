@@ -516,8 +516,7 @@ const handlers: Record<string, Handler> = {
           "routine.chat_take_over",
         );
       if (Object.keys(fromRow).some((k) => !same(now[k], fromRow[k]))) throw changedSince();
-      const { event, target } = { ...row, ...toRow } as typeof row;
-      await requireHearingsOwner(tx, userId, row, { event, target });
+      requireHearingsOwner(userId, row, { ...row, ...toRow } as typeof row);
       if (Array.isArray(toMethods) || "groupBy" in to || "trusted" in to) {
         const hook = (await routineHookKeys(tx, [row.id])).get(row.id);
         if (Array.isArray(toMethods) && !same(hook?.methods, fromMethods)) throw changedSince();
