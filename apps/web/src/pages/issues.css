@@ -222,6 +222,8 @@ html .issues-stalled__title:focus-visible:not([data-pointed]) {
 /* A sprint's days, its mark and its menu after its name: the menu's plate never makes its band taller. */
 .issues-sprintnote {
   display: inline-flex;
+  /* Place the complete sprint label on the next line when it no longer fits beside the dates. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   color: var(--muted);
