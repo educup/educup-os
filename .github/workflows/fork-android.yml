@@ -40,6 +40,7 @@ jobs:
       github.repository_id == '1489106687' &&
       ((!inputs.release_ref && github.event_name == 'workflow_dispatch') ||
         (inputs.release_ref && github.event_name == 'workflow_run' && github.ref == 'refs/heads/next'))
+    cache-mode: none
     environment: ${{ inputs.release_ref && 'release' || 'app-test' }}
     outputs:
       phone_code: ${{ steps.version.outputs.code }}

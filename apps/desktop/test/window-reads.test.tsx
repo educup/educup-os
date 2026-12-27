@@ -40,6 +40,51 @@ function Checks({ auto }: { auto: boolean }) {
   return <span>{useUpdateCheck(auto).state.latest?.version ?? "none"}</span>;
 }
 
+test("closing the window while the native host checks for an update discards its late answer", async () => {
+  const original = { ...distribution };
+  mock.module("../src/control/distribution", () => ({ ...original, EDUCUP_RELEASES: "https://example.test/releases" }));
+  const host = createFakeHost("app", "first");
+  const info = await host.appInfo();
+  host.appInfo = async () => ({ ...info, updater: true });
+  const release = Promise.withResolvers<string | null>();
+  let reads = 0;
+  host.checkUpdate = () => {
+    reads++;
+    return release.promise;
+  };
+  let ask: ReturnType<typeof useUpdateCheck>["check"] | undefined;
+  function Screen() {
+    ask = useUpdateCheck(true).check;
+    return null;
+  }
+  const el = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(el);
+  try {
+    await act(async () =>
+      root.render(
+        <AppProvider host={host} store={new DesktopStore(host)}>
+          <Screen />
+        </AppProvider>,
+      ),
+    );
+    expect(reads).toBe(1);
+    if (!ask) throw new Error("No update check");
+    let manual: ReturnType<typeof ask> | undefined;
+    const check = ask;
+    await act(async () => {
+      manual = check();
+    });
+    expect(reads).toBe(2);
+    await act(async () => root.unmount());
+    release.resolve("9.9.9");
+    expect(await manual).toBeNull();
+  } finally {
+    release.resolve(null);
+    mock.module("../src/control/distribution", () => original);
+    el.remove();
+  }
+});
+
 test("a newer version is looked for at once, soon again while that fails, and by itself only where asked to", async () => {
   const timeout = globalThis.setTimeout;
   const original = { ...distribution };

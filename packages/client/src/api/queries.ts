@@ -3563,8 +3563,10 @@ export async function catchUpChannel(
   }: { recent?: number; heard?: ReadonlySet<string>; reconnectedAt?: number | undefined } = {},
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
-  // An in-flight page can be a snapshot taken before subscribe. Let it settle before
-  // merging the gap, but don't wait on unrelated channel reads (members, files, etc.).
+  // What the lists held before any waiting: one that left them since was taken away, and an older answer still has it.
+  const started = idsInLists(qc, prefix);
+  // A page requested before subscribe can arrive successfully yet miss a message posted after its
+  // snapshot. Wait only for active message reads, then fetch the gap even if the first page landed.
   await qc.refetchQueries(
     { queryKey: prefix, fetchStatus: "fetching", predicate: (q) => isMessageList(q.queryKey) },
     { cancelRefetch: false },
@@ -3621,7 +3623,7 @@ export async function catchUpChannel(
     got.filter((m) => m.deletedAt),
   );
   const known = idsInLists(qc, prefix);
-  const added = got.filter((m) => !known.has(m.id));
+  const added = got.filter((m) => !known.has(m.id) && !started.has(m.id));
   catchUpHeld(
     qc,
     orgId,

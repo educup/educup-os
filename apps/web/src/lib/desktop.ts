@@ -129,6 +129,16 @@ type NoticeKind = (typeof NOTICE_KINDS)[number];
 const isNoticeKind = (kind: string): kind is NoticeKind => (NOTICE_KINDS as readonly string[]).includes(kind);
 const NOTICE_TITLE_MAX = 80;
 const NOTICE_BODY_MAX = 180;
+/** Who did it, in the inbox's words. The rest name a thing, or nobody. */
+const SAYS_WHO = {
+  mention: "mention",
+  agent_reply: "answered",
+  agent_question: "question",
+  approval: "approval",
+  run_failed: "runFailed",
+  browser_handoff: "browserHandoff",
+  secret_request: "secretRequest",
+} as const;
 /** Of the title: a long workspace name leaves room for what happened. */
 const NOTICE_WORKSPACE_MAX = 40;
 
@@ -143,7 +153,8 @@ const oneLine = (text: string, max: number) => {
  * opens it (the message itself, in its conversation or thread), or the inbox when it has no page of its own. Merged
  * into one already there, read, or done: none. Someone's agent using a phone of the person's: "Lia is using Pixel 8",
  * what it does for whom, the phone's page, and `phoneId` for the notification's Stop (`agentName` names the agent).
- * A call ringing the person: "Ana is calling" (`personName` names them), and `ring`, which keeps the app's icon
+ * Its title says who, as another workspace's does ("Ana", "Ana mentioned you"), where this page knows their name.
+ * A call ringing the person: "Ana is calling" (`memberName` names them), and `ring`, which keeps the app's icon
  * calling for them until they come (ADR 0298). One they missed: "Missed call", and who called.
  */
 export function desktopNotice(
@@ -156,17 +167,21 @@ export function desktopNotice(
   memberName?: (id: string) => string | undefined,
 ): { title: string; body: string; path: string; phoneId?: string; ring?: boolean } | null {
   if (event.alert === false || n.readAt || n.doneAt || (n.count > 1 && !event.fresh)) return null;
+  const from = n.actors[0];
+  const who = from ? (from.type === "agent" ? agentName?.(from.id) : memberName?.(from.id)) : undefined;
   if (n.kind === "call_incoming" || n.kind === "call_missed") {
     const rings = n.kind === "call_incoming";
-    const from = n.actors[0];
-    const name = from ? (from.type === "agent" ? agentName?.(from.id) : memberName?.(from.id)) : undefined;
     const target = openTarget(n);
     return {
       title: oneLine(
-        !rings ? t("chat.body.call_missed") : name ? t("call.ring.title", { name }) : t("desktopNotice.call_incoming"),
+        !rings
+          ? t("chat.body.call_missed")
+          : who
+            ? t("call.ring.title", { name: who })
+            : t("desktopNotice.call_incoming"),
         NOTICE_TITLE_MAX,
       ),
-      body: oneLine(rings ? t("call.ring.dm") : (name ?? ""), NOTICE_BODY_MAX),
+      body: oneLine(rings ? t("call.ring.dm") : (who ?? ""), NOTICE_BODY_MAX),
       path: target ? targetPath(orgId, target) : `/org/${encodeURIComponent(orgId)}/notifications`,
       ...(rings ? { ring: true } : {}),
     };
@@ -211,23 +226,32 @@ export function desktopNotice(
   const kind = isNoticeKind(n.kind) ? n.kind : n.waiting ? "waiting" : null;
   if (!kind) return null;
   const target = openTarget(n);
+  const what =
+    kind === "browser_handoff" && n.source.screen === "desktop"
+      ? "desktopHandoff"
+      : kind in SAYS_WHO
+        ? SAYS_WHO[kind as keyof typeof SAYS_WHO]
+        : undefined;
+  // A message an agent wrote for somebody never reads as its own.
+  const by =
+    kind === "dm" && n.latest.onBehalfOf ? `${t("chat.notice.askedBy", { person: n.latest.onBehalfOf })}: ` : "";
+  const said =
+    who && kind === "dm"
+      ? who
+      : who && what
+        ? t(`notifications.what.${what}`, { name: who }).replace(/<\/?b>/g, "")
+        : t(`desktopNotice.${kind}`);
   const parts: string[] = [];
   if (["mention", "dm", "agent_reply", "agent_question"].includes(kind)) {
-    const actor = n.actors[0];
-    const name = actor?.type === "agent" ? agentName?.(actor.id) : actor && memberName?.(actor.id);
-    if (name?.trim()) parts.push(oneLine(name, 32));
     const { channelName, dmId, threadId } = n.source;
     if (channelName && !dmId) parts.push(oneLine(`#${channelName}`, 28));
     if (threadId) parts.push(t("messageRefs.thread"));
   }
-  parts.push(t(`desktopNotice.${kind}`));
+  parts.push(said);
   return {
     title: oneLine(parts.join(" · "), NOTICE_TITLE_MAX),
     // The snippet, an approval's action, or the word for a GIF, a sticker or a voice message (ADR 0091, 0100).
-    body: oneLine(
-      noticeLine(n, (media) => mediaWord(t, media)),
-      NOTICE_BODY_MAX,
-    ),
+    body: oneLine(by + noticeLine(n, (media) => mediaWord(t, media)), NOTICE_BODY_MAX),
     path: target ? targetPath(orgId, target) : `/org/${encodeURIComponent(orgId)}/notifications`,
   };
 }

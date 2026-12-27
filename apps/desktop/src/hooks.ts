@@ -113,6 +113,14 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
   const version = info?.version ?? null;
   const host = useHost();
   const enabled = info?.updater && EDUCUP_RELEASES;
+  const shown = useRef(true);
+  // The native update check can outlive this screen.
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
 
   const check = useCallback(async (): Promise<UpdateState | null> => {
     if (!enabled || !version) return null;
@@ -121,14 +129,15 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
     try {
       const release = await host.checkUpdate();
       const found = release ? { version: release, url: enabled } : null;
+      if (!shown.current) return null;
       setLatest(found);
       setCheckedAt(Date.now());
       return updateStateOf(version, found);
     } catch {
-      setFailed(true);
+      if (shown.current) setFailed(true);
       return null;
     } finally {
-      setChecking(false);
+      if (shown.current) setChecking(false);
     }
   }, [version, enabled, host]);
 

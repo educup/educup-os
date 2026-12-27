@@ -240,12 +240,12 @@ describe("the desktop app's notifications", () => {
     const actors = [{ type: "user" as const, id: "ana" }];
     const source = { channelName: "support", threadId: "t1", label: "Private title" };
     const notice = desktopNotice(t, "o1", n({ actors, source }), undefined, {}, "en", () => "Ana\nRosa");
-    expect(notice?.title).toBe("Ana Rosa · #support · Thread · You were mentioned");
+    expect(notice?.title).toBe("#support · Thread · Ana Rosa mentioned you");
     expect(desktopNotice(t, "o1", n({ actors, source: { threadId: "t1", label: "Private title" } }))?.title).toBe(
       "Thread · You were mentioned",
     );
     const dm = n({ kind: "dm", actors: [{ type: "agent", id: "a" }], source: { dmId: "d1" } });
-    expect(desktopNotice(t, "o1", dm, () => "Dev")?.title).toBe("Dev · New direct message");
+    expect(desktopNotice(t, "o1", dm, () => "Dev")?.title).toBe("Dev");
     expect(desktopNotice(t, "o1", dm, () => "Dev", { alert: false })).toBeNull();
   });
 
@@ -276,6 +276,37 @@ describe("the desktop app's notifications", () => {
       title: "Something is waiting for you",
     });
     expect(desktopNotice(t, "o1", n({ latest: { text: "x".repeat(400) } }))?.body).toHaveLength(180);
+  });
+
+  test("the title says who, in the inbox's words; the plain ones when this page doesn't know them", () => {
+    const agents = (id: string) => (id === "ag_lodi" ? "Lodi" : undefined);
+    const people = (id: string) => (id === "u_ana" ? "Ana <b>Lima</b>" : undefined);
+    const title = (kind: string, actor: object, more: object = {}) =>
+      desktopNotice(
+        t,
+        "o1",
+        n({ kind, actors: [actor], ...more } as Partial<AppNotification>),
+        agents,
+        {},
+        "en",
+        people,
+      )?.title;
+    const ana = { type: "user", id: "u_ana" };
+    const lodi = { type: "agent", id: "ag_lodi" };
+    expect(title("dm", { type: "user", id: "u_bia" })).toBe("New direct message");
+    expect(title("dm", lodi)).toBe("Lodi");
+    expect(title("mention", ana)).toBe("Ana Lima mentioned you");
+    expect(title("agent_reply", lodi)).toBe("Lodi replied");
+    expect(title("agent_question", lodi, { waiting: true })).toBe("Lodi asked a question");
+    expect(title("approval", lodi, { waiting: true })).toMatch(/^Lodi .*approval/);
+    expect(title("routine_failed", lodi)).toBe("A routine didn't finish");
+    expect(title("browser_handoff", lodi)).toBe("Lodi needs you in the browser");
+    expect(title("browser_handoff", lodi, { source: { screen: "desktop" } })).toBe("Lodi needs you on the computer");
+    const sent = n({ kind: "dm", actors: [lodi as never], latest: { text: "The report is ready", onBehalfOf: "Ana" } });
+    expect(desktopNotice(t, "o1", sent, agents)).toMatchObject({
+      title: "Lodi",
+      body: "on behalf of Ana: The report is ready",
+    });
   });
 
   test("someone's agent on a phone of mine: who, what for whom, the phone's page and its Stop", () => {

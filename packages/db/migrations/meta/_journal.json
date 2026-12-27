@@ -4061,6 +4061,20 @@
       "when": 1798349097349,
       "tag": "0584_educup_app_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 585,
+      "version": "7",
+      "when": 1798356227583,
+      "tag": "0585_widget_words_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 586,
+      "version": "7",
+      "when": 1798356234910,
+      "tag": "0586_thread_writer_index",
+      "breakpoints": true
     }
   ]
 }

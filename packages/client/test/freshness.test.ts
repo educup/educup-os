@@ -273,36 +273,42 @@ test("closing one conversation only invalidates that channel's threads, never an
   expect(qc.getQueryState(c2Threads)?.isInvalidated).toBe(false);
 });
 
-test("a page still in flight at subscribe cannot hide a message posted after its snapshot", async () => {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const calls: { limit?: number }[] = [];
-  const first = msg({ id: "m-1", createdAt: "2026-11-08T21:10:00.000Z" });
-  const gap = msg({ id: "m-2", createdAt: "2026-11-08T21:10:01.000Z" });
-  let release!: (rows: Message[]) => void;
-  const api = {
-    chat: {
-      messages: async (_o: string, _c: string, options: { limit?: number } = {}) => {
-        calls.push({ limit: options.limit });
-        if (calls.length === 1) {
-          return new Promise<Message[]>((resolve) => {
-            release = resolve;
-          });
-        }
-        return [first, gap];
+test.each(["channel", "thread"] as const)(
+  "a %s page still in flight at subscribe cannot hide a message posted after its snapshot",
+  async (list) => {
+    const threadId = list === "thread" ? "root" : null;
+    const page = threadId ? [msg({ id: threadId })] : [];
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const calls: { limit?: number }[] = [];
+    const first = msg({ threadId, id: "m-1", createdAt: "2026-11-08T21:10:00.000Z" });
+    const gap = msg({ threadId, id: "m-2", createdAt: "2026-11-08T21:10:01.000Z" });
+    let release!: (rows: Message[]) => void;
+    const api = {
+      chat: {
+        messages: async (_o: string, _c: string, options: { limit?: number; threadId?: string } = {}) => {
+          expect(options.threadId ?? null).toBe(threadId);
+          calls.push({ limit: options.limit });
+          if (calls.length === 1) {
+            return new Promise<Message[]>((resolve) => {
+              release = resolve;
+            });
+          }
+          return [...page, first, gap];
+        },
       },
-    },
-  } as unknown as ApiClient;
-  const key = keys.messages("o1", "c1");
-  const observer = new QueryObserver(qc, {
-    queryKey: key,
-    queryFn: () => api.chat.messages("o1", "c1", { limit: 50 }),
-    staleTime: 30_000,
-  });
-  const off = observer.subscribe(() => {});
-  const pending = catchUpChannel(api, qc, "o1", "c1", { recent: 20 });
-  release([first]);
-  await pending;
-  expect(calls).toEqual([{ limit: 50 }, { limit: 20 }]);
-  expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual(["m-1", "m-2"]);
-  off();
-});
+    } as unknown as ApiClient;
+    const key = threadId ? keys.thread("o1", "c1", threadId) : keys.messages("o1", "c1");
+    const observer = new QueryObserver(qc, {
+      queryKey: key,
+      queryFn: () => api.chat.messages("o1", "c1", { ...(threadId ? { threadId } : {}), limit: 50 }),
+      staleTime: 30_000,
+    });
+    const off = observer.subscribe(() => {});
+    const pending = catchUpChannel(api, qc, "o1", "c1", { recent: 20 });
+    release([...page, first]);
+    await pending;
+    expect(calls).toEqual([{ limit: 50 }, { limit: 20 }]);
+    expect(qc.getQueryData<Message[]>(key)?.map((m) => m.id)).toEqual([...(threadId ? [threadId] : []), "m-1", "m-2"]);
+    off();
+  },
+);

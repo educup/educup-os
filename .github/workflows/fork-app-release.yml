@@ -126,6 +126,7 @@ jobs:
     if: needs.android.outputs.store_signed == 'true'
     runs-on: ubuntu-latest
     environment: release
+    cache-mode: none
     concurrency: educup-play-testing
     steps:
       - name: Require the signed EducUp OS testing bundle
@@ -203,6 +204,7 @@ jobs:
          needs.recover_wear.outputs.sha != '')
       )
     environment: release
+    cache-mode: none
     runs-on: ubuntu-24.04
     concurrency: educup-play-testing
     timeout-minutes: 45
@@ -268,6 +270,7 @@ jobs:
 
   publish:
     environment: release
+    cache-mode: none
     # A deliberately skipped Android job must not suppress desktop publication.
     if: >-
       needs.verify.result == 'success' && !cancelled() && needs.desktop.result == 'success' &&

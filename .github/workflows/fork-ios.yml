@@ -36,6 +36,7 @@ jobs:
       ((!inputs.release_ref && github.event_name == 'workflow_dispatch' &&
         (!inputs.recover_testflight_23 || github.ref == 'refs/heads/next')) ||
         (inputs.release_ref && github.event_name == 'workflow_run' && github.ref == 'refs/heads/next'))
+    cache-mode: none
     environment: ${{ (inputs.release_ref || inputs.recover_testflight_23) && 'release' || 'app-test' }}
     runs-on: ${{ vars.EDUCUP_IOS_RUNNER || 'xcode-27' }}
     timeout-minutes: 90
