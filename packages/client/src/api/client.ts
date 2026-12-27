@@ -1980,6 +1980,12 @@ export interface ApiClient {
     keepSignedInAccount(orgId: string, machineId: string, accountId: string, email: string): Promise<MachineAccount>;
   };
   /** On demand only. Never persist owner previews or plaintext credentials in the query cache. */
+  /** Ephemeral and audience-bound. No customer payload or provider grant in durable client storage. */
+  supportDesk<T>(
+    orgId: string,
+    segments: readonly string[],
+    options?: Pick<import("./http").RequestOptions, "method" | "json" | "query" | "signal">,
+  ): Promise<T>;
   configuration<T>(
     orgId: string,
     segments: readonly string[],
@@ -2541,6 +2547,7 @@ export interface ApiClient {
   };
   /** Boards and widgets (ADR 0135). */
   dashboards: DashboardsApi;
+  supportInbox?: ReturnType<typeof import("./support-inbox").createSupportApi>;
   forum?: ReturnType<typeof import("./forum").createForumApi>;
   /** An alerts channel's rules (ADR 0308). */
   alerts?: ReturnType<typeof import("./alerts").createAlertsApi>;

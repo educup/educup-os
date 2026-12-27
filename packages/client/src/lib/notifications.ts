@@ -490,7 +490,18 @@ export const isCardAsk = (n: Pick<AppNotification, "kind" | "source">) =>
   n.kind === "change_request" && CARD_ASKS.includes(n.source.action ?? "");
 
 /** Where "Abrir" goes (the app's routes). */
+/** A support push carries opaque route keys only. Fetch the latest authorized version after navigation. */
+export function supportDestination(source: { supportConnection?: unknown; supportCase?: unknown }) {
+  const { supportConnection: account, supportCase: id } = source;
+  return typeof account === "string" &&
+    /^[a-z0-9_-]{1,64}$/i.test(account) &&
+    typeof id === "string" &&
+    /^(?:ticket:)?[a-z0-9_-]{1,120}$/i.test(id)
+    ? { account, case: id }
+    : null;
+}
 export type OpenTarget =
+  | { to: "/org/$orgId/support"; search: { account: string; case: string } }
   | { to: "/org/$orgId/threads/$threadId"; params: { threadId: string }; search?: { m: string } }
   | { to: "/org/$orgId/c/$channelId"; params: { channelId: string }; search?: { m: string } }
   | { to: "/org/$orgId/dm/agent/$agentId"; params: { agentId: string }; search?: { m: string } }
@@ -566,6 +577,8 @@ export const WIDGET_NOTICES: ReadonlySet<NotificationKind> = new Set<Notificatio
  */
 export function openTarget(n: AppNotification): OpenTarget | null {
   const s = n.source;
+  const support = n.kind === "alert" && supportDestination(s);
+  if (support) return { to: "/org/$orgId/support", search: support };
   // At the message itself: paged in, scrolled to and lit (`?m=`).
   const at = s.messageId ? { search: { m: s.messageId } } : {};
   if (n.kind === "approval")

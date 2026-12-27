@@ -114,6 +114,7 @@ import {
   sweepFileUploads,
   sweepLiveActivityChannels,
   sweepPlugins,
+  sweepSupportDeadlines,
   sweepSupportRequests,
   sweepWidgetDrafts,
   sweptBefore,
@@ -789,6 +790,21 @@ export function startWorkers(deps: WorkerDeps) {
       log.info("workspace deletions due", { due, accounts, resets });
       void ticks.get("outbox")?.();
     }
+  });
+
+  if (deps.connectors) {
+    const support = { ...deps.connectors, pubsub: deps.pubsub };
+    every("support-reconcile", 5000, async () => {
+      const { supportDesk } = await import("@agenteschat/engine");
+      await supportDesk.runSupportSync(support);
+    });
+    every("support-expiry", 3600000, async () => {
+      const { supportDesk } = await import("@agenteschat/engine");
+      await supportDesk.expireSupport(support);
+    });
+  }
+  every("support-deadlines", 60_000, async () => {
+    await sweepSupportDeadlines(db, deps.pubsub);
   });
 
   every("approvals", WORKER_INTERVALS_MS.approvals, async () => {

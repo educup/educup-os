@@ -640,3 +640,20 @@ describe("the service worker", () => {
     expect(sw.opened).toEqual([`/org/${ORG}/notifications`]);
   });
 });
+
+test("a support alert opens the authorized account and exact ticket, never arbitrary push content", () => {
+  const data = { kind: "alert", orgId: "org", notificationId: "n", supportConnection: "i1", supportCase: "ticket:675" };
+  const push = pushOpenDataOf({ ...data, text: "private" });
+  expect(push).toEqual(data);
+  const target = { to: "/org/$orgId/support", search: { account: "i1", case: "ticket:675" } } as const;
+  if (!push) throw Error("Missing support destination");
+  expect(fallbackTarget(push)).toEqual(target);
+  expect(
+    openTarget({
+      kind: "alert",
+      source: { supportConnection: data.supportConnection, supportCase: data.supportCase },
+    } as AppNotification),
+  ).toEqual(target);
+  expect(pushOpenDataOf({ ...data, supportCase: "case?path=/private" })).not.toHaveProperty("supportCase");
+  expect(pushOpenDataOf({ ...data, kind: "mention" })).not.toHaveProperty("supportConnection");
+});

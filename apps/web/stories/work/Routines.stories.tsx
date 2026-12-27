@@ -10,7 +10,10 @@ import { allowHabits, SCRIPT_RUNS, SCRIPTED, scripted } from "./routine-script";
 const meta = {
   title: "Web/Work/Routines",
   parameters: {
-    covers: { route: "/org/$orgId/routines", files: ["pages/RoutinesPage.tsx", "components/ChatRoutineFilters.tsx"] },
+    covers: {
+      route: "/org/$orgId/routines",
+      files: ["pages/RoutinesPage.tsx", "components/ChatRoutineFilters.tsx", "components/routine-bits.tsx"],
+    },
   },
 } satisfies Meta;
 export default meta;

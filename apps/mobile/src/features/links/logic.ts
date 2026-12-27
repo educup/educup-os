@@ -1,6 +1,6 @@
 import type { AiStatus, AppNotification, NotificationKind, NotificationSource, RecentPlace } from "@agenteschat/client";
 import { APP_PAGES } from "@agenteschat/client/lib/app-pages";
-import { openTarget, ROUTINE_TROUBLE, targetPath } from "@agenteschat/client/lib/notifications";
+import { openTarget, ROUTINE_TROUBLE, supportDestination, targetPath } from "@agenteschat/client/lib/notifications";
 import { STILL_HERE_KIND } from "../calls/logic";
 import { deviceHref, deviceNoticeOf } from "../devices/logic";
 import { isSafeId } from "../shared/logic";
@@ -45,6 +45,7 @@ export type AppHref =
   | `/consultation/${string}?channel=${string}`
   | "/routines"
   | "/issues"
+  | `/support?account=${string}&case=${string}`
   | "/connectors"
   | `/connectors/tools?id=${string}`
   | "/me/members"
@@ -146,6 +147,8 @@ export interface PushPayload {
   threadId?: unknown;
   messageId?: unknown;
   dmId?: unknown;
+  supportConnection?: unknown;
+  supportCase?: unknown;
   approvalId?: unknown;
   missionId?: unknown;
   handoffId?: unknown;
@@ -187,6 +190,11 @@ const PUSH_IDS = [
 /** A push as the notification it names, from the ids it carried (checked), so it opens where its inbox row opens. */
 export function pushAsNotification(p: PushPayload): Pick<AppNotification, "kind" | "source" | "actors" | "latest"> {
   const source: NotificationSource = {};
+  const support = p.kind === "alert" && supportDestination(p);
+  if (support) {
+    source.supportConnection = support.account;
+    source.supportCase = support.case;
+  }
   for (const key of PUSH_IDS) {
     const v = p[key];
     // `phoneId` and `requestId` aren't in the shared type yet: device notifications carry them.
@@ -308,6 +316,8 @@ export function notificationHref(
   at: "message" | "end" = "message",
 ): AppHref | null {
   const s = n.source;
+  const support = n.kind === "alert" && supportDestination(s);
+  if (support) return `/support?account=${support.account}&case=${encodeURIComponent(support.case)}`;
   if (n.kind === "computer_ready") return computerReadyHref(ai);
   // A routine that now runs as a script (ADR 0317) opens too, where its screen says it with "Voltar ao agente".
   if (

@@ -13610,6 +13610,15 @@ export const ptBR = {
       save: "Salvar",
     },
   },
+  supportInbox: {
+    title: "Suporte",
+    note: "Nota interna",
+    message: "Mensagem",
+    event: "Atividade",
+    empty: "Nenhuma conversa visível",
+    snoozed: "Adiada",
+    pending: "Pendente",
+  },
   skills: {
     configurationSources: "Fontes de configuração",
     installStep: { fetching: "Baixando a skill…", reading: "Lendo os arquivos…", saving: "Salvando na biblioteca…" },

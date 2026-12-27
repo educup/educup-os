@@ -41,6 +41,7 @@ import { accountActions, headerNamesText, whoUsesValue } from "./logic";
 import { connectorsHref } from "./nav";
 import { Problem } from "./Problem";
 import { RoutineRow } from "./RoutineRow";
+import { SupportQueue } from "./SupportQueue";
 import { RefreshToolsRow } from "./ToolReview";
 import { openTools } from "./ToolsScreen";
 
@@ -269,6 +270,9 @@ function Connection({ id }: { id: string }) {
             />
             {routine ? <RoutineRow item={item} /> : null}
           </GroupedList>
+          {(item.def?.id === "intercom" || item.def?.id === "intercom-eu") && !item.ownerUserId && me ? (
+            <SupportQueue key={item.id} orgId={orgId} userId={me} connectionId={item.id} />
+          ) : null}
           {item.custom && accountUnchecked([item.server]) ? (
             <GroupedFooter>{t("connectFlow.replaceUnchecked")}</GroupedFooter>
           ) : null}

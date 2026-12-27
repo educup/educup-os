@@ -289,6 +289,9 @@ function MePage() {
         onPress={() => open("/connectors/store")}
       />
     ),
+    support: can(org.org, "read") ? (
+      <GroupedRow key="support" icon="inbox" label={t("supportInbox.title")} chevron onPress={() => open("/support")} />
+    ) : null,
     skills: can(org.org, "read") ? (
       <GroupedRow
         key="skills"

@@ -33,6 +33,7 @@ import { noticePrefsOf, notificationAlertsOn, readNoticePrefs } from "./notice-p
 import { listMemberships, requirePermission } from "./organizations";
 import { enqueuePush, mayHavePushDevice, planResetAhead, pushWorthy } from "./push";
 import { routinePlanWaits } from "./routine-plan-waits";
+import { supportNoticeVisible } from "./support-visibility";
 import type { ApprovalOrigin } from "./tools/run-policy";
 
 const { channels, messages, notifications, organizationMembers, routines, threads } = schema;
@@ -452,6 +453,9 @@ export interface NotificationActor {
 export interface NotificationSource {
   /** The channel, separate from label which can be replaced with a thread title. */
   channelName?: string;
+  supportConnection?: string;
+  supportCase?: string;
+  supportVersion?: number;
   channelId?: string;
   threadId?: string;
   messageId?: string;
@@ -1040,7 +1044,7 @@ export async function notifyMember(
       const [open] = await committed.db
         .select({ id: notifications.id })
         .from(notifications)
-        .where(and(eq(notifications.id, row.id), isNull(notifications.doneAt)));
+        .where(and(eq(notifications.id, row.id), supportNoticeVisible(), isNull(notifications.doneAt)));
       if (!open) return;
     }
     const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
@@ -1797,11 +1801,11 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
   const users = new Map<string, string>();
   for (const woke of rows) {
     users.set(`${woke.orgId}:${woke.userId}`, woke.orgId);
-    if (woke.kind === "approval") {
+    if (woke.kind === "approval" || woke.groupKey.startsWith("support:")) {
       const [still] = await deps.db
         .select({ id: notifications.id })
         .from(notifications)
-        .where(and(eq(notifications.id, woke.id), stillDecides(woke.orgId, woke.userId)));
+        .where(and(eq(notifications.id, woke.id), supportNoticeVisible(), stillDecides(woke.orgId, woke.userId)));
       if (!still) continue;
     }
     const r = woke.readAt ? await unreadAgain(deps.db, woke) : woke;
@@ -1848,6 +1852,7 @@ function visible(orgId: string | string[], userId: string, now: Date): SQL {
     eq(notifications.userId, userId),
     isNull(notifications.doneAt),
     or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
+    supportNoticeVisible(),
     stillDecides(Array.isArray(orgId) ? sql`${notifications.orgId}` : orgId, userId),
   ) as SQL;
 }
@@ -1899,6 +1904,7 @@ function doneByMe(orgId: string, userId: string, now: Date): SQL {
   return and(
     eq(notifications.orgId, orgId),
     eq(notifications.userId, userId),
+    supportNoticeVisible(),
     eq(notifications.doneByUser, true),
     gte(notifications.doneAt, new Date(now.getTime() - DONE_KEPT_MS)),
   ) as SQL;
@@ -2000,6 +2006,7 @@ export async function listNotifications(
                     eq(notifications.userId, userId),
                     isNull(notifications.doneAt),
                     gt(notifications.snoozedUntil, now),
+                    supportNoticeVisible(),
                     stillDecides(orgId, userId),
                   )
                 : visible(orgId, userId, now),
@@ -2149,6 +2156,7 @@ async function mine(deps: NotificationDeps, userId: string, orgId: string, id: s
         eq(notifications.id, id),
         eq(notifications.orgId, orgId),
         eq(notifications.userId, userId),
+        supportNoticeVisible(),
         stillDecides(orgId, userId),
       ),
     );

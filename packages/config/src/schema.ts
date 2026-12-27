@@ -949,6 +949,31 @@ export const envVars = {
     description: "agentes.chat's own servers: the least a workspace's limit above may be, however few its members.",
     section: "Chat",
   },
+  SUPPORT_INTERCOM_CLIENT_ID: {
+    schema: z.string().optional(),
+    description:
+      "OAuth app ID for native Support. Set the Intercom redirect URL to {PUBLIC_URL}/api/app/support/oauth/callback. This app is separate from the MCP connector.",
+    section: "Connectors",
+  },
+  SUPPORT_INTERCOM_CLIENT_SECRET: {
+    schema: z.string().optional(),
+    description: "Private OAuth and webhook signing secret for the native Support integration.",
+    section: "Connectors",
+    secret: true,
+  },
+  SUPPORT_INTERCOM_WORKSPACE: {
+    schema: z.string().uuid().optional(),
+    description:
+      "Self-hosted workspace UUID allowed to attach the server's private Intercom installation. Leave unset for OAuth only.",
+    section: "Connectors",
+  },
+  SUPPORT_INTERCOM_PRIVATE_TOKEN: {
+    schema: z.string().optional(),
+    description:
+      "An operator-provisioned Intercom private app token for SUPPORT_INTERCOM_WORKSPACE. Keep it on the server.",
+    section: "Connectors",
+    secret: true,
+  },
   CONNECTOR_GITHUB_CLIENT_ID: {
     schema: z.string().optional(),
     description:

@@ -1,0 +1,238 @@
+import { expect, test } from "bun:test";
+import { eq, schema } from "@agenteschat/db";
+import { createRole, setMemberRoles } from "../src";
+import { CALLER_META_KEY, type McpConnect, type McpTool } from "../src/connectors/mcp";
+import {
+  assist,
+  casePanels,
+  configurePanels,
+  decidePanel,
+  inspectDecision,
+  panelActivity,
+  panelCatalog,
+  readPanel,
+  reviewPanel,
+} from "../src/support-desk";
+import { supportFixture } from "./support-desk.fixture";
+
+async function installed(ai = false) {
+  const fixture = await supportFixture(ai ? "Ready for a human review.\n[REQUEST REVIEW]" : undefined);
+  const { f, deps, actor, second, policy, activate, sync } = fixture;
+  const role = await createRole(f.db, actor.userId, actor.orgId, { name: "Verify deliveries" });
+  await setMemberRoles(f.db, actor.userId, actor.orgId, second.userId, [role.id]);
+  const connectorId = crypto.randomUUID();
+  await f.db.insert(schema.connectorConnections).values({
+    orgId: actor.orgId,
+    id: connectorId,
+    connector: "custom:" + connectorId,
+    label: "Student records",
+    toolPrefix: "records",
+    serverUrl: "https://records.example.com/mcp",
+    authType: "none",
+  });
+  const uri = "ui://courses/profile/v1";
+  const schemaIn = { type: "object", required: ["external_id"], properties: { external_id: { type: "string" } } };
+  const list: McpTool[] = [
+    { name: "view", readOnlyHint: true, inputSchema: schemaIn, ui: { resourceUri: uri, model: false, app: true } },
+    { name: "summary", readOnlyHint: true, inputSchema: schemaIn },
+    { name: "hidden", readOnlyHint: true, inputSchema: schemaIn, ui: { model: true, app: false } },
+    { name: "resend", readOnlyHint: false, inputSchema: schemaIn, ui: { model: true, app: true } },
+  ];
+  const stats = {
+    opened: 0,
+    closed: 0,
+    writes: 0,
+    fail: false,
+    called: [] as string[],
+    hold: undefined as (() => Promise<void>) | undefined,
+  };
+  const connect: McpConnect = async (connection) => {
+    expect(connection.serverUrl).toBe("https://records.example.com/mcp");
+    stats.opened++;
+    return {
+      listTools: async () => [],
+      panel: {
+        list: async () => list,
+        read: async (id) => {
+          expect(id).toBe(uri);
+          return "<html><body>Profile</body></html>";
+        },
+      },
+      async callTool(name, args, meta) {
+        stats.called.push(name);
+        expect(args).toEqual({ external_id: "person-42" });
+        expect(typeof meta?.[CALLER_META_KEY]).toBe("string");
+        if (name === "resend") {
+          stats.writes++;
+          if (stats.fail) throw new Error("Acknowledgement lost");
+        }
+        await stats.hold?.();
+        return {
+          content: "private text",
+          isError: false,
+          structuredContent: { plan: "Pro", internal: "private", detail: { private: 42 } },
+        };
+      },
+      async close() {
+        stats.closed++;
+      },
+    };
+  };
+  deps.panelConnect = connect;
+  deps.callerIdentity = new Map([["records.example.com", crypto.randomUUID()]]);
+  const options = {
+    entry: "view",
+    tools: ["view", "summary", "resend"].map((name) => ({
+      name,
+      mode: name === "resend" ? "review" : "read",
+      input: { external_id: "external" },
+      reviewers: name === "resend" ? [role.id] : [],
+    })),
+    fields: ["plan", "detail"],
+  };
+  const patch = { connectorId, name: "Profile", enabled: true, revision: 0, options };
+  const [p] = (await configurePanels(deps, actor, [patch])).changed;
+  if (!p) throw new Error("Missing installation");
+  Object.assign(policy.settings, { panels: [p.id], ...(ai ? { assistantId: f.agent.id } : {}) });
+  if (ai) deps.gateway = f.gateway;
+  await activate();
+  await sync();
+  const subject = { ...actor, externalId: "101", version: 1 };
+  const reviewer = { ...subject, userId: second.userId };
+  const review = async () => reviewPanel(deps, subject, { panelId: p.id, revision: p.revision, tool: "resend" });
+  const request = async () => decidePanel(deps, subject, { step: "request", token: (await review()).token });
+  return { ...fixture, role, subject, reviewer, p, request, review, stats, list, patch, connectorId };
+}
+test("only mapped fields cross the MCP boundary, resources and callbacks respect the live installation and delayed results are dropped", async () => {
+  const { f, actor, second, outsider, deps, subject, p, list, stats, close, patch, connectorId } = await installed();
+  try {
+    expect((await panelCatalog(deps, actor, connectorId)).tools?.length).toBe(4);
+    await expect(panelCatalog(deps, second)).rejects.toThrow();
+    await expect(casePanels(deps, { ...subject, userId: outsider.userId })).rejects.toThrow();
+    expect((await casePanels(deps, subject))[0]?.tools.length).toBe(3);
+    const open = await readPanel(deps, subject, p.id, 1);
+    expect(open.html).toContain("Profile");
+    expect(open.input).toEqual({ external_id: "person-42" });
+    expect(open.result).toEqual({ content: "", data: { plan: "Pro" } });
+    expect((await readPanel(deps, subject, p.id, 1, "summary")).html).toBeUndefined();
+    await expect(readPanel(deps, subject, p.id, 1, "hidden")).rejects.toThrow();
+    await expect(readPanel(deps, subject, p.id, 1, "resend")).rejects.toThrow();
+    await expect(readPanel(deps, { ...subject, connectionId: crypto.randomUUID() }, p.id, 1)).rejects.toThrow();
+    expect(stats.writes).toBe(0);
+    if (!list[0]) throw new Error();
+    list[0].readOnlyHint = false;
+    await expect(readPanel(deps, subject, p.id, 1)).rejects.toThrow();
+    list[0].readOnlyHint = true;
+    await expect(
+      configurePanels(deps, actor, [
+        {
+          ...patch,
+          options: {
+            ...patch.options,
+            tools: [...patch.options.tools, { name: "hidden", mode: "read", input: { external_id: "external" } }],
+          },
+        },
+      ]),
+    ).rejects.toThrow();
+    stats.hold = async () => {
+      await f.db.update(schema.supportPanels).set({ enabled: false }).where(eq(schema.supportPanels.id, p.id));
+    };
+    await expect(readPanel(deps, subject, p.id, 1)).rejects.toThrow();
+    expect(stats.opened).toBe(stats.closed);
+    expect(stats.called).toEqual(["view", "summary", "view"]);
+  } finally {
+    await close();
+  }
+});
+test("a proposed effect requires an independent reviewer and a single claim, even if two tabs execute", async () => {
+  const { f, role, subject, reviewer, request, review, deps, stats, close } = await installed();
+  try {
+    const preview = await review();
+    expect(preview.arguments).toEqual({ external_id: "person-42" });
+    const first = await decidePanel(deps, subject, { step: "request", token: preview.token });
+    await expect(decidePanel(deps, subject, { step: "request", token: preview.token })).rejects.toThrow();
+    await expect(request()).rejects.toThrow();
+    expect((await panelActivity(deps, reviewer))[0]?.mine).toBe(false);
+    expect((await inspectDecision(deps, reviewer, first.id)).arguments).toEqual(preview.arguments);
+    await expect(decidePanel(deps, subject, { step: "approve", id: first.id })).rejects.toThrow();
+    await expect(decidePanel(deps, subject, { step: "execute", id: first.id })).rejects.toThrow();
+    await decidePanel(deps, reviewer, { step: "approve", id: first.id });
+    await setMemberRoles(f.db, subject.userId, subject.orgId, reviewer.userId, []);
+    await expect(decidePanel(deps, subject, { step: "execute", id: first.id })).rejects.toThrow();
+    expect(stats.writes).toBe(0);
+    await decidePanel(deps, subject, { step: "cancel", id: first.id });
+    const next = await request();
+
+    await setMemberRoles(f.db, subject.userId, subject.orgId, reviewer.userId, [role.id]);
+    await decidePanel(deps, reviewer, { step: "approve", id: next.id });
+    const run = () => decidePanel(deps, subject, { step: "execute", id: next.id });
+    const results = await Promise.allSettled([run(), run()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(stats.writes).toBe(1);
+    await expect(request()).rejects.toThrow();
+    expect(stats.opened).toBe(stats.closed);
+    const audit = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.targetId, next.id));
+    expect(audit.map((r) => r.action).sort()).toEqual(["panel.approved", "panel.claimed", "panel.requested"]);
+    expect(JSON.stringify(audit)).not.toContain("person-42");
+  } finally {
+    await close();
+  }
+});
+
+test("assistant proposals require scope and model visibility, omit internal notes and claim the same operation as manual review", async () => {
+  const { f, subject, reviewer, request, deps, stats, list, remote, p, close, connectorId } = await installed(true);
+  try {
+    const ask = () =>
+      assist(deps, subject, {
+        task: "suggest",
+        text: "Resend my receipt",
+        shareContext: true,
+        language: "es",
+        panel: { id: p.id, tool: "resend" },
+      });
+    await expect(ask()).rejects.toThrow();
+    await f.db.insert(schema.agentScopes).values({
+      orgId: subject.orgId,
+      agentId: f.agent.id,
+      connectionId: connectorId,
+      scope: `custom:${connectorId}:write`,
+    });
+    const write = list.find((t) => t.name === "resend");
+    if (!write) throw new Error();
+    write.ui = { app: true, model: false };
+    await expect(ask()).rejects.toThrow();
+    write.ui = { app: true, model: true };
+    remote.parts.push(
+      { id: "200", part_type: "note", body: "private operator note", author: { type: "admin" } },
+      { id: "201", part_type: "comment", body: "redacted body", redacted: true, author: { type: "user" } },
+    );
+    const result = await ask();
+    expect(result.proposal).toBeTruthy();
+    const prompt = JSON.stringify(f.provider.calls[0]?.request.messages);
+    expect(prompt).toContain("Help with my order");
+    expect(prompt).not.toContain("private operator note");
+    expect(prompt).not.toContain("redacted body");
+    expect(prompt).not.toContain("person-42");
+    expect(stats.writes).toBe(0);
+    const preview = await reviewPanel(deps, subject, {
+      panelId: p.id,
+      revision: p.revision,
+      tool: "resend",
+      proposal: result.proposal,
+    });
+    expect(preview.assistantId).toBe(f.agent.id);
+    const { id } = await decidePanel(deps, subject, { step: "request", token: preview.token });
+    await expect(request()).rejects.toThrow();
+    await decidePanel(deps, reviewer, { step: "approve", id });
+    stats.fail = true;
+    expect((await decidePanel(deps, subject, { step: "execute", id })).state).toBe("uncertain");
+    await expect(request()).rejects.toThrow();
+    expect(stats.writes).toBe(1);
+    expect(remote.writes).toHaveLength(0);
+    await f.db.update(schema.agents).set({ operatorHoldAt: new Date() }).where(eq(schema.agents.id, f.agent.id));
+    await expect(ask()).rejects.toThrow();
+    expect((await readPanel(deps, subject, p.id, 1)).result.data).toEqual({ plan: "Pro" });
+  } finally {
+    await close();
+  }
+});

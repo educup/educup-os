@@ -2179,6 +2179,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     return budget > 0 ? Math.round((spent / budget) * 1000) / 10 : 0;
   };
   return {
+    supportDesk: async <T>(_orgId: string, segments: readonly string[]) => {
+      if (segments.length) throw new Error("Missing support account");
+      return { items: [], manage: false, oauth: false, privateInstall: false } as T;
+    },
     configuration: async () => ({ sources: [], available: true, canManageWorkspace: false }) as never,
     moderation: {
       report: async () => {},

@@ -1,0 +1,353 @@
+import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk";
+import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
+import {
+  type Contact,
+  type Details,
+  type Links,
+  type Receipt,
+  type Reference,
+  type Target,
+  type Task,
+  tasks,
+} from "@agenteschat/client/lib/support-types";
+import { Button, Disclosure } from "@agenteschat/ui";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import {
+  Alert,
+  Bar,
+  Check,
+  Choice,
+  External,
+  Line,
+  Modal,
+  options,
+  Stack,
+  useAction,
+  useLabels,
+  Values,
+} from "./common";
+import { Panels } from "./Panels";
+
+const parts = ["contact", "details", "related", "links", "panels", "history"] as const;
+type Section = (typeof parts)[number];
+type Props = {
+  item: OpenCase;
+  details: Details;
+  open: (v: Target) => void;
+  task?: Task;
+  changeTask: (t: Task) => void;
+  translated: string;
+  compose: (v: string) => void;
+  draft: string;
+  escalate: () => void;
+  articles: () => void;
+};
+export function CaseDetails(props: Props) {
+  const { item, details: d, task, open, escalate, articles } = props;
+  const { l, show, time } = useLabels();
+  const { queue: q } = item;
+  const { layout, account } = q;
+  const { error, run, busy } = useAction();
+  const [edit, configure] = useState(false);
+  const order = Array.from(
+    new Set([...layout.sections.filter((k): k is Section => parts.includes(k as Section)), ...parts]),
+  );
+  const enabled = (key: Section) =>
+    key === "panels"
+      ? account.policy?.grants.includes("panels")
+      : key !== "contact" || account.policy?.grants.includes("contacts");
+  const move = (row: Section, by: number) => {
+    const pos = order.indexOf(row);
+    const sections = order.slice();
+    sections.splice(pos, 1);
+    sections.splice(pos + by, 0, row);
+    void run(() => q.changeLayout({ ...layout, sections }));
+  };
+  if (task) return <Assistant key={task + ":" + props.translated} {...props} task={task} />;
+  return (
+    <Stack>
+      <Bar>
+        <External url={d.url}>{l("openExternal")}</External>
+        <Button size="sm" variant="link" onClick={() => configure(!edit)}>
+          {l("layout")}
+        </Button>
+        <Button size="sm" variant="link" onClick={articles}>
+          {l("articles")}
+        </Button>
+      </Bar>
+      {edit &&
+        order.map((k, i) =>
+          enabled(k) ? (
+            <div key={k}>
+              <Check
+                title={l(k)}
+                checked={!layout.hidden.includes(k)}
+                disabled={busy}
+                change={(on) =>
+                  void run(() =>
+                    q.changeLayout({
+                      ...layout,
+                      hidden: on ? layout.hidden.filter((v) => v !== k) : [...layout.hidden, k],
+                    }),
+                  )
+                }
+              />
+              <Bar>
+                <Button disabled={busy || !i} onClick={() => move(k, -1)} size="sm">
+                  {l("moveUp")}
+                </Button>
+                <Button disabled={busy || i === order.length - 1} onClick={() => move(k, 1)} size="sm">
+                  {l("moveDown")}
+                </Button>
+              </Bar>
+            </div>
+          ) : null,
+        )}
+      <Alert value={error} />
+      {order
+        .filter((k) => enabled(k) && !layout.hidden.includes(k))
+        .map((k) => (
+          <section className="sd-group" key={k}>
+            <h2>{l(k)}</h2>
+            {k === "details" && (
+              <>
+                <Values
+                  values={{
+                    state: show(d.state),
+                    priority: d.priority,
+                    sla: d.slaName || d.sla,
+                    until: d.slaDueAt ? time(d.slaDueAt) : undefined,
+                    start: time(d.created),
+                    latest: time(d.updated),
+                    snoozeTime: d.snooze ? time(d.snooze) : undefined,
+                    waitTime: d.waiting ? time(d.waiting) : undefined,
+                    channel: d.channel,
+                    ai: d.aiOutcome,
+                  }}
+                />
+                {d.ticket && <Values values={d.ticket} />}
+                <p>{d.tags.map((t) => t.name).join(" · ")}</p>
+                <Values values={d.attributes} />
+              </>
+            )}
+            {k === "contact" &&
+              (d.contacts.length ? (
+                d.contacts.map((id) => <Customer key={id} item={item} id={id} />)
+              ) : (
+                <small>{l("empty")}</small>
+              ))}
+            {k === "related" &&
+              (d.related.length ? (
+                d.related.map((r) => (
+                  <Button variant="ghost" key={r.externalId} onClick={() => open(r)}>
+                    {r.linked ? "↗ " : ""}
+                    {r.title} · {show(r.state)}
+                  </Button>
+                ))
+              ) : (
+                <small>{l("empty")}</small>
+              ))}
+            {k === "history" && <History item={item} url={d.url} />}
+            {k === "panels" && <Panels item={item} />}
+            {k === "links" && <References item={item} escalate={escalate} />}
+          </section>
+        ))}
+    </Stack>
+  );
+}
+function Customer({ item, id }: { item: OpenCase; id: string }) {
+  const { l, time, message, show } = useLabels();
+  const { data, error } = useCaseRead<Contact>(item, "contact", { contact: id });
+  if (error) return <Alert value={message(error)} />;
+  if (!data) return <small>{l("loading")}</small>;
+  const { card, notes, segments } = data;
+  if (card.state !== "ready") return <small>{show(card.state)}</small>;
+  const { value } = card;
+  return (
+    <Stack>
+      <strong>{value.name || value.externalId}</strong>
+      <Values values={{ email: value.email, phone: value.phone, externalId: value.external }} />
+      {value.location && <Values values={value.location} />}
+      {value.attributes && <Values values={value.attributes} />}
+      <small>{value.tags.map((t) => t.name).join(" · ")}</small>
+      {segments && (
+        <p>
+          {l("segments")} ·{" "}
+          {segments.state !== "ready"
+            ? show(segments.state)
+            : segments.value.map((t) => t.name).join(", ") || l("empty")}
+        </p>
+      )}
+      {notes && (
+        <Disclosure summary={l("contactNotes")}>
+          {notes.state === "ready"
+            ? notes.value.map((n) => (
+                <p className="sd-copy" key={n.id}>
+                  {time(n.at)} · {n.body}
+                </p>
+              ))
+            : show(notes.state)}
+        </Disclosure>
+      )}
+    </Stack>
+  );
+}
+function History({ item, url }: { item: OpenCase; url: string }) {
+  const { l, message, show, time } = useLabels();
+  const audit = useCaseRead<Receipt[]>(item, "history");
+  const [choice, choose] = useState<Receipt>();
+  const { run, busy, error } = useAction();
+  const reconcile = (confirmed: boolean) =>
+    void run(async () => {
+      if (!choice) return;
+      await item.api.post("reconcile", { id: choice.id, confirmed }, item.query);
+      choose(undefined);
+      await audit.refetch();
+    });
+  if (audit.isError) return <Alert value={message(audit.error)} />;
+  return (
+    <Stack>
+      <Button size="sm" variant="link" onClick={() => void audit.refetch()}>
+        {l("refresh")}
+      </Button>
+      {!audit.data?.length && <small>{l(audit.isPending ? "loading" : "empty")}</small>}
+      {audit.data?.map((r) => (
+        <div key={r.id}>
+          <strong>
+            {show(r.action)} · {show(r.state)}
+          </strong>
+          <small>
+            {r.senderId} · {time(r.updatedAt)} · {r.providerId ?? r.reason}
+          </small>
+          {r.state === "uncertain" && r.actor === item.queue.userId && (
+            <Button size="sm" onClick={() => choose(r)}>
+              {l("verify")}
+            </Button>
+          )}
+        </div>
+      ))}
+      {choice && (
+        <Modal
+          title={l("verify")}
+          close={() => choose(undefined)}
+          actions={
+            <>
+              <Button disabled={busy} onClick={() => reconcile(false)}>
+                {l("absent")}
+              </Button>
+              <Button disabled={busy} onClick={() => reconcile(true)}>
+                {l("observed")}
+              </Button>
+            </>
+          }
+        >
+          <p>{l("uncertain")}</p>
+          <External url={url}>{l("openExternal")}</External>
+          <Values
+            values={{ id: choice.id, operator: choice.senderId, tools: choice.action, date: time(choice.updatedAt) }}
+          />
+          <Alert value={error} />
+        </Modal>
+      )}
+    </Stack>
+  );
+}
+function Destination({ r, orgId }: { r: Reference; orgId: string }) {
+  if (r.url) return <External url={r.url}>{r.name}</External>;
+  if (r.channelId)
+    return (
+      <Link to="/org/$orgId/c/$channelId" params={{ orgId, channelId: r.channelId }} search={{ m: r.id }}>
+        {r.name}
+      </Link>
+    );
+  if (r.type === "task" && r.number)
+    return (
+      <Link to="/org/$orgId/issues/$number" params={{ orgId, number: String(r.number) }}>
+        {r.name}
+      </Link>
+    );
+  if (r.type === "file")
+    return (
+      <Link to="/org/$orgId/drive/$fileId" params={{ orgId, fileId: r.id }}>
+        {r.name}
+      </Link>
+    );
+  if (r.type === "wiki")
+    return (
+      <Link to="/org/$orgId/wiki/$slug" params={{ orgId, slug: r.id }}>
+        {r.name}
+      </Link>
+    );
+  if (r.type === "mission")
+    return (
+      <Link to="/org/$orgId/missions" params={{ orgId }}>
+        {r.name}
+      </Link>
+    );
+  return <span>{r.name}</span>;
+}
+function References({ item, escalate }: { item: OpenCase; escalate: () => void }) {
+  const { data, error } = useCaseRead<Links>(item, "links");
+  const { message, l, show } = useLabels();
+  if (error) return <Alert value={message(error)} />;
+  return (
+    <Stack>
+      {data?.links.map((r) => (
+        <div key={r.type + r.id}>
+          {show(r.type)} · <Destination r={r} orgId={item.queue.orgId} />
+        </div>
+      ))}
+      {!data?.links.length && <small>{l("empty")}</small>}
+      {item.queue.account.policy?.grants.includes("share") && (
+        <Button size="sm" onClick={escalate}>
+          {l("escalate")}
+        </Button>
+      )}
+    </Stack>
+  );
+}
+function Assistant({ item, draft, translated, task, changeTask, compose }: Props & { task: Task }) {
+  const { l, locale, show } = useLabels();
+  const [language, lang] = useState(locale);
+  const [text, write] = useState(task === "translate" ? translated : task === "improve" ? draft : "");
+  const [context, share] = useState(task !== "translate" && task !== "improve");
+  const { answer, ask, cancel, busy } = useSupportAnswer(item);
+  const { error, run } = useAction();
+  const required = !context || task === "mention" || task === "improve" || task === "translate";
+  return (
+    <Stack>
+      <strong>{l("chatInfo")}</strong>
+      <p>{l("assistantHint")}</p>
+      <Choice label={l("assistant")} items={options(tasks, l)} value={task} change={(v) => changeTask(v as Task)} />
+      <Line label={l("language")} value={language} change={lang} limit={64} />
+      <Line label={l("ask")} value={text} change={write} lines={6} limit={25000} />
+      <Check title={l("context")} checked={context} change={share} />
+      <Bar>
+        <Button
+          variant="agent"
+          disabled={busy || !language.trim() || (required && !text.trim())}
+          onClick={() => void run(() => ask({ task, text, language, shareContext: context }))}
+        >
+          {l(task)}
+        </Button>
+        {busy && <Button onClick={cancel}>{l("cancel")}</Button>}
+      </Bar>
+      <Alert value={error} />
+      {answer && (
+        <div className="sd-card">
+          <strong>
+            {answer.name} · {show(answer.task)}
+          </strong>
+          <small>
+            {l("context")} · {answer.events} {answer.clipped && l("clipped")}
+          </small>
+          <div className="sd-copy">{answer.text}</div>
+          {item.queue.account.policy?.grants.includes("reply") && (
+            <Button onClick={() => compose(answer.text)}>{l("copyReply")}</Button>
+          )}
+        </div>
+      )}
+    </Stack>
+  );
+}

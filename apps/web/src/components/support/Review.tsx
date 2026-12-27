@@ -1,0 +1,127 @@
+import type { Outcome, ReviewControl } from "@agenteschat/client/lib/support-desk";
+import type { FileToSend, Review } from "@agenteschat/client/lib/support-types";
+import { Button } from "@agenteschat/ui";
+import { useRef, useState } from "react";
+import { Bar, identified, Modal, Stack, useLabels, Values } from "./common";
+
+function Change({ entry: r }: { entry: Review }) {
+  const { l, show, time } = useLabels();
+  const { body, attachments, fields, options, kind, until, ...params } = r.action;
+  const files = attachments as FileToSend[] | undefined;
+  return (
+    <div className="sd-card" data-audience={r.audience}>
+      <strong>
+        {r.title} · {r.externalId}
+      </strong>
+      <span className="sd-audience">
+        {r.audience === "customer" ? l("replyInfo") : r.audience === "intercom" ? l("noteInfo") : show(kind)}
+      </span>
+      <div>
+        {r.workspace} · {r.channel}
+      </div>
+      <div>
+        {l("actualSender")} · {r.sender} ({r.senderId}) {r.shared && l("shared")}
+      </div>
+      {!!r.contacts.length && (
+        <div>
+          {l("recipients")} · {r.contacts.join(", ")}
+        </div>
+      )}
+      {r.destination && (
+        <div>
+          {l("destination")} · {r.destination}
+        </div>
+      )}
+      {typeof body === "string" && <div className="sd-copy">{body}</div>}
+      {Array.isArray(options) && options.map((i) => <span key={i}>{i}</span>)}
+      {identified(files ?? []).map(({ file: f, key }) => (
+        <span key={key}>
+          {f.name} · {f.type} · {Math.ceil((f.data.length * 0.75) / 1024)} KB
+        </span>
+      ))}
+      {typeof until === "number" && (
+        <span>
+          {l("until")} · {time(until)}
+        </span>
+      )}
+      <Values values={params} />
+      {!!fields && <Values values={fields as Record<string, unknown>} />}
+    </div>
+  );
+}
+export function OperationReview({
+  control: c,
+  finished,
+}: {
+  control: ReviewControl;
+  finished: (results: Outcome[], reviews: Review[]) => void;
+}) {
+  const { l, show } = useLabels();
+  const [hidden, hide] = useState<Outcome[]>();
+  const guard = useRef(false);
+  const batch = c.batch;
+  const ready = batch?.reviews ?? [];
+  const first = ready[0]?.review;
+  const action = first?.audience === "customer" ? "sendReply" : first?.audience === "intercom" ? "sendNote" : "confirm";
+  const commit = async () => {
+    if (guard.current || !batch) return;
+    guard.current = true;
+    try {
+      const results = await c.confirm();
+      if (results)
+        finished(
+          results,
+          ready.map((i) => i.review),
+        );
+    } finally {
+      guard.current = false;
+    }
+  };
+  if (c.busy)
+    return (
+      <div className="sd-pending" role="status">
+        <Bar>
+          {l("pending")}
+          <Button size="sm" onClick={c.cancel}>
+            {l("cancel")}
+          </Button>
+        </Bar>
+      </div>
+    );
+  if (batch)
+    return (
+      <Modal
+        title={l("reviewChanges") + " · " + ready.length}
+        close={c.cancel}
+        actions={
+          first ? (
+            <Button variant={first.audience === "customer" ? "primary" : "default"} onClick={() => void commit()}>
+              {l(action)} · {ready.length}
+            </Button>
+          ) : undefined
+        }
+      >
+        {ready.map(({ review }) => (
+          <Change key={review.id} entry={review} />
+        ))}
+        {batch.errors.map((r) => (
+          <p key={r.externalId} className="sd-warning">
+            {r.externalId} · {l("blocked")}
+          </p>
+        ))}
+      </Modal>
+    );
+  if (c.results.length && c.results !== hidden)
+    return (
+      <Modal title={l("history")} small close={() => hide(c.results)}>
+        <Stack>
+          {c.results.map((r) => (
+            <div key={r.externalId} className={r.state === "done" ? "sd-ok" : "sd-warning"}>
+              {r.externalId} · {show(r.state)}
+            </div>
+          ))}
+        </Stack>
+      </Modal>
+    );
+  return null;
+}

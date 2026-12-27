@@ -46,7 +46,34 @@ const QUOTA_RESET = "lifts an agent's or app's rate limits: a person resets them
 
 const SOURCE_REVIEW =
   "The owner reviews a publisher, its resources and the exact computer or agent permissions in the app (ADR 0355)";
+const SUPPORT_ADMIN =
+  "an authenticated administrator must review the account, audience and retention before changing the import (ADR 0357)";
+const SUPPORT_OPERATOR =
+  "private case state and recipients belong to the signed-in person at the Support console (ADR 0357)";
+const SUPPORT_EFFECT =
+  "external effects need the operator to review the exact subject, sender, destination and one-time request (ADR 0357)";
 const LODI_APP_ONLY: Record<string, string> = {
+  "POST /support/:connectionId/conversations/read": SUPPORT_OPERATOR,
+  "POST /support-desk/oauth": SUPPORT_OPERATOR,
+  "POST /support-desk/private": SUPPORT_ADMIN,
+  "POST /support-desk/preview": SUPPORT_ADMIN,
+  "POST /support-desk/apply": SUPPORT_ADMIN,
+  "POST /support-desk/:connectionId/remove": SUPPORT_ADMIN,
+  "POST /support-desk/:connectionId/disconnect": SUPPORT_OPERATOR,
+  "POST /support-desk/:connectionId/recover": SUPPORT_ADMIN,
+  "POST /support-desk/:connectionId/queue": SUPPORT_OPERATOR,
+  "POST /support-desk/:connectionId/preferences": SUPPORT_OPERATOR,
+  "POST /support-desk/:connectionId/read": SUPPORT_OPERATOR,
+  "POST /support-desk/:connectionId/work": SUPPORT_OPERATOR,
+  "POST /support-desk/:connectionId/review": SUPPORT_EFFECT,
+  "POST /support-desk/:connectionId/execute": SUPPORT_EFFECT,
+  "POST /support-desk/:connectionId/reconcile": SUPPORT_EFFECT,
+  "POST /support-desk/:connectionId/links/review": SUPPORT_EFFECT,
+  "POST /support-desk/:connectionId/links/apply": SUPPORT_EFFECT,
+  "POST /support-desk/:connectionId/assistant": SUPPORT_OPERATOR,
+  "POST /support-desk/:connectionId/interfaces": SUPPORT_ADMIN,
+  "POST /support-desk/:connectionId/panels/review": SUPPORT_EFFECT,
+  "POST /support-desk/:connectionId/panels/decision": SUPPORT_EFFECT,
   "POST /configuration-sources": SOURCE_REVIEW,
   "PATCH /configuration-sources/:id": SOURCE_REVIEW,
   "DELETE /configuration-sources/:id": SOURCE_REVIEW,

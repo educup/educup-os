@@ -224,14 +224,19 @@ function Settings({
         </>
       )}
       {current === "connectors" && (
-        <ConnectorsSection
-          connected={connected}
-          outcome={outcome}
-          review={review}
-          mail={mail}
-          account={account}
-          service={service}
-        />
+        <>
+          <Link className="ac-link" to="/org/$orgId/support" params={{ orgId: org.id }} search={{ settings: 1 }}>
+            {t("supportInbox.title")}
+          </Link>
+          <ConnectorsSection
+            connected={connected}
+            outcome={outcome}
+            review={review}
+            mail={mail}
+            account={account}
+            service={service}
+          />
+        </>
       )}
       {current === "storage" && <StorageSection />}
       {current === "devices" && (device ? <DevicePage path={device} /> : <DevicesSection start={connect} />)}

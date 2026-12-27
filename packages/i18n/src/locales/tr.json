@@ -1,4 +1,13 @@
 {
+  "supportInbox": {
+    "title": "Destek",
+    "note": "Dahili not",
+    "message": "Mesaj",
+    "event": "Etkinlik",
+    "empty": "Görünür konuşma yok",
+    "snoozed": "Ertelendi",
+    "pending": "Beklemede"
+  },
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Ekibin ve ajanların aynı sohbette"

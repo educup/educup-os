@@ -45,6 +45,7 @@ import type { HttpApi, OpenedWorkspace } from "./client";
 import { createForumApi } from "./forum";
 import { ApiError, createFileRequester, createRequester, enc, type TransportOptions } from "./http";
 import { createCallJoiner } from "./join-reads";
+import { createSupportApi } from "./support-inbox";
 import type {
   AccountDeletionPlan,
   AccountLoginStart,
@@ -2187,6 +2188,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       resetQuota: (orgId, agentId) =>
         request<ExternalAgentQuota>(`${org(orgId)}/external-agents/${enc(agentId)}/quota/reset`, { json: {} }),
     },
+    supportDesk: (orgId, segments, options) =>
+      request([org(orgId) + "/support-desk", ...segments.map(enc)].join("/"), options),
     configuration: (orgId, segments, options) =>
       request([org(orgId) + "/configuration-sources", ...segments.map(enc)].join("/"), options),
     skills: {
@@ -2577,6 +2580,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<ThreadInfo>(`${org(orgId)}/threads/${enc(threadId)}/${action}`, { json: {} }),
     },
     dashboards: createDashboardsApi(request),
+    supportInbox: createSupportApi(request),
     forum: createForumApi(request),
     alerts: createAlertsApi(request),
     live: createLiveApi(request, { upload: files.upload, base }),

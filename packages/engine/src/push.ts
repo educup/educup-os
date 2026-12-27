@@ -52,6 +52,7 @@ import { personalNotificationVisibleSql } from "./personal-agents/operator";
 import { type PushLocale, type PushTextInput, pushLocale, renderPush } from "./push-messages";
 import { routinePlanWaits, routineRunsOpen } from "./routine-plan-waits";
 import { accountClosed, accountInUse, readRefusal, STANDING_COLUMNS } from "./standing";
+import { supportNoticeVisible } from "./support-visibility";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 const {
@@ -724,6 +725,8 @@ async function sentMediaOf(
  * Ids only, as strings: never a label or a snippet, which the visible text already carries.
  */
 export const PUSH_PLACE_KEYS = [
+  "supportConnection",
+  "supportCase",
   "channelId",
   "threadId",
   "messageId",
@@ -961,6 +964,7 @@ export async function deliverPush(
     .where(
       and(
         eq(notifications.id, notificationId),
+        supportNoticeVisible(),
         sql`not exists (select 1 from moderation_suspensions ms where ms.org_id = ${notifications.orgId} and ms.user_id = ${notifications.userId})`,
         personalNotificationVisibleSql(sql`${notifications.userId}`),
       ),
@@ -1251,6 +1255,7 @@ export async function stalePushNotifications(
     .where(
       and(
         inArray(notifications.id, wanted),
+        supportNoticeVisible(),
         eq(notifications.userId, userId),
         isNull(notifications.readAt),
         isNull(notifications.doneAt),

@@ -1,0 +1,70 @@
+import type { Outcome, ReviewControl } from "@agenteschat/client/lib/support-desk";
+import type { Review as Entry, FileToSend } from "@agenteschat/client/lib/support-types";
+import { Fragment } from "react";
+import { Button } from "@/ui";
+import { Body, Facts, Heading, join, Notice, Stack, useAction, useLabels } from "./common";
+
+export function Review({
+  control: c,
+  finished,
+}: {
+  control: ReviewControl;
+  finished: (done: Outcome[], reviews: Entry[]) => void;
+}) {
+  const { l, time, label } = useLabels();
+  const { busy, error, run } = useAction();
+  const reviews = c.batch?.reviews.map((v) => v.review) ?? [];
+  const first = reviews[0];
+  return (
+    <Stack>
+      {c.batch ? (
+        <>
+          <Heading word="reviewChanges" />
+          {reviews.map((r) => {
+            const { kind, body, attachments, until, ...attrs } = r.action;
+            return (
+              <Fragment key={r.id}>
+                <Body>{join(label(kind), r.externalId, r.title, r.workspace, r.channel)}</Body>
+                <Body>{join(l("actualSender"), r.sender, r.senderId, r.shared && l("shared"))}</Body>
+                <Body>{join(l("recipients"), label(r.audience), r.contacts.join(", "), r.destination)}</Body>
+                {typeof body === "string" ? <Body>{body}</Body> : null}
+                {Array.isArray(attachments)
+                  ? (attachments as FileToSend[]).map((f) => (
+                      <Body key={f.name + f.data.length}>
+                        {join(f.name, f.type, Math.ceil((f.data.length * 0.75) / 1024) + " KB")}
+                      </Body>
+                    ))
+                  : null}
+                {typeof until === "number" ? <Body>{join(l("until"), time(until))}</Body> : null}
+                <Facts values={attrs} />
+              </Fragment>
+            );
+          })}
+          {first ? (
+            <Button
+              variant="primary"
+              disabled={c.busy || busy}
+              label={join(
+                l(first.audience === "customer" ? "sendReply" : first.audience === "intercom" ? "sendNote" : "confirm"),
+                reviews.length,
+              )}
+              onPress={() =>
+                void run(async () => {
+                  const done = await c.confirm();
+                  if (done) finished(done, reviews);
+                })
+              }
+            />
+          ) : null}
+        </>
+      ) : null}
+      {c.busy || c.batch ? <Button variant="text" label={l("cancel")} onPress={c.cancel} /> : null}
+      {(c.batch?.errors ?? c.results).map((v) => (
+        <Notice key={v.externalId}>
+          {join(v.externalId, label(v.state), v.code, v.receipt?.providerId, v.receipt?.reason)}
+        </Notice>
+      ))}
+      <Notice>{error}</Notice>
+    </Stack>
+  );
+}

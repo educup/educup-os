@@ -177,6 +177,8 @@ export { purgeTelegramUpdates, telegramWebhookPath } from "./connectors/native/t
 export * from "./connectors/oauth-mcp";
 export * from "./connectors/oauth-return";
 export * from "./connectors/own-client";
+export type { PanelAction } from "./connectors/panel-action";
+export { type PanelPolicy, panelApprovals } from "./connectors/panel-approvals";
 export * from "./connectors/personal";
 export * from "./connectors/pins";
 export * from "./connectors/presets";
@@ -569,6 +571,9 @@ export * from "./storage";
 export * from "./streams";
 export * from "./stretch";
 export * from "./stuck";
+export * as supportDesk from "./support-desk";
+export { supportDetail } from "./support-detail";
+export { readSupportCase, supportQueue, sweepSupportDeadlines } from "./support-inbox";
 export * from "./support-requests";
 export * from "./surfaces/approval-offer";
 export * from "./surfaces/approvals";

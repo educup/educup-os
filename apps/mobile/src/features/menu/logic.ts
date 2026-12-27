@@ -126,6 +126,7 @@ export const PLACES: Record<MenuPlace, { label: string; icon: IconName; href: st
   store: { label: "appStore.title", icon: "apps", href: "/connectors/store" },
   members: { label: "members.title", icon: "members", href: "/me/members" },
   team: { label: "team.title", icon: "members", href: "/team" },
+  support: { label: "supportInbox.title", icon: "inbox", href: "/support" },
   skills: { label: "skills.title", icon: "sparkle", href: "/settings/skills" },
   code: { label: "shell.code", icon: "code", href: "/coding" },
   wiki: { label: "wiki.title", icon: "file", href: "/wiki" },

@@ -30,6 +30,8 @@ export const MAP_FILE = join(ROOT, "packages/i18n/src/settings-map.json");
  * that isn't here and whose title isn't `t("…")` fails the test: give it a key, or list it.
  */
 const DATA_ROWS = new Set([
+  "components/SupportQueue.tsx {row.title || row.externalId}",
+  "components/SupportQueue.tsx {t(supportPart(part.type))}",
   "components/Moderation.tsx {s.name}",
   "components/NoticePrefs.tsx {m.name}",
   "components/PersonalAgentsAdmin.tsx {a.name}",
@@ -144,6 +146,8 @@ const OUTSIDE = new Set([
   "components/missions/MissionSettings.tsx",
   // Dynamic controls for a selected source in the Skills library, shared with the native client.
   "components/skills/ConfigurationDialog.tsx#Control",
+  // Live conversation rows and per-case choices in the Support inbox, outside settings.
+  "components/support/common.tsx#Check",
   "components/new-agent/NewAgentDialog.tsx",
   "components/usage/SendPicture.tsx",
   "pages/ConnectPage.tsx",

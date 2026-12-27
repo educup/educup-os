@@ -3998,6 +3998,27 @@
       "when": 1798331349354,
       "tag": "0575_educup_configuration_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 576,
+      "version": "7",
+      "when": 1798336151433,
+      "tag": "0576_educup_support_panels",
+      "breakpoints": true
+    },
+    {
+      "idx": 577,
+      "version": "7",
+      "when": 1798336243496,
+      "tag": "0577_educup_support_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 578,
+      "version": "7",
+      "when": 1798336276963,
+      "tag": "0578_educup_support_desk",
+      "breakpoints": true
     }
   ]
 }

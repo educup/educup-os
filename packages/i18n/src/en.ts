@@ -14089,6 +14089,15 @@ export const en = {
       save: "Save",
     },
   },
+  supportInbox: {
+    title: "Support",
+    note: "Internal note",
+    message: "Message",
+    event: "Activity",
+    empty: "No visible conversations",
+    snoozed: "Snoozed",
+    pending: "Pending",
+  },
   skills: {
     configurationSources: "Configuration sources",
     installStep: {

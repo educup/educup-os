@@ -12727,6 +12727,15 @@
       "save": "Guardar"
     }
   },
+  "supportInbox": {
+    "title": "Soporte",
+    "note": "Nota interna",
+    "message": "Mensaje",
+    "event": "Actividad",
+    "empty": "No hay conversaciones visibles",
+    "snoozed": "Pospuesta",
+    "pending": "Pendiente"
+  },
   "skills": {
     "configurationSources": "Fuentes de configuración",
     "installStep": {
