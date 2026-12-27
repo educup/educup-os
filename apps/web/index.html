@@ -36,7 +36,7 @@
     <!-- The boot sky's mark, before all that the script below asks for: over HTTP/1.1 it would wait behind them. -->
     <link rel="preload" href="/favicon.svg" as="image" fetchpriority="high" />
     <script>
-      // Apply the saved or system theme before the first paint (no flash).
+      // @doc Apply the saved or system theme before the first paint (no flash).
       try {
         var t = localStorage.getItem("agentes.theme");
         if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -44,17 +44,17 @@
       } catch (e) {}
     </script>
     <script>
-      // The app's own files didn't load while the boot sky is up (a deploy replaced them, the connection broke): one
-      // reload at most every 30 s, then a box that says so over the sky. main.tsx calls it too, for the language's
-      // file. The key mirrors STORAGE_KEYS.bootRetry (src/lib/storage.ts), the language rule `savedLocale()`
-      // (src/i18n/index.ts, test/locale-preload.test.ts keeps them one) and public/unavailable.html.
+      // @doc The app's own files didn't load while the boot sky is up (a deploy replaced them, the connection broke): one
+      // @doc reload at most every 30 s, then a box that says so over the sky. main.tsx calls it too, for the language's
+      // @doc file. The key mirrors STORAGE_KEYS.bootRetry (src/lib/storage.ts), the language rule `savedLocale()`
+      // @doc (src/i18n/index.ts, test/locale-preload.test.ts keeps them one) and public/unavailable.html.
       (() => {
         const KEY = "agentes.bootRetry";
         const reloaded = () => {
           try {
             if (Date.now() - Number(sessionStorage.getItem(KEY)) < 30000) return false;
             sessionStorage.setItem(KEY, String(Date.now()));
-            // Storage that keeps nothing would reload forever.
+            // @doc Storage that keeps nothing would reload forever.
             if (!sessionStorage.getItem(KEY)) return false;
           } catch {
             return false;
@@ -62,7 +62,7 @@
           location.reload();
           return true;
         };
-        // The words in every language of the app (packages/i18n/src/locale.ts), before any of its files loaded.
+        // @doc The words in every language of the app (packages/i18n/src/locale.ts), before any of its files loaded.
         const WORDS = {
           en: ["%EDUCUP_OS_NAME% didn't open", "Part of the app didn't load. Check your connection, then reload.", "Reload"],
           es: ["%EDUCUP_OS_NAME% no se abrió", "Una parte de la app no cargó. Revisa tu conexión y vuelve a cargar.", "Volver a cargar"],
@@ -87,15 +87,15 @@
         try {
           lastOrg = localStorage.getItem("agentes.lastOrg");
         } catch {}
-        // Someone who had no workspace open in this browser, at the sign-in: its words alone, not the whole language's
-        // (src/i18n/door.ts). An answer from a provider (`?error=`), another account and the desktop app say more.
+        // @doc Someone who had no workspace open in this browser, at the sign-in: its words alone, not the whole language's
+        // @doc (src/i18n/door.ts). An answer from a provider (`?error=`), another account and the desktop app say more.
         const words = (/* DOOR_FILES */ {})[language()];
         const door =
           words && !lastOrg && !window.__agentesDesktop && !document.documentElement.hasAttribute("data-unknown-host") &&
           /^\/(login\/?|signup\/?)?$/.test(place) &&
           !/[?&](?!(redirect|email|access)=)[^&]/.test(location.search || "");
         if (door) window.__agentesDoor = true;
-        // The language's file loads beside the app's own, not after it: the build fills the map (vite-locale-preload.ts).
+        // @doc The language's file loads beside the app's own, not after it: the build fills the map (vite-locale-preload.ts).
         const file = door ? words : (/* LOCALE_FILES */ {})[language()];
         if (file) {
           const link = document.createElement("link");
@@ -103,9 +103,9 @@
           link.href = file;
           document.head.append(link);
         }
-        // What the address names is asked now, not once the app has loaded, started and read its session: the app takes
-        // each answer where it would ask (src/lib/early-reads.ts). Not for an address that names an account (`?as=`):
-        // the browser may move to it first. Nor on a hostname the server doesn't know.
+        // @doc What the address names is asked now, not once the app has loaded, started and read its session: the app takes
+        // @doc each answer where it would ask (src/lib/early-reads.ts). Not for an address that names an account (`?as=`):
+        // @doc the browser may move to it first. Nor on a hostname the server doesn't know.
         if (!document.documentElement.hasAttribute("data-unknown-host") && !/[?&]as=/.test(location.search || "")) {
           const early = (window.__agentesEarly = new Map());
           const ask = (url) => {
@@ -116,7 +116,7 @@
           for (const path of ["auth-config", "me"]) ask(`/api/app/${path}`);
           ask("/api/instance");
           const [, org, channel] = /^\/org\/([\w-]+)(?=\/|$)(?:\/c\/([\w-]+)\/?$)?/.exec(place) || [];
-          // The first screen in two reads side by side, so the conversation never waits for the shell's slowest list.
+          // @doc The first screen in two reads side by side, so the conversation never waits for the shell's slowest list.
           const boot = (query, parts) => ask(`/api/app/organizations/${org}/boot?${query}&parts=${parts}`);
           if (channel) {
             boot(
@@ -131,13 +131,13 @@
                 "unreadThreads,machineOutages,sidebarView,agentGroups,aiStatus,archivedChannels,callsAvailable," +
                 "computerSetup,invitations,machines,overview,people,settings,sidebarItems,sidebarOrder,sidebarTools," +
                 "unreadTasks,waiting,waitingNotifications,wikiTitles,models,webPush,speechKey" +
-                // The wiki's own screens list every page with its excerpt and who sees it.
+                // @doc The wiki's own screens list every page with its excerpt and who sees it.
                 (/^\/org\/[^/]+\/wiki(\/|$)/.test(place) ? ",wikiPages" : ""),
             );
           }
         }
-        // What a workspace and a conversation open with, asked for now instead of once the app has started and read its
-        // address (vite-opening-chunks.ts). The app's own address opens the last workspace.
+        // @doc What a workspace and a conversation open with, asked for now instead of once the app has started and read its
+        // @doc address (vite-opening-chunks.ts). The app's own address opens the last workspace.
         const opening = /* OPENING_FILES */ {};
         const preload = (files) => {
           for (const file of files || []) {
@@ -152,7 +152,7 @@
         };
         if (place.startsWith("/org/") || (place === "/" && lastOrg)) preload(opening.shell);
         if (/^\/org\/[^/]+\/(c|dm)\//.test(place)) preload(opening.chat);
-        // From the sign-in, once someone is signing in.
+        // @doc From the sign-in, once someone is signing in.
         if (door) window.__agentesAhead = () => preload(opening.shell);
         const failed = () => {
           const boot = document.querySelector("#root > .boot");
@@ -172,7 +172,7 @@
           button.addEventListener("click", () => location.reload());
           boot.removeAttribute("aria-hidden");
           boot.replaceChildren(box);
-          // In the desktop app's window: its cover lifts (pageReady, src/lib/desktop.ts) and a Mac drags by the top.
+          // @doc In the desktop app's window: its cover lifts (pageReady, src/lib/desktop.ts) and a Mac drags by the top.
           const app = window.__agentesDesktop;
           if (!app) return;
           if (app.platform !== "windows" && app.platform !== "linux") {

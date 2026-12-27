@@ -410,7 +410,8 @@ export function preloadOpening(): Plugin {
         const chat = files([`src/routes/org.$orgId.c.$channelId.tsx${SPLIT}`, ...CHAT], shell);
         const font = (name: string) => base + fontIn(name, Object.keys(bundle));
         const opening = { shell: [...shell, font(FONTS.shell)], chat: [...chat, font(FONTS.chat)] };
-        return html.replace(OPENING_FILES, () => JSON.stringify(opening));
+        // Only explicitly marked explanations in our boot script. Keep them in development, out of the first response.
+        return html.replace(/^ +\/\/ @doc [^\r\n]*\r?\n/gm, "").replace(OPENING_FILES, () => JSON.stringify(opening));
       },
     },
   };

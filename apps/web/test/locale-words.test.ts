@@ -27,6 +27,15 @@ test("a delimiter in a translation, embedded newlines, empty strings and empty c
   }
 });
 
+test("the production word stream expands placeholders without changing literal tabs, CRs or adjacent fields", () => {
+  for (const extra of ["", "^", "~", "\t", "\r", "\t\r", "^~"]) {
+    const input = ["{{name}}{{count}}".repeat(1200), extra, "", "{{other}}", "{{count}}"];
+    const compiled = wordsSource(input);
+    expect(new Function(`return ${compiled}`)()).toEqual(input);
+    if (!extra) expect(compiled.length).toBeLessThan(7000);
+  }
+});
+
 test("an empty part and an empty text stay, and a key that would break a list is refused at the build", () => {
   const odd = { s: { a: "", b: {}, c: { d: { e: "x, {y}" } }, f: "z" }, none: {}, last: { g: "w" } };
   const { sections, words } = packWords(odd);
