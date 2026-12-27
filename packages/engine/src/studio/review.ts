@@ -25,7 +25,7 @@ import {
 import { update, updateDraft } from "./drafts";
 import { liveDeveloper } from "./identity";
 import { planMigrations, prepare, readManifest } from "./manifest";
-import { checkpoint, combine, delta, draftFor, fingerprint, snapshot } from "./source";
+import { combine, delta, draftFor, fingerprint, snapshot, studioCheckpoint } from "./source";
 
 export const decision = update.extend({ main: sha, digest: sha });
 export type Decision = z.infer<typeof decision>;
@@ -84,7 +84,7 @@ export async function remoteEvidence(db: Executor, a: Access, key: string, kind:
   return latest;
 }
 
-async function inspect(db: Database, a: Access, d: Draft) {
+export async function inspectCandidate(db: Database, a: Access, d: Draft) {
   const { app } = a;
   const scope = await policy(db, app.orgId);
   const result = await composition(db, a, d);
@@ -170,7 +170,7 @@ export async function reviewDraft(db: Database, actor: Caller, input: z.infer<ty
   const a = await access(db, actor, appId);
   const d = await draftFor(db, a, draftId);
   checkRevision(d.head, expected);
-  const report = await inspect(db, a, d);
+  const report = await inspectCandidate(db, a, d);
   return { status: report.status, ...report.details };
 }
 
@@ -185,7 +185,7 @@ export async function approveDraft(db: Database, actor: Caller, input: Decision)
     checkRevision(d.head, expected);
     if (d.state !== "submitted") throw new ConflictError("Only a submitted checkpoint can be reviewed");
     await requireCurrentAuthor(tx, a, d);
-    const review = await inspect(tx, a, d);
+    const review = await inspectCandidate(tx, a, d);
     if (review.status !== "ready") throw new ConflictError("Resolve conflicts and pass checks before approval");
     checkRevision(review.details.digest, digest);
     if (review.details.independentReview && d.ownerId === actor.userId)
@@ -200,7 +200,7 @@ export async function approveDraft(db: Database, actor: Caller, input: Decision)
   });
 }
 
-async function validateReview(tx: Database, a: Access, d: Draft, digest: string, independent: boolean) {
+export async function validateReview(tx: Database, a: Access, d: Draft, digest: string, independent: boolean) {
   const reviewer = d.reviews.userId;
   if (typeof reviewer !== "string" || digest !== d.reviews.digest || (independent && reviewer === d.ownerId))
     throw new ConflictError("This combined revision needs a fresh approval", "review_required");
@@ -228,7 +228,7 @@ export async function acceptDraft(db: Database, actor: Caller, input: Decision) 
     checkRevision(draft.head, expected);
     if (draft.state !== "submitted") throw new ConflictError("Submit the checked draft before integration");
     await requireCurrentAuthor(tx, a, draft);
-    const audit = await inspect(tx, a, draft);
+    const audit = await inspectCandidate(tx, a, draft);
     if (audit.status === "conflict") {
       await updateDraft(tx, a, draft, { state: "conflict", conflicts: audit.result.conflicts }, "conflict");
       return { state: "conflict" as const, ...audit.details };
@@ -251,7 +251,7 @@ export async function acceptDraft(db: Database, actor: Caller, input: Decision) 
       gitSha = integrated.result.gitSha;
     }
     const { built } = audit;
-    const accepted = await checkpoint(tx, actor, appId, audit.result.files, {
+    const accepted = await studioCheckpoint(tx, actor, appId, audit.result.files, {
       parent: main,
       mergedFrom: expected,
       message: draft.title,

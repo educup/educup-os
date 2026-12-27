@@ -26,7 +26,6 @@ import { block, install } from "./registry";
 import {
   applyEdits,
   archive,
-  checkpoint,
   combine,
   compare,
   draftFor,
@@ -37,6 +36,7 @@ import {
   search,
   seeDraft,
   snapshot,
+  studioCheckpoint,
   tree,
   visibleCommit,
 } from "./source";
@@ -268,7 +268,7 @@ async function editing(tx: Database, actor: Caller, input: z.infer<typeof update
   return { a, d };
 }
 async function save(tx: Database, a: Access, d: Draft, files: Files, message: string, base = d.base) {
-  const head = await checkpoint(tx, a.actor, d.appId, files, { draftId: d.id, parent: d.head, message });
+  const head = await studioCheckpoint(tx, a.actor, d.appId, files, { draftId: d.id, parent: d.head, message });
   return updateDraft(tx, a, d, { head, base, state: "active" }, "checkpoint");
 }
 export async function editFiles(db: Database, actor: Caller, input: z.infer<typeof change>) {

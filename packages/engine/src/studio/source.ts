@@ -203,7 +203,7 @@ export function archive(files: Files) {
   return Buffer.from(zip(sortedFiles(files).map((p) => [p, files[p] ?? ""] as [string, string])));
 }
 
-export async function checkpoint(
+export async function studioCheckpoint(
   db: Executor,
   actor: Caller,
   appId: string,

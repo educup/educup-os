@@ -6,6 +6,7 @@ import {
   type Access,
   type App,
   access,
+  amount,
   apps,
   type Caller,
   checkRevision,
@@ -24,9 +25,11 @@ import {
   uuid,
   versions,
 } from "./access";
+import { lockBudget } from "./catalog";
 import { liveDeveloper } from "./identity";
 import { compatibleHistory } from "./manifest";
 import { fingerprint } from "./source";
+import { checkSpend } from "./usage";
 
 export const publication = z
   .object({ appId: uuid, expected: uuid.nullable(), version: sha, target: uuid.optional(), key: nonce })
@@ -128,7 +131,7 @@ export async function findRetry(tx: Executor, a: Access, requestKey: string, has
   return old;
 }
 
-export async function requestPublication(db: Database, actor: Caller, input: Publication) {
+export async function requestPublication(db: Database, actor: Caller, input: Publication, estimate = 0) {
   const p = publication.parse(input);
   return db.transaction(async (tx) => {
     const a = await access(tx, actor, p.appId, true);
@@ -144,6 +147,7 @@ export async function requestPublication(db: Database, actor: Caller, input: Pub
         ...scopeOf(a.app),
         actorId: actor.userId,
         kind: p.target ? "rollback" : "publish",
+        estimatedCents: plan.external ? amount.parse(estimate) : 0,
         environment: "production",
         requestKey: p.key,
         fingerprint: hash,
@@ -205,7 +209,14 @@ export async function releaseQueue(db: Database, actor: Caller, appId: string, o
   };
 }
 export const approvalOf = (job: Job) =>
-  fingerprint({ id: job.id, kind: job.kind, fingerprint: job.fingerprint, actorId: job.actorId, request: job.request });
+  fingerprint({
+    id: job.id,
+    kind: job.kind,
+    estimatedCents: job.estimatedCents,
+    fingerprint: job.fingerprint,
+    actorId: job.actorId,
+    request: job.request,
+  });
 
 export async function validateActivation(tx: Database, a: Access, job: Job) {
   const { app } = a;
@@ -237,7 +248,14 @@ export async function activate(
   tx: Database,
   a: Access,
   job: Job,
-  receipt?: { deployment: string; digest: string; verified: true; compatible: boolean },
+  receipt?: {
+    deployment: string;
+    digest: string;
+    verified: true;
+    compatible: boolean;
+    spentCents?: number;
+    origin?: string;
+  },
 ) {
   const { app, actor } = a;
   const plan = await validateActivation(tx, a, job);
@@ -265,7 +283,8 @@ export async function activate(
     .update(jobs)
     .set({
       state: "ready",
-      result: { releaseId: r.id },
+      result: { releaseId: r.id, origin: receipt?.origin },
+      spentCents: receipt?.spentCents ?? job.estimatedCents,
       lease: null,
       leaseUntil: null,
       approvedBy: actor.userId,
@@ -294,6 +313,7 @@ export async function decidePublication(
 ) {
   if (!automatic) sessionOnly(actor);
   return db.transaction(async (tx) => {
+    await lockBudget(tx, actor.orgId);
     const a = await access(tx, actor, appId, true);
     need(a, "publish");
     const [job] = await tx
@@ -306,6 +326,10 @@ export async function decidePublication(
     if (job.state !== "approval") return jobSummary(job);
     if (approve) {
       const plan = await validateActivation(tx, a, job);
+      if (job.estimatedCents) {
+        if (automatic) throw new ForbiddenError();
+        await checkSpend(tx, a, job);
+      }
       if (automatic && (!plan.automatic || actor.principal || job.actorId !== actor.userId)) throw new ForbiddenError();
       if (!plan.external) return activate(tx, a, job);
     }

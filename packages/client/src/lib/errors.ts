@@ -54,6 +54,7 @@ export function wikiGitError(t: TFunction, code: string) {
 const KNOWN = {
   // Apps adds action-specific recovery on its own screen. These lines also cover shared surfaces.
   app_limit: "errors.said.tooMany",
+  app_budget: "errors.said.tooMany",
   draft_limit: "errors.said.tooMany",
   app_schema_mismatch: "errors.said.input",
   app_provider_unconfigured: "errors.said.offHere",

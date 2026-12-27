@@ -1,4 +1,4 @@
-import { and, count, type Database, type Executor, eq, isNull, sql } from "@agenteschat/db";
+import { and, count, type Database, desc, type Executor, eq, isNull, sql } from "@agenteschat/db";
 import { z } from "zod";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { workspaceCatalog } from "../workspace-apps";
@@ -36,7 +36,7 @@ import {
   version,
 } from "./access";
 import { inspectRepository } from "./manifest";
-import { checkpoint, fingerprint } from "./source";
+import { fingerprint, studioCheckpoint } from "./source";
 import { starter, template, templates } from "./starters";
 
 export const project = z
@@ -256,6 +256,9 @@ export type Imported = {
   branch: string;
   installationId: string;
   mode: "import" | "link";
+  repoId: string;
+  protected: boolean;
+  actions: boolean | null;
 };
 export async function createProject(db: Database, actor: Caller, input: Project, imported?: Imported) {
   const p = project.parse(input);
@@ -264,7 +267,14 @@ export async function createProject(db: Database, actor: Caller, input: Project,
   const signature = fingerprint({
     p,
     source: imported
-      ? { repo: imported.repository, sha: imported.gitSha, branch: imported.branch, mode: imported.mode }
+      ? {
+          repo: imported.repository,
+          id: imported.repoId,
+          installation: imported.installationId,
+          sha: imported.gitSha,
+          branch: imported.branch,
+          mode: imported.mode,
+        }
       : null,
   });
   return db.transaction(async (tx) => {
@@ -289,10 +299,21 @@ export async function createProject(db: Database, actor: Caller, input: Project,
       ? {
           initial: signature,
           kind: imported.mode,
-          repository: imported.repository,
-          branch: imported.branch,
-          installationId: imported.installationId,
-          gitSha: imported.gitSha,
+          ...(imported.mode === "link"
+            ? {
+                repository: imported.repository,
+                branch: imported.branch,
+                installationId: imported.installationId,
+                gitSha: imported.gitSha,
+                repoId: imported.repoId,
+                protected: imported.protected,
+                actions: imported.actions,
+                setup: "connected",
+              }
+            : {
+                origin: { repository: imported.repository, branch: imported.branch, gitSha: imported.gitSha },
+                setup: "detached",
+              }),
           owned: false,
           warnings: report.warnings,
         }
@@ -309,15 +330,39 @@ export async function createProject(db: Database, actor: Caller, input: Project,
       .onConflictDoNothing()
       .returning();
     if (!inserted) throw new ConflictError("Choose a fresh app identifier");
-    const head = await checkpoint(tx, actor, appId, files, {
+    const head = await studioCheckpoint(tx, actor, appId, files, {
       parent: null,
       message: imported ? "Import repository" : "Create project",
       gitSha: imported?.gitSha,
     });
     await tx.update(apps).set({ head }).where(scoped(apps, inserted));
+    if (!imported && rules.installationId && rules.repositoryOwner) {
+      await enqueueRepository(tx, actor, { ...inserted, head }, rules.installationId, rules.repositoryOwner);
+    }
     await event(tx, actor, appId, imported ? "import" : "create", { revision: head });
     return summary({ ...inserted, head }, rightsFor(inserted, actor, m));
   });
+}
+
+export async function enqueueRepository(tx: Database, actor: Caller, app: App, installationId: string, owner: string) {
+  const request = { head: app.head, installationId, owner, client: actor.principal?.id ?? null };
+  const hash = fingerprint(request);
+  const [saved] = await tx
+    .insert(jobs)
+    .values({
+      orgId: app.orgId,
+      appId: app.appId,
+      actorId: actor.userId,
+      state: "queued",
+      kind: "provision_repository",
+      environment: "source",
+      requestKey: "repository:" + hash,
+      fingerprint: hash,
+      request,
+    })
+    .onConflictDoNothing()
+    .returning();
+  return saved;
 }
 
 export async function context(db: Database, actor: Caller, appId: string) {
@@ -329,6 +374,7 @@ export async function context(db: Database, actor: Caller, appId: string) {
     .select({ state: jobs.state })
     .from(jobs)
     .where(scoped(jobs, app, eq(jobs.kind, "provision_repository")))
+    .orderBy(desc(jobs.updatedAt))
     .limit(1);
   return {
     ...c,
