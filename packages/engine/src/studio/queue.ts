@@ -59,7 +59,7 @@ const cleanId = z
 type Progress = { data: Record<string, unknown>; spentCents?: number; providerId?: string; pending?: boolean };
 const expired = (j: Job) => j.leaseUntil && j.leaseUntil <= new Date();
 
-export async function claim(db: Database, scope?: Scope) {
+export async function claimStudioJob(db: Database, scope?: Scope) {
   return db.transaction(async (tx) => {
     const now = new Date();
     const list = await tx
@@ -121,7 +121,7 @@ export async function claim(db: Database, scope?: Scope) {
     return;
   });
 }
-async function verify(db: Database, j: Job, profiles: Providers, write = false) {
+async function verifyStudioJob(db: Database, j: Job, profiles: Providers, write = false) {
   if (write) await lockBudget(db, j.orgId);
   const a = await access(db, subject(j), j.appId, write);
   const [job] = await db.select({ id: jobs.id }).from(jobs).where(activeLease(j));
@@ -175,7 +175,7 @@ export async function managedBackend(db: Database, s: Scope) {
   if (!record?.project) throw missingProvider("backend");
   return record.project;
 }
-async function deploy(db: Database, profiles: Providers, a: Access, j: Job, guard: Recheck): Promise<Progress> {
+async function deployStudioJob(db: Database, profiles: Providers, a: Access, j: Job, guard: Recheck): Promise<Progress> {
   const hosting = checkProvider(profiles.hosting, "hosting");
   const plan = await validateActivation(db, a, j);
   const source = await snapshot(db, a.app, plan.version);
@@ -202,7 +202,7 @@ async function deploy(db: Database, profiles: Providers, a: Access, j: Job, guar
   }
   await guard();
   const git = a.app.source.repository ? sourceRef({ ...a.app.source, gitSha: source.gitSha }) : undefined;
-  const receipt = await hosting.deploy(
+  const receipt = await hosting.deployStudioJob(
     scope,
     {
       key: j.id,
@@ -225,7 +225,7 @@ async function deploy(db: Database, profiles: Providers, a: Access, j: Job, guar
   };
 }
 
-async function execute(db: Database, profiles: Providers, a: Access, j: Job, guard: Recheck): Promise<Progress> {
+async function executeStudioJob(db: Database, profiles: Providers, a: Access, j: Job, guard: Recheck): Promise<Progress> {
   const { app } = a;
   const scope = scopeOf(app);
   if (j.kind === "provision_repository") {
@@ -250,7 +250,7 @@ async function execute(db: Database, profiles: Providers, a: Access, j: Job, gua
       spentCents: result.spentCents,
     };
   }
-  if (releaseJobs.includes(j.kind)) return deploy(db, profiles, a, j, guard);
+  if (releaseJobs.includes(j.kind)) return deployStudioJob(db, profiles, a, j, guard);
   if (domainJobs.includes(j.kind)) {
     const data = await domainReceipt(db, profiles, a, j, guard);
     return { data, providerId: data.providerId };
@@ -351,9 +351,9 @@ async function execute(db: Database, profiles: Providers, a: Access, j: Job, gua
   }
   return { providerId: cleanId.parse(result.session), data, spentCents: result.spentCents };
 }
-async function complete(db: Database, profiles: Providers, j: Job, result: Progress) {
+async function completeStudioJob(db: Database, profiles: Providers, j: Job, result: Progress) {
   return db.transaction(async (tx) => {
-    const a = await verify(tx, j, profiles, true);
+    const a = await verifyStudioJob(tx, j, profiles, true);
     const { app, actor } = a;
     const { data, providerId } = result;
     const spentCents = amount.parse(result.spentCents ?? j.estimatedCents);
@@ -452,7 +452,7 @@ export function classifyFailure(error: unknown) {
   if (error instanceof ValidationError || error instanceof ZodError) return invalid("invalid_project");
   return new ProviderFailure("unknown", "provider_unconfirmed");
 }
-async function failed(db: Database, j: Job, error: unknown, providerReturned: boolean) {
+async function failedStudioJob(db: Database, j: Job, error: unknown, providerReturned: boolean) {
   const issue = classifyFailure(error);
   const deferred = issue.kind === "busy" && j.attempts < 5;
   const uncertain = issue.kind === "unknown" || providerReturned;
@@ -494,18 +494,18 @@ async function failed(db: Database, j: Job, error: unknown, providerReturned: bo
   });
 }
 export async function workOnce(db: Database, profiles: Providers, scope?: Scope) {
-  const j = await claim(db, scope);
+  const j = await claimStudioJob(db, scope);
   if (!j) return;
   let returned = false;
   try {
-    const a = await verify(db, j, profiles);
+    const a = await verifyStudioJob(db, j, profiles);
     const guard = async () => {
-      await verify(db, j, profiles);
+      await verifyStudioJob(db, j, profiles);
     };
-    const result = await execute(db, profiles, a, j, guard);
+    const result = await executeStudioJob(db, profiles, a, j, guard);
     returned = true;
-    return await complete(db, profiles, j, result);
+    return await completeStudioJob(db, profiles, j, result);
   } catch (error) {
-    return failed(db, j, error, returned);
+    return failedStudioJob(db, j, error, returned);
   }
 }

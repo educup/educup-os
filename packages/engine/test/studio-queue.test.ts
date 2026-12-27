@@ -7,7 +7,7 @@ import { context, createProject, savePolicy, updateSettings } from "../src/studi
 import { editFiles, lifecycle, openDraft } from "../src/studio/drafts";
 import { githubProvider } from "../src/studio/github";
 import { noProviders, ProviderFailure, type Providers, zeroRates } from "../src/studio/providers";
-import { claim, workOnce } from "../src/studio/queue";
+import { claimStudioJob, workOnce } from "../src/studio/queue";
 import { listWork, requestWork, retryWork } from "../src/studio/requests";
 import { approveDraft, reviewDraft } from "../src/studio/review";
 import { exchangeLaunch, launch, runtimeActor } from "../src/studio/runtime";
@@ -163,7 +163,7 @@ test("two requests compete for one budget, with idempotent approval, bounded log
     await expect(listWork(db, f.viewer, { appId, offset: 0 })).rejects.toThrow();
     profiles.rates.sandbox = 0;
     const free = await requestWork(db, editor, profiles, { ...p, key: randomUUID() });
-    const orphan = await claim(db, { appId, orgId });
+    const orphan = await claimStudioJob(db, { appId, orgId });
     expect(orphan?.id).toBe(free.jobId);
     await db
       .update(jobs)
