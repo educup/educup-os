@@ -2377,12 +2377,6 @@ export async function updateRoutine(
   // A GitHub routine's repositories must be its agent's.
   const eventFilter = patch.trigger !== undefined ? set.eventFilter : current.eventFilter;
   const event = patch.trigger !== undefined ? set.event : current.event;
-  requireHearingsOwner(actorId, current, { event, target });
-  if (event === "telegram.message" && (patch.trigger !== undefined || set.agentId))
-    await checkTelegramTrigger(db, orgId, agentId, current.createdByUserId);
-  if (eventFilter && isGitHubPrEvent(event) && (patch.trigger !== undefined || set.agentId)) {
-    await checkGitHubFilter(db, orgId, agentId, githubFilterOf(eventFilter));
-  }
   // An in-chat trigger hears only channels its agent and its creator read, within the limits (ADR 0284).
   const chat = chatTriggerOf({ event: event ?? null, eventFilter: eventFilter ?? null });
   const hadChat = isChatEvent(current.event);
@@ -2397,6 +2391,13 @@ export async function updateRoutine(
       "Take the routine over before changing its chat trigger or delivery",
       "routine.chat_take_over",
     );
+  }
+  // As on Undo, keep the chat-specific refusal before checking all other changes of destination.
+  requireHearingsOwner(actorId, current, { event, target });
+  if (event === "telegram.message" && (patch.trigger !== undefined || set.agentId))
+    await checkTelegramTrigger(db, orgId, agentId, current.createdByUserId);
+  if (eventFilter && isGitHubPrEvent(event) && (patch.trigger !== undefined || set.agentId)) {
+    await checkGitHubFilter(db, orgId, agentId, githubFilterOf(eventFilter));
   }
   // A mail routine's agent must be able to read the mailbox it watches.
   const watched = await watchesOf(db, [current.id]);
