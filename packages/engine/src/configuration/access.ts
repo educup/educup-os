@@ -22,6 +22,7 @@ export interface ConfigDeps {
   db: Database;
   blobs: BlobStoreResolver;
   enabled?: boolean;
+  hub?: import("../machine-hub").MachineCaller;
 }
 export type Principal = { orgId: string; userId: string };
 export type Publisher = { token: string };

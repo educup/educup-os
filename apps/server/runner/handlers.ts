@@ -229,6 +229,7 @@ export const NEW_WORK_OPS: ReadonlySet<string> = new Set([
   "desktop.act",
   "desktop.capture",
   "desktop.apps",
+  "configuration.mcp",
   "apps.run",
   "vault.key",
   "vault.password",
@@ -310,6 +311,7 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "desktop.apps": "agent",
   "desktop.text": "agent",
   // Never in system mode (`hello.apps`): a worker has no `apps` and refuses it.
+  "configuration.mcp": "agent",
   "apps.run": "agent",
   // ADR 0144: the key lives in the process that opens the values (the agent's worker), so root never holds one.
   "vault.key": "agent",
@@ -1156,6 +1158,12 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     req.op === "desktop.text"
   ) {
     return handleDesktopUse(ctx, req);
+  }
+  if (req.op === "configuration.mcp") {
+    requireTool(ctx, "commands");
+    if (!req.agent || ctx.ownHome || ctx.systemMode?.())
+      throw new RunnerError("not_allowed", "This operation requires the selected personal computer.");
+    return (await import("./configuration-mcp")).runConfigurationCommand(req.request, ctx.workspaceReal, scope.signal);
   }
   if (req.op === "apps.run") {
     if (!ctx.apps) throw new RunnerError("unsupported", "Agents can't use the person's apps on this computer");

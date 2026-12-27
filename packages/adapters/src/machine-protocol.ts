@@ -7,12 +7,12 @@ import type { PageLayout, PageLayoutRequest, PageSnapshot } from "./page-layout"
  * this file imports nothing.
  */
 
-export const RUNNER_RELEASE = "0.16.0";
+export const RUNNER_RELEASE = "0.17.0";
 export const RUNNER_TARGETS = ["linux-x64", "darwin-arm64", "darwin-x64", "win32-x64"] as const;
 export const RUNNER_STATES = ["idle", "waiting", "downloading", "failed", "rolledBack"] as const;
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 127;
+export const MACHINE_PROTOCOL_VERSION = 128;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -970,6 +970,26 @@ export const HELD_TURN_PROTOCOL = 93;
  * system mode). The server never sends `apps.run` to an older runner.
  */
 export const PERSON_APPS_PROTOCOL = 94;
+/** Configuration sources v1. A server definition arrives only after review. All environment
+ * references are resolved by the selected personal runner. No secret field exists in either direction. */
+export const CONFIGURATION_PROTOCOL=128;
+export interface ConfigurationServer {
+ command:string;
+ args?:string[];
+ platforms:string[];
+ environment?:Record<string,{source:"local-environment";name:string}>;
+}
+export type ConfigurationCommand=
+ | {action:"check";commands:string[]}
+ | {action:"list";server:ConfigurationServer}
+ | {action:"call";server:ConfigurationServer;tool:string;input:Record<string,unknown>;digest:string};
+export interface ConfigurationReply{
+ commands?:string[];
+ tools?:Array<{name:string;description:string;inputSchema:Record<string,unknown>;digest:string}>;
+ text?:string;
+ isError?:boolean;
+}
+
 /**
  * From this protocol on (ADR 0237, self-hosted servers): a computer that borrows a person's internet without the
  * Cloud's guard (this server's own computer, or one marked the workspace's with its own switch off) runs a loopback
@@ -4513,6 +4533,7 @@ export type MachineRequest = (
   /** Protocol 25: the text on the agent's screen, read on the computer. */
   | { op: "desktop.text" }
   /** `PERSON_APPS_PROTOCOL`: one `agent-desktop` command on the person's apps; `text` goes in on its stdin. */
+  | { op: "configuration.mcp"; request:ConfigurationCommand }
   | { op: "apps.run"; command: AppsCommand; args: string[]; text?: string }
   /** Protocol 45: a one-use key the request's agent's Vault values are sealed to (ADR 0144). */
   | { op: "vault.key" }
@@ -4666,6 +4687,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "desktop.capture",
   "desktop.apps",
   "desktop.text",
+  "configuration.mcp",
   "apps.run",
   "vault.key",
   "vault.password",
@@ -4908,6 +4930,7 @@ export interface MachineReplies {
   "desktop.apps": { apps: { id: string; name: string; generic?: string }[] };
   /** The screen's text (trimmed, `DESKTOP_TEXT_MAX` at most), or `same`: the capture didn't change since the last read. */
   "desktop.text": { text: string } | { same: true };
+  "configuration.mcp": ConfigurationReply;
   "apps.run": AppsRunReply;
   /** Protocol 45: the key's id, its public key (raw P-256, base64) and when it stops opening anything (ISO). */
   "vault.key": { vaultKey: { keyId: string; publicKey: string; expiresAt: string } };

@@ -1,12 +1,13 @@
 import { configuration as config } from "@agenteschat/engine";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { customDepsOf } from "./connectors-custom";
 import { type AppDeps, type AppEnv, createAppRouter, requireSession } from "./context";
 
 function storage(deps: AppDeps): config.ConfigDeps {
   const blobs = deps.extras?.artifacts?.blobs;
   if (!blobs) throw new config.ConfigError("storage_required", "Configure storage to use Configuration sources.", 503);
-  return { db: deps.db, blobs };
+  return { db: deps.db, blobs, hub: deps.extras?.sandbox?.machines?.hub };
 }
 async function input(c: Context): Promise<unknown> {
   if (!c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase().endsWith("/json"))
@@ -73,6 +74,42 @@ export function configurationAdmin(deps: AppDeps, versioned = false) {
   );
   app.post("/:id/copy", async (c) =>
     c.json(await config.copyConfiguration(services(), person(c), c.req.param("id"), await input(c)), 201),
+  );
+  app.get("/:id/agents", async (c) =>
+    c.json(await config.configurationAgents(services(), person(c), c.req.param("id"))),
+  );
+  app.put("/:id/copy", async (c) =>
+    c.json(await config.editConfigurationCopy(services(), person(c), c.req.param("id"), await input(c))),
+  );
+  app.get("/:id/agents/:agentId", async (c) =>
+    c.json(await config.getConfigurationBinding(services(), person(c), c.req.param("id"), c.req.param("agentId"))),
+  );
+  app.put("/:id/agents/:agentId", async (c) =>
+    c.json(
+      await config.setConfigurationBinding(
+        services(),
+        person(c),
+        c.req.param("id"),
+        c.req.param("agentId"),
+        await input(c),
+      ),
+    ),
+  );
+  app.post("/:id/agents/:agentId/discover/:resourceId", async (c) =>
+    c.json(
+      await config.discoverConfigurationTools(
+        services(),
+        person(c),
+        c.req.param("id"),
+        c.req.param("agentId"),
+        c.req.param("resourceId"),
+      ),
+    ),
+  );
+  app.post("/:id/connect", async (c) =>
+    c.json(
+      await config.connectConfiguration(services(), customDepsOf(deps), person(c), c.req.param("id"), await input(c)),
+    ),
   );
   app.post("/:id/rollback", async (c) =>
     c.json(await config.rollbackConfiguration(services(), person(c), c.req.param("id"), await input(c))),

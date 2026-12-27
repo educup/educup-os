@@ -7,7 +7,7 @@ import { caches } from "../cache";
 import { readDeclaration, SESSIONS_META_KEY } from "../coding/declared";
 import { type ConnectorEventId, connectorEventsOf } from "../connector-triggers";
 import { randomToken, sealSecret, sha256 } from "../crypto";
-import { ConflictError, isUniqueViolation, NotFoundError, ValidationError } from "../errors";
+import { ConflictError, ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "../errors";
 import { publishPersonEvent } from "../events";
 import { cutText, pgSafeText, valueAtPath } from "../format";
 import type { Judge } from "../judge";
@@ -998,6 +998,8 @@ export async function connectCustomServer(
   orgId: string,
   input: {
     serverUrl: string;
+    /** Internal owner-reviewed link. Never accepted by a client schema. */
+    configurationVault?: import("../configuration/remote").VaultLink;
     apiKey?: string;
     label?: string;
     returnTo?: string;
@@ -1069,9 +1071,14 @@ export async function connectCustomServer(
   };
   if (apiKey && apiKey.length < 8) throw new ValidationError("The key looks too short", "connector.key_too_short");
   // Its server takes no key, or the vendor's terms forbid asking for one: on the Cloud it signs in only (ADR 0107).
-  const preset = (apiKey || headers) && from;
+  const preset = (apiKey || headers || input.configurationVault) && from;
   if (preset && (preset.oauthOnly || (preset.cloudOAuthOnly && isAgentesCloud(deps.publicUrl)))) {
     throw signInOnly(serverUrl);
+  }
+  if (input.configurationVault) {
+    if (apiKey || headers || input.connectionId || !input.initialAgentIds || input.initialAgentIds.length)
+      throw new ForbiddenError();
+    return stored("api_key", { configurationVault: input.configurationVault });
   }
   if (apiKey) return stored("api_key", { apiKey, ...(headers ? { headers } : {}) });
   const probe = await probeMcpServer(deps, serverUrl, secretHeaders({ headers }, serverUrl));

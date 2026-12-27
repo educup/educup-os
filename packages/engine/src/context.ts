@@ -1020,6 +1020,7 @@ interface RunContextOptions {
   /** The options only the prompt's text needs, when still being read: the run's own reads go out beside them. */
   late?: Promise<{
     capabilities: string;
+    guidance?: string;
     skills: { name: string; description: string }[];
     work: boolean;
     choices: boolean;
@@ -2042,7 +2043,7 @@ export async function buildRunContext(
       cache: true,
     },
     {
-      text: (await rightHandRead) ?? agentText(agent, personal),
+      text: (await rightHandRead) ?? [late.guidance, agentText(agent, personal)].filter(Boolean).join("\n\n"),
     },
     // Changes as the agent writes it: a computer brain reads it on each run's first turn, not in its cached prefix.
     ...(await notebook.then((text) => (text ? [{ found: true, text }] : []))),

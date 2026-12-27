@@ -42,6 +42,7 @@ import {
   captchaReporter,
   composioConnectorsOf,
   computerTurnPermissions,
+  configuration,
   connectOverHttp,
   connectorMediaLinks,
   connectorsInReview,
@@ -754,6 +755,7 @@ export function buildEngine(o: EngineOptions) {
       createIssueToolSource(artifacts, { db, access: githubAppAccess, wrapper: adapters.keyWrapper }),
       // Dashboards and widgets (ADR 0135 §10): boards for the person, and a widget run's only voice (`update_widget`).
       createDashboardToolSource({ db, pubsub: adapters.pubsub, context, ai: { gateway, machines: machineHub } }),
+      configuration.createConfigurationToolSource({ ...skillDeps, hub: machineHub }),
       createSkillToolSource({
         ...skillDeps,
         judge: context.judge,
@@ -1278,6 +1280,8 @@ export function buildEngine(o: EngineOptions) {
         }),
     releaseRunPhones: (run) => releaseRunPhones({ db, hub: machineHub }, run),
     maxOutputTokens: config.AGENT_MAX_OUTPUT_TOKENS,
+    configurationHub: machineHub,
+    configurationBlobs: artifacts.blobs,
     contextMessages: config.AGENT_CONTEXT_MESSAGES,
     blockSpec: (orgId, artifactId, version) => blockSpecAt(artifacts, orgId, artifactId, version),
     maxHops: config.AGENT_MAX_HOPS,

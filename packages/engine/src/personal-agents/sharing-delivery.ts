@@ -73,9 +73,15 @@ async function checkSharingDelivery(tx: Executor, run: Run, threadId: string | n
   const readers = await audienceOfAnchors(tx, orgId, [channelId]);
   const rules = await sharingRules(tx, run);
   const keys = await freshGrantedKeys(tx, orgId, agentId);
+  let configurationLimit: "private" | "ask" | "channel" = "channel";
   const paths: string[][] = [];
   for (const encoded of record.sources) {
     const source = JSON.parse(encoded) as SharingSource;
+    if (source.configuration) {
+      const { deliveryPolicy } = await import("../configuration/runtime");
+      const check = await deliveryPolicy(tx, run, owner, source.configuration);
+      if (check === "private" || configurationLimit === "channel") configurationLimit = check;
+    }
     if (!isAllowed(accessWithNeeds(keys, source).state)) throw new ForbiddenError();
     if (source.connectionId) {
       const [ok] = rowsOf<{ id: string }>(
@@ -88,8 +94,13 @@ async function checkSharingDelivery(tx: Executor, run: Run, threadId: string | n
     paths.push(source.path);
   }
   const widened = audienceWidened(record.readers, readers);
+  const current = sharingDestination(rules, paths, channelId);
   const destination =
-    widened || record.revision !== rules.revision ? "private" : sharingDestination(rules, paths, channelId);
+    widened || record.revision !== rules.revision || current === "private" || configurationLimit === "private"
+      ? "private"
+      : current === "ask" || configurationLimit === "ask"
+        ? "ask"
+        : "channel";
   return { owner, name, readers, destination, revision: rules.revision, widened };
 }
 async function sharingTriggerId(tx: Executor, run: Run) {

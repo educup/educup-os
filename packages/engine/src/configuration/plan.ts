@@ -1,6 +1,7 @@
 import { and, asc, type Executor, eq, gt, inArray, isNull, or, schema } from "@agenteschat/db";
 import { z } from "zod";
 import {
+  bindings,
   type ConfigDeps,
   checkScopes,
   collision,
@@ -131,7 +132,11 @@ export async function checkNames(db: Executor, s: Source, candidates: Descriptor
   for (const proposed of candidates) {
     const name = proposed.kind + ":" + proposed.name.toLowerCase();
     if (occupied.has(name)) conflicts.push({ ...refOf(proposed.spec), reason: "name_in_use" });
-    if (proposed.kind === "skill" && proposed.spec.name && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(proposed.name))
+    if (
+      proposed.kind === "skill" &&
+      proposed.spec.name &&
+      (proposed.name.length > 64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(proposed.name))
+    )
       conflicts.push({ ...refOf(proposed.spec), reason: "invalid_skill_name" });
     occupied.add(name);
   }
@@ -157,16 +162,25 @@ export async function compareManifest(db: Executor, s: Source, m: ConfigManifest
   result.missingBlobs = hashes.filter((d) => !known.has(d));
   const candidates: Descriptor[] = [];
   const remaining: Resource[] = [];
+  // Recomputed during apply under the source lock, even if inheritance changed after planning.
+  const inherited = new Set(
+    (
+      await db
+        .select({ p: bindings.preferences })
+        .from(bindings)
+        .where(and(eq(bindings.sourceId, s.id), eq(bindings.orgId, s.orgId)))
+    ).flatMap(({ p }) => (p as { inherit?: string[] }).inherit ?? []),
+  );
   for (const spec of m.resources) {
     const previous = before.get(resourceKey(spec));
     const next = descriptor(spec, known);
     candidates.push(next);
     const changed = !previous || previous.contentHash !== next.contentHash;
     (previous ? (changed ? result.updates : result.unchanged) : result.creates).push(refOf(spec));
-    if (changed && (previous || spec.kind === "mcp-server"))
+    if (changed && (previous || spec.kind === "mcp-server" || inherited.has(spec.kind)))
       result.requiredApprovals.push({
         ...refOf(spec),
-        reason: spec.kind === "mcp-server" ? "connection" : "changed_content",
+        reason: spec.kind === "mcp-server" ? "connection" : previous ? "changed_content" : "inherited_content",
       });
   }
   for (const [key, old] of before) {

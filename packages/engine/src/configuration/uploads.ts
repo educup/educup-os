@@ -56,7 +56,7 @@ export function bundleMetadata(bundle: ConfigPackage, refs: SourceResource[]): M
   if (!first || first.kind === "mcp-server" || !refs.every((r) => r.kind === first.kind))
     throw collision("Only matching files from this plan can be uploaded.");
   const content = packageContents(bundle, first.kind);
-  const raw = content.metadata.metadata;
+  const raw = (content.metadata as Record<string, unknown>).metadata;
   // Retain only the documented execution metadata. Free text and supporting files stay in the store.
   const extensions =
     raw && typeof raw === "object"
@@ -185,12 +185,11 @@ export async function cleanConfigurationStaging(deps: ConfigDeps, now = new Date
             ),
           )
           .returning({ id: objects.sourceId });
+        // Roll back the database deletion on storage errors so the next sweep can retry it.
+        if (gone.length) await store.delete(row.blobKey);
         return gone.length > 0;
       });
-      if (deleted) {
-        await store.delete(row.blobKey);
-        removed++;
-      }
+      if (deleted) removed++;
     } catch {
       /* A disabled storage provider should not block other sources. */
     }

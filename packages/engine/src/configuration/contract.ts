@@ -142,7 +142,7 @@ export function canonical(value: unknown): string {
 }
 export const semanticHash = (x: unknown) => hashBytes(canonical(x));
 const inlineSecret =
-  /-----BEGIN [\w ]*PRIVATE KEY-----|gh[pousr]_[\w]{30,}|github_pat_[\w]{30,}|AKIA[A-Z0-9]{16}|sk-[\w-]{24,}|Bearer\s+[\w.-]{20,}|(?:token|password|secret|api[_-]?key)["']?\s*[:=]\s*["']?[\w.+/-]{12,}/i;
+  /-----BEGIN [\w ]*PRIVATE KEY-----|ecs_[\w-]{32,}|gh[pousr]_[\w]{30,}|github_pat_[\w]{30,}|AKIA[A-Z0-9]{16}|sk-[\w-]{24,}|Bearer\s+[\w.-]{20,}|(?:token|password|secret|api[_-]?key)["']?\s*[:=]\s*["']?[\w.+/-]{12,}/i;
 function checkText(text: string) {
   configCheck(
     !text.includes("\u0000") && !inlineSecret.test(text),

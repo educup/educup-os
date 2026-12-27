@@ -35,6 +35,10 @@ import { setExternalWorking } from "./working";
 
 /** The tools an external agent gets on `/mcp` (ADR 0281), as itself. */
 export const EXTERNAL_TOOL_NAMES = [
+  "get_agent_guidance",
+  "list_skills",
+  "read_skill",
+  "read_skill_file",
   "get_agent_manifest",
   "publish_agent_manifest",
   "available_agent_tools",
@@ -282,6 +286,56 @@ export function buildExternalAgentMcpServer(deps: ExternalMcpDeps, p: ExternalAg
       }) as never,
     );
 
+  if (p.configurationEnabled && p.scopes.includes("read") && deps.blobs) {
+    const configured = { db: deps.db, blobs: deps.blobs };
+    const page = { wake_id, offset: z.int().min(0).max(32_000_000).optional() };
+    const read = { ...page, name: z.string().min(1).max(128) };
+    const external = (
+      name: "get_agent_guidance" | "list_skills" | "read_skill" | "read_skill_file",
+      args: { wake_id: string; name?: string; path?: string; offset?: number },
+    ) => import("../configuration/external").then((c) => c.externalConfiguration(configured, p, name, args));
+    tool(
+      "get_agent_guidance",
+      {
+        title: "Agent guidance",
+        description:
+          "Only guidance released to this client for the current request. The client enforces its application.",
+        input: z.strictObject(page),
+        readOnly: true,
+      },
+      (args) => external("get_agent_guidance", args),
+    );
+    tool(
+      "list_skills",
+      {
+        title: "Available skills",
+        description: "List compatible skill names, descriptions and versions for this wake.",
+        input: z.strictObject(page),
+        readOnly: true,
+      },
+      (args) => external("list_skills", args),
+    );
+    tool(
+      "read_skill",
+      {
+        title: "Read skill",
+        description: "Read the selected skill's instructions and file list for this wake.",
+        input: z.strictObject(read),
+        readOnly: true,
+      },
+      (args) => external("read_skill", args),
+    );
+    tool(
+      "read_skill_file",
+      {
+        title: "Read supporting file",
+        description: "Read a text reference in an available skill. Scripts are never run.",
+        input: z.strictObject({ ...read, path: z.string().min(1).max(512) }),
+        readOnly: true,
+      },
+      (args) => external("read_skill_file", args),
+    );
+  }
   if (p.hubEnabled && !p.t3) {
     if (p.scopes.includes("read")) {
       tool(
@@ -362,6 +416,7 @@ export function buildExternalAgentMcpServer(deps: ExternalMcpDeps, p: ExternalAg
         can_post: followUps || (!p.t3 && p.scopes.includes("write")),
         capabilities: {
           ...(p.t3 ? { follow_up_replies: followUps } : {}),
+          configuration_sources: !!(usable && p.configurationEnabled && deps.blobs && p.scopes.includes("read")),
           invocation_context: usable && p.scopes.includes("read"),
           attachment_ranges: usable && p.scopes.includes("read") && !!deps.blobs,
           attachment_links: usable && p.scopes.includes("read") && !!deps.blobs && !!deps.secret,

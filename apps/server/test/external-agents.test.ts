@@ -1848,3 +1848,70 @@ test("T3 OAuth selects only the approved family at redemption and preserves the 
   );
   expect(await usable(old)).toBe(false);
 }, 30000);
+
+test("a provider sees only explicitly released, compatible skills on its own active request", async () => {
+  const { b, post, orgId, made, agentId } = await setup();
+  const path = "/api/app/organizations/" + orgId + "/configuration-sources";
+  const { id } = (await (await b(path, { json: { name: "Team", scope: "workspace" } })).json()) as { id: string };
+  const { token } = (await (
+    await b(path + "/" + id + "/credentials", { json: { scopes: ["plan", "sync", "skills:sync"] } })
+  ).json()) as { token: string };
+  const api = "/api/v1/configuration-sources/" + id;
+  const headers = { authorization: "Bearer " + token, "Idempotency-Key": "test-call" };
+  const bytes = Buffer.from(
+    JSON.stringify({
+      files: [
+        { path: "SKILL.md", content: "---\nname: reports\ndescription: Reports.\n---\n\nWrite briefly." },
+        { path: "reference.md", content: "A private glossary." },
+      ],
+    }),
+  );
+  const digest = "sha256:" + createHash("sha256").update(bytes).digest("hex");
+  const plan = await b(api + "/plan", {
+    headers,
+    json: {
+      schemaVersion: "1.0",
+      mode: "delta",
+      baseRevision: 0,
+      revision: "test",
+      resources: [
+        { id: "shared", kind: "skill", digest, name: "released" },
+        { id: "not-granted", kind: "skill", digest, name: "hidden" },
+        { id: "local", kind: "skill", name: "local", digest, execution: "local" },
+      ],
+    },
+  });
+  expect(plan.status).toBe(200);
+  const { planId, manifestDigest } = (await plan.json()) as { planId: string; manifestDigest: string };
+  expect(
+    (await b(api + "/uploads", { headers, json: { planId, digest, content: bytes.toString("base64") } })).status,
+  ).toBe(200);
+  expect((await b(api + "/apply", { headers, json: { planId, manifestDigest, baseRevision: 0 } })).status).toBe(200);
+  const source = path + "/" + id;
+  const { items } = (await (await b(source + "/resources")).json()) as { items: { id: string; resourceId: string }[] };
+  const overrides = Object.fromEntries(
+    items.map((r) => [r.resourceId, { mode: "allow", external: r.id !== "not-granted" }]),
+  );
+  const save = await b(source + "/agents/" + agentId, {
+    method: "PUT",
+    json: { baseRevision: 1, preferences: { overrides } },
+  });
+  expect(save.status).toBe(200);
+  await post("@grok write the weekly brief");
+  await t.drain();
+  const { wake_id } = (await call(made.token, "read_inbox")).data.wakes[0];
+  const invoke = (name: string, extra: Record<string, unknown> = {}) => call(made.token, name, { wake_id, ...extra });
+  const list = await invoke("list_skills");
+  expect(list.data.skills).toEqual([{ name: "released", description: "Reports.", version: 1 }]);
+  expect((await invoke("read_skill", { name: "released" })).data.text).toContain("Write briefly.");
+  expect((await invoke("read_skill", { name: "hidden" })).isError).toBe(true);
+  expect((await invoke("read_skill_file", { name: "released", path: "reference.md" })).data.text).toBe(
+    "A private glossary.",
+  );
+  expect((await invoke("list_skills", { wake_id: crypto.randomUUID() })).isError).toBe(true);
+  await t.db
+    .update(schema.externalAgentWakes)
+    .set({ cancelledAt: new Date() })
+    .where(eq(schema.externalAgentWakes.id, wake_id));
+  expect((await invoke("read_skill", { name: "released" })).isError).toBe(true);
+}, 30000);

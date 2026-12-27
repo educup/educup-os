@@ -29,6 +29,8 @@ import {
 import {
   ConfigError,
   type ConfigManifest,
+  configLimits,
+  hashBytes,
   parseManifest,
   readPackage,
   resourceKey,
@@ -48,7 +50,7 @@ import {
   readPlan,
   requireComplete,
 } from "./plan";
-import { markUnreferenced, readObject } from "./uploads";
+import { bundleMetadata, markUnreferenced, readObject } from "./uploads";
 
 const reviewInput = z.strictObject({ planId: z.uuid(), manifestDigest: applyInput.shape.manifestDigest });
 const base = z.number().int().nonnegative();
@@ -313,6 +315,11 @@ export async function disconnectConfiguration(deps: ConfigDeps, who: Principal, 
         updatedAt: now,
       })
       .where(eq(sources.id, id));
+    // Keep audit and revision summaries, release the content after the recovery window.
+    await tx
+      .update(objects)
+      .set({ expiresAt: new Date(now.getTime() + 30 * 86400_000) })
+      .where(and(eq(objects.sourceId, id), isNull(objects.expiresAt)));
     await auditSource(tx, s, who, "disconnected", { revision: s.revision });
     return { disconnected: true };
   });
@@ -375,5 +382,100 @@ export async function copyConfiguration(deps: ConfigDeps, who: Principal, id: st
   } catch (error) {
     if (object) await location.store.delete(key).catch(() => undefined);
     throw error;
+  }
+}
+
+// Only the owner edits a detached copy. Preserve attachments and stable identities across revisions.
+const editCopy = z.strictObject({
+  baseRevision: base,
+  confirm: z.literal(true),
+  content: z.string().min(1).max(configLimits.file),
+});
+export async function editConfigurationCopy(deps: ConfigDeps, who: Principal, id: string, raw: unknown) {
+  configEnabled(deps);
+  const { baseRevision, content } = validate(editCopy, raw);
+  const s = await sourceFor(deps.db, who, id);
+  if (s.kind !== "copy") throw unavailable();
+  if (s.revision !== baseRevision) throw stale();
+  const [row] = live(await currentCatalog(deps.db, s));
+  if (!row) throw unavailable();
+  const spec = row.spec as SourceResource;
+  let next: unknown;
+  let bytes: Buffer | undefined;
+  if (spec.kind === "mcp-server") {
+    try {
+      next = JSON.parse(content);
+    } catch {
+      throw new ConfigError("invalid_manifest", "Use a single server definition.");
+    }
+  } else {
+    const [object] = await deps.db
+      .select()
+      .from(objects)
+      .where(and(eq(objects.sourceId, id), eq(objects.digest, spec.digest)));
+    if (!object) throw unavailable();
+    const bundle = readPackage(await readObject(deps, s, object));
+    const main = spec.kind === "skill" ? "SKILL.md" : "INSTRUCTIONS.md";
+    bytes = Buffer.from(
+      JSON.stringify({ files: bundle.files.map((f) => (f.path === main ? { path: main, content } : f)) }),
+    );
+    next = { ...spec, digest: hashBytes(bytes) };
+  }
+  const manifest = parseManifest({
+    schemaVersion: "1.0",
+    baseRevision,
+    mode: "snapshot",
+    revision: "edit-" + (baseRevision + 1),
+    resources: [next],
+  });
+  const definition = manifest.resources[0];
+  if (!definition || definition.id !== spec.id || definition.kind !== spec.kind)
+    throw collision("Keep the resource identity.");
+  const metadata = bytes ? bundleMetadata(readPackage(bytes), [definition]) : undefined;
+  const storage = bytes ? await deps.blobs.forOrg(s.orgId) : undefined;
+  const key = storage?.prefix + "configuration/copies/" + crypto.randomUUID();
+  if (bytes && storage) {
+    if (storage.storageConfigId === null) await assertStorageRoom(deps.db, s.orgId, bytes.length);
+    await storage.store.put(key, bytes, { contentType: "application/json" });
+  }
+  let keep = false;
+  try {
+    return await deps.db.transaction(async (tx) => {
+      const source = await sourceFor(tx, who, id, true);
+      if (source.revision !== baseRevision || source.kind !== "copy") throw stale();
+      await lockCatalog(tx, source);
+      if (bytes && metadata && storage && definition.kind !== "mcp-server") {
+        if (storage.storageConfigId === null) await assertStorageRoom(tx, s.orgId, bytes.length);
+        const saved = await tx
+          .insert(objects)
+          .values({
+            orgId: s.orgId,
+            sourceId: id,
+            bytes: bytes.length,
+            digest: definition.digest,
+            metadata,
+            blobKey: key,
+            storageConfigId: storage.storageConfigId,
+          })
+          .onConflictDoNothing()
+          .returning({ key: objects.blobKey });
+        keep = saved.length > 0;
+      }
+      const all = await currentCatalog(tx, source);
+      return commitCatalog(
+        tx,
+        source,
+        manifest,
+        all,
+        await compareManifest(tx, source, manifest, all, true),
+        who,
+        "applied",
+      );
+    });
+  } catch (error) {
+    keep = false;
+    throw error;
+  } finally {
+    if (storage && !keep) await storage.store.delete(key).catch(() => {});
   }
 }

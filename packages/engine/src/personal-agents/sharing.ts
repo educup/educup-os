@@ -24,6 +24,7 @@ type Policy = z.infer<typeof policy>;
 const privatePolicy: Policy = { mode: "private", channelIds: [] };
 type RuleSet = { policy: Policy; overrides: Record<string, Policy>; limit: Policy | null };
 export interface SharingSource {
+  configuration?: import("../configuration/runtime").Receipt;
   path: string[];
   name: string;
   scope: string;

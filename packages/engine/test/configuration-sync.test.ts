@@ -20,6 +20,7 @@ import {
   copyConfiguration,
   disconnectConfiguration,
   disconnectPreview,
+  editConfigurationCopy,
   reviewConfiguration,
   rollbackConfiguration,
 } from "../src/configuration/sync";
@@ -202,6 +203,12 @@ test("collision, independent copy, explicit retirement, rollback and disconnect 
   await expect(apply(duplicate)).rejects.toMatchObject({ code: "conflict" });
   const copy = await copyConfiguration(deps, who, id, { resourceId: r.id, name: "my-copy", baseRevision: 1 });
   expect(copy.id).not.toBe(id);
+  const edit = {
+    baseRevision: 1,
+    content: "---\nname: my-copy\ndescription: A separate procedure.\n---\n\nChanged independently.",
+    confirm: true,
+  };
+  await expect(editConfigurationCopy(deps, who, id, edit)).rejects.toMatchObject({ code: "not_found" });
   expect(await db.select().from(objects)).toHaveLength(2);
   const retire = await plan(1, []);
   await review(retire);
@@ -211,6 +218,10 @@ test("collision, independent copy, explicit retirement, rollback and disconnect 
   expect((await list())[0]).toMatchObject({ id: r.id, retiredAt: null, version: 2 });
   expect(await disconnectPreview(deps, who, id)).toEqual({ revision: 3, resources: 1, agents: [] });
   await disconnectConfiguration(deps, who, id, { baseRevision: 3, confirm: true });
+  expect(await editConfigurationCopy(deps, who, copy.id, edit)).toMatchObject({ revision: 2 });
+  await expect(editConfigurationCopy(deps, who, copy.id, edit)).rejects.toMatchObject({ code: "stale_revision" });
+  expect(await cleanConfigurationStaging(deps, new Date(Date.now() + 31 * 86400_000))).toMatchObject({ objects: 1 });
+  expect(await db.select().from(objects).where(eq(objects.sourceId, copy.id))).toHaveLength(2);
   await expect(publishedSource(db, id, auth, [])).rejects.toMatchObject({ code: "invalid_credential" });
   expect(
     await db
