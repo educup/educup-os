@@ -45,7 +45,7 @@ async function registeredTools(t: TestServer, bearer: string, principal: string)
 
 /** Instantiate the server and ask its routers and MCP endpoint what they actually registered. */
 export async function registeredPersonalSurfaces(): Promise<RegisteredSurface[]> {
-  const t = await createTestServer();
+  const t = await createTestServer({ env: { WORKSPACE_APPS: "true" } });
   try {
     const operator = createOperatorApp(
       { db: t.db, config: t.config, version: "test", log: t.services.log ?? createLogger("error") },

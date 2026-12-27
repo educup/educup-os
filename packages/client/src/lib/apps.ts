@@ -185,3 +185,13 @@ export function tokenFacts(t: TFunction, locale: string, token: PersonalToken, n
     .filter(Boolean)
     .join(" · ");
 }
+
+/** A previous query can be visible while switching workspaces. Never reuse its links. */
+export function visibleAppLinks(catalog: AppsList["catalog"], orgId: string, query: string) {
+  if (catalog?.orgId !== orgId) return [];
+  const term = query.trim().toLowerCase();
+  return catalog.items.filter(
+    (item) =>
+      item.url.startsWith("https://") && [item.name, item.category].some((value) => value.toLowerCase().includes(term)),
+  );
+}

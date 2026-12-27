@@ -1,12 +1,21 @@
 import type { ConnectedApp, PersonalToken } from "@agenteschat/client";
 import { useAppActions, useApps } from "@agenteschat/client";
-import { appFacts, appMark, appsSettingsUrl, tokenFacts } from "@agenteschat/client/lib/apps";
+import { appFacts, appMark, appsSettingsUrl, tokenFacts, visibleAppLinks } from "@agenteschat/client/lib/apps";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import { GroupedHeader, GroupedList, GroupedRow, ProviderLogo, SkeletonList, useToast } from "@/ui";
+import {
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  ProviderLogo,
+  SearchField,
+  SkeletonList,
+  useToast,
+} from "@/ui";
 import { openPage } from "../ai/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
@@ -21,7 +30,10 @@ export function AppsScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const { orgId, org } = useOrg();
+  const [search, setSearch] = useState("");
   const list = useApps(orgId);
+  const catalog = list.isError ? undefined : list.data?.catalog;
+  const links = visibleAppLinks(catalog, orgId, search);
   const { disconnect, revokeToken } = useAppActions(orgId);
   const title = t("settings.section.apps");
   const connect = () => openPage(appsSettingsUrl(serverUrl(), orgId));
@@ -71,6 +83,33 @@ export function AppsScreen() {
   return (
     <SettingsPage title={title} frozen={settingsFrozen(org, "apps")}>
       <Loaded>
+        {catalog?.orgId === orgId && catalog.items.length > 0 ? (
+          <>
+            <GroupedHeader>{t("apps.linkedTitle")}</GroupedHeader>
+            <SearchField
+              value={search}
+              onChangeText={setSearch}
+              placeholder={t("apps.linkedSearch")}
+              accessibilityLabel={t("apps.linkedSearch")}
+            />
+            {links.length ? (
+              <GroupedList>
+                {links.map((item) => (
+                  <GroupedRow
+                    key={item.id}
+                    label={item.name}
+                    sub={item.category}
+                    belowText={item.url}
+                    chevron
+                    onPress={() => openPage(item.url)}
+                  />
+                ))}
+              </GroupedList>
+            ) : (
+              <GroupedFooter>{t("apps.linkedEmpty")}</GroupedFooter>
+            )}
+          </>
+        ) : null}
         <GroupedHeader>{t("apps.server")}</GroupedHeader>
         <CommandBlock command={data.serverUrl} copiedTitle={t("apps.serverCopied")} />
         {/* Connecting is one row whether apps are connected or not: an empty state under the address repeated the

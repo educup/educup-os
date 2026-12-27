@@ -22709,6 +22709,9 @@ export const ptBR = {
     },
   },
   apps: {
+    linkedTitle: "Apps externos do espaço",
+    linkedSearch: "Buscar por nome ou categoria",
+    linkedEmpty: "Nenhum app encontrado",
     connect: "Conectar um app de IA",
     server: "Endereço do servidor",
     serverHelp: "Cole no app que vai se conectar.",
