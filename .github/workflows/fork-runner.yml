@@ -7,6 +7,12 @@ on:
       - ".github/workflows/fork-runner.yml"
       - "apps/server/runner/computer*.ts"
       - "apps/server/runner/exec.ts"
+      - "apps/server/runner/canonical-folder.ts"
+      - "apps/server/runner/paths.ts"
+      - "apps/server/runner/daemon.ts"
+      - "apps/server/runner/access.ts"
+      - "apps/server/runner/main.ts"
+      - "apps/server/test/runner/canonical-folder.test.ts"
       - "scripts/standalone-computer-smoke.ts"
       - "packages/adapters/src/machine-protocol.ts"
   push:
@@ -38,6 +44,7 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      - run: bun test apps/server/test/runner/canonical-folder.test.ts
       - run: bun scripts/compile-aot.ts runner runner-${{ matrix.name }}${{ matrix.suffix }} ${{ matrix.target }}
       - run: bun scripts/aot-runner-smoke.ts runner-${{ matrix.name }}${{ matrix.suffix }} --reconnect
       - run: bun scripts/standalone-computer-smoke.ts runner-${{ matrix.name }}${{ matrix.suffix }}
