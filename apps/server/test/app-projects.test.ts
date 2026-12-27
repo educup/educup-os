@@ -109,11 +109,22 @@ test("private drafts survive reconnects, reject stale edits and lose access with
       result: { isError: true },
     });
     const audit = await s.db
-      .select({ details: schema.auditLog.details })
+      .select({ action: schema.auditLog.action, details: schema.auditLog.details })
       .from(schema.auditLog)
       .where(and(eq(schema.auditLog.orgId, orgId), eq(schema.auditLog.targetId, projectId)));
     expect(audit.some((entry) => entry.details.via === "mcp")).toBe(true);
-    expect(audit.every((entry) => Object.keys(entry.details).sort().join(",") === "revision,via")).toBe(true);
+    const releases = ["workspace_project.queue", "workspace_project.publish", "workspace_project.download"];
+    expect(
+      audit
+        .filter((entry) => releases.includes(entry.action))
+        .map((entry) => entry.action)
+        .sort(),
+    ).toEqual(releases.sort());
+    for (const { action, details } of audit) {
+      expect(Object.keys(details).sort()).toEqual(
+        releases.includes(action) ? ["base", "revision", "sequence", "via"] : ["revision", "via"],
+      );
+    }
     await s.db
       .delete(roles)
       .where(
