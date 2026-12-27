@@ -122,7 +122,7 @@ interface Around {
 }
 
 /** What a list on the page says against what the server has, in words. */
-export function faults(shown: { id: string; text: string }[], real: { id: string; body: string }[]) {
+export function faults(shown: { id: string; text: string }[], real: { id: string; body: string | null }[]) {
   const wrong: string[] = [];
   const bodies = new Map(real.map((m) => [m.id, m.body]));
   const seen = new Set<string>();
@@ -130,6 +130,12 @@ export function faults(shown: { id: string; text: string }[], real: { id: string
     if (seen.has(id)) wrong.push(`there twice: ${q(text.slice(0, 80))}`);
     seen.add(id);
     const body = bodies.get(id);
+    // EducUp retains just the localized marker and time in the same position for every deleted row.
+    if (body === null) {
+      if (!/^(Mensaje eliminado|Message deleted)\s+\d{1,2}:\d{2}(?:\s*[AP]M)?$/i.test(text))
+        wrong.push(`expected only the deletion marker and time for ${id}`);
+      continue;
+    }
     if (body !== undefined && text.includes(body)) continue;
     if (body === undefined) wrong.push(`deleted or never there: ${q(text.slice(0, 80))}`);
     else wrong.push(`says ${q(text.slice(0, 80))}, not ${q(body)}`);

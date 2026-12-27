@@ -207,7 +207,6 @@ export async function reconnectWorkspace(origin: string, webDir?: string) {
       /** What the database and the server's lists say now, for bia. */
       async truth() {
         const rows = (await f.rows(plans))
-          .filter((m) => !m.deletedAt)
           // By the millisecond, then the id, as the app orders them: the database keeps microseconds.
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
         const reactions = await t.db
@@ -225,8 +224,12 @@ export async function reconnectWorkspace(origin: string, webDir?: string) {
           }[];
         }>("/dms");
         return {
-          messages: rows.filter((m) => !m.threadId).map(({ id, body }) => ({ id, body })),
-          thread: rows.filter((m) => m.id === root || m.threadId === root).map(({ id, body }) => ({ id, body })),
+          messages: rows
+            .filter((m) => !m.threadId)
+            .map(({ id, body, deletedAt }) => ({ id, body: deletedAt ? null : body })),
+          thread: rows
+            .filter((m) => m.id === root || m.threadId === root)
+            .map(({ id, body, deletedAt }) => ({ id, body: deletedAt ? null : body })),
           reactions,
           channels,
           dms,
