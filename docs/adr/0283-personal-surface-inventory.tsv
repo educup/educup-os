@@ -2235,8 +2235,8 @@ route	GET /apple-app-site-association	not-personal-reachable	source:1b382f5ed010
 route	GET /help	not-personal-reachable	source:1328abbe166b	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /help/	not-personal-reachable	source:1328abbe166b	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /help/{slug}	not-personal-reachable	source:1328abbe166b	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
-route	GET /i/{code}	not-personal-reachable	source:2a6ca36fac9b	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
-route	GET /i/{code}/ps	not-personal-reachable	source:2a6ca36fac9b	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
+route	GET /i/{code}	not-personal-reachable	source:349be3998649	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
+route	GET /i/{code}/ps	not-personal-reachable	source:349be3998649	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /install	not-personal-reachable	source:0f485586fff9	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /install.sh	not-personal-reachable	source:0f485586fff9	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /install/docker-compose.yml	not-personal-reachable	source:cd9df4a1c6af	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
@@ -3392,3 +3392,7 @@ route	PATCH /api/app/organizations/{orgId}/email	not-personal-reachable	source:c
 route	PATCH /api/app/organizations/{orgId}/email/domain	not-personal-reachable	source:6d346b238c08	Agents' own email (ADR 0354) is the workspace's agents' alone: a personal agent has no address (`liveAgent`, `emailAgent`).
 route	POST /api/app/organizations/{orgId}/email/domain	not-personal-reachable	source:ca692ff3043d	Agents' own email (ADR 0354) is the workspace's agents' alone: a personal agent has no address (`liveAgent`, `emailAgent`).
 route	POST /api/app/organizations/{orgId}/email/domain/check	not-personal-reachable	source:d5915753cc74	Agents' own email (ADR 0354) is the workspace's agents' alone: a personal agent has no address (`liveAgent`, `emailAgent`).
+route	GET /api/machines/educup-os.ps1	not-personal-reachable	source:6fe80243be1e	Public release metadata or a platform installer. Neither reads agent content or credentials.
+route	GET /api/machines/educup-os.sh	not-personal-reachable	source:6fe80243be1e	Public release metadata or a platform installer. Neither reads agent content or credentials.
+route	GET /api/machines/release	not-personal-reachable	source:ceadef1d96fa	Public release metadata or a platform installer. Neither reads agent content or credentials.
+route	POST /api/machines/logout	personal-safe	guard:logoutComputer	A machine credential can only revoke its own personal pairing. Returns no workspace or user data.
