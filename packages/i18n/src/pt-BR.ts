@@ -20950,6 +20950,8 @@ export const ptBR = {
       forbidden: "Só um admin, ou quem conectou o computador, pode fazer isso.",
       notFound: "Este computador não está mais conectado.",
       nameRequired: "Dê um nome ao computador.",
+      alreadyConnected:
+        "Este computador já está conectado. Use o pareamento atual ou escolha outro espaço de trabalho.",
       updateUnavailable:
         "Não é possível atualizar o runner neste computador. Atualize a lista de dispositivos e verifique a instalação.",
       pairingInvalid: "Código inválido, já usado ou vencido. Gere outro.",

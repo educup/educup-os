@@ -21563,6 +21563,7 @@ export const en = {
       forbidden: "Only an admin, or whoever connected the computer, can do that.",
       notFound: "This computer is no longer connected.",
       nameRequired: "Give the computer a name.",
+      alreadyConnected: "This computer is already connected. Use the existing pairing or choose another workspace.",
       updateUnavailable:
         "Runner updates are unavailable on this computer. Refresh the device list and check its installation.",
       pairingInvalid: "Invalid, used or expired code. Generate another one.",
