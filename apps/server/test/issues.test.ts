@@ -442,6 +442,27 @@ test("a task poster cannot preview a connector project by naming an installation
   expect((await owner(sync, { json: { ...confirmed, comment: "private" } })).status).toBe(400);
 });
 
+test("concurrent creates from a pull request reserve one task, while explicit links remain many-to-many", async () => {
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId } = await seedOrg(owner);
+  const path = `/api/app/organizations/${orgId}/issues`;
+  const pullRequestUrl = "https://github.com/acme/app/pull/18";
+  const create = (url: string) => owner(path, { json: { title: "Private subject", pullRequestUrl: url } });
+  const responses = await Promise.all([create(pullRequestUrl), create("https://github.com/Acme/App/pull/18")]);
+  expect(responses.map((r) => r.status).sort()).toEqual([201, 409]);
+  expect(await responses.find((r) => r.status === 409)?.text()).not.toContain("Private subject");
+  expect((await create(pullRequestUrl)).status).toBe(409);
+  const other = await create("https://github.com/acme/lib/pull/18");
+  expect(other.status).toBe(201);
+  const { id } = (await other.json()) as { id: string };
+  const link = () => owner(path + "/" + id, { method: "PATCH", json: { pullRequestUrl } });
+  expect((await link()).status).toBe(200);
+  expect(await (await link()).json()).toMatchObject({
+    pullRequests: [{ url: "https://github.com/acme/lib/pull/18" }, { url: pullRequestUrl }],
+  });
+});
+
 test("GitHub issue and multiple PRs stay separate, with an explicit workflow and opaque duplicate conflicts", async () => {
   const owner = browser(t);
   await signUp(owner, "owner@example.com");

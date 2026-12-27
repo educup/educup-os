@@ -36,7 +36,13 @@ import {
 } from "./events";
 import { cutText } from "./format";
 import { pullRequestOf, samePullRequest } from "./git/repos";
-import { type GithubSync, githubSyncByTask, githubTaskFilter, guardGithubIssue } from "./github-task-matches";
+import {
+  type GithubSync,
+  githubSyncByTask,
+  githubTaskFilter,
+  guardGithubIssue,
+  reserveTaskPull,
+} from "./github-task-matches";
 import {
   assignedSql,
   assigneesNotIn,
@@ -1429,6 +1435,7 @@ export async function createIssue(
   const pull = input.pullRequestUrl ? checkedTaskPr(input.pullRequestUrl) : null;
   const row = await db.transaction(async (tx) => {
     await guardGithubIssue(tx, orgId, githubUrl);
+    if (pull) await reserveTaskPull(tx, orgId, pull.url, true);
     const [counter] = await tx
       .insert(issueCounters)
       .values({ orgId, last: 1 })
@@ -2117,6 +2124,7 @@ export async function updateIssue(
       if (managed) throw new ConflictError("This GitHub link cannot be changed");
     }
     if (patch.addPullRequest) {
+      await reserveTaskPull(tx, orgId, patch.addPullRequest.url, false);
       const [latest] = await tx
         .select()
         .from(issues)
@@ -2146,9 +2154,17 @@ export async function updateIssue(
     }
     const [updated] = await tx.update(issues).set(set).where(eq(issues.id, current.id)).returning();
     if (!updated) throw new NotFoundError("Issue not found");
+    const changedAssignees = assignees && !sameAssignees(assignees, had);
+    if (assignees && changedAssignees) await setAssignees(tx, updated, assignees);
     if (updated.projectId)
-      await queueTaskFields(tx, updated, author, set, patch.status || patch.columnId ? before.status : undefined);
-    if (assignees && !sameAssignees(assignees, had)) await setAssignees(tx, updated, assignees);
+      await queueTaskFields(
+        tx,
+        updated,
+        author,
+        set,
+        patch.status || patch.columnId ? before.status : undefined,
+        !!changedAssignees,
+      );
     for (const e of events) await addActivity(tx, updated, { kind: "event", author, ...e });
     await enqueueIndex(tx, { orgId, kind: "issue", sourceId: updated.id });
     if (set.description !== undefined && (set.description.includes("[[") || current.description.includes("[["))) {

@@ -85,6 +85,26 @@ export async function guardGithubIssue(tx: Executor, orgId: string, url: string 
   if (rows.length) throw new ConflictError("This GitHub link cannot be used for this task");
 }
 
+/** A card opens one new task for a PR. An explicit attachment may still link it to
+ * several existing tasks. Serialize both paths on the canonical resource, never
+ * echoing an existing (possibly restricted) task in the error. */
+export async function reserveTaskPull(tx: Executor, orgId: string, url: string, creating: boolean) {
+  const target = /^https:\/\/(?:www\.)?github\.com\/([-\w]+\/[-.\w]+\/pull\/[1-9]\d*)(?:[/?#]|$)/i
+    .exec(url)?.[1]
+    ?.toLowerCase();
+  if (!target) return;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${orgId + "/" + target}::text,0))`);
+  if (!creating) return;
+  const rows = rowsOf<{ id: string }>(
+    await tx.execute(sql`select id from ${schema.issues}
+    where org_id=${orgId}::uuid and exists (
+      select 1 from jsonb_array_elements(pull_requests) pr
+      where substring(lower(pr->>'url') from '^https://(?:www[.])?github[.]com/([a-z0-9_-]+/[a-z0-9._-]+/pull/[0-9]+)(?:[/?#]|$)')=${target}
+    ) limit 1`),
+  );
+  if (rows.length) throw new ConflictError("This GitHub link cannot be used for this task");
+}
+
 export type GithubSync = {
   state: "active" | "completed" | "paused" | "disconnected" | "conflict" | "pending" | "error";
   draft: boolean;
@@ -98,7 +118,8 @@ function syncRows(orgId: string, ids?: string[]) {
   return sql`select l.task_id, l.destination is null as draft, c.last_success,
  case when c.state is null then 'disconnected'
       when c.state <> 'active' then c.state
-      when e.conflict then 'conflict'
+      when l.provider='github-team' and l.base->'descriptionConflict' ? 'choice' then 'pending'
+      when e.conflict or (l.provider='github-team' and l.base ? 'descriptionConflict') then 'conflict'
       when c.failures > 0 or e.failed then 'error'
       when e.pending then 'pending'
       else 'active' end as state

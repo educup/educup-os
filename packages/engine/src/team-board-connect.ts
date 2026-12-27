@@ -20,7 +20,10 @@ import {
   type TeamRepository,
   teamAudience,
   teamBoardOf,
+  wakeTeamBoard,
 } from "./team-board";
+
+import { type BoardBase, boardText, DESCRIPTION_MAX } from "./team-board-merge";
 
 const { projectIntegrations: configs, issueProjects, projectItemLinks: cards, taskExternalLinks: links } = schema;
 
@@ -575,4 +578,102 @@ export async function manageTeamBoard(
     });
   });
   return teamBoardStatus(deps, who);
+}
+
+/** Check the administrator's current project and repository grants on every review.
+ * Store the decision on the same link. The worker compares both texts again before
+ * applying it. Access to sync status alone never discloses either version. */
+export async function teamDescriptions(
+  deps: TeamConnectDeps,
+  who: Who,
+  resolve?: { taskId: string; revision: string; description: string },
+) {
+  const { db } = deps;
+  const { orgId, actorId, projectId } = who;
+  await requireConnector(db, who);
+  const board = await teamBoardOf(db, orgId, projectId);
+  if (!board || board.state !== RUNNING) throw Error("project.denied");
+  await requireBoardReader(db, orgId, actorId, board);
+  const current = await readable(deps, who, { installation: board.connectionId, number: board.settings.number });
+  const allowed = new Set(current.repositories.map((r) => r.id));
+  const repositories = board.settings.repositories.map((r) => r.id).filter((id) => allowed.has(id));
+  if (!repositories.length) throw Error("project.denied");
+  const { issues } = schema;
+  return db.transaction(async (tx) => {
+    const where = and(
+      eq(configs.orgId, orgId),
+      eq(configs.projectId, projectId),
+      eq(configs.provider, TEAM_BOARD),
+      eq(configs.remoteProject, current.id),
+      eq(configs.connectionId, board.connectionId),
+      eq(configs.state, RUNNING),
+    );
+    const [row] = await tx.select().from(configs).where(where).for("update");
+    if (!row) throw Error("project.denied");
+    if (resolve && row.leaseUntil && row.leaseUntil > new Date()) throw Error("project.stale");
+    const scope = and(
+      eq(links.orgId, orgId),
+      eq(links.provider, TEAM_BOARD),
+      eq(links.connectionId, board.connectionId),
+      inArray(links.destination, repositories),
+      sql`${links.base} ? 'descriptionConflict' and not (${links.base}->'descriptionConflict' ? 'choice')`,
+    );
+    const found = await tx
+      .select({
+        id: issues.id,
+        number: issues.number,
+        description: issues.description,
+        revision: links.revision,
+        base: links.base,
+      })
+      .from(links)
+      .innerJoin(
+        issues,
+        and(
+          eq(issues.orgId, orgId),
+          eq(issues.id, links.taskId),
+          eq(issues.projectId, projectId),
+          eq(issues.restricted, true),
+          sql`${issues.channelId} is null`,
+        ),
+      )
+      .where(and(scope, resolve ? eq(issues.id, resolve.taskId) : undefined))
+      .orderBy(issues.number)
+      .limit(20);
+    const conflicts = found.flatMap((task) => {
+      const conflict = (task.base as BoardBase).descriptionConflict;
+      if (!conflict || conflict.local !== boardText(task.description)) return [];
+      return [
+        {
+          taskId: task.id,
+          number: task.number,
+          revision: task.revision,
+          local: conflict.local,
+          remote: conflict.remote,
+        },
+      ];
+    });
+    if (!resolve) return conflicts;
+    const conflict = conflicts[0];
+    if (!conflict || resolve.revision !== conflict.revision || resolve.description.length > DESCRIPTION_MAX)
+      throw Error("project.stale");
+    const changed = await tx
+      .update(links)
+      .set({
+        base: sql`jsonb_set(${links.base}, '{descriptionConflict,choice}', to_jsonb(${boardText(resolve.description)}::text))`,
+        revision: Bun.randomUUIDv7(),
+      })
+      .where(and(scope, eq(links.taskId, resolve.taskId), eq(links.revision, resolve.revision)))
+      .returning({ id: links.taskId });
+    if (changed.length !== 1) throw Error("project.stale");
+    await wakeTeamBoard(tx, orgId, projectId);
+    await recordAudit(tx, {
+      orgId,
+      actor: { type: "person", id: actorId },
+      action: "github.team_board_resolve",
+      target: { type: "issue_project", id: projectId },
+      details: { taskId: resolve.taskId },
+    });
+    return [];
+  });
 }

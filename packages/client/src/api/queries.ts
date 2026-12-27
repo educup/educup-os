@@ -63,6 +63,7 @@ import {
 import { MAX_UPLOAD_BYTES } from "../lib/files";
 import type { ForwardPlace } from "../lib/forward";
 import { postedGithubComment } from "../lib/github-comment";
+import { descriptionOptions, type MergeEditor, type Resolution } from "../lib/github-resolution";
 import { withFields } from "../lib/issue-fields";
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
@@ -12604,6 +12605,7 @@ type Group = {
   key: string;
   label: string;
   options: Choice[];
+  editor?: MergeEditor;
   section: ProjectGroupSection;
   /** Any number of its choices at once (repositories, people, labels); otherwise one at most. */
   multi?: boolean;
@@ -12919,7 +12921,7 @@ export function useProjectTitles(
   const [cursor, page] = useState<string>();
   const [status, report] = useState<Managed["status"]>();
   const [conflicts, review] = useState<Managed["conflicts"]>();
-  const [choices, decide] = useState<Record<string, Record<string, "local" | "remote">>>({});
+  const [choices, decide] = useState<Record<string, Record<string, Resolution>>>({});
   const [tasks, list] = useState<Issue[]>([]);
   const [task, pickTask] = useState<Issue>();
   const [destination, target] = useState<string | null>();
@@ -13499,26 +13501,25 @@ export function useProjectTitles(
           },
         },
       ]);
-      group("map_parent", [
-        {
-          label: text("githubApp.dir_inbound"),
-          checked: mappings.parent === "inbound",
-          pick: () => {
-            reset();
-            map({ ...mappings, parent: mappings.parent === "inbound" ? "off" : "inbound" });
-          },
-        },
-      ]);
-      group("map_assignees", [
-        {
-          label: text("githubApp.verified"),
-          checked: mappings.assignees === "inbound",
-          pick: () => {
-            reset();
-            map({ ...mappings, assignees: mappings.assignees === "inbound" ? "off" : "inbound" });
-          },
-        },
-      ]);
+      for (const key of ["parent", "assignees"] as const) {
+        const choices = mode === "two-way" ? (["off", "inbound", "both"] as const) : (["off", "inbound"] as const);
+        group(
+          key === "parent" ? "map_parent" : "map_assignees",
+          choices.map((direction) => ({
+            label:
+              direction === "inbound" && key === "assignees"
+                ? text("githubApp.verified")
+                : direction === "both"
+                  ? text(key === "parent" ? "githubApp.bothParents" : "githubApp.bothAssignees")
+                  : text("githubApp.dir_" + direction),
+            checked: (mappings[key] ?? "off") === direction,
+            pick: () => {
+              reset();
+              map({ ...mappings, [key]: direction });
+            },
+          })),
+        );
+      }
       const iterations = catalog.fields.filter((f) => f.dataType === "ITERATION");
       if (iterations.length)
         group(
@@ -13735,12 +13736,26 @@ export function useProjectTitles(
     for (const c of conflicts ?? []) {
       const selected = choices[c.delivery] ?? {};
       for (const f of c.fields) {
+        if (f.field === "description") {
+          groups.push({
+            key: "conflict",
+            section: "manage",
+            label: text("githubApp.map_description"),
+            ...descriptionOptions(
+              { local: f.local ?? "", remote: f.remote ?? "" },
+              selected.description,
+              (choice) => decide({ ...choices, [c.delivery]: { ...selected, description: choice } }),
+              text,
+            ),
+          });
+          continue;
+        }
         groups.push({
           key: "conflict",
           section: "manage",
           label: f.field.startsWith("label:")
             ? f.field.slice(6)
-            : text("githubApp.map_" + f.field) + " · " + (f.base ?? "—"),
+            : text("githubApp.map_" + (f.field === "assigneeIds" ? "assignees" : f.field)) + " · " + (f.base ?? "—"),
           options: (["local", "remote"] as const).map((side) => ({
             label: text("githubApp." + side) + " · " + (f[side] ?? "—"),
             checked: selected[f.field] === side,

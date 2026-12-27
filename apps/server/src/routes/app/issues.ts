@@ -55,6 +55,7 @@ import {
   setIssueAudience,
   setProjectSyncState,
   teamBoardStatus,
+  teamDescriptions,
   updateIssue,
   updateIssueColumn,
   updateIssueProject,
@@ -353,8 +354,8 @@ export function issueRoutes(deps: AppDeps) {
       column: field.extend({ options: z.record(z.uuid(), nodeId) }).optional(),
       repositoryPolicy: z.enum(["local", "draft", "required"]).optional(),
       defaultDestination: nodeId.optional(),
-      parent: z.enum(["inbound", "off"]).optional(),
-      assignees: z.enum(["inbound", "off"]).optional(),
+      parent: z.enum(["inbound", "both", "off"]).optional(),
+      assignees: z.enum(["inbound", "both", "off"]).optional(),
       labels: z
         .object({
           direction,
@@ -517,6 +518,15 @@ export function issueRoutes(deps: AppDeps) {
         body: body(
           z.union([
             z.object({ action: z.enum(["status", "sync", "pause", "resume", "disconnect"]) }).strict(),
+            z.object({ action: z.literal("descriptions") }).strict(),
+            z
+              .object({
+                action: z.literal("resolveDescription"),
+                taskId: z.uuid(),
+                revision: z.string().min(1).max(256),
+                description: z.string().max(50000),
+              })
+              .strict(),
             z.object({ action: z.literal("plan"), installation, number: z.number().int().positive() }).strict(),
             z
               .object({ action: z.literal("people"), people: z.record(z.string().max(128), nodeId).optional() })
@@ -574,6 +584,17 @@ export function issueRoutes(deps: AppDeps) {
               })
               .optional(),
             accounts: TeamAccounts.optional(),
+            descriptions: z
+              .array(
+                z.object({
+                  taskId: z.string(),
+                  number: z.number(),
+                  revision: z.string(),
+                  local: z.string(),
+                  remote: z.string(),
+                }),
+              )
+              .optional(),
           }),
         ),
         ...errors,
@@ -588,6 +609,14 @@ export function issueRoutes(deps: AppDeps) {
       const connector = { db, wrapper: adapters.keyWrapper, access: projectAccess(), pubsub: adapters.pubsub };
       try {
         if (input.action === "status") return c.json({ status: await teamBoardStatus(connector, who) }, 200);
+        if (input.action === "descriptions" || input.action === "resolveDescription") {
+          const descriptions = await teamDescriptions(
+            connector,
+            who,
+            input.action === "resolveDescription" ? input : undefined,
+          );
+          return c.json({ descriptions }, 200);
+        }
         if (input.action === "plan") {
           const { installation, number } = input;
           return c.json({ plan: await planTeamBoard(connector, who, { installation, number }) }, 200);
@@ -1064,7 +1093,10 @@ export function issueRoutes(deps: AppDeps) {
       .extend({
         action: z.literal("resolve"),
         delivery: z.string().min(1).max(256),
-        choices: z.record(z.string().min(1).max(64), z.enum(["local", "remote"])),
+        choices: z.record(
+          z.string().min(1).max(64),
+          z.union([z.enum(["local", "remote"]), z.object({ merged: z.string().max(50_000) }).strict()]),
+        ),
       })
       .strict(),
   ]);

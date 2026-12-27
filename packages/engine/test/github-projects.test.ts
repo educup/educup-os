@@ -55,8 +55,9 @@ const mappings = {
   status: { id: "S", direction: "both", options: { todo: "1", done: "2" } },
   dueDate: { id: "D", direction: "inbound" },
 } as const;
-async function fixture(publishIssueState = false) {
-  const selected = { ...mappings, publishIssueState, iteration: "F" };
+async function fixture(publishIssueState = false, relations = false) {
+  const links = relations ? ("both" as const) : ("inbound" as const);
+  const selected = { ...mappings, publishIssueState, iteration: "F", parent: links, assignees: links };
   const f = await setup();
   const db = f.db,
     orgId = f.org.id,
@@ -78,6 +79,12 @@ async function fixture(publishIssueState = false) {
     onPage: undefined as (() => Promise<void>) | undefined,
     showDraft: false,
     assigned: true,
+    outside: true,
+    writable: true,
+    eligible: true,
+    privateParent: false,
+    attached: false,
+    confirm: true,
     issueState: "OPEN",
     partialPeople: false,
     hierarchy: false,
@@ -88,6 +95,13 @@ async function fixture(publishIssueState = false) {
     failAttach: false,
     private: false,
   };
+  const people = () => ({
+    pageInfo: { ...info, hasNextPage: state.partialPeople },
+    nodes: [
+      ...(state.assigned ? [{ id: "U", databaseId: 123, login: "other" }] : []),
+      ...((relations ? state.outside : state.assigned) ? [{ id: "X", databaseId: 124, login: "not-verified" }] : []),
+    ],
+  });
   const http = {
     apiUrl: "https://api.github.test",
     fetch: (async (url: string | URL | Request, init?: RequestInit) => {
@@ -184,22 +198,19 @@ async function fixture(publishIssueState = false) {
                         __typename: "Issue",
                         state: state.issueState,
                         body: state.body,
-                        parent: state.hierarchy ? { id: "parent", repository: issue.repository } : null,
+                        viewerCanUpdate: state.writable,
+                        locked: false,
+                        parent:
+                          state.hierarchy && (!relations || state.attached)
+                            ? { id: "parent", repository: issue.repository }
+                            : null,
                         repository: {
                           ...issue.repository,
                           nameWithOwner: repo.nameWithOwner,
                           labels: { nodes: [{ id: "L" }] },
                         },
                         labels: { nodes: state.label ? [{ id: "L" }] : [], pageInfo: info },
-                        assignees: {
-                          pageInfo: { hasNextPage: state.partialPeople },
-                          nodes: state.assigned
-                            ? [
-                                { databaseId: 123, login: "other" },
-                                { databaseId: 124, login: "not-verified" },
-                              ]
-                            : [],
-                        },
+                        assignees: people(),
                       },
                       fieldValues: {
                         nodes: [
@@ -225,7 +236,7 @@ async function fixture(publishIssueState = false) {
                               id: "parent",
                               title: "Parent",
                               url: "https://github.com/educup/repo/issues/55",
-                              parent: { id: issue.id, repository: issue.repository },
+                              parent: relations ? null : { id: issue.id, repository: issue.repository },
                             },
                           },
                         ]
@@ -242,6 +253,37 @@ async function fixture(publishIssueState = false) {
                 },
               },
             },
+          });
+        case "ProjectAssignable":
+          expect(variables.repo).toBe("R");
+          return result({
+            node: {
+              ...repo,
+              assignableUsers: { pageInfo: info, nodes: state.eligible ? [{ id: "U", databaseId: 123 }] : [] },
+            },
+          });
+        case "ProjectAddAssignees":
+        case "ProjectRemoveAssignees":
+          expect(variables.input.assignableId).toBe("I");
+          expect(variables.input.assigneeIds).toEqual(["U"]);
+          if (state.confirm) state.assigned = op === "ProjectAddAssignees";
+          return result({ saved: { assignable: { id: "I", assignees: people() } } });
+        case "ProjectParent":
+          expect(variables.card).toBe("parent-card");
+          return result({
+            node: {
+              id: "parent-card",
+              project: { ...project, public: !state.privateParent },
+              content: { id: "parent", repository: repo, viewerCanUpdate: true, locked: false },
+            },
+          });
+        case "ProjectAddChild":
+        case "ProjectRemoveChild":
+          expect(variables.input.issueId).toBe("parent");
+          expect(variables.input.subIssueId).toBe("I");
+          state.attached = op === "ProjectAddChild";
+          return result({
+            saved: { issue: { id: "parent" }, subIssue: { id: "I", parent: state.attached ? { id: "parent" } : null } },
           });
         case "Label":
           expect(variables.input.labelIds).toEqual(["L"]);
@@ -465,6 +507,33 @@ test("explicit export checks scope and retries attachment without recreating the
       (await db.select().from(schema.taskExternalLinks).where(eq(schema.taskExternalLinks.taskId, draftId)))[0]
         ?.resourceId,
     ).toBe("converted");
+  } finally {
+    await f.close();
+  }
+});
+
+test("a reviewed public description can combine both drafts and converges without republishing", async () => {
+  const { f, db, access, state, input, sync } = await fixture();
+  try {
+    await sync();
+    await db.update(schema.issues).set({ description: "Local" }).where(eq(schema.issues.projectId, input.projectId));
+    state.body = "Remote";
+    await runProjectSync(db, access, input);
+    const [conflict] = await listProjectConflicts(db, access, input);
+    if (!conflict) throw Error("missing description");
+    const chosen = "Local\n\nRemote";
+    await resolveProjectConflict(db, access, {
+      ...input,
+      delivery: conflict.delivery,
+      choices: { description: { merged: chosen } },
+    });
+    const [task] = await db.select().from(schema.issues).where(eq(schema.issues.projectId, input.projectId));
+    expect(task?.description).toBe(chosen);
+    expect(state.body).toBe(chosen);
+    expect(await listProjectConflicts(db, access, input)).toEqual([]);
+    await expect(
+      resolveProjectConflict(db, access, { ...input, delivery: conflict.delivery, choices: { description: "remote" } }),
+    ).rejects.toThrow("project.stale");
   } finally {
     await f.close();
   }
@@ -876,3 +945,214 @@ test("public scan counts each issue once past page 40 and retains an imported is
     await f.close();
   }
 }, 30000);
+
+async function withRelations(test: (ctx: Awaited<ReturnType<typeof linkedFixture>>) => Promise<void>) {
+  const fixture = await linkedFixture();
+  try {
+    await test(fixture);
+  } finally {
+    await fixture.f.close();
+  }
+}
+
+async function linkedFixture() {
+  const original = await fixture(false, true);
+  const { db, input, f, sync, state } = original;
+  try {
+    state.hierarchy = true;
+    const member = await addMember(db, input.orgId, "member", "other");
+    const now = new Date();
+    await db.insert(schema.accounts).values({
+      id: Bun.randomUUIDv7(),
+      userId: member.id,
+      providerId: "github",
+      accountId: "123",
+      createdAt: now,
+      updatedAt: now,
+    });
+    expect((await sync()).created).toBe(2);
+    const rows = await db.select().from(schema.issues);
+    const child = rows.find((row) => row.title === issue.title),
+      parent = rows.find((row) => row.title === "Parent");
+    if (!child || !parent) throw Error("unlinked");
+    const edit = (patch: Parameters<typeof updateIssue>[4], userId = input.actorId) =>
+      updateIssue({ db, pubsub: f.pubsub }, { type: "person", userId }, input.orgId, child.id, patch);
+    const person = { type: "person" as const, id: member.id };
+    const current = async () => (await db.select().from(schema.issues).where(eq(schema.issues.id, child.id)))[0];
+    const assigned = async () =>
+      (await db.select().from(schema.issueAssignees).where(eq(schema.issueAssignees.issueId, child.id)))
+        .map((a) => a.assigneeId)
+        .sort();
+    return { ...original, edit, person, child, parent, current, assigned };
+  } catch (e) {
+    await f.close();
+    throw e;
+  }
+}
+
+test("public relationships publish only the connector's verified assignment delta and retain external people", async () => {
+  await withRelations(async ({ sync, state, edit, assigned, person, records, input }) => {
+    expect(await assigned()).toEqual([person.id]);
+    const local = { type: "person" as const, id: input.actorId };
+    await edit({ assignees: [local] });
+    expect((await sync()).published).toBe(1);
+    expect(records).toContain("ProjectRemoveAssignees");
+    expect(state.assigned).toBe(false);
+    expect(state.outside).toBe(true);
+    await edit({ assignees: [local, person] });
+    expect((await sync()).published).toBe(1);
+    expect(records).toContain("ProjectAddAssignees");
+    expect(state.assigned).toBe(true);
+    state.assigned = false;
+    state.partialPeople = true;
+    await sync();
+    expect(await assigned()).toContain(person.id);
+    state.partialPeople = false;
+    expect((await sync()).updated).toBe(1);
+    expect(await assigned()).toEqual([local.id]);
+    state.assigned = true;
+    expect((await sync()).updated).toBe(1);
+    expect(await assigned()).toEqual([local.id, person.id].sort());
+    expect(await sync()).toMatchObject({ updated: 0, published: 0, conflicts: 0 });
+  });
+});
+
+test("public relationships require both parent cards, publish attach/detach and accept incoming changes", async () => {
+  await withRelations(async ({ sync, state, edit, parent, current, records }) => {
+    await edit({ parentIssueId: parent.id });
+    expect((await sync()).published).toBe(1);
+    expect(state.attached).toBe(true);
+    expect(records).toContain("ProjectAddChild");
+    await edit({ parentIssueId: null });
+    expect((await sync()).published).toBe(1);
+    expect(state.attached).toBe(false);
+    expect(records).toContain("ProjectRemoveChild");
+    state.attached = true;
+    expect((await sync()).updated).toBe(1);
+    expect((await current())?.parentIssueId).toBe(parent.id);
+    state.attached = false;
+    expect((await sync()).updated).toBe(1);
+    expect((await current())?.parentIssueId).toBeNull();
+    expect(await sync()).toMatchObject({ updated: 0, published: 0, conflicts: 0 });
+  });
+});
+
+test("public relationships refuse private parents, incomplete people and stale approval", async () => {
+  await withRelations(async ({ sync, state, edit, parent, records, person }) => {
+    await edit({ assignees: [] }, person.id);
+    expect((await sync()).conflicts).toBe(1);
+    expect(records).not.toContain("ProjectRemoveAssignees");
+    await edit({ assignees: [person], parentIssueId: parent.id });
+    state.privateParent = true;
+    await expect(sync()).rejects.toThrow("project.denied");
+    expect(records).not.toContain("ProjectAddChild");
+  });
+});
+
+test("public relationships reject a denied assignment before mutation and require a confirmed result", async () => {
+  await withRelations(async ({ sync, state, edit, records, person }) => {
+    await edit({ assignees: [] });
+    await sync();
+    await edit({ assignees: [person] });
+    state.eligible = false;
+    await expect(sync()).rejects.toThrow("project.denied");
+    expect(records).not.toContain("ProjectAddAssignees");
+  });
+  await withRelations(async ({ sync, state, edit }) => {
+    await edit({ assignees: [] });
+    state.confirm = false;
+    await expect(sync()).rejects.toThrow("project.unconfirmed");
+  });
+});
+
+test("public relationships never expose local-only parents, even during unrelated edits", async () => {
+  await withRelations(async ({ db, sync, input, child, state, current, records, edit, person }) => {
+    const taskId = Bun.randomUUIDv7();
+    await db.insert(schema.issues).values({
+      orgId: input.orgId,
+      projectId: input.projectId,
+      id: taskId,
+      title: "Local",
+      number: 77,
+      createdById: person.id,
+      createdByType: "person",
+    });
+    await edit({ parentIssueId: taskId });
+    state.attached = true;
+    state.body = "Incoming change";
+    expect(await sync()).toMatchObject({ updated: 1, published: 0, conflicts: 0 });
+    expect(await current()).toMatchObject({ id: child.id, parentIssueId: taskId, description: state.body });
+    expect(records).not.toContain("ProjectParent");
+    await edit({ description: "Outgoing change" });
+    expect((await sync()).published).toBe(1);
+    expect(state.body).toBe("Outgoing change");
+    expect(state.attached).toBe(true);
+  });
+});
+
+test("public relationships require a live snapshot for approval, verified names and a matching actor", async () => {
+  await withRelations(async ({ db, sync, input, access, edit, person, records, assigned }) => {
+    await edit({ assignees: [] }, person.id);
+    await sync();
+    const [conflict] = await listProjectConflicts(db, access, input);
+    if (!conflict) throw new Error("missing conflict");
+    const [field] = conflict.fields;
+    expect(field?.field).toBe("assigneeIds");
+    expect(field?.local).toBeNull();
+    expect(field?.remote).toBeTruthy();
+    expect(field?.remote).not.toContain("123");
+    await edit({ description: "newer edit" });
+    await expect(
+      resolveProjectConflict(db, access, { ...input, delivery: conflict.delivery, choices: { assigneeIds: "remote" } }),
+    ).rejects.toThrow("project.stale");
+    expect(await assigned()).toEqual([]);
+    await sync();
+    const [current] = await listProjectConflicts(db, access, input);
+    if (!current) throw new Error("missing refreshed conflict");
+    await resolveProjectConflict(db, access, {
+      ...input,
+      delivery: current.delivery,
+      choices: { assigneeIds: "remote" },
+    });
+    expect(await assigned()).toEqual([person.id]);
+    expect(records).not.toContain("ProjectRemoveAssignees");
+  });
+});
+
+test("public relationships do not publish a locked issue or a partial page, and both directions need two-way mode", async () => {
+  await withRelations(async ({ db, sync, ctx, input, provider, state, edit, records }) => {
+    await expect(
+      reconcileTitles(db, provider, ctx, {
+        projectId: input.projectId,
+        mode: "inbound",
+        destinations: ["R"],
+        number: 3,
+        mappings: { parent: "both" },
+      }),
+    ).rejects.toThrow("project.denied");
+    await edit({ assignees: [] });
+    state.partialPeople = true;
+    expect((await sync()).published).toBe(0);
+    state.partialPeople = false;
+    state.writable = false;
+    await expect(sync()).rejects.toThrow("project.denied");
+    expect(records).not.toContain("ProjectRemoveAssignees");
+  });
+});
+
+test("public relationships retain an immediate detach after a parent imported later on the same page", async () => {
+  const { db, f, input, sync, state } = await fixture(false, true);
+  try {
+    state.hierarchy = state.attached = true;
+    expect((await sync()).created).toBe(2);
+    const child = (await db.select().from(schema.issues)).find((task) => task.title === issue.title);
+    if (!child?.parentIssueId) throw Error("unlinked");
+    await updateIssue({ db, pubsub: f.pubsub }, { type: "person", userId: input.actorId }, input.orgId, child.id, {
+      parentIssueId: null,
+    });
+    expect((await sync()).published).toBe(1);
+    expect(state.attached).toBe(false);
+  } finally {
+    await f.close();
+  }
+});

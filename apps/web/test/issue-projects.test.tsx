@@ -581,6 +581,21 @@ test("GitHub project picks use names, discard stale previews and isolate private
   await choose("Conectar ao GitHub Projects");
   // The only organization opens by itself.
   await choose("Board #5");
+  await choose("Mapeamento de campos");
+  const parentChoice = "Nos dois sentidos · Só issues públicas vinculadas";
+  const peopleChoice = "Nos dois sentidos · Só membros verificados";
+  expect(edit.queryByText(parentChoice)).toBeNull();
+  await choose("Sincronizar nos dois sentidos");
+  const selected = (label: string) => edit.getByText(label).closest("[role=radio]")?.getAttribute("aria-checked");
+  expect(selected(parentChoice)).toBe("false");
+  expect(selected(peopleChoice)).toBe("false");
+  await choose(parentChoice);
+  expect(selected(parentChoice)).toBe("true");
+  expect(selected(peopleChoice)).toBe("false");
+  await choose(peopleChoice);
+  expect(selected(peopleChoice)).toBe("true");
+  await choose("Importar uma vez");
+  expect(edit.queryByText(peopleChoice)).toBeNull();
   await choose("Ver alterações");
   expect(edit.getByText(/Criar tarefa no espaço × 1 · Ignorados × 2/)).toBeTruthy();
   expect(edit.getByText(/Criar tarefa no espaço · Sample preview/)).toBeTruthy();
@@ -978,6 +993,11 @@ test("a private GitHub project is shared as tasks from the plan, once someone se
   };
   api.issues.teamBoard = async (_, __, input) => {
     if (input.action !== "status") sent.push(input);
+    if (input.action === "descriptions")
+      return {
+        descriptions: [{ number: 5, taskId: "t5", revision: "rev", local: "Local text", remote: "Github text" }],
+      };
+    if (input.action === "resolveDescription") return { descriptions: [] };
     if (input.action === "people") {
       const userId = Object.keys(input.people ?? {})[0] ?? null;
       return { accounts: [{ id: "U1", login: "walter-dev", name: "Walter", userId }] };
@@ -1033,6 +1053,19 @@ test("a private GitHub project is shared as tasks from the plan, once someone se
     confirm: true,
   });
   expect(dialog.getByText(/Compartilhado do GitHub · #4/)).toBeTruthy();
+
+  // Only the explicit confirmation writes the reviewer's edited combination.
+  await pick("Revisar conflitos");
+  expect(dialog.getByText(/Local text/)).toBeTruthy();
+  expect(dialog.getByText(/Github text/)).toBeTruthy();
+  await pick("Combinar e editar");
+  const merged = dialog.getByRole("textbox", { name: "Combinar e editar" }) as HTMLTextAreaElement;
+  expect(merged.value).toBe("Local text\n\nGithub text");
+  await type(merged, "Reviewed");
+  expect(sent.at(-1)).toEqual({ action: "descriptions" });
+  await pick("Aplicar escolhas");
+  expect(sent.at(-1)).toEqual({ action: "resolveDescription", taskId: "t5", revision: "rev", description: "Reviewed" });
+  expect(dialog.queryByText(/Local text/)).toBeNull();
 
   // Whose account is whose can change once it runs, for who came to the team later.
   await pick("Ligar pessoas às contas do GitHub");

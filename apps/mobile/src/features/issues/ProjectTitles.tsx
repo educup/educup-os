@@ -75,6 +75,18 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
                 onPress={o.pick}
               />
             ))}
+            {g.editor && (
+              <TextInput
+                accessibilityLabel={g.editor.label}
+                value={g.editor.value}
+                onChangeText={g.editor.change}
+                editable={!sync.busy}
+                maxLength={50_000}
+                multiline
+                textAlignVertical="top"
+                style={{ minHeight: 150, maxHeight: 300, padding: 12, color: c.ink }}
+              />
+            )}
           </GroupedList>
         ) : (
           <GroupedFooter key={g.id}>{g.label}</GroupedFooter>

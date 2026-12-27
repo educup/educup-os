@@ -16,6 +16,7 @@ import {
   planTeamBoard,
   type TeamBoardChoice,
   teamBoardStatus,
+  teamDescriptions,
 } from "../src/team-board-connect";
 import { runTeamBoards } from "../src/team-board-sync";
 import { getThread } from "../src/threads";
@@ -597,6 +598,46 @@ describe("to GitHub", () => {
     await b.pass();
     expect(b.gh.issues[0]).toMatchObject({ repo: "acme/web", title: "Someday" });
     expect(b.gh.cardOf(b.gh.issues[0]!)?.fields).toEqual({ "F-status": "s-Backlog", "F-priority": "p-Medium" });
+  });
+
+  test("description review holds both texts, rechecks grants and invalidates a decision after an intervening edit", async () => {
+    const b = await board();
+    const issue = b.gh.add({ title: "Review", body: "Original", fields: { "F-status": "s-Todo" } });
+    await b.pass();
+    const { id } = await b.named("Review");
+    await b.edit(id, { description: "Local", title: "New title" });
+    issue.body = "Remote";
+    await b.pass();
+    const read = () => teamDescriptions(b.deps, b.who);
+    expect(issue).toMatchObject({ title: "New title", body: "Remote" });
+    expect(await b.named("New title")).toMatchObject({ description: "Local" });
+    expect((await b.tasks())[0]?.githubSync?.state).toBe("conflict");
+    await expect(teamDescriptions(b.deps, { ...b.who, actorId: b.bia })).rejects.toThrow();
+    const [review] = await read();
+    expect(review).toMatchObject({ taskId: id, local: "Local", remote: "Remote" });
+    if (!review) throw Error("missing conflict");
+    const choose = (revision: string, description: string) =>
+      teamDescriptions(b.deps, b.who, { taskId: id, revision, description });
+    await expect(choose("wrong", "Never")).rejects.toThrow("project.stale");
+    await choose(review.revision, "First decision");
+    expect(await read()).toHaveLength(0);
+    issue.body = "Revised";
+    await b.pass();
+    expect(issue.body).toBe("Revised");
+    expect(await b.named("New title")).toMatchObject({ description: "Local" });
+    const [revised] = await read();
+    expect(revised).toMatchObject({ remote: "Revised", local: "Local" });
+    if (!revised) throw Error("missing new conflict");
+    await expect(choose(review.revision, "Expired")).rejects.toThrow("project.stale");
+    await choose(revised.revision, "Local and revised");
+    await b.pass();
+    expect(issue.body).toBe("Local and revised");
+    expect(await b.named("New title")).toMatchObject({ description: "Local and revised" });
+    expect((await b.tasks())[0]?.githubSync?.state).toBe("active");
+    b.gh.calls.length = 0;
+    await b.pass();
+    expect(b.gh.calls.filter((x) => x.startsWith("PATCH"))).toHaveLength(0);
+    expect(await read()).toEqual([]);
   });
 
   test("edits follow in one write, and what only GitHub has stays", async () => {

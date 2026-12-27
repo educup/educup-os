@@ -523,7 +523,7 @@ async function reconcileOne(pass: Pass, issue: BoardIssue, link: Link, task: Tas
   const plan = mergeValues(from, local, remote, (c) => c === s.status.notPlanned || !!optionOf(s, c));
   let next: BoardBase = plan.agreed;
   if (Object.keys(plan.outbound).length) {
-    const refused = await write(pass, issue, plan.outbound, local);
+    const refused = await write(pass, issue, plan.outbound, { ...local, ...plan.inbound });
     next = joined(next, plan.outbound);
     if (refused.length) {
       next.unassignable = [...new Set([...(next.unassignable ?? []), ...refused])];
@@ -534,6 +534,7 @@ async function reconcileOne(pass: Pass, issue: BoardIssue, link: Link, task: Tas
   const inbound = Object.keys(plan.inbound).length > 0;
   if (!inbound && JSON.stringify(next) === JSON.stringify(base)) return;
   const saved = await applyInbound(pass, issue, link, task, plan.inbound, next, assignees);
+  if (!!base.descriptionConflict !== !!next.descriptionConflict) pass.changed.add(task.id);
   if (inbound && saved) {
     pass.changed.add(task.id);
     pass.counts.updated++;

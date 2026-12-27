@@ -2,7 +2,7 @@ import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@agen
 import type { GitHubAppAccess } from "./git/github-call";
 import { githubProjects } from "./git/github-projects";
 import { type Identity, projectBinding } from "./git/github-projects-api";
-import { type FieldConflict, reconcileTitles, type SyncSelection } from "./project-reconcile";
+import { type ConflictChoices, type FieldConflict, reconcileTitles, type SyncSelection } from "./project-reconcile";
 import { TEAM_BOARD } from "./team-board";
 
 const { projectIntegrations: configs, issueProjects, projectSyncEvents: events } = schema;
@@ -168,7 +168,7 @@ async function conflicts(
   db: Database,
   access: GitHubAppAccess,
   input: Project & Identity,
-  decision?: { delivery: string; choices: Record<string, "local" | "remote"> },
+  decision?: { delivery: string; choices: ConflictChoices },
 ) {
   await projectBinding(db, input);
   const [row] = await db.select().from(configs).where(target(input));
@@ -213,7 +213,7 @@ export function listProjectConflicts(db: Database, access: GitHubAppAccess, inpu
 export async function resolveProjectConflict(
   db: Database,
   access: GitHubAppAccess,
-  input: Project & Identity & { delivery: string; choices: Record<string, "local" | "remote"> },
+  input: Project & Identity & { delivery: string; choices: ConflictChoices },
 ) {
   if (!(await conflicts(db, access, input, input)).length) throw Error("project.stale");
   return { resolved: true };

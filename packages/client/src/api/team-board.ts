@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { descriptionOptions, type MergeEditor, type Resolution } from "../lib/github-resolution";
 import {
   accountName,
   giveAccount,
@@ -15,7 +16,7 @@ import {
 } from "../lib/team-board";
 import type { ApiClient } from "./client";
 import { refreshGithubCards, useGithubRead } from "./github-reader";
-import type { TeamAccount, TeamBoardPlan } from "./team-board-types";
+import type { TeamAccount, TeamBoardPlan, TeamDescription } from "./team-board-types";
 import type { IssueColumn, Member, OrgRole } from "./types";
 
 type Group = {
@@ -24,6 +25,7 @@ type Group = {
   section: "source" | "repos" | "access" | "mapping" | "confirm" | "manage";
   options: { label: string; checked?: boolean; pick: () => void }[];
   multi?: boolean;
+  editor?: MergeEditor;
 };
 const statusKey = (projectId: string) => `team-board/${projectId}`;
 
@@ -125,6 +127,15 @@ export function useTeamBoardSteps({
   const [draft, setDraft] = useState<TeamBoardDraft>();
   /** The matches of the connection that runs, read when they are asked for. */
   const [accounts, setAccounts] = useState<TeamAccount[]>();
+  const [conflicts, show] = useState<TeamDescription[]>();
+  const [choices, decide] = useState<Record<string, Resolution>>({});
+  const resetReview = useCallback(() => {
+    show(undefined);
+    decide({});
+  }, []);
+  // Discard private drafts as soon as the viewer, project or connection changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new authorization boundary clears both texts
+  useEffect(resetReview, [orgId, projectId, user, status?.state, resetReview]);
   const key = target && JSON.stringify(target);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another project starts over
   useEffect(() => {
@@ -168,6 +179,19 @@ export function useTeamBoardSteps({
       [
         ...(status.state === "active" ? [option("sync"), option("pause")] : [option("resume")]),
         ...(accounts ? [] : [{ label: text("githubApp.teamAccounts"), pick: match() }]),
+        ...(status.state === "active"
+          ? [
+              {
+                label: text("githubApp.cmd_conflicts"),
+                pick: () =>
+                  run(async () => {
+                    resetReview();
+                    const res = await call?.(orgId, projectId, { action: "descriptions" });
+                    show(res?.descriptions);
+                  }),
+              },
+            ]
+          : []),
         option("disconnect", "githubApp.teamDisconnect"),
       ],
       ` · ${[
@@ -180,6 +204,43 @@ export function useTeamBoardSteps({
         .filter(Boolean)
         .join(" · ")}`,
     );
+    if (status.state === "active" && conflicts) {
+      if (!conflicts.length) add("noConflicts", "manage", []);
+      for (const item of conflicts) {
+        const selected = choices[item.revision];
+        groups.push({
+          key: "conflict",
+          section: "manage",
+          label: "#" + item.number + " · " + text("githubApp.map_description"),
+          ...descriptionOptions(item, selected, (choice) => decide({ ...choices, [item.revision]: choice }), text),
+        });
+        if (selected !== undefined)
+          add("confirmChoices", "manage", [
+            {
+              label: text("githubApp.cmd_resolve"),
+              pick: () =>
+                run(async () => {
+                  if (!call) throw Error("project.denied");
+                  const description = typeof selected === "object" ? selected.merged : item[selected];
+                  try {
+                    await call(orgId, projectId, {
+                      action: "resolveDescription",
+                      taskId: item.taskId,
+                      revision: item.revision,
+                      description,
+                    });
+                  } catch (error) {
+                    resetReview();
+                    throw error;
+                  }
+                  show(conflicts.filter((c) => c.revision !== item.revision));
+                  decide(Object.fromEntries(Object.entries(choices).filter(([id]) => id !== item.revision)));
+                  changed();
+                }),
+            },
+          ]);
+      }
+    }
     if (accounts) {
       const people = peopleOf(accounts);
       const shared = new Set(teamPeople(status.audience, members).map((m) => m.userId));

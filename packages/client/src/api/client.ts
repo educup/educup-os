@@ -572,8 +572,8 @@ export type ProjectMappings = {
   dueDate?: { id: string; direction: ProjectDirection };
   status?: ProjectChoiceField;
   column?: ProjectChoiceField;
-  parent?: "inbound" | "off";
-  assignees?: "inbound" | "off";
+  parent?: "inbound" | "both" | "off";
+  assignees?: "inbound" | "both" | "off";
   labels?: { direction: ProjectDirection; byRepository: Record<string, Record<string, string>> };
   repositoryPolicy?: "local" | "required" | "draft";
   defaultDestination?: string;
@@ -2252,7 +2252,11 @@ export interface ApiClient {
       projectId: string,
       input: { installation: string } & (
         | { action: "status" | "conflicts" | "sync" | "pause" | "resume" | "disconnect" }
-        | { action: "resolve"; delivery: string; choices: Record<string, "local" | "remote"> }
+        | {
+            action: "resolve";
+            delivery: string;
+            choices: Record<string, import("../lib/github-resolution").Resolution>;
+          }
       ),
     ): Promise<{
       status?: {
