@@ -70,7 +70,11 @@ export async function publicationPlan(db: Database, a: Access, p: Publication) {
   const current = app.releaseId ? await active(db, app) : undefined;
   // A frontend rollback keeps the newest compatible schema. Keep that source revision across
   // repeated restores so the verified migration prefix cannot shrink with the frontend.
-  const reference = current?.release.receipt.schemaSource;
+  const offline =
+    !current && typeof app.source.withdrawnRelease === "string"
+      ? await releaseFor(db, app, app.source.withdrawnRelease)
+      : undefined;
+  const reference = current?.release.receipt.schemaSource ?? offline?.receipt.schemaSource ?? offline?.sha;
   const schema =
     typeof reference === "string" && reference !== current?.version.sha
       ? await versionFor(db, app, reference)
@@ -394,4 +398,30 @@ export async function publishAccepted(db: Database, actor: Caller, appId: string
     .where(scoped(jobs, a.app, eq(jobs.id, summary.jobId)));
   if (!job) throw new NotFoundError();
   return decidePublication(db, actor, appId, job.id, approvalOf(job), true, true);
+}
+
+/** Never include environment values, arbitrary manifest fields or the release bundle. */
+export async function serviceSummary(db: Database, actor: Caller, appId: string) {
+  sessionOnly(actor);
+  const a = await access(db, actor, appId);
+  if (!a.rights.has("source") && !a.rights.has("configure")) throw new ForbiddenError();
+  if (!a.app.releaseId) return { releaseId: null, backend: a.app.backend };
+  const { version, release } = await active(db, a.app);
+  const schema =
+    typeof release.receipt.schemaSource === "string"
+      ? await versionFor(db, a.app, release.receipt.schemaSource)
+      : version;
+  const m = version.manifest;
+  return {
+    releaseId: release.id,
+    backend: a.app.backend,
+    revision: version.sha,
+    permissions: m.permissions ?? [],
+    functions: m.functions ?? [],
+    schedules: m.schedules ?? [],
+    migrations: Object.keys(schema.migrationHashes ?? {}),
+    environment: m.environment ?? [],
+    schema: release.receipt.schemaRevision,
+    verified: release.receipt.verified,
+  };
 }

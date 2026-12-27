@@ -142,6 +142,14 @@ test("two requests compete for one budget, with idempotent approval, bounded log
       approve: true,
     }));
     expect(decisions).toHaveLength(2);
+    const byPrefix = (actor: typeof editor, filter: string) => listWork(db, actor, { appId, offset: 0, filter });
+    expect((await byPrefix(editor, one.jobId.slice(0, 12).toUpperCase())).items.map((j) => j.jobId)).toEqual([
+      one.jobId,
+    ]);
+    expect((await byPrefix(editor, ref.expected.slice(0, 12))).items).toHaveLength(2);
+    expect((await byPrefix(admin, ref.expected.slice(0, 12))).items).toHaveLength(0);
+    expect((await byPrefix(admin, one.jobId)).items[0]?.revision).toBeUndefined();
+    await expect(byPrefix(editor, "%")).rejects.toThrow();
     const first = decisions[0];
     if (!first) throw new Error("missing");
     await expect(authorizeSpend(db, editor, first)).rejects.toThrow();

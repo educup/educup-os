@@ -534,6 +534,9 @@ export function accountRoutes(deps: AppDeps) {
                 description:
                   "The same for the phone app (`SENTRY_MOBILE_DSN`, else `SENTRY_WEB_DSN`); `release` is the server's, the app files its reports under its own.",
               }),
+            workspaceApps: z.boolean().optional().openapi({
+              description: "This server offers the workspace application catalog and isolated development tools.",
+            }),
             supportChat: z.object({ url: z.string(), websiteToken: z.string() }).nullable().openapi({
               description:
                 "A Chatwoot-compatible support chat (`SUPPORT_CHAT_*`): the apps offer Contact us, which opens `{url}/widget` signed in through `GET /api/app/support-chat/identity`. Null: no chat, and nothing loads from it.",
@@ -615,6 +618,7 @@ export function accountRoutes(deps: AppDeps) {
           errorReports: reportsTo(config.SENTRY_WEB_DSN),
           desktopErrorReports: reportsTo(config.SENTRY_DESKTOP_DSN ?? config.SENTRY_WEB_DSN),
           mobileErrorReports: reportsTo(config.SENTRY_MOBILE_DSN ?? config.SENTRY_WEB_DSN),
+          ...(config.WORKSPACE_APPS ? { workspaceApps: true } : {}),
           supportChat: chat && { url: chat.url, websiteToken: chat.websiteToken },
           // Whether it is on and the cookies' names, never where it goes nor its key: the apps send to this server alone.
           analytics: analytics && {

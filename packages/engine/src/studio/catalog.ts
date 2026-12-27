@@ -1,4 +1,4 @@
-import { and, count, type Database, desc, type Executor, eq, isNull, sql } from "@agenteschat/db";
+import { and, count, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
 import { z } from "zod";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { workspaceCatalog } from "../workspace-apps";
@@ -53,6 +53,7 @@ export const project = z
   .strict();
 export const catalogQuery = z
   .object({
+    appId: uuid.optional(),
     filter: z.enum(["all", "favorites", "recent", "mine", "manage", "pinned"]).default("all"),
     query: z.string().max(96).default(""),
     offset: version.default(0),
@@ -143,7 +144,7 @@ export function summary(app: App, rights: Access["rights"]) {
   };
 }
 export async function catalog(db: Database, actor: Caller, query: z.input<typeof catalogQuery> = {}) {
-  const { filter, query: term, offset, limit } = catalogQuery.parse(query);
+  const { appId, filter, query: term, offset, limit } = catalogQuery.parse(query);
   const { orgId, userId } = actor;
   const m = await membership(db, actor);
   const [rules, managed, prefs, links] = await Promise.all([
@@ -186,6 +187,7 @@ export async function catalog(db: Database, actor: Caller, query: z.input<typeof
       };
     })
     .filter((item) => {
+      if (appId && item.appId !== appId) return false;
       if (![item.name, item.category].some((x) => x.toLowerCase().includes(term.toLowerCase()))) return false;
       switch (filter) {
         case "mine":
@@ -216,6 +218,9 @@ export async function catalog(db: Database, actor: Caller, query: z.input<typeof
     next: offset + limit < visible.length ? offset + limit : null,
     canCreate: canCreate(actor, m, rules),
     manageLinks: links.manage,
+    ...(administer(m) && !actor.principal && rules.installationId && rules.repositoryOwner
+      ? { repository: { installationId: rules.installationId, owner: rules.repositoryOwner } }
+      : {}),
     templates,
     review: rules.review,
     region: rules.region,
@@ -392,7 +397,9 @@ export async function context(db: Database, actor: Caller, appId: string) {
           effectiveAutomatic: app.automatic && rules.automatic,
         }
       : {}),
-    ...(rights.has("access") ? { grants: app.grants, transfer: app.transfer } : {}),
+    ...(rights.has("access")
+      ? { grants: app.grants, transfer: app.transfer, review: app.review, automatic: app.automatic }
+      : {}),
     ...(rights.has("spend") || rights.has("access") ? { budgetCents: app.budgetCents } : {}),
   };
 }
@@ -408,6 +415,19 @@ export async function stopAccess(tx: Database, app: App) {
     .update(jobs)
     .set({ state: "cancelled", updatedAt: now })
     .where(scoped(jobs, app, sql`${jobs.state} in ('queued','approval','blocked','failed')`));
+}
+async function disconnect(tx: Database, app: App) {
+  await stopAccess(tx, app);
+  const now = new Date();
+  // A transfer or archive must also remove externally bound callbacks and
+  // workspace grants. Never let the new owner inherit the old signing key.
+  await tx.delete(schema.studioHooks).where(scoped(schema.studioHooks, app));
+  await tx.delete(schema.studioConnections).where(scoped(schema.studioConnections, app));
+  const delivery = schema.studioDeliveries;
+  await tx
+    .update(delivery)
+    .set({ state: "cancelled", lease: null, updatedAt: now })
+    .where(scoped(delivery, app, inArray(delivery.state, ["queued", "working"])));
 }
 export async function updateSettings(db: Database, actor: Caller, input: z.infer<typeof appSettings>) {
   sessionOnly(actor);
@@ -506,7 +526,7 @@ export async function transferApp(db: Database, actor: Caller, input: z.infer<ty
           : {}),
       })
       .where(scoped(apps, app));
-    if (accepting) await stopAccess(tx, app);
+    if (accepting) await disconnect(tx, app);
     await event(tx, actor, appId, `transfer_${action}`, { revision });
     return { appId, revision };
   });
@@ -547,8 +567,42 @@ export async function archiveProject(db: Database, actor: Caller, appId: string,
       .update(apps)
       .set({ archivedAt: now, updatedAt: now, revision: expected + 1, releaseId: null })
       .where(scoped(apps, a.app));
-    await stopAccess(tx, a.app);
+    await disconnect(tx, a.app);
     await event(tx, actor, appId, "archive", { revision: expected + 1 });
     return { appId, archived: true };
+  });
+}
+
+/** Withdraw only the reviewed release. The edge authorizer also consults this pointer for
+ * public assets. Retain the physical schema cursor even when the site is offline. */
+export async function unpublish(db: Database, actor: Caller, appId: string, expected: string) {
+  sessionOnly(actor);
+  return db.transaction(async (tx) => {
+    const a = await access(tx, actor, appId, true);
+    need(a, "publish");
+    const { app } = a;
+    checkRevision(app.releaseId, expected);
+    const now = new Date();
+    await tx
+      .update(apps)
+      .set({ releaseId: null, source: { ...app.source, withdrawnRelease: expected }, updatedAt: now })
+      .where(scoped(apps, app));
+    await tx
+      .update(credentials)
+      .set({ revokedAt: now })
+      .where(scoped(credentials, app, isNull(credentials.revokedAt), inArray(credentials.kind, ["launch", "session"])));
+    await tx
+      .update(jobs)
+      .set({ state: "cancelled", updatedAt: now })
+      .where(
+        scoped(
+          jobs,
+          app,
+          inArray(jobs.kind, ["publish", "rollback"]),
+          inArray(jobs.state, ["queued", "approval", "blocked", "failed"]),
+        ),
+      );
+    await event(tx, actor, appId, "withdraw_release", { releaseId: expected });
+    return { appId, withdrawn: expected };
   });
 }

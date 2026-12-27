@@ -211,6 +211,10 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
     }
     case "publish":
       return s.requestPublication(db, actor, s.publication.parse(p), profiles.rates.deploy);
+    case "unpublish": {
+      const h = select.extend({ expected: s.uuid }).parse(p);
+      return s.unpublish(db, actor, h.appId, h.expected);
+    }
     case "publication": {
       const r = publishDecision.parse(p);
       return s.decidePublication(db, actor, r.appId, r.id, r.approval, r.approve);
@@ -223,6 +227,10 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
       return s.listKeys(db, actor, select.partial().parse(p).appId);
     case "revoke-key":
       return s.revokeKey(db, actor, s.uuid.parse(p.id));
+    case "operations":
+      return s.toolsForApp(db, actor, select.parse(p).appId);
+    case "services":
+      return s.serviceSummary(db, actor, select.parse(p).appId);
     case "receipts": {
       const h = s.page.parse(p);
       return s.operationReceipts(db, actor, h.appId, h.offset);

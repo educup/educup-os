@@ -80,7 +80,8 @@ async function serve(req,env){
  const isPublic=["hybrid","public"].includes(config.audience)&&config.publicRoutes.includes(key);
  if(!isPublic&&!session){
    if(req.method==="GET"&&req.headers.get("sec-fetch-dest")==="document"){
-     const next=new URL("/apps/"+config.appId,platform);
+     const next=new URL("/org/"+config.orgId+"/apps",platform);
+     next.searchParams.set("app",config.appId);
      next.searchParams.set("standalone",origin);
      return new Response(null,{status:302,headers:{...hardening,location:next.href}});
    }

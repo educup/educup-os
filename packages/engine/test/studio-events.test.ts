@@ -146,3 +146,34 @@ test("schedules collapse a missed interval, reject stale releases and stop old d
     await f.close();
   }
 });
+
+test("changing the display name keeps registered events and archiving cancels them without forwarding", async () => {
+  const f = await projectFixture("leave");
+  try {
+    const { db, appId, admin, keyWrapper } = f;
+    const profiles = { ...studio.noProviders, publicUrl: "https://chat.example.org", keyWrappers: [keyWrapper] };
+    const { hook } = await studio.configureHook(
+      db,
+      admin,
+      profiles,
+      { appId, expected: null, target: { url, events } },
+      resolve,
+    );
+    if (!hook) throw Error("No hook");
+    await f.publish(await f.accept(await f.open()));
+    const info = await studio.context(db, admin, appId);
+    const updated = await studio.updateSettings(db, admin, {
+      ...f.settings,
+      expected: info.revision,
+      name: "New title",
+    });
+    const registered = await studio.hookSettings(db, admin, { appId, offset: 0 });
+    expect(registered.hook?.id).toBe(hook.id);
+    expect(registered.items[0]?.state).toBe("queued");
+    await studio.archiveProject(db, admin, appId, updated.revision);
+    expect(await db.select().from(schema.studioHooks)).toHaveLength(0);
+    expect((await db.select().from(schema.studioDeliveries)).map((row) => row.state)).toEqual(["cancelled"]);
+  } finally {
+    await f.close();
+  }
+});

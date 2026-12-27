@@ -200,7 +200,15 @@ export function developerTools(actor: Caller, services: Providers = noProviders)
         kind: "static",
         ready: true,
         digest: r.bundle.digest,
-        url: services.publicUrl + "/apps/" + p.appId + "?draft=" + p.draftId + "&preview=1",
+        url:
+          services.publicUrl.replace(/\/$/, "") +
+          "/org/" +
+          actor.orgId +
+          "/apps?app=" +
+          p.appId +
+          "&draft=" +
+          p.draftId +
+          "&view=preview",
       };
     },
   );

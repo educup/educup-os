@@ -8,6 +8,7 @@ import {
   type Caller,
   checkRevision,
   draftRunning,
+  drafts,
   event,
   type Job,
   jobs,
@@ -64,6 +65,10 @@ export const workPage = z
   .object({
     appId: uuid,
     jobId: uuid.optional(),
+    filter: z
+      .string()
+      .regex(/^[a-fA-F0-9-]{1,64}$/)
+      .optional(),
     draftId: uuid.optional(),
     environment: z.enum(["production", "source", "draft"]).optional(),
     offset: version.default(0),
@@ -251,11 +256,28 @@ export const retryDigest = (j: Job) =>
     request: j.fingerprint,
   });
 export async function listWork(db: Database, actor: Caller, input: z.infer<typeof workPage>) {
-  const { appId, jobId, draftId, offset, environment } = workPage.parse(input);
+  const { appId, jobId, draftId, offset, environment, filter } = workPage.parse(input);
   const a = await access(db, actor, appId);
   if (!["source", "configure", "publish", "spend", "domains"].some((r) => a.rights.has(r as "source")))
     throw new ForbiddenError();
   if (draftId) await draftFor(db, a, draftId);
+  // Apply visibility before pagination. A workspace spender may see charges for private work, but
+  // private revision prefixes must neither match the search nor appear in those billing rows.
+  const pay = a.rights.has("spend") && !actor.principal;
+  const accessible = new Set(
+    draftId
+      ? [draftId]
+      : a.rights.has("source")
+        ? (await db.select().from(drafts).where(scoped(drafts, a.app))).filter((d) => seeDraft(a, d)).map((d) => d.id)
+        : [],
+  );
+  const general = ["source", "configure", "publish", "domains"].some((r) => a.rights.has(r as "source"));
+  const draftRef = sql`${jobs.request}->>'draftId'`;
+  const visibleRow = sql`((${draftRef} is null and ${general}) or ${inArray(draftRef, [...accessible])})`;
+  const prefix = filter?.toLowerCase();
+  const matches = prefix
+    ? sql`(starts_with(${jobs.id}::text, ${prefix}) or starts_with(${jobs.request}->>'version', ${prefix}) or starts_with(${jobs.result}->>'releaseId', ${prefix}) or (${visibleRow} and starts_with(coalesce(${jobs.request}->>'expected',${jobs.request}->>'head'), ${prefix})))`
+    : undefined;
   const list = await db
     .select()
     .from(jobs)
@@ -264,6 +286,8 @@ export async function listWork(db: Database, actor: Caller, input: z.infer<typeo
         jobs,
         a.app,
         sql`${jobs.kind} <> 'receipt'`,
+        pay ? undefined : visibleRow,
+        matches,
         jobId ? eq(jobs.id, jobId) : undefined,
         environment ? eq(jobs.environment, environment) : undefined,
         draftId ? sql`${jobs.request}->>'draftId'=${draftId}` : undefined,
@@ -274,15 +298,9 @@ export async function listWork(db: Database, actor: Caller, input: z.infer<typeo
     .limit(26);
   const items = [];
   for (const j of list.slice(0, 25)) {
-    const pay = a.rights.has("spend") && !actor.principal;
     const supportsSpend = pay && j.state === "approval" && !["publish", "rollback"].includes(j.kind);
     const ref = typeof j.request.draftId === "string" ? j.request.draftId : undefined;
-    const visible = ref
-      ? await draftFor(db, a, ref).then(
-          () => true,
-          () => false,
-        )
-      : a.rights.has("configure") || a.rights.has("publish") || a.rights.has("source") || a.rights.has("domains");
+    const visible = ref ? accessible.has(ref) : general;
     if (!pay && !visible) continue;
     const user = j.actorId === actor.userId && (!actor.principal || actor.principal.id === j.request.client);
     const retryable =

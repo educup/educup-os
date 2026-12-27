@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { schema } from "@agenteschat/db";
-import { createCalendarEvent, createChannel, joinChannel, drainOutbox, postPersonMessage, studio } from "../src";
+import { createCalendarEvent, createChannel, drainOutbox, joinChannel, postPersonMessage, studio } from "../src";
 import { ConflictError, ForbiddenError } from "../src/errors";
 import { starter } from "../src/studio/starters";
 import { projectFixture } from "./studio-fixture";
@@ -47,7 +47,7 @@ test("a selection is made outside the app, uses current visibility, never return
   const f = await sample();
   try {
     const { db, admin, editor, viewer, appId, orgId, releaseId } = f;
-    await joinChannel(db,viewer.userId,orgId,f.general.id);
+    await joinChannel(db, viewer.userId, orgId, f.general.id);
     const secret = await createChannel(db, admin.userId, orgId, { name: "private-ops", visibility: "private" });
     const write = (channel: string, body: string) =>
       postPersonMessage({ db, pubsub: f.pubsub }, admin.userId, orgId, channel, { body });
@@ -152,10 +152,10 @@ test("a model summary reserves both budgets, never reissues a paid call and keep
     });
     await studio.updateSettings(db, admin, { ...f.settings, expected: 2, budgetCents: 200 });
     await expect(use(proposal.approval)).rejects.toBeInstanceOf(ForbiddenError);
-    ({session,token}=await f.sessionFor(admin));
+    ({ session, token } = await f.sessionFor(admin));
     await expect(use(proposal.approval)).rejects.toBeInstanceOf(ConflictError);
-    const next=await use();
-    if(!("approval" in next)||!next.approval)throw Error("Missing approval");
+    const next = await use();
+    if (!("approval" in next) || !next.approval) throw Error("Missing approval");
     expect(await use(next.approval)).toMatchObject({ text: "Private result" });
     expect(await use(next.approval)).toMatchObject({ text: "Private result" });
     expect(paid).toBe(1);
