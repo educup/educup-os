@@ -12,6 +12,7 @@ const rates = z
 const entry = z
   .object({
     rates,
+    summaryModel: z.string().trim().min(1).max(128).optional(),
     sandbox: s.sandboxConfig.optional(),
     cloudflare: s.cloudflareConfig.optional(),
     supabase: s.supabaseConfig.optional(),
@@ -54,6 +55,7 @@ export function resolveStudioProfiles(config: Settings, options: Context) {
         publicUrl,
         serviceOrigin,
         rates,
+        summaryModel: profile.summaryModel,
         regions: supabase?.regions,
         previewConfig: sandbox,
         sandbox: sandbox ? s.sandboxProvider(sandbox, publicUrl) : undefined,

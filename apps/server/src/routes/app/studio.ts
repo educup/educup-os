@@ -110,6 +110,21 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
       return s.environmentKeys(db, actor, select.parse(p).appId);
     case "binding":
       return s.configureVariable(db, actor, profiles, s.changeVariable.parse(p));
+    case "connections":
+      return s.connectionSettings(db, actor, select.parse(p).appId);
+    case "grant-connections":
+      return s.changeConnections(db, actor, s.connectionChange.parse(p));
+    case "workspace": {
+      const h = s.workspaceRequest.parse(p);
+      return s.workspaceAction(
+        db,
+        actor,
+        await runtime(h),
+        profiles,
+        { search: d.adapters.search, gateway: d.extras?.context?.gateway },
+        h,
+      );
+    }
     case "webhook":
       return s.configureHook(db, actor, profiles, s.hookChange.parse(p));
     case "deliveries":

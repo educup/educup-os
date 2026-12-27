@@ -3,6 +3,7 @@ export * from "./activation";
 export * from "./business";
 export * from "./catalog";
 export { cloudflareConfig, cloudflareHosting } from "./cloudflare";
+export * from "./connections";
 export * from "./development";
 export * from "./drafts";
 export { configureHook, deliverStudioEvent, deliveryPage, hookChange, hookSettings, tickSchedule } from "./events";

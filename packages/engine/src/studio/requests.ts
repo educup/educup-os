@@ -286,7 +286,10 @@ export async function listWork(db: Database, actor: Caller, input: z.infer<typeo
     if (!pay && !visible) continue;
     const user = j.actorId === actor.userId && (!actor.principal || actor.principal.id === j.request.client);
     const retryable =
-      ["blocked", "failed", "unknown"].includes(j.state) && user && !(j.kind === "command" && j.state === "unknown");
+      j.kind !== "model" &&
+      ["blocked", "failed", "unknown"].includes(j.state) &&
+      user &&
+      !(j.kind === "command" && j.state === "unknown");
     const note =
       visible && (j.kind !== "command" || user) && typeof j.result.outputText === "string"
         ? j.result.outputText
@@ -324,6 +327,7 @@ export async function retryWork(db: Database, actor: Caller, profiles: Providers
       .for("update");
     if (
       !j ||
+      j.kind === "model" ||
       j.kind === "receipt" ||
       j.actorId !== actor.userId ||
       (actor.principal && actor.principal.id !== j.request.client)

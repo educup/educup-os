@@ -6,6 +6,7 @@ import { canonicalJson, type JsonSchema } from "../tools/json-schema";
 import { type Files, label } from "./access";
 import { schedules } from "./events";
 import { functionPlan, functionsList } from "./expressions";
+import { connectionList } from "./permissions";
 import { checkTree, fileOf, filePath, fingerprint, safeFile, sortedFiles } from "./source";
 
 const symbol = z.string().regex(/^[a-z][a-z0-9_]{0,47}$/);
@@ -44,6 +45,7 @@ export const projectManifest = z
       .optional(),
     functions: functionsList.optional(),
     schedules: schedules.optional(),
+    connections: connectionList.optional(),
     environment: z.array(envName).max(50).default([]),
     tools: z.array(tool).max(32).default([]),
     publicRoutes: z.array(filePath).max(128).default([]),

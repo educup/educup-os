@@ -178,6 +178,7 @@ export interface HostingProvider {
 }
 export type Rates = { backend: number; sandbox: number; domain: number; build: number; deploy: number };
 export interface Providers {
+  summaryModel?: string;
   regions?: string[];
   previewConfig?: import("./sandbox").SandboxConfig;
   keyWrappers?: KeyWrapper[];
