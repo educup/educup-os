@@ -280,6 +280,14 @@ export async function reconnects(page: Page, w: ReconnectWorkspace, origin: stri
           over = true;
         });
         await wait("the delete never reached the server", () => over, 30_000);
+        // A refusal leaves the dialog open unless scrolling the new page has unmounted the row.
+        // Dismiss it before the next gap, which exercises another message.
+        const cancel = `[...document.querySelectorAll('[role="dialog"] button')].find((i) => /^Cancel(ar)?$/.test(i.textContent))`;
+        await wait("the refused deletion stayed pending", () =>
+          page.run<boolean>(`!(${confirm}) || ${cancel}?.disabled === false`),
+        );
+        await page.run(`${cancel}?.click()`);
+        await wait("the deletion dialog stayed open", () => page.run<boolean>(`!(${confirm})`));
       } finally {
         refused.end();
       }
