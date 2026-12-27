@@ -1,3 +1,4 @@
+import { mcpCallerIdentity } from "@agenteschat/config";
 import { supportDesk as desk, ValidationError } from "@agenteschat/engine";
 import { OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
@@ -7,6 +8,10 @@ function services(deps: AppDeps): desk.SupportDeps {
   return {
     ...routineConnectorDeps(deps),
     pubsub: deps.adapters.pubsub,
+    artifacts: deps.extras?.artifacts,
+    gateway: deps.extras?.context?.gateway,
+    panelConnect: deps.extras?.mcpConnect,
+    callerIdentity: mcpCallerIdentity(deps.config),
     clientId: deps.config.SUPPORT_INTERCOM_CLIENT_ID,
     clientSecret: deps.config.SUPPORT_INTERCOM_CLIENT_SECRET,
   };
@@ -130,6 +135,11 @@ export function supportDeskRoutes(deps: AppDeps) {
   app.get("/:connectionId/workload", async (c) => c.json(await desk.workload(api, actor(c))));
   app.get("/:connectionId/preferences", async (c) => c.json(await desk.preferenceList(api, actor(c))));
   app.post("/:connectionId/preferences", async (c) => c.json(await desk.savePreference(api, actor(c), await input(c))));
+  app.get("/:connectionId/current", async (c) =>
+    c.json(
+      await desk.currentCase(api, actor(c), desk.parse(desk.selection.shape.externalId, c.req.query("externalId"))),
+    ),
+  );
   app.get("/:connectionId/detail", async (c) =>
     c.json(await desk.readDetail(api, item(c), Number(c.req.query("page") ?? 1), c.req.raw.signal)),
   );
@@ -146,6 +156,59 @@ export function supportDeskRoutes(deps: AppDeps) {
         c.req.raw.signal,
       ),
     ),
+  );
+  app.get("/:connectionId/interfaces", async (c) =>
+    c.json(
+      await desk.panelCatalog(
+        api,
+        actor(c),
+        desk.parse(z.uuid().optional(), c.req.query("connectorId")),
+        c.req.raw.signal,
+      ),
+    ),
+  );
+  app.post("/:connectionId/interfaces", async (c) =>
+    c.json(await desk.configurePanels(api, actor(c), await input(c), c.req.raw.signal)),
+  );
+  app.get("/:connectionId/links", async (c) => c.json(await desk.workLinks(api, item(c))));
+  app.post("/:connectionId/links/review", async (c) =>
+    c.json(await desk.reviewEscalation(api, item(c), await input(c))),
+  );
+  app.post("/:connectionId/links/apply", async (c) => c.json(await desk.escalate(api, item(c), await input(c))));
+  app.post("/:connectionId/assistant", async (c) => {
+    const s = item(c);
+    if (
+      !(
+        await deps.adapters.rateLimiter.consume("support-assist:" + s.orgId + ":" + s.userId, {
+          limit: 30,
+          windowMs: 60000,
+        })
+      ).allowed
+    )
+      return c.json({ error: { code: "rate_limit", message: "Try again later." } }, 429);
+    return c.json(await desk.assist(api, s, await input(c), c.req.raw.signal));
+  });
+  app.get("/:connectionId/panels", async (c) => c.json(await desk.casePanels(api, item(c))));
+  app.get("/:connectionId/panels/open", async (c) => {
+    const q = desk.parse(
+      z.object({
+        panelId: z.uuid(),
+        revision: z.coerce.number().int().positive(),
+        tool: z.string().min(1).max(128).optional(),
+      }),
+      c.req.query(),
+    );
+    return c.json(await desk.readPanel(api, item(c), q.panelId, q.revision, q.tool, c.req.raw.signal));
+  });
+  app.get("/:connectionId/panels/activity", async (c) => c.json(await desk.panelActivity(api, item(c))));
+  app.get("/:connectionId/panels/inspect", async (c) =>
+    c.json(await desk.inspectDecision(api, item(c), desk.parse(z.uuid(), c.req.query("id")), c.req.raw.signal)),
+  );
+  app.post("/:connectionId/panels/review", async (c) =>
+    c.json(await desk.reviewPanel(api, item(c), await input(c), c.req.raw.signal)),
+  );
+  app.post("/:connectionId/panels/decision", async (c) =>
+    c.json(await desk.decidePanel(api, item(c), await input(c), c.req.raw.signal)),
   );
   app.post("/:connectionId/read", async (c) => c.json(await desk.markRead(api, item(c))));
   app.get("/:connectionId/work", async (c) =>

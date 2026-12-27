@@ -1,5 +1,7 @@
 import { type SQL, schema, sql } from "@agenteschat/db";
 
+import { openOrg } from "./standing";
+
 const {
   connectorConnections: k,
   supportAccounts: a,
@@ -40,7 +42,7 @@ join ${o} on ${o.orgId}=${a.orgId} and ${o.connectionId}=${a.connectionId}
 join ${m} on ${m.orgId}=${o.orgId} and ${m.userId}=${o.userId}
 join ${g} on ${g.id}=${m.orgId}
 join ${u} on ${u.id}=${m.userId}
-where ${a.enabled} and ${supportConnectionActive} and ${supportOperatorActive} and ${g.standing}='active' and ${g.deletionDueAt} is null
+where ${a.enabled} and ${supportConnectionActive} and ${supportOperatorActive} and ${openOrg}
 and ${u.blockedAt} is null and ${u.deletionDueAt} is null
 and ${c.orgId}=${org} and ${o.userId}=${user}
 and ${c.connectionId}::text=${connection} and ${c.externalId}=${id} and ${c.version}::text=${version}
@@ -48,4 +50,5 @@ ${notice ? sql`and (${c.assigneeId} is null or ${o.providerAdminId}=${c.assignee
 and ${c.reconcileToken} is null and ${c.queueId}=any(${o.queueIds}))`;
 }
 
-export const supportNoticeVisible = sql`(not starts_with(${n.groupKey},'support:') or ${supportRecipient(sql`${n.orgId}`, sql`${n.userId}`, sql`(${n.source}->>'supportConnection')`, sql`(${n.source}->>'supportCase')`, sql`(${n.source}->>'supportVersion')`, sql`(starts_with(${n.groupKey},'support:mention:') and exists(select 1 from ${schema.supportInstallations} i, jsonb_array_elements(i.settings->'mappings') p where i.org_id=${o.orgId} and i.connection_id=${o.connectionId} and p->>'userId'=${o.userId} and p->'grants' ? 'chat'))`)})`;
+export const supportNoticeVisible = () =>
+  sql`(not starts_with(${n.groupKey},'support:') or ${supportRecipient(sql`${n.orgId}`, sql`${n.userId}`, sql`(${n.source}->>'supportConnection')`, sql`(${n.source}->>'supportCase')`, sql`(${n.source}->>'supportVersion')`, sql`(starts_with(${n.groupKey},'support:mention:') and exists(select 1 from ${schema.supportInstallations} i, jsonb_array_elements(i.settings->'mappings') p where i.org_id=${o.orgId} and i.connection_id=${o.connectionId} and p->>'userId'=${o.userId} and p->'grants' ? 'chat'))`)})`;

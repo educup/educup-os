@@ -284,3 +284,15 @@ export async function workload(deps: SupportDeps, s: Actor) {
   if ((await authorizeSupport(deps.db, s)).installation.revision !== entry.revision) throw missing();
   return { rows, asOf: entry.lastSuccess };
 }
+
+// Deep links carry an opaque provider id. Re-resolve membership and the current
+// version, including a move to another queue, before disclosing even the title.
+export async function currentCase(deps: SupportDeps, s: Actor, externalId: string) {
+  const [item] = await deps.db
+    .select({ version: cases.version })
+    .from(cases)
+    .where(and(scoped(cases, s), eq(cases.externalId, externalId)));
+  if (!item) throw missing();
+  await authorizeCase(deps.db, { ...s, ...item, externalId });
+  return { externalId, version: item.version };
+}

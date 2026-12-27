@@ -2,6 +2,7 @@ import { and, eq, inArray, or, sql, type Transaction } from "@agenteschat/db";
 import { publishUserEvent } from "../events";
 import type { NotificationDeps } from "../notifications";
 import { projectSupportCase, type SupportAccount } from "../support-inbox";
+import { reflectResolution } from "./forum-links";
 import { caseId, contact, type Kind, searchText, stamp, subject } from "./normalize";
 import {
   accountKey,
@@ -63,6 +64,7 @@ export async function project(
   const values = {
     updatedAt,
     deleted: false,
+    inspectAt: new Date(Date.now() + 6 * 3600000),
     receivedAt: new Date(),
     data: item,
     sourceVersion,
@@ -106,6 +108,15 @@ export async function project(
     effects,
     live,
     account.replySlaMinutes,
+  );
+  await reflectResolution(
+    tx,
+    entry,
+    policy,
+    id,
+    (previous?.data as { state?: string } | undefined)?.state,
+    item.state,
+    effects,
   );
   return true;
 }

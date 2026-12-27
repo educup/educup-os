@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, type Executor, eq, gt, schema, sql } from "@agenteschat/db";
 import { z } from "zod";
 import type { ConnectorDeps } from "../connectors/connections";
+import type { McpConnect } from "../connectors/mcp";
 import { openSecret, type SealedSecret, sealSecret } from "../crypto";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import type { NotificationDeps } from "../notifications";
@@ -25,6 +26,10 @@ export const {
 } = schema;
 export type SupportDeps = Pick<ConnectorDeps, "db" | "http" | "keyWrappers" | "publicUrl"> &
   Pick<NotificationDeps, "pubsub"> & {
+    gateway?: Pick<import("../gateway").ModelGateway, "stream">;
+    artifacts?: import("../artifacts").ArtifactDeps;
+    panelConnect?: McpConnect;
+    callerIdentity?: ReadonlyMap<string, string>;
     clientId?: string;
     clientSecret?: string;
   };
@@ -95,6 +100,7 @@ export const scoped = (
     | typeof installs
     | typeof operators
     | typeof cases
+    | typeof schema.supportPanels
     | typeof work
     | typeof records
     | typeof links

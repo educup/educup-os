@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or } from "@agenteschat/db";
+import { and, desc, eq, inArray, lte, or, sql } from "@agenteschat/db";
 import { z } from "zod";
 import { ConflictError, ForbiddenError } from "../errors";
 import { type Action, grantFor, type Intent, normalizedIntent, providerAction } from "./actions";
@@ -23,6 +23,7 @@ import {
   scoped,
   stale,
   type Target,
+  work,
 } from "./policy";
 import { bindRecord, refreshRecord } from "./projection";
 import {
@@ -394,13 +395,33 @@ export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown
       reason = err.code;
     }
   }
-  const [saved] = await deps.db
-    .update(operations)
-    .set({ state, reason, providerId, updatedAt: new Date() })
-    .where(and(op(s, input.id), eq(operations.state, "sending")))
-    .returning();
-  if (!saved) throw stale();
-  return receipt(saved);
+  return deps.db.transaction(async (tx) => {
+    const [saved] = await tx
+      .update(operations)
+      .set({ state, reason, providerId, updatedAt: new Date() })
+      .where(and(op(s, input.id), eq(operations.state, "sending")))
+      .returning();
+    if (!saved) throw stale();
+    // A confirmed delivery removes only an unchanged draft in the same audience.
+    // Leave concurrent edits and unverified sends available for reconciliation.
+    const a = input.action;
+    if (state === "done" && (a.kind === "reply" || a.kind === "note")) {
+      await tx
+        .delete(work)
+        .where(
+          and(
+            scoped(work, s),
+            eq(work.userId, s.userId),
+            eq(work.externalId, input.externalId),
+            eq(work.kind, "draft"),
+            eq(work.key, a.kind),
+            lte(work.updatedAt, new Date(p.startedAt)),
+            sql`btrim(${work.data}->>'text')=${a.body}`,
+          ),
+        );
+    }
+    return receipt(saved);
+  });
 }
 export async function operationHistory(deps: SupportDeps, s: Target) {
   await authorizeCase(deps.db, s);

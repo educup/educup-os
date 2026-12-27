@@ -1044,7 +1044,7 @@ export async function notifyMember(
       const [open] = await committed.db
         .select({ id: notifications.id })
         .from(notifications)
-        .where(and(eq(notifications.id, row.id), supportNoticeVisible, isNull(notifications.doneAt)));
+        .where(and(eq(notifications.id, row.id), supportNoticeVisible(), isNull(notifications.doneAt)));
       if (!open) return;
     }
     const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
@@ -1805,7 +1805,7 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
       const [still] = await deps.db
         .select({ id: notifications.id })
         .from(notifications)
-        .where(and(eq(notifications.id, woke.id), supportNoticeVisible, stillDecides(woke.orgId, woke.userId)));
+        .where(and(eq(notifications.id, woke.id), supportNoticeVisible(), stillDecides(woke.orgId, woke.userId)));
       if (!still) continue;
     }
     const r = woke.readAt ? await unreadAgain(deps.db, woke) : woke;
@@ -1852,7 +1852,7 @@ function visible(orgId: string | string[], userId: string, now: Date): SQL {
     eq(notifications.userId, userId),
     isNull(notifications.doneAt),
     or(isNull(notifications.snoozedUntil), lte(notifications.snoozedUntil, now)),
-    supportNoticeVisible,
+    supportNoticeVisible(),
     stillDecides(Array.isArray(orgId) ? sql`${notifications.orgId}` : orgId, userId),
   ) as SQL;
 }
@@ -1904,7 +1904,7 @@ function doneByMe(orgId: string, userId: string, now: Date): SQL {
   return and(
     eq(notifications.orgId, orgId),
     eq(notifications.userId, userId),
-    supportNoticeVisible,
+    supportNoticeVisible(),
     eq(notifications.doneByUser, true),
     gte(notifications.doneAt, new Date(now.getTime() - DONE_KEPT_MS)),
   ) as SQL;
@@ -2006,7 +2006,7 @@ export async function listNotifications(
                     eq(notifications.userId, userId),
                     isNull(notifications.doneAt),
                     gt(notifications.snoozedUntil, now),
-                    supportNoticeVisible,
+                    supportNoticeVisible(),
                     stillDecides(orgId, userId),
                   )
                 : visible(orgId, userId, now),
@@ -2156,7 +2156,7 @@ async function mine(deps: NotificationDeps, userId: string, orgId: string, id: s
         eq(notifications.id, id),
         eq(notifications.orgId, orgId),
         eq(notifications.userId, userId),
-        supportNoticeVisible,
+        supportNoticeVisible(),
         stillDecides(orgId, userId),
       ),
     );

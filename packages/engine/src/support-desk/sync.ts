@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, or, schema, sql } from "@agenteschat/db";
 import { z } from "zod";
+import { openOrg } from "../standing";
 import {
   type Actor,
   accountKey,
@@ -28,6 +29,7 @@ import {
 } from "./policy";
 import { committed, type Effects, project, tombstone, verifyJob } from "./projection";
 import { type Api, epoch, intercom, keyOf, list, object, ProviderError, targetId } from "./provider";
+import { scheduleChecks } from "./reconcile";
 
 const seconds = (n: Date) => Math.floor(n.getTime() / 1000);
 const nonce = z.string().min(1).max(240);
@@ -170,7 +172,14 @@ async function ingest(
     if (!waiting) return false;
     let changed = true;
     if (!result) await tombstone(tx, entry, kind, externalId, new Date());
-    else changed = await project(tx, entry, kind, result, effects, true);
+    else {
+      changed = await project(tx, entry, kind, result, effects, receipt.topic !== "inspect");
+      if (!changed)
+        await tx
+          .update(records)
+          .set({ inspectAt: at(6 * 3600000) })
+          .where(and(scoped(records, entry), eq(records.kind, kind), eq(records.externalId, externalId)));
+    }
     await tx.update(receipts).set({ state: "done", errorCode: null, dueAt: null }).where(key(entry, eventId));
     return changed;
   });
@@ -190,8 +199,7 @@ export async function runSupportSync(deps: SupportDeps, only?: Pick<Actor, "orgI
           only ? scoped(installs, only) : undefined,
           eq(accounts.enabled, true),
           isNotNull(installs.startedAt),
-          eq(schema.organizations.standing, "active"),
-          isNull(schema.organizations.deletionDueAt),
+          openOrg,
           or(isNull(installs.leaseUntil), lte(installs.leaseUntil, now)),
           lte(installs.nextAttempt, now),
         ),
@@ -215,15 +223,17 @@ export async function runSupportSync(deps: SupportDeps, only?: Pick<Actor, "orgI
   try {
     const access = await readCredential(deps, entry, "workspace");
     const api = intercom(deps, parse(region, entry.region), access.token);
-    const [pending] = await deps.db
+    const pending = await deps.db
       .select()
       .from(receipts)
       .where(and(scoped(receipts, entry), eq(receipts.state, "queued"), lte(receipts.dueAt, now)))
-      .orderBy(asc(receipts.dueAt), asc(receipts.receivedAt))
-      .limit(1);
-    if (pending) {
-      activeReceipt = pending.eventId;
-      changed = await ingest(deps, entry, api, pending, effects);
+      .orderBy(sql`(${receipts.topic}='inspect') asc`, asc(receipts.dueAt), asc(receipts.receivedAt))
+      .limit(2);
+    for (const receipt of pending) {
+      activeReceipt = receipt.eventId;
+      const deferred: Effects = [];
+      if (await ingest(deps, entry, api, receipt, deferred)) changed = true;
+      effects.push(...deferred);
       activeReceipt = undefined;
     }
     const [account] = await deps.db
@@ -233,13 +243,14 @@ export async function runSupportSync(deps: SupportDeps, only?: Pick<Actor, "orgI
     if (!account) throw stale();
     // A continuous stream of notifications cannot starve a checkpoint, nor vice versa.
     const window = await page(api, entry, account.cursor);
+    const committedEffects: Effects = [];
     changed =
       (await deps.db.transaction(async (tx) => {
         const current = await verifyJob(tx, entry);
         if (current.generation !== account.generation || current.cursor !== account.cursor) throw stale();
         let wrote = false;
         for (const item of window.items) {
-          if (await project(tx, entry, window.kind, item, effects, account.complete)) wrote = true;
+          if (await project(tx, entry, window.kind, item, committedEffects, account.complete)) wrote = true;
         }
         await tx
           .update(accounts)
@@ -249,6 +260,7 @@ export async function runSupportSync(deps: SupportDeps, only?: Pick<Actor, "orgI
             generation: account.generation + 1,
           })
           .where(scoped(accounts, entry));
+        await scheduleChecks(tx, entry, now);
         const [next] = await tx
           .select({ due: receipts.dueAt })
           .from(receipts)
@@ -273,6 +285,7 @@ export async function runSupportSync(deps: SupportDeps, only?: Pick<Actor, "orgI
           .where(open);
         return wrote;
       })) || changed;
+    effects.push(...committedEffects);
   } catch (err) {
     await deps.db.transaction(async (tx) => {
       const [lease] = await tx.select().from(installs).where(open).for("update");

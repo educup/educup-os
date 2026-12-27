@@ -15,6 +15,7 @@ import {
 } from "@agenteschat/db";
 import type { NotificationDeps } from "./notifications";
 import { assertActiveMembership, getMembership } from "./organizations";
+import { openOrg } from "./standing";
 import { supportConnectionActive, supportOperatorActive, supportRecipient } from "./support-visibility";
 
 const { supportAccounts: a, supportOperators: o, supportConversations: c, supportReads: r, supportEvents: e } = schema;
@@ -196,8 +197,7 @@ export async function sweepSupportDeadlines(db: Database, pubsub?: NotificationD
     .where(
       and(
         eq(a.enabled, true),
-        eq(schema.organizations.standing, "active"),
-        isNull(schema.organizations.deletionDueAt),
+        openOrg,
         supportConnectionActive,
         sql`${a.replySlaMinutes}>0`,
         sql`exists(select 1 from ${c} where ${c.orgId}=${a.orgId} and ${c.connectionId}=${a.connectionId}

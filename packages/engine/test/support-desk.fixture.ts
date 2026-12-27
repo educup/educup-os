@@ -196,13 +196,14 @@ export function intercomFixture() {
   }) as typeof fetch;
   return { http, options, conversations, parts, tickets, writes, calls };
 }
-export async function supportFixture() {
-  const f = await setup();
+export async function supportFixture(answer?: string) {
+  const f = await setup(answer ? { reply: () => ({ chunks: [answer] }) } : {});
   const remote = intercomFixture();
   const other = await addMember(f.db, f.org.id, "member", "Second");
   const stranger = await addMember(f.db, f.org.id, "member", "Outside");
   const deps: SupportDeps = {
     db: f.db,
+    pubsub: f.pubsub,
     keyWrappers: [f.keyWrapper],
     http: remote.http,
     publicUrl: "https://os.example.com",

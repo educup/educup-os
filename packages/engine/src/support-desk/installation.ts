@@ -6,17 +6,21 @@ import {
   accountKey,
   accounts,
   authorizeSupport,
+  cases,
   challenge,
   consume,
   credentials,
   encrypted,
   installation,
   installs,
+  links,
   type Member,
   missing,
   operators,
   parse,
   readCredential,
+  receipts,
+  records,
   region,
   type Settings,
   type SupportDeps,
@@ -270,6 +274,26 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
       next.historyDays !== old.historyDays ||
       next.includeTickets !== old.includeTickets ||
       next.includeContacts !== old.includeContacts;
+    // A removed contact field must immediately disappear from derived search as well
+    // as from direct reads. The next reconciliation reindexes only linked contacts.
+    if (!next.includeContacts || old.fields.some((k) => !next.fields.includes(k))) {
+      await tx.delete(records).where(and(scoped(records, key), eq(records.kind, "contact")));
+      await tx.delete(receipts).where(and(scoped(receipts, key), eq(receipts.subject, "contact")));
+    }
+    if (!next.includeTickets && old.includeTickets) {
+      await tx.delete(records).where(and(scoped(records, key), eq(records.kind, "ticket")));
+      await tx.delete(receipts).where(and(scoped(receipts, key), eq(receipts.subject, "ticket")));
+      await tx.delete(cases).where(and(scoped(cases, key), sql`starts_with(${cases.externalId},'ticket:')`));
+      await tx
+        .delete(links)
+        .where(
+          and(
+            scoped(links, key),
+            sql`starts_with(${links.externalId},'ticket:')`,
+            inArray(links.kind, ["ticket", "contact", "conversation"]),
+          ),
+        );
+    }
     const preserve = new Set(members);
     for (const previous of old.mappings) {
       const actor = { ...key, userId: previous.userId };

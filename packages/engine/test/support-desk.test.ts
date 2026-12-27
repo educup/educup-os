@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { schema } from "@agenteschat/db";
+import { and, eq, schema } from "@agenteschat/db";
 import { localWork, preferenceList, savePreference, updateWork } from "../src/support-desk/collaboration";
 import { contactDetails, readDetail, resources } from "../src/support-desk/detail";
 import { applyPolicy, connectPersonal, listAccounts, removeAccount } from "../src/support-desk/installation";
@@ -27,7 +27,7 @@ test("a disabled installation imports only after review, checkpoints both kinds 
     expect((await searchQueue(deps, actor, {})).items.map((i) => i.externalId)).toEqual(["101"]);
     await sync();
     await sync();
-    expect((await listAccounts(deps, me)).items[0].complete).toBe(true);
+    expect((await listAccounts(deps, me)).items[0]?.complete).toBe(true);
     const first = await searchQueue(deps, actor, { state: "all", limit: 2 });
     expect(first.items.map((i) => i.externalId)).toEqual(["104", "103"]);
     expect(
@@ -58,8 +58,8 @@ test("a disabled installation imports only after review, checkpoints both kinds 
     expect((await searchQueue(deps, actor, { query: "case@example.com" })).items.length).toBe(1);
     expect((await resources(deps, target, "macros", "")).value).toHaveLength(1);
     expect(await markRead(deps, target)).toEqual({ read: true });
-    expect((await searchQueue(deps, actor, {})).items[0].unread).toBe(false);
-    expect((await searchQueue(deps, second, {})).items[0].unread).toBe(true);
+    expect((await searchQueue(deps, actor, {})).items[0]?.unread).toBe(false);
+    expect((await searchQueue(deps, second, {})).items[0]?.unread).toBe(true);
     expect(await f.db.select().from(schema.notifications)).toHaveLength(0);
   } finally {
     await close();
@@ -77,15 +77,17 @@ test("signed receipts, duplicate and delayed delivery, provider backoff, revocat
     expect((await webhook("101", "one")).queued).toBe(false);
     expect((await health(deps, actor)).pending).toBe(1);
     expect(JSON.stringify(await f.db.select().from(schema.supportReceipts))).not.toContain("never retained");
-    remote.conversations[0].title = "Updated";
-    remote.conversations[0].updated_at++;
+    const original = remote.conversations[0];
+    if (!original) throw new Error("Missing synthetic conversation");
+    original.title = "Updated";
+    original.updated_at++;
     await sync();
     expect((await searchQueue(deps, actor, {})).items[0]).toMatchObject({ version: 2, title: "Updated" });
-    remote.conversations[0].updated_at -= 10;
-    remote.conversations[0].title = "Late";
+    original.updated_at -= 10;
+    original.title = "Late";
     await webhook("101", "two");
     await sync();
-    expect((await searchQueue(deps, actor, {})).items[0].title).toBe("Updated");
+    expect((await searchQueue(deps, actor, {})).items[0]?.title).toBe("Updated");
     remote.options.limit = true;
     await sync();
     const status = await health(deps, actor);
@@ -166,7 +168,7 @@ test("three audiences never share drafts, history, receipts or outgoing content"
     expect(status.state).toBe("uncertain");
     expect((await executeOperation(deps, second, note, n.confirmation)).state).toBe("uncertain");
     expect(remote.writes).toHaveLength(2);
-    expect(remote.writes[1].body).toMatchObject({ admin_id: "6", message_type: "note" });
+    expect(remote.writes[1]?.body).toMatchObject({ admin_id: "6", message_type: "note" });
     const history = await operationHistory(deps, { ...other, version: 2 });
     expect(JSON.stringify(history)).not.toContain("Intercom only");
     await expect(reconcileOperation(deps, { ...t, version: 2 }, note.id, true)).rejects.toThrow();
@@ -175,3 +177,35 @@ test("three audiences never share drafts, history, receipts or outgoing content"
     await close();
   }
 }, 60000);
+
+test("automatic linked-contact search, field withdrawal and point checks recover lost events without reimporting removed data", async () => {
+  const { deps, f, actor, policy, activate, sync, remote, close } = await supportFixture();
+  try {
+    await activate();
+    await sync();
+    await sync();
+    expect(remote.calls).toContain("/contacts/42");
+    const query = () => searchQueue(deps, actor, { query: "case@example.com" });
+    expect((await query()).items.map((i) => i.externalId)).toEqual(["101"]);
+    policy.settings.fields = ["externalId"];
+    await activate();
+    expect((await query()).items).toEqual([]);
+    await sync();
+    await sync();
+    expect((await query()).items).toEqual([]);
+    expect((await searchQueue(deps, actor, { query: "person-42" })).items.length).toBe(1);
+    const r = schema.supportRecords;
+    await f.db
+      .update(r)
+      .set({ inspectAt: new Date(1) })
+      .where(and(eq(r.connectionId, actor.connectionId), eq(r.externalId, "101"), eq(r.kind, "conversation")));
+    remote.options.unknown = true;
+    await sync();
+    await sync();
+    expect(remote.calls).toContain("/conversations/101");
+    expect((await searchQueue(deps, actor, {})).items).toEqual([]);
+    await expect(readDetail(deps, { ...actor, externalId: "101", version: 1 }, 1)).rejects.toThrow();
+  } finally {
+    await close();
+  }
+});

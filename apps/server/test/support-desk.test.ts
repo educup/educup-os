@@ -63,6 +63,7 @@ test("Intercom OAuth is bound to the browser and workspace, webhooks require a s
     expect(requests).toEqual(["/auth/eagle/token", "/me", "/teams", "/admins"]);
     const config = (await (await b(path)).json()) as { items: Array<{ connectionId: string; enabled: boolean }> };
     expect(JSON.stringify(config)).not.toContain("synthetic-token");
+    if (!config.items[0]) throw new Error("OAuth callback did not create the account");
     const { connectionId, enabled } = config.items[0];
     expect(enabled).toBe(false);
     const body = {

@@ -24,11 +24,12 @@ export function toolAudience(meta: Record<string, unknown> | undefined) {
   return { model: visibility.includes("model"), app: visibility.includes("app"), resourceUri };
 }
 
-function project(installation: PanelInstallation, result: McpCallResult) {
+export function projectPanel(installation: PanelInstallation, result: McpCallResult) {
   if (result.isError) throw new Error("Panel request failed");
   const data: Record<string, unknown> = {};
-  if (result.data && typeof result.data === "object" && !Array.isArray(result.data)) {
-    for (const [key, value] of Object.entries(result.data)) {
+  const structured = result.structuredContent ?? result.data;
+  if (structured && typeof structured === "object" && !Array.isArray(structured)) {
+    for (const [key, value] of Object.entries(structured)) {
       if (
         installation.fields.includes(key) &&
         key !== "__proto__" &&
@@ -70,7 +71,7 @@ export async function openPanel(
   await check();
   return {
     html,
-    result: project(installation, result),
+    result: projectPanel(installation, result),
     tools: allowed
       .filter((t) => t.readOnlyHint && !t.destructiveHint && (!t.ui?.resourceUri || t.ui.resourceUri === resourceUri))
       .map((t) => t.name),
@@ -141,7 +142,7 @@ export class PanelSlot {
         await callback.close();
       }
       await check();
-      return project(binding, result);
+      return projectPanel(binding, result);
     };
     return { ...response, read };
   }
