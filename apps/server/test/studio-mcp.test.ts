@@ -56,7 +56,20 @@ test("public MCP journey from a clean client to reviewed publication and approve
     }
     const dev = await connectApp(t, person, orgId, { resource: main });
     const d = await sdk(main, dev.access);
-    expect(await d.names()).toContain("apps_context");
+    const authorized = await d.names();
+    for (const name of [
+      "apps_context",
+      "apps_import",
+      "checks_run",
+      "preview_get",
+      "commands_run",
+      "capabilities_list",
+      "database_schema",
+      "domains_status",
+      "preview_start",
+      "repository_branches",
+    ])
+      expect(authorized).toContain(name);
     expect(await d.names()).not.toContain("request_leave");
     const held = await sdk(main, (await connectApp(t, person, orgId, { resource: main, access: "read" })).access);
     expect(await held.names()).not.toContain("drafts_open");
@@ -78,6 +91,27 @@ test("public MCP journey from a clean client to reviewed publication and approve
     const ref = { appId, draftId: randomUUID() };
     const draft = await d.call("drafts_open", { ...ref, title: "Start" });
     expect(draft.head).toBeString();
+    expect(await d.call("preview_get", { ...ref, expected: draft.head })).toMatchObject({
+      environment: "preview",
+      kind: "static",
+      ready: true,
+    });
+    const schemaInfo = await d.call("database_schema", { appId, revision: draft.head });
+    expect(schemaInfo).toMatchObject({ migrations: {}, configured: false });
+    const limits = await d.call("capabilities_list", { appId, profile: "database" });
+    expect(limits).toMatchObject({ profiles: { database: ["database_schema", "database_request"] } });
+    const command = await d.call("commands_run", {
+      ...ref,
+      expected: draft.head,
+      key: randomUUID(),
+      argv: ["bun", "test"],
+      seconds: 15,
+    });
+    expect(command.state).toBe("queued");
+    expect(await studio.workOnce(db, studio.noProviders, { orgId, appId })).toMatchObject({ code: "sandbox_setup" });
+    expect(await d.call("logs_read", { appId, jobId: command.jobId })).toMatchObject({
+      items: [{ state: "blocked", code: "sandbox_setup" }],
+    });
     const read = await d.call("files_read", { appId, path: "README.md", revision: draft.head });
     expect(read.content).toBeString();
     const edit = {

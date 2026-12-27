@@ -141,6 +141,13 @@ export const envVars = {
       "Optional HTTPS parent origin reserved for isolated apps. Configure wildcard hosts on a domain separate from Chat.",
     section: "Server",
   },
+  WORKSPACE_APPS_PROVIDERS: {
+    schema: z.string().optional(),
+    description:
+      "Private JSON object keyed by organization UUID. Configure optional isolated sandbox, Cloudflare, Supabase and per-operation prices in cents. Leave empty for local static apps.",
+    section: "Server",
+    secret: true,
+  },
   WORKSPACE_APPS_ISSUER_KEYS: {
     schema: z.string().optional(),
     description:

@@ -61,6 +61,42 @@ test("web and phone use one console. A workspace app runs without credentials fo
     const d = await call(editor, "new-draft", { appId, draftId, title: "Example" });
     const ref = { appId, draftId, expected: d.head };
     expect((await call(editor, "preview", ref)).environment).toBe("preview");
+    const providers = (await call(owner, "catalog")).providers;
+    expect(providers).toMatchObject({
+      managedData: false,
+      isolatedDevelopment: false,
+      deployments: false,
+      defaultFramework: "static",
+    });
+    expect(JSON.stringify(providers)).not.toContain(keys.active.d);
+    await call(viewer, "jobs", { appId }, 403);
+    await call(viewer, "bindings", { appId }, 403);
+    await call(viewer, "bundle", { appId }, 403);
+    await call(viewer, "domains", { appId }, 403);
+    await call(viewer, "repository-options", {}, 403);
+    const work = { ...ref, kind: "command", argv: ["bun", "test"], seconds: 10, key: randomUUID() };
+    await call(viewer, "work", work, 404);
+    const start = await call(editor, "work", work);
+    expect(start.state).toBe("queued");
+    expect((await call(editor, "work", work)).jobId).toBe(start.jobId);
+    expect(
+      await studio.workOnce(
+        t.db,
+        (org) => {
+          expect(org).toBe(orgId);
+          return studio.noProviders;
+        },
+        { orgId, appId },
+      ),
+    ).toMatchObject({ state: "blocked", code: "sandbox_setup" });
+    const blocked = await call(editor, "jobs", { appId, jobId: start.jobId });
+    expect(blocked.items).toMatchObject([{ code: "sandbox_setup" }]);
+    expect(JSON.stringify(blocked)).not.toContain('"argv"');
+    const preview = await t.app.request(ORIGIN + "/api/apps/preview", {
+      method: "POST",
+      headers: { origin: "https://wrong.example.org", authorization: "Bearer slv_" + "r".repeat(42) },
+    });
+    expect(preview.status).toBe(403);
     await call(viewer, "draft", { appId, draftId }, 404);
     await call(viewer, "download", { appId, revision: d.head }, 403);
     await call(editor, "manage", { ...ref, state: "submit" });
@@ -87,7 +123,12 @@ test("web and phone use one console. A workspace app runs without credentials fo
     await call(viewer, "exchange", pass, 403);
     const h = { appId, token };
     const info = await call(viewer, "runtime", h);
-    expect(info).toMatchObject({ name: project.name, permissions: ["data", "identity"], releaseId });
+    expect(info).toMatchObject({
+      name: project.name,
+      permissions: ["data", "identity", "directory", "notifications"],
+      teams: [],
+      releaseId,
+    });
     expect(JSON.stringify(info)).not.toContain(String(token));
     await call(editor, "runtime", h, 403);
     const data = await call(viewer, "call", {

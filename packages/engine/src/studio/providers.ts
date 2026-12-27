@@ -125,7 +125,11 @@ export type DataRequest = {
 };
 export interface DatabaseProvider {
   operation?(scope: Scope, input: DataRequest): Promise<Record<string, unknown>>;
-  provision(a: Scope, job: Job, guard: Recheck): Promise<{ projectId: string; region: string; spentCents?: number }>;
+  provision(
+    a: Scope,
+    job: Pick<Job, "id" | "attempts" | "request" | "result">,
+    guard: Recheck,
+  ): Promise<{ projectId: string; region: string; spentCents?: number }>;
   test(
     input: SandboxInput & { key: string; projectId: string; previous: Files; canStart?: boolean },
     guard: Recheck,
@@ -163,6 +167,8 @@ export interface HostingProvider {
 }
 export type Rates = { backend: number; sandbox: number; domain: number; build: number; deploy: number };
 export interface Providers {
+  regions?: string[];
+  previewConfig?: import("./sandbox").SandboxConfig;
   keyWrappers?: KeyWrapper[];
   dns?: { txt: (host: string) => Promise<string[]>; cname: (host: string) => Promise<string[]> };
   source?: SourceProvider;
@@ -175,3 +181,16 @@ export interface Providers {
 }
 export const zeroRates: Rates = { backend: 0, sandbox: 0, domain: 0, build: 0, deploy: 0 };
 export const noProviders: Providers = { publicUrl: "", rates: zeroRates };
+export function availability(p: Providers) {
+  return {
+    github: !!p.source,
+    deployments: !!p.hosting,
+    isolatedDevelopment: !!p.sandbox,
+    managedData: !!p.database,
+    preview: p.sandbox ? "live" : "static",
+    defaultFramework: p.sandbox ? ("vite" as const) : ("static" as const),
+    serviceOrigin: p.serviceOrigin ?? null,
+    rates: p.rates,
+    regions: p.regions ?? [],
+  };
+}

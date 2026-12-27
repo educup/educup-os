@@ -15,6 +15,7 @@ import {
   need,
   policy,
   scoped,
+  scopeOf,
   sessionOnly,
   sha,
   uuid,
@@ -236,4 +237,19 @@ export async function checkoutContribution(
     await updateDraft(tx, current, d, { head }, "branch_import");
     return { draftId: d.id, head };
   });
+}
+/** Authorize before the potentially slow Git download and again before handing out the bytes. */
+export async function exportRepository(db: Database, actor: Caller, profiles: Providers, appId: string) {
+  sessionOnly(actor);
+  const a = await access(db, actor, uuid.parse(appId));
+  need(a, "source", "configure");
+  if (!a.app.source.repository) throw new ConflictError("Connect a repository before exporting Git history");
+  const target = sourceRef(a.app.source);
+  const archive = await checkProvider(profiles.source, "github").exportHistory(db, scopeOf(a.app), target);
+  const after = await access(db, actor, appId);
+  need(after, "source", "configure");
+  checkRevision(after.app.revision, a.app.revision);
+  checkRevision(after.app.head, a.app.head);
+  await event(db, actor, appId, "history_export", { revision: a.app.head });
+  return { fileName: "app-" + appId + ".bundle", base64: archive.toString("base64"), revision: target.gitSha };
 }

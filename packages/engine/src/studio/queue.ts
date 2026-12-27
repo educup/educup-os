@@ -24,12 +24,20 @@ import {
   scopeOf,
   uuid,
 } from "./access";
-import { activate, active, jobSummary, releaseFor, validateActivation, versionFor } from "./activation";
+import {
+  activate,
+  active,
+  jobSummary,
+  publishAccepted,
+  releaseFor,
+  validateActivation,
+  versionFor,
+} from "./activation";
 import { lockBudget } from "./catalog";
 import { invalidatePreview } from "./drafts";
 import { sourceRef } from "./github";
 import { liveDeveloper } from "./identity";
-import { planMigrations, prepare, readManifest } from "./manifest";
+import { migrationsOf, planMigrations, prepare, readManifest } from "./manifest";
 import { checkProvider, invalid, missingProvider, ProviderFailure, type Providers, type Recheck } from "./providers";
 import { candidateInput, requestOf, scheduleRates, verifySubmission } from "./requests";
 import { acceptDraft } from "./review";
@@ -188,7 +196,7 @@ async function deployStudioJob(
   const source = await snapshot(db, a.app, plan.version);
   const version = await versionFor(db, a.app, plan.version);
   const previous = a.app.releaseId ? await active(db, a.app) : undefined;
-  const previousFiles = previous ? (await snapshot(db, a.app, previous.version.sha)).files : {};
+  const previousFiles = plan.priorSchema ? (await snapshot(db, a.app, plan.priorSchema)).files : {};
   const restored = plan.restored ? await releaseFor(db, a.app, plan.restored) : undefined;
   const scope = scopeOf(a.app);
   const git = a.app.source.repository ? sourceRef({ ...a.app.source, gitSha: source.gitSha }) : undefined;
@@ -201,7 +209,7 @@ async function deployStudioJob(
   if (
     a.app.backend === "managed" ||
     Object.keys(version.migrationHashes).length ||
-    (previous && Object.keys(previous.version.migrationHashes).length)
+    Object.keys(migrationsOf(previousFiles)).length
   ) {
     const projectId = await managedBackend(db, a.app);
     const backend = checkProvider(profiles.database, "backend");
@@ -474,7 +482,11 @@ async function completeStudioJob(db: Database, profiles: Providers, j: Job, resu
         digest: p.digest,
       });
       if (accepted.state !== "accepted") throw new ConflictError("The accepted revision changed");
-      const record = { ...saved.result, version: accepted.version };
+      const promoted =
+        accepted.automatic && !j.request.client
+          ? await publishAccepted(tx, actor, j.appId, accepted.version, profiles.rates.deploy)
+          : undefined;
+      const record = { ...saved.result, version: accepted.version, publicationJob: promoted?.jobId };
       await tx.update(jobs).set({ result: record }).where(sameJob(j));
     }
     await event(tx, actor, app.appId, "provider_" + j.kind, {
@@ -535,11 +547,12 @@ async function failedStudioJob(db: Database, j: Job, error: unknown, providerRet
     return jobSummary(job);
   });
 }
-export async function workOnce(db: Database, profiles: Providers, scope?: Scope) {
+export async function workOnce(db: Database, source: Providers | ((org: string) => Providers), scope?: Scope) {
   const j = await claimStudioJob(db, scope);
   if (!j) return;
   let returned = false;
   try {
+    const profiles = typeof source === "function" ? source(j.orgId) : source;
     const a = await verifyStudioJob(db, j, profiles);
     const guard = async () => {
       await verifyStudioJob(db, j, profiles);

@@ -9,6 +9,7 @@
       "**",
       "!**/node_modules",
       "!**/dist",
+      "!deploy/studio-sandbox/.cloudflare",
       "!apps/mobile/wear/build",
       "!apps/mobile/android",
       "!apps/mobile/modules/*/android/build",

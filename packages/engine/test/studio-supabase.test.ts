@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { eq } from "@agenteschat/db";
 import { createLocalJWKSet, jwtVerify } from "jose";
-import { apps, type Job, jobs, records, type Scope } from "../src/studio/access";
+import { apps, jobs, records, type Scope } from "../src/studio/access";
 import { decidePublication, releaseQueue, requestPublication } from "../src/studio/activation";
 import { decideOperation, invokeOperation, operationReceipts } from "../src/studio/business";
 import { appIssuer, publicSigningKeys, rotateIssuer } from "../src/studio/issuer";
@@ -10,6 +10,7 @@ import { compatibleSql, managedPlan } from "../src/studio/migrations";
 import { type Providers, zeroRates } from "../src/studio/providers";
 import { workOnce } from "../src/studio/queue";
 import { listWork, requestWork } from "../src/studio/requests";
+import { acceptDraft } from "../src/studio/review";
 import { supabaseProvider } from "../src/studio/supabase";
 import { backendName } from "../src/studio/supabase-api";
 import { authorizeSpend } from "../src/studio/usage";
@@ -173,7 +174,7 @@ async function mock(s: Scope) {
 test("managed provisioning reconciles a lost response, disables unsafe retries and checks organization, data isolation, branch ownership and region", async () => {
   const scope = { orgId: randomUUID(), appId: randomUUID() };
   const { state, backend } = await mock(scope);
-  const j = { id: randomUUID(), request: { region: "us-east-1" }, result: {}, attempts: 1 } as Job;
+  const j = { id: randomUUID(), request: { region: "us-east-1" }, result: {}, attempts: 1 };
   state.lost = true;
   await expect(backend.provision(scope, j, ok)).rejects.toThrow("unconfirmed");
   j.attempts++;
@@ -304,6 +305,43 @@ test("the real queue requires spending approval, directs only managed calls to t
     expect(state.events).toEqual([decision.receiptId]);
     expect(state.rpc).toBe(3);
     expect(await db.select().from(records).where(eq(records.appId, appId))).toEqual([]);
+    // Promote two additive changes, restore twice, and move forward again. Each restore must
+    // validate the latest applied schema, including when the active frontend is much older.
+    const releases = () => releaseQueue(db, admin, appId);
+    const initial = (await releases()).active;
+    if (!initial) throw Error("Missing initial release");
+    const deploy = async (version: string, target?: string) => {
+      const expected = (await releases()).active;
+      const job = await requestPublication(db, admin, { appId, version, expected, target, key: randomUUID() });
+      const next = (await releases()).jobs.find((j) => j.jobId === job.jobId)?.approval;
+      if (!next) throw Error("Missing approval");
+      await decidePublication(db, admin, appId, job.jobId, next, true);
+      expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "ready" });
+      const release = (await releases()).releases[0];
+      if (!release) throw Error("Missing deployment");
+      expect(release.sha).toBe(version);
+      return release;
+    };
+    async function migrate(id: string, sql: string) {
+      const draft = await f.edit(await f.open(), "migrations/" + id + ".sql", sql);
+      await f.submit(draft);
+      state.scratch = [];
+      const request = await requestWork(db, editor, profiles, { ...draft.ref, kind: "checks", key: randomUUID() });
+      expect(request.state).toBe("queued");
+      expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "ready" });
+      const decision = await f.review(draft);
+      const result = await acceptDraft(db, admin, decision);
+      if (result.state !== "accepted") throw Error("Missing version");
+      return deploy(result.version);
+    }
+    const first = await migrate("01", "create table balances (id uuid primary key);");
+    const latest = await migrate("02", "alter table balances add hours integer;");
+    const history = state.primary.slice();
+    expect(history).toHaveLength(3);
+    expect((await deploy(first.sha, first.id)).schemaSource).toBe(latest.sha);
+    expect((await deploy(v, initial)).schemaSource).toBe(latest.sha);
+    expect((await deploy(latest.sha, latest.id)).schemaRevision).toBe(history.at(-1));
+    expect(state.primary).toEqual(history);
     const logs = await db.select().from(jobs).where(eq(jobs.appId, appId));
     expect(JSON.stringify(logs)).not.toContain(config.accessToken);
   } finally {

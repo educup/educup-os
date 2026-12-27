@@ -52,6 +52,7 @@ import { cors } from "hono/cors";
 import { withUploadRoom } from "../http/body-limit";
 import { requestLimitIp } from "../http/client-ip";
 import { apiError } from "../http/errors";
+import { appProviders } from "../studio-providers";
 import { actionCardDeps } from "./app/actions";
 import { endpointNet } from "./app/agents";
 import { disconnectConnection } from "./app/connectors";
@@ -286,7 +287,8 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
           headers.delete("authorization");
           headers.delete("cookie");
           const req = new Request(c.req.url, { method: "POST", headers, body: text });
-          if (actor) return studio.serve(deps.db, actor, req, appId);
+          if (actor)
+            return studio.serve(deps.db, actor, req, appId, appProviders(deps).providers(actor.orgId), deps.wakeStudio);
           if (!principal) return c.body(null, 401);
           return serveAppDraft(deps.db, principal, req);
         });

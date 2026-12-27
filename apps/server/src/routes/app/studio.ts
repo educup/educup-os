@@ -3,6 +3,7 @@ import { OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { requestLimitIp } from "../../http/client-ip";
+import { appProviders } from "../../studio-providers";
 import { type AppDeps, createAppRouter, requireSession } from "./context";
 
 const select = z.object({ appId: s.uuid }).strict();
@@ -57,19 +58,63 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
   const { action, input: p } = command.parse(message);
   const db = d.db,
     env = envOf(d);
+  const profiles = appProviders(d).providers(actor.orgId);
+  const availability = s.availability(profiles);
+  const planned = () => s.project.parse({ framework: availability.defaultFramework, ...p });
   const source = (type: "tree" | "read" | "search" | "archive") =>
     s.inspectSource(db, actor, s.readSource.parse(p), type);
   const runtime = (h: z.infer<typeof handle>) =>
     s.runtimeActor(db, env, { orgId: actor.orgId, appId: h.appId }, h.token, new URL(env.publicUrl).origin, actor);
   switch (action) {
     case "catalog":
-      return s.catalog(db, actor, s.catalogQuery.parse(p));
+      return { ...(await s.catalog(db, actor, s.catalogQuery.parse(p))), providers: availability };
     case "policy":
       return s.savePolicy(db, actor, s.catalogPolicy.parse(p));
     case "plan":
-      return s.proposal(db, actor, s.project.parse(p));
+      return { ...(await s.proposal(db, actor, planned())), providers: availability };
     case "create":
-      return s.createProject(db, actor, s.project.parse(p));
+      return s.createProject(db, actor, planned());
+    case "repository-options":
+      return s.repositoryOptions(db, actor, profiles);
+    case "repository-inspect":
+      return s.inspectSourceRepo(db, actor, profiles, s.repoInput.parse(p));
+    case "repository-import":
+      return s.importProject(db, actor, profiles, s.intake.parse(p));
+    case "repository-link":
+      return s.linkSource(db, actor, profiles, s.repoLink.parse(p));
+    case "repository-create": {
+      const r = select.extend({ head: s.sha }).parse(p);
+      return s.provisionRepo(db, actor, r.appId, r.head);
+    }
+    case "branches":
+      return s.sourceBranches(db, actor, profiles, s.repoPage.parse(p));
+    case "checkout":
+      return s.checkoutContribution(db, actor, profiles, s.fromBranch.parse(p));
+    case "bundle":
+      return s.exportRepository(db, actor, profiles, select.parse(p).appId);
+    case "work":
+      return s.requestWork(db, actor, profiles, s.workRequest.parse(p));
+    case "jobs":
+      return s.listWork(db, actor, s.workPage.parse(p));
+    case "retry":
+      return s.retryWork(db, actor, profiles, s.retryRequest.parse(p));
+    case "usage":
+      return s.usage(db, actor, select.parse(p).appId);
+    case "spend":
+      return s.authorizeSpend(db, actor, s.spendDecision.parse(p));
+    case "domains":
+      return s.listDomains(db, actor, profiles, select.parse(p).appId);
+    case "domain":
+      return s.changeDomain(db, actor, profiles, s.domainChange.parse(p));
+    case "bindings":
+      return s.environmentKeys(db, actor, select.parse(p).appId);
+    case "binding":
+      return s.configureVariable(db, actor, profiles, s.changeVariable.parse(p));
+    case "live-preview": {
+      if (!profiles.previewConfig)
+        throw new ValidationError("Configure a preview service", "app_provider_unconfigured");
+      return s.openPreview(db, actor, profiles.previewConfig, s.update.parse(p));
+    }
     case "context":
       return s.context(db, actor, select.parse(p).appId);
     case "prefer": {
@@ -132,14 +177,21 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
       return s.reviewDraft(db, actor, s.update.parse(p));
     case "approve":
       return s.approveDraft(db, actor, s.decision.parse(p));
-    case "accept":
-      return s.acceptDraft(db, actor, s.decision.parse(p));
+    case "accept": {
+      const ref = s.decision.parse(p);
+      const accepted = await s.acceptDraft(db, actor, ref);
+      if (accepted.state !== "accepted" || !accepted.automatic) return accepted;
+      return {
+        ...accepted,
+        publication: await s.publishAccepted(db, actor, ref.appId, accepted.version, profiles.rates.deploy),
+      };
+    }
     case "releases": {
       const h = s.page.parse(p);
       return s.releaseQueue(db, actor, h.appId, h.offset);
     }
     case "publish":
-      return s.requestPublication(db, actor, s.publication.parse(p));
+      return s.requestPublication(db, actor, s.publication.parse(p), profiles.rates.deploy);
     case "publication": {
       const r = publishDecision.parse(p);
       return s.decidePublication(db, actor, r.appId, r.id, r.approval, r.approve);
@@ -158,7 +210,7 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
     }
     case "confirm": {
       const r = publishDecision.parse(p);
-      return s.decideOperation(db, actor, r.appId, r.id, r.approval, r.approve);
+      return s.decideOperation(db, actor, r.appId, r.id, r.approval, r.approve, profiles.database);
     }
     case "launch":
       return s.launch(db, actor, env, s.launchRequest.parse(p));
@@ -170,7 +222,7 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
     }
     case "call": {
       const r = bridge.parse(p);
-      return s.runOperation(db, await runtime(r), r.appId, r.input);
+      return s.runOperation(db, await runtime(r), r.appId, r.input, profiles.database);
     }
     case "exit": {
       const h = handle.parse(p);
@@ -195,7 +247,7 @@ export function studioRoutes(d: AppDeps) {
     });
     if (!quota.allowed) return c.body(null, 429);
     const result = await validated(async () => consoleAction(d, { orgId, userId }, await json(c)));
-    d.wakeWorkers?.();
+    d.wakeStudio?.();
     return c.json({ result });
   });
   return app;
@@ -218,6 +270,17 @@ export function studioPublicRoutes(d: AppDeps) {
       return c.json(s.publicSigningKeys(env), 200, { "cache-control": "public, max-age=300" });
     });
   }
+  app.post("/preview", bodyLimit({ maxSize: 1024 }), async (c) => {
+    noCache(c);
+    const origin = c.req.header("origin");
+    const token = /^Bearer (sl[vp]_[\w-]+)$/.exec(c.req.header("authorization") ?? "")?.[1];
+    if (!origin || !token || c.req.header("cookie")) throw new ForbiddenError();
+    const ip = requestLimitIp(c.req.raw.headers, d.config.TRUSTED_PROXIES);
+    const quota = await d.adapters.rateLimiter.consume("studio-preview:" + ip, { limit: 1800, windowMs: 60000 });
+    if (!quota.allowed) return c.body(null, 429);
+    const verified = await validated(() => s.previewSession(d.db, origin, token, appProviders(d).preview));
+    return c.json(verified);
+  });
   const base = "/run/:orgId/:appId";
   app.use("/run/*", async (c, next) => {
     noCache(c);
@@ -250,7 +313,14 @@ export function studioPublicRoutes(d: AppDeps) {
       if (action === "serving") return s.authorizeAsset(d.db, env, target, origin, token, s.serving.parse(body));
       const actor = await s.runtimeActor(d.db, env, target, token, origin);
       if (action === "context") return s.describeRuntime(d.db, actor, target.appId);
-      if (action === "call") return s.runOperation(d.db, actor, target.appId, s.bridgeRequest.parse(body));
+      if (action === "call")
+        return s.runOperation(
+          d.db,
+          actor,
+          target.appId,
+          s.bridgeRequest.parse(body),
+          appProviders(d).providers(target.orgId).database,
+        );
       if (action === "close") return s.closeRuntime(d.db, actor, target.appId);
       throw new NotFoundError();
     });

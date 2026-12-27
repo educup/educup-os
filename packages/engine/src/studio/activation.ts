@@ -67,34 +67,36 @@ export async function publicationPlan(db: Database, a: Access, p: Publication) {
   const version = await versionFor(db, app, p.version);
   const rules = await policy(db, app.orgId);
   const current = app.releaseId ? await active(db, app) : undefined;
+  // A frontend rollback keeps the newest compatible schema. Keep that source revision across
+  // repeated restores so the verified migration prefix cannot shrink with the frontend.
+  const reference = current?.release.receipt.schemaSource;
+  const schema =
+    typeof reference === "string" && reference !== current?.version.sha
+      ? await versionFor(db, app, reference)
+      : current?.version;
+  const previous = schema?.migrationHashes ?? {};
   if (p.target) {
     const target = await releaseFor(db, app, p.target);
     if (!current || target.id === app.releaseId || target.sha !== version.sha)
       throw new ConflictError("Select an earlier release");
-    if (
-      !compatibleHistory(version.migrationHashes, current.version.migrationHashes) &&
-      !compatibleHistory(current.version.migrationHashes, version.migrationHashes)
-    )
-      throw new ConflictError("Incompatible schema history");
+    if (!compatibleHistory(version.migrationHashes, previous)) throw new ConflictError("Incompatible schema history");
   } else {
     checkRevision(app.head, p.version);
     if (version.checks.settings !== app.revision || version.checks.policy !== rules.revision)
       throw new ConflictError("Policy changed. Review a new version", "review_required");
-    if (current && !compatibleHistory(current.version.migrationHashes, version.migrationHashes))
+    if (current && !compatibleHistory(previous, version.migrationHashes))
       throw new ConflictError("A forward database repair is required");
   }
-  const previous = current?.version.migrationHashes ?? {};
   const additions = Object.keys(version.migrationHashes).filter((k) => !Object.hasOwn(previous, k));
   if (p.target && additions.length)
     throw new ConflictError("Verify database compatibility before restoring this version");
   const settings = { head: app.head, revision: app.revision, policy: rules.revision };
   const external =
-    !localOnly(app) ||
-    Object.keys(version.migrationHashes).length > 0 ||
-    (!!current && Object.keys(current.version.migrationHashes).length > 0);
+    !localOnly(app) || Object.keys(version.migrationHashes).length > 0 || Object.keys(previous).length > 0;
   return {
     version: p.version,
     previous: p.expected,
+    priorSchema: schema?.sha ?? null,
     restored: p.target ?? null,
     digest: version.digest,
     settings,
@@ -203,6 +205,13 @@ export async function releaseQueue(db: Database, actor: Caller, appId: string, o
       sha: r.sha,
       previous: r.previous,
       restored: r.restored,
+      deployment: r.providerId,
+      build: r.receipt.buildId,
+      origin: r.receipt.origin,
+      schemaRevision: r.receipt.schemaRevision,
+      schemaSource: r.receipt.schemaSource,
+      verified: r.receipt.verified,
+      digest: r.receipt.digest,
       actorId: r.actorId,
       createdAt: r.createdAt.toISOString(),
     })),
@@ -283,6 +292,7 @@ export async function activate(
         verified: !!receipt,
         compatible: true,
         buildId: receipt?.buildId,
+        schemaSource: plan.restored ? plan.priorSchema : plan.version,
         schemaRevision: receipt?.schemaRevision,
         origin: receipt?.origin,
       },
@@ -357,4 +367,26 @@ export async function decidePublication(
     await event(tx, actor, appId, approve ? "authorize_publication" : "cancel_publication", { jobId });
     return jobSummary(saved);
   });
+}
+/** Only a human publisher's acceptance may exercise the two opt-ins. Paid deployments
+ * still get a separate, digest-bound spending decision. */
+export async function publishAccepted(db: Database, actor: Caller, appId: string, version: string, estimate: number) {
+  if (actor.principal) return;
+  const a = await access(db, actor, appId);
+  if (
+    !a.rights.has("publish") ||
+    !a.app.automatic ||
+    !(await policy(db, actor.orgId)).automatic ||
+    a.app.head !== version
+  )
+    return;
+  const p = { appId, expected: a.app.releaseId, version, key: "automatic-" + version };
+  const summary = await requestPublication(db, actor, p, estimate);
+  if (estimate || summary.state !== "approval") return summary;
+  const [job] = await db
+    .select()
+    .from(jobs)
+    .where(scoped(jobs, a.app, eq(jobs.id, summary.jobId)));
+  if (!job) throw new NotFoundError();
+  return decidePublication(db, actor, appId, job.id, approvalOf(job), true, true);
 }
