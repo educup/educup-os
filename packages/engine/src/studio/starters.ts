@@ -3,6 +3,7 @@ import type { Files } from "./access";
 import { leavePage, leaveScript } from "./leave";
 import type { Manifest } from "./manifest";
 import { type Block, install, markup } from "./registry";
+import { translations } from "./starter-labels";
 import { viteProject } from "./vite";
 
 export const templates = ["dashboard", "crud", "utility", "website", "portal", "blank", "leave"] as const;
@@ -11,9 +12,9 @@ export type Template = z.infer<typeof template>;
 const escapeMarkup = (s: string) =>
   s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const pretty = (x: unknown) => JSON.stringify(x, null, 2) + "\n";
-const baseScript = `"use strict";
+const baseScript = (leave = false) => `"use strict";
 const one=s=>document.querySelector(s);
-const status=text=>{ const out=one("[data-status]"); if(out) out.textContent=text; };
+${translations(leave)}
 const embedded=window.parent!==window;
 if (embedded) {
   const channel=new MessageChannel();
@@ -21,7 +22,7 @@ if (embedded) {
   port.onmessage=({data})=>{
     if(!data || typeof data!=="object")return;
     if (data.type==="theme" && ["light","dark"].includes(data.value)) document.documentElement.dataset.theme=data.value;
-    if (data.type==="locale" && typeof data.value==="string")document.documentElement.lang=data.value;
+    if (data.type==="locale" && typeof data.value==="string")language(data.value);
     if (data.type==="notice" && typeof data.value==="string")status(data.value);
     if (data.type==="directory" && Array.isArray(data.items)) {
        for(const select of document.querySelectorAll("[data-picker]")){
@@ -48,9 +49,9 @@ const render=()=>{
  const list=one("#items");list.replaceChildren();
  items.forEach((label,i)=>{
   const row=document.createElement("li"),name=document.createElement("input"),remove=document.createElement("button");
-  name.setAttribute("aria-label","Edit item "+(i+1));name.value=label;name.maxLength=80;
+  name.setAttribute("aria-label",translate("Edit item")+" "+(i+1));name.value=label;name.maxLength=80;
   name.onchange=()=>{ if(name.value.trim())items[i]=name.value.trim();render(); };
-  remove.textContent="Remove";remove.onclick=()=>{items.splice(i,1);render();};
+  remove.textContent=translate("Remove");remove.onclick=()=>{items.splice(i,1);render();};
   row.append(name," ",remove);list.append(row);
  });
 };
@@ -58,6 +59,7 @@ one("#add").onsubmit=e=>{
  e.preventDefault();const title=new FormData(e.target).get("title").trim();
  if(!title)return;items.push(title);e.target.reset();render();
 };
+document.addEventListener("app-language",render);
 render();
 `;
 const utility = `const input=one("#words");
@@ -158,7 +160,7 @@ function leave(files: Files, manifest: Manifest) {
   manifest.permissions.push("data", "identity", "directory", "notifications");
   manifest.publicRoutes = [];
   files["web/app.js"] =
-    baseScript
+    baseScript(true)
       .replace("if (embedded) {", "let bridgePort;\nif (embedded) {")
       .replace("const port=channel.port1;", "const port=channel.port1; bridgePort=port;") + leaveScript;
   files["fixtures/requests.json"] = pretty([{ days: 2, title: "Example leave" }]);
@@ -200,7 +202,7 @@ export function starter(
       kind === "leave"
         ? page(content).replace("Editable example · Sample data", "Updates require confirmation in the workspace")
         : page(content),
-    "web/app.js": baseScript + (kind === "crud" ? crud : kind === "utility" ? utility : ""),
+    "web/app.js": baseScript() + (kind === "crud" ? crud : kind === "utility" ? utility : ""),
     "package.json": pretty({
       name: "workspace-app",
       private: true,
