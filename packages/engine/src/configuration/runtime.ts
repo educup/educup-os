@@ -1,4 +1,5 @@
 import { and, type Executor, eq, isNull, schema } from "@agenteschat/db";
+import { caches } from "../cache";
 import { threadIsConfidential } from "../confidential";
 import { anchorsOfRun } from "../personal-agents/consultation-audience";
 import { audienceOfAnchors } from "../personal-agents/reach";
@@ -17,7 +18,7 @@ import {
   resourcePolicy,
   unavailable,
 } from "./access";
-import { availability, type Bound, boundAgent, boundResources, liveCapabilities } from "./bindings";
+import { availability, type Bound, bindingPresenceKey, boundAgent, boundResources, liveCapabilities } from "./bindings";
 import { type ConfigPackage, packageContents, readPackage, semanticHash } from "./contract";
 import type { LocalTool } from "./local";
 import { readObject } from "./uploads";
@@ -112,11 +113,20 @@ export async function authorized(
   if (!run.runId || deps.enabled === false || process.env.EDUCUP_CONFIGURATION_SOURCES === "off") return [];
   const { db } = deps;
   const { orgId, agentId, runId } = run;
-  const [found] = await db
-    .select({ id: bindings.sourceId })
-    .from(bindings)
-    .where(and(eq(bindings.orgId, orgId), eq(bindings.agentId, agentId)))
-    .limit(1);
+  // Cache absence only. An agent without sources adds no warm bridge reads.
+  // Every positive result still resolves the live grant, run and audience below.
+  const found = await caches.contextPresence.getOrLoad(
+    bindingPresenceKey(orgId, agentId),
+    async () => {
+      const [row] = await db
+        .select({ id: bindings.sourceId })
+        .from(bindings)
+        .where(and(eq(bindings.orgId, orgId), eq(bindings.agentId, agentId)))
+        .limit(1);
+      return !!row;
+    },
+    (present) => present === false,
+  );
   if (!found) return [];
   const agent = await boundAgent(db, orgId, agentId);
   if (agent.external) return [];

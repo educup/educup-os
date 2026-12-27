@@ -44,7 +44,22 @@ const OWNER_PRIVATE =
 // EducUp fork (DIVERGENCE.md): an external agent's or integration app's rate-limit reset.
 const QUOTA_RESET = "lifts an agent's or app's rate limits: a person resets them in Settings, audited";
 
+const SOURCE_REVIEW =
+  "The owner reviews a publisher, its resources and the exact computer or agent permissions in the app (ADR 0355)";
 const LODI_APP_ONLY: Record<string, string> = {
+  "POST /configuration-sources": SOURCE_REVIEW,
+  "PATCH /configuration-sources/:id": SOURCE_REVIEW,
+  "DELETE /configuration-sources/:id": SOURCE_REVIEW,
+  "POST /configuration-sources/:id/credentials": SECRET,
+  "DELETE /configuration-sources/:id/credentials": SOURCE_REVIEW,
+  "DELETE /configuration-sources/:id/plans/:plan": SOURCE_REVIEW,
+  "POST /configuration-sources/:id/review": SOURCE_REVIEW,
+  "POST /configuration-sources/:id/copy": SOURCE_REVIEW,
+  "PUT /configuration-sources/:id/copy": SOURCE_REVIEW,
+  "PUT /configuration-sources/:id/agents/:agentId": SOURCE_REVIEW,
+  "POST /configuration-sources/:id/agents/:agentId/discover/:resourceId": SOURCE_REVIEW,
+  "POST /configuration-sources/:id/connect": PROVIDER_PAGE,
+  "POST /configuration-sources/:id/rollback": SOURCE_REVIEW,
   "POST /moderation/report": "The reporter selects the target and provides their own reason (ADR 0320)",
   "POST /moderation/block": "Only the person changes their private contact preferences (ADR 0320)",
   "POST /moderation/resolve": "An administrator reviews the report and chooses an action in the app (ADR 0320)",

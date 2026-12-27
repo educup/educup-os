@@ -3,7 +3,7 @@ import {
   type ConfigurationCommand,
   type ConfigurationReply,
 } from "@agenteschat/adapters/machine-protocol";
-import type { Executor } from "@agenteschat/db";
+import { type Executor, inTransaction } from "@agenteschat/db";
 import { z } from "zod";
 import type { MachineCaller } from "../machine-hub";
 import { fencedSend } from "../personal-agents/computer";
@@ -141,6 +141,9 @@ export async function verifyLocalDefinitions(
   run: Invocation,
   entry: Bound,
 ): Promise<LocalTool[]> {
+  // A catalog lookup can itself start a transaction to disable removed definitions.
+  // Never wait for an outstanding listing while holding the database connection.
+  if (inTransaction()) return [];
   const hub = deps.hub;
   if (
     !hub ||

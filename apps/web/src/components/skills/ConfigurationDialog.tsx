@@ -89,7 +89,7 @@ function Control({ row }: { row: SourceControl }) {
       return (
         <div className="cfg-info">
           <span>{row.label}</span>
-          {row.hint && <span>{row.hint}</span>}
+          {row.hint && <span className="cfg-info-hint">{row.hint}</span>}
         </div>
       );
   }

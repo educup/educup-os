@@ -21,7 +21,7 @@
 .cfg-action {
   gap: var(--space-1);
 }
-.cfg-info > span + span,
+.cfg-info-hint,
 .cfg-action > span,
 .cfg-code > span {
   color: var(--ink-muted);
@@ -36,6 +36,7 @@
   overflow-wrap: anywhere;
   user-select: text;
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: var(--text-sm);
   background: var(--surface-sunken);
   color: var(--ink);
