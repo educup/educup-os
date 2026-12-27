@@ -36,10 +36,10 @@ export function AboutPage() {
     <Page title={t("settings.section.about")}>
       <GroupedHeader>{`${t("appsDownload.notes")} · ${appVersionText()}`}</GroupedHeader>
       <GroupedList>
-        <GroupedRow label={t("appsDownload.highlights.home")} labelLines={0} />
-        <GroupedRow label={t("appsDownload.highlights.inbox")} labelLines={0} />
-        <GroupedRow label={t("appsDownload.highlights.forum")} labelLines={0} />
-        <GroupedRow label={t("appsDownload.highlights.sharing")} labelLines={0} />
+        <GroupedRow label={t("appsDownload.highlights.apps")} labelLines={0} />
+        <GroupedRow label={t("appsDownload.highlights.support")} labelLines={0} />
+        <GroupedRow label={t("appsDownload.highlights.projects")} labelLines={0} />
+        <GroupedRow label={t("appsDownload.highlights.sources")} labelLines={0} />
       </GroupedList>
       <View style={styles.gap} />
       <GroupedList>
