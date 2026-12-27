@@ -47,7 +47,12 @@ export default function Changes(props: PageProps) {
   const [pair, compare] = useState<{ before: string; after: string }>();
   const [restore, set] = useState<RestorePlan>();
   const staleRestore = !!restore && !restoreIsCurrent(restore, app, draft);
-  const history = useStudioQuery<CommitHistory>(c, "history", { appId: app.appId, draftId: draft?.draftId, offset });
+  const history = useStudioQuery<CommitHistory>(
+    c,
+    "history",
+    { appId: app.appId, draftId: draft?.draftId, offset },
+    { revision: draft?.head ?? app.head ?? undefined },
+  );
   const job = useJob(c);
   const before = pair?.before ?? draft?.base ?? history.data?.items[0]?.parent;
   const after = pair?.after ?? draft?.head ?? history.data?.items[0]?.sha;
@@ -87,6 +92,18 @@ export default function Changes(props: PageProps) {
           )}
         </Stack>
         <Card title={l("history")}>
+          {draft && writable(app, draft) && draft.head !== draft.base && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                job.reset();
+                set(proposeRestore(draft, { sha: draft.base, message: l("restoreBase") }));
+              }}
+            >
+              {l("restoreBase")}
+            </Button>
+          )}
           {!history.data || history.isError ? (
             <State query={history} />
           ) : (
@@ -110,7 +127,14 @@ export default function Changes(props: PageProps) {
                         </Button>
                       )}
                       {draft && writable(app, draft) && draft.head !== r.sha && (
-                        <Button size="sm" variant="default" onClick={() => set(proposeRestore(draft, r))}>
+                        <Button
+                          size="sm"
+                          variant="default"
+                          onClick={() => {
+                            job.reset();
+                            set(proposeRestore(draft, r));
+                          }}
+                        >
                           {l("restore")}
                         </Button>
                       )}
@@ -137,10 +161,9 @@ export default function Changes(props: PageProps) {
           }
         >
           <p>{l("restoreHint")}</p>
-          {staleRestore && <Alert value={l("stale")} />}
           <strong>{restore.message}</strong>
           <code>{restore.request.target}</code>
-          <Alert value={job.error} />
+          <Alert value={staleRestore ? l("reviewChanged") : job.error} />
         </Modal>
       )}
     </Stack>

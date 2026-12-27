@@ -5,6 +5,24 @@ export const framePolicy =
 function encoded(mime: string, source: string) {
   return "data:" + mime + ";charset=utf-8," + encodeURIComponent(source).replaceAll("'", "%27");
 }
+// Chromium blocks even the local submit event before a sandboxed form's JS runs.
+// Deliver it only to the app. Keep browser submission, navigation and network access disabled.
+// The window handler runs after the button's own handlers (including delegated React clicks).
+const localFormEvents = `<script>
+addEventListener("click", event => {
+  if (event.defaultPrevented || !(event.target instanceof Element)) return;
+  const control = event.target.closest("button,input");
+  if (!control || control.type !== "submit" || control.matches(":disabled") || !control.form) return;
+  event.preventDefault();
+  const form = control.form;
+  if (!form.noValidate && !control.formNoValidate && !HTMLFormElement.prototype.reportValidity.call(form)) return;
+  const submit = new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: control });
+  if (!form.dispatchEvent(submit)) return;
+  if ((control.getAttribute("formmethod") || form.method) === "dialog") {
+    form.closest("dialog")?.close(control.value);
+  }
+});
+</script>`;
 /** Only inside an opaque-origin, scripts-only sandbox. Host credentials and member metadata
  * are never passed as data or concatenated into the artifact. */
 export function frameHtml(bundle: Bundle) {
@@ -50,6 +68,7 @@ export function frameHtml(bundle: Bundle) {
     '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' +
     framePolicy +
     '"><meta name="referrer" content="no-referrer">' +
+    localFormEvents +
     markup.replace(/^\s*<!doctype\s+html>/i, "")
   );
 }

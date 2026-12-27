@@ -28,12 +28,18 @@ const identity = {
   ],
 };
 let reads = 0,
+  writes = 0,
   approved = 0,
   selections = 0;
 const client = {
   call: async (
     action: string,
-    body: { token: string; input?: { operation?: string }; selection?: string[]; approval?: string },
+    body: {
+      token: string;
+      input?: { operation?: string; args?: Record<string, unknown>; requestKey?: string };
+      selection?: string[];
+      approval?: string;
+    },
   ) => {
     if (body.token !== "host-only") throw Error("missing host token");
     if (action === "call" && body.input?.operation === "list_requests") {
@@ -53,6 +59,10 @@ const client = {
       return { items: ["Selected"] };
     }
     if (action === "call" && body.input?.operation === "request_leave") {
+      const args = body.input.args;
+      writes++;
+      if (args?.title !== "Annual test" || args.teamId !== "group" || args.days !== 2 || !body.input.requestKey)
+        throw Error("unexpected form payload");
       return { receiptId: "one", status: "approval" };
     }
     throw Error("unrecognized fixture call");
@@ -96,9 +106,18 @@ bundle.files["app.js"] += `
  if(JSON.stringify(info).includes("host-only")||info.bundle)return fail("credential");
  const share=await api("workspace",{action:"wiki.search",query:"fixture"});
  if(JSON.stringify(share)!==JSON.stringify({items:["Selected"]}))return fail("selection");
- const a=await api("call",{operation:"request_leave",args:{},requestKey:"mock-key"});
- bridgePort.postMessage({type:"approvals",receiptId:a.receiptId});
- setTimeout(()=>fail("complete"),100);
+ const form=field("leave");
+ const submit=form.querySelector("button");
+ let submits=0;
+ form.addEventListener("submit",event=>{if(event.submitter===submit)submits++});
+ submit.click();
+ if(submits)return fail("invalid form submitted");
+ form.elements.title.value="Annual test";
+ form.elements.start.value="2026-12-28";
+ form.elements.end.value="2026-12-29";
+ submit.click();
+ if(submits!==1)return fail("local submit did not reach the handler");
+ setTimeout(()=>fail("complete"),250);
  }catch(e){fail(String(e))}
 })();`;
 const platform = location.search.slice(1);
@@ -122,7 +141,7 @@ window.addEventListener("message", (event) => {
   if (event.source !== document.querySelector("iframe")?.contentWindow || event.origin !== "null" || !event.data?.proof)
     return;
   if (event.data.proof !== "complete") out(event.data.proof);
-  else out(reads >= 1 && selections === 1 && approved === 1 ? "ok" : "missing host action");
+  else out(reads >= 1 && selections === 1 && writes === 1 && approved === 1 ? "ok" : "missing host action");
 });
 if (!platform)
   root.render(

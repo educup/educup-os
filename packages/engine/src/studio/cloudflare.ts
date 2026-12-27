@@ -429,14 +429,14 @@ export function cloudflareHosting(config: CloudflareConfig, env: CloudflareEnv):
         await api.api(apiPath + "/" + saved.id, z.unknown(), { method: "DELETE", guard });
         return { state: "detached", target };
       }
-      const state =
+      const domainStatus =
         saved.status === "active" && saved.ssl?.status === "active"
           ? "active"
           : ["blocked", "deleted", "moved"].includes(saved.status)
             ? "failed"
             : "certificate";
-      if (state === "active") await ensureRoute(api, s, input.hostname, guard);
-      return { target, providerId: saved.id, state };
+      if (domainStatus === "active") await ensureRoute(api, s, input.hostname, guard);
+      return { target, providerId: saved.id, state: domainStatus };
     },
   };
 }

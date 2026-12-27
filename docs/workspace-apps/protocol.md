@@ -41,6 +41,10 @@ The executable [TypeScript client](examples/client.ts) and [Python client](examp
 - The production issuer and key set are advertised per app under `/api/apps/identity/{orgId}/{appId}/production/.well-known/`. A managed data request goes through the application gateway. The gateway passes a short-lived scoped assertion to the managed service. Neither a database password nor the workspace signing key belongs in client code.
 - A managed file is private, bound to the active workspace, app, environment and owner, and limited to 256 KiB. A data watch refreshes gated results periodically. Each poll checks current access. An approved function consumes a reviewed, versioned expression definition. Arbitrary privileged functions and credentials cannot be installed by a browser.
 
+### Embedded forms
+
+Use a submit button and a local `submit` handler. The embedded host honors required fields and delivers a local submit event without opening a browser destination. React handlers can read the fields with `new FormData(event.currentTarget)`. Use the declared runtime operation for a write and present the returned receipt for review. Do not use a form action URL, `form.submit()` or a second network channel. A hosted page handles its own submission.
+
 ## Workspace data and events
 
 The manifest may request `chat.search`, `calendar.read`, `tasks.search`, `wiki.search`, `drive.search`, `connectors.list` and `model.summarize`. Grant capabilities in the host and review the proposed request and selected data outside the embedded page. The host applies current workspace permissions. A paid summary also needs a configured model, an estimate and available budget.

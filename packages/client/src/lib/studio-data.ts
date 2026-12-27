@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
+import { ApiError } from "../api/http";
 import { newClientId } from "../api/queries";
 import type { Values } from "./studio-link";
 import { externalOrigin, panels } from "./studio-link";
@@ -282,10 +283,10 @@ export function useStudioQuery<T>(
   c: Client,
   action: string,
   input: object = {},
-  options: { enabled?: boolean; poll?: number | false; staleTime?: number } = {},
+  options: { enabled?: boolean; poll?: number | false; staleTime?: number; revision?: string } = {},
 ) {
   return useQuery({
-    queryKey: ["studio", c.orgId, c.userId, action, input],
+    queryKey: ["studio", c.orgId, c.userId, action, input, options.revision],
     gcTime: 0,
     staleTime: options.staleTime ?? 0,
     retry: false,
@@ -310,6 +311,9 @@ export function useJob(c: Client) {
         if (reload) await c.refresh();
       } catch (e) {
         setError(e);
+        // A failed write can be our first notice of a permission or revision change.
+        // Refresh context and history without ever replaying the user's operation.
+        if (reload && e instanceof ApiError && [401, 403, 404, 409].includes(e.status)) await c.refresh();
       } finally {
         lock.current = false;
         setBusy(false);

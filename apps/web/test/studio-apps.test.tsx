@@ -88,7 +88,7 @@ test("publication requires the displayed release and a separate decision", async
   expect(calls.some((x) => x.action === "publication")).toBeFalse();
   session.active = "another";
   await refresh();
-  expect(await dialog.findByText(l("stale"))).toBeTruthy();
+  expect(await dialog.findByText(l("reviewChanged"))).toBeTruthy();
   expect((dialog.getByRole("button", { name: l("publishNow") }) as HTMLButtonElement).disabled).toBeTrue();
 });
 
@@ -100,7 +100,7 @@ test("restoring a checkpoint stays bound to the head shown when the dialog opene
   const dialog = within(await screen().findByRole("dialog"));
   draft.head = "d".repeat(64);
   await refresh();
-  expect(await dialog.findByText(l("stale"))).toBeTruthy();
+  expect(await dialog.findByText(l("reviewChanged"))).toBeTruthy();
   expect((dialog.getByRole("button", { name: l("confirm") }) as HTMLButtonElement).disabled).toBeTrue();
   expect(calls.some((x) => x.action === "restore")).toBeFalse();
 });

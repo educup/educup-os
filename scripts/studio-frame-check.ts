@@ -35,7 +35,10 @@ try {
         await Bun.sleep(100);
       }
       if (result !== "ok") throw Error(`${name} app check: ${result || "browser entry did not load"}`);
-      console.log(name, "passed opaque origin, network isolation, locale, theme, restricted sharing and approval.");
+      console.log(
+        name,
+        "passed opaque origin, network isolation, locale, theme, restricted sharing, form validation and approval.",
+      );
     }
   } finally {
     // Let the isolated profile flush before removing it. On Windows a forced tree shutdown

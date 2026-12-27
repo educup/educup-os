@@ -1,5 +1,6 @@
 import {
   type AppNotification,
+  useAuthConfig,
   useCalendar,
   useChannels,
   useIssues,
@@ -11,11 +12,14 @@ import {
 } from "@agenteschat/client";
 import { addDays } from "@agenteschat/client/lib/calendar";
 import { dayOverview, priorities, upcomingRoutines } from "@agenteschat/client/lib/home";
+import { can } from "@agenteschat/client/lib/permissions";
 import { recentName } from "@agenteschat/client/lib/recents";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
+import { appsTitle } from "@agenteschat/client/lib/studio-link";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
+import { useOrg } from "@/providers/org";
 import { GroupedHeader, GroupedList, GroupedRow, LargeTitleScreen, SCREEN_X } from "@/ui";
 import { router } from "@/ui/navigation";
 import { HomeWidgets } from "../chats/HomeWidgets";
@@ -28,15 +32,23 @@ import { type Destination, destinations, type Section } from "./layout";
 import { usePreferences } from "./preferences";
 
 const go = (d: Destination) => router.navigate(destinations[d]);
-const pages: Destination[] = ["tasks", "missions", "calendar", "drive", "wiki", "dashboards", "store", "settings"];
+const pages: Destination[] = ["tasks", "missions", "calendar", "drive", "wiki", "dashboards"];
 export function MoreScreen() {
   const { t } = useTranslation();
+  const { org } = useOrg();
+  const apps = useAuthConfig().data?.workspaceApps;
   return (
     <LargeTitleScreen grouped title={t("mobile.workspace.more")} {...useTabHeader()}>
       <WorkspaceGroup>
         {pages.map((k) => (
           <GroupedRow key={k} label={t(`mobile.workspace.${k}`)} chevron onPress={() => go(k)} />
         ))}
+        {apps && <GroupedRow label={appsTitle} chevron onPress={() => router.navigate("/apps")} />}
+        {can(org, "read") && (
+          <GroupedRow label={t("supportInbox.title")} chevron onPress={() => router.navigate("/support")} />
+        )}
+        <GroupedRow label={t("mobile.workspace.store")} chevron onPress={() => go("store")} />
+        <GroupedRow label={t("mobile.workspace.settings")} chevron onPress={() => go("settings")} />
       </WorkspaceGroup>
       <View style={styles.last}>
         <Customize />

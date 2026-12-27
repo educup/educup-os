@@ -167,8 +167,7 @@ export function Releases(p: AppPage) {
               <Button label={l("reject")} variant="text" disabled={job.busy} onPress={() => send(false)} />
             </>
           )}
-          {stale && <Hint>{l("stale")}</Hint>}
-          <Notice reason={job.error} />
+          {stale ? <Hint>{l("reviewChanged")}</Hint> : <Notice reason={job.error} />}
           <Button
             label={l(
               action.kind === "unpublish" ? "unpublish" : decision ? (target ? "rollback" : "publishNow") : "request",

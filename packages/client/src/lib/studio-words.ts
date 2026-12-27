@@ -323,6 +323,13 @@ const words = {
   ],
   history: ["History", "Historial", "Histórico"],
   restore: ["Restore", "Restaurar", "Restaurar"],
+  restoreBase: ["Restore starting version", "Restaurar versión inicial", "Restaurar versão inicial"],
+  editFile: ["Edit file", "Editar archivo", "Editar arquivo"],
+  reviewChanged: [
+    "This version changed. Close this window and review the latest version.",
+    "Esta versión cambió. Cierra esta ventana y revisa la última versión.",
+    "Esta versão mudou. Feche esta janela e confira a versão mais recente.",
+  ],
   restoreHint: [
     "Create a new checkpoint in this draft from the selected revision. Publication is unchanged.",
     "Crea un nuevo punto de control en el borrador con esta revisión. La publicación no cambia.",

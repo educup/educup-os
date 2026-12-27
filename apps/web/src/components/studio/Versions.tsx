@@ -237,8 +237,7 @@ export default function Versions({ app, c, select }: PageProps) {
               [l("production"), request.target ?? app.name],
             ]}
           />
-          {request.expected !== data.active && <Alert value={l("stale")} />}
-          <Alert value={act.error} />
+          <Alert value={request.expected !== data.active ? l("reviewChanged") : act.error} />
         </Modal>
       )}
       {decision && (
@@ -272,8 +271,7 @@ export default function Versions({ app, c, select }: PageProps) {
               [l("migrations"), decision.additions?.join(", ") || l("none")],
             ]}
           />
-          {data.active !== decision.previous && <Alert value={l("stale")} />}
-          <Alert value={act.error} />
+          <Alert value={data.active !== decision.previous ? l("reviewChanged") : act.error} />
         </Modal>
       )}
       {compare && (

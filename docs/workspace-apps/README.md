@@ -17,6 +17,8 @@ Use **Apps** to run an internal tool, add a link or take a reviewed project from
 4. Review the setup, then create the project and a private draft. Ask a second person with source and review rights to review a submitted draft. Integrate that exact revision. Under **Releases**, request publication, check the version, digest, previous release, changes to data and cost, then have an authorized publisher decide. A saved draft, a passed build and an approved merge are separate from release approval.
 5. Open the app as a second member. Check their own records, share an app link, and repeat after removing access. A link, favorite or pin confers no permission. Pinning adds a navigation shortcut for that member.
 
+On a phone, open **More → Apps** to use a workspace project. **App Store** remains the integration catalog. **Support** opens the support inbox.
+
 ## Work with a team
 
 | Need | How it works |

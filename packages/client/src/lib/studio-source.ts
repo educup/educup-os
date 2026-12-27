@@ -53,7 +53,7 @@ export function writable(app: RecordApp, d?: Draft) {
   return !!d?.editable && d.state === "active" && allowed(app, "edit");
 }
 /** Restore is a confirmation about two revisions. Polling must never retarget the user's pending action. */
-export function proposeRestore(draft: Draft, item: Checkpoint) {
+export function proposeRestore(draft: Draft, item: Pick<Checkpoint, "message" | "sha">) {
   return { message: item.message, request: { ...refOf(draft), target: item.sha } };
 }
 export type RestorePlan = ReturnType<typeof proposeRestore>;

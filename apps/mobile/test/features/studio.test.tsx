@@ -5,6 +5,7 @@ import { digest, draftId, foo, sampleStudio } from "../../../web/test/fakes/stud
 import { on, press, pressable, pull, seedState, show } from "../render";
 
 const { AppScreen } = await import("../../src/features/studio/AppScreen");
+const { MoreScreen } = await import("../../src/features/workspace/Screens");
 const l = studioText("en");
 const source: Address = { app: foo, view: "code", draft: draftId, path: "index.html" };
 async function start(address: Address, manage = true, enabled = true) {
@@ -44,7 +45,7 @@ test("a release needs a second phone action and an unchanged version", async () 
   expect(pressable(l("publishNow"))).toBeTruthy();
   session.active = "another";
   await pull();
-  expect(on().getByText(l("stale"))).toBeTruthy();
+  expect(on().getByText(l("reviewChanged"))).toBeTruthy();
   expect(pressable(l("publishNow"))).toBeFalsy();
   expect(calls.some((c) => c.action === "publication")).toBeFalse();
 });
@@ -58,7 +59,35 @@ test("a refresh cannot restore an old version over new edits", async () => {
   expect(pressable(l("confirm"))).toBeTruthy();
   draft.head = "e".repeat(64);
   await pull();
-  expect(on().getByText(l("stale"))).toBeTruthy();
+  expect(on().getByText(l("reviewChanged"))).toBeTruthy();
   expect(pressable(l("confirm"))).toBeFalsy();
   expect(calls.some((c) => c.action === "restore")).toBeFalse();
+});
+
+test("the bottom More tab exposes workspace apps separately from the existing app store", async () => {
+  await show(<MoreScreen />, { state: seedState({ authConfig: { workspaceApps: true } }) });
+  expect(pressable("Apps")).toBeTruthy();
+  expect(pressable("App Store")).toBeTruthy();
+  expect(pressable(/Support/)).toBeTruthy();
+});
+test("disabling workspace apps retains the existing app store in More", async () => {
+  await show(<MoreScreen />, { state: seedState({ authConfig: { workspaceApps: false } }) });
+  expect(pressable("Apps")).toBeFalsy();
+  expect(pressable("App Store")).toBeTruthy();
+});
+
+test("a stale restore refreshes immediately without repeating the write", async () => {
+  const { draft, calls } = await start({ app: foo, view: "changes", draft: draftId });
+  draft.state = "active";
+  await pull();
+  await press(l("restoreBase"));
+  expect(pressable(l("confirm"))).toBeTruthy();
+  const original = draft.head;
+  draft.head = "c".repeat(64);
+  await press(l("confirm"));
+  expect(on().getByText(l("reviewChanged"))).toBeTruthy();
+  expect(pressable(l("confirm"))).toBeFalsy();
+  expect(calls.filter((c) => c.action === "restore").map((x) => x.input)).toEqual([
+    { appId: foo, draftId, expected: original, target: draft.base },
+  ]);
 });

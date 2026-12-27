@@ -161,11 +161,11 @@ function File({ p, path, revision }: { p: AppPage; path: string; revision: strin
             (f.size <= 24000 ? (
               <Button
                 variant="secondary"
-                label={l("edit")}
+                label={l("editFile")}
                 onPress={() => change({ head: revision, text: f.content, hash: f.hash })}
               />
             ) : (
-              <Browser base={p} target={p.address} label={l("edit")} />
+              <Browser base={p} target={p.address} label={l("editFile")} />
             ))}
         </>
       )}
@@ -180,7 +180,12 @@ export function Changes(p: AppPage) {
     [selected, select] = useState<Checkpoint>(),
     [restore, stage] = useState<RestorePlan>();
   const staleRestore = !!restore && !restoreIsCurrent(restore, app, draft);
-  const rows = useStudioQuery<CommitHistory>(c, "history", { appId: app.appId, draftId: draft?.draftId, offset });
+  const rows = useStudioQuery<CommitHistory>(
+    c,
+    "history",
+    { appId: app.appId, draftId: draft?.draftId, offset },
+    { revision: draft?.head ?? app.head ?? undefined },
+  );
   const job = useJob(c);
   const submit = () =>
     void job.run(async () => {
@@ -200,6 +205,16 @@ export function Changes(p: AppPage) {
       {selected && <Button variant="text" label={l("back")} onPress={() => select(undefined)} />}
       {before && after && before !== after && <Differences key={before + after} p={p} before={before} after={after} />}
       <Heading>{l("history")}</Heading>
+      {draft && writable(app, draft) && draft.head !== draft.base && !selected && (
+        <Button
+          variant="text"
+          onPress={() => {
+            job.reset();
+            stage(proposeRestore(draft, { sha: draft.base, message: l("restoreBase") }));
+          }}
+          label={l("restoreBase")}
+        />
+      )}
       {!rows.data || rows.isError ? (
         <State query={rows} />
       ) : (
@@ -226,7 +241,10 @@ export function Changes(p: AppPage) {
                 <Button
                   variant="secondary"
                   label={l("restore")}
-                  onPress={() => stage(proposeRestore(draft, selected))}
+                  onPress={() => {
+                    job.reset();
+                    stage(proposeRestore(draft, selected));
+                  }}
                 />
               )}
             </>
@@ -237,10 +255,9 @@ export function Changes(p: AppPage) {
       {restore && (
         <Form title={l("restore")} close={() => stage(undefined)}>
           <Hint>{l("restoreHint")}</Hint>
-          {staleRestore && <Hint>{l("stale")}</Hint>}
           <Body>{restore.message}</Body>
           <Body>{restore.request.target}</Body>
-          <Notice reason={job.error} />
+          {staleRestore ? <Hint>{l("reviewChanged")}</Hint> : <Notice reason={job.error} />}
           <Button variant="primary" label={l("confirm")} onPress={submit} disabled={job.busy || staleRestore} />
         </Form>
       )}

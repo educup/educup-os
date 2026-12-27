@@ -1,4 +1,4 @@
-import type { ApiClient } from "@agenteschat/client";
+import { type ApiClient, ApiError } from "@agenteschat/client";
 import { type RecordApp, rights, templates } from "@agenteschat/client/lib/studio-data";
 import { ORG_ID } from "../fake-api";
 
@@ -144,6 +144,8 @@ export function sampleStudio(api: ApiClient, canManage = true) {
       case "releases":
         return { active: session.active, versions: [], releases: [], jobs: [request], next: null } as T;
       case "restore":
+        if (args.expected !== draft.head) throw new ApiError(409, "conflict", "Changed revision");
+        return {} as T;
       case "approve":
       case "publication":
         return {} as T;
