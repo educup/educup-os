@@ -42,7 +42,11 @@ import {
 import { ensureBrowserBindPolicy, prepareAgents } from "./browser-bind-policy";
 import { browserPortsForUid } from "./browser-ports";
 import { scriptCheck } from "./command-gate";
+import { computerCli } from "./computer-cli";
+import { attachComputer, ComputerControl } from "./computer-control";
 import { computerNow } from "./computer-now";
+import { withSupervisor } from "./computer-service";
+import { boundConfig, clearComputerPairing, computerState, pairedWorkspaces, statePath } from "./computer-state";
 import {
   accessToStore,
   configPath,
@@ -222,6 +226,7 @@ interface Parsed {
 }
 
 const VALUE_FLAGS = new Set([
+  "workspace",
   "server",
   "from",
   "out",
@@ -318,7 +323,7 @@ const isHostComputer = (stored: StoredConfig | null, home = runnerHome()) =>
  * With `--enroll-file`, redeems a code issued for this computer instead (ADR 0056 §10). Inside the
  * installer's frame (AGENTES_FRAME=1) it draws on its line and leaves the end to the installer.
  */
-async function pair(p: Parsed): Promise<number> {
+async function pair(p: Parsed, independent = false): Promise<number> {
   const usage =
     "Usage: agentes-runner pair --server <url> [--enroll-file <path> | --link <code>] [--dir <workspace>] [--name <name>] [--no-exec] [--new]";
   const term = createTerm({ productName: brand.name });
@@ -381,6 +386,7 @@ async function pair(p: Parsed): Promise<number> {
         server,
         {
           ...deviceInfo(name, p.flags.has("new") ? undefined : previousMachineFor(prev, server), await machineModel()),
+          ...(independent ? pairedWorkspaces(server, home) : {}),
           ...(link ? { link } : {}),
         },
         (code) => {
@@ -472,7 +478,7 @@ async function pair(p: Parsed): Promise<number> {
     const user = os.userInfo().username;
     term.warn(`Other people's agents will run as ${user} and can read ${user}'s files.`);
   }
-  if (!term.inherited) {
+  if (!term.inherited && !independent) {
     term.gap();
     term.info("Next: start it, or run it in the background");
     term.command("agentes-runner start");
@@ -483,9 +489,11 @@ async function pair(p: Parsed): Promise<number> {
   return 0;
 }
 
-async function start(): Promise<number> {
+async function start(independent = false): Promise<number> {
   const home = runnerHome();
-  const config = readConfig(home);
+  if (!independent && existsSync(statePath(home)))
+    throw new Error("A personal service owns this workspace. Use educup-os start or educup-os rollback.");
+  const config = independent ? boundConfig(home) : readConfig(home);
   if (!config) {
     console.error(`This computer isn't connected yet (${configPath(home)}). Run: agentes-runner pair --server <url>`);
     return 1;
@@ -496,7 +504,7 @@ async function start(): Promise<number> {
   }
   const updateChild = process.env.AGENTES_UPDATE_CHILD;
   delete process.env.AGENTES_UPDATE_CHILD;
-  if (!updateChild && personal(config) && thisRunner()[1]?.endsWith(".mjs")) return supervise(home);
+  if (!independent && !updateChild && personal(config) && thisRunner()[1]?.endsWith(".mjs")) return supervise(home);
   const lock = acquireLock(home, "start", { version: RUNNER_VERSION, protocol: MACHINE_PROTOCOL_VERSION });
   if (!lock.ok) {
     console.error(lockedMessage(home, lock.holder));
@@ -504,23 +512,27 @@ async function start(): Promise<number> {
   }
   // Before anything starts a CLI: a service's PATH is the installing shell's (the daemon adds them again per look).
   if (process.platform !== "win32" && config.mode !== "system") addUsualDirs();
-  if (config.mode !== "system")
+  if (!independent && config.mode !== "system")
     migrateUserServiceOomPolicy({ manager: process.env.AGENTES_RUNNER_SERVICE, print: log });
+  const control = independent ? new ComputerControl(home) : undefined;
   const daemon = new RunnerDaemon({
     home,
     mode: "start",
+    ...(control ? { onEvent: control.event, cliWorkspace: computerState(home)?.id } : {}),
     updateChild,
     log,
     print: (line) => console.log(line),
     // Its person's own session: a system service has no screen, and asks with the command alone.
     ...(process.platform === "darwin" && config.mode !== "system" ? { askFolder: askFolderOnMac } : {}),
-    cliCopies: true,
+    // Offline or provisioned installations can keep using their own coding CLIs.
+    cliCopies: !independent || process.env.EDUCUP_OS_CLI_UPDATES !== "off",
     taskRoom: taskRoomNow,
   });
   const stop = () => void daemon.stop();
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   try {
+    if (control) await control.listen(daemon);
     const outcome = await daemon.runStart();
     if (daemon.restarting) return RESTART;
     switch (outcome.reason) {
@@ -531,9 +543,19 @@ async function start(): Promise<number> {
         log("Another runner connected with this computer's token and took over. This one stops.");
         return 0;
       case "outdated":
-        log("This runner is too old for the server. Update it: agentes-runner update");
+        log(
+          independent
+            ? "This service is too old. Run educup-os update."
+            : "This runner is too old for the server. Update it: agentes-runner update",
+        );
         return serviceSafe(3);
       case "revoked": {
+        if (independent) {
+          daemon.unpair();
+          clearComputerPairing(home, config);
+          log("This computer was removed. Check Computers before running educup-os login.");
+          return 0;
+        }
         const removed = removeOwnService({ manager: process.env.AGENTES_RUNNER_SERVICE });
         log(
           removed
@@ -543,11 +565,16 @@ async function start(): Promise<number> {
         return serviceSafe(TOKEN_REFUSED_EXIT);
       }
       default:
-        log("Connect this computer again: agentes-runner pair --server <url>");
+        log(
+          independent
+            ? "Check your pairing in Computers. Run educup-os doctor."
+            : "Connect this computer again: agentes-runner pair --server <url>",
+        );
         return serviceSafe(TOKEN_REFUSED_EXIT);
     }
   } finally {
     await daemon.stop();
+    control?.close();
     lock.release();
   }
 }
@@ -563,6 +590,10 @@ function serviceSafe(code: number) {
  */
 async function app(): Promise<number> {
   const home = runnerHome();
+  if (existsSync(statePath(home)) && computerState(home)) {
+    // A CLI pairing belongs to the service. Closing or replacing this adapter never owns the machine lock.
+    return attachComputer(home, process.stdin, process.stdout);
+  }
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const logFile = path.join(home, "logs", "runner.log");
   const file = new RotatingFile(logFile);
@@ -1543,10 +1574,60 @@ async function main(argv: string[]): Promise<number> {
   // One home per organization (the desktop app passes its own); child processes inherit it.
   const home = flagString(p, "home");
   if (home) process.env.AGENTES_RUNNER_HOME = expandHome(home);
+  const wrapped = p.positional[0] === "cli";
+  if (wrapped) p.positional.shift();
   const [command, sub] = p.positional;
   if (p.flags.has("version")) {
     console.log(RUNNER_VERSION);
     return 0;
+  }
+  if (command === "computer-daemon") {
+    if (p.flags.has("no-cli-updates")) process.env.EDUCUP_OS_CLI_UPDATES = "off";
+    const dir = runnerHome();
+    return withSupervisor(dir, () => supervise(dir, "computer-worker"));
+  }
+  if (command === "computer-worker") return start(true);
+  // A signed runner has one implementation. Its public name selects the isolated user CLI. Internal MCP,
+  // worker, native-app and system commands stay on their existing contracts, including legacy approvals.
+  const cliName =
+    path
+      .basename(process.execPath)
+      .toLowerCase()
+      .replace(/\.exe$/, "") === "educup-os";
+  const cliCommand =
+    !command ||
+    [
+      "help",
+      "pair",
+      "login",
+      "logout",
+      "stop",
+      "restart",
+      "forget",
+      "rollback",
+      "start",
+      "status",
+      "doctor",
+      "update",
+      "service",
+      "folders",
+      "tools",
+      "services",
+      "standby",
+      "resume",
+      "park",
+      "migrate",
+      "desktop-check",
+      "computer",
+    ].includes(command);
+  if (
+    wrapped ||
+    (cliName && cliCommand && (!home || existsSync(statePath(runnerHome())))) ||
+    p.flags.has("workspace")
+  ) {
+    if (!cliCommand) throw new Error("Unknown personal computer command. Try educup-os help.");
+    const code = await computerCli(p, (args) => pair(args, true));
+    if (code !== undefined) return code;
   }
   if (p.flags.has("help") || !command || command === "help") {
     console.log(HELP);

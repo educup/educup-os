@@ -194,7 +194,13 @@ impl Runners {
         self.prepare(&root);
         let own = crate::local_server::answering_loopback(app);
         let (opened, id) = (crate::servers::get(app).servers, &app.config().identifier);
-        let homes = app_homes(&root, own.as_deref(), &|dir, server| crate::ownership::own_home(dir, server, &opened, id));
+        let mut homes = app_homes(&root, own.as_deref(), &|dir, server| crate::ownership::own_home(dir, server, &opened, id));
+        if id==crate::servers::EDUCUP_IDENTIFIER{
+            if let Some(shared)=std::env::var_os("EDUCUP_OS_HOME").map(PathBuf::from).filter(|p|p.is_absolute())
+                .or_else(||app.path().home_dir().ok().map(|p|p.join(".educup-os"))){
+                include_services(&mut homes,&shared);
+            }
+        }
         let gone: Vec<String> = {
             let map = self.lock();
             let running: Vec<(String, PathBuf)> = map.iter().map(|(id, r)| (id.clone(), r.dir.clone())).collect();
@@ -436,7 +442,7 @@ impl Runners {
         let dir = self.lock().remove(home_id).map(|r| r.dir);
         if let Some(dir) = dir {
             let root = orgs_root(app)?;
-            if dir.starts_with(&root) && dir != root {
+            if dir.starts_with(&root) && dir != root && !dir.join(SERVICE_MARKER).exists() {
                 let _ = fs::remove_dir_all(&dir);
             }
         }
@@ -671,7 +677,7 @@ fn drop_unpaired(root: &std::path::Path) {
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
-        if is_dir && valid_id(&name) && !entry.path().join("config.json").exists() {
+        if is_dir && valid_id(&name) && !entry.path().join("config.json").exists() && !entry.path().join(SERVICE_MARKER).exists() {
             let _ = fs::remove_dir_all(entry.path());
         }
     }
@@ -687,6 +693,67 @@ fn no_longer_ours(running: &[(String, PathBuf)], homes: &[(String, PathBuf)]) ->
         .collect()
 }
 
+
+/// A personal service has its own owner and lifetime. Its sidecar only bridges local control to the
+/// window. Keep legacy desktop ids when adopting a pairing in place (including notification routing).
+fn private_item(path: &std::path::Path, directory: bool) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else { return false };
+    if (directory && !meta.is_dir()) || (!directory && !meta.is_file()) {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: geteuid has no arguments or memory preconditions.
+        if meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o077 != 0 || (!directory && meta.nlink() != 1) {
+            return false;
+        }
+    }
+    true
+}
+
+const SERVICE_MARKER: &str = "educup-service.json";
+
+fn service_home(entry: &std::path::Path, id: &str) -> Option<PathBuf> {
+    if !valid_id(id) || !private_item(entry,true) { return None; }
+    let read = |file:&std::path::Path| -> Option<serde_json::Value>{
+        if !private_item(file,false) || file.metadata().ok()?.len() > 64 * 1024 {return None;}
+        serde_json::from_slice(&fs::read(file).ok()?).ok()
+    };
+    let alias = entry.join("location.json");
+    let adopted = alias.exists();
+    let dir = if adopted {
+        PathBuf::from(read(&alias)?.get("path")?.as_str()?)
+    } else {entry.to_path_buf()};
+    if !dir.is_absolute() || !private_item(&dir,true) || !private_item(&dir.join("config.json"),false) {return None;}
+    let state=read(&dir.join(SERVICE_MARKER))?;
+    let config=home_config(&dir)?;
+    if state.get("schema")?.as_u64()?!=1 || state.get("id")?.as_str()?!=id ||
+        std::path::Path::new(state.get("home")?.as_str()?)!=dir || !state.get("installed")?.is_boolean() ||
+        config.get("token")?.as_str()?.is_empty() || config.get("managedBy").and_then(|v|v.as_str()).is_some() ||
+        config.get("mode").and_then(|v|v.as_str())==Some("system") {return None;}
+    let owner=crate::ownership::stamped(&dir);
+    if owner.as_deref().is_some_and(|v|v!=crate::servers::EDUCUP_IDENTIFIER) {return None;}
+    if adopted {
+        if !matches!(state.get("source")?.as_str()?, "desktop"|"terminal") ||
+            !["server","orgId","machineId"].iter().all(|k|config[*k].is_string()&&state[*k]==config[*k]) ||
+            (owner.is_none() && config["server"]!="https://os.educup.io"){return None;}
+    } else if owner.is_none() || state.get("source").is_some(){return None;}
+    Some(dir)
+}
+
+fn include_services(homes:&mut Vec<(String,PathBuf)>,root:&std::path::Path){
+    let orgs=root.join("orgs");
+    if !private_item(root,true)||!private_item(&orgs,true){return;}
+    let Ok(entries)=fs::read_dir(&orgs) else{return};
+    for entry in entries.flatten(){
+        let id=entry.file_name().to_string_lossy().into_owned();
+        let Some(dir)=service_home(&entry.path(),&id) else{continue;};
+        if homes.iter().any(|(registered,home)|registered==&id||home==&dir){continue;}
+        homes.push((id,dir));
+    }
+    homes.sort();
+}
 fn home_config(dir: &std::path::Path) -> Option<serde_json::Value> {
     let text = fs::read_to_string(dir.join("config.json")).ok()?;
     serde_json::from_str(&text).ok()
@@ -704,6 +771,47 @@ mod tests {
     };
     use std::path::PathBuf;
 
+
+    #[test]
+    fn discovers_services_without_duplicating_an_adopted_home_or_claiming_upstream() {
+        use super::{include_services,SERVICE_MARKER};
+        use std::fs;
+        let root=std::env::temp_dir().join(format!("educup-services-{}",std::process::id()));
+        let orgs=root.join("orgs");
+        let one=orgs.join("one");
+        let two=orgs.join("two");
+        let old=root.join("existing");
+        for dir in [&root,&orgs,&one,&two,&old]{
+            super::make_private_dir(dir).unwrap();
+        }
+        let write=|file:PathBuf,value:serde_json::Value|{
+            fs::write(&file,value.to_string()).unwrap();
+            #[cfg(unix)]{
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(file,fs::Permissions::from_mode(0o600)).unwrap();
+            }
+        };
+        for home in [&one,&old]{
+            crate::ownership::stamp(home,crate::servers::EDUCUP_IDENTIFIER).unwrap();
+            write(home.join("config.json"),serde_json::json!({"token":"sample","machineId":"m","orgId":"o","server":"https://example.test"}));
+        }
+        write(one.join(SERVICE_MARKER),serde_json::json!({"schema":1,"home":one,"id":"one","installed":false}));
+        write(two.join("location.json"),serde_json::json!({"path":old}));
+        write(old.join(SERVICE_MARKER),serde_json::json!({"schema":1,"home":old,"id":"two","installed":true,"source":"desktop","machineId":"m","orgId":"o","server":"https://example.test"}));
+        let mut homes=vec![("legacy".to_string(),old.clone())];
+        include_services(&mut homes,&root);
+        assert_eq!(homes.len(),2);
+        assert!(homes.contains(&("one".to_string(),one.clone())));
+        let mut from_cli=vec![];
+        include_services(&mut from_cli,&root);
+        assert!(from_cli.contains(&("two".to_string(),old.clone())));
+        crate::ownership::stamp(&one,"chat.agentes.desktop").unwrap();
+        write(old.join("config.json"),serde_json::json!({"token":"sample","machineId":"changed","orgId":"o","server":"https://example.test"}));
+        let mut changed=vec![];
+        include_services(&mut changed,&root);
+        assert!(changed.is_empty());
+        fs::remove_dir_all(root).unwrap();
+    }
     #[test]
     fn educup_and_upstream_use_separate_runner_state() {
         assert_eq!(runner_dir_name(crate::servers::EDUCUP_IDENTIFIER), ".educup-chat-runner");

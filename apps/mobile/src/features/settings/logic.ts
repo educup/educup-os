@@ -16,7 +16,7 @@ import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { runCodeNote } from "@agenteschat/client/lib/brain";
 import { type NoComputer, noComputerChoice, type SetupView, setupPending } from "@agenteschat/client/lib/computer";
 import { clockAt, formatInt, formatPercent, upperFirst } from "@agenteschat/client/lib/format";
-import { folderName, hostDescKey, isPaused } from "@agenteschat/client/lib/machines";
+import { computerCommand, folderName, hostDescKey, isPaused } from "@agenteschat/client/lib/machines";
 import { can } from "@agenteschat/client/lib/permissions";
 import { type ModeSwitchLine, personalSettingsNav } from "@agenteschat/client/lib/personal-view";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
@@ -502,8 +502,8 @@ export function reduceTexts(
 }
 
 /** "Para liberar mais": the command that allows a folder, as the administrator in system mode (ADR 0057). */
-export const grantCommand = (m: Pick<Machine, "mode">, path: string, agent: string) =>
-  `${m.mode === "system" ? "sudo " : ""}agentes-runner folders allow ${path} --agent ${agent}`;
+export const grantCommand = (m: Pick<Machine, "mode" | "cliWorkspace">, path: string, agent: string) =>
+  computerCommand(m, `folders allow ${path} --agent ${agent}`);
 
 /** Both switches apps on the agents' screens need, turned on at the computer (ADR 0062). */
 export const DESKTOP_TURN_ON = "agentes-runner tools enable desktop && agentes-runner tools enable commands";

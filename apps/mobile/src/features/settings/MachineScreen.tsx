@@ -45,7 +45,9 @@ import {
   canReduceAccess,
   codexSandboxNote,
   commandInReason,
+  computerCommand,
   computerKind,
+  computerServiceCommands,
   computerShape,
   computerState,
   egressOfflineText,
@@ -395,7 +397,7 @@ function MachinePage({ machineId }: { machineId: string }) {
           ) : !m.runner && !m.update && !m.app && m.kind === "connected" && m.mode !== "system" ? (
             <>
               <GroupedFooter>{t("machines.runnerControl.bootstrap")}</GroupedFooter>
-              <CommandBlock command={RUNNER_UPDATE_COMMAND} />
+              <CommandBlock command={m?.cliWorkspace ? computerCommand(m, "update") : RUNNER_UPDATE_COMMAND} />
             </>
           ) : null}
         </>
@@ -407,13 +409,26 @@ function MachinePage({ machineId }: { machineId: string }) {
           {m.update === "command" ? (
             <>
               <Gap />
-              <CommandBlock command={RUNNER_UPDATE_COMMAND} />
+              <CommandBlock command={m?.cliWorkspace ? computerCommand(m, "update") : RUNNER_UPDATE_COMMAND} />
             </>
           ) : null}
         </>
       ) : null}
 
-      {m.canManage && s?.kind === "offline" && s.elsewhere && terminalInstall(m) ? (
+      {m.canManage && m.cliWorkspace ? (
+        <>
+          <GroupedHeader>{t("devices.link.service")}</GroupedHeader>
+          <GroupedFooter>{t("devices.link.headless")}</GroupedFooter>
+          {computerServiceCommands.map(([label, command]) => (
+            <View key={command}>
+              <Gap />
+              <GroupedFooter>{t(`devices.link.${label}`)}</GroupedFooter>
+              <CommandBlock command={computerCommand(m, command)} />
+            </View>
+          ))}
+        </>
+      ) : null}
+      {m.canManage && !m.cliWorkspace && s?.kind === "offline" && s.elsewhere && terminalInstall(m) ? (
         <>
           <Gap />
           <GroupedFooter>{t("devices.bringBack")}</GroupedFooter>
@@ -700,7 +715,7 @@ export function MachineDetailsScreen({ machineId }: { machineId: string }) {
                 <GroupedHeader>{t("devices.technical.title")}</GroupedHeader>
                 <GroupedFooter>{t("devices.technical.doctor")}</GroupedFooter>
                 <Gap />
-                <CommandBlock command={RUNNER_DOCTOR_COMMAND} />
+                <CommandBlock command={m?.cliWorkspace ? computerCommand(m, "doctor") : RUNNER_DOCTOR_COMMAND} />
               </>
             ) : null}
           </>
@@ -1307,7 +1322,9 @@ function DesktopUseSection({ machine: m }: { machine: Machine }) {
         <>
           <GroupedFooter>{t("desktop.use.offHelp")}</GroupedFooter>
           <Gap />
-          <CommandBlock command={DESKTOP_TURN_ON} />
+          <CommandBlock
+            command={m.cliWorkspace ? computerCommand(m, "tools enable desktop commands") : DESKTOP_TURN_ON}
+          />
         </>
       ) : null}
       {reason ? (

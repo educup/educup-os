@@ -20092,6 +20092,7 @@
       "offline": "{{name}} está desconectada ahora. Intenta de nuevo cuando vuelva.",
       "paused": "{{name}} está en pausa: nada nuevo empieza en ella hasta que se reanude.",
       "timeout": "La computadora no respondió a tiempo. Intenta de nuevo.",
+      "alreadyConnected": "Este equipo ya está conectado. Usa la vinculación actual o elige otro espacio de trabajo.",
       "updateUnavailable": "No se puede actualizar el runner en este equipo. Actualiza la lista de dispositivos y revisa la instalación."
     },
     "github": {
@@ -21059,6 +21060,15 @@
       "computerTitle": "Conectar una computadora",
       "joinedTitle": "{{name}} está conectado",
       "step1Server": "Ejecuta esto en la terminal del servidor:",
+      "independent": "Trabaja sin la aplicación de escritorio",
+      "independentHint": "Cuando apruebes la conexión, puedes cerrar esta ventana. Si quieres que arranque al iniciar sesión, ejecuta el comando del servicio que aparece debajo.",
+      "headless": "Los comandos funcionan sin pantalla. Las capturas y el control del ratón requieren una sesión gráfica desbloqueada.",
+      "service": "Servicio de la computadora",
+      "autostart": "Arrancar al iniciar sesión",
+      "startService": "Iniciar ahora",
+      "stopService": "Detener hasta el próximo inicio de sesión",
+      "checkService": "Comprobar la conexión",
+      "uninstallService": "Desactivar el arranque automático",
       "step1Computer": "Ejecuta esto en la terminal de la computadora:",
       "step2": "Acepta cuando pida unirse.",
       "step3": "Ponle un nombre y elige quién puede usarlo.",

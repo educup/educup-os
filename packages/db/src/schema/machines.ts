@@ -204,6 +204,8 @@ export interface MachineExecutors {
   authEgressGroup?: true;
   /** `hello.app` (protocol 87): the agentes.chat app runs its runner; absent: from the terminal, or an older runner. */
   app?: true;
+  /** Non-secret selector on a personal computer. Never an authorization or a host credential. */
+  cliWorkspace?: string;
   /**
    * `hello.permissions` and `permissions.changed`: the OS permissions its agents' work waits on there (macOS's Full
    * Disk Access, Screen Recording…), one each, with what asked and when; absent: none reported.
@@ -828,6 +830,8 @@ export const machineDeviceCodes = pgTable(
      * chosen organization that the confirming person may manage; else a new one.
      */
     previousMachineId: uuid(),
+    /** Registration guard scoped to this code only. Never interpreted as proof of membership. */
+    pairedOrgIds: jsonb().$type<string[]>(),
     /** The machine made (or reconnected) on confirm; its token is issued when the computer polls. */
     machineId: uuid(),
     /** The connect link the computer came with (`machine_connect_links`): only that link's maker may approve it. */

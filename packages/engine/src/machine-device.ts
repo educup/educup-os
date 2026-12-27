@@ -117,6 +117,8 @@ export interface DeviceStartInput {
   exec?: boolean;
   /** The machine this computer was before (it was refused); see "Reconnecting" above. */
   previousMachineId?: string;
+  /** Already paired in another local home on this same server. Can only narrow the choice. */
+  pairedOrgIds?: string[];
   /** The token this computer had for `previousMachineId`: without it, no reconnect. */
   previousToken?: string;
 }
@@ -177,6 +179,7 @@ export async function startDeviceCode(
         ...(input.workspace !== undefined ? { workspace: input.workspace.slice(0, 500) } : {}),
         ...(input.exec !== undefined ? { execAllowed: input.exec } : {}),
         ...(previousMachineId ? { previousMachineId } : {}),
+        ...(input.pairedOrgIds?.length ? { pairedOrgIds: input.pairedOrgIds } : {}),
         ...(link ? { orgId: link.orgId, linkId: link.id } : {}),
         requesterIp: ip,
         approxLocation: requester.approxLocation?.slice(0, 120) || null,
@@ -553,6 +556,11 @@ export async function confirmPendingCode(
 ): Promise<MachineView> {
   await requirePairing(deps.db, actorId, orgId);
   const now = nowOf(deps);
+  if (pending.pairedOrgIds?.includes(orgId))
+    throw new ForbiddenError(
+      "This computer is already connected here. Use its existing pairing or choose another workspace.",
+      "machine.already_connected",
+    );
   const [back] = pending.previousMachineId ? await movedBackRows(deps.db, pending.previousMachineId, orgId) : [];
   const previous = pending.previousMachineId
     ? ((await reconnectTarget(deps.db, actorId, back ?? pending.previousMachineId, orgId))?.machine ?? null)

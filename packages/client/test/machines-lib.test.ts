@@ -21,6 +21,7 @@ import {
   cliOneClick,
   codexSandboxNote,
   commandInReason,
+  computerCommand,
   computerKind,
   computerShape,
   computerState,
@@ -54,6 +55,7 @@ import {
   otherThanHint,
   pausedByText,
   pauseUntil,
+  personalInstallCommand,
   platformOf,
   profileRefusalLine,
   profileToolOff,
@@ -988,4 +990,22 @@ test("keptSignIn: signing in again that came back as another account offers to k
   expect(keptSignIn(undefined, failed)).toBeNull();
   expect(keptSignIn("acct_1", { state: "failed" } as AccountLoginStatus)).toBeNull();
   expect(keptSignIn("acct_1", undefined)).toBeNull();
+});
+
+test("copying a personal command cannot select the wrong home or insert shell text", () => {
+  const id = "0123456789abcdee";
+  expect(computerCommand({ cliWorkspace: id }, "start")).toBe("educup-os start --workspace " + id);
+  expect(computerCommand({ cliWorkspace: id, mode: "system" }, "doctor")).toBe("sudo agentes-runner doctor");
+  expect(computerCommand({ cliWorkspace: "invalid option" }, "doctor")).toBe("agentes-runner doctor");
+});
+
+test("independent installation uses the public server and keeps Windows and Unix commands separate", () => {
+  expect(personalInstallCommand("https://os.educup.io/settings#fragment", "unix")).toContain(
+    "https://os.educup.io/api/machines/educup-os.sh",
+  );
+  expect(personalInstallCommand("https://example.org", "windows")).toContain(
+    "https://example.org/api/machines/educup-os.ps1",
+  );
+  expect(() => personalInstallCommand("https://someone@example.org", "windows")).toThrow();
+  expect(() => personalInstallCommand("file:///tmp/example", "unix")).toThrow();
 });

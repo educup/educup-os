@@ -3984,6 +3984,13 @@
       "when": 1798321978226,
       "tag": "0573_held_notice_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 574,
+      "version": "7",
+      "when": 1798328757785,
+      "tag": "0574_educup_computer_pairing",
+      "breakpoints": true
     }
   ]
 }

@@ -36,8 +36,19 @@ function put(file: string, value: string | Uint8Array) {
 }
 export function verifyRelease(version: string, platform: string, data: Uint8Array, sig: Uint8Array, publicKey = key) {
   const digest = createHash("sha256").update(data).digest("hex");
+  verifyReleaseDigest(version, platform, digest, sig, publicKey);
+}
+export function verifyReleaseDigest(
+  version: string,
+  platform: string,
+  digest: string,
+  sig: Uint8Array,
+  publicKey = key,
+) {
   if (
     !release.test(version) ||
+    !/^[a-f0-9]{64}$/.test(digest) ||
+    sig.length !== 64 ||
     !verify(null, Buffer.from(["educup-runner", version, platform, digest].join("\n")), publicKey, sig)
   )
     throw Error("Invalid runner signature");
@@ -73,6 +84,19 @@ async function stage(root: string, v: string) {
   put(file, data);
   put(`${file}.sig`, sig);
 }
+/** A manual CLI request still uses the signed, per-platform artifact and the supervisor's welcome/rollback gate. */
+export async function requestUpgrade(home: string, version: string) {
+  if (typeof version !== "string" || !release.test(version)) throw new Error("Invalid computer version.");
+  const root = dir(home);
+  const active = read(join(root, "active"));
+  const current = newer(active, RUNNER_RELEASE, true) ? active : RUNNER_RELEASE;
+  if (!newer(version, current, true)) return false;
+  mkdirSync(root, { recursive: true, mode: 0o700 });
+  await stage(root, version);
+  put(join(root, "manual"), version);
+  return true;
+}
+
 export function newer(v: string, current: string, compiled: boolean) {
   if (!release.test(v)) return false;
   const diff = v.localeCompare(current, "en", { numeric: true });
@@ -88,7 +112,7 @@ export function personal(config: RunnerConfig) {
 }
 
 // A service keeps its original launcher. Only a welcomed, verified child becomes the new default.
-export async function supervise(home: string) {
+export async function supervise(home: string, worker: "start" | "computer-worker" = "start") {
   const root = dir(home);
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const active = join(root, "active");
@@ -116,7 +140,8 @@ export async function supervise(home: string) {
           verifyRelease(v, target, readFileSync(path), readFileSync(`${path}.sig`));
           cmd = [path];
         } else if (trial) throw Error("Invalid candidate");
-        child = spawn(cmd[0]!, [...cmd.slice(1), "start"], {
+        if (!cmd[0]) throw new Error("Missing computer program");
+        child = spawn(cmd[0], [...cmd.slice(1), worker], {
           stdio: "inherit",
           env: { ...process.env, AGENTES_RUNNER_HOME: home, AGENTES_UPDATE_CHILD: nonce },
         });
@@ -204,6 +229,21 @@ export function updateMonitor(
     if (busy || stopped) return;
     busy = true;
     try {
+      const manual = join(root, "manual");
+      const version = capable ? read(manual) : "";
+      if (version && newer(version, RUNNER_RELEASE, true)) {
+        if (!idle()) {
+          state = "waiting";
+          return;
+        }
+        const file = executable(root, version);
+        verifyRelease(version, target, readFileSync(file), readFileSync(file + ".sig"));
+        if (stopped || !idle()) return;
+        put(join(root, "pending"), version);
+        rmSync(manual, { force: true });
+        restart();
+        return;
+      }
       const offer = await report();
       if (!capable || stopped) return;
       if (!offer) {

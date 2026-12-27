@@ -7155,6 +7155,8 @@ export interface Machine {
     latest: string;
   } | null;
   runnerVersion: string;
+  /** Workspace selector printed by educup-os status on a personal service. */
+  cliWorkspace?: string;
   /** Its runner's machine protocol (`MACHINE_PROTOCOL_VERSION` of the runner it runs). Absent on older servers. */
   protocol?: number;
   /**

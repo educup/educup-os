@@ -104,6 +104,12 @@ const ownDesktopIds = new Set(
     educupDesktop.identifier,
     // EducUp OS's identifier before `io.educup.os.desktop`: installed builds still report it.
     "io.educup.chat.desktop",
+    "educup-chat",
+    "educup-chat.exe",
+    "educup-chat.desktop",
+    "educup-os",
+    "educup-os.exe",
+    "educup-os.desktop",
     educupDesktop.mainBinaryName,
     `${educupDesktop.mainBinaryName}.exe`,
     `${educupDesktop.mainBinaryName}.desktop`,

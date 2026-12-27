@@ -1354,7 +1354,7 @@ export function createMachineHub(deps: MachineHubDeps) {
       ...machine,
       os: frame.os,
       protocol: frame.protocol,
-      executors: frame.app ? { app: true as const } : {},
+      executors: frame.app ? { app: true as const } : frame.cliWorkspace ? { cliWorkspace: frame.cliWorkspace } : {},
     };
     const lendOff = lendsOffAtHello(said);
     const accepted = await reconnectComputer({ db, pubsub, now: () => now }, machine, async (tx) => {
@@ -1401,6 +1401,7 @@ export function createMachineHub(deps: MachineHubDeps) {
           frame.clis ||
           frame.windowsBuild ||
           frame.app ||
+          frame.cliWorkspace ||
           frame.permissions ||
           frame.workersFailed
             ? {
@@ -1423,6 +1424,7 @@ export function createMachineHub(deps: MachineHubDeps) {
                   ...(loginBlocked ? { claudeLoginBlocked: loginBlocked } : {}),
                   ...(frame.authEgressGroup ? { authEgressGroup: true as const } : {}),
                   ...(frame.app ? { app: true as const } : {}),
+                  ...(!system && frame.cliWorkspace ? { cliWorkspace: frame.cliWorkspace } : {}),
                   // The OS permissions its agents' work waits on: kept in memory there, so a hello says them all.
                   ...(frame.permissions ? { permissions: frame.permissions } : {}),
                   ...(frame.workersFailed ? { workersFailed: frame.workersFailed } : {}),

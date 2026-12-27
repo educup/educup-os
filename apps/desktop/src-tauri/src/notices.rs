@@ -239,14 +239,14 @@ fn present(app: &AppHandle, notice: &Notice) {
 /// The link a Windows toast carries, and the page it opens (`page_of`).
 #[cfg(any(windows, test))]
 fn open_link(page: &Url) -> String {
-    let mut link = Url::parse("agenteschat://desktop/open").expect("a fixed URL");
+    let mut link = Url::parse("educupos://desktop/open").expect("a fixed URL");
     link.query_pairs_mut().append_pair("url", page.as_str());
     link.to_string()
 }
 
 /// The page of a notification's link, only on a server of the app's list: any program can open one of our links.
 pub fn page_of(link: &Url, servers: &[String]) -> Option<Url> {
-    if link.host_str() != Some("desktop") || link.path() != "/open" {
+    if !crate::deep_link::accept(link) || link.host_str() != Some("desktop") || link.path() != "/open" {
         return None;
     }
     let page: Url = link.query_pairs().find(|(key, _)| key == "url")?.1.parse().ok()?;
@@ -397,7 +397,7 @@ mod tests {
         let mut said = notice("Ana & <b>", "\"Hi\"\u{7}\nthere");
         let quiet = toast_xml(&said);
         assert!(quiet.contains("<text>Ana &amp; &lt;b&gt;</text><text>&quot;Hi&quot;\nthere</text>"), "{quiet}");
-        assert!(quiet.contains(r#"launch="agenteschat://desktop/open?url=https%3A%2F%2Fos.example.com"#), "{quiet}");
+        assert!(quiet.contains(r#"launch="educupos://desktop/open?url=https%3A%2F%2Fos.example.com"#), "{quiet}");
         assert!(quiet.contains(r#"<audio silent="true"/>"#));
         said.sound = true;
         assert!(toast_xml(&said).contains("ms-winsoundevent:Notification.IM"));

@@ -628,7 +628,7 @@ test("from the desktop app's window: GitHub's returns finish in the browser, the
     const location = res.headers.get("location") ?? "";
     expect(new URL(location).pathname).toBe("/desktop/back");
     const link = new URL(desktopBackLink(location));
-    expect(`${link.protocol}//${link.host}${link.pathname}`).toBe("agenteschat://desktop/connectors/oauth");
+    expect(`${link.protocol}//${link.host}${link.pathname}`).toBe("educupos://desktop/connectors/oauth");
     return Object.fromEntries(link.searchParams);
   };
   const link = (result: string) => ({

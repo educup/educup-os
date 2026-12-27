@@ -1,7 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "identifier": "io.educup.os.desktop",
-  "mainBinaryName": "educup-chat",
+  "mainBinaryName": "educup-os-desktop",
+  "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["educupos"] }
+    }
+  },
   "build": {
     "beforeBuildCommand": "bun run build --mode educup"
   },

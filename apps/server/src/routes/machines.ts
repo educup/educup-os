@@ -9,6 +9,7 @@ import {
   limitIp,
   RUNNER_STATES,
 } from "@agenteschat/adapters";
+import { RUNNER_RELEASE } from "@agenteschat/adapters/machine-protocol";
 import { schema } from "@agenteschat/db";
 import {
   ARTIFACT_LIMITS,
@@ -32,6 +33,7 @@ import {
   hostKey,
   listMachineOutages,
   listMachines,
+  logoutComputer,
   MACHINE_TOOLS,
   machineCliInstall,
   moveAgentsFromMachine,
@@ -64,6 +66,7 @@ import {
 } from "@agenteschat/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { personalInstaller } from "../../runner/computer-installer";
 import { installScript, withoutTrailingSlashes } from "../../runner/install-script";
 import { cliReleaseSettingsOf } from "../engine";
 import { requestIp, requestLimitIp } from "../http/client-ip";
@@ -206,6 +209,10 @@ export const Machine = z
       description:
         "Its runner is behind this server: `command`, its owner runs `agentes-runner update` there; `installer`, the install command again, as root (system mode). Null: nothing to update from here (current, the workspace's or this server's own computer, or run by the agentes.chat app, which updates itself).",
     }),
+    cliWorkspace: z
+      .string()
+      .regex(/^[a-f0-9]{16}$/)
+      .optional(),
     app: z.boolean().openapi({
       description:
         "The agentes.chat app runs it; `false`: installed from the Terminal (or the server's own, or the workspace's own computer). A runner too old to say counts as the app off Linux.",
@@ -1448,6 +1455,7 @@ const DeviceBody = z.object({
   exec: z.boolean().optional(),
   /** A refused computer asking to come back as the machine it was (reconnect); ignored unless a uuid. */
   previousMachineId: z.string().max(64).optional(),
+  pairedOrgIds: z.array(z.string().uuid()).max(250).optional(),
   /** The token it had for `previousMachineId`, its proof of being that computer: no reconnect without it. */
   previousToken: z.string().max(200).optional(),
   /** The code of the connect link it was installed with (`/i/{code}`): it asks that link's maker to join. */
@@ -1676,6 +1684,19 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
     },
   );
 
+  api.get("/machines/release", (c) => c.json({ version: RUNNER_RELEASE }));
+  api.post("/machines/logout", async (c) => {
+    const auth = c.req.header("authorization") ?? "";
+    const result = await logoutComputer(
+      { db, pubsub: adapters.pubsub },
+      auth.startsWith("Bearer ") ? auth.slice(7) : "",
+    );
+    if (result === "unauthorized") return apiError(c, 401, "machine.unauthorized", "Invalid computer token");
+    if (result === "forbidden")
+      return apiError(c, 403, "machine.managed", "This computer is managed by the workspace.");
+    return c.body(null, 204);
+  });
+
   api.post("/machines/runner-update", async (c) => {
     const auth = c.req.header("authorization") ?? "";
     const machine = auth.startsWith("Bearer ") ? await authenticateMachine(db, auth.slice(7)) : null;
@@ -1869,6 +1890,24 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
       return c.json({ pins }, 200);
     },
   );
+
+  for (const ext of ["sh", "ps1"] as const) {
+    api.get("/machines/educup-os." + ext, async (c) => {
+      c.header("cache-control", "no-store");
+      c.header("x-content-type-options", "nosniff");
+      try {
+        const script = await personalInstaller(ext === "ps1");
+        return c.body(script, 200, { "content-type": "text/plain; charset=utf-8" });
+      } catch {
+        return apiError(
+          c,
+          503,
+          "machine.release_unavailable",
+          "The signed computer release is not available. Try again later.",
+        );
+      }
+    });
+  }
 
   api.get("/machines/install.sh", (c) =>
     c.body(installScript(config.PUBLIC_URL), 200, {

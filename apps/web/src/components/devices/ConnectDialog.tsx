@@ -1,7 +1,7 @@
 import { type ComputerDevice, codingApps, type DeviceJoinRequest, useMachines, useMe } from "@agenteschat/client";
 import { ORCA_SITE, type OrcaSetup, orcaNeedText, orcaSetup } from "@agenteschat/client/lib/coding-store";
 import { LINK_POLL_MS, linkPhase, myComputersHere, newComputerOf } from "@agenteschat/client/lib/devices";
-import { isHandheld, platformOf } from "@agenteschat/client/lib/machines";
+import { isHandheld, personalInstallCommand, platformOf } from "@agenteschat/client/lib/machines";
 import { can } from "@agenteschat/client/lib/permissions";
 import { appPairsWith, pairLink, plainHttpServer } from "@agenteschat/client/lib/server";
 import { compareVersions } from "@agenteschat/client/lib/versions";
@@ -10,6 +10,7 @@ import {
   Dialog,
   DialogBody,
   DialogFooter,
+  Disclosure,
   GroupHeading,
   Icon,
   InfoHint,
@@ -473,6 +474,9 @@ function ComputerFlow({
   const { t } = useTranslation();
   const { org } = useOrg();
   const { found } = useMyComputers(org.id, LINK_POLL_MS);
+  const [shell, setShell] = useState<"unix" | "windows">(() =>
+    platformOf(navigator.userAgent) === "windows" ? "windows" : "unix",
+  );
   useEffect(() => setTitle(t("devices.computer.title")), [setTitle, t]);
   return (
     <>
@@ -517,6 +521,23 @@ function ComputerFlow({
           </p>
         )}
         {found && <ComputerShareSwitch machineId={found.id} />}
+        <Disclosure summary={t("devices.link.independent")}>
+          <span className="small muted">{t("devices.link.independentHint")}</span>
+          <Segmented
+            block
+            label={t("devices.link.system")}
+            value={shell}
+            onValueChange={setShell}
+            options={[
+              { value: "unix", label: t("devices.link.unix") },
+              { value: "windows", label: t("devices.link.windows") },
+            ]}
+          />
+          <CommandBlock command={personalInstallCommand(publicOrigin(), shell)} />
+          <CommandBlock command={`educup-os login --server ${new URL(publicOrigin()).origin} --start`} />
+          <CommandBlock command="educup-os service install" />
+          <span className="small muted">{t("devices.link.headless")}</span>
+        </Disclosure>
       </DialogBody>
       <FlowFooter
         onClose={onClose}
@@ -637,6 +658,7 @@ function LinkFlow({
             <li>
               <span className="apps-step">
                 <span>{t(kind === "server" ? "devices.link.step1Server" : "devices.link.step1Computer")}</span>
+                {kind === "computer" && <span className="small muted">{t("devices.link.independentHint")}</span>}
                 <Segmented
                   block
                   label={t("devices.link.system")}
@@ -657,6 +679,12 @@ function LinkFlow({
                     <span className="machine-command dv-cmd" aria-busy="true">
                       <PixelSpinner size={14} label={t("devices.link.making")} />
                     </span>
+                  )}
+                  {kind === "computer" && (
+                    <Disclosure summary={t("devices.link.autostart")}>
+                      <CommandBlock command="educup-os service install" />
+                      <span className="small muted">{t("devices.link.headless")}</span>
+                    </Disclosure>
                   )}
                   <span className="ac-field__example">
                     <span className="ac-hintline">

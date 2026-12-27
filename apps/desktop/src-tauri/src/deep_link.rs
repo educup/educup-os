@@ -21,7 +21,10 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, Url};
 use tauri_plugin_deep_link::DeepLinkExt;
 
-pub const SCHEME: &str = "agenteschat";
+pub const SCHEME: &str = "educupos";
+/// Parse links already delivered by older versions. The EducUp bundle registers only its new scheme:
+/// never take an upstream installation's protocol handler, even during an upgrade.
+pub const LEGACY_SCHEME: &str="agenteschat";
 /// A connect link is short (a server and a token or a claim); anything longer isn't one.
 const MAX_LINK: usize = 2048;
 /// A connect link's code: 8 of these, shown as `ABCD-EFGH` (packages/engine machine-device.ts `USER_CODE_ALPHABET`).
@@ -33,7 +36,7 @@ pub struct PendingLink(Mutex<Option<String>>);
 
 /// One of ours, of a size a link can be.
 pub fn accept(url: &Url) -> bool {
-    url.scheme() == SCHEME && url.as_str().len() <= MAX_LINK
+    matches!(url.scheme(), SCHEME | LEGACY_SCHEME) && url.as_str().len() <= MAX_LINK
 }
 
 /// A connector's sign-in that the browser handed back (apps/server connectors.ts `oauth/callback`).
@@ -85,7 +88,7 @@ fn link_code(raw: &str) -> Option<String> {
 /// `agenteschat://pair?server=<origin>&link=<code>`: a server the app may open (https, or http on loopback) and a
 /// connect link's code. Other fields are ignored; None when it isn't one.
 pub fn pair_link(url: &Url) -> Option<PairLink> {
-    if url.scheme() != SCHEME || url.host_str() != Some("pair") || !matches!(url.path(), "" | "/") {
+    if !accept(url) || url.host_str() != Some("pair") || !matches!(url.path(), "" | "/") {
         return None;
     }
     let field = |name: &str| url.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.into_owned());
@@ -96,7 +99,7 @@ pub fn pair_link(url: &Url) -> Option<PairLink> {
 
 /// The link the first run takes: only its checked fields.
 fn pair_url(pair: &PairLink) -> String {
-    let mut url = Url::parse("agenteschat://pair").expect("a fixed URL");
+    let mut url = Url::parse("educupos://pair").expect("a fixed URL");
     url.query_pairs_mut().append_pair("server", &pair.server).append_pair("link", &pair.code);
     url.to_string()
 }
@@ -194,7 +197,7 @@ pub fn setup(app: &AppHandle) {
 
 /// A second launch carrying a link (Windows, Linux): the link is handled, the main window stays as it is.
 pub fn in_args(args: &[String]) -> bool {
-    args.iter().any(|a| a.starts_with("agenteschat:"))
+    args.iter().any(|a| a.starts_with("educupos:") || a.starts_with("agenteschat:"))
 }
 
 #[tauri::command]
@@ -290,6 +293,9 @@ mod tests {
         let long: Url = format!("agenteschat://connect?server=x&pad={}", "a".repeat(MAX_LINK)).parse().unwrap();
         assert!(!accept(&long));
         assert!(in_args(&["/usr/bin/agentes".into(), "agenteschat://connect?server=x".into()]));
+        assert!(in_args(&["educup-os-desktop".into(), "educupos://connect?server=x".into()]));
+        assert!(accept(&"educupos://desktop/signed-in".parse().unwrap()));
+        assert!(!accept(&"educupos-other://desktop/signed-in".parse().unwrap()));
         assert!(!in_args(&["/usr/bin/agentes".into(), "--autostart".into()]));
     }
 
@@ -329,7 +335,7 @@ mod tests {
         // The window gets only the two fields, as the server stores the code.
         assert_eq!(
             pair_url(&PairLink { server: "https://app.agentes.chat".into(), code: "ABCDEFGH".into() }),
-            "agenteschat://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCDEFGH"
+            "educupos://pair?server=https%3A%2F%2Fapp.agentes.chat&link=ABCDEFGH"
         );
     }
 

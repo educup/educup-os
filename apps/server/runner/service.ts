@@ -155,7 +155,7 @@ function systemdQuote(s: string) {
 }
 
 /** `Environment=` takes no `$` expansion, only `%` specifiers. */
-function systemdEnv(name: string, value: string) {
+export function systemdEnv(name: string, value: string) {
   return `"${name}=${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%")}"`;
 }
 

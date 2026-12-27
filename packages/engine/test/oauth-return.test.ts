@@ -53,14 +53,14 @@ test("the desktop app's window: its marker with a path on our site, never anothe
 
 test("the desktop app's deep link carries the organization with state and code, or the error", () => {
   const ok = new URL(desktopOAuthRedirect({ org: "o1", state: "s1", code: "c 2" }));
-  expect(`${ok.protocol}//${ok.host}${ok.pathname}`).toBe("agenteschat://desktop/connectors/oauth");
+  expect(`${ok.protocol}//${ok.host}${ok.pathname}`).toBe("educupos://desktop/connectors/oauth");
   expect([...ok.searchParams]).toEqual([
     ["org", "o1"],
     ["state", "s1"],
     ["code", "c 2"],
   ]);
   expect(desktopOAuthRedirect({ org: "o1", error: "access_denied" })).toBe(
-    "agenteschat://desktop/connectors/oauth?org=o1&error=access_denied",
+    "educupos://desktop/connectors/oauth?org=o1&error=access_denied",
   );
 });
 
@@ -74,9 +74,9 @@ test("the desktop app's link goes through the browser's page, in its fragment on
 
 test("a GitHub App return says only how it went, in the organization the path names", () => {
   expect(desktopGitHubAppRedirect(orgInPath("/org/o1/settings/connectors"), { code: "created" })).toBe(
-    "agenteschat://desktop/connectors/oauth?org=o1&state=github_app&code=created",
+    "educupos://desktop/connectors/oauth?org=o1&state=github_app&code=created",
   );
   expect(desktopGitHubAppRedirect(orgInPath("/"), { error: "expired" })).toBe(
-    "agenteschat://desktop/connectors/oauth?error=expired&state=github_app",
+    "educupos://desktop/connectors/oauth?error=expired&state=github_app",
   );
 });

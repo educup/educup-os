@@ -210,7 +210,7 @@ test("connectors API: the phone app's OAuth hands the code back to the app, whic
   expect(toPage.search).toBe("");
   const desktopLink = new URL(desktopBackLink(toPage.href));
   expect(`${desktopLink.protocol}//${desktopLink.host}${desktopLink.pathname}`).toBe(
-    "agenteschat://desktop/connectors/oauth",
+    "educupos://desktop/connectors/oauth",
   );
   expect(desktopLink.searchParams.get("org")).toBe(orgId);
   expect(desktopLink.searchParams.get("state")).toBe(desktop);
@@ -231,7 +231,7 @@ test("connectors API: the phone app's OAuth hands the code back to the app, whic
     { origin: null },
   );
   expect(desktopBackLink(noDesktop.headers.get("location") ?? "")).toBe(
-    `agenteschat://desktop/connectors/oauth?org=${orgId}&error=access_denied`,
+    `educupos://desktop/connectors/oauth?org=${orgId}&error=access_denied`,
   );
 
   // A web callback without our session: the sign-in page first, which comes back to it to finish.

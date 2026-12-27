@@ -177,7 +177,9 @@ test("the phone app and the desktop app's window finish it with their own sessio
     chosen = WORK;
     // The system browser has no session: it hands the answer back.
     const handed = await browser(t)(`/api/app/connectors/oauth/callback?code=c&state=${encodeURIComponent(state)}`);
-    expect(decodeURIComponent(handed.headers.get("location") ?? "")).toContain("agenteschat://");
+    expect(decodeURIComponent(handed.headers.get("location") ?? "")).toContain(
+      lands ? "educupos://desktop/connectors/oauth" : "agenteschat://",
+    );
     const done = await ana(`/api/app/organizations/${orgId}/connectors/oauth/complete`, { json: { state, code: "c" } });
     expect([done.status, await done.json()]).toEqual([
       200,

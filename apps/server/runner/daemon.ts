@@ -131,6 +131,7 @@ import {
 import { CliInstaller, type CliInstallerOptions, gitBashPath } from "./cli-install";
 import { readCodexAccount } from "./codex-account";
 import { codexSandboxReport } from "./codex-windows";
+import { pairedWorkspaces } from "./computer-state";
 import {
   accessToStore,
   configPath,
@@ -478,6 +479,7 @@ export interface DaemonOptions {
   updateChild?: string;
   home: string;
   mode: "start" | "app";
+  cliWorkspace?: string;
   log: (line: string) => void;
   /** App mode: events for the desktop app. */
   onEvent?: (event: ControlEvent) => void;
@@ -1309,6 +1311,19 @@ export class RunnerDaemon implements RequestObserver {
     this.start();
     await this.reconciling;
     return outcome;
+  }
+
+  /** The local CLI never takes the computer away from work, held sessions, streams or a sign-in. */
+  canTransfer(betweenSteps = false) {
+    const session = this.session;
+    return (
+      !this.stopped &&
+      !this.stopping &&
+      !this.live(betweenSteps) &&
+      !session?.connection.busy &&
+      !session?.streams.busy &&
+      this.jobList().length === 0
+    );
   }
 
   /** Stops everything; background tasks go on (ADR 0029). */
@@ -2165,15 +2180,7 @@ export class RunnerDaemon implements RequestObserver {
       this.opts.updateChild,
       () => {
         const s = this.session;
-        return (
-          !this.stopped &&
-          !this.stopping &&
-          s?.config === config &&
-          s.connection.online &&
-          !s.connection.busy &&
-          !s.streams.busy &&
-          this.jobList().length === 0
-        );
+        return !this.stopped && !this.stopping && s?.config === config && s.connection.online && this.canTransfer(true);
       },
       () => {
         this.restarting = true;
@@ -2814,6 +2821,7 @@ export class RunnerDaemon implements RequestObserver {
       ...this.loginHello(),
       ...(this.accounts.authEgressGroup() ? { authEgressGroup: true as const } : {}),
       ...(this.stored?.managedBy === "desktop" ? { app: true as const } : {}),
+      ...(this.opts.cliWorkspace ? { cliWorkspace: this.opts.cliWorkspace } : {}),
     };
   }
 
@@ -3140,12 +3148,12 @@ export class RunnerDaemon implements RequestObserver {
    * `ControlStatus.live`: what quitting would cut that is no job. A lent connection isn't in it (it may never stop), nor
    * a coding CLI's copy fetched in the background (the next start fetches it again).
    */
-  private live(): boolean {
+  private live(includeStepGap = true): boolean {
     const s = this.session;
     const fix = this.fixer?.state()?.state;
     return (
       this.working.size > 0 ||
-      this.now() - this.workedAt < STEP_GAP_MS ||
+      (includeStepGap && this.now() - this.workedAt < STEP_GAP_MS) ||
       this.terminals.count() > 0 ||
       s?.streams.watched() === true ||
       s?.voice.inCall() === true ||
@@ -3392,7 +3400,11 @@ export class RunnerDaemon implements RequestObserver {
       .then((model) =>
         devicePair(
           url,
-          { ...deviceInfo(label, previousMachineFor(this.stored, url), model), ...(link ? { link } : {}) },
+          {
+            ...deviceInfo(label, previousMachineFor(this.stored, url), model),
+            ...pairedWorkspaces(url, this.opts.home),
+            ...(link ? { link } : {}),
+          },
           (code) =>
             this.emit({
               kind: "pair.code",

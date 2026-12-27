@@ -85,6 +85,23 @@ test("connect link over HTTP: the one-line install, the computer asking to join,
   expect(devices.requests).toEqual([]);
 });
 
+test("personal connect scripts use one signed program and a scoped browser link, with no implicit login startup", async () => {
+  const { owner } = await start();
+  const link = (await (await owner("/devices/connect-links", { json: { kind: "computer" } })).json()) as {
+    code: string;
+  };
+  for (const suffix of ["", "/ps"]) {
+    const response = await t.app.request(`/i/${link.code}${suffix}`);
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    expect(body).toContain(suffix ? "/api/machines/educup-os.ps1" : "/api/machines/educup-os.sh");
+    expect(body).toContain("login --new --start");
+    expect(body).toContain(link.code);
+    expect(body).not.toContain("service install");
+    expect(body).not.toContain("agentes-runner");
+  }
+});
+
 test("a connect link's info, with no session: the workspace and its maker; one 404 for unknown and used; limited", async () => {
   const { owner } = await start();
   const link = (await (await owner("/devices/connect-links", { json: { kind: "computer" } })).json()) as {

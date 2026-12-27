@@ -21,6 +21,7 @@ import {
   allowsInApp,
   canReduceAccess,
   codexSandboxNote,
+  computerCommand,
   computerKind,
   computerShape,
   computerState,
@@ -687,7 +688,7 @@ function GrantCard({ machine: m }: { machine: Machine }) {
   const agent = t("machines.access.agentPlaceholder");
   // In system mode the runner's settings are root's (ADR 0057): allowing takes the computer's administrator.
   const system = m.mode === "system";
-  const allowExample = `${system ? "sudo " : ""}agentes-runner folders allow ${path} --agent ${agent}`;
+  const allowExample = computerCommand(m, `folders allow ${path} --agent ${agent}`);
   const app = allowsInApp(m.os);
   return (
     <Card aria-labelledby="sec-machine-grant">

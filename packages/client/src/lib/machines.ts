@@ -57,6 +57,34 @@ export function shellQuote(value: string): string {
  * Connects a computer installed from the Terminal to this server again: it prints a code to confirm in the browser, and
  * a computer that left for another workspace comes back as the computer it was.
  */
+/** Only use a selector issued by a personal service. Older terminals and system services keep
+ * their own commands. Never interpolate an unvalidated computer-supplied string in shell text. */
+export function computerCommand(m: Pick<Machine, "cliWorkspace" | "mode">, command: string) {
+  if (m.mode === "system") return "sudo agentes-runner " + command;
+  if (!m.cliWorkspace || !/^[a-f0-9]{16}$/.test(m.cliWorkspace)) return "agentes-runner " + command;
+  return "educup-os " + command + " --workspace " + m.cliWorkspace;
+}
+
+/** Only an HTTP(S) origin goes into shell commands. Browser pages and the desktop bridge can
+ * supply links with paths, so use the parsed origin and reject shell punctuation. */
+export function personalInstallCommand(origin: string, platform: "unix" | "windows") {
+  const url = new URL(origin);
+  const host = url.origin;
+  if (url.username || url.password || !/^https?:\/\/[A-Za-z0-9.\-:[\]]+$/.test(host))
+    throw Error("Expected a server origin");
+  return platform === "windows"
+    ? `& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing -Uri '${host}/api/machines/educup-os.ps1').Content))`
+    : `curl -fsS '${host}/api/machines/educup-os.sh' | sh && export PATH="$HOME/.local/bin:$PATH"`;
+}
+
+export const computerServiceCommands = [
+  ["startService", "start"],
+  ["autostart", "service install"],
+  ["stopService", "stop"],
+  ["checkService", "doctor"],
+  ["uninstallService", "service uninstall"],
+] as const;
+
 export const pairCommand = (origin: string) => `agentes-runner pair --server ${origin.replace(/\/+$/, "")}`;
 
 /** The terminal installer (servers, Linux): no code; it prints one to confirm in the browser. */
@@ -103,8 +131,8 @@ export function screensLack(m: Pick<Machine, "desktop" | "desktopUse">) {
  * Turns a tool on at the computer (`desktop`: the agents' screens): its runner's settings, which are root's in system
  * mode (ADR 0057).
  */
-export const toolOnCommand = (m: Pick<Machine, "mode">, tool: keyof MachineAccess["tools"]) =>
-  `${m.mode === "system" ? "sudo " : ""}agentes-runner tools enable ${tool}`;
+export const toolOnCommand = (m: Pick<Machine, "mode" | "cliWorkspace">, tool: keyof MachineAccess["tools"]) =>
+  computerCommand(m, "tools enable " + tool);
 
 /** A Mac or a PC: folders and tools are allowed in the agentes.chat app there. Any other may be a server without it. */
 export const allowsInApp = (os: string | null | undefined) => os === "darwin" || os === "windows";

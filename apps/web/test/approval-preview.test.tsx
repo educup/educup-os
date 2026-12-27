@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { EmailLetter } from "@/components/EmailLetter";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
@@ -209,7 +209,7 @@ describe("the files that leave with an email", () => {
     const files = within(within(card).getByRole("group", { name: "Anexos" }));
     expect(files.getAllByRole("button")).toHaveLength(1);
     await click(files.getByRole("button", { name: "Abrir precos.txt" }));
-    expect(screen().getByRole("dialog").textContent).toContain("precos.txt");
+    await waitFor(() => expect(screen().getByRole("dialog").textContent).toContain("precos.txt"));
   });
 
   test("on a card of several requests each email names its own, for who approves them all at once", async () => {

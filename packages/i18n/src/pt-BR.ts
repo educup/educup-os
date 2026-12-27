@@ -20950,6 +20950,8 @@ export const ptBR = {
       forbidden: "Só um admin, ou quem conectou o computador, pode fazer isso.",
       notFound: "Este computador não está mais conectado.",
       nameRequired: "Dê um nome ao computador.",
+      alreadyConnected:
+        "Este computador já está conectado. Use o pareamento atual ou escolha outro espaço de trabalho.",
       updateUnavailable:
         "Não é possível atualizar o runner neste computador. Atualize a lista de dispositivos e verifique a instalação.",
       pairingInvalid: "Código inválido, já usado ou vencido. Gere outro.",
@@ -21962,6 +21964,17 @@ export const ptBR = {
       computerTitle: "Conectar um computador",
       joinedTitle: "{{name}} está conectado",
       step1Server: "Rode isto no terminal do servidor:",
+      independent: "Trabalhe sem o aplicativo para computador",
+      independentHint:
+        "Depois de aprovar a conexão, você pode fechar esta janela. Para iniciar automaticamente ao entrar, execute o comando do serviço abaixo.",
+      headless:
+        "Comandos podem rodar sem tela. Capturas e controle do mouse precisam de uma sessão gráfica desbloqueada.",
+      service: "Serviço do computador",
+      autostart: "Iniciar ao entrar",
+      startService: "Iniciar agora",
+      stopService: "Parar até o próximo login",
+      checkService: "Verificar a conexão",
+      uninstallService: "Desativar inicialização automática",
       step1Computer: "Rode isto no terminal do computador:",
       step2: "Deixe entrar quando ele pedir.",
       step3: "Dê um nome e escolha quem pode usar.",
