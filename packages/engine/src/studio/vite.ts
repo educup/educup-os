@@ -1,3 +1,4 @@
+/// <reference path="./template/lock.d.ts" />
 import type { Files } from "./access";
 import type { Manifest } from "./manifest";
 import type { Template } from "./starters";
