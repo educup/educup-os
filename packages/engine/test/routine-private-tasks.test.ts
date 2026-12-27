@@ -122,9 +122,13 @@ test("a queued routine rechecks its live destination and the agent's audience an
     .insert(schema.channelMembers)
     .values({ orgId: org.id, channelId: general.id, userId: creator.id })
     .onConflictDoNothing();
-  await updateRoutine(routineDeps(f), owner.id, org.id, routine.id, {
-    target: { type: "channel", channelId: general.id },
+  const target = { type: "channel" as const, channelId: general.id };
+  // Managing the workspace doesn't let someone redirect what a routine sees on its creator's behalf.
+  await expect(updateRoutine(routineDeps(f), owner.id, org.id, routine.id, { target })).rejects.toMatchObject({
+    code: "routine.act_take_over",
   });
+  expect(await call(run, "list_issues", input)).toMatchObject({ content: expect.stringContaining(task.title) });
+  await updateRoutine(routineDeps(f), creator.id, org.id, routine.id, { target });
   expect(await call(run, "list_issues", input)).toMatchObject({ isError: true });
 });
 
