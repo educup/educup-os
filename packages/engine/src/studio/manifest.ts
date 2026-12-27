@@ -4,6 +4,7 @@ import { ValidationError } from "../errors";
 import { syntaxError } from "../file-syntax";
 import { canonicalJson, type JsonSchema } from "../tools/json-schema";
 import { type Files, label } from "./access";
+import { schedules } from "./events";
 import { functionPlan, functionsList } from "./expressions";
 import { checkTree, fileOf, filePath, fingerprint, safeFile, sortedFiles } from "./source";
 
@@ -42,6 +43,7 @@ export const projectManifest = z
       .strict()
       .optional(),
     functions: functionsList.optional(),
+    schedules: schedules.optional(),
     environment: z.array(envName).max(50).default([]),
     tools: z.array(tool).max(32).default([]),
     publicRoutes: z.array(filePath).max(128).default([]),

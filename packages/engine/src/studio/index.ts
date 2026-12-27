@@ -5,6 +5,7 @@ export * from "./catalog";
 export { cloudflareConfig, cloudflareHosting } from "./cloudflare";
 export * from "./development";
 export * from "./drafts";
+export { configureHook, deliverStudioEvent, deliveryPage, hookChange, hookSettings, tickSchedule } from "./events";
 export { githubProvider } from "./github";
 export * from "./identity";
 export * from "./issuer";

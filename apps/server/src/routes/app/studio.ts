@@ -110,6 +110,10 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
       return s.environmentKeys(db, actor, select.parse(p).appId);
     case "binding":
       return s.configureVariable(db, actor, profiles, s.changeVariable.parse(p));
+    case "webhook":
+      return s.configureHook(db, actor, profiles, s.hookChange.parse(p));
+    case "deliveries":
+      return s.hookSettings(db, actor, s.deliveryPage.parse(p));
     case "live-preview": {
       if (!profiles.previewConfig)
         throw new ValidationError("Configure a preview service", "app_provider_unconfigured");

@@ -300,3 +300,58 @@ export const studioSecrets = pgTable(
   },
   (t) => [primaryKey({ columns: [t.orgId, t.appId, t.environment, t.name] }), ref(t)],
 );
+// The callback URL and signing secret are sealed together. A new id invalidates queued
+// sends to the old destination. Delivery records hold minimal event references only.
+export const studioHooks = pgTable(
+  "studio_hooks",
+  {
+    ...key(),
+    id: uuid().notNull(),
+    actorId: text().notNull(),
+    origin: text().notNull(),
+    encrypted: text().notNull(),
+    events: jsonb().$type<string[]>().notNull(),
+    nextTick: time(),
+    updatedAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.appId] }), ref(t), index("studio_hook_tick").on(t.nextTick)],
+);
+export const studioDeliveries = pgTable(
+  "studio_deliveries",
+  {
+    ...key(),
+    id: uuid().notNull(),
+    hookId: uuid().notNull(),
+    releaseId: uuid().notNull(),
+    kind: text().notNull(),
+    eventKey: text().notNull(),
+    payload: extras(),
+    state: text().$type<"queued" | "working" | "sent" | "cancelled" | "failed">().notNull(),
+    lease: uuid(),
+    due: created(),
+    attempts: integer().notNull().default(0),
+    status: integer(),
+    createdAt: created(),
+    updatedAt: created(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.appId, t.id] }),
+    ref(t),
+    uniqueIndex("studio_event_slot").on(t.orgId, t.appId, t.eventKey),
+    index("studio_delivery_due").on(t.state, t.due),
+  ],
+);
+
+// Host actions are approved by a person in Chat for one exact installed version and request.
+// A draft or business token cannot approve an embedded request.
+export const studioConnections = pgTable(
+  "studio_connections",
+  {
+    ...key(),
+    actorId: text().notNull(),
+    revision: integer().notNull(),
+    allowed: jsonb().$type<string[]>().notNull(),
+    updatedAt: created(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.appId] }), ref(t)],
+);

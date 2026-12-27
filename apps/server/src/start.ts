@@ -792,6 +792,8 @@ async function boot(
       })
     : undefined;
   const workers = startWorkers({
+    studioEvent: appProfiles ? () => studio.deliverStudioEvent(database.db, appProfiles.providers) : undefined,
+    studioSchedule: appProfiles ? () => studio.tickSchedule(database.db) : undefined,
     studioWork: appProfiles ? async () => !!(await studio.workOnce(database.db, appProfiles.providers)) : undefined,
     db: database.db,
     // By the signal a deploy sends: the same way out, with its drain and its hand-back.

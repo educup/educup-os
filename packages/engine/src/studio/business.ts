@@ -21,6 +21,7 @@ import {
   uuid,
 } from "./access";
 import { active } from "./activation";
+import { operationEvent } from "./events";
 import type { Operation } from "./manifest";
 import type { DatabaseProvider, DataGrant } from "./providers";
 import { fingerprint } from "./source";
@@ -411,6 +412,7 @@ export async function decideOperation(
       .where(where)
       .returning();
     if (!saved) throw new ConflictError("Could not record the decision");
+    if (status === "done" && row.releaseId) await operationEvent(tx, a.app, row.releaseId, id, row.operation);
     await event(tx, actor, appId, "tool_decision", {
       releaseId: row.releaseId ?? undefined,
       receiptId: id,

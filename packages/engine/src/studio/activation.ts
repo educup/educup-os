@@ -26,6 +26,7 @@ import {
   versions,
 } from "./access";
 import { lockBudget } from "./catalog";
+import { releaseEvents } from "./events";
 import { liveDeveloper } from "./identity";
 import { compatibleHistory } from "./manifest";
 import { fingerprint } from "./source";
@@ -317,6 +318,7 @@ export async function activate(
     .where(scoped(jobs, app, eq(jobs.id, job.id)))
     .returning();
   if (!saved) throw new ConflictError("Could not save release receipt");
+  await releaseEvents(tx, app, r.id, plan.version);
   await event(tx, actor, app.appId, job.kind, {
     jobId: job.id,
     releaseId: r.id,
