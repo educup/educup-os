@@ -309,6 +309,10 @@ describe("live row and Parar", () => {
 
   test("back from a sleep that killed the socket, what runs is asked once: when the new socket confirms", async () => {
     const { state, api, sockets, socket } = await open();
+    // Finish the first subscription before measuring wake-up. Its independent 200 ms fallback
+    // could otherwise fire while the replacement socket is opening on a busy runner.
+    await act(async () => socket.push({ type: "subscribed", channelId: ENG_ID }));
+    await settle(2);
     const runs = spyOn(api.agents, "activeRuns");
     const lists = [spyOn(api.chat, "channels"), spyOn(api.dms, "list")];
     const visibility = (value: "hidden" | "visible") =>
