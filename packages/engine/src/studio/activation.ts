@@ -117,6 +117,7 @@ export const jobSummary = (j: Job) => ({
   createdAt: j.createdAt.toISOString(),
   updatedAt: j.updatedAt.toISOString(),
   code: typeof j.result.code === "string" ? j.result.code : undefined,
+  lastApplied: typeof j.result.lastApplied === "string" ? j.result.lastApplied : undefined,
   releaseId: typeof j.result.releaseId === "string" ? j.result.releaseId : undefined,
   version: typeof j.request.version === "string" ? j.request.version : undefined,
 });
@@ -256,6 +257,7 @@ export async function activate(
     spentCents?: number;
     origin?: string;
     buildId?: string;
+    schemaRevision?: string;
   },
 ) {
   const { app, actor } = a;
@@ -281,6 +283,7 @@ export async function activate(
         verified: !!receipt,
         compatible: true,
         buildId: receipt?.buildId,
+        schemaRevision: receipt?.schemaRevision,
         origin: receipt?.origin,
       },
     })

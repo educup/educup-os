@@ -290,11 +290,17 @@ export async function describeRuntime(db: Database, actor: Caller, appId: string
       : {}),
   };
 }
-export async function runOperation(db: Database, actor: Caller, appId: string, input: z.infer<typeof bridgeRequest>) {
+export async function runOperation(
+  db: Database,
+  actor: Caller,
+  appId: string,
+  input: z.infer<typeof bridgeRequest>,
+  provider?: import("./providers").DatabaseProvider,
+) {
   const { permissions } = await running(db, actor, appId);
   if (!permissions.includes("data")) throw new ForbiddenError();
   const { operation, args, requestKey } = bridgeRequest.parse(input);
-  return invokeOperation(db, actor, appId, operation, args, requestKey);
+  return invokeOperation(db, actor, appId, operation, args, requestKey, provider);
 }
 export async function closeRuntime(db: Database, actor: Caller, appId: string) {
   const p = actor.principal;

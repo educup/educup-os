@@ -197,6 +197,7 @@ async function deployStudioJob(
       ? await hosting.verifySource(git, guard, j.attempts === 1 || j.result.code === "build_setup")
       : undefined;
   let computeCost = 0;
+  let schemaRevision: string | undefined;
   if (
     a.app.backend === "managed" ||
     Object.keys(version.migrationHashes).length ||
@@ -211,6 +212,7 @@ async function deployStudioJob(
     );
     if (!receipt.compatible) throw invalid("schema_incompatible");
     computeCost = receipt.spentCents ?? 0;
+    schemaRevision = receipt.lastApplied;
   }
   await guard();
   const receipt = await hosting.deploy(
@@ -232,7 +234,7 @@ async function deployStudioJob(
   return {
     providerId: receipt.deployment,
     spentCents: computeCost + (receipt.spentCents ?? j.estimatedCents),
-    data: { ...receipt, buildId, compatible: true },
+    data: { ...receipt, buildId, schemaRevision, compatible: true },
   };
 }
 
@@ -299,7 +301,15 @@ async function executeStudioJob(
       const backend = checkProvider(profiles.database, "backend");
       const projectId = await managedBackend(db, scope);
       const branch = await backend.test(
-        { ...sample, files, revision: candidate, previous: main.files, projectId, timeoutSeconds: 300 },
+        {
+          ...sample,
+          files,
+          revision: candidate,
+          previous: main.files,
+          projectId,
+          canStart: j.attempts === 1 || j.result.code === "backend_setup",
+          timeoutSeconds: 300,
+        },
         guard,
       );
       if (!branch.passed || !branch.proof) throw invalid("migration_failed");
@@ -382,6 +392,7 @@ async function completeStudioJob(db: Database, profiles: Providers, j: Job, resu
       return activate(tx, a, j, {
         deployment: providerId,
         buildId: typeof data.buildId === "string" ? data.buildId : undefined,
+        schemaRevision: typeof data.schemaRevision === "string" ? data.schemaRevision : undefined,
         digest: String(data.digest),
         verified: true,
         compatible: true,
@@ -499,7 +510,7 @@ async function failedStudioJob(db: Database, j: Job, error: unknown, providerRet
   return db.transaction(async (tx) => {
     const [job] = await tx
       .update(jobs)
-      .set({ state, result: { code }, lease: null, leaseUntil, updatedAt: new Date() })
+      .set({ state, result: { code, lastApplied: issue.lastApplied }, lease: null, leaseUntil, updatedAt: new Date() })
       .where(activeLease(j))
       .returning();
     if (!job) return;

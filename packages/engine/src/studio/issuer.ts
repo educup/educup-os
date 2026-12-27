@@ -4,6 +4,7 @@ import { exportJWK, generateKeyPair, importJWK, SignJWT } from "jose";
 import { z } from "zod";
 import { ForbiddenError, ValidationError } from "../errors";
 import { type Caller, type Scope, uuid } from "./access";
+import type { DataGrant } from "./providers";
 import { httpsOrigin, running } from "./runtime";
 
 const coordinate = z.string().regex(/^[\w-]{43}$/);
@@ -73,24 +74,43 @@ export function discoveryDocument(env: IssuerSettings, s: Scope) {
 export async function providerAssertion(db: Database, actor: Caller, appId: string, env: IssuerSettings) {
   const { a, identity, release, permissions } = await running(db, actor, appId);
   if (a.app.backend !== "managed" || !identity || !permissions.includes("data")) throw new ForbiddenError();
+  return applicationAssertion(env, { orgId: actor.orgId, appId }, identity.subject, release.id);
+}
+
+export async function applicationAssertion(
+  env: IssuerSettings,
+  scope: Scope,
+  subject: string,
+  releaseId: string,
+  grant?: DataGrant,
+) {
   const { active } = keys(env.signingKeys);
   const privateKey = await importJWK(active, "ES256");
   const now = Math.floor(Date.now() / 1000);
-  const scope = { orgId: actor.orgId, appId };
   const issuer = appIssuer(env, scope);
   return new SignJWT({
     role: "authenticated",
-    org_id: actor.orgId,
-    app_id: appId,
+    org_id: scope.orgId,
+    app_id: scope.appId,
     environment: "production",
-    release_id: release.id,
+    release_id: uuid.parse(releaseId),
+    ...(grant
+      ? {
+          collection: grant.collection,
+          teams: grant.teams,
+          permission: grant.permission,
+          operation: grant.handler,
+          phase: grant.phase,
+          receipt: grant.receipt,
+        }
+      : {}),
   })
     .setProtectedHeader({ alg: "ES256", kid: active.kid, typ: "JWT" })
     .setIssuedAt(now)
     .setExpirationTime(now + 60)
     .setAudience(issuer)
     .setIssuer(issuer)
-    .setSubject(identity.subject)
+    .setSubject(uuid.parse(subject))
     .setJti(randomUUID())
     .sign(privateKey);
 }

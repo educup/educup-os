@@ -10,6 +10,7 @@ import {
   checkRevision,
   credentials,
   event,
+  jobs,
   need,
   nonce,
   receipts,
@@ -21,6 +22,7 @@ import {
 } from "./access";
 import { active } from "./activation";
 import type { Operation } from "./manifest";
+import type { DatabaseProvider, DataGrant } from "./providers";
 import { fingerprint } from "./source";
 import { subjectId } from "./subject";
 
@@ -169,6 +171,45 @@ const receiptView = (row: Receipt) => ({
   ...(row.status === "done" ? { result: row.result } : {}),
 });
 
+// The server mediates every managed operation. An unavailable database must never
+// redirect a write to an installation's local records table.
+async function managedOperation(
+  tx: Database,
+  a: Access,
+  t: Operation,
+  args: Fields,
+  provider: DatabaseProvider | undefined,
+  phase: DataGrant["phase"],
+  receipt?: string,
+) {
+  const [record] = await tx
+    .select({ project: jobs.providerId })
+    .from(jobs)
+    .where(scoped(jobs, a.app, eq(jobs.kind, "provision_backend"), eq(jobs.state, "ready")))
+    .orderBy(desc(jobs.updatedAt))
+    .limit(1);
+  if (!provider?.operation || !record?.project || !a.app.releaseId)
+    throw new ConflictError("Managed database unavailable", "app_provider_unconfigured");
+  const scope = scopeOf(a.app);
+  const grant: DataGrant = {
+    collection: t.collection,
+    teams: a.m.roleIds,
+    permission: t.permission,
+    handler: t.handler,
+    phase,
+    receipt,
+  };
+  const value = await provider.operation(scope, {
+    projectId: record.project,
+    subject: subjectId(scope, a.actor.userId),
+    releaseId: a.app.releaseId,
+    grant,
+    payload: args,
+  });
+  if (Buffer.byteLength(JSON.stringify(value)) > 256000)
+    throw new ValidationError("Narrow this collection before listing");
+  return value;
+}
 export async function invokeOperation(
   db: Database,
   actor: Caller,
@@ -176,6 +217,7 @@ export async function invokeOperation(
   operation: string,
   input: Fields,
   key?: string,
+  provider?: DatabaseProvider,
 ) {
   const args = requestFields(input);
   return db.transaction(async (tx) => {
@@ -186,7 +228,10 @@ export async function invokeOperation(
     if (!t) throw new ForbiddenError();
     check(t.inputSchema, args, "input");
     if (t.handler === "list" || t.handler === "get") {
-      const result = await queryRecords(tx, a, t, args);
+      const result =
+        a.app.backend === "managed"
+          ? await managedOperation(tx, a, t, args, provider, "read")
+          : await queryRecords(tx, a, t, args);
       check(t.outputSchema, result, "output");
       await event(tx, actor, appId, "tool_read", { releaseId: release.id, outcome: t.id });
       return { status: "done", operation, result };
@@ -211,10 +256,15 @@ export async function invokeOperation(
       if (old.fingerprint !== hash) throw new ConflictError("Request key already used", "key_conflict");
       return receiptView(old);
     }
-    await changeRecord(tx, a, t, args, false);
+    const id = randomUUID();
+    if (a.app.backend === "managed") {
+      const simulated = await managedOperation(tx, a, t, args, provider, "check", id);
+      check(t.outputSchema, simulated, "output");
+    } else await changeRecord(tx, a, t, args, false);
     const [row] = await tx
       .insert(receipts)
       .values({
+        id,
         ...scopeOf(a.app),
         actorId: actor.userId,
         clientId,
@@ -315,6 +365,7 @@ export async function decideOperation(
   id: string,
   approval: string,
   approve: boolean,
+  provider?: DatabaseProvider,
 ) {
   sessionOnly(actor);
   return db.transaction(async (tx) => {
@@ -345,7 +396,10 @@ export async function decideOperation(
       });
       checkRevision(row.fingerprint, exact);
       check(t.inputSchema, row.args, "input");
-      const value = await changeRecord(tx, a, t, row.args, true);
+      const value =
+        a.app.backend === "managed"
+          ? await managedOperation(tx, a, t, row.args, provider, "commit", row.id)
+          : await changeRecord(tx, a, t, row.args, true);
       if (!value) throw new ValidationError("No result");
       check(t.outputSchema, value, "output");
       result = value;

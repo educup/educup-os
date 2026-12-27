@@ -3,6 +3,7 @@ import type { Database } from "@agenteschat/db";
 import type { App, Files, Job, Scope } from "./access";
 
 export class ProviderFailure extends Error {
+  lastApplied?: string;
   constructor(
     readonly kind: "unconfigured" | "refused" | "conflict" | "busy" | "unknown" | "invalid" | "failed" | "waiting",
     readonly reason: string,
@@ -107,10 +108,26 @@ export interface SandboxProvider {
     guard: Recheck,
   ): Promise<{ output: Files; providerVersion: string; spentCents?: number }>;
 }
+export type DataGrant = {
+  collection: string;
+  teams: string[];
+  permission: "run" | "records" | "team" | "decide";
+  handler: "list" | "get" | "create" | "update" | "delete" | "decide";
+  phase: "read" | "check" | "commit";
+  receipt?: string;
+};
+export type DataRequest = {
+  projectId: string;
+  subject: string;
+  releaseId: string;
+  grant: DataGrant;
+  payload: Record<string, unknown>;
+};
 export interface DatabaseProvider {
+  operation?(scope: Scope, input: DataRequest): Promise<Record<string, unknown>>;
   provision(a: Scope, job: Job, guard: Recheck): Promise<{ projectId: string; region: string; spentCents?: number }>;
   test(
-    input: SandboxInput & { key: string; projectId: string; previous: Files },
+    input: SandboxInput & { key: string; projectId: string; previous: Files; canStart?: boolean },
     guard: Recheck,
   ): Promise<{ passed: true; proof: string; spentCents?: number }>;
   promote(
