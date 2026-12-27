@@ -1,6 +1,14 @@
 name: Fork runner candidates
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [next]
+    paths:
+      - ".github/workflows/fork-runner.yml"
+      - "apps/server/runner/computer*.ts"
+      - "apps/server/runner/exec.ts"
+      - "scripts/standalone-computer-smoke.ts"
+      - "packages/adapters/src/machine-protocol.ts"
   push:
     branches: [next]
     paths: [".github/workflows/fork-runner.yml", "packages/adapters/src/machine-protocol.ts"]
@@ -8,7 +16,11 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.repository == 'educup/educup-os' && github.ref == 'refs/heads/next'
+    if: >-
+      github.repository == 'educup/educup-os' &&
+      (github.ref == 'refs/heads/next' ||
+       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +44,8 @@ jobs:
       - run: bun scripts/standalone-computer-smoke.ts runner-${{ matrix.name }}${{ matrix.suffix }} --revoke
       - if: matrix.name == 'linux-x64'
         run: bun scripts/aot-runner-update-smoke.ts runner-linux-x64
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - if: github.ref == 'refs/heads/next' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: runner-${{ matrix.name }}
           path: runner-${{ matrix.name }}${{ matrix.suffix }}
