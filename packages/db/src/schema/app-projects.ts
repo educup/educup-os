@@ -36,3 +36,29 @@ export const appDrafts = pgTable(
     ),
   ],
 );
+
+export const appReleases = pgTable(
+  "app_releases",
+  {
+    orgId: uuid().notNull(),
+    projectId: uuid().notNull(),
+    sequence: integer().notNull(),
+    actorId: text().notNull(),
+    revision: integer().notNull(),
+    base: integer().notNull(),
+    state: text().$type<"queued" | "published" | "rollback" | "conflict" | "cancelled">().notNull(),
+    target: integer(),
+    commit: text().notNull(),
+    digest: text().notNull(),
+    archive: text(),
+    bundle: text(),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    decidedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.projectId, t.sequence] }),
+    foreignKey({ columns: [t.orgId, t.projectId], foreignColumns: [appProjects.orgId, appProjects.id] }).onDelete(
+      "cascade",
+    ),
+  ],
+);

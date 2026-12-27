@@ -1,5 +1,6 @@
 import { type AppsList, useProjectDraft, useRoles } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { TextInput } from "react-native";
 import {
@@ -40,6 +41,7 @@ export function AppProjects({ catalog }: { catalog: NonNullable<AppsList["catalo
   const { t } = useTranslation();
   const e = useProjectDraft(catalog.orgId);
   const d = e.draft;
+  const { head, live } = e;
   const style = [useFieldText("callout"), { color: useTheme().colors.ink }];
   if (!catalog.manage && !catalog.projects?.length) return null;
   return (
@@ -75,6 +77,56 @@ export function AppProjects({ catalog }: { catalog: NonNullable<AppsList["catalo
             onPress={e.close}
             label={e.dirty ? t("apps.projectDiscard") : t("common.close")}
           />
+          {!e.dirty && (
+            <>
+              {e.receipts
+                .slice()
+                .reverse()
+                .map((r) => (
+                  <Fragment key={r.sequence}>
+                    <GroupedFooter>
+                      {t("apps.releaseNotice", {
+                        n: r.sequence,
+                        status: t(`apps.release${r.state}`),
+                        sha: r.commit.slice(0, 10),
+                      })}
+                    </GroupedFooter>
+                    {d.publisher && r.state === "published" && r.sequence !== (live?.target ?? live?.sequence) && (
+                      <Button
+                        disabled={e.busy}
+                        variant="secondary"
+                        onPress={() => void e.release("rollback", r.sequence)}
+                        label={t("apps.releaseRollback", { n: r.sequence })}
+                      />
+                    )}
+                  </Fragment>
+                ))}
+              {d.publisher && (
+                <Button
+                  disabled={e.busy}
+                  variant="secondary"
+                  onPress={() => void e.queue()}
+                  label={t("apps.releaseQueue")}
+                />
+              )}
+              {head && (
+                <>
+                  <Button
+                    disabled={e.busy}
+                    variant="secondary"
+                    onPress={() => void e.release("publish", head.sequence)}
+                    label={t("apps.releasePublish", { n: head.revision })}
+                  />
+                  <Button
+                    disabled={e.busy}
+                    variant="secondary"
+                    onPress={() => void e.release("cancel", head.sequence)}
+                    label={t("apps.releaseCancel", { n: head.revision })}
+                  />
+                </>
+              )}
+            </>
+          )}
           {!e.dirty &&
             d.checkpoints.map((n) => (
               <Button
