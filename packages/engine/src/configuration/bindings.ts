@@ -1,6 +1,7 @@
 import { and, type Executor, eq, inArray, isNull, or, schema } from "@agenteschat/db";
 import { z } from "zod";
 import { managesAgent } from "../audience";
+import { caches } from "../cache";
 import { exposedToolName } from "../connectors/catalog";
 import { toolPrefixOfConnection } from "../connectors/connections";
 import { customScope, type ToolAccess } from "../connectors/custom";
@@ -223,7 +224,7 @@ export async function setConfigurationBinding(
 ) {
   configEnabled(deps);
   const { baseRevision, preferences: p } = validate(bindingInput, raw);
-  return deps.db.transaction(async (tx) => {
+  const result = await deps.db.transaction(async (tx) => {
     const s = await managedConfigurationSource(tx, who, id, true);
     if (s.revision !== baseRevision) throw stale();
     const agent = await manageBinding(tx, who, s, agentId);
@@ -265,7 +266,10 @@ export async function setConfigurationBinding(
     await auditSource(tx, s, who, "access_changed", { agentId, overrides: Object.keys(p.overrides).length });
     return { preferences: p };
   });
+  caches.contextPresence.delete(bindingPresenceKey(who.orgId, agentId));
+  return result;
 }
+export const bindingPresenceKey = (orgId: string, agentId: string) => `${orgId}:configuration:${agentId}`;
 export async function boundResources(db: Executor, agent: BoundAgent): Promise<Bound[]> {
   if (process.env.EDUCUP_CONFIGURATION_SOURCES === "off") return [];
   const rows = await db

@@ -88,13 +88,13 @@ export async function sourceStatus(deps: ConfigDeps, s: Source, external = false
   return { ...summary(s), counts, pending: reviews };
 }
 export async function sourceCatalog(deps: ConfigDeps, s: Source, raw: unknown) {
-  const { q, kind, state, limit, cursor } = validate(catalogQuery, raw);
+  const { q, kind, state: resourceState, limit, cursor } = validate(catalogQuery, raw);
   const term = q?.toLowerCase();
   let rows = await currentCatalog(deps.db, s);
   rows = rows.filter(
     (r) =>
       (!kind || r.kind === kind) &&
-      (state === "all" || (state === "active" ? !r.retiredAt : !!r.retiredAt)) &&
+      (resourceState === "all" || (resourceState === "active" ? !r.retiredAt : !!r.retiredAt)) &&
       (!term || [r.name, r.externalId, r.description].some((text) => text?.toLowerCase().includes(term))),
   );
   const start = cursor ? rows.findIndex((r) => r.id === cursor) + 1 : 0;
