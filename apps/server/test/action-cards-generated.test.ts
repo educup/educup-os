@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createFakeMillionSend } from "@agenteschat/adapters";
+import { createFakeMillionSend, holdEvents } from "@agenteschat/adapters";
 import { type Database, eq, schema } from "@agenteschat/db";
 import {
   type ActionDeps,
@@ -218,7 +218,10 @@ const hub = {
 } as unknown as NonNullable<ActionDeps["hub"]>;
 const depsOn = (db: Database): ActionDeps => {
   const deps = actionCardDeps(t.services);
-  return { ...deps, db, hub, services: { ...deps.services, hub } };
+  // onSeed rolls the outer transaction back. A successful inner savepoint must not notify
+  // live subscribers (including the machine hub) of a change that will never commit.
+  const { pubsub } = holdEvents(deps.pubsub);
+  return { ...deps, db, hub, pubsub, services: { ...deps.services, hub } };
 };
 
 const apply = (db: Database, a: WorkspaceAction, id: string, as = owner) =>
