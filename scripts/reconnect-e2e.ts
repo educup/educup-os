@@ -46,7 +46,15 @@ const SLOW_MS = 90_000;
 const dice = (waits: "short" | "long") =>
   `(() => { const dice = (window.__dice ??= Math.random); Math.random = () => ${waits === "long" ? 0.98 : 0} + dice() / 50; })()`;
 /** A read of the sidebar's that goes with the last ones, and that nothing else brings on (`catch-up.ts`). */
-const READ_LAST = "/me/sidebar/order";
+function readsSidebarOrder(what: string) {
+  if (!what.startsWith("GET ")) return false;
+  const { pathname, searchParams } = new URL(what.slice(4), "http://localhost");
+  // EducUp also batches this read with other workspace data through the boot endpoint.
+  return (
+    pathname.endsWith("/me/sidebar/order") ||
+    (pathname.endsWith("/boot") && searchParams.get("parts")?.split(",").includes("sidebarOrder"))
+  );
+}
 
 export type Sight = "visible" | "hidden";
 export const SIGHTS: Sight[] = ["visible", "hidden"];
@@ -226,6 +234,25 @@ export async function reconnects(page: Page, w: ReconnectWorkspace, origin: stri
     await w.drain();
     await wait("a live message never came", () => words(fresh.refused, kept));
     await page.settle();
+    // A hidden tab's page is read whole once it shows, and again when a change stopped that read: apart, so that one
+    // doesn't stand in for the other.
+    const taps = !hidden || many !== long;
+    const action = (selector: string) =>
+      `[...document.querySelectorAll(${q(selector)})].find((i) => /Eliminar mensaje|Delete message/.test(i.textContent))`;
+    const confirm = action('[role="dialog"] button');
+    if (taps) {
+      // Open the menu while the row is still in view. Confirm only after reconnect, as new pages can
+      // scroll that row out of the list before a second click. The thread stays open over the channel.
+      const row = `[data-message-id="${fresh.refused.id}"] .ac-msg__text`;
+      assert(await has(row), "the message to delete is not on the page");
+      await page.run(
+        `document.querySelector(${q(row)}).dispatchEvent(new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true }))`,
+      );
+      const item = action('[role="menuitem"]');
+      await wait("no way to delete the message", () => page.run<boolean>(`Boolean(${item})`));
+      await page.run(`${item}.click()`);
+      await wait("deletion was not offered for confirmation", () => page.run<boolean>(`Boolean(${confirm})`));
+    }
     if (early) await page.run(dice("long"));
     if (hidden) await page.hide();
     assert.equal(await page.run("document.visibilityState"), sight);
@@ -257,19 +284,6 @@ export async function reconnects(page: Page, w: ReconnectWorkspace, origin: stri
     /** The person's own change: their delete of a message its author changed during the gap. */
     const tap = async (refused: ReturnType<typeof w.refuse>) => {
       try {
-        const row = `[data-message-id="${fresh.refused.id}"] .ac-msg__text`;
-        assert(await has(row), "the message to delete is not on the page");
-        // The thread stays open over the channel. Use its message's context menu and confirm the permanent deletion.
-        await page.run(
-          `document.querySelector(${q(row)}).dispatchEvent(new MouseEvent("contextmenu", { button: 2, bubbles: true, cancelable: true }))`,
-        );
-        const action = (selector: string) =>
-          `[...document.querySelectorAll(${q(selector)})].find((i) => /Eliminar mensaje|Delete message/.test(i.textContent))`;
-        const item = action('[role="menuitem"]');
-        await wait("no way to delete the message", () => page.run<boolean>(`Boolean(${item})`));
-        await page.run(`${item}.click()`);
-        const confirm = action('[role="dialog"] button');
-        await wait("deletion was not offered for confirmation", () => page.run<boolean>(`Boolean(${confirm})`));
         await page.run(`${confirm}.click()`);
         // The hard order: what the gap hid lands while the change is on its way, then the change is refused.
         await wait("the gap's news never came", () => words(news, "Durante a queda"));
@@ -292,9 +306,6 @@ export async function reconnects(page: Page, w: ReconnectWorkspace, origin: stri
         refused.end();
       }
     };
-    // A hidden tab's page is read whole once it shows, and again when a change stopped that read: apart, so that one
-    // doesn't stand in for the other.
-    const taps = !hidden || many !== long;
     const armed = hidden ? null : w.refuse(fresh.refused.id);
     w.back();
     if (early) {
@@ -316,7 +327,7 @@ export async function reconnects(page: Page, w: ReconnectWorkspace, origin: stri
       assert(link.openedAt > shownAt, "the socket was back before the tab showed");
       await page.settle();
       assert(
-        w.requests.some((r) => r.at >= link.openedAt && r.what.endsWith(READ_LAST)),
+        w.requests.some((r) => r.at >= link.openedAt && readsSidebarOrder(r.what)),
         "the tab shown again left reads for later, as if everyone's had come back with it",
       );
     }
