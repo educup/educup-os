@@ -229,7 +229,7 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
                 {draft.conflict ? (
                   <>
                     <Notice>{l("conflict")}</Notice>
-                    <Button label={l("keep")} onPress={() => c.resolve(true)} />
+                    <Button variant="secondary" label={l("keep")} onPress={() => c.resolve(true)} />
                     <Button label={l("remote")} variant="text" onPress={() => c.resolve(false)} />
                   </>
                 ) : draft.dirty || draft.failed ? (
@@ -268,7 +268,7 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
       <Button label={l("inbox")} variant="text" onPress={close} />
       {outdated ? <Notice>{l("newer")}</Notice> : null}
       {outdated || !d ? (
-        <Button disabled={busy} label={l("refreshCase")} onPress={() => get(target.externalId)} />
+        <Button variant="secondary" disabled={busy} label={l("refreshCase")} onPress={() => get(target.externalId)} />
       ) : null}
       {main()}
       {d && !outdated ? (
@@ -390,6 +390,7 @@ function Assistant({ item, text, offer }: { item: OpenCase; text: string; offer:
       {task === "translate" ? <Field title={l("language")} value={to} change={lang} /> : null}
       <Check title={l("context")} value={share} change={check} />
       <Button
+        variant="secondary"
         label={l(task)}
         disabled={busy}
         onPress={() => void run(() => ask({ task, text: body, language: to, shareContext: share }))}
@@ -422,7 +423,7 @@ function Library({
   return (
     <Stack>
       <Field title={l("search")} value={text} change={type} />
-      <Button label={l("search")} onPress={() => search(text)} />
+      <Button variant="secondary" label={l("search")} onPress={() => search(text)} />
       {source === "macros" ? <Notice>{l("macroNotice")}</Notice> : null}
       {data.isError ? (
         <Notice>{message(data.error)}</Notice>

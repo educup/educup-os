@@ -88,14 +88,14 @@ export function operation(kind: Kind, a: ActionForm): Action {
       return { kind, subject: a.subject, channel: a.channel, body: a.body, contact: a.contact };
   }
 }
-export function canReview(kind: Kind, a: ActionForm, type?: Resource): boolean {
+export function canReview(kind: Kind, a: ActionForm, now: number, type?: Resource): boolean {
   switch (kind) {
     case "assign":
     case "tag":
     case "link":
       return !!a.id;
     case "snooze":
-      return Date.parse(a.date) > Date.now();
+      return Date.parse(a.date) > now;
     case "attributes":
       return !!(a.subject.trim() || a.key.trim());
     case "contact":

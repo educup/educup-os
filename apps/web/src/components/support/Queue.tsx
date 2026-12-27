@@ -389,7 +389,8 @@ export function Cases({
         <Alert value={fail} />
       </div>
       <section className="sd-cases" aria-label={l("queue")}>
-        {query.isPending ? <LoadingList /> : !q.rows.length ? <p>{l("noResults")}</p> : null}
+        {query.isPending && <LoadingList />}
+        {!query.isPending && q.rows.length === 0 && <p>{l("noResults")}</p>}
         {q.rows.map((row) => {
           const key = row.externalId;
           const admin = account.admins.find((a) => a.id === row.admin);

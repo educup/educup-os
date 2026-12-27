@@ -5,6 +5,7 @@ import { Button } from "@agenteschat/ui";
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { usePageTitle } from "@/lib/page-title";
 import { Alert, Bar, Choice, Modal, named, Stack, useAction, useLabels } from "./common";
 import { Cases, Navigation, Performance } from "./Queue";
 import { OperationReview } from "./Review";
@@ -20,6 +21,7 @@ export function SupportDesk(props: RouteProps) {
 }
 function AccountDesk({ search, go, orgId, userId }: RouteProps & { orgId: string; userId: string }) {
   const { l, message } = useLabels();
+  usePageTitle([l("title")]);
   const desk = useDesk(orgId, userId, search.account);
   const { list, account, query } = desk;
   if (query.isPending) return <LoadingList />;
@@ -241,7 +243,7 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
   );
 }
 function Resize({ width, onChange, end = false }: { width: number; onChange: (v: number) => void; end?: boolean }) {
-  const start = useRef<number>();
+  const start = useRef<number | undefined>(undefined);
   const { l } = useLabels();
   return (
     <div className={end ? "sd-handle sd-end" : "sd-handle"}>

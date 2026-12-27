@@ -73,12 +73,15 @@ export function Administration({ desk, select }: { desk: Desk; select: (id: stri
           />
           {list.oauth ? (
             <Button
+              variant="secondary"
               disabled={busy}
               label={join(l(adding ? "connect" : "replace"), "OAuth")}
               onPress={() => grant("workspace")}
             />
           ) : null}
-          {list.privateInstall ? <Button disabled={busy} label={l("privateInstall")} onPress={install} /> : null}
+          {list.privateInstall ? (
+            <Button variant="secondary" disabled={busy} label={l("privateInstall")} onPress={install} />
+          ) : null}
         </>
       ) : !list.oauth && list.manage ? (
         <Notice>{l("unconfigured")}</Notice>
@@ -122,7 +125,7 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
       <Stack>
         <Notice>{l("eraseHint")}</Notice>
         <Body>{join(account.label, account.appId)}</Body>
-        <Button label={l("removeAccount")} disabled={busy} onPress={() => void run(a.remove)} />
+        <Button variant="secondary" label={l("removeAccount")} disabled={busy} onPress={() => void run(a.remove)} />
         <Button label={l("cancel")} variant="text" onPress={() => confirm(false)} />
         <Notice>{error}</Notice>
       </Stack>
@@ -207,7 +210,12 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
                   ))}
                 </>
               ) : null}
-              <Button label={l("recover")} disabled={busy} onPress={() => void run(() => a.recover())} />
+              <Button
+                variant="secondary"
+                label={l("recover")}
+                disabled={busy}
+                onPress={() => void run(() => a.recover())}
+              />
             </>
           ) : (
             <Button label={l("preview")} variant="primary" disabled={busy} onPress={() => void run(a.verify)} />
@@ -223,10 +231,10 @@ function Access({ a }: { a: Admin }) {
   const { orgId, account, settings, change, mapping: m, map, current, choose } = a;
   const people = useTeam(orgId).data?.people ?? [];
   const roles = useRoles(orgId).data?.roles ?? [];
-  const agents = useAgents(orgId).data?.filter((v) => v.scope !== "personal" && !v.external && !v.archivedAt) ?? [];
+  const agents = useAgents(orgId).data?.filter((v) => v.scope !== "personal" && !v.external) ?? [];
   const channels =
     useChannels(orgId).data?.filter(
-      (v) => !v.archivedAt && v.layout !== "alerts" && (v.layout !== "forum" || v.visibility === "private"),
+      (v) => v.layout !== "alerts" && (v.layout !== "forum" || v.visibility === "private"),
     ) ?? [];
   const [search, filter] = useState("");
   const visible = people.filter((p) => p.id === current || p.name.toLowerCase().includes(search.trim().toLowerCase()));

@@ -317,10 +317,10 @@ function Access({ admin: a }: { admin: Admin }) {
   const { orgId, account, settings, change, mapped, mapping: m, map, forget, current, choose, catalog } = a;
   const people = useTeam(orgId).data?.people ?? [];
   const roles = useRoles(orgId).data?.roles ?? [];
-  const agents = useAgents(orgId).data?.filter((v) => v.scope !== "personal" && !v.external && !v.archivedAt) ?? [];
+  const agents = useAgents(orgId).data?.filter((v) => v.scope !== "personal" && !v.external) ?? [];
   const channels =
     useChannels(orgId).data?.filter(
-      (v) => !v.archivedAt && v.layout !== "alerts" && (v.layout !== "forum" || v.visibility === "private"),
+      (v) => v.layout !== "alerts" && (v.layout !== "forum" || v.visibility === "private"),
     ) ?? [];
   const [search, filter] = useState("");
   const matches = people.filter(

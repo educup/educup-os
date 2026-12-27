@@ -35,7 +35,7 @@ export function deskApi(request: SupportRequest, orgId: string, connectionId: st
 }
 export type DeskApi = ReturnType<typeof deskApi>;
 export const keyOf = (s: Target) => ({ externalId: s.externalId, version: s.version });
-const noStore = { gcTime: 0, retry: false, meta: { persist: false } } as const;
+const noStore = { gcTime: 0, retry: false } as const;
 const pages = (orgId: string, userId: string, connectionId?: string) => [
   "support-desk",
   orgId,

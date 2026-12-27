@@ -97,8 +97,8 @@ function History({ item }: { item: OpenCase }) {
         <>
           <External url={item.details?.url ?? ""} />
           <Body>{join(selected.id, label(selected.action), time(selected.updatedAt))}</Body>
-          <Button label={l("observed")} disabled={busy} onPress={() => reconcile(true)} />
-          <Button label={l("absent")} disabled={busy} onPress={() => reconcile(false)} />
+          <Button variant="secondary" label={l("observed")} disabled={busy} onPress={() => reconcile(true)} />
+          <Button variant="secondary" label={l("absent")} disabled={busy} onPress={() => reconcile(false)} />
           <Button label={l("cancel")} variant="text" onPress={() => choose(undefined)} />
         </>
       ) : null}
@@ -199,7 +199,12 @@ function References({ item, canShare }: { item: OpenCase; canShare: boolean }) {
               )}
             </>
           )}
-          <Button label={l(plan ? "confirm" : "review")} disabled={busy || !allowed} onPress={commit} />
+          <Button
+            variant="secondary"
+            label={l(plan ? "confirm" : "review")}
+            disabled={busy || !allowed}
+            onPress={commit}
+          />
           <Notice>{error}</Notice>
         </>
       ) : null}
@@ -242,7 +247,13 @@ function Panels({ item }: { item: OpenCase }) {
           </Body>
           <Facts values={current.value.arguments} />
           {current.choices.map((step) => (
-            <Button key={step} disabled={busy} label={l(step)} onPress={() => void run(() => control.submit(step))} />
+            <Button
+              variant="secondary"
+              key={step}
+              disabled={busy}
+              label={l(step)}
+              onPress={() => void run(() => control.submit(step))}
+            />
           ))}
           <Button variant="text" label={l("dismiss")} onPress={control.pause} />
         </>
@@ -283,6 +294,7 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
                 .map((t) => (
                   <Fragment key={t.name}>
                     <Button
+                      variant="secondary"
                       disabled={host.busy}
                       label={join(l("review"), t.name)}
                       onPress={() => void host.run(() => control.review(p, t.name))}
@@ -303,6 +315,7 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
                 <>
                   <Field title={l("ask")} value={text} change={type} multi />
                   <Button
+                    variant="secondary"
                     disabled={host.busy}
                     label={join(l("ask"), focus)}
                     onPress={() =>
@@ -320,6 +333,7 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
                   {agent.answer ? <Body>{agent.answer.text}</Body> : null}
                   {agent.answer?.proposal ? (
                     <Button
+                      variant="secondary"
                       label={l("review")}
                       onPress={() => void host.run(() => control.review(p, focus, agent.answer?.proposal))}
                     />

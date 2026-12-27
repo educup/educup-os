@@ -120,7 +120,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
         text ||
         review.batch ||
         review.busy ||
-        document.querySelector('[role="dialog"]')
+        document.querySelector('.ac-dialog__scrim, [aria-modal="true"]')
       )
         return;
       if (

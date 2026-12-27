@@ -15,7 +15,7 @@ import type {
   ToolSpec,
 } from "./support-types";
 
-const ephemeral = { gcTime: 0, retry: false, meta: { persist: false } } as const;
+const ephemeral = { gcTime: 0, retry: false } as const;
 export function useSettings(desk: Desk, account: Account) {
   const { orgId, userId } = desk;
   const { connectionId, admin } = account;

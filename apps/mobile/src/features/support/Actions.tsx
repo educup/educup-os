@@ -3,6 +3,7 @@ import { type OpenCase, type ReviewControl, useCaseRead } from "@agenteschat/cli
 import type { Details, Lookup, Resource } from "@agenteschat/client/lib/support-types";
 import { useState } from "react";
 import { Button } from "@/ui";
+import { useNow } from "../shared/hooks";
 import { Check, Field, Named, Notice, Pick, Stack, useAction, useLabels } from "./common";
 
 export function Actions({ item, control, disabled }: { item: OpenCase; control: ReviewControl; disabled: boolean }) {
@@ -35,6 +36,7 @@ function Edit({
 }) {
   const { l, label, message } = useLabels();
   const { run, busy, error } = useAction();
+  const now = useNow(60_000);
   const [a, set] = useState(() => actionForm(data));
   const change = (patch: Partial<typeof a>) => set((v) => ({ ...v, ...patch }));
   const account = item.queue.account;
@@ -83,8 +85,8 @@ function Edit({
           <Field title={l("until")} value={a.date} change={(date) => change({ date })} />
           <Button
             variant="secondary"
-            label={new Date(Date.now() + 3600000).toLocaleString()}
-            onPress={() => change({ date: new Date(Date.now() + 3600000).toISOString() })}
+            label={new Date(now + 3600000).toLocaleString()}
+            onPress={() => change({ date: new Date(now + 3600000).toISOString() })}
           />
         </>
       ) : null}
@@ -185,7 +187,7 @@ function Edit({
       <Button
         label={l("review")}
         variant="primary"
-        disabled={disabled || busy || control.busy || !canReview(kind, a, type)}
+        disabled={disabled || busy || control.busy || !canReview(kind, a, now, type)}
         onPress={() => void run(() => control.prepare([item.query], operation(kind, a)))}
       />
       <Notice>{error}</Notice>

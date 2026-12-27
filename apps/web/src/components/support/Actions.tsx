@@ -13,6 +13,7 @@ import { type OpenCase, type ReviewControl, useCaseRead } from "@agenteschat/cli
 import type { Details, Escalation, Links, Lookup, Resource, ResourceKind } from "@agenteschat/client/lib/support-types";
 import { Button } from "@agenteschat/ui";
 import { useState } from "react";
+import { useNow } from "@/hooks/useNow";
 import {
   Alert,
   Bar,
@@ -98,6 +99,7 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
   const { busy, run, error } = useAction();
   const choices = allowedActions(account, data);
   const [kind, select] = useState<Kind | undefined>(snooze && choices.includes("snooze") ? "snooze" : choices[0]);
+  const now = useNow(60_000);
   const [a, update] = useState(() => actionForm(data));
   const change = (patch: Partial<typeof a>) => update((v) => ({ ...v, ...patch }));
   const create = kind === "create" || kind === "convert";
@@ -122,7 +124,7 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
         kind && (
           <Button
             loading={busy}
-            disabled={disabled || review.busy || !canReview(kind, a, type)}
+            disabled={disabled || review.busy || !canReview(kind, a, now, type)}
             variant="primary"
             onClick={() => void run(prepare)}
           >

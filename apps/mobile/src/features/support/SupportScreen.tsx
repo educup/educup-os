@@ -35,7 +35,7 @@ function Workspace({ account: initial, externalId, orgId, userId }: Link & { org
       {desk.query.isError ? (
         <>
           <Notice>{message(desk.query.error)}</Notice>
-          <Button label={l("retry")} onPress={() => void desk.refresh()} />
+          <Button variant="secondary" label={l("retry")} onPress={() => void desk.refresh()} />
         </>
       ) : !list ? (
         <SkeletonList />
@@ -155,7 +155,7 @@ function Inbox({
     <Stack>
       <Pick title={l("inboxes")} values={views} value={f.view} change={(view) => update({ view })} />
       <Field title={l("search")} value={query} change={type} limit={220} />
-      <Button label={l("search")} onPress={() => update({ query: query.trim() || undefined })} />
+      <Button variant="secondary" label={l("search")} onPress={() => update({ query: query.trim() || undefined })} />
       <Button
         label={join(l("filters"), label(f.state), label(f.sort))}
         variant="secondary"
@@ -201,7 +201,7 @@ function Inbox({
       {q.query.isError ? (
         <>
           <Notice>{message(q.query.error)}</Notice>
-          <Button label={l("retry")} onPress={() => void q.query.refetch()} />
+          <Button variant="secondary" label={l("retry")} onPress={() => void q.query.refetch()} />
         </>
       ) : !q.query.data ? (
         <SkeletonList />
@@ -292,6 +292,7 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
       ))}
       <Field title={l("name")} value={name} change={type} limit={80} />
       <Button
+        variant="secondary"
         label={l("saveView")}
         disabled={!name.trim() || busy}
         onPress={() =>

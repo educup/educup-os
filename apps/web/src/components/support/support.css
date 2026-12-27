@@ -47,7 +47,6 @@
 .sd-heading {
   padding: var(--space-2) var(--space-4);
   justify-content: space-between;
-  border-bottom: 1px solid var(--line2);
   max-height: 25%;
   overflow: auto;
   flex-shrink: 0;
@@ -184,7 +183,6 @@
   padding: var(--space-2) var(--space-1);
 }
 .sd-group {
-  border-top: 1px solid var(--line);
 }
 .sd-side-scroll .sd-group {
   padding-inline: 0;
@@ -216,7 +214,6 @@
   border-radius: var(--radius-md);
 }
 .sd-tools {
-  border-bottom: 1px solid var(--line);
   max-height: 40%;
   overflow: auto;
   flex-shrink: 0;
@@ -232,7 +229,6 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line);
   border-inline-start: 3px solid transparent;
 }
 .sd-case:hover {
@@ -319,7 +315,6 @@
   flex-shrink: 0;
   max-height: 48%;
   overflow: auto;
-  border-top: 1px solid var(--line2);
   background: var(--surface-raised);
 }
 .sd-audience {
@@ -338,7 +333,6 @@
 .sd-footer {
   padding: var(--space-3);
   background: var(--surface);
-  border-top: 1px solid var(--line);
 }
 .sd-footer {
   position: sticky;
@@ -367,7 +361,6 @@
 .sd-values > div {
   padding-block: var(--space-1);
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  border-bottom: 1px solid var(--line);
 }
 .sd-values dd {
   white-space: pre-wrap;
