@@ -15,6 +15,7 @@ const meta = {
       files: [
         "components/RequestCard.tsx",
         "components/ApprovalAsk.tsx",
+        "components/artifacts/FileRow.tsx",
         "components/ChatCards.tsx",
         "components/code/CodeSuggestionCard.tsx",
         "components/code/CodingThread.tsx",

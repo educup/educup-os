@@ -85,7 +85,7 @@ import {
   type ToolAccess,
 } from "./custom";
 import { type McpResponseBuffer, McpResponseBusy, mcpResponseBudget } from "./mcp-response-budget";
-import { panelMime, toolAudience } from "./panels";
+import { panelMime, supportedDisplay, toolAudience, UnsupportedPanelDisplay } from "./panels";
 import { auditLabel, personalTool, usableConnections } from "./personal";
 import { applyToolPins } from "./pins";
 import { type ComposioWay, composioAction, presetForServer } from "./presets";
@@ -535,10 +535,11 @@ export async function mcpSessionOver(
                 !("text" in item) ||
                 typeof item.text !== "string" ||
                 !item.text.trim() ||
-                new TextEncoder().encode(item.text).length > 1024 * 1024 ||
-                item._meta?.ui !== undefined
+                new TextEncoder().encode(item.text).length > 1024 * 1024
               )
                 throw new Error("Unsupported panel resource");
+              if (!supportedDisplay(item._meta?.ui))
+                throw new UnsupportedPanelDisplay("Unsupported display requirements");
               return item.text;
             },
           },

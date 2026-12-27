@@ -4,6 +4,7 @@ import {
   type InboxFilter,
   type OpenTarget,
   ROUTINE_TROUBLE,
+  supportDestination,
   WIDGET_NOTICES,
 } from "@agenteschat/client/lib/notifications";
 
@@ -22,6 +23,8 @@ export interface PushOpenData {
   kind: string | null;
   channelId?: string;
   threadId?: string;
+  supportConnection?: string;
+  supportCase?: string;
   approvalId?: string;
   missionId?: string;
   handoffId?: string;
@@ -63,6 +66,13 @@ export function pushOpenDataOf(raw: unknown): PushOpenData | null {
     kind: typeof data.kind === "string" && /^[a-z_]{1,40}$/.test(data.kind) ? data.kind : null,
   };
   for (const key of PLACE_KEYS) if (isId(data[key])) out[key] = data[key];
+  const support =
+    data.kind === "alert" &&
+    supportDestination({ supportConnection: data.supportConnection, supportCase: data.supportCase });
+  if (support) {
+    out.supportConnection = support.account;
+    out.supportCase = support.case;
+  }
   if (isId(data.user)) out.user = data.user;
   return out;
 }
@@ -142,6 +152,8 @@ export function pushOpenFrom(
  */
 export function fallbackTarget(data: PushOpenData): OpenTarget | null {
   const kind = data.kind;
+  const support = kind === "alert" && supportDestination(data);
+  if (support) return { to: "/org/$orgId/support", search: support };
   if (kind === "proposal_waiting" || kind === "proposal_applied")
     return { to: "/org/$orgId/notifications", search: { filter: "proposals" } };
   if (kind === "approval")

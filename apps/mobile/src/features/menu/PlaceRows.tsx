@@ -115,7 +115,10 @@ function MoreRows({
   const archived = (useArchivedChannels(orgId).data?.length ?? 0) > 0;
   const more = useMemo(() => {
     const gone = new Set<MenuPlace>();
-    if (!reads) gone.add("skills");
+    if (!reads) {
+      gone.add("skills");
+      gone.add("support");
+    }
     if (!code) gone.add("code");
     if (!archived) gone.add("archived");
     return menuPlaces({ personal: isPersonal(org), gone }).more;

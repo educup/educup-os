@@ -104,7 +104,12 @@ export function canReview(kind: Kind, a: ActionForm, type?: Resource): boolean {
     case "convert":
       return (
         !!(a.ticketId && a.subject.trim() && a.body.trim()) &&
-        !type?.fields?.some((f) => f.required && (a.attributes[f.name] === undefined || a.attributes[f.name] === ""))
+        !type?.fields?.some(
+          (f) =>
+            !f.name.startsWith("_default_") &&
+            f.required &&
+            (a.attributes[f.name] === undefined || a.attributes[f.name] === ""),
+        )
       );
     case "ticket":
       return !!(a.stateId || a.assignee || a.key.trim());

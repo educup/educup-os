@@ -163,13 +163,22 @@ export async function tombstone(tx: Transaction, s: Installation, kind: Kind, ex
       ),
     );
 }
-export async function committed(deps: SupportDeps, s: SupportAccount, effects: Effects = []) {
+export async function committed(
+  deps: SupportDeps,
+  s: SupportAccount,
+  effects: Effects = [],
+  type: "support.changed" | "support.work.changed" = "support.changed",
+) {
   await Promise.allSettled(effects.map((effect) => effect(deps)));
   if (!deps.pubsub) return;
   // An invalidation only. The next request rechecks the queue and current role before returning anything.
   const rows = await deps.db.select({ userId: operators.userId }).from(operators).where(scoped(operators, s));
   await Promise.allSettled(
-    rows.map((row) => publishUserEvent(deps.pubsub, s.orgId, row.userId, { type: "support.changed" })),
+    rows.map((row) =>
+      type === "support.work.changed"
+        ? publishUserEvent(deps.pubsub, s.orgId, row.userId, { type: "support.work.changed" })
+        : publishUserEvent(deps.pubsub, s.orgId, row.userId, { type: "support.changed" }),
+    ),
   );
 }
 export async function refreshRecord(deps: SupportDeps, entry: Installation, kind: Kind, value: unknown, live: boolean) {

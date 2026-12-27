@@ -9,7 +9,7 @@ import {
   reconcileOperation,
   reviewOperation,
 } from "../src/support-desk/operations";
-import { markRead, searchQueue, workload } from "../src/support-desk/queue";
+import { currentCase, markRead, searchQueue, workload } from "../src/support-desk/queue";
 import { health, recover, runSupportSync } from "../src/support-desk/sync";
 import { supportFixture } from "./support-desk.fixture";
 
@@ -205,6 +205,100 @@ test("automatic linked-contact search, field withdrawal and point checks recover
     expect(remote.calls).toContain("/conversations/101");
     expect((await searchQueue(deps, actor, {})).items).toEqual([]);
     await expect(readDetail(deps, { ...actor, externalId: "101", version: 1 }, 1)).rejects.toThrow();
+  } finally {
+    await close();
+  }
+});
+
+test("provider writes require a fresh review and are confirmed against a separate read, with contact and ticket boundaries", async () => {
+  const { deps, remote, actor, activate, sync, close } = await supportFixture();
+  try {
+    await activate();
+    await sync();
+    await sync();
+    const send = async (action: Record<string, unknown>, externalId = "101", bulk = false) => {
+      const input = { ...(await currentCase(deps, actor, externalId)), id: crypto.randomUUID(), action, bulk };
+      const review = await reviewOperation(deps, actor, input);
+      const before = remote.writes.length;
+      const result = await executeOperation(deps, actor, input, review.confirmation);
+      expect(remote.writes.length).toBe(before + 1);
+      expect(await executeOperation(deps, actor, input, review.confirmation)).toEqual(result);
+      expect(remote.writes.length).toBe(before + 1);
+      return result.state;
+    };
+    for (const action of [
+      { kind: "assign", type: "admin", id: "6" },
+      { kind: "assign", type: "admin", id: "0" },
+      { kind: "assign", type: "team", id: "1" },
+      { kind: "snooze", until: Math.floor(Date.now() / 1000) + 3600 },
+      { kind: "open" },
+      { kind: "close" },
+      { kind: "open" },
+      { kind: "tag", id: "green" },
+      { kind: "tag", id: "green", remove: true },
+    ])
+      expect(await send(action, "101", true)).toBe("done");
+    expect(await send({ kind: "attributes", title: "Updated", fields: { level: 3 } })).toBe("done");
+    expect(await send({ kind: "contact", id: "42", name: "Updated contact", email: "next@example.com" })).toBe("done");
+    await expect(send({ kind: "contact", id: "42", phone: "1234" })).rejects.toThrow();
+    await expect(send({ kind: "contact", id: "another", name: "Other" })).rejects.toThrow();
+    expect(await send({ kind: "link", id: "101" })).toBe("done");
+    expect(await send({ kind: "link", id: "101", remove: true })).toBe("done");
+    await expect(send({ kind: "link", id: "102" })).rejects.toThrow();
+    await expect(send({ kind: "reply", body: "no internal send" }, "ticket:103")).rejects.toThrow();
+    expect(await send({ kind: "ticket", stateId: "2", assignee: "6", fields: { level: "gold" } }, "ticket:102")).toBe(
+      "done",
+    );
+    for (const kind of ["create", "convert"])
+      expect(await send({ kind, typeId: "20", title: "New case", description: "Test", fields: {} })).toBe("done");
+    expect(await send({ kind: "outbound", channel: "email", contact: "42", subject: "Account", body: "Sent?" })).toBe(
+      "uncertain",
+    );
+  } finally {
+    await close();
+  }
+});
+
+test("page-tail receipts, identical prior replies, channel-specific drafts and changed versions", async () => {
+  const { deps, remote, actor, activate, sync, close } = await supportFixture();
+  try {
+    const initial = remote.conversations[0];
+    if (!initial) throw Error("Missing sample");
+    for (let n = 0; n < 100; n++)
+      remote.parts.push({ id: String(n + 1), part_type: "comment", body: "Previous", created_at: initial.updated_at });
+    initial.statistics.count_conversation_parts = 100;
+    await activate();
+    await sync();
+    await sync();
+    const make = async () => ({
+      ...(await currentCase(deps, actor, "101")),
+      id: crypto.randomUUID(),
+      action: { kind: "reply", body: "All sorted" },
+    });
+    const input = await make();
+    await updateWork(
+      deps,
+      { ...actor, ...input },
+      { kind: "draft", mode: "reply", text: "All sorted", previous: null },
+    );
+    await updateWork(
+      deps,
+      { ...actor, ...input },
+      { kind: "draft", mode: "note", text: "Internal only", previous: null },
+    );
+    const review = await reviewOperation(deps, actor, input);
+    expect((await executeOperation(deps, actor, input, review.confirmation)).state).toBe("done");
+    const next = await make();
+    const drafts = (await localWork(deps, { ...actor, ...next })).own.filter((v) => v.kind === "draft");
+    expect(drafts.map((v) => v.key)).toEqual(["note"]);
+    const retry = await reviewOperation(deps, actor, next);
+    remote.options.repeatLast = true;
+    expect((await executeOperation(deps, actor, next, retry.confirmation)).state).toBe("uncertain");
+    const stale = await make();
+    const plan = await reviewOperation(deps, actor, stale);
+    initial.updated_at++;
+    await expect(executeOperation(deps, actor, stale, plan.confirmation)).rejects.toThrow();
+    expect(remote.writes).toHaveLength(2);
   } finally {
     await close();
   }

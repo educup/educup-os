@@ -6,7 +6,7 @@ import { toolPrefixOfConnection } from "../connectors/connections";
 import { customScope } from "../connectors/custom";
 import { CALLER_META_KEY } from "../connectors/mcp";
 import type { PanelAction } from "../connectors/panel-action";
-import { type PanelInstallation, projectPanel } from "../connectors/panels";
+import { type PanelInstallation, projectPanel, UnsupportedPanelDisplay } from "../connectors/panels";
 import { signJwtHs256 } from "../crypto";
 import { ValidationError } from "../errors";
 import { type InstallationContextV1, sameInstallation } from "../installation-context";
@@ -262,7 +262,16 @@ export async function readPanel(
     if (!session.panel || !ctx.o.spec[ctx.tool.name] || validateJson(spec.inputSchema, input).length) throw stale();
     if (!tool && spec.ui?.resourceUri !== ctx.o.resourceUri) throw stale();
     await revalidate(deps.db, s, ctx);
-    const html = !tool ? await session.panel.read(ctx.o.resourceUri) : undefined;
+    let html: string | undefined;
+    if (!tool) {
+      try {
+        html = await session.panel.read(ctx.o.resourceUri);
+      } catch (e) {
+        // No HTML for resource policies we cannot satisfy. Authentication,
+        // transport and integrity errors must still stop the read.
+        if (!(e instanceof UnsupportedPanelDisplay)) throw e;
+      }
+    }
     signal?.throwIfAborted();
     await revalidate(deps.db, s, ctx);
     const response = await session.callTool(ctx.tool.name, input, panelMeta(deps, s, ctx));

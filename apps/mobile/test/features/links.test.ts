@@ -317,3 +317,13 @@ describe("the workspace's computer is ready", () => {
     expect(notificationHref(n, someAi)).toBe("/computer-setup");
   });
 });
+
+test("support alerts open a scoped case and leave invalid destinations out", () => {
+  const source = { supportConnection: "i1", supportCase: "ticket:8899" };
+  expect(hrefForPush({ kind: "alert", ...source })).toBe("/support?account=i1&case=ticket%3A8899");
+  expect(notificationHref({ kind: "alert", source: { ...source, supportCase: "673" } })).toBe(
+    "/support?account=i1&case=673",
+  );
+  expect(notificationHref({ kind: "alert", source: { ...source, supportCase: "42#?user" } })).toBeNull();
+  expect(hrefForPush({ kind: "alert", ...source, supportConnection: "../elsewhere" })).toBe("/activity");
+});

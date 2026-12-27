@@ -524,6 +524,15 @@ function prefetchCard(
  * these.
  */
 export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { type: string }): boolean {
+  if (event.type === "support.work.changed") {
+    // No case identifier on the wire. Only active collaboration panes need a fresh
+    // local read. A typing heartbeat must never refetch a provider conversation.
+    readList(qc, `${orgId}:supportWork`, {
+      queryKey: ["support-desk", orgId],
+      predicate: ({ queryKey: k }) => k.length === 7 && k[6] === "work",
+    });
+    return true;
+  }
   if (event.type === "support.changed") {
     readList(qc, `${orgId}:support`, { queryKey: ["support-desk", orgId] });
     readList(qc, `${orgId}:supportInbox`, { queryKey: ["support-inbox", orgId] });

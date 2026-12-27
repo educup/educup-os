@@ -24,7 +24,8 @@ export function useFrame(item: OpenCase, panel: Placement) {
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    const attemptId = ++current.current;
+    const attemptId = attempt;
+    current.current = attemptId;
     read(undefined, controller.signal)
       .then((frame) => {
         if (!controller.signal.aborted && attemptId === current.current) update({ frame });

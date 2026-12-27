@@ -1,0 +1,347 @@
+import { type Destination, destinations, escalation, refs } from "@agenteschat/client/lib/support-actions";
+import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk";
+import { type Decisions, useDecisions, useFrame, useSupportAnswer } from "@agenteschat/client/lib/support-panels";
+import type { Contact, Escalation, Links, Placement, Receipt } from "@agenteschat/client/lib/support-types";
+import { Fragment, useState } from "react";
+import { Button, SkeletonList } from "@/ui";
+import {
+  Body,
+  External,
+  Facts,
+  Field,
+  Heading,
+  join,
+  Named,
+  Notice,
+  Pick,
+  Stack,
+  useAction,
+  useLabels,
+} from "./common";
+
+export function Context({ item, open }: { item: OpenCase; open: (id: string) => void }) {
+  const { l, label, time } = useLabels();
+  const data = item.details;
+  if (!data) return null;
+  const { account } = item.queue;
+  const grants = account.policy?.grants ?? [];
+  return (
+    <Stack>
+      <External url={data.url} />
+      <Body>
+        {join(
+          account.admins.find((a) => a.id === data.admin)?.name ?? l("unassigned"),
+          account.teams.find((t) => "team:" + t.id === data.team)?.name,
+          data.slaName,
+          data.slaDueAt && time(data.slaDueAt),
+        )}
+      </Body>
+      <Body>{data.tags.map((t) => t.name).join(", ")}</Body>
+      <Facts values={data.attributes} />
+      {grants.includes("contacts") ? data.contacts.map((id) => <Customer key={id} item={item} id={id} />) : null}
+      {data.related.map((v) => (
+        <Button
+          key={v.externalId}
+          variant="secondary"
+          label={join(v.title || v.externalId, label(v.state))}
+          onPress={() => open(v.externalId)}
+        />
+      ))}
+      {grants.includes("panels") ? <Panels item={item} /> : null}
+      <References item={item} canShare={grants.includes("share")} />
+      <History item={item} />
+    </Stack>
+  );
+}
+function Customer({ item, id }: { item: OpenCase; id: string }) {
+  const { label, message, time } = useLabels();
+  const { data, error } = useCaseRead<Contact>(item, "contact", { contact: id });
+  if (error) return <Notice>{message(error)}</Notice>;
+  if (!data) return <SkeletonList />;
+  return (
+    <Stack>
+      <Heading word="contact" />
+      {data.card.state === "ready" ? <Facts values={data.card.value} /> : <Notice>{label(data.card.state)}</Notice>}
+      {data.segments?.state === "ready" ? <Body>{data.segments.value.map((v) => v.name).join(", ")}</Body> : null}
+      {data.notes?.state === "ready"
+        ? data.notes.value.map((v) => <Body key={v.id}>{join(time(v.at), v.body)}</Body>)
+        : null}
+    </Stack>
+  );
+}
+function History({ item }: { item: OpenCase }) {
+  const { l, label, time, message } = useLabels();
+  const [selected, choose] = useState<Receipt>();
+  const { busy, error, run } = useAction();
+  const audit = useCaseRead<Receipt[]>(item, "history");
+  const reconcile = (confirmed: boolean) =>
+    void run(async () => {
+      if (!selected) return;
+      await item.api.post("reconcile", { id: selected.id, confirmed }, item.query);
+      choose(undefined);
+      await audit.refetch();
+    });
+  if (audit.isError) return <Notice>{message(audit.error)}</Notice>;
+  return (
+    <Stack>
+      <Heading word="history" />
+      {audit.data?.map((r) => (
+        <Fragment key={r.id}>
+          <Body>{join(label(r.action), label(r.state), r.senderId, time(r.updatedAt), r.providerId || r.reason)}</Body>
+          {r.state === "uncertain" && r.actor === item.queue.userId ? (
+            <Button label={l("verify")} variant="secondary" onPress={() => choose(r)} />
+          ) : null}
+        </Fragment>
+      ))}
+      {selected ? (
+        <>
+          <External url={item.details?.url ?? ""} />
+          <Body>{join(selected.id, label(selected.action), time(selected.updatedAt))}</Body>
+          <Button label={l("observed")} disabled={busy} onPress={() => reconcile(true)} />
+          <Button label={l("absent")} disabled={busy} onPress={() => reconcile(false)} />
+          <Button label={l("cancel")} variant="text" onPress={() => choose(undefined)} />
+        </>
+      ) : null}
+      <Notice>{error}</Notice>
+    </Stack>
+  );
+}
+function References({ item, canShare }: { item: OpenCase; canShare: boolean }) {
+  const { l, label, message } = useLabels();
+  const { run, busy, error } = useAction();
+  const [kind, choose] = useState<Destination>("task");
+  const [type, ref] = useState<string>("task"),
+    [id, identify] = useState("");
+  const [channel, place] = useState(""),
+    [title, name] = useState(""),
+    [body, describe] = useState(""),
+    [thread, reply] = useState("");
+  const [plan, review] = useState<Escalation>();
+  const [adding, toggle] = useState(false);
+  const links = useCaseRead<Links>(item, "links");
+  if (links.isError) return <Notice>{message(links.error)}</Notice>;
+  const channels = links.data?.destinations.filter((c) => (kind === "forum") === (c.layout === "forum")) ?? [];
+  const allowed =
+    kind === "associate"
+      ? id.trim()
+      : body.trim() && (kind === "channel" || title.trim()) && (kind === "task" || channel);
+  const commit = () =>
+    void run(async () => {
+      if (!plan) {
+        const intent = escalation(kind, type, id, channel, title, body, thread);
+        review(await item.api.post<Escalation>("links/review", intent, item.query));
+        return;
+      }
+      await item.api.post("links/apply", { token: plan.token, intent: plan.intent }, item.query);
+      review(undefined);
+      toggle(false);
+      describe("");
+      name("");
+      identify("");
+      reply("");
+      await links.refetch();
+    });
+  return (
+    <Stack>
+      <Heading word="links" />
+      {links.data?.links.map((v) => (
+        <Fragment key={v.type + v.id}>
+          <Body>{join(label(v.type), v.name, v.number)}</Body>
+          {v.url ? <External url={v.url} /> : null}
+        </Fragment>
+      ))}
+      {canShare && links.data ? (
+        <Button
+          label={l(adding ? "cancel" : "escalate")}
+          variant="secondary"
+          onPress={() => {
+            review(undefined);
+            toggle(!adding);
+          }}
+        />
+      ) : null}
+      {canShare && adding ? (
+        <>
+          <Notice>{l("linkNote")}</Notice>
+          {plan ? (
+            <>
+              <Body>{join(plan.target.name, plan.target.visibility, plan.target.type, plan.target.id)}</Body>
+              <Facts values={plan.intent} />
+            </>
+          ) : (
+            <>
+              <Pick
+                title={l("destination")}
+                value={kind}
+                values={destinations}
+                change={(v) => {
+                  choose(v);
+                  place("");
+                }}
+              />
+              {kind === "associate" ? (
+                <>
+                  <Pick title={l("reference")} value={type} values={refs} change={ref} />
+                  <Field title={l("externalId")} value={id} change={identify} />
+                </>
+              ) : (
+                <>
+                  {kind !== "task" ? (
+                    <Named title={l("channel")} items={channels} value={channel} none={l("select")} change={place} />
+                  ) : null}
+                  {kind === "channel" ? (
+                    <Field title={l("thread")} value={thread} change={reply} />
+                  ) : (
+                    <Field title={l("subject")} value={title} change={name} />
+                  )}
+                  <Field title={l("message")} value={body} change={describe} multi limit={8000} />
+                </>
+              )}
+            </>
+          )}
+          <Button label={l(plan ? "confirm" : "review")} disabled={busy || !allowed} onPress={commit} />
+          <Notice>{error}</Notice>
+        </>
+      ) : null}
+    </Stack>
+  );
+}
+function Panels({ item }: { item: OpenCase }) {
+  const { l, label, message, time } = useLabels();
+  const control = useDecisions(item);
+  const { placements, pending, current, state } = control;
+  const { busy, error, run } = useAction();
+  if (placements.isError || pending.isError) return <Notice>{message(placements.error ?? pending.error)}</Notice>;
+  return (
+    <Stack>
+      <Heading word="panels" />
+      {placements.data?.map((p) => (
+        <Panel key={p.id + ":" + p.revision} item={item} placement={p} control={control} />
+      ))}
+      {pending.data?.map((r) => (
+        <Button
+          key={r.id}
+          disabled={busy}
+          variant="secondary"
+          label={join(r.name, r.tool, label(r.state), time(r.expiresAt))}
+          onPress={() => void run(() => control.open(r))}
+        />
+      ))}
+      {current ? (
+        <>
+          <Heading word="reviewPanel" />
+          <Body>
+            {join(
+              current.name,
+              current.value.destination,
+              current.value.tool,
+              current.value.operatorId ?? item.queue.userId,
+              current.value.assistantId,
+              new Date(current.value.expiresAt).toLocaleString(),
+            )}
+          </Body>
+          <Facts values={current.value.arguments} />
+          {current.choices.map((step) => (
+            <Button key={step} disabled={busy} label={l(step)} onPress={() => void run(() => control.submit(step))} />
+          ))}
+          <Button variant="text" label={l("dismiss")} onPress={control.pause} />
+        </>
+      ) : null}
+      <Notice>{error || label(state)}</Notice>
+    </Stack>
+  );
+}
+function Panel({ item, placement: p, control }: { item: OpenCase; placement: Placement; control: Decisions }) {
+  const { l, message } = useLabels();
+  const { open, toggle, frame, renew, error } = useFrame(item, p);
+  const host = useAction();
+  const agent = useSupportAnswer(item);
+  const [focus, choose] = useState("");
+  const [text, type] = useState("");
+  // Native fallback is entirely text and trusted controls. Never hand the provider's HTML to a web view.
+  return (
+    <Stack>
+      <Button
+        label={join(p.name, l(open ? "collapse" : "expand"))}
+        variant="secondary"
+        onPress={() => {
+          toggle();
+          agent.cancel();
+        }}
+      />
+      {open ? (
+        <>
+          <Notice>{l("panelFallback")}</Notice>
+          {error ? (
+            <Notice>{message(error)}</Notice>
+          ) : frame ? (
+            <>
+              <Body>{frame.result.content}</Body>
+              <Facts values={frame.result.data} />
+              {p.tools
+                .filter((t) => t.mode === "review")
+                .map((t) => (
+                  <Fragment key={t.name}>
+                    <Button
+                      disabled={host.busy}
+                      label={join(l("review"), t.name)}
+                      onPress={() => void host.run(() => control.review(p, t.name))}
+                    />
+                    {item.queue.account.assistant && item.queue.account.policy?.grants.includes("assist") ? (
+                      <Button
+                        variant="text"
+                        label={join(l("suggest"), t.name)}
+                        onPress={() => {
+                          agent.cancel();
+                          choose(t.name);
+                        }}
+                      />
+                    ) : null}
+                  </Fragment>
+                ))}
+              {focus ? (
+                <>
+                  <Field title={l("ask")} value={text} change={type} multi />
+                  <Button
+                    disabled={host.busy}
+                    label={join(l("ask"), focus)}
+                    onPress={() =>
+                      void host.run(() =>
+                        agent.ask({
+                          task: "suggest",
+                          text,
+                          shareContext: false,
+                          language: "",
+                          panel: { id: p.id, tool: focus },
+                        }),
+                      )
+                    }
+                  />
+                  {agent.answer ? <Body>{agent.answer.text}</Body> : null}
+                  {agent.answer?.proposal ? (
+                    <Button
+                      label={l("review")}
+                      onPress={() => void host.run(() => control.review(p, focus, agent.answer?.proposal))}
+                    />
+                  ) : null}
+                  <Button
+                    variant="text"
+                    label={l("cancel")}
+                    onPress={() => {
+                      agent.cancel();
+                      choose("");
+                    }}
+                  />
+                </>
+              ) : null}
+            </>
+          ) : (
+            <SkeletonList />
+          )}
+          <Button label={l("refresh")} variant="text" onPress={renew} />
+          <Notice>{host.error}</Notice>
+        </>
+      ) : null}
+    </Stack>
+  );
+}

@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { receiptServer, uri as sample } from "../scripts/support-panel.fixture";
 import { mcpSessionOver } from "../src/connectors/mcp";
 import { openPanel, type PanelInstallation, PanelSlot } from "../src/connectors/panels";
 
@@ -148,4 +151,49 @@ test("a view can request only authorized app reads with server-bound arguments",
   slot.clear();
   await expect(panel.read("detail")).rejects.toThrow();
   expect(calls).toHaveLength(3);
+});
+
+test("the published sample works over stdio with only standard metadata and no agent run", async () => {
+  const io = new StdioClientTransport({
+    command: process.execPath,
+    args: [fileURLToPath(new URL("../scripts/support-panel.fixture.ts", import.meta.url))],
+  });
+  const session = await mcpSessionOver(io, undefined, true, true);
+  try {
+    expect((await session.listTools()).map((t) => t.name)).toEqual(["receipt_summary", "copy_receipt"]);
+    const source = {
+      ...installation,
+      resourceUri: sample,
+      fields: ["receipt"],
+      tools: ["receipt_summary", "receipt_detail", "copy_receipt"],
+      entry: "receipt_summary",
+    };
+    const view = await openPanel(session, source, { external_id: "sample-42" }, async () => source);
+    expect(view.html).toContain("ui/initialize");
+    expect(view.tools).toEqual(["receipt_summary", "receipt_detail"]);
+    expect(view.result).toEqual({ content: "", data: { receipt: "R-42" } });
+    expect(JSON.stringify(view)).not.toContain("example only");
+  } finally {
+    await session.close();
+  }
+});
+test("a network, device or custom domain requirement leaves the HTML unavailable", async () => {
+  for (const policy of [
+    { csp: { connectDomains: ["https://example.org"] } },
+    { permissions: { camera: {} } },
+    { domain: "https://example.org" },
+  ]) {
+    const server = receiptServer(policy);
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await server.connect(b);
+    const session = await mcpSessionOver(a, undefined, true, true);
+    try {
+      if (!session.panel) throw Error("No UI support");
+      await expect(session.panel.read(sample)).rejects.toThrow("Unsupported display requirements");
+      expect((await session.callTool("receipt_summary", { external_id: "sample-42" })).isError).toBe(false);
+    } finally {
+      await session.close();
+      await server.close();
+    }
+  }
 });

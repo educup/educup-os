@@ -11,6 +11,28 @@ export interface PanelInstallation extends InstallationContextV1 {
   allowText?: boolean;
 }
 
+/** The bridge is networkless and grants no device permissions. A resource
+ * may ask for stricter (empty) policies or cosmetic inline display hints. */
+export class UnsupportedPanelDisplay extends Error {}
+export function supportedDisplay(meta: unknown) {
+  if (meta === undefined) return true;
+  const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (!record(meta)) return false;
+  return Object.entries(meta).every(([key, value]) => {
+    if (key === "prefersBorder") return typeof value === "boolean";
+    if (key === "preferredDisplayMode") return value === "inline";
+    if (key === "availableDisplayModes")
+      return Array.isArray(value) && value.includes("inline") && value.every((s) => typeof s === "string");
+    if (key === "permissions") return record(value) && Object.keys(value).length === 0;
+    if (key !== "csp" || !record(value)) return false;
+    return Object.entries(value).every(
+      ([name, origins]) =>
+        ["connectDomains", "resourceDomains", "frameDomains", "baseUriDomains"].includes(name) &&
+        Array.isArray(origins) &&
+        origins.length === 0,
+    );
+  });
+}
 export function toolAudience(meta: Record<string, unknown> | undefined) {
   const ui = meta?.ui;
   if (ui === undefined) return { model: true, app: true };

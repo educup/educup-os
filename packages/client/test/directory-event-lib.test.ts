@@ -103,3 +103,21 @@ test("a membership event reads that channel's lists again, on the web and the ph
   expect(stale(qc, keys.roster("o1", "c1"))).toBe(true);
   expect(stale(qc, keys.channelMembers("o1", "c2"))).toBe(false);
 });
+
+test("case presence and chat only refresh local collaboration, never a live provider or another workspace", () => {
+  const client = new QueryClient();
+  const key = ["support-desk", "o", "u", "account", "42", 1];
+  const work = [...key, "work"];
+  const other = [
+    ["support-desk", "org", "u", "account", "42", 1, "work"],
+    [...key, "timeline"],
+    [...key, "panels", {}],
+    ["support-desk", "o", "u", "account", "queue", {}],
+    ["support-inbox", "o"],
+  ];
+  for (const k of [work, ...other]) client.setQueryData(k, 1);
+  expect(applyWorkspaceEvent(client, "o", { type: "support.work.changed" })).toBe(true);
+  expect(stale(client, work)).toBe(true);
+  for (const k of other) expect(stale(client, k)).toBe(false);
+  client.clear();
+});

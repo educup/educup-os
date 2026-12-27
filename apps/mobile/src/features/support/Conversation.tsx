@@ -1,0 +1,447 @@
+import { useTeam } from "@agenteschat/client";
+import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
+import { type OpenCase, type Queue, useCase, useCaseRead, useReview } from "@agenteschat/client/lib/support-desk";
+import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
+import {
+  type Grant,
+  type Lookup,
+  modes,
+  type Resource,
+  type Target,
+  type Task,
+  tasks,
+} from "@agenteschat/client/lib/support-types";
+import { Fragment, useState } from "react";
+import { Button, GroupedList, GroupedRow, SkeletonList } from "@/ui";
+import { Actions } from "./Actions";
+import { Context } from "./Context";
+import {
+  Body,
+  Check,
+  External,
+  Facts,
+  Field,
+  Heading,
+  join,
+  Notice,
+  Pick,
+  Stack,
+  useAction,
+  useLabels,
+} from "./common";
+import { Review } from "./Review";
+
+type Props = {
+  queue: Queue;
+  target: Target;
+  shelf: DraftShelf;
+  outdated: boolean;
+  close: () => void;
+  follow: (id: string) => Promise<Target>;
+};
+const tabs = ["conversation", "details", "assistant", "actions", "macros", "articles"] as const;
+type Tab = (typeof tabs)[number];
+
+export function Conversation({ queue: q, target, shelf, outdated, close, follow }: Props) {
+  const { l, time, label, message } = useLabels();
+  const item = useCase(q, target);
+  const c = useComposer(item, shelf);
+  const { account } = q;
+  const { details: d, history } = item;
+  const { draft, mode } = c;
+  const { busy, run, error } = useAction();
+  const [tab, show] = useState<Tab>("conversation");
+  const [suggestion, suggest] = useState("");
+  const review = useReview(q.api, JSON.stringify([target, mode, account.revision, outdated]));
+  const team = useTeam(q.orgId).data?.people ?? [];
+  const who = (id: string) => team.find((p) => p.id === id)?.name || l("operator");
+  const gate = (grant: Grant) => account.policy?.grants.includes(grant) ?? false;
+  const favorite = !!item.latest?.own.some((a) => a.kind === "favorite");
+  const canSend =
+    !!d &&
+    !outdated &&
+    gate(mode) &&
+    c.enabled &&
+    !!draft.text.trim() &&
+    !draft.conflict &&
+    !busy &&
+    !review.busy &&
+    (mode === "chat" || account.canWrite) &&
+    !(mode === "reply" && d.ticket && d.ticket.category !== "Customer");
+  const get = (id: string) =>
+    void run(async () => {
+      const next = await follow(id);
+      // A new case or version has its own queries. Don't ask for the old one after switching.
+      if (next.externalId === target.externalId && next.version === target.version)
+        await Promise.all([history.refetch(), item.work.refetch()]);
+    });
+  const submit = () =>
+    void run(async () => {
+      if (mode === "chat") return c.sendChat();
+      const action = await c.review();
+      if (action) await review.prepare([target], action);
+    });
+  const main = () => {
+    if (!d)
+      return history.isPending ? (
+        <SkeletonList />
+      ) : (
+        <Notice>{history.error ? message(history.error) : l("noAccess")}</Notice>
+      );
+    if (review.batch || review.busy) return null;
+    if (suggestion)
+      return (
+        <Stack>
+          <Heading word="preview" />
+          <Body>{suggestion}</Body>
+          <Button
+            variant="primary"
+            label={l("replaceReply")}
+            onPress={() => {
+              c.copyToReply(suggestion);
+              suggest("");
+              show("conversation");
+            }}
+          />
+          <Button variant="text" label={l("cancel")} onPress={() => suggest("")} />
+        </Stack>
+      );
+    return (
+      <Stack>
+        <Body>
+          {join(d.title || d.externalId, label(d.state), d.ticket?.category, d.ticket?.number, d.ticket?.state)}
+        </Body>
+        <Notice>
+          {join(
+            d.channel,
+            account.admins.find((a) => a.id === d.admin)?.name ?? l("unassigned"),
+            d.priority,
+            d.sla,
+            d.slaDueAt && time(d.slaDueAt),
+          )}
+        </Notice>
+        <Pick
+          title={l("tools")}
+          value={tab}
+          values={tabs.filter((v) => v !== "assistant" || (account.assistant && gate("assist")))}
+          change={show}
+        />
+        {tab === "details" ? (
+          <Context item={item} open={get} />
+        ) : tab === "assistant" ? (
+          <Assistant item={item} text={draft.text} offer={suggest} />
+        ) : tab === "actions" ? (
+          <Actions item={item} control={review} disabled={outdated} />
+        ) : tab === "macros" || tab === "articles" ? (
+          <Library key={tab} item={item} source={tab} offer={suggest} />
+        ) : (
+          <>
+            <Check
+              title={l("favorite")}
+              value={favorite}
+              disabled={busy || !item.latest}
+              change={(active) =>
+                void run(async () => {
+                  await item.record({ kind: "favorite", active });
+                  await item.work.refetch();
+                  await q.query.refetch();
+                })
+              }
+            />
+            {history.hasNextPage ? (
+              <Button
+                label={l("older")}
+                variant="text"
+                disabled={history.isFetchingNextPage}
+                onPress={() => void history.fetchNextPage()}
+              />
+            ) : null}
+            {item.parts.map((p) => (
+              <Fragment key={p.id}>
+                <Notice>{join(p.author || l("system"), label(p.type), p.ai && l("ai"), time(p.at))}</Notice>
+                <Body>{p.redacted ? l("redacted") : p.body}</Body>
+                {!p.redacted ? (
+                  <>
+                    <Facts values={p.translations} />
+                    {p.attachments.map((a) => (
+                      <External key={a.url} name={join(a.name, a.mime)} url={a.url} />
+                    ))}
+                  </>
+                ) : null}
+              </Fragment>
+            ))}
+            {item.latest?.own
+              .filter((v) => v.kind === "presence" && v.actor !== q.userId)
+              .map((v) => (
+                <Notice key={v.actor}>{join(l("presence"), who(v.actor), label(v.data.mode ?? "view"))}</Notice>
+              ))}
+            <Heading word="compose" />
+            <Pick
+              title={l("destination")}
+              values={modes}
+              value={mode}
+              change={(v) => {
+                review.cancel();
+                c.switchTo(v);
+              }}
+            />
+            {mode === "chat" && gate("chat") ? (
+              <Stack>
+                {item.work.hasNextPage ? (
+                  <Button variant="text" label={l("older")} onPress={() => void item.work.fetchNextPage()} />
+                ) : null}
+                {item.chat.map((v) => (
+                  <Fragment key={v.id}>
+                    <Notice>{join(who(v.actor), time(v.at), v.text.parent && l("thread"))}</Notice>
+                    <Body>{v.text.text}</Body>
+                    <Button
+                      variant="text"
+                      label={l(c.parent === v.id ? "cancel" : "thread")}
+                      onPress={() => c.replyTo(c.parent === v.id ? undefined : v.id)}
+                    />
+                  </Fragment>
+                ))}
+                <MentionList item={item} composer={c} />
+              </Stack>
+            ) : null}
+            <Notice>{l(mode === "reply" ? "replyInfo" : mode === "note" ? "noteInfo" : "chatInfo")}</Notice>
+            {gate(mode) ? (
+              <>
+                <Field
+                  title={l(mode)}
+                  value={draft.text}
+                  change={(v) => {
+                    c.edit(v);
+                    if (!draft.text) c.presence(mode);
+                  }}
+                  multi
+                  limit={16000}
+                />
+                {mode !== "chat" ? <Files c={c} /> : null}
+                {mode === "reply" ? (
+                  <Field
+                    title={l("quick")}
+                    value={draft.options.join("\n")}
+                    change={(v) => c.quick(v.split("\n").slice(0, 10))}
+                    multi
+                  />
+                ) : null}
+                {draft.conflict ? (
+                  <>
+                    <Notice>{l("conflict")}</Notice>
+                    <Button label={l("keep")} onPress={() => c.resolve(true)} />
+                    <Button label={l("remote")} variant="text" onPress={() => c.resolve(false)} />
+                  </>
+                ) : draft.dirty || draft.failed ? (
+                  <Button label={l(draft.failed ? "retry" : "save")} variant="text" onPress={() => void run(c.save)} />
+                ) : (
+                  <Notice>{l("saved")}</Notice>
+                )}
+                <Button
+                  label={mode === "chat" ? l("sendChat") : join(l("review"), l(mode))}
+                  disabled={!canSend}
+                  variant="primary"
+                  onPress={submit}
+                />
+              </>
+            ) : (
+              <Notice>{l("readOnly")}</Notice>
+            )}
+            {d.kind === "conversation" && gate("triage") && account.canWrite ? (
+              <Button
+                label={l(d.state === "closed" ? "reopen" : "close")}
+                disabled={busy || outdated}
+                variant="secondary"
+                onPress={() =>
+                  void run(() => review.prepare([target], { kind: d.state === "closed" ? "open" : "close" }))
+                }
+              />
+            ) : null}
+          </>
+        )}
+        {item.work.isError ? <Notice>{message(item.work.error)}</Notice> : null}
+      </Stack>
+    );
+  };
+  return (
+    <Stack>
+      <Button label={l("inbox")} variant="text" onPress={close} />
+      {outdated ? <Notice>{l("newer")}</Notice> : null}
+      {outdated || !d ? (
+        <Button disabled={busy} label={l("refreshCase")} onPress={() => get(target.externalId)} />
+      ) : null}
+      {main()}
+      {d && !outdated ? (
+        <Review
+          control={review}
+          finished={(results, reviews) => {
+            const result = results[0];
+            const action = reviews[0]?.action;
+            if (
+              result?.state === "done" &&
+              action &&
+              (action.kind === "reply" || action.kind === "note") &&
+              typeof action.body === "string"
+            )
+              shelf.delivered(target, action.kind, action.body);
+            if (result?.state === "done") get(target.externalId);
+            else void item.work.refetch();
+          }}
+        />
+      ) : null}
+      <Notice>{error}</Notice>
+    </Stack>
+  );
+}
+
+function Files({ c }: { c: Composer }) {
+  const { l } = useLabels();
+  const { busy, run, error } = useAction();
+  const files = c.draft.attachments;
+  const add = async () => {
+    const picker = await import("expo-document-picker");
+    const { File } = await import("expo-file-system");
+    const result = await picker.getDocumentAsync({ multiple: false, copyToCacheDirectory: true });
+    const item = result.assets?.[0];
+    if (!item) return;
+    const picked = new File(item.uri);
+    const remaining = 4 * 1024 * 1024 - files.reduce((n, f) => n + Math.ceil(f.data.length * 0.75), 0);
+    if (files.length >= 6 || picked.size > remaining) throw new Error(l("filesHint"));
+    const data = await picked.base64();
+    if (Math.ceil(data.length * 0.75) > remaining) throw new Error(l("filesHint"));
+    c.files([...files, { data, name: item.name, type: item.mimeType || "application/octet-stream" }]);
+  };
+  return (
+    <Stack>
+      {files.map((f) => (
+        <Button
+          key={f.name + f.data.length}
+          label={join(l("remove"), f.name)}
+          variant="text"
+          disabled={busy}
+          onPress={() => c.files(files.filter((v) => v !== f))}
+        />
+      ))}
+      <Button
+        label={l("attach")}
+        loading={busy}
+        disabled={files.length >= 6}
+        variant="secondary"
+        onPress={() => void run(add)}
+      />
+      <Notice>{error || l("filesHint")}</Notice>
+    </Stack>
+  );
+}
+
+function MentionList({ item, composer: c }: { item: OpenCase; composer: Composer }) {
+  const { l } = useLabels();
+  const team = useTeam(item.queue.orgId);
+  const [value, search] = useState("");
+  const list =
+    team.data?.people
+      .filter(
+        (p) =>
+          p.id !== item.queue.userId &&
+          (c.mentions.includes(p.id) || (!!value.trim() && p.name.toLowerCase().includes(value.trim().toLowerCase()))),
+      )
+      .slice(0, 20) ?? [];
+  return (
+    <>
+      <Field title={l("mentions")} value={value} change={search} />
+      {list.length ? (
+        <GroupedList>
+          {list.map((p) => (
+            <GroupedRow
+              key={p.id}
+              label={p.name}
+              toggle={c.mentions.includes(p.id)}
+              onPress={() =>
+                c.mention((prev) => (prev.includes(p.id) ? prev.filter((i) => i !== p.id) : [...prev, p.id]))
+              }
+            />
+          ))}
+        </GroupedList>
+      ) : null}
+    </>
+  );
+}
+function Assistant({ item, text, offer }: { item: OpenCase; text: string; offer: (s: string) => void }) {
+  const { l, language } = useLabels();
+  const { ask, answer, busy, cancel } = useSupportAnswer(item);
+  const { run, error } = useAction();
+  const [task, set] = useState<Task>("summarize");
+  const [body, type] = useState(text);
+  const [to, lang] = useState(language);
+  const [share, check] = useState(false);
+  return (
+    <Stack>
+      <Notice>{l("assistantHint")}</Notice>
+      <Pick
+        title={l("assistant")}
+        values={tasks}
+        value={task}
+        change={(v) => {
+          cancel();
+          set(v);
+        }}
+      />
+      <Field title={l("ask")} value={body} change={type} multi limit={8000} />
+      {task === "translate" ? <Field title={l("language")} value={to} change={lang} /> : null}
+      <Check title={l("context")} value={share} change={check} />
+      <Button
+        label={l(task)}
+        disabled={busy}
+        onPress={() => void run(() => ask({ task, text: body, language: to, shareContext: share }))}
+      />
+      {busy ? <Button label={l("cancel")} variant="text" onPress={cancel} /> : null}
+      {answer ? (
+        <>
+          <Notice>{join(answer.name, answer.clipped && l("clipped"))}</Notice>
+          <Body>{answer.text}</Body>
+          <Button label={l("copyReply")} variant="secondary" onPress={() => offer(answer.text)} />
+        </>
+      ) : null}
+      <Notice>{error}</Notice>
+    </Stack>
+  );
+}
+function Library({
+  item,
+  source,
+  offer,
+}: {
+  item: OpenCase;
+  source: "articles" | "macros";
+  offer: (s: string) => void;
+}) {
+  const { l, message, label } = useLabels();
+  const [text, type] = useState(""),
+    [query, search] = useState("");
+  const data = useCaseRead<Lookup<Resource[]>>(item, "resources", { source, query });
+  return (
+    <Stack>
+      <Field title={l("search")} value={text} change={type} />
+      <Button label={l("search")} onPress={() => search(text)} />
+      {source === "macros" ? <Notice>{l("macroNotice")}</Notice> : null}
+      {data.isError ? (
+        <Notice>{message(data.error)}</Notice>
+      ) : !data.data ? (
+        <SkeletonList />
+      ) : data.data.state !== "ready" ? (
+        <Notice>{label(data.data.state)}</Notice>
+      ) : (
+        data.data.value.map((v) => (
+          <Fragment key={v.id}>
+            <Body>{v.name}</Body>
+            <Notice>{v.description}</Notice>
+            {v.url ? <External url={v.url} /> : null}
+            {v.body || v.url ? (
+              <Button variant="secondary" label={l("preview")} onPress={() => offer(v.body || v.url || "")} />
+            ) : null}
+          </Fragment>
+        ))
+      )}
+    </Stack>
+  );
+}

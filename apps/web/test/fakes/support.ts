@@ -1,0 +1,304 @@
+import type { ApiClient } from "@agenteschat/client";
+import {
+  type Account,
+  type Details,
+  type Frame,
+  grants,
+  type Intent,
+  type Placement,
+  type Row,
+  type Setup,
+  type Work,
+} from "@agenteschat/client/lib/support-types";
+import { ADA_ID } from "../fake-api";
+
+export const inboxId = "00000000-0000-4000-8000-000000008532";
+export const inbox2 = "00000000-0000-4000-8000-000000008533";
+export const caseId = "275";
+const shipment = "Missing course receipt";
+const operator = { id: "6", name: "Mira" };
+const now = 1798250200;
+const admin = { ...operator, has_inbox_seat: true };
+const dir = { admins: [admin], teams: [{ id: "4", name: "Help" }], me: admin };
+export const sampleAccount = (connectionId = inboxId): Account => {
+  const policy = {
+    userId: ADA_ID,
+    providerAdminId: "6",
+    roleIds: [],
+    queueIds: ["team:4", "unassigned"],
+    grants: [...grants],
+    useSharedSender: false,
+  };
+  return {
+    connectionId,
+    label: connectionId === inboxId ? "School" : "Music",
+    appId: "sample",
+    region: "us",
+    enabled: true,
+    complete: true,
+    revision: 1,
+    lastSuccess: new Date(now * 1000).toISOString(),
+    nextAttempt: null,
+    errorCode: null,
+    policy,
+    personal: true,
+    canWrite: true,
+    sender: "Mira",
+    shared: false,
+    assistant: true,
+    panels: [],
+    teams: dir.teams,
+    admins: dir.admins,
+    admin: {
+      dir,
+      settings: {
+        mappings: [policy],
+        writes: true,
+        escalationChannels: [],
+        includeContacts: true,
+        includeTickets: true,
+        fields: ["externalId"],
+        historyDays: 0,
+        panels: [],
+      },
+      replySlaMinutes: 20,
+      retentionDays: 30,
+      webhook: "https://api.example.org/sample",
+    },
+  };
+};
+function row(id: string, title: string): Row {
+  return {
+    externalId: id,
+    version: 1,
+    kind: "conversation",
+    title,
+    state: "open",
+    team: "team:4",
+    admin: "6",
+    updated: now,
+    created: now - 3600,
+    waiting: now - 100,
+    snooze: null,
+    priority: "urgent",
+    channel: "chat",
+    sla: "active",
+    slaDueAt: null,
+    slaName: "Classroom",
+    ticket: null,
+    ai: false,
+    aiOutcome: null,
+    unread: false,
+    favorite: false,
+    preview: "Where can I find a copy?",
+    customer: "Jas",
+    attachments: false,
+    replySeconds: null,
+    closeSeconds: null,
+  };
+}
+export function sampleSupport(api: ApiClient) {
+  const rows = [row(caseId, shipment), row("300", "Reset my progress")];
+  const account = sampleAccount();
+  const accounts = [account, sampleAccount(inbox2)];
+  const work: Work = { own: [], chat: [], before: null };
+  const calls: { connection: string; path: string; json: unknown }[] = [];
+  const panels: Placement[] = [];
+  let renderPanel: ((connection: string, id: string) => Promise<Frame>) | undefined;
+  let allow = true;
+  let policy: Setup | undefined;
+  const workById = new Map([[caseId, work]]);
+  const call = async <T>(
+    _orgId: string,
+    segments: readonly string[],
+    options?: Parameters<ApiClient["supportDesk"]>[2],
+  ): Promise<T> => {
+    const connection = segments[0] ?? "";
+    const path = segments.slice(1).join("/");
+    const json = options?.json;
+    calls.push({ connection, path, json });
+    const as = <K>(v: K) => v as unknown as T;
+    if (!segments.length)
+      return as({ items: allow ? accounts : [], manage: allow, oauth: true, privateInstall: false });
+    if (!allow) throw Error("No access");
+    if (connection === "preview") {
+      policy = json as Setup;
+      return as({
+        policy,
+        workspace: "School",
+        sender: admin.name,
+        token: "approval",
+        estimated: 3,
+        since: new Date(now * 1000).toISOString(),
+      });
+    }
+    if (connection === "apply" && policy) {
+      account.revision++;
+      account.enabled = policy.enabled;
+      return as({ revision: account.revision });
+    }
+    const id = String(options?.query?.externalId ?? "");
+    const data = connection === inbox2 ? [row(caseId, "Piano class")] : rows;
+    const r = data.find((i) => i.externalId === id) ?? data[0];
+    if (!r) throw Error("No conversation");
+    switch (path) {
+      case "preferences":
+        return as([]);
+      case "panels":
+        return as([...panels]);
+      case "panels/open":
+        if (!renderPanel) throw new Error("No fixture");
+        return as(await renderPanel(connection, id));
+      case "panels/activity":
+      case "history":
+        return as([]);
+      case "queue":
+        return as({ items: structuredClone(data), next: null, asOf: account.lastSuccess, stale: false });
+      case "current":
+        return as({ externalId: r.externalId, version: r.version });
+      case "detail": {
+        const details: Details = {
+          ...r,
+          attributes: { subject: "Education" },
+          tags: [{ id: "1", name: "Class" }],
+          contacts: ["99"],
+          url: "https://app.intercom.com/conversation/" + id,
+          related: [],
+          history: [],
+        };
+        return as({
+          details,
+          count: 1,
+          next: null,
+          parts: [
+            {
+              id: "p1",
+              at: now,
+              changed: now,
+              redacted: false,
+              type: "comment",
+              role: "user",
+              authorId: "99",
+              author: r.customer,
+              body: connection === inbox2 ? "Play the next song" : r.preview,
+              ai: false,
+              translations: {},
+              attachments: [],
+            },
+          ],
+        });
+      }
+      case "work": {
+        const current = workById.get(id) ?? { own: [], chat: [], before: null };
+        workById.set(id, current);
+        if (!json) return as({ ...current });
+        const action = json as { kind: string; mode: string; text: string; id: string };
+        if (action.kind === "draft") {
+          const revision = crypto.randomUUID();
+          current.own = current.own.filter((v) => !(v.kind === "draft" && v.key === action.mode));
+          current.own.push({
+            kind: "draft",
+            key: action.mode,
+            data: { text: action.text, revision, version: r.version },
+            actor: ADA_ID,
+            at: new Date(now * 1000).toISOString(),
+          });
+          return as({ saved: true, revision });
+        }
+        if (action.kind === "chat") {
+          current.chat = [
+            ...current.chat,
+            {
+              id: action.id,
+              actor: ADA_ID,
+              at: new Date(now * 1000).toISOString(),
+              text: { text: action.text, mentions: [] },
+            },
+          ];
+          return as({ saved: true, id: action.id });
+        }
+        return as({ saved: true });
+      }
+      case "resources":
+        return as({ state: "ready", value: [{ id: "4", name: "Greeting", body: "Thank you for asking!" }] });
+      case "contact":
+        return as({
+          card: { state: "ready", value: { name: "Jas Student", externalId: "99", tags: [] } },
+          segments: null,
+          notes: null,
+        });
+      case "links":
+        return as({ links: [], destinations: [] });
+      case "read":
+        return as({ saved: true });
+      case "assistant":
+        return as({
+          name: "Guide",
+          task: "draft",
+          text: "Here is how to find your receipt.",
+          events: 1,
+          clipped: false,
+        });
+      case "review": {
+        const value = json as Intent;
+        if (value.externalId === "300") throw Error("Changed");
+        return as({
+          ...value,
+          workspace: "School",
+          sender: "Mira",
+          senderId: "6",
+          shared: false,
+          contacts: ["Jas"],
+          title: shipment,
+          channel: "chat",
+          audience: value.action.kind === "reply" ? "customer" : value.action.kind === "note" ? "intercom" : "workflow",
+          confirmation: "approval",
+        });
+      }
+      case "execute": {
+        const { request, confirmation } = json as { request: Intent; confirmation: string };
+        if (confirmation !== "approval") throw Error("Not reviewed");
+        return as({ state: "done", externalId: request.externalId, id: request.id, action: request.action.kind });
+      }
+      case "health":
+        return as({
+          failed: [],
+          pending: 0,
+          code: null,
+          lastSuccess: account.lastSuccess,
+          retry: null,
+          watermark: null,
+        });
+      case "interfaces":
+        return as({ sources: [], installed: [] });
+      case "workload":
+        return as({ asOf: account.lastSuccess, rows: [] });
+      default:
+        throw Error("Missing fixture " + path);
+    }
+  };
+  api.supportDesk = call;
+  return {
+    calls,
+    rows,
+    panel(load: NonNullable<typeof renderPanel>) {
+      panels.push({
+        id: "sample",
+        name: "Receipts",
+        entry: "receipt_summary",
+        revision: 1,
+        order: 0,
+        height: 200,
+        collapsed: false,
+        load: "onOpen",
+        tools: [{ name: "receipt_summary", mode: "read", fields: ["receipt"] }],
+      });
+      renderPanel = load;
+    },
+    account,
+    work,
+    revoke: () => {
+      allow = false;
+    },
+  };
+}

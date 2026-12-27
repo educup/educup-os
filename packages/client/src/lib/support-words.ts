@@ -370,6 +370,55 @@ const words = {
   saveChanges: ["Save changes", "Guardar cambios", "Salvar alterações"],
   add: ["Add", "Añadir", "Adicionar"],
   time: ["Time", "Hora", "Hora"],
+  openExternal: ["Open in Intercom", "Abrir en Intercom", "Abrir no Intercom"],
+  resource: ["Open resource", "Abrir recurso", "Abrir recurso"],
+  approvedData: ["Approved data", "Datos permitidos", "Dados permitidos"],
+  eraseHint: [
+    "This removes the connection, credentials and local case history. It leaves Intercom unchanged.",
+    "Se eliminarán la conexión, las credenciales y el historial local. Intercom quedará intacto.",
+    "Remove a conexão, as credenciais e o histórico local. O Intercom ficará intacto.",
+  ],
+  personalHint: [
+    "Connect your own Intercom inbox seat to sign replies.",
+    "Conecta tu cuenta de Intercom con acceso a la bandeja para firmar las respuestas.",
+    "Conecte a sua conta com acesso à caixa do Intercom para assinar respostas.",
+  ],
+  reviewPanel: [
+    "Select a read tool and map its inputs. After saving, enable this interface under Access.",
+    "Selecciona una herramienta de lectura y asigna sus entradas. Al guardar, habilita la interfaz en Acceso.",
+    "Escolha uma ferramenta de leitura e mapeie as entradas. Depois de salvar, ative a interface em Acesso.",
+  ],
+  permissionHint: [
+    "Only selected queues and fields are visible. Selecting roles adds a membership requirement.",
+    "Solo se verán las colas y los campos seleccionados. Elegir roles exige también pertenecer a uno de ellos.",
+    "Apenas filas e campos selecionados serão visíveis. Selecionar funções exige ter uma delas.",
+  ],
+  senderHint: [
+    "Every reviewed change will use the same verified Intercom sender.",
+    "Cada cambio revisado usará el mismo remitente verificado de Intercom.",
+    "Cada alteração revisada usará o mesmo remetente verificado do Intercom.",
+  ],
+  nextAttempt: ["Next attempt", "Próximo intento", "Próxima tentativa"],
+  retryHint: [
+    "This retries synchronization only. It will never resend a message.",
+    "Solo reintenta la sincronización. Nunca vuelve a enviar un mensaje.",
+    "Tenta sincronizar de novo. Nunca reenvia uma mensagem.",
+  ],
+  caseHistory: ["Case history", "Historial del caso", "Histórico do caso"],
+  panelContext: [
+    "The agent will receive customer-visible text. A proposal still needs independent review.",
+    "El agente recibirá el texto visible para el cliente. La propuesta necesita una revisión independiente.",
+    "O agente receberá o texto visível para o cliente. A proposta requer revisão independente.",
+  ],
+  disabled: ["Disabled", "Desactivado", "Desativado"],
+  toolChange: ["Review mapping", "Revisar asignación", "Revisar mapeamento"],
+  yes: ["Yes", "Sí", "Sim"],
+  no: ["No", "No", "Não"],
+  addAccount: ["Connect another workspace", "Conectar otro espacio", "Conectar outro espaço"],
+  unknown: ["Unknown", "Desconocido", "Desconhecido"],
+  contactNotes: ["Contact notes", "Notas del contacto", "Notas do contato"],
+  home: ["Back to Support", "Volver a Soporte", "Voltar ao Suporte"],
+  refreshCase: ["Refresh conversation", "Actualizar conversación", "Atualizar conversa"],
 } as const;
 export type Word = keyof typeof words;
 export function supportText(locale: string) {

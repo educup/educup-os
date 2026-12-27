@@ -156,7 +156,6 @@ export async function localWork(deps: SupportDeps, s: Target, before?: string) {
 
 export async function updateWork(deps: SupportDeps, s: Target, input: unknown) {
   const a = parse(effect, input);
-  const pubsub = deps.pubsub;
   const after: Array<(deps: SupportDeps) => Promise<void>> = [];
   const result = await deps.db.transaction(async (tx) => {
     // Keep concurrent drafts, chat IDs, and version checks consistent across tabs.
@@ -267,6 +266,6 @@ export async function updateWork(deps: SupportDeps, s: Target, input: unknown) {
     return { saved: true, revision: a.kind === "draft" ? revision : null };
   });
   await Promise.allSettled(after.map((fn) => fn(deps)));
-  if (a.kind === "chat" || a.kind === "presence") await committed(deps, s);
+  if (a.kind === "chat" || a.kind === "presence") await committed(deps, s, [], "support.work.changed");
   return result;
 }

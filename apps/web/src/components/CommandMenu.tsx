@@ -198,6 +198,7 @@ function Palette({ onOpenChange, onNewChannel }: { onOpenChange: (open: boolean)
       { key: "agents", to: "/org/$orgId/agents", icon: "agent", label: t("shell.agents") },
       { key: "team", to: "/org/$orgId/team", icon: "members", label: t("shell.team") },
       // Skills is a page of its own (ADR 0020, amendment of 2026-11-25), no longer a settings section to find here.
+      { key: "support", to: "/org/$orgId/support", icon: "inbox", label: t("supportInbox.title") },
       { key: "skills", to: "/org/$orgId/skills", icon: "bolt", label: t("shell.skills") },
       { key: "members", to: "/org/$orgId/members", icon: "members", label: t("settings.section.membersPersonal") },
       { key: "search", to: "/org/$orgId/search", icon: "search", label: t("shell.searchWorkspace") },

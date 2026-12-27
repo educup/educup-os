@@ -9812,6 +9812,9 @@ export interface NotificationActor {
 
 /** Where it lives: only the relevant ids are set. */
 export interface NotificationSource {
+  supportConnection?: string;
+  supportCase?: string;
+  supportVersion?: number;
   /** The channel, separate from label which can be replaced with a thread title. */
   channelName?: string;
   channelId?: string;

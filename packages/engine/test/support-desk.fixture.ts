@@ -71,7 +71,17 @@ export function intercomFixture() {
   ];
   const writes: { path: string; body: Record<string, unknown> }[] = [];
   const parts: Record<string, unknown>[] = [];
+  const customer = {
+    id: "42",
+    name: "Customer",
+    email: "case@example.com",
+    phone: "hidden",
+    external_id: "person-42",
+    updated_at: now,
+  };
+  const linked: { type: string; id: string }[] = [];
   const options = {
+    repeatLast: false,
     lost: false,
     limit: false,
     details: false,
@@ -117,15 +127,38 @@ export function intercomFixture() {
     }
     if (path === "/tickets/search") return Response.json({ tickets, pages: {} });
     if (path === "/contacts/42" && options.contact404) return new Response(null, { status: 404 });
-    if (path === "/contacts/42")
-      return Response.json({
-        id: "42",
-        name: "Customer",
-        email: "case@example.com",
-        phone: "hidden",
-        external_id: "person-42",
-        updated_at: now,
-      });
+    if (path === "/contacts/42") {
+      if (init.method === "PUT") {
+        writes.push({ path, body });
+        Object.assign(customer, body);
+        customer.updated_at++;
+      }
+      return Response.json(customer);
+    }
+    if (path === "/messages" && init.method === "POST") {
+      writes.push({ path, body });
+      return Response.json({ id: "900" });
+    }
+    if ((path === "/tickets" || path === "/conversations/101/convert") && init.method === "POST") {
+      writes.push({ path, body });
+      const template = tickets[0];
+      if (!template) throw Error("Missing ticket");
+      const ticket = {
+        ...template,
+        id: String(500 + tickets.length),
+        ticket_type: { id: body.ticket_type_id, name: "Ticket" },
+        ticket_attributes: body.attributes ?? body.ticket_attributes,
+      };
+      tickets.push(ticket);
+      return Response.json(ticket);
+    }
+    if (path.startsWith("/tickets/101/linked_conversations") && init.method !== "GET") {
+      writes.push({ path, body });
+      if (init.method === "DELETE") linked.length = 0;
+      else linked.push({ type: "ticket", id: "101" });
+      base.updated_at++;
+      return Response.json({ id: "101" });
+    }
     if (path === "/contacts/42/segments") return Response.json({ data: [{ id: "seg", name: "Trial" }] });
     if (path === "/contacts/42/notes") return new Response(null, { status: 403 });
     if (path === "/macros")
@@ -142,6 +175,13 @@ export function intercomFixture() {
       });
     if (path.startsWith("/tickets/")) {
       const ticket = tickets.find((t) => t.id === path.split("/")[2]);
+      if (ticket && init.method === "PUT") {
+        writes.push({ path, body });
+        if (body.ticket_state_id) ticket.ticket_state.id = body.ticket_state_id;
+        if (body.assignee_id) ticket.admin_assignee_id = Number(body.assignee_id);
+        Object.assign(ticket.ticket_attributes, body.ticket_attributes);
+        ticket.updated_at++;
+      }
       if (ticket) return Response.json(ticket);
     }
     const c = conversations.find((c) => c.id === path.split("/")[2]);
@@ -152,7 +192,11 @@ export function intercomFixture() {
         return new Response(null, { status: 422 });
       }
       writes.push({ path, body });
-      if (path.endsWith("/reply")) {
+      if (path.endsWith("/tags")) c.tags = { tags: [...c.tags.tags, { id: body.id, name: "Added" }] };
+      if (init.method === "DELETE" && path.includes("/tags/"))
+        c.tags = { tags: c.tags.tags.filter((t) => t.id !== path.split("/").at(-1)) };
+      if (init.method === "PUT") Object.assign(c, body);
+      if (path.endsWith("/reply") && !options.repeatLast) {
         const attachments = (body.attachment_files ?? []).map((f: { name: string; content_type: string }) => ({
           name: f.name,
           url: "https://example.com/attachment",
@@ -171,7 +215,10 @@ export function intercomFixture() {
       if (body.message_type === "close") c.state = "closed";
       if (body.message_type === "open") c.state = "open";
       if (body.message_type === "snoozed") Object.assign(c, { state: "snoozed", snoozed_until: body.snoozed_until });
-      if (body.message_type === "assignment") c.admin_assignee_id = Number(body.assignee_id);
+      if (body.message_type === "assignment") {
+        if (body.type === "team") c.team_assignee_id = Number(body.assignee_id);
+        else c.admin_assignee_id = Number(body.assignee_id);
+      }
       c.updated_at++;
       if (options.lost) throw new Error("Response lost");
     }
@@ -187,8 +234,9 @@ export function intercomFixture() {
       : parts;
     return Response.json({
       ...c,
+      linked_objects: { data: linked },
       conversation_parts: {
-        conversation_parts: full.slice((page - 1) * 100, page * 100),
+        conversation_parts: init.method === "GET" ? full.slice((page - 1) * 100, page * 100) : full.slice(-100),
         total_count: full.length,
         pages: { next: page * 100 < full.length ? { page: page + 1 } : null },
       },

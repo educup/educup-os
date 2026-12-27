@@ -725,6 +725,8 @@ async function sentMediaOf(
  * Ids only, as strings: never a label or a snippet, which the visible text already carries.
  */
 export const PUSH_PLACE_KEYS = [
+  "supportConnection",
+  "supportCase",
   "channelId",
   "threadId",
   "messageId",

@@ -267,9 +267,13 @@ export function useReview(api: DeskApi, scope: string) {
     show(null);
     wait(false);
   }, []);
+  const previousScope = useRef(scope);
   useEffect(() => {
-    cancel();
-    report([]);
+    if (previousScope.current !== scope) {
+      previousScope.current = scope;
+      cancel();
+      report([]);
+    }
     return () => running.current?.abort();
   }, [scope, cancel]);
   const prepare = async (targets: Target[], action: Action) => {

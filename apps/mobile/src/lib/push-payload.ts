@@ -17,6 +17,8 @@ const FIELDS = [
   "threadId",
   "messageId",
   "dmId",
+  "supportCase",
+  "supportConnection",
   "approvalId",
   "missionId",
   // An agent's browser handoff (ADR 0040): opens its live view.

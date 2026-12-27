@@ -120,6 +120,15 @@ function readOpenData(raw) {
   if (typeof raw.kind === "string" && /^[a-z_]{1,40}$/.test(raw.kind)) data.kind = raw.kind;
   for (const key of PLACE_KEYS) if (isId(raw[key])) data[key] = raw[key];
   // Whose it is: a browser signed in with several accounts opens it as theirs (`?as=`, apps/web/src/lib/accounts.ts).
+  if (
+    data.kind === "alert" &&
+    isId(raw.supportConnection) &&
+    typeof raw.supportCase === "string" &&
+    /^(?:ticket:)?[a-z0-9_-]{1,120}$/i.test(raw.supportCase)
+  ) {
+    data.supportConnection = raw.supportConnection;
+    data.supportCase = raw.supportCase;
+  }
   if (isId(raw.user)) data.user = raw.user;
   return data;
 }

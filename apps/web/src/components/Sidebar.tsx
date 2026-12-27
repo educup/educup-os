@@ -3820,6 +3820,9 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
       <MenuItem icon="members" onSelect={settings("members")}>
         {t("shell.members")}
       </MenuItem>
+      <MenuItem icon="inbox" onSelect={() => void navigate({ to: "/org/$orgId/support", params: { orgId: org.id } })}>
+        {t("supportInbox.title")}
+      </MenuItem>
       <MenuItem icon="apps" onSelect={settings("connectors")}>
         {t("settings.section.connectors")}
       </MenuItem>

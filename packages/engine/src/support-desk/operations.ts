@@ -1,7 +1,7 @@
-import { and, desc, eq, inArray, lte, or, sql } from "@agenteschat/db";
+import { and, desc, eq, inArray, lte, sql, type Transaction } from "@agenteschat/db";
 import { z } from "zod";
 import { ConflictError, ForbiddenError } from "../errors";
-import { type Action, grantFor, type Intent, normalizedIntent, providerAction } from "./actions";
+import { type Action, command, grantFor, type Intent, normalizedIntent, providerAction } from "./actions";
 import { caseId, caseParts, contact, itemPath, type Subject, stamp, subject } from "./normalize";
 import {
   type Actor,
@@ -57,6 +57,27 @@ const digest = (s: Actor, input: Intent, identity: string) =>
 function allowed(policy: { grants: readonly string[] }, a: Action, bulk: boolean) {
   if ((bulk && !policy.grants.includes("bulk")) || (contactGrant(a) && !policy.grants.includes("contacts")))
     throw new ForbiddenError();
+}
+// Contact changes, new tickets and manual reconciliations can finish without
+// changing Intercom's conversation version. Fence reviews against the last
+// receipt too. Panel and escalation receipts have their own approval paths.
+const providerActions = command.options.map((v) => v.shape.kind.value);
+async function lastWrite(db: SupportDeps["db"] | Transaction, s: Target) {
+  const [r] = await db
+    .select({ id: operations.id })
+    .from(operations)
+    .where(
+      and(
+        scoped(operations, s),
+        eq(operations.externalId, s.externalId),
+        eq(operations.observedVersion, s.version),
+        eq(operations.state, "done"),
+        inArray(operations.action, providerActions),
+      ),
+    )
+    .orderBy(desc(operations.createdAt), desc(operations.id))
+    .limit(1);
+  return r?.id ?? null;
 }
 async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
   const a = input.action;
@@ -125,11 +146,13 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
   }
   const request = providerAction(input, item, me.id, dir, settings);
   const fingerprint = digest(s, input, me.id);
+  const predecessor = await lastWrite(deps.db, target);
   const binding = hash(
     JSON.stringify([
       input.id,
       s.userId,
       fingerprint,
+      predecessor,
       entry.revision,
       auth.owner,
       auth.version,
@@ -151,7 +174,9 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
     me,
     item,
     fingerprint,
+    predecessor,
     binding,
+    previousAck: a.kind === "reply" || a.kind === "note" ? keyOf(partAck(raw, me.id, a)?.id) : null,
     startedAt: Date.now(),
     view: {
       id: input.id,
@@ -280,12 +305,28 @@ async function observe(deps: SupportDeps, p: Awaited<ReturnType<typeof prepare>>
   await refreshRecord(deps, p.entry, current.kind, raw, false);
   if (a.kind === "reply" || a.kind === "note") {
     const ack = partAck(result, p.me.id, a);
-    const found = partAck(raw, p.me.id, a);
     const partId = keyOf(ack?.id);
+    let found = partAck(raw, p.me.id, a);
+    // Some inboxes return the oldest page first. Re-read at most one extra page, using
+    // the original account and case. Never interpret a prior identical message as this send.
+    const count = object(object(raw).conversation_parts).total_count;
+    const last = typeof count === "number" ? Math.ceil(count / 100) : 0;
+    if (current.kind === "conversation" && partId && last > 1 && last <= 100000 && keyOf(found?.id) !== partId) {
+      const tail = await p.api(itemPath(input.externalId, last));
+      const end = subject("conversation", tail);
+      if (caseId(end) !== input.externalId || end.queueId !== current.queueId || end.updated !== current.updated)
+        throw stale();
+      found = partAck(tail, p.me.id, a);
+    }
     return {
       providerId: partId,
       verified:
         !!partId &&
+        partId !== p.previousAck &&
+        (current.kind !== "conversation" ||
+          current.partCount === null ||
+          p.item.partCount === null ||
+          current.partCount > p.item.partCount) &&
         keyOf(found?.id) === partId &&
         typeof found?.created_at === "number" &&
         found.created_at >= Math.floor(p.startedAt / 1000) - 2,
@@ -337,14 +378,12 @@ export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown
         and(
           scoped(operations, s),
           eq(operations.externalId, input.externalId),
-          or(
-            inArray(operations.state, ["sending", "uncertain"]),
-            and(eq(operations.observedVersion, input.version), eq(operations.state, "done")),
-          ),
+          inArray(operations.action, providerActions),
+          inArray(operations.state, ["sending", "uncertain"]),
         ),
       )
       .limit(1);
-    if (conflict)
+    if (conflict || (await lastWrite(tx, target)) !== p.predecessor)
       throw new ConflictError("Another operator acted or delivery needs verification. Review the case history.");
     await tx.insert(operations).values({
       ...accountKey(s),
@@ -437,7 +476,7 @@ export async function operationHistory(deps: SupportDeps, s: Target) {
  * changes only the receipt. There is no automatic re-send, including after a restart. */
 export async function reconcileOperation(deps: SupportDeps, s: Target, id: string, confirmed: boolean) {
   return deps.db.transaction(async (tx) => {
-    const { item } = await authorizeCase(tx, s);
+    await authorizeCase(tx, s);
     const [existing] = await tx
       .select()
       .from(operations)
