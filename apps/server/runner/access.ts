@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -13,6 +13,7 @@ import {
 } from "@agenteschat/adapters/machine-protocol";
 import type { ControlAccessRequest, ControlErrorCode } from "@agenteschat/adapters/runner-control";
 import { isAccentHex } from "@agenteschat/tokens/accent";
+import { canonicalFolder } from "./canonical-folder";
 import { expandHome } from "./config";
 import { isInside } from "./paths";
 
@@ -153,7 +154,7 @@ export function checkFolder(
   const abs = expandHome(input.trim());
   let real: string;
   try {
-    real = realpathSync(abs);
+    real = canonicalFolder(abs);
   } catch {
     throw new ControlError("invalid_path", `${abs} doesn't exist`);
   }
@@ -277,14 +278,14 @@ export async function realFoldersFor(access: RunnerAccess, agentId: string | und
 export function allowedFor(access: RunnerAccess, agentId: string, target: string): boolean {
   let real = path.resolve(target);
   try {
-    real = realpathSync(real);
+    real = canonicalFolder(real);
   } catch {
     // not there yet: compared as given
   }
   return foldersFor(access, agentId).some((f) => {
     let root = f;
     try {
-      root = realpathSync(f);
+      root = canonicalFolder(f);
     } catch {}
     return isInside(root, real) || isInside(f, path.resolve(target));
   });
