@@ -10,6 +10,8 @@ import { Glob } from "bun";
  * by themselves, and new shared reads go through them.
  */
 const REVIEWED: Record<string, string> = {
+  "packages/engine/src/configuration/local.ts verifiedListings":
+    "the runner probe and reconciliation are skipped inside a transaction (inTransaction)",
   "packages/engine/src/authority.ts walking": "inside a transaction each walk is its own (`inTransaction`)",
   "packages/engine/src/router-plan.ts fallbackOf": "kept by the handle that reads: a transaction's is its own",
   "packages/engine/src/web-push.ts loading": "a push's own send and a route, outside any transaction",

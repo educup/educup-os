@@ -13611,6 +13611,7 @@ export const ptBR = {
     },
   },
   skills: {
+    configurationSources: "Fontes de configuração",
     installStep: { fetching: "Baixando a skill…", reading: "Lendo os arquivos…", saving: "Salvando na biblioteca…" },
     title: "Skills",
     install: "Instalar skill",

@@ -13,6 +13,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { ConfigurationLauncher } from "@/components/skills/ConfigurationLauncher";
 import { SkillMark, skillLine, skillTitle } from "@/components/skills/common";
 import { useAgo } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -107,6 +108,7 @@ export function SkillsCard() {
           )
         }
       />
+      {editable && <ConfigurationLauncher agentId={agent.id} />}
       {skills.isLoading ? (
         <LoadingList count={3} avatar={false} />
       ) : skills.isError && !skills.data ? (

@@ -284,6 +284,7 @@ export type OAuthApps = Record<
 
 /** What's stored (encrypted) for a connection. Never returned by any API. */
 export interface ConnectionSecret {
+  configurationVault?: import("../configuration/remote").VaultLink;
   accessToken?: string;
   refreshToken?: string;
   apiKey?: string;
@@ -1516,6 +1517,11 @@ export async function connectionHeaders(deps: ConnectorDeps, c: ConnectorConnect
 async function headersAndSignIn(deps: ConnectorDeps, c: ConnectorConnection) {
   if (c.machineId) throw new ForbiddenError("Computer apps are only available through the runner");
   const { secret, sealed } = await connectionSignIn(deps, c);
+  if (secret?.configurationVault)
+    return {
+      headers: await (await import("../configuration/remote")).configurationHeaders(deps, c, secret.configurationVault),
+      sealed,
+    };
   return { headers: secret ? secretHeaders(secret, c.serverUrl) : {}, sealed };
 }
 

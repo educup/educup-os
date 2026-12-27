@@ -1672,6 +1672,7 @@ async function takeOut(
       // No agent goes on reading or sending in their name: their mailboxes leave every agent, and what waits to run there doesn't.
       await dropMailOfOwner(tx, orgId, targetUserId, actorId);
       // Their personal connections go with them (ADR 0099 addendum).
+      await (await import("./configuration/removal")).dropMemberConfiguration(tx, orgId, targetUserId);
       await dropPersonalConnections(tx, orgId, targetUserId, actorId);
       // Their place on the workspace's computer for the right hand goes too (ADR 0175): coming back starts a new one.
       await removeSeat(tx, orgId, targetUserId);
@@ -1844,6 +1845,7 @@ export async function deleteAccount(
       await dropAssignee(tx, m.orgId, { type: "person", id: userId });
       await dropMailOfOwner(tx, m.orgId, userId, userId);
       // Before the user row: the foreign key would delete their connections with no audit and no adapter forget.
+      await (await import("./configuration/removal")).dropMemberConfiguration(tx, m.orgId, userId);
       await dropPersonalConnections(tx, m.orgId, userId, userId);
       await removeSeat(tx, m.orgId, userId);
       mailActions.push(...(await cancelMailboxApprovals(tx, m.orgId, userId, userId)));

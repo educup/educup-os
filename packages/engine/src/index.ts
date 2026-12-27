@@ -159,6 +159,7 @@ export * from "./computer-queue";
 export * from "./computer-turn-permissions";
 export * from "./confidential";
 export * from "./confidential-prune";
+export * as configuration from "./configuration";
 export * from "./connector-triggers";
 export * from "./connector-usage";
 export * from "./connectors/catalog";

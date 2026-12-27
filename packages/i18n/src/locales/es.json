@@ -12728,6 +12728,7 @@
     }
   },
   "skills": {
+    "configurationSources": "Fuentes de configuración",
     "installStep": {
       "fetching": "Descargando la habilidad…",
       "reading": "Leyendo los archivos…",

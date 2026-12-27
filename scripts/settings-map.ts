@@ -142,6 +142,8 @@ const OUTSIDE = new Set([
   "components/Forum.tsx#Controls",
   "components/RoutineScript.tsx",
   "components/missions/MissionSettings.tsx",
+  // Dynamic controls for a selected source in the Skills library, shared with the native client.
+  "components/skills/ConfigurationDialog.tsx#Control",
   "components/new-agent/NewAgentDialog.tsx",
   "components/usage/SendPicture.tsx",
   "pages/ConnectPage.tsx",

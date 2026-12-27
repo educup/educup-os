@@ -101,6 +101,7 @@ import { useKeptText } from "../shared/kept-text";
 import { goBack, successHaptic } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { TextArea } from "../shared/TextArea";
+import { ConfigurationScreen } from "./ConfigurationScreen";
 import { useStepText } from "./hooks";
 import { installFor } from "./install-from-card";
 import { isGithubSkillLink, SKILLS_INLINE, searchSkills, skillLine, skillSourceKey } from "./logic";
@@ -136,7 +137,8 @@ function useSkillScopes(orgId: string) {
  * bar's "+", a search first once the library is long. Who manages agents also sees others' personal skills under the
  * team's, name and person only, each taken out with its row's ×.
  */
-export function SkillsScreen() {
+export function SkillsScreen({ configurationAgent }: { configurationAgent?: string } = {}) {
+  const [showSources, setShowSources] = useState(!!configurationAgent);
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const admin = can(org, "manage_agents");
@@ -171,6 +173,14 @@ export function SkillsScreen() {
     });
   // The search shows by the whole library's size, not the shown scope's, so switching Equipe | Pessoal never moves it.
   const searchable = team.length + mine.length > SKILLS_INLINE;
+  if (showSources)
+    return (
+      <ConfigurationScreen
+        close={() => (configurationAgent ? goBack() : setShowSources(false))}
+        agentId={configurationAgent}
+        scope={admin && scope === "team" && !configurationAgent ? "workspace" : "personal"}
+      />
+    );
   return (
     <SettingsPage
       title={t("skills.title")}
@@ -207,6 +217,10 @@ export function SkillsScreen() {
           />
         </View>
       ) : null}
+      <GroupedList>
+        <GroupedRow label={t("skills.configurationSources")} icon="book" chevron onPress={() => setShowSources(true)} />
+      </GroupedList>
+      <Gap />
       {/* Why there is nothing to do here, in the footer's column under it (an icon's note started elsewhere). */}
       {!mayInstall && none ? (
         <GroupedFooter>{t("settings.readOnly")}</GroupedFooter>

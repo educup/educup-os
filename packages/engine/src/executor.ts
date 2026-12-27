@@ -776,6 +776,8 @@ const UNCOUNTED_TOOLS = `^(${REACT_TOOL}|${SAY_NOW_TOOL}|${ON_DEMAND_FIND}|${ON_
  * Brains (`brains/*`) only think: one turn in, neutral events out.
  */
 export interface EngineDeps {
+  configurationHub?: MachineCaller;
+  configurationBlobs?: import("@agenteschat/adapters").BlobStoreResolver;
   db: Database;
   /** Calls with agents (ADR 0298), when the voice service is set: a run for work asked out loud speaks its answer. */
   calls?: CallsEngine;
@@ -4142,7 +4144,27 @@ async function executeRunInner(
             const capabilities = [can, browsers, personalBrowserHint, repositories, serverNotes]
               .filter(Boolean)
               .join("\n\n");
-            return { capabilities, skills, work, choices, sayNow, voice };
+            const configured =
+              deps.configurationBlobs && !appRun && !stranger
+                ? await (await import("./configuration/runtime"))
+                    .configurationPrompt(
+                      { db, blobs: deps.configurationBlobs, hub: deps.configurationHub },
+                      { orgId: run.orgId, agentId: run.agentId, runId: run.id },
+                      tools.some((t) => t.name === "load_skill"),
+                      new Set(granted.map((t) => t.name)),
+                      skills.map((s) => s.name),
+                    )
+                    .catch(() => null)
+                : null;
+            return {
+              capabilities,
+              skills: configured ? [...skills, ...configured.skills] : skills,
+              guidance: configured?.guidance,
+              work,
+              choices,
+              sayNow,
+              voice,
+            };
           },
         ),
         seat,

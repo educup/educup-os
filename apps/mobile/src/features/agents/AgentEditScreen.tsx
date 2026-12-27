@@ -387,6 +387,19 @@ export function AgentEditScreen({ id }: { id: string }) {
         </>
       )}
 
+      {admin || personalAgent ? (
+        <>
+          <Gap />
+          <GroupedList>
+            <GroupedRow
+              label={t("skills.configurationSources")}
+              icon="book"
+              chevron
+              onPress={() => router.push({ pathname: "/settings/skills", params: { configurationAgent: id } })}
+            />
+          </GroupedList>
+        </>
+      ) : null}
       {/* A personal workspace's Advanced (ADR 0159 §3): its brakes, who it reports to, its rules, deleting it. */}
       {personal && !rightHand ? (
         <>

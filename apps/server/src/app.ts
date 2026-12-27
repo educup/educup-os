@@ -4,6 +4,7 @@ import { escapeHtml } from "@agenteschat/client/lib/text";
 import { supportChatOf } from "@agenteschat/config";
 import { queryTrace } from "@agenteschat/db";
 import {
+  configuration,
   hostLook,
   isAgentesCloud,
   MisconfiguredError,
@@ -60,6 +61,7 @@ import { channelRoutes } from "./routes/app/channels";
 import { chatRoutes } from "./routes/app/chat";
 import { codeSessionRoutes } from "./routes/app/code-sessions";
 import { codingRoutes } from "./routes/app/coding";
+import { configurationAdmin, configurationV1 } from "./routes/app/configuration";
 import { connectorRoutes } from "./routes/app/connectors";
 import { customConnectorRoutes } from "./routes/app/connectors-custom";
 import {
@@ -245,6 +247,8 @@ export function createApp(options: AppOptions) {
         resolveOn: "this server",
       });
     }
+    if (error instanceof configuration.ConfigError)
+      return c.json({ error: error.code, message: error.message, field: error.field }, error.status);
     const mapped = domainErrorResponse(error, c);
     if (mapped) return mapped;
     // The file storage failing on its own side (after the adapter's tries again) is ours to report, the person's
@@ -389,6 +393,7 @@ export function createApp(options: AppOptions) {
     mount(routineRoutes(deps));
     mount(calendarRoutes(deps));
     mount(skillRoutes(deps));
+    api.route("/app/organizations/:orgId/configuration-sources", configurationAdmin(deps));
     mount(agentImportRoutes(deps));
     mount(sandboxRoutes(deps));
     mount(machineAppRoutes(deps));
@@ -424,6 +429,7 @@ export function createApp(options: AppOptions) {
     mount(personalAgentRoutes(deps));
     registerExternalAgentSchema(api, deps);
     registerAgentHub(api, deps);
+    api.route("/v1/configuration-sources", configurationV1(deps));
     registerIntegrationApi(api, deps);
     mount(githubAppRoutes(deps));
     registerOauthRoutes(api, deps, { version, fetchDocument: options.appsFetchDocument });

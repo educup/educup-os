@@ -39,8 +39,18 @@ import { fileHeldLocked } from "./personal-agents/files";
 import { withoutTrailingSlashes } from "./url-text";
 import { besideKeys, STILLS, stillKey, videoFactsOf } from "./video-still";
 
-const { storageConfigs, storageMigrations, artifacts, artifactVersions, skillFiles, voiceClips, liveAssets, liveDocs } =
-  schema;
+const {
+  storageConfigs,
+  storageMigrations,
+  artifacts,
+  artifactVersions,
+  skillFiles,
+  configurationObjects,
+  configurationSources,
+  voiceClips,
+  liveAssets,
+  liveDocs,
+} = schema;
 
 type StorageConfigRow = typeof storageConfigs.$inferSelect;
 type MigrationRow = typeof storageMigrations.$inferSelect;
@@ -541,6 +551,24 @@ export const storedBytesQueries = (db: Executor, orgId: string, viewer?: string 
       .where(and(eq(skillFiles.orgId, orgId), isNotNull(skillFiles.blobKey))),
     db
       .select({
+        platform: sql<string>`coalesce(sum(${configurationObjects.bytes}) filter (where ${configurationObjects.storageConfigId} is null), 0)`,
+        own: sql<string>`coalesce(sum(${configurationObjects.bytes}) filter (where ${configurationObjects.storageConfigId} is not null), 0)`,
+      })
+      .from(configurationObjects)
+      .innerJoin(configurationSources, eq(configurationObjects.sourceId, configurationSources.id))
+      .where(
+        and(
+          eq(configurationObjects.orgId, orgId),
+          viewer === undefined
+            ? undefined
+            : or(
+                isNull(configurationSources.ownerUserId),
+                viewer ? eq(configurationSources.ownerUserId, viewer) : undefined,
+              ),
+        ),
+      ),
+    db
+      .select({
         platform: sql<string>`coalesce(sum(${voiceClips.size}) filter (where ${voiceClips.storageConfigId} is null), 0)`,
         own: sql<string>`coalesce(sum(${voiceClips.size}) filter (where ${voiceClips.storageConfigId} is not null), 0)`,
       })
@@ -618,6 +646,10 @@ export async function instanceStoredBytes(db: Database): Promise<InstanceStoredB
         select ${artifactVersions.orgId} as org_id, ${artifactVersions.size} as bytes from ${artifactVersions}
           ${kept(artifactVersions.orgId, artifactVersions.artifactId)}
           where ${artifactVersions.storageConfigId} is null
+        union all
+        select ${configurationObjects.orgId}, ${configurationObjects.bytes} from ${configurationObjects}
+          join ${configurationSources} on ${configurationSources.id} = ${configurationObjects.sourceId}
+          where ${configurationObjects.storageConfigId} is null and ${configurationSources.ownerUserId} is null
         union all
         select ${skillFiles.orgId}, ${skillFiles.size} from ${skillFiles}
           where ${skillFiles.storageConfigId} is null and ${skillFiles.blobKey} is not null

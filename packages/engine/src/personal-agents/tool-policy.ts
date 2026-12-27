@@ -51,6 +51,7 @@ const READ = [
   "list_routines",
   "list_tasks",
   "load_skill",
+  "ask_configuration_read",
   "notebook_read",
   "pass",
   "product_help",
@@ -153,6 +154,9 @@ const AUDIENCE_AWARE = [
   // (`saveOnComputer`, `fencedHostWrite`, `computerWriteRefusal`), a text read writes nothing. `review_media` names the
   // computer's readers (`computerWriteReaders`) only for a Drive file (`artifact_id`); a path there is read in place.
   "read_skill_file",
+  // Pinned to the owner’s approved endpoint and fenced again at dispatch.
+  "use_configuration_tool",
+  "ask_configuration_tool",
   "review_media",
   "wait_for_code",
 ] as const;

@@ -14090,6 +14090,7 @@ export const en = {
     },
   },
   skills: {
+    configurationSources: "Configuration sources",
     installStep: {
       fetching: "Downloading the skill…",
       reading: "Reading the files…",

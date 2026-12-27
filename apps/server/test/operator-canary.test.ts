@@ -138,6 +138,8 @@ const KEPT: Record<string, string[]> = {
   composio_usage_days: ["toolkit", "action"],
   // A connection is the service it is of, what its workspace named it, its state and its last error's start.
   connector_connections: ["connector", "label", "auth_type", "status", "last_error"],
+  // The source scope is a server enum fixed by an ownership check. Its name, secret and policy keep their tripwires.
+  configuration_sources: ["scope"],
   mail_accounts: ["provider", "via", "preset", "label", "status", "last_error"],
   db_connections: ["label", "status", "last_error"],
   // Why an external agent was woken (ADR 0281 §2): a kind the server writes, held to its values by a check.
@@ -489,6 +491,25 @@ beforeAll(async () => {
     .from(schema.users)
     .where(eq(schema.users.email, "owner@acme.test"));
   const ownerId = user?.id ?? "";
+  const sourceId = crypto.randomUUID();
+  await db.insert(schema.configurationSources).values({
+    id: sourceId,
+    orgId,
+    ownerUserId: ownerId,
+    createdByUserId: ownerId,
+    name: "tripwire-private-source",
+    scope: "personal",
+    tokenHash: "tripwire-source-token",
+    policy: { label: "tripwire-policy" },
+  });
+  await db.insert(schema.configurationObjects).values({
+    orgId,
+    sourceId,
+    digest: "tripwire-digest",
+    bytes: 23,
+    blobKey: "tripwire-configuration-package",
+    metadata: { name: "tripwire-skill" },
+  });
   const soon = new Date(Date.now() + 3600_000);
   await db.update(schema.organizations).set({ context: "tripwire context" }).where(eq(schema.organizations.id, orgId));
   await db.insert(schema.contextItems).values({

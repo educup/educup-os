@@ -470,7 +470,7 @@ export function useConnectActions() {
   };
 
   const busy = start.isPending || complete.isPending || withKey.isPending || connect.isPending || installer.busy;
-  return { busy, signIn, signInWithKey, byAddress, installApp, meetingGoogle };
+  return { busy, signIn, signInWith, signInWithKey, byAddress, installApp, meetingGoogle };
 }
 
 /**

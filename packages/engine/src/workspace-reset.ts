@@ -145,6 +145,7 @@ export const RESET_KEEPS_JOBS = [
   "machine.down_notice",
   "machine.wake_overdue",
   "storage.migrate",
+  "user.files.purge",
   "feedback.send",
 ] as const;
 
@@ -333,6 +334,12 @@ export const RESET_ERASES = [
   "run_tool_tokens",
   "search_documents",
   "secret_requests",
+  "configuration_bindings",
+  "configuration_revisions",
+  "configuration_resources",
+  "configuration_plans",
+  "configuration_objects",
+  "configuration_sources",
   "skill_files",
   "skill_uses",
   "skills",
@@ -366,6 +373,7 @@ export const RESET_STORED_FILES = [
   "call_recordings",
   "live_assets",
   "voice_clips",
+  "configuration_objects",
   "skill_files",
   "machine_file_pulls",
   "file_uploads",

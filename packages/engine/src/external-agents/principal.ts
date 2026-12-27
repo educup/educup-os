@@ -1,4 +1,4 @@
-import { and, type Database, eq, isNull, lt, or, schema } from "@agenteschat/db";
+import { and, type Database, eq, isNull, lt, or, schema, sql } from "@agenteschat/db";
 import type { AppScope } from "../apps/urls";
 import { sha256 } from "../crypto";
 import { getMembership } from "../organizations";
@@ -14,6 +14,7 @@ const { agents, externalAgents, organizations } = schema;
 export interface ExternalAgentPrincipal {
   kind: "external_agent";
   /** Discovery hint only. Every call checks enrollment again. */
+  configurationEnabled?: boolean;
   hubEnabled?: boolean;
   t3?: boolean;
   orgId: string;
@@ -64,6 +65,7 @@ async function principalOf(
   const [org] = await db
     .select({
       name: organizations.name,
+      configurationEnabled: sql<boolean>`exists(select 1 from configuration_bindings b inner join configuration_sources s on b.source_id=s.id where b.agent_id=${agent.id}::uuid and b.org_id=${agent.orgId}::uuid and s.enabled and s.disconnected_at is null)`,
       hubEnabled: schema.agentHubInstallations.enabled,
       template: externalAgents.template,
       binding: schema.t3Bindings.agentId,
@@ -91,6 +93,9 @@ async function principalOf(
     orgId: agent.orgId,
     orgName: org?.name ?? "",
     ...(org?.template === "t3" || org?.binding ? { t3: true } : {}),
+    ...(org?.configurationEnabled && process.env.EDUCUP_CONFIGURATION_SOURCES !== "off"
+      ? { configurationEnabled: true }
+      : {}),
     ...(org?.hubEnabled ? { hubEnabled: true } : {}),
     agentId: agent.id,
     name: agent.name,

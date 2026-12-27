@@ -453,7 +453,22 @@ const GAP_THREADS = "not in the MCP yet: thread archive, close, move, reopen and
 const GAP_WEBHOOKS = "not in the MCP yet: incoming webhooks (GitHub, Sentry)";
 
 /** Write routes that stay in the app, with why. The `GAP_` ones are owed: the next tool actions to add. */
+const SOURCE_REVIEW =
+  "source ownership, exact revisions, enabled computers and agent access require a signed-in reviewer (ADR 0355)";
 const APP_ONLY: Record<string, string> = {
+  "POST /configuration-sources": SOURCE_REVIEW,
+  "PATCH /configuration-sources/:id": SOURCE_REVIEW,
+  "DELETE /configuration-sources/:id": SOURCE_REVIEW,
+  "POST /configuration-sources/:id/credentials": APPS_AND_TOKENS,
+  "DELETE /configuration-sources/:id/credentials": SOURCE_REVIEW,
+  "DELETE /configuration-sources/:id/plans/:plan": SOURCE_REVIEW,
+  "POST /configuration-sources/:id/review": SOURCE_REVIEW,
+  "POST /configuration-sources/:id/copy": SOURCE_REVIEW,
+  "PUT /configuration-sources/:id/copy": SOURCE_REVIEW,
+  "PUT /configuration-sources/:id/agents/:agentId": SOURCE_REVIEW,
+  "POST /configuration-sources/:id/agents/:agentId/discover/:resourceId": SOURCE_REVIEW,
+  "POST /configuration-sources/:id/connect": PROVIDER_CONSENT,
+  "POST /configuration-sources/:id/rollback": SOURCE_REVIEW,
   "POST /moderation/report": "The reporter selects the target and provides their own reason (ADR 0320)",
   "POST /moderation/block": "Only the person changes their private contact preferences (ADR 0320)",
   "POST /moderation/resolve": "An administrator reviews the report and chooses an action in the app (ADR 0320)",

@@ -5,6 +5,7 @@ import { recordAgentActions } from "./agent-actions";
 import { getAgentCached } from "./agents";
 import { sniffModelImage } from "./avatars";
 import { readsOrMayJoin } from "./channels";
+import { configuredSkill } from "./configuration/runtime";
 import { cardPlace } from "./consultations";
 import { askedFor, settleRequested } from "./context/asked";
 import { learnTrust, ownWords } from "./context/learn";
@@ -469,6 +470,9 @@ export function createSkillToolSource(
       },
       async execute(input, ctx) {
         try {
+          const synced = await configuredSkill({ ...deps, hub: deps.computer?.machines?.hub }, ctx, str(input.name));
+          if (synced !== undefined)
+            return synced === null ? notYours(ctx, str(input.name)) : { content: pageOf(synced, input) };
           const found = await skillToRead(ctx, str(input.name));
           if (!found) return notYours(ctx, str(input.name));
           const { skill } = found;
@@ -518,6 +522,14 @@ export function createSkillToolSource(
       },
       async execute(input, ctx) {
         try {
+          const synced = await configuredSkill(
+            { ...deps, hub: deps.computer?.machines?.hub },
+            ctx,
+            str(input.name),
+            str(input.path),
+          );
+          if (synced !== undefined)
+            return synced === null ? notYours(ctx, str(input.name)) : { content: pageOf(synced, input) };
           const skill = (await skillToRead(ctx, str(input.name)))?.skill;
           if (!skill) return notYours(ctx, str(input.name));
           const path = str(input.path);
