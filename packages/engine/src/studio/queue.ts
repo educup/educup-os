@@ -11,6 +11,7 @@ import {
   type Caller,
   checkRevision,
   domains,
+  draftRunning,
   drafts,
   event,
   type Files,
@@ -48,7 +49,7 @@ const activeLease = (j: Job) =>
   and(sameJob(j), eq(jobs.state, "working"), eq(jobs.lease, j.lease ?? randomUUID()), gt(jobs.leaseUntil, new Date()));
 const safeText = (output: string) =>
   redactCredentials(output.slice(0, limits.log * 2))
-    .replace(/\b(?:st[bds]|sl[as]|aso[arc])_[a-zA-Z0-9_-]+/g, "[redacted]")
+    .replace(/\b(?:st[bds]|sl[aspv]|aso[arc])_[a-zA-Z0-9_-]+/g, "[redacted]")
     .replace(/\p{Cc}/gu, (c) => (c === "\n" || c === "\t" ? c : ""))
     .slice(0, limits.log);
 const cleanId = z
@@ -340,6 +341,7 @@ async function executeStudioJob(
     {
       ...sample,
       kind: p.kind,
+      ...("warm" in p ? { warm: p.warm } : {}),
       files,
       timeoutSeconds: p.kind === "command" ? p.seconds : 60,
       ...(p.kind === "command" ? { argv: p.argv, directory: p.directory } : {}),
@@ -364,6 +366,7 @@ async function executeStudioJob(
     if (url.protocol !== "https:" || url.username || url.password || url.origin === new URL(profiles.publicUrl).origin)
       throw invalid("preview_unavailable");
     data.preview = result.preview;
+    if (result.generation) data.generation = uuid.parse(result.generation);
   }
   return { providerId: cleanId.parse(result.session), data, spentCents: result.spentCents };
 }
@@ -407,15 +410,25 @@ async function completeStudioJob(db: Database, profiles: Providers, j: Job, resu
           .where(where);
     } else if (j.kind === "open" || j.kind === "suspend") {
       const d = await draftFor(tx, a, uuid.parse(j.request.draftId), true);
-      await invalidatePreview(tx, d);
+      if (j.kind === "suspend" || !data.generation || data.generation !== d.runtime.generation)
+        await invalidatePreview(tx, d);
       const runtime =
-        j.kind === "suspend" ? {} : { providerId, expiresAt: data.expiresAt, preview: data.preview, head: d.head };
+        j.kind === "suspend"
+          ? {}
+          : {
+              providerId,
+              live: j.estimatedCents === 0,
+              generation: data.generation,
+              expiresAt: data.expiresAt,
+              preview: data.preview,
+              head: d.head,
+            };
       await tx
         .update(drafts)
         .set({
           runtime,
           updatedAt,
-          ...(j.kind === "suspend" && d.state === "active" ? { state: "sleeping" as const } : {}),
+          ...(j.kind === "suspend" && draftRunning(d) ? { state: "sleeping" as const } : {}),
         })
         .where(scoped(drafts, d, eq(drafts.id, d.id)));
     }

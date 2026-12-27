@@ -1,0 +1,6 @@
+.cloudflare/
+node_modules/
+.dev.vars*
+dist/
+image/package.json
+image/bun.lock

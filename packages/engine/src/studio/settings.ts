@@ -290,10 +290,11 @@ export async function domainReceipt(db: Database, profiles: Providers, a: Access
     { action, hostname: row.hostname, challenge: row.challenge, providerId: row.providerId ?? undefined },
     guard,
   );
+  const domainState = result.state;
   if (
     result.target !== row.target ||
     (action === "detach") !== (result.state === "detached") ||
-    (result.state === "active" && !result.providerId)
+    (domainState === "active" && !result.providerId)
   )
     throw new ProviderFailure("unknown", "domain_unconfirmed");
   return result;

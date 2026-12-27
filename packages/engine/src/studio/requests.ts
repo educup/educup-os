@@ -7,6 +7,7 @@ import {
   amount,
   type Caller,
   checkRevision,
+  draftRunning,
   event,
   type Job,
   jobs,
@@ -46,7 +47,7 @@ export const runRequest = bound.extend({
 });
 export const checksRequest = bound.extend({ kind: z.literal("checks") });
 export const mergeRequest = decision.extend({ kind: z.literal("integrate"), key: nonce });
-export const previewRequest = bound.extend({ kind: z.enum(["open", "suspend"]) });
+export const previewRequest = bound.extend({ kind: z.enum(["open", "suspend"]), warm: uuid.optional() });
 export const dataRequest = resource.extend({
   kind: z.literal("provision_backend"),
   region: z.string().regex(/^[a-z][a-z0-9-]{1,35}$/),
@@ -134,7 +135,9 @@ export async function submission(db: Database, a: Access, p: WorkRequest) {
   }
   const d = await draftFor(db, a, p.draftId, true);
   checkRevision(d.head, p.expected);
-  if (p.kind !== "suspend" && d.state !== "active") throw new ConflictError("Resume this draft before running code");
+  if ("warm" in p && p.warm && (p.kind !== "open" || p.warm !== d.runtime.generation))
+    throw new ConflictError("Preview changed");
+  if (p.kind !== "suspend" && !draftRunning(d)) throw new ConflictError("Resume this draft before running code");
   if (p.kind === "command" && (!p.argv[0]?.trim() || p.argv.join(" ").length > 8192))
     throw new ConflictError("Shorten the command");
   return { ...params };
@@ -260,6 +263,7 @@ export async function listWork(db: Database, actor: Caller, input: z.infer<typeo
       scoped(
         jobs,
         a.app,
+        sql`${jobs.kind} <> 'receipt'`,
         jobId ? eq(jobs.id, jobId) : undefined,
         environment ? eq(jobs.environment, environment) : undefined,
         draftId ? sql`${jobs.request}->>'draftId'=${draftId}` : undefined,
@@ -281,7 +285,8 @@ export async function listWork(db: Database, actor: Caller, input: z.infer<typeo
       : a.rights.has("configure") || a.rights.has("publish") || a.rights.has("source") || a.rights.has("domains");
     if (!pay && !visible) continue;
     const user = j.actorId === actor.userId && (!actor.principal || actor.principal.id === j.request.client);
-    const retryable = ["blocked", "failed", "unknown"].includes(j.state) && user;
+    const retryable =
+      ["blocked", "failed", "unknown"].includes(j.state) && user && !(j.kind === "command" && j.state === "unknown");
     const note =
       visible && (j.kind !== "command" || user) && typeof j.result.outputText === "string"
         ? j.result.outputText
@@ -317,7 +322,12 @@ export async function retryWork(db: Database, actor: Caller, profiles: Providers
       .from(jobs)
       .where(scoped(jobs, a.app, eq(jobs.id, id)))
       .for("update");
-    if (!j || j.actorId !== actor.userId || (actor.principal && actor.principal.id !== j.request.client))
+    if (
+      !j ||
+      j.kind === "receipt" ||
+      j.actorId !== actor.userId ||
+      (actor.principal && actor.principal.id !== j.request.client)
+    )
       throw new NotFoundError();
     checkRevision(retryDigest(j), expected);
     if (!["blocked", "failed", "unknown"].includes(j.state)) return jobSummary(j);

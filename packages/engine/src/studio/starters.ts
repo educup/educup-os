@@ -1,7 +1,9 @@
 import { z } from "zod";
 import type { Files } from "./access";
+import { leavePage, leaveScript } from "./leave";
 import type { Manifest } from "./manifest";
 import { type Block, install, markup } from "./registry";
+import { viteProject } from "./vite";
 
 export const templates = ["dashboard", "crud", "utility", "website", "portal", "blank", "leave"] as const;
 export const template = z.enum(templates);
@@ -104,7 +106,10 @@ const closed = (properties: Record<string, unknown>, required = Object.keys(prop
 const string = { type: "string", minLength: 1, maxLength: 100 };
 const integer = { type: "integer", minimum: 1, maximum: 365 };
 function leave(files: Files, manifest: Manifest) {
-  const fields = closed({ days: integer, title: string, teamId: string }, ["days", "title"]);
+  const fields = closed({ days: integer, title: string, teamId: string, start: string, end: string }, [
+    "days",
+    "title",
+  ]);
   const row = closed({ id: string, revision: integer, status: string, fields, ownerId: string });
   const specs = [
     [
@@ -150,12 +155,22 @@ function leave(files: Files, manifest: Manifest) {
       enabled: true,
     });
   }
-  manifest.permissions.push("data", "identity");
+  manifest.permissions.push("data", "identity", "directory", "notifications");
+  manifest.publicRoutes = [];
+  files["web/app.js"] =
+    baseScript
+      .replace("if (embedded) {", "let bridgePort;\nif (embedded) {")
+      .replace("const port=channel.port1;", "const port=channel.port1; bridgePort=port;") + leaveScript;
   files["fixtures/requests.json"] = pretty([{ days: 2, title: "Example leave" }]);
   files["docs/operations.md"] =
     "Map an employee to records and a reviewer to team and decide. A reviewer must share the assigned team role and may never decide their own request. Request signatures and approvals expire when the active release changes.\\n";
 }
-export function starter(name: string, description: string, kind: Template): Files {
+export function starter(
+  name: string,
+  description: string,
+  kind: Template,
+  framework: "static" | "vite" = "static",
+): Files {
   const blocks = controls[kind];
   const title = escapeMarkup(name);
   const page = (body: string) => `<!doctype html>
@@ -179,8 +194,12 @@ export function starter(name: string, description: string, kind: Template): File
     kind === "utility"
       ? '<label>Text<textarea id="words" rows="6"></textarea></label><output id="count" aria-live="polite">0</output>'
       : "";
+  const content = kind === "leave" ? leavePage : details + blocks.map(markup).join("\n");
   const files: Files = {
-    "web/index.html": page(details + blocks.map(markup).join("\n")),
+    "web/index.html":
+      kind === "leave"
+        ? page(content).replace("Editable example · Sample data", "Updates require confirmation in the workspace")
+        : page(content),
     "web/app.js": baseScript + (kind === "crud" ? crud : kind === "utility" ? utility : ""),
     "package.json": pretty({
       name: "workspace-app",
@@ -223,5 +242,6 @@ export function starter(name: string, description: string, kind: Template): File
   }
   if (kind === "leave") leave(files, manifest);
   files["app.yaml"] = pretty(manifest);
-  return install(files, ["foundations", ...blocks]).files;
+  const result = install(files, ["foundations", ...blocks]).files;
+  return framework === "vite" ? viteProject(result, manifest, kind, content, description, title) : result;
 }

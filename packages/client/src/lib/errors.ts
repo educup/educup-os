@@ -60,6 +60,7 @@ const KNOWN = {
   app_provider_unconfigured: "errors.said.offHere",
   app_build_failed: "errors.said.input",
   app_build_required: "errors.said.conflict",
+  app_preview_unavailable: "errors.said.conflict",
   deployment_unverified: "errors.said.conflict",
   draft_conflict: "errors.said.changed",
   key_conflict: "errors.said.conflict",

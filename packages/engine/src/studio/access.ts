@@ -22,6 +22,7 @@ export const {
 export type App = typeof apps.$inferSelect;
 export type Policy = typeof policies.$inferSelect;
 export type Draft = typeof drafts.$inferSelect;
+export const draftRunning = ({ state: draftState }: Draft) => draftState === "active";
 export type Commit = typeof commits.$inferSelect;
 export type Job = typeof jobs.$inferSelect;
 export type Files = schema.StudioFileMap;

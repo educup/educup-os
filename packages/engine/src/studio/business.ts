@@ -22,6 +22,7 @@ import {
 import { active } from "./activation";
 import type { Operation } from "./manifest";
 import { fingerprint } from "./source";
+import { subjectId } from "./subject";
 
 type Row = typeof records.$inferSelect;
 type Receipt = typeof receipts.$inferSelect;
@@ -29,7 +30,7 @@ const environment = "production";
 type Fields = Record<string, unknown>;
 const view = (r: Row) => ({
   id: r.id,
-  ownerId: r.ownerId,
+  ownerId: subjectId(r, r.ownerId),
   revision: r.revision,
   status: typeof r.fields.status === "string" ? r.fields.status : "pending",
   fields: Object.fromEntries(Object.entries(r.fields).filter(([key]) => key !== "status")),
@@ -326,7 +327,7 @@ export async function decideOperation(
     checkRevision(row.releaseId, a.app.releaseId);
     const { version } = await active(tx, a.app);
     const t = effectiveOperations(a, version.manifest).find((item) => item.id === row.operation);
-    if (!t || t.approval !== "required") throw new ForbiddenError();
+    if (t?.approval !== "required") throw new ForbiddenError();
     if (row.status !== "approval") return receiptView(row);
     const expired = row.expiresAt.getTime() <= Date.now();
     const accept = approve && !expired;

@@ -1,4 +1,4 @@
-import { and, type Database, type Executor, eq, gt, isNull } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, gt, inArray, isNull, schema } from "@agenteschat/db";
 import { z } from "zod";
 import { randomToken, sha256 } from "../crypto";
 import { ForbiddenError, NotFoundError } from "../errors";
@@ -23,6 +23,9 @@ import { update } from "./drafts";
 import { prepare } from "./manifest";
 import { draftFor, filePath, snapshot } from "./source";
 
+import { subjectId } from "./subject";
+
+export { subjectId };
 export type AssetBundle = { entry: string; files: Record<string, string>; digest: string };
 export type SessionContext = { publicUrl: string; serviceOrigin?: string };
 export const launchRequest = z
@@ -47,17 +50,6 @@ export const bridgeRequest = z
   })
   .strict();
 
-/** Stable opaque subject for this app. Cross-application accounts are never joined by email. */
-export const subjectId = ({ orgId, appId }: Scope, userId: string) => {
-  const bits = sha256(JSON.stringify(["workspace-app-subject-v1", orgId, appId, userId]));
-  return [
-    bits.slice(0, 8),
-    bits.slice(8, 12),
-    "8" + bits.slice(13, 16),
-    "a" + bits.slice(17, 20),
-    bits.slice(20, 32),
-  ].join("-");
-};
 export function httpsOrigin(raw: string) {
   try {
     const u = new URL(raw);
@@ -258,6 +250,16 @@ export async function running(db: Database, actor: Caller, appId: string) {
 }
 export async function describeRuntime(db: Database, actor: Caller, appId: string, includeAssets = false) {
   const { a, version, permissions, identity, release } = await running(db, actor, appId);
+  const r = schema.orgRoles;
+  const teams =
+    permissions.includes("directory") && a.m.roleIds.length
+      ? await db
+          .select({ id: r.id, label: r.name })
+          .from(r)
+          .where(and(eq(r.orgId, a.app.orgId), eq(r.kind, "custom"), inArray(r.id, a.m.roleIds)))
+          .orderBy(r.name, r.id)
+          .limit(100)
+      : [];
   const operations = permissions.includes("data")
     ? effectiveOperations(a, version.manifest).map((t) => ({
         id: t.id,
@@ -275,6 +277,7 @@ export async function describeRuntime(db: Database, actor: Caller, appId: string
     environment: "production",
     permissions,
     identity,
+    teams,
     operations,
     ...(includeAssets
       ? {

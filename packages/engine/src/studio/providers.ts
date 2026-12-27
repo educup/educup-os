@@ -88,11 +88,18 @@ export interface SandboxResult {
   spentCents?: number;
   diagnostic?: string;
   preview?: string;
+  generation?: string;
   expiresAt?: string;
 }
 export interface SandboxProvider {
   run(
-    input: SandboxInput & { key: string; kind: "command" | "open" | "suspend"; argv?: string[]; directory?: string },
+    input: SandboxInput & {
+      key: string;
+      kind: "command" | "open" | "suspend";
+      warm?: string;
+      argv?: string[];
+      directory?: string;
+    },
     guard: Recheck,
   ): Promise<SandboxResult>;
   build(

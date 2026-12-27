@@ -9,12 +9,15 @@ import {
   commits,
   credentials,
   type Draft,
+  draftRunning,
   drafts,
   event,
   type Files,
   id,
+  jobs,
   label,
   need,
+  policy,
   scoped,
   scopeOf,
   sha,
@@ -31,6 +34,7 @@ import {
   draftFor,
   edits,
   filePath,
+  fingerprint,
   limits,
   readFile,
   search,
@@ -244,13 +248,58 @@ export async function updateDraft(
   action: string,
 ) {
   const now = new Date();
+  const live =
+    action === "checkpoint" &&
+    draftRunning(d) &&
+    typeof d.runtime.generation === "string" &&
+    typeof d.runtime.expiresAt === "string" &&
+    Date.parse(d.runtime.expiresAt) > now.getTime();
   const [saved] = await tx
     .update(drafts)
-    .set({ reviews: {}, runtime: {}, conflicts: [], updatedAt: now, ...set })
+    .set({ reviews: {}, runtime: live ? d.runtime : {}, conflicts: [], updatedAt: now, ...set })
     .where(scoped(drafts, d, eq(drafts.id, d.id), eq(drafts.head, d.head)))
     .returning();
   if (!saved) throw new ConflictError("Draft changed", "draft_conflict");
-  await invalidatePreview(tx, d);
+  if (!live) await invalidatePreview(tx, d);
+  // Only update an already-running, zero-cost preview. A cold start or a changed dependency recipe
+  // requires an explicit open. Superseded checkpoints must never restore older files over newer work.
+  else if (d.runtime.live === true) {
+    const warm = d.runtime.generation;
+    const p = { appId: d.appId, draftId: d.id, expected: saved.head, warm };
+    const kind = "open",
+      key = "live-" + saved.head + "-" + warm;
+    await tx
+      .update(jobs)
+      .set({ state: "cancelled", updatedAt: now })
+      .where(
+        scoped(
+          jobs,
+          d,
+          eq(jobs.kind, kind),
+          eq(jobs.state, "queued"),
+          sql`${jobs.request}->>'draftId'=${d.id} and ${jobs.request}->>'warm' is not null`,
+        ),
+      );
+    await tx
+      .insert(jobs)
+      .values({
+        ...scopeOf(d),
+        actorId: a.actor.userId,
+        kind,
+        environment: "draft",
+        requestKey: key,
+        estimatedCents: 0,
+        state: "queued",
+        fingerprint: fingerprint({ kind, p: { ...p, kind, key } }),
+        request: {
+          ...p,
+          revision: a.app.revision,
+          policy: (await policy(tx, d.orgId)).revision,
+          client: a.actor.principal?.id ?? null,
+        },
+      })
+      .onConflictDoNothing();
+  }
   await event(tx, a.actor, d.appId, action, { draftId: d.id, revision: saved.head });
   return brief(saved);
 }

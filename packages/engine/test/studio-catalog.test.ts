@@ -214,3 +214,19 @@ test("an administrator opts members into creation. A personal transfer requires 
     await f.close();
   }
 });
+test("portable React projects pin shadcn and Tailwind, use a prepared offline install and require a remote check", async () => {
+  for (const kind of templates) {
+    const files = starter("Example </script>", "Test", kind, "vite");
+    const report = inspectRepository(files);
+    expect(report.stack).toBe("vite");
+    expect(report.warnings).toEqual([]);
+    expect(files["index.html"]).not.toContain("Example </script>");
+    expect(files["components.json"]).toContain("https://ui.shadcn.com/schema.json");
+    expect(files["src/components/ui/button.tsx"]).toContain("class-variance-authority");
+    expect(files["bun.lock"]).toContain("tailwindcss");
+    const manifest = JSON.parse(files["app.yaml"] ?? "{}");
+    expect(manifest.commands.install).toContain("--offline");
+    expect(manifest.commands.install).toContain("--frozen-lockfile");
+    await expect(prepare(files)).rejects.toThrow("remote build");
+  }
+});

@@ -46,6 +46,7 @@ export const project = z
     description: z.string().trim().max(1000),
     category: label,
     template,
+    framework: z.enum(["static", "vite"]).optional(),
     audience,
     backend: z.enum(["static", "managed", "external"]),
   })
@@ -108,6 +109,7 @@ export async function proposal(db: Database, actor: Caller, input: Project) {
     appId: p.appId,
     backend: p.backend,
     template: p.template,
+    framework: p.framework ?? "static",
     audience: p.audience,
     region: rules.region,
     repositoryOwner: rules.repositoryOwner,
@@ -293,7 +295,7 @@ export async function createProject(db: Database, actor: Caller, input: Project,
       .from(apps)
       .where(and(eq(apps.orgId, orgId), isNull(apps.archivedAt)));
     if ((n?.total ?? 0) >= rules.appLimit) throw new ConflictError("Workspace app limit reached", "app_limit");
-    const files = imported?.files ?? starter(p.name, p.description, p.template);
+    const files = imported?.files ?? starter(p.name, p.description, p.template, p.framework);
     const report = inspectRepository(files);
     const source = imported
       ? {
@@ -320,13 +322,15 @@ export async function createProject(db: Database, actor: Caller, input: Project,
       : {
           initial: signature,
           kind: "managed",
+          framework: p.framework ?? "static",
           branch: "main",
           owned: false,
           setup: rules.repositoryOwner ? "pending" : "unconfigured",
         };
+    const { framework: _framework, ...metadata } = p;
     const [inserted] = await tx
       .insert(apps)
-      .values({ ...p, orgId, ownerId: userId, head: "", source, review: rules.review, automatic: false })
+      .values({ ...metadata, orgId, ownerId: userId, head: "", source, review: rules.review, automatic: false })
       .onConflictDoNothing()
       .returning();
     if (!inserted) throw new ConflictError("Choose a fresh app identifier");
