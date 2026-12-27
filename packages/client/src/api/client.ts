@@ -1980,6 +1980,12 @@ export interface ApiClient {
     keepSignedInAccount(orgId: string, machineId: string, accountId: string, email: string): Promise<MachineAccount>;
   };
   /** On demand only. Never persist owner previews or plaintext credentials in the query cache. */
+  /** Ephemeral and audience-bound. No customer payload or provider grant in durable client storage. */
+  supportDesk<T>(
+    orgId: string,
+    segments: readonly string[],
+    options?: Pick<import("./http").RequestOptions, "method" | "json" | "query" | "signal">,
+  ): Promise<T>;
   configuration<T>(
     orgId: string,
     segments: readonly string[],

@@ -524,6 +524,11 @@ function prefetchCard(
  * these.
  */
 export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { type: string }): boolean {
+  if (event.type === "support.changed") {
+    readList(qc, `${orgId}:support`, { queryKey: ["support-desk", orgId] });
+    readList(qc, `${orgId}:supportInbox`, { queryKey: ["support-inbox", orgId] });
+    return true;
+  }
   if (event.type === "agents.changed") {
     // Under `agents`: the former ones. The DMs name each agent as the server knows it.
     readList(qc, `${orgId}:agents`, { queryKey: keys.agents(orgId) });

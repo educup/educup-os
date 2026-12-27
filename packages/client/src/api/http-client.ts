@@ -2188,6 +2188,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       resetQuota: (orgId, agentId) =>
         request<ExternalAgentQuota>(`${org(orgId)}/external-agents/${enc(agentId)}/quota/reset`, { json: {} }),
     },
+    supportDesk: (orgId, segments, options) =>
+      request([org(orgId) + "/support-desk", ...segments.map(enc)].join("/"), options),
     configuration: (orgId, segments, options) =>
       request([org(orgId) + "/configuration-sources", ...segments.map(enc)].join("/"), options),
     skills: {

@@ -12728,6 +12728,7 @@
     }
   },
   "supportInbox": {
+    "title": "Soporte",
     "note": "Nota interna",
     "message": "Mensaje",
     "event": "Actividad",

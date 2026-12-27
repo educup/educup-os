@@ -13611,6 +13611,7 @@ export const ptBR = {
     },
   },
   supportInbox: {
+    title: "Suporte",
     note: "Nota interna",
     message: "Mensagem",
     event: "Atividade",

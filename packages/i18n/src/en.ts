@@ -14090,6 +14090,7 @@ export const en = {
     },
   },
   supportInbox: {
+    title: "Support",
     note: "Internal note",
     message: "Message",
     event: "Activity",
