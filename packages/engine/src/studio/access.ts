@@ -209,12 +209,12 @@ export function need(a: Access, ...rights: Right[]) {
 }
 
 export async function access(db: Database, actor: Caller, appId: string, write = false): Promise<Access> {
-  const m = await membership(db, actor);
   const read = db
     .select()
     .from(apps)
     .where(scoped(apps, { orgId: actor.orgId, appId }, isNull(apps.archivedAt)));
   const [app] = await (write ? read.for("update") : read);
+  const m = await membership(db, actor);
   if (!app) throw new NotFoundError();
   const rights = rightsFor(app, actor, m);
   if (!rights.size) throw new NotFoundError();

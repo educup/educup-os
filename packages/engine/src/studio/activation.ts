@@ -1,0 +1,335 @@
+import { and, type Database, desc, type Executor, eq, gt, inArray, isNull } from "@agenteschat/db";
+import { z } from "zod";
+import { sha256 } from "../crypto";
+import { ConflictError, ForbiddenError, NotFoundError } from "../errors";
+import {
+  type Access,
+  type App,
+  access,
+  apps,
+  type Caller,
+  checkRevision,
+  credentials,
+  event,
+  type Job,
+  jobs,
+  need,
+  nonce,
+  policy,
+  releases,
+  type Scope,
+  scoped,
+  scopeOf,
+  sessionOnly,
+  sha,
+  uuid,
+  versions,
+} from "./access";
+import { compatibleHistory } from "./manifest";
+import { fingerprint } from "./source";
+
+export const publication = z
+  .object({ appId: uuid, expected: uuid.nullable(), version: sha, target: uuid.optional(), key: nonce })
+  .strict();
+export type Publication = z.infer<typeof publication>;
+export const localOnly = (app: App) =>
+  app.backend !== "managed" && !app.source.repository && !["public", "hybrid"].includes(app.audience);
+
+export async function versionFor(db: Executor, s: Scope, hash: string) {
+  const [v] = await db
+    .select()
+    .from(versions)
+    .where(scoped(versions, s, eq(versions.sha, hash)));
+  if (v?.checks.passed !== true || sha256(v.artifact) !== v.digest)
+    throw new ConflictError("The prepared version is unavailable", "app_build_failed");
+  return v;
+}
+export async function releaseFor(db: Executor, s: Scope, id: string | null) {
+  if (!id) throw new NotFoundError("No active version");
+  const [r] = await db
+    .select()
+    .from(releases)
+    .where(scoped(releases, s, eq(releases.id, id), eq(releases.environment, "production")));
+  if (!r) throw new NotFoundError();
+  return r;
+}
+export async function active(db: Executor, app: App) {
+  const release = await releaseFor(db, app, app.releaseId);
+  return { release, version: await versionFor(db, app, release.sha) };
+}
+
+export async function publicationPlan(db: Database, a: Access, p: Publication) {
+  const { app } = a;
+  checkRevision(app.releaseId, p.expected);
+  const version = await versionFor(db, app, p.version);
+  const rules = await policy(db, app.orgId);
+  const current = app.releaseId ? await active(db, app) : undefined;
+  if (p.target) {
+    const target = await releaseFor(db, app, p.target);
+    if (!current || target.id === app.releaseId || target.sha !== version.sha)
+      throw new ConflictError("Select an earlier release");
+    if (
+      !compatibleHistory(version.migrationHashes, current.version.migrationHashes) &&
+      !compatibleHistory(current.version.migrationHashes, version.migrationHashes)
+    )
+      throw new ConflictError("Incompatible schema history");
+  } else {
+    checkRevision(app.head, p.version);
+    if (version.checks.settings !== app.revision || version.checks.policy !== rules.revision)
+      throw new ConflictError("Policy changed. Review a new version", "review_required");
+    if (current && !compatibleHistory(current.version.migrationHashes, version.migrationHashes))
+      throw new ConflictError("A forward database repair is required");
+  }
+  const previous = current?.version.migrationHashes ?? {};
+  const additions = Object.keys(version.migrationHashes).filter((k) => !Object.hasOwn(previous, k));
+  if (p.target && additions.length)
+    throw new ConflictError("Verify database compatibility before restoring this version");
+  const settings = { head: app.head, revision: app.revision, policy: rules.revision };
+  const external =
+    !localOnly(app) ||
+    Object.keys(version.migrationHashes).length > 0 ||
+    (!!current && Object.keys(current.version.migrationHashes).length > 0);
+  return {
+    version: p.version,
+    previous: p.expected,
+    restored: p.target ?? null,
+    digest: version.digest,
+    settings,
+    external,
+    additions,
+    compatibilityRequired: external && !!p.target,
+    environment: "production",
+    automatic: !p.target && app.automatic && rules.automatic,
+  };
+}
+export const jobSummary = (j: Job) => ({
+  appId: j.appId,
+  jobId: j.id,
+  kind: j.kind,
+  state: j.state,
+  environment: j.environment,
+  actorId: j.actorId,
+  estimatedCents: j.estimatedCents,
+  spentCents: j.spentCents,
+  createdAt: j.createdAt.toISOString(),
+  updatedAt: j.updatedAt.toISOString(),
+  code: typeof j.result.code === "string" ? j.result.code : undefined,
+  releaseId: typeof j.result.releaseId === "string" ? j.result.releaseId : undefined,
+  version: typeof j.request.version === "string" ? j.request.version : undefined,
+});
+
+export async function findRetry(tx: Executor, a: Access, requestKey: string, hash: string) {
+  const [old] = await tx
+    .select()
+    .from(jobs)
+    .where(scoped(jobs, a.app, eq(jobs.actorId, a.actor.userId), eq(jobs.requestKey, requestKey)));
+  if (old && old.fingerprint !== hash)
+    throw new ConflictError("Request key already used with different inputs", "key_conflict");
+  return old;
+}
+
+export async function requestPublication(db: Database, actor: Caller, input: Publication) {
+  const p = publication.parse(input);
+  return db.transaction(async (tx) => {
+    const a = await access(tx, actor, p.appId, true);
+    if (p.target) need(a, "publish");
+    else if (!a.rights.has("edit") && !a.rights.has("publish")) throw new ForbiddenError();
+    const hash = fingerprint({ kind: "release", p });
+    const previous = await findRetry(tx, a, p.key, hash);
+    if (previous) return jobSummary(previous);
+    const plan = await publicationPlan(tx, a, p);
+    const [j] = await tx
+      .insert(jobs)
+      .values({
+        ...scopeOf(a.app),
+        actorId: actor.userId,
+        kind: p.target ? "rollback" : "publish",
+        environment: "production",
+        requestKey: p.key,
+        fingerprint: hash,
+        state: "approval",
+        request: { ...plan, client: actor.principal?.id ?? null },
+      })
+      .returning();
+    if (!j) throw new ConflictError("No publication job");
+    await event(tx, actor, p.appId, "request_publication", { jobId: j.id, revision: p.version });
+    return jobSummary(j);
+  });
+}
+
+export async function releaseQueue(db: Database, actor: Caller, appId: string, offset = 0) {
+  const a = await access(db, actor, appId);
+  if (!a.rights.has("source") && !a.rights.has("publish")) throw new ForbiddenError();
+  const view = await db
+    .select()
+    .from(jobs)
+    .where(scoped(jobs, a.app, inArray(jobs.kind, ["publish", "rollback"])))
+    .orderBy(desc(jobs.createdAt))
+    .offset(offset)
+    .limit(51);
+  const log = await db
+    .select()
+    .from(releases)
+    .where(scoped(releases, a.app))
+    .orderBy(desc(releases.createdAt))
+    .offset(offset)
+    .limit(51);
+  const candidates = await db
+    .select({ sha: versions.sha, digest: versions.digest, actorId: versions.actorId, createdAt: versions.createdAt })
+    .from(versions)
+    .where(scoped(versions, a.app))
+    .orderBy(desc(versions.createdAt))
+    .offset(offset)
+    .limit(51);
+  return {
+    active: a.app.releaseId,
+    next: Math.max(view.length, log.length, candidates.length) > 50 ? offset + 50 : null,
+    jobs: view.slice(0, 50).map((j) => ({
+      ...jobSummary(j),
+      approval: approvalOf(j),
+      previous: j.request.previous,
+      restored: j.request.restored,
+      digest: j.request.digest,
+      external: j.request.external,
+      additions: j.request.additions,
+    })),
+    releases: log.slice(0, 50).map((r) => ({
+      id: r.id,
+      sha: r.sha,
+      previous: r.previous,
+      restored: r.restored,
+      actorId: r.actorId,
+      createdAt: r.createdAt.toISOString(),
+    })),
+    versions: candidates.slice(0, 50),
+  };
+}
+export const approvalOf = (job: Job) =>
+  fingerprint({ id: job.id, kind: job.kind, fingerprint: job.fingerprint, actorId: job.actorId, request: job.request });
+
+export async function validateActivation(tx: Database, a: Access, job: Job) {
+  const { app } = a;
+  need(a, "publish");
+  if (job.kind !== "publish" && job.kind !== "rollback") throw new NotFoundError();
+  const p = publication.parse({
+    appId: app.appId,
+    version: job.request.version,
+    expected: job.request.previous,
+    target: job.request.restored ?? undefined,
+    key: job.requestKey,
+  });
+  const plan = await publicationPlan(tx, a, p);
+  if (fingerprint({ ...plan, client: job.request.client }) !== fingerprint(job.request))
+    throw new ConflictError("Release inputs changed", "review_required");
+  const caller = await access(tx, { orgId: app.orgId, userId: job.actorId }, app.appId);
+  if (!caller.rights.has("publish") && (p.target || !caller.rights.has("edit"))) throw new ForbiddenError();
+  if (typeof job.request.client === "string") {
+    const [live] = await tx
+      .select()
+      .from(credentials)
+      .where(
+        and(
+          eq(credentials.orgId, app.orgId),
+          eq(credentials.id, job.request.client),
+          eq(credentials.ownerId, job.actorId),
+          gt(credentials.expiresAt, new Date()),
+          isNull(credentials.revokedAt),
+        ),
+      );
+    if (!live) throw new ForbiddenError();
+  }
+  return plan;
+}
+
+/** Call under the app lock, only after remote verification (if required). The installed artifact is
+ * immutable. Activation never overwrites the code head, deletes business data or runs migrations locally. */
+export async function activate(
+  tx: Database,
+  a: Access,
+  job: Job,
+  receipt?: { deployment: string; digest: string; verified: true; compatible: boolean },
+) {
+  const { app, actor } = a;
+  const plan = await validateActivation(tx, a, job);
+  if (
+    plan.external &&
+    (!receipt?.verified || !receipt.compatible || receipt.digest !== plan.digest || !receipt.deployment)
+  )
+    throw new ConflictError("The provider did not confirm this release", "deployment_unverified");
+  const [r] = await tx
+    .insert(releases)
+    .values({
+      ...scopeOf(app),
+      sha: plan.version,
+      previous: plan.previous,
+      restored: plan.restored,
+      actorId: actor.userId,
+      environment: "production",
+      providerId: receipt?.deployment,
+      receipt: { digest: plan.digest, jobId: job.id, verified: !!receipt, compatible: true },
+    })
+    .returning();
+  if (!r) throw new ConflictError("Could not activate the release");
+  await tx.update(apps).set({ releaseId: r.id, updatedAt: new Date() }).where(scoped(apps, app));
+  const [saved] = await tx
+    .update(jobs)
+    .set({
+      state: "ready",
+      result: { releaseId: r.id },
+      lease: null,
+      leaseUntil: null,
+      approvedBy: actor.userId,
+      updatedAt: new Date(),
+    })
+    .where(scoped(jobs, app, eq(jobs.id, job.id)))
+    .returning();
+  if (!saved) throw new ConflictError("Could not save release receipt");
+  await event(tx, actor, app.appId, job.kind, {
+    jobId: job.id,
+    releaseId: r.id,
+    revision: plan.version,
+    environment: "production",
+  });
+  return jobSummary(saved);
+}
+
+export async function decidePublication(
+  db: Database,
+  actor: Caller,
+  appId: string,
+  jobId: string,
+  approval: string,
+  approve: boolean,
+  automatic = false,
+) {
+  if (!automatic) sessionOnly(actor);
+  return db.transaction(async (tx) => {
+    const a = await access(tx, actor, appId, true);
+    need(a, "publish");
+    const [job] = await tx
+      .select()
+      .from(jobs)
+      .where(scoped(jobs, a.app, eq(jobs.id, jobId), inArray(jobs.kind, ["publish", "rollback"])))
+      .for("update");
+    if (!job) throw new NotFoundError();
+    checkRevision(approvalOf(job), approval);
+    if (job.state !== "approval") return jobSummary(job);
+    if (approve) {
+      const plan = await validateActivation(tx, a, job);
+      if (automatic && (!plan.automatic || actor.principal || job.actorId !== actor.userId)) throw new ForbiddenError();
+      if (!plan.external) return activate(tx, a, job);
+    }
+    const [saved] = await tx
+      .update(jobs)
+      .set({
+        state: approve ? "queued" : "cancelled",
+        approvedBy: approve ? actor.userId : null,
+        updatedAt: new Date(),
+      })
+      .where(scoped(jobs, a.app, eq(jobs.id, jobId)))
+      .returning();
+    if (!saved) throw new ConflictError("Missing publication request");
+    await event(tx, actor, appId, approve ? "authorize_publication" : "cancel_publication", { jobId });
+    return jobSummary(saved);
+  });
+}
