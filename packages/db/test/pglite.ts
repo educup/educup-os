@@ -28,7 +28,17 @@ export async function createTestDatabase(): Promise<{ db: Database; close: () =>
   const serverUrl = process.env.TEST_DATABASE_URL;
   if (serverUrl) return createOnServer(serverUrl);
 
-  const { client, refused: outside } = refuseOutside(lend((await takeIdle()) ?? (await start())));
+  return checkedDatabase(lend((await takeIdle()) ?? (await start())));
+}
+
+/** Reopen a persisted state without putting that database in the reusable pool. */
+export function restoreTestDatabase(loadDataDir: Blob) {
+  const pg = new PGlite({ extensions: PGLITE_EXTENSIONS, loadDataDir });
+  return checkedDatabase(lend({ pg, reset: async () => false }, false));
+}
+
+function checkedDatabase(pg: PGlite) {
+  const { client, refused: outside } = refuseOutside(pg);
   const db = trackTransactions(
     writeFast(drizzlePglite(client, { schema, casing: "snake_case", logger: tracingLogger })),
   );
@@ -116,9 +126,8 @@ async function start(): Promise<Resettable> {
  * `from` as one test sees it: closed for good once that test closes it, whoever uses the database next. One that still
  * had work running, or was used for more than statements (listeners live in PGlite, outside the snapshot), really closes.
  */
-function lend(from: Resettable): PGlite {
+function lend(from: Resettable, reusable = reusing): PGlite {
   const running = new Set<Promise<unknown>>();
-  let reusable = reusing;
   let closed = false;
   return new Proxy(from.pg, {
     get(pg, key) {

@@ -32,6 +32,7 @@ export * from "./missions";
 export * from "./moderation";
 export * from "./notifications";
 export * from "./operator";
+export * from "./panel-approvals";
 export * from "./plugins";
 export * from "./project-integrations";
 export * from "./push";

@@ -85,6 +85,7 @@ import {
   type ToolAccess,
 } from "./custom";
 import { type McpResponseBuffer, McpResponseBusy, mcpResponseBudget } from "./mcp-response-budget";
+import { panelMime, toolAudience } from "./panels";
 import { auditLabel, personalTool, usableConnections } from "./personal";
 import { applyToolPins } from "./pins";
 import { type ComposioWay, composioAction, presetForServer } from "./presets";
@@ -92,6 +93,7 @@ import type { McpServerInfo } from "./server-icon";
 
 /** A tool as an MCP server lists it. */
 export interface McpTool {
+  ui?: ReturnType<typeof toolAudience>;
   name: string;
   description?: string;
   inputSchema: Record<string, unknown>;
@@ -129,6 +131,7 @@ export interface McpCallResult {
 
 /** An open MCP client session. Only the connector tool source uses it, behind the Tool Gateway. */
 export interface McpSession {
+  panel?: { list(): Promise<McpTool[]>; read(uri: string): Promise<string> };
   listTools(): Promise<McpTool[]>;
   /** `meta`: what the request carries in `params._meta`, beside the tool's arguments. */
   callTool(name: string, args: Record<string, unknown>, meta?: Record<string, unknown>): Promise<McpCallResult>;
@@ -478,8 +481,15 @@ export async function mcpSessionOver(
   transport: Transport,
   signal?: AbortSignal,
   structured = false,
+  panels = false,
 ): Promise<McpSession> {
-  const client = new Client({ name: "agentes.chat", version: "1" }, { jsonSchemaValidator: NO_OUTPUT_VALIDATION });
+  const client = new Client(
+    { name: "agentes.chat", version: "1" },
+    {
+      jsonSchemaValidator: NO_OUTPUT_VALIDATION,
+      ...(panels ? { capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: [panelMime] } } } } : {}),
+    },
+  );
   try {
     signal?.throwIfAborted();
     await client.connect(transport, { signal });
@@ -487,27 +497,53 @@ export async function mcpSessionOver(
     await client.close().catch(() => {});
     throw error;
   }
-  return {
-    async listTools() {
-      const tools: McpTool[] = [];
-      let cursor: string | undefined;
-      for (let page = 0; page < 20; page++) {
-        const res = await client.listTools(cursor ? { cursor } : undefined, { signal });
-        for (const t of res.tools) {
-          tools.push({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema as Record<string, unknown>,
-            readOnlyHint: (t.annotations as { readOnlyHint?: boolean } | undefined)?.readOnlyHint ?? null,
-            destructiveHint: (t.annotations as { destructiveHint?: boolean } | undefined)?.destructiveHint ?? null,
-            ...(t._meta ? { meta: t._meta as Record<string, unknown> } : {}),
-          });
-        }
-        cursor = res.nextCursor;
-        if (!cursor) break;
+  async function catalog() {
+    const tools: McpTool[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 20; page++) {
+      const res = await client.listTools(cursor ? { cursor } : undefined, { signal });
+      for (const t of res.tools) {
+        tools.push({
+          ...(t._meta?.ui !== undefined ? { ui: toolAudience(t._meta) } : {}),
+          ...(t._meta ? { meta: t._meta as Record<string, unknown> } : {}),
+          name: t.name,
+          description: t.description,
+          inputSchema: t.inputSchema as Record<string, unknown>,
+          readOnlyHint: (t.annotations as { readOnlyHint?: boolean } | undefined)?.readOnlyHint ?? null,
+          destructiveHint: (t.annotations as { destructiveHint?: boolean } | undefined)?.destructiveHint ?? null,
+        });
       }
-      return tools;
-    },
+      cursor = res.nextCursor;
+      if (!cursor) break;
+    }
+    return tools;
+  }
+  return {
+    listTools: async () => (await catalog()).filter((t) => t.ui === undefined || t.ui?.model),
+    ...(panels
+      ? {
+          panel: {
+            list: catalog,
+            async read(uri: string) {
+              const { contents } = await client.readResource({ uri }, { signal });
+              const item = contents[0];
+              if (
+                contents.length !== 1 ||
+                !item ||
+                item.uri !== uri ||
+                item.mimeType !== panelMime ||
+                !("text" in item) ||
+                typeof item.text !== "string" ||
+                !item.text.trim() ||
+                new TextEncoder().encode(item.text).length > 1024 * 1024 ||
+                item._meta?.ui !== undefined
+              )
+                throw new Error("Unsupported panel resource");
+              return item.text;
+            },
+          },
+        }
+      : {}),
     async callTool(name, args, meta) {
       const res = (await client
         .callTool({ name, arguments: args, ...(meta ? { _meta: meta } : {}) }, undefined, { signal })
@@ -554,7 +590,7 @@ export async function mcpSessionOver(
       return {
         content: parts.map((p) => p.text).join("\n"),
         ...(!res.isError && (parts.length > 1 || parts[0]?.file) ? { parts } : {}),
-        ...(structured ? { data: res.structuredContent } : {}),
+        ...(structured || panels ? { data: res.structuredContent } : {}),
         isError: res.isError === true,
         ...(res.structuredContent !== undefined ? { structuredContent: res.structuredContent } : {}),
         ...(pictures.images.length > 0 ? { images: pictures.images } : {}),
@@ -585,12 +621,16 @@ const MASKED_FROM = 8;
 export const connectOverHttp: McpConnect = (connection, headers, signal) =>
   connectOverHttpWith(connection, headers, outboundFetch({ ownRedirects: true, localMcp: true }), signal);
 
+export const connectPanelOverHttp: McpConnect = (connection, headers, signal) =>
+  connectOverHttpWith(connection, headers, outboundFetch({ ownRedirects: true, localMcp: true }), signal, true);
+
 /** `connectOverHttp` over a given `fetch` (tests). */
 export const connectOverHttpWith = async (
   connection: Parameters<McpConnect>[0],
   headers: Record<string, string>,
   http: FetchLike,
   signal?: AbortSignal,
+  panels = false,
 ): ReturnType<McpConnect> => {
   signal?.throwIfAborted();
   const secrets = Object.entries(headers)
@@ -618,6 +658,9 @@ export const connectOverHttpWith = async (
       }
       throw reason;
     });
+  function maskPanel(panel: NonNullable<McpSession["panel"]>) {
+    return { list: () => masked(panel.list()), read: (uri: string) => masked(panel.read(uri)) };
+  }
   const buffer = mcpResponseBudget.open(connection.orgId, signal);
   try {
     const session = await masked(
@@ -627,11 +670,14 @@ export const connectOverHttpWith = async (
           fetch: tolerantMcpFetch(http, buffer),
         }),
         buffer.signal,
+        false,
+        panels,
       ),
     );
     return {
       ...session,
       responseBuffer: buffer,
+      ...(session.panel ? { panel: maskPanel(session.panel) } : {}),
       close: async () => {
         try {
           await session.close();
