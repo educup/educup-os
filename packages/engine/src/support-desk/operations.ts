@@ -1,0 +1,439 @@
+import { and, desc, eq, inArray, or } from "@agenteschat/db";
+import { z } from "zod";
+import { ConflictError, ForbiddenError } from "../errors";
+import { type Action, grantFor, type Intent, normalizedIntent, providerAction } from "./actions";
+import { caseId, caseParts, contact, itemPath, type Subject, stamp, subject } from "./normalize";
+import {
+  type Actor,
+  accountKey,
+  authorizeCase,
+  cases,
+  challenge,
+  consume,
+  credentials,
+  hash,
+  installation,
+  missing,
+  operations,
+  parse,
+  readCredential,
+  records,
+  region,
+  type SupportDeps,
+  scoped,
+  stale,
+  type Target,
+} from "./policy";
+import { bindRecord, refreshRecord } from "./projection";
+import {
+  directorySchema,
+  ensureSender,
+  identity,
+  intercom,
+  keyOf,
+  list,
+  object,
+  ProviderError,
+  word,
+} from "./provider";
+
+type Receipt = typeof operations.$inferSelect;
+const receipt = (r: Receipt) => ({
+  id: r.id,
+  action: r.action,
+  externalId: r.externalId,
+  state: r.state,
+  senderId: r.senderId,
+  providerId: r.providerId,
+  reason: r.reason,
+  updatedAt: r.updatedAt,
+});
+const op = (s: Actor, id: string) => and(scoped(operations, s), eq(operations.id, id));
+const contactGrant = (a: Action) => a.kind === "contact" || a.kind === "outbound";
+const seen = (s: Actor, input: Intent) => ({ ...s, externalId: input.externalId, version: input.version });
+const digest = (s: Actor, input: Intent, identity: string) =>
+  hash(JSON.stringify([s.orgId, s.connectionId, input.externalId, input.version, input.action, input.bulk, identity]));
+function allowed(policy: { grants: readonly string[] }, a: Action, bulk: boolean) {
+  if ((bulk && !policy.grants.includes("bulk")) || (contactGrant(a) && !policy.grants.includes("contacts")))
+    throw new ForbiddenError();
+}
+async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
+  const a = input.action;
+  const target = seen(s, input);
+  const current = await authorizeCase(deps.db, target, grantFor(a));
+  const { settings, policy, installation: entry } = current;
+  if (!settings.writes) throw new ForbiddenError("Provider actions have not been enabled.");
+  allowed(policy, a, input.bulk);
+  const dir = parse(directorySchema, entry.directory);
+  const shared = policy.useSharedSender;
+  const type: "workspace" | "personal" = shared ? "workspace" : "personal";
+  const auth = await readCredential(deps, s, type, shared ? undefined : s.userId);
+  const api = intercom(deps, parse(region, entry.region), auth.token);
+  const me = await identity(api, entry.appId);
+  ensureSender(me, shared ? dir.me.id : policy.providerAdminId);
+  if (me.id !== auth.senderId) throw stale();
+  const raw = await api(itemPath(input.externalId));
+  const item = subject(caseParts(input.externalId).kind, raw);
+  if (caseId(item) !== input.externalId) throw missing();
+  if (
+    current.item.updatedAt.getTime() !== item.updated * 1000 ||
+    current.item.queueId !== item.queueId ||
+    current.item.assigneeId !== item.admin ||
+    current.item.state !== item.state
+  ) {
+    await refreshRecord(deps, entry, item.kind, raw, true);
+    throw stale();
+  }
+  const [cached] = await deps.db
+    .select()
+    .from(records)
+    .where(bindRecord(s, item.kind, item.externalId));
+  if (!cached || cached.deleted) throw missing();
+  const stored = cached.data as Subject;
+  if (
+    (stored.partCount !== null && item.partCount !== null && stored.partCount !== item.partCount) ||
+    stored.lastContact !== item.lastContact ||
+    stored.channel !== item.channel ||
+    stored.contacts.join(",") !== item.contacts.join(",")
+  ) {
+    await refreshRecord(deps, entry, item.kind, raw, true);
+    throw stale();
+  }
+  let related: unknown = null;
+  let destination: string | null = null;
+  if (a.kind === "link") {
+    const [other] = await deps.db
+      .select()
+      .from(cases)
+      .where(and(scoped(cases, s), eq(cases.externalId, "ticket:" + a.id)));
+    if (!other) throw missing();
+    await authorizeCase(deps.db, { ...s, externalId: other.externalId, version: other.version }, "tickets");
+    const tracker = subject("ticket", await api("/tickets/" + a.id));
+    if (tracker.externalId !== a.id || tracker.ticket?.category !== "Tracker" || tracker.queueId !== other.queueId)
+      throw missing();
+    related = stamp(tracker);
+    destination = tracker.title;
+  }
+  if (a.kind === "contact" || a.kind === "outbound") {
+    const id = a.kind === "contact" ? a.id : a.contact;
+    if (!item.contacts.includes(id)) throw missing();
+    const target = contact(await api("/contacts/" + id), settings);
+    if (target.externalId !== id) throw missing();
+    related = target;
+    destination = target.name || id;
+  }
+  const request = providerAction(input, item, me.id, dir, settings);
+  const fingerprint = digest(s, input, me.id);
+  const binding = hash(
+    JSON.stringify([
+      input.id,
+      s.userId,
+      fingerprint,
+      entry.revision,
+      auth.owner,
+      auth.version,
+      type,
+      stamp(item),
+      related,
+    ]),
+  );
+  const after = await authorizeCase(deps.db, target, grantFor(a));
+  if (after.installation.revision !== entry.revision) throw stale();
+  const audience =
+    a.kind === "reply" || a.kind === "outbound" ? "customer" : a.kind === "note" ? "intercom" : "workflow";
+  return {
+    entry,
+    request,
+    api,
+    auth,
+    type,
+    me,
+    item,
+    fingerprint,
+    binding,
+    startedAt: Date.now(),
+    view: {
+      id: input.id,
+      action: a,
+      externalId: input.externalId,
+      version: input.version,
+      workspace: entry.label,
+      audience,
+      title: item.title,
+      channel: a.kind === "outbound" ? a.channel : item.channel,
+      contacts: audience === "customer" ? item.contacts : [],
+      sender: me.name ?? me.id,
+      senderId: me.id,
+      shared,
+      destination,
+      bulk: input.bulk,
+    },
+  };
+}
+
+export async function reviewOperation(deps: SupportDeps, s: Actor, input: unknown) {
+  const prepared = await prepare(deps, s, normalizedIntent(input));
+  const confirmation = await challenge(deps.db, s, "operation", { binding: prepared.binding });
+  return { ...prepared.view, confirmation };
+}
+function partAck(result: unknown, me: string, a: Action) {
+  if (a.kind !== "note" && a.kind !== "reply") return null;
+  const r = object(result);
+  const candidates = [
+    ...list(object(r.ticket_parts).ticket_parts),
+    ...list(object(r.conversation_parts).conversation_parts),
+    r,
+  ];
+  const plain = (v: string) =>
+    v
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]{1,256}>/g, "")
+      .replaceAll("&lt;", "<")
+      .replaceAll("&gt;", ">")
+      .replaceAll("&amp;", "&")
+      .trim();
+  return candidates.reverse().find((item) => {
+    const author = object(item.author);
+    return (
+      keyOf(author.id) === me &&
+      author.type === "admin" &&
+      item.redacted !== true &&
+      (a.kind === "note"
+        ? item.part_type === "note"
+        : item.part_type === "comment" || item.part_type === "quick_reply") &&
+      plain(word(item.body, 100000)) === a.body &&
+      list(item.attachments).length === a.attachments.length
+    );
+  });
+}
+function matches(a: Action, item: Subject) {
+  switch (a.kind) {
+    case "open":
+      return item.state === "open";
+    case "close":
+      return item.state === "closed";
+    case "snooze":
+      return item.state === "snoozed" && item.snooze === a.until;
+    case "assign":
+      return a.type === "team" ? item.queueId === "team:" + a.id : item.admin === (a.id === "0" ? null : a.id);
+    case "attributes":
+      return (
+        (!a.title || item.title === a.title) && Object.entries(a.fields).every(([k, v]) => item.attributes[k] === v)
+      );
+    case "tag":
+      return item.tags.some((t) => t.id === a.id) !== a.remove;
+    case "ticket":
+      return (
+        (!a.assignee || item.admin === a.assignee) &&
+        (!a.stateId || item.ticket?.stateId === a.stateId) &&
+        Object.entries(a.fields ?? {}).every(([k, v]) => item.attributes[k] === v)
+      );
+    case "link":
+      return item.linked.some((x) => x.kind === "ticket" && x.id === a.id) !== a.remove;
+    default:
+      return false;
+  }
+}
+/** An accepted transport response alone never marks a delivery as confirmed. */
+async function observe(deps: SupportDeps, p: Awaited<ReturnType<typeof prepare>>, input: Intent, result: unknown) {
+  const a = input.action;
+  const id = keyOf(object(result).id);
+  if (a.kind === "contact") {
+    const value = await p.api("/contacts/" + a.id);
+    const data = object(value);
+    if (keyOf(data.id) !== a.id) throw stale();
+    await refreshRecord(deps, p.entry, "contact", value, false);
+    return {
+      providerId: a.id,
+      verified:
+        (!a.name || a.name === data.name) &&
+        (!a.email || a.email === data.email) &&
+        (!a.phone || a.phone === data.phone) &&
+        Object.entries(a.fields ?? {}).every(([k, v]) => object(data.custom_attributes)[k] === v),
+    };
+  }
+  if (a.kind === "create" || a.kind === "convert") {
+    if (!id) return { providerId: null, verified: false };
+    const value = await p.api("/tickets/" + id);
+    const created = subject("ticket", value);
+    if (id !== created.externalId) throw stale();
+    await refreshRecord(deps, p.entry, "ticket", value, false);
+    return {
+      providerId: id,
+      verified:
+        created.ticket?.typeId === a.typeId &&
+        created.linked.some((x) => x.kind === "conversation" && x.id === p.item.externalId),
+    };
+  }
+  if (a.kind === "outbound") {
+    // Messages without a conversation may be accepted but have no immediate delivery receipt.
+    return { providerId: id, verified: false };
+  }
+  const raw = await p.api(
+    p.item.kind === "ticket"
+      ? "/tickets/" + p.item.externalId
+      : "/conversations/" + p.item.externalId + "?display_as=plaintext",
+  );
+  const current = subject(p.item.kind, raw);
+  if (caseId(current) !== input.externalId) throw missing();
+  await refreshRecord(deps, p.entry, current.kind, raw, false);
+  if (a.kind === "reply" || a.kind === "note") {
+    const ack = partAck(result, p.me.id, a);
+    const found = partAck(raw, p.me.id, a);
+    const partId = keyOf(ack?.id);
+    return {
+      providerId: partId,
+      verified:
+        !!partId &&
+        keyOf(found?.id) === partId &&
+        typeof found?.created_at === "number" &&
+        found.created_at >= Math.floor(p.startedAt / 1000) - 2,
+    };
+  }
+  return { providerId: id, verified: matches(a, current) };
+}
+async function prior(deps: SupportDeps, s: Actor, input: Intent) {
+  const [r] = await deps.db.select().from(operations).where(op(s, input.id));
+  if (!r) return null;
+  if (r.userId !== s.userId || r.externalId !== input.externalId || r.fingerprint !== digest(s, input, r.senderId))
+    throw stale();
+  const [now] = await deps.db
+    .select()
+    .from(cases)
+    .where(and(scoped(cases, s), eq(cases.externalId, input.externalId)));
+  if (!now) throw missing();
+  await authorizeCase(deps.db, { ...s, externalId: input.externalId, version: now.version }, grantFor(input.action));
+  return receipt(r);
+}
+export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown, confirmation: string) {
+  const input = normalizedIntent(raw);
+  const replay = await prior(deps, s, input);
+  if (replay) return replay;
+  const p = await prepare(deps, s, input);
+  const target = seen(s, input);
+  const current = await deps.db.transaction(async (tx) => {
+    const entry = await installation(tx, s, true);
+    if (entry.revision !== p.entry.revision) throw stale();
+    const info = await authorizeCase(tx, target, grantFor(input.action));
+    allowed(info.policy, input.action, input.bulk);
+    const [current] = await tx
+      .select()
+      .from(credentials)
+      .where(and(scoped(credentials, s), eq(credentials.kind, p.type), eq(credentials.userId, p.auth.owner)))
+      .for("share");
+    if (!current || current.senderId !== p.me.id || current.updatedAt.getTime() !== p.auth.version) throw stale();
+    const [existing] = await tx.select().from(operations).where(op(s, input.id));
+    if (existing) {
+      if (existing.userId !== s.userId || existing.fingerprint !== p.fingerprint) throw stale();
+      return receipt(existing);
+    }
+    const check = parse(z.object({ binding: z.string() }), await consume(tx, s, "operation", confirmation));
+    if (check.binding !== p.binding) throw stale();
+    const [conflict] = await tx
+      .select()
+      .from(operations)
+      .where(
+        and(
+          scoped(operations, s),
+          eq(operations.externalId, input.externalId),
+          or(
+            inArray(operations.state, ["sending", "uncertain"]),
+            and(eq(operations.observedVersion, input.version), eq(operations.state, "done")),
+          ),
+        ),
+      )
+      .limit(1);
+    if (conflict)
+      throw new ConflictError("Another operator acted or delivery needs verification. Review the case history.");
+    await tx.insert(operations).values({
+      ...accountKey(s),
+      id: input.id,
+      userId: s.userId,
+      senderId: p.me.id,
+      externalId: input.externalId,
+      action: input.action.kind,
+      fingerprint: p.fingerprint,
+      state: "sending",
+      observedVersion: input.version,
+    });
+    return null;
+  });
+  if (current) return current;
+  let state = "uncertain",
+    reason: string | null = "not_observed",
+    providerId: string | null = null;
+  let sent = false,
+    acknowledged = false;
+  try {
+    const final = await authorizeCase(deps.db, target, grantFor(input.action));
+    if (final.installation.revision !== p.entry.revision) throw stale();
+    const verified = await readCredential(deps, s, p.type, p.auth.owner);
+    if (verified.token !== p.auth.token || verified.version !== p.auth.version) throw stale();
+    const { path, ...params } = p.request;
+    sent = true;
+    const result = await p.api(path, params);
+    acknowledged = true;
+    providerId = keyOf(object(result).id);
+    const outcome = await observe(deps, p, input, result);
+    providerId = outcome.providerId ?? providerId;
+    if (outcome.verified) {
+      state = "done";
+      reason = null;
+    }
+  } catch (err) {
+    if (!sent) {
+      state = "rejected";
+      reason = "permission_changed";
+    } else if (
+      !acknowledged &&
+      err instanceof ProviderError &&
+      [400, 401, 403, 404, 422, 429].includes(err.status) &&
+      !providerId
+    ) {
+      state = "rejected";
+      reason = err.code;
+    }
+  }
+  const [saved] = await deps.db
+    .update(operations)
+    .set({ state, reason, providerId, updatedAt: new Date() })
+    .where(and(op(s, input.id), eq(operations.state, "sending")))
+    .returning();
+  if (!saved) throw stale();
+  return receipt(saved);
+}
+export async function operationHistory(deps: SupportDeps, s: Target) {
+  await authorizeCase(deps.db, s);
+  const rows = await deps.db
+    .select()
+    .from(operations)
+    .where(and(scoped(operations, s), eq(operations.externalId, s.externalId)))
+    .orderBy(desc(operations.createdAt))
+    .limit(30);
+  return rows.map((r) => ({ ...receipt(r), actor: r.userId }));
+}
+/** A person compares Intercom and OS before resolving an uncertain outcome. This
+ * changes only the receipt. There is no automatic re-send, including after a restart. */
+export async function reconcileOperation(deps: SupportDeps, s: Target, id: string, confirmed: boolean) {
+  return deps.db.transaction(async (tx) => {
+    const { item } = await authorizeCase(tx, s);
+    const [existing] = await tx
+      .select()
+      .from(operations)
+      .where(and(op(s, id), eq(operations.externalId, s.externalId), eq(operations.state, "uncertain")))
+      .for("update");
+    if (!existing) throw stale();
+    if (existing.userId !== s.userId) throw new ForbiddenError();
+    const [saved] = await tx
+      .update(operations)
+      .set({
+        state: confirmed ? "done" : "cancelled",
+        reason: confirmed ? "manually_observed" : "manually_absent",
+        updatedAt: new Date(),
+      })
+      .where(op(s, id))
+      .returning();
+    if (!saved) throw stale();
+    return receipt(saved);
+  });
+}

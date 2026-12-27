@@ -1801,11 +1801,11 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
   const users = new Map<string, string>();
   for (const woke of rows) {
     users.set(`${woke.orgId}:${woke.userId}`, woke.orgId);
-    if (woke.kind === "approval") {
+    if (woke.kind === "approval" || woke.groupKey.startsWith("support:")) {
       const [still] = await deps.db
         .select({ id: notifications.id })
         .from(notifications)
-        .where(and(eq(notifications.id, woke.id), stillDecides(woke.orgId, woke.userId)));
+        .where(and(eq(notifications.id, woke.id), supportNoticeVisible, stillDecides(woke.orgId, woke.userId)));
       if (!still) continue;
     }
     const r = woke.readAt ? await unreadAgain(deps.db, woke) : woke;
@@ -2006,6 +2006,7 @@ export async function listNotifications(
                     eq(notifications.userId, userId),
                     isNull(notifications.doneAt),
                     gt(notifications.snoozedUntil, now),
+                    supportNoticeVisible,
                     stillDecides(orgId, userId),
                   )
                 : visible(orgId, userId, now),

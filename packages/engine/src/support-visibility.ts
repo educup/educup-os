@@ -18,19 +18,34 @@ export const supportConnectionActive = sql`(${a.restGrantAt} is null or exists(s
  and date_trunc('milliseconds',${k.updatedAt})=${a.restGrantAt}))`;
 
 // The server supplies the recipient and case identity. A notice about an earlier version cannot follow a case into another queue.
-export function supportRecipient(org: SQL, user: SQL, connection: SQL, id: SQL, version: SQL, notice = false) {
+export const supportOperatorActive = sql`not exists(
+ select 1 from ${schema.supportInstallations} i where i.org_id=${o.orgId} and i.connection_id=${o.connectionId}
+ and (not exists(select 1 from ${schema.supportCredentials} cr where cr.org_id=i.org_id and cr.connection_id=i.connection_id and cr.kind='workspace')
+ or not exists(select 1 from jsonb_array_elements(i.settings->'mappings') p
+ where p->>'userId'=${o.userId} and p->'grants' ? 'read'
+ and (not starts_with(${c.externalId},'ticket:') or (p->'grants' ? 'tickets' and i.settings->>'includeTickets'='true'))
+ and (jsonb_array_length(p->'roleIds')=0 or exists(select 1 from ${schema.organizationMemberRoles} mr where mr.org_id=i.org_id and mr.user_id=${o.userId} and p->'roleIds' ? mr.role_id::text)))))`;
+
+export function supportRecipient(
+  org: SQL,
+  user: SQL,
+  connection: SQL,
+  id: SQL,
+  version: SQL,
+  notice: boolean | SQL = false,
+) {
   return sql`exists(select 1 from ${c}
 join ${a} on ${a.orgId}=${c.orgId} and ${a.connectionId}=${c.connectionId}
 join ${o} on ${o.orgId}=${a.orgId} and ${o.connectionId}=${a.connectionId}
 join ${m} on ${m.orgId}=${o.orgId} and ${m.userId}=${o.userId}
 join ${g} on ${g.id}=${m.orgId}
 join ${u} on ${u.id}=${m.userId}
-where ${a.enabled} and ${supportConnectionActive} and ${g.standing}='active' and ${g.deletionDueAt} is null
+where ${a.enabled} and ${supportConnectionActive} and ${supportOperatorActive} and ${g.standing}='active' and ${g.deletionDueAt} is null
 and ${u.blockedAt} is null and ${u.deletionDueAt} is null
 and ${c.orgId}=${org} and ${o.userId}=${user}
 and ${c.connectionId}::text=${connection} and ${c.externalId}=${id} and ${c.version}::text=${version}
-${notice ? sql`and (${c.assigneeId} is null or ${o.providerAdminId}=${c.assigneeId})` : sql``}
+${notice ? sql`and (${c.assigneeId} is null or ${o.providerAdminId}=${c.assigneeId} or ${notice === true ? sql`false` : notice})` : sql``}
 and ${c.reconcileToken} is null and ${c.queueId}=any(${o.queueIds}))`;
 }
 
-export const supportNoticeVisible = sql`(not starts_with(${n.groupKey},'support:') or ${supportRecipient(sql`${n.orgId}`, sql`${n.userId}`, sql`(${n.source}->>'supportConnection')`, sql`(${n.source}->>'supportCase')`, sql`(${n.source}->>'supportVersion')`, true)})`;
+export const supportNoticeVisible = sql`(not starts_with(${n.groupKey},'support:') or ${supportRecipient(sql`${n.orgId}`, sql`${n.userId}`, sql`(${n.source}->>'supportConnection')`, sql`(${n.source}->>'supportCase')`, sql`(${n.source}->>'supportVersion')`, sql`(starts_with(${n.groupKey},'support:mention:') and exists(select 1 from ${schema.supportInstallations} i, jsonb_array_elements(i.settings->'mappings') p where i.org_id=${o.orgId} and i.connection_id=${o.connectionId} and p->>'userId'=${o.userId} and p->'grants' ? 'chat'))`)})`;

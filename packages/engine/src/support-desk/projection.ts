@@ -1,0 +1,172 @@
+import { and, eq, inArray, or, sql, type Transaction } from "@agenteschat/db";
+import { publishUserEvent } from "../events";
+import type { NotificationDeps } from "../notifications";
+import { projectSupportCase, type SupportAccount } from "../support-inbox";
+import { caseId, contact, type Kind, searchText, stamp, subject } from "./normalize";
+import {
+  accountKey,
+  accounts,
+  cases,
+  hash,
+  type Installation,
+  installation,
+  links,
+  missing,
+  operators,
+  parse,
+  records,
+  type SupportDeps,
+  scoped,
+  settingsSchema,
+  stale,
+  work,
+} from "./policy";
+
+export type Effects = Array<(deps: NotificationDeps) => Promise<void>>;
+export const bindRecord = (s: SupportAccount, kind: Kind, id: string) =>
+  and(scoped(records, s), eq(records.kind, kind), eq(records.externalId, id));
+export const lifetime = (entry: Installation) => new Date(Date.now() + 86400000 * entry.retentionDays);
+
+export async function verifyJob(tx: Transaction, s: Installation) {
+  const current = await installation(tx, s, true);
+  const [active] = await tx
+    .select()
+    .from(accounts)
+    .where(and(scoped(accounts, s), eq(accounts.enabled, true)))
+    .for("share");
+  if (!active || current.revision !== s.revision || (s.lease && current.lease !== s.lease)) throw stale();
+  return active;
+}
+export async function project(
+  tx: Transaction,
+  entry: Installation,
+  kind: Kind,
+  data: unknown,
+  effects: Effects,
+  live = false,
+) {
+  const policy = parse(settingsSchema, entry.settings);
+  if ((kind === "ticket" && !policy.includeTickets) || (kind === "contact" && !policy.includeContacts)) return false;
+  const item = kind === "contact" ? contact(data, policy) : subject(kind, data);
+  const key = accountKey(entry);
+  const { externalId } = item;
+  const updatedAt = new Date((item.updated ?? 0) * 1000);
+  const sourceVersion = item.kind === "contact" ? hash(JSON.stringify(item)) : stamp(item);
+  const [previous] = await tx
+    .select()
+    .from(records)
+    .where(bindRecord(key, kind, externalId))
+    .for("update");
+  if (previous && (previous.updatedAt > updatedAt || (previous.deleted && previous.updatedAt >= updatedAt)))
+    return false;
+  if (previous?.sourceVersion === sourceVersion) return false;
+  const values = {
+    updatedAt,
+    deleted: false,
+    receivedAt: new Date(),
+    data: item,
+    sourceVersion,
+    search: searchText(item),
+    expiresAt: lifetime(entry),
+  };
+  await tx
+    .insert(records)
+    .values({ ...key, kind, externalId, ...values })
+    .onConflictDoUpdate({
+      target: [records.orgId, records.connectionId, records.kind, records.externalId],
+      set: values,
+    });
+  if (item.kind === "contact") return true;
+  const id = caseId(item);
+  await tx
+    .delete(links)
+    .where(
+      and(scoped(links, key), eq(links.externalId, id), inArray(links.kind, ["contact", "ticket", "conversation"])),
+    );
+  const linked = [...item.contacts.map((id) => ({ kind: "contact", id })), ...item.linked];
+  if (linked.length)
+    await tx
+      .insert(links)
+      .values(linked.map((l) => ({ ...key, externalId: id, kind: l.kind, targetId: l.id })))
+      .onConflictDoNothing();
+  const [account] = await tx.select().from(accounts).where(scoped(accounts, key));
+  if (!account) throw missing();
+  await projectSupportCase(
+    tx,
+    key,
+    {
+      externalId: id,
+      title: item.title,
+      queueId: item.queueId,
+      assigneeId: item.admin,
+      state: item.state,
+      updatedAt,
+      waitingSince: item.waiting ? new Date(item.waiting * 1000) : null,
+    },
+    effects,
+    live,
+    account.replySlaMinutes,
+  );
+  return true;
+}
+/** A missing provider record suppresses old notifications. Keep a short tombstone so a
+ * delayed bootstrap page cannot resurrect its contents. Local work is never sent upstream. */
+export async function tombstone(tx: Transaction, s: Installation, kind: Kind, externalId: string, when: Date) {
+  const values = {
+    data: {},
+    deleted: true,
+    search: "",
+    sourceVersion: "deleted",
+    updatedAt: when,
+    expiresAt: lifetime(s),
+    receivedAt: new Date(),
+  };
+  const [saved] = await tx
+    .insert(records)
+    .values({ ...accountKey(s), kind, externalId, ...values })
+    .onConflictDoUpdate({
+      target: [records.orgId, records.connectionId, records.kind, records.externalId],
+      set: values,
+      setWhere: sql`${records.updatedAt}<=${when}`,
+    })
+    .returning();
+  if (!saved) return;
+  const key = kind === "ticket" ? "ticket:" + externalId : externalId;
+  if (kind !== "contact") {
+    await tx.delete(cases).where(and(scoped(cases, s), eq(cases.externalId, key)));
+    await tx
+      .delete(work)
+      .where(
+        and(scoped(work, s), eq(work.externalId, key), inArray(work.kind, ["presence", "suggestion", "snapshot"])),
+      );
+  }
+  await tx
+    .delete(links)
+    .where(
+      and(
+        scoped(links, s),
+        or(
+          kind !== "contact" ? eq(links.externalId, key) : undefined,
+          and(eq(links.kind, kind), eq(links.targetId, externalId)),
+        ),
+      ),
+    );
+}
+export async function committed(deps: SupportDeps, s: SupportAccount, effects: Effects = []) {
+  await Promise.allSettled(effects.map((effect) => effect(deps)));
+  if (!deps.pubsub) return;
+  // An invalidation only. The next request rechecks the queue and current role before returning anything.
+  const rows = await deps.db.select({ userId: operators.userId }).from(operators).where(scoped(operators, s));
+  await Promise.allSettled(
+    rows.map((row) => publishUserEvent(deps.pubsub, s.orgId, row.userId, { type: "support.changed" })),
+  );
+}
+export async function refreshRecord(deps: SupportDeps, entry: Installation, kind: Kind, value: unknown, live: boolean) {
+  const effects: Effects = [];
+  const changed = await deps.db.transaction(async (tx) => {
+    await verifyJob(tx, { ...entry, lease: null });
+    return project(tx, entry, kind, value, effects, live);
+  });
+  if (changed) await committed(deps, entry, effects);
+  return changed;
+}

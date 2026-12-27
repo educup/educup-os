@@ -1,0 +1,286 @@
+import { and, asc, desc, eq, gt, isNotNull, isNull, lt, or, type SQL, schema, sql } from "@agenteschat/db";
+import { z } from "zod";
+import { readSupportCase } from "../support-inbox";
+import type { Subject } from "./normalize";
+import {
+  type Actor,
+  authorizeCase,
+  authorizeSupport,
+  cases,
+  id,
+  links,
+  missing,
+  parse,
+  queue,
+  records,
+  type SupportDeps,
+  scoped,
+  type Target,
+  work,
+} from "./policy";
+
+const { supportReads: reads } = schema;
+export const filters = z
+  .object({
+    view: z
+      .enum([
+        "mine",
+        "all",
+        "unassigned",
+        "mentions",
+        "created",
+        "ai",
+        "escalated",
+        "human",
+        "waiting",
+        "unanswered",
+        "priority",
+        "favorites",
+        "tickets",
+      ])
+      .default("all"),
+    state: z.enum(["open", "closed", "snoozed", "all"]).default("open"),
+    ticketState: z.string().max(100).optional(),
+    sort: z.enum(["activity", "start", "waiting", "sla", "reply", "priority", "snooze"]).default("activity"),
+    ascending: z.boolean().default(false),
+    team: queue.optional(),
+    admin: id.optional(),
+    tag: id.optional(),
+    channel: z.string().max(100).optional(),
+    priority: z.enum(["none", "low", "medium", "high", "urgent"]).optional(),
+    query: z.string().trim().max(250).optional(),
+    after: z.iso.datetime().optional(),
+    before: z.iso.datetime().optional(),
+    attachments: z.boolean().optional(),
+    sla: z.enum(["hit", "missed", "active", "canceled", "overdue"]).optional(),
+    unread: z.boolean().optional(),
+  })
+  .strict();
+const request = filters.extend({
+  cursor: z.object({ key: z.number().finite().nullable(), id: z.string().max(140) }).optional(),
+  limit: z.number().int().min(1).max(100).default(50),
+});
+const data = records.data;
+export const caseJoin = and(
+  eq(cases.orgId, records.orgId),
+  eq(cases.connectionId, records.connectionId),
+  eq(records.deleted, false),
+  sql`${cases.externalId}=case when ${records.kind}='ticket' then 'ticket:'||${records.externalId} else ${records.externalId} end`,
+  sql`${records.kind} in ('ticket','conversation')`,
+);
+const byMe = (
+  s: Actor,
+  kind: string,
+) => sql`exists(select 1 from ${work} where ${work.orgId}=${cases.orgId} and ${work.connectionId}=${cases.connectionId}
+ and ${work.externalId}=${cases.externalId} and ${work.kind}=${kind} and ${work.userId}=${s.userId})`;
+const mentioned = (s: Actor) =>
+  sql`exists(select 1 from ${work} where ${work.orgId}=${cases.orgId} and ${work.connectionId}=${cases.connectionId} and ${work.externalId}=${cases.externalId} and ${work.kind}='chat' and ${work.shared} and ${work.data}->'mentions' ? ${s.userId})`;
+const openedBy = (s: Actor) =>
+  sql`exists(select 1 from ${schema.supportOperations} x where x.org_id=${cases.orgId} and x.connection_id=${cases.connectionId} and x.user_id=${s.userId} and x.action in ('create','convert','outbound') and x.state='done' and x.provider_id=${records.externalId})`;
+const unread = sql<boolean>`coalesce(${reads.version},0)<${cases.version}`;
+const due = sql<number>`extract(epoch from ${cases.slaDueAt})::float8`;
+const order = {
+  activity: sql<number>`extract(epoch from ${cases.updatedAt})::float8`,
+  start: sql<number>`(${data}->>'created')::float8`,
+  waiting: sql<number>`extract(epoch from ${cases.waitingSince})::float8`,
+  sla: due,
+  reply: sql<number>`(${data}->>'replySeconds')::float8`,
+  priority: sql<number>`case ${data}->>'priority' when 'urgent' then 4 when 'high' then 3 when 'medium' then 2 when 'low' then 1 else 0 end`,
+  snooze: sql<number>`(${data}->>'snooze')::float8`,
+};
+const visible = (s: Actor, queues: string[]) =>
+  and(
+    scoped(cases, s),
+    isNull(cases.reconcileToken),
+    sql`${cases.queueId} = any(array[${sql.join(
+      queues.map((v) => sql`${v}`),
+      sql`,`,
+    )}]::text[])`,
+  );
+export const rowOf = (
+  row: {
+    data: unknown;
+    externalId: string;
+    version: number;
+    unread: boolean;
+    slaDueAt: Date | null;
+    favorite: boolean;
+    key: number | null;
+  },
+  fields: boolean,
+) => {
+  const d = row.data as Subject;
+  return {
+    externalId: row.externalId,
+    version: row.version,
+    unread: row.unread,
+    favorite: row.favorite,
+    slaDueAt: row.slaDueAt,
+    title: d.title,
+    state: d.state,
+    kind: d.kind,
+    updated: d.updated,
+    created: d.created,
+    waiting: d.waiting,
+    snooze: d.snooze,
+    priority: d.priority,
+    channel: d.channel,
+    admin: d.admin,
+    team: d.queueId,
+    preview: d.initial?.body.slice(0, 320) ?? "",
+    customer: fields ? (d.initial?.author ?? null) : null,
+    sla: d.sla,
+    slaName: d.slaName,
+    ticket: d.ticket
+      ? { number: d.ticket.number, category: d.ticket.category, type: d.ticket.type, state: d.ticket.state }
+      : null,
+    ai: d.participated,
+    aiOutcome: d.aiOutcome,
+    replySeconds: d.replySeconds,
+    closeSeconds: d.closeSeconds,
+    attachments: d.hasAttachments,
+  };
+};
+
+export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
+  const f = parse(request, input);
+  const access = await authorizeSupport(deps.db, s);
+  const { policy, settings } = access;
+  const tickets = f.view === "tickets";
+  const contacts = settings.includeContacts && policy.grants.includes("contacts");
+  if (tickets && (!settings.includeTickets || !policy.grants.includes("tickets"))) throw missing();
+  const selected = order[f.sort],
+    dir = f.ascending ? asc : desc,
+    cmp = f.ascending ? gt : lt;
+  const checks: (SQL | undefined)[] = [
+    visible(s, policy.queueIds),
+    eq(records.kind, tickets ? "ticket" : "conversation"),
+  ];
+  if (tickets) {
+    if (f.ticketState) checks.push(eq(cases.state, f.ticketState));
+  } else if (f.state !== "all") checks.push(eq(cases.state, f.state));
+  if (f.team) checks.push(eq(cases.queueId, f.team));
+  if (f.admin) checks.push(eq(cases.assigneeId, f.admin));
+  if (f.after) checks.push(gt(cases.updatedAt, new Date(f.after)));
+  if (f.before) checks.push(lt(cases.updatedAt, new Date(f.before)));
+  if (f.tag) checks.push(sql`${data}->'tags' @> ${JSON.stringify([{ id: f.tag }])}::jsonb`);
+  if (f.channel) checks.push(sql`${data}->>'channel'=${f.channel}`);
+  if (f.attachments) checks.push(sql`${data}->>'hasAttachments'='true'`);
+  if (f.priority) checks.push(sql`${data}->>'priority'=${f.priority}`);
+  if (f.sla) checks.push(f.sla === "overdue" ? lt(cases.slaDueAt, new Date()) : sql`${data}->>'sla'=${f.sla}`);
+  if (f.unread) checks.push(unread);
+  if (f.query) {
+    const q = f.query.toLowerCase();
+    const byContact = contacts
+      ? sql`exists(select 1 from ${links} l join ${records} c on c.org_id=l.org_id and c.connection_id=l.connection_id and c.kind='contact' and c.external_id=l.target_id and not c.deleted
+ where l.org_id=${cases.orgId} and l.connection_id=${cases.connectionId} and l.external_id=${cases.externalId} and l.kind='contact' and position(${q} in c.search)>0)`
+      : undefined;
+    checks.push(or(sql`position(${q} in ${records.search})>0`, byContact));
+  }
+  const favorite = byMe(s, "favorite");
+  switch (f.view) {
+    case "mine":
+      checks.push(policy.providerAdminId ? eq(cases.assigneeId, policy.providerAdminId) : sql`false`);
+      break;
+    case "created":
+      checks.push(openedBy(s));
+      break;
+    case "mentions":
+      checks.push(mentioned(s));
+      break;
+    case "unassigned":
+      checks.push(isNull(cases.assigneeId));
+      break;
+    case "favorites":
+      checks.push(favorite);
+      break;
+    case "priority":
+      checks.push(sql`${data}->>'priority' in ('high','urgent')`);
+      break;
+    case "ai":
+      checks.push(sql`${data}->>'participated'='true'`);
+      break;
+    case "escalated":
+      checks.push(sql`${data}->>'aiOutcome' in ('escalated','procedure_handoff')`);
+      break;
+    case "human":
+      checks.push(
+        or(
+          sql`${data}->>'aiOutcome' in ('escalated','procedure_handoff','negative_feedback')`,
+          isNotNull(cases.waitingSince),
+        ),
+      );
+      break;
+    case "waiting":
+      checks.push(
+        and(
+          isNull(cases.waitingSince),
+          sql`(${data}->>'lastAdmin')::bigint>coalesce((${data}->>'lastContact')::bigint,0)`,
+        ),
+      );
+      break;
+    case "unanswered":
+      checks.push(isNotNull(cases.waitingSince));
+      break;
+  }
+  const cursor = f.cursor;
+  if (cursor) {
+    const idAfter = cmp(cases.externalId, cursor.id);
+    checks.push(
+      cursor.key === null
+        ? and(isNull(selected), idAfter)
+        : or(isNull(selected), cmp(selected, cursor.key), and(eq(selected, cursor.key), idAfter)),
+    );
+  }
+  const rows = await deps.db
+    .select({
+      data,
+      externalId: cases.externalId,
+      version: cases.version,
+      unread,
+      slaDueAt: cases.slaDueAt,
+      favorite: sql<boolean>`${favorite}`,
+      key: sql<number | null>`${selected}`,
+    })
+    .from(cases)
+    .innerJoin(records, caseJoin)
+    .leftJoin(reads, and(scoped(reads, s), eq(reads.externalId, cases.externalId), eq(reads.userId, s.userId)))
+    .where(and(...checks))
+    .orderBy(sql`${dir(selected)} nulls last`, dir(cases.externalId))
+    .limit(f.limit + 1);
+  if ((await authorizeSupport(deps.db, s)).installation.revision !== access.installation.revision) throw missing();
+  const last = rows[f.limit - 1];
+  return {
+    items: rows.slice(0, f.limit).map((r) => rowOf(r, contacts)),
+    next: last && rows.length > f.limit ? { key: last.key, id: last.externalId } : null,
+    asOf: access.installation.lastSuccess,
+    stale:
+      !!access.installation.errorCode ||
+      !access.installation.lastSuccess ||
+      Date.now() - access.installation.lastSuccess.getTime() > 180000,
+  };
+}
+export async function markRead(deps: SupportDeps, s: Target) {
+  await authorizeCase(deps.db, s);
+  return { read: await readSupportCase(deps.db, s, s.externalId, s.version) };
+}
+export async function workload(deps: SupportDeps, s: Actor) {
+  const { policy, installation: entry } = await authorizeSupport(deps.db, s);
+  const rows = await deps.db
+    .select({
+      team: cases.queueId,
+      admin: cases.assigneeId,
+      count: sql<number>`count(*)::int`,
+      active: sql<number>`count(*) filter(where ${cases.state}='open')::int`,
+      waiting: sql<number>`count(*) filter(where ${cases.waitingSince} is not null)::int`,
+      overdue: sql<number>`count(*) filter(where ${cases.slaDueAt}<now())::int`,
+      medianReply: sql<number | null>`percentile_cont(0.5) within group (order by (${data}->>'replySeconds')::float8)`,
+      medianClose: sql<number | null>`percentile_cont(0.5) within group (order by (${data}->>'closeSeconds')::float8)`,
+    })
+    .from(cases)
+    .innerJoin(records, caseJoin)
+    .where(and(visible(s, policy.queueIds), eq(records.kind, "conversation")))
+    .groupBy(cases.queueId, cases.assigneeId);
+  if ((await authorizeSupport(deps.db, s)).installation.revision !== entry.revision) throw missing();
+  return { rows, asOf: entry.lastSuccess };
+}

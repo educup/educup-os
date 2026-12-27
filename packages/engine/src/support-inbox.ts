@@ -15,7 +15,7 @@ import {
 } from "@agenteschat/db";
 import type { NotificationDeps } from "./notifications";
 import { assertActiveMembership, getMembership } from "./organizations";
-import { supportConnectionActive, supportRecipient } from "./support-visibility";
+import { supportConnectionActive, supportOperatorActive, supportRecipient } from "./support-visibility";
 
 const { supportAccounts: a, supportOperators: o, supportConversations: c, supportReads: r, supportEvents: e } = schema;
 export type SupportAccount = { orgId: string; connectionId: string };
@@ -37,6 +37,7 @@ const access = (s: Operator) =>
     eq(o.orgId, s.orgId),
     eq(o.connectionId, s.connectionId),
     eq(o.userId, s.userId),
+    supportOperatorActive,
     isNull(c.reconcileToken),
     sql`${c.queueId} = any(${o.queueIds})`,
   );
@@ -99,7 +100,14 @@ async function save(
   tx: Transaction,
   s: SupportAccount,
   item: CaseSummary,
-  options?: { token?: string; effects: Effects; minutes: number | null; alert?: Alert },
+  options?: {
+    token?: string;
+    authoritative?: boolean;
+    quiet?: boolean;
+    effects: Effects;
+    minutes: number | null;
+    alert?: Alert;
+  },
 ) {
   const { externalId, title, queueId, state, updatedAt, assigneeId = null, waitingSince = null } = item;
   const token = options?.token;
@@ -126,12 +134,13 @@ async function save(
   const sameWait = old.waitingSince?.getTime() === waitingSince?.getTime();
   const changed =
     !!inserted.length ||
+    options?.authoritative === true ||
     old.title !== title ||
     old.state !== state ||
     old.queueId !== queueId ||
     old.assigneeId !== assigneeId ||
     !sameWait;
-  if (!inserted.length && !token && updatedAt.getTime() === old.updatedAt.getTime()) {
+  if (!options?.authoritative && !inserted.length && !token && updatedAt.getTime() === old.updatedAt.getTime()) {
     if (changed || old.reconcileToken)
       await tx
         .update(c)
@@ -139,7 +148,7 @@ async function save(
         .where(key);
     return false;
   }
-  const live = options && (token ? old.reconcileLive : true);
+  const live = options && !options.quiet && (token ? old.reconcileLive : true);
   const minutes = options?.minutes;
   const active = state === "open" && waitingSince && assigneeId;
   const due =
@@ -166,6 +175,19 @@ async function save(
 }
 
 /** The timer runs on local rows only. No polling, backfill or external send runs here. */
+/** A complete read, fenced by the installation lease and the normalized record digest.
+ * Part changes bump the version even when two replies share a provider timestamp. */
+export function projectSupportCase(
+  tx: Transaction,
+  s: SupportAccount,
+  item: CaseSummary,
+  effects: Effects,
+  live: boolean,
+  minutes: number | null,
+) {
+  return save(tx, s, item, { authoritative: true, quiet: !live, effects, minutes });
+}
+
 export async function sweepSupportDeadlines(db: Database, pubsub?: NotificationDeps["pubsub"], now = new Date()) {
   const accounts = await db
     .select({ orgId: a.orgId, connectionId: a.connectionId })
@@ -332,6 +354,7 @@ export async function supportQueue(db: Database, s: Operator, before?: Pick<Case
       and(
         account(s),
         access(s),
+        sql`not exists(select 1 from ${schema.supportInstallations} i where i.org_id=${a.orgId} and i.connection_id=${a.connectionId})`,
         before
           ? or(
               lt(c.updatedAt, before.updatedAt),

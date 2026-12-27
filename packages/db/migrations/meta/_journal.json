@@ -4012,6 +4012,13 @@
       "when": 1798336243496,
       "tag": "0577_educup_support_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 578,
+      "version": "7",
+      "when": 1798336276963,
+      "tag": "0578_educup_support_desk",
+      "breakpoints": true
     }
   ]
 }

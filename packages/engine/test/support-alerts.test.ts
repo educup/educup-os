@@ -59,7 +59,7 @@ test("only named operators see live alerts and delivery checks the queue again",
     const two = rows.find((r) => r.userId === second.id);
     if (!one || !two) throw new Error("Missing operator alert");
     const jobs = await db.select().from(schema.outbox).where(eq(schema.outbox.kind, "push.send"));
-    expect(jobs.map((r) => r.payload)).toEqual([{ notificationId: one.id }]);
+    expect(jobs.map((r) => r.payload)).toEqual([{ notificationId: one.id, at: expect.any(String) }]);
     const push = createFakePushSender();
     expect((await deliverPush({ db, push }, one.id)).sent).toBe(1);
     expect((await deliverPush({ db, push }, two.id)).sent).toBe(0);

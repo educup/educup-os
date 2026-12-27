@@ -118,6 +118,7 @@ import { secretRoutes } from "./routes/app/secrets";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
 import { supportChatRoutes } from "./routes/app/support-chat";
+import { supportCallback, supportDeskRoutes, supportEvents } from "./routes/app/support-desk";
 import { supportInboxRoutes } from "./routes/app/support-inbox";
 import { surfaceRoutes } from "./routes/app/surfaces";
 import { teamWeekRoutes } from "./routes/app/team-week";
@@ -331,6 +332,9 @@ export function createApp(options: AppOptions) {
     mount(agentRoutes(deps));
     mount(personalKeyRoutes(deps));
     mount(supportInboxRoutes(deps));
+    api.route("/app/organizations/:orgId/support-desk", supportDeskRoutes(deps));
+    api.route("/app/support/oauth", supportCallback(deps));
+    api.route("/support/intercom", supportEvents(deps));
     mount(moderationRoutes(deps));
     mount(chatRoutes(deps));
     mount(forumRoutes(deps));

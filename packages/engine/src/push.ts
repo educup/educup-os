@@ -1,4 +1,3 @@
-import { supportNoticeVisible } from "./support-visibility";
 import {
   isPushPhotoAddress,
   type Presence,
@@ -53,6 +52,7 @@ import { personalNotificationVisibleSql } from "./personal-agents/operator";
 import { type PushLocale, type PushTextInput, pushLocale, renderPush } from "./push-messages";
 import { routinePlanWaits, routineRunsOpen } from "./routine-plan-waits";
 import { accountClosed, accountInUse, readRefusal, STANDING_COLUMNS } from "./standing";
+import { supportNoticeVisible } from "./support-visibility";
 import { isPersonalWorkspace } from "./workspace-mode";
 
 const {
@@ -1253,6 +1253,7 @@ export async function stalePushNotifications(
     .where(
       and(
         inArray(notifications.id, wanted),
+        supportNoticeVisible,
         eq(notifications.userId, userId),
         isNull(notifications.readAt),
         isNull(notifications.doneAt),
