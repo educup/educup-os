@@ -2187,6 +2187,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       resetQuota: (orgId, agentId) =>
         request<ExternalAgentQuota>(`${org(orgId)}/external-agents/${enc(agentId)}/quota/reset`, { json: {} }),
     },
+    configuration: (orgId, segments, options) =>
+      request([org(orgId) + "/configuration-sources", ...segments.map(enc)].join("/"), options),
     skills: {
       list: async (orgId) => (await request<{ skills: Skill[] }>(`${org(orgId)}/skills`)).skills,
       get: (orgId, id) => request<SkillDetail>(`${org(orgId)}/skills/${enc(id)}`),

@@ -33,6 +33,7 @@ import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { usePageTitle } from "@/lib/page-title";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
+import { ConfigurationLauncher } from "./ConfigurationLauncher";
 import { SkillFaces, SkillMark, skillLine, skillTitle } from "./common";
 import { SkillAgentsDialog } from "./SkillAgentsDialog";
 import { TeachSkillDialog } from "./TeachSkillDialog";
@@ -341,6 +342,7 @@ export function SkillsPage({
         }
         actions={
           <>
+            <ConfigurationLauncher agentId={forAgent?.id} />
             {/* Empty, the page's own Teach is the one way in. */}
             {!(skills.isSuccess && everything.length === 0) && teachButton}
             {!forAgent && (admin || mayTeach) && (

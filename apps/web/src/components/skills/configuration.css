@@ -1,0 +1,51 @@
+.cfg-view,
+.cfg-rows,
+.cfg-action,
+.cfg-code,
+.cfg-info {
+  min-width: 0;
+  display: grid;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.cfg-view {
+  gap: var(--form-gap);
+}
+.cfg-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.cfg-info,
+.cfg-code,
+.cfg-action {
+  gap: var(--space-1);
+}
+.cfg-info > span + span,
+.cfg-action > span,
+.cfg-code > span {
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+.cfg-code pre {
+  margin: 0;
+  padding: var(--space-3);
+  max-height: 32vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  background: var(--faint);
+  border-radius: var(--radius-md);
+}
+.cfg-action {
+  justify-items: start;
+}
+.cfg-notice {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}

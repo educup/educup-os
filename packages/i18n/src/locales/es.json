@@ -1,4 +1,5 @@
 {
+  "configurationSources": "Fuentes de configuración",
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Tu equipo y tus agentes, en la misma conversación"
