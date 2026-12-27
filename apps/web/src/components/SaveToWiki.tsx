@@ -2,6 +2,7 @@ import { useWikiAction, useWikiTitles } from "@agenteschat/client";
 import { Button, Dialog, DialogBody, DialogFooter, Icon, Locked, SearchField } from "@agenteschat/ui";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 
@@ -79,6 +80,10 @@ export function SaveToWikiDialog({
           />
           {/* biome-ignore lint/a11y/useSemanticElements: a scroll region of page choices */}
           <div className="save-wiki__list" role="region" aria-label={t("wiki.savePick")}>
+            {titles.isLoading && <LoadingList count={4} avatar={false} />}
+            {titles.isError && !titles.data && (
+              <ErrorState error={titles.error} onRetry={() => void titles.refetch()} />
+            )}
             {pages.map((p) => (
               <button key={p.slug} type="button" className="save-wiki__page" onClick={() => appendTo(p.slug, p.title)}>
                 <Icon name="book" size={14} />
@@ -86,7 +91,7 @@ export function SaveToWikiDialog({
                 {p.folder && <span className="small muted">{p.folder}</span>}
               </button>
             ))}
-            {query && !exact && (
+            {query && titles.data && !exact && (
               <button
                 type="button"
                 className="save-wiki__page save-wiki__page--new"

@@ -8,13 +8,15 @@ import { Glob } from "bun";
  * never held, or it reads the words back through the held-text accessor). A new reader fails until it is classified.
  */
 
-const MIGRATION = `${import.meta.dir}/../../db/migrations/0442_personal_audience_lock.sql`;
+const MIGRATIONS = ["0442_personal_audience_lock", "0443_personal_external_agents", "0573_held_notice_kinds"];
 const BRANCHES =
   "notice|noInternet|sayNow|actionCard|feedbackOffer|deviceWait|codeSuggestion|codeSession|calendarProposal|agentNote|usageWait|question|secretRequest|missionSuggestion|browserHandoff|canceled|workEnd|threadStart";
 const READ = new RegExp(`'(${BRANCHES})'((?:->'[A-Za-z]+')*)->>'([A-Za-z]+)'`, "g");
 
 /** Readers of keys outside the allowlist, each with why it needs none. */
 const EXEMPT: Record<string, string> = {
+  "codeSession.title": "renaming a session only updates unheld roots (audience is null)",
+  "notice.refs.proposalOutcome": "held outcomes are compared using ownCardMeta, never copied onto the row",
   "usageWait.since": "the run's transcript (`runState`), not a message",
   "usageWait.parkedAt": "the run's transcript (`runState`), not a message",
   "notice.text":
@@ -30,10 +32,14 @@ const EXEMPT: Record<string, string> = {
 };
 
 async function allowlist() {
-  const sql = await Bun.file(MIGRATION).text();
-  const start = sql.indexOf("'{", sql.indexOf("FUNCTION held_meta_rule"));
-  const end = sql.indexOf("}'::jsonb", start);
-  return JSON.parse(sql.slice(start + 1, end + 1)) as Record<string, string>;
+  const rules: Record<string, string> = {};
+  for (const migration of MIGRATIONS) {
+    const sql = await Bun.file(`${import.meta.dir}/../../db/migrations/${migration}.sql`).text();
+    const start = sql.indexOf("'{", sql.indexOf("FUNCTION held_meta_rule"));
+    const end = sql.indexOf("}'::jsonb", start);
+    Object.assign(rules, JSON.parse(sql.slice(start + 1, end + 1)));
+  }
+  return rules;
 }
 
 const allowed = (rules: Record<string, string>, path: string) =>
@@ -121,7 +127,10 @@ const JS_READERS: Record<string, string> = {
   "code-suggestions.ts": WRITE,
   "consultations.ts": KIND,
   "context.ts": KIND,
-  "context/proposals.ts": NEVER,
+  "context/proposals.ts": OWN,
+  "context/summaries.ts": KIND,
+  "go-ahead.ts": KIND,
+  "message-waits.ts": CARD,
   "context/tools.ts": WRITE,
   "continuation.ts": KIND,
   "delivery.ts": WRITE,

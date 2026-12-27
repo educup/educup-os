@@ -1,4 +1,5 @@
 import type { Message, ThreadInfo } from "../api/types";
+import { isMissedCall } from "./notices";
 import { byMoment } from "./order";
 import { landedAfter } from "./timeline";
 import type { Wallpaper } from "./wallpaper";
@@ -35,6 +36,12 @@ export type ChatListStyle = (typeof CHAT_LIST_STYLES)[number];
  */
 export const CHAT_AGENT_LISTS = ["dms", "sections"] as const;
 export type ChatAgentList = (typeof CHAT_AGENT_LISTS)[number];
+/**
+ * How wide the messages and the composer get on a large screen, in one centered column; `full` has no limit. The sizes
+ * are `--chat-column` in apps/web/src/chat/looks.css. The phone has no use for it.
+ */
+export const CHAT_WIDTHS = ["full", "narrow", "medium", "wide"] as const;
+export type ChatWidth = (typeof CHAT_WIDTHS)[number];
 
 /** Only what the person chose: a key not here follows the defaults below, so they can change for everyone else. */
 export interface ChatPrefs {
@@ -66,6 +73,8 @@ export interface ChatPrefs {
   listStyle?: ChatListStyle;
   /** Where the sidebar lists agents (`CHAT_AGENT_LISTS`). */
   agentList?: ChatAgentList;
+  /** The conversation's column on the web and the desktop (`CHAT_WIDTHS`). */
+  width?: ChatWidth;
   /** Show every message in full, without folding it behind See more. */
   fullMessages?: boolean;
   /** Requests waiting for me sit over the composer, a line in their message (off unless `true`: the cards stay in the messages). */
@@ -88,6 +97,12 @@ export interface ChatPrefs {
 /** Owner's decision: a channel reads as one log, and in a DM right and left already say who spoke. */
 export const DEFAULT_CHANNEL_STYLE: ChatStyle = "left";
 export const DEFAULT_DM_STYLE: ChatStyle = "bubbles";
+/**
+ * The phone's own default (ADR 0259, addendum of 2026-12-22): what others say stands on the page itself and mine in
+ * one quiet bubble. On a phone's width a bubble around every answer cost a fifth of each line to its sides and its
+ * padding, and a long answer read as a block; a page has the room to breathe. A look the person chose still wins.
+ */
+export const DEFAULT_PHONE_STYLE: ChatStyle = "comfortable";
 export const DEFAULT_CHAT_TONE: ChatTone = "light";
 /** Owner's decision: smaller words than before the setting existed, which `lg` comes close to. */
 export const DEFAULT_TEXT_SIZE: ChatTextSize = "md";
@@ -104,6 +119,8 @@ export const listStyleOf = (prefs: ChatPrefs | undefined): ChatListStyle => pref
 /** Owner's decision (ADR 0260): agents sit with the people in Mensagens diretas unless the person moves them out. */
 export const DEFAULT_AGENT_LIST: ChatAgentList = "dms";
 export const agentListOf = (prefs: ChatPrefs | undefined): ChatAgentList => prefs?.agentList ?? DEFAULT_AGENT_LIST;
+export const DEFAULT_CHAT_WIDTH: ChatWidth = "full";
+export const chatWidthOf = (prefs: ChatPrefs | undefined): ChatWidth => prefs?.width ?? DEFAULT_CHAT_WIDTH;
 export const openAtOf = (prefs: ChatPrefs | undefined): ChatOpenAt => prefs?.openAt ?? DEFAULT_OPEN_AT;
 /** Owner's decision: requests stay in their messages unless the person puts them over the composer (Aparência). */
 export const dockRequestsOf = (prefs: ChatPrefs | undefined): boolean => prefs?.dockRequests === true;
@@ -160,6 +177,12 @@ export function chatLookOf(
       };
 }
 
+/** `chatLookOf` on the phone, whose default is its own (`DEFAULT_PHONE_STYLE`). */
+export function phoneLookOf(prefs: ChatPrefs | undefined, dm: boolean): { style: ChatStyle; tone: ChatTone } {
+  const chosen = dm ? prefs?.dmStyle : prefs?.channelStyle;
+  return { ...chatLookOf(prefs, dm), style: chosen ?? DEFAULT_PHONE_STYLE };
+}
+
 /** Whether my own rows stand apart on the right. In the others, a row of mine is a row like anyone's. */
 export const mineOnRight = (style: ChatStyle) => style === "comfortable" || style === "bubbles";
 
@@ -186,6 +209,7 @@ export function firstUnreadId(
   const first = messages.find(
     (m) =>
       landedAfter(m, after) &&
+      !isMissedCall(m.meta) &&
       !(m.author.type === "person" && m.author.id === meId) &&
       !(meId && m.meta?.answersAppOf === meId),
   );
@@ -209,13 +233,14 @@ export function unreadMayBeginAbove(
  * A conversation opened with something unread and nothing new at its end: the unread is a reply in a thread, which
  * the conversation shows as one line under the thread's root. The root to bring into view: the thread whose last
  * reply (not mine) is the latest after `lastReadAt`, among the roots in `messages` (the latest page, its own rows,
- * no replies). Null: something new is in the conversation itself, no thread has a reply since, or its root is older
- * than the latest page: a reply in a weeks-old thread would land the person on a message read long ago, so the
- * conversation opens at its end and the thread's line and the Threads mark carry the unread.
+ * no replies), one with something for me (`unread`) before the others. Null: something new is in the conversation
+ * itself, no thread has a reply since, or its root is older than the latest page: a reply in a weeks-old thread would
+ * land the person on a message read long ago, so the conversation opens at its end and the thread's line and the
+ * Threads mark carry the unread.
  */
 export function unreadThreadRootId(
   messages: Parameters<typeof firstUnreadId>[0],
-  threads: readonly Pick<ThreadInfo, "id" | "lastMessage" | "unreadMentionIds" | "firstUnreadId">[],
+  threads: readonly Pick<ThreadInfo, "id" | "lastMessage" | "unread" | "unreadMentionIds" | "firstUnreadId">[],
   lastReadAt: string | null | undefined,
   meId: string | null,
 ): string | null {
@@ -224,12 +249,13 @@ export function unreadThreadRootId(
   if (firstUnreadId(messages, lastReadAt, meId)) return null;
   const after = lastReadAt ? Date.parse(lastReadAt) : -Infinity;
   const drawn = new Set(messages.map((m) => m.id));
-  let found: { id: string; at: number } | null = null;
+  let found: { id: string; at: number; mine: boolean } | null = null;
   for (const x of threads) {
     const last = x.lastMessage;
     if (!last || !drawn.has(x.id) || (last.author.type === "person" && last.author.id === meId)) continue;
     const at = Date.parse(last.createdAt);
-    if (at > after && (!found || at > found.at)) found = { id: x.id, at };
+    const mine = (x.unread ?? 0) > 0;
+    if (at > after && (!found || (mine === found.mine ? at > found.at : mine))) found = { id: x.id, at, mine };
   }
   return found?.id ?? null;
 }

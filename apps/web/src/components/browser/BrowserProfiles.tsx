@@ -299,7 +299,7 @@ function ProfileView({
               <span>{said.text}</span>
             </span>
           )}
-          <span ref={setSub} className="cmp-sub" hidden={said !== null} />
+          <span ref={setSub} className="cmp-sub" data-subtitle-slot="" hidden={said !== null} />
         </>
       }
       actions={<span ref={setActs} className="cmp-acts ac-acts" />}

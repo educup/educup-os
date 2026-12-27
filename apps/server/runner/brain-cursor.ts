@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:f
 import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { ARGUMENT_MAX_BYTES } from "@agenteschat/adapters/argument-limit";
 import type { CommandProfile } from "@agenteschat/adapters/command-policy";
 import type { AgentScope } from "@agenteschat/adapters/machine-protocol";
 import { freshPromptOf, isAccountId } from "@agenteschat/adapters/machine-protocol";
@@ -23,7 +24,7 @@ import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { CURSOR_BIN, cliSpawn } from "./executors";
-import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
+import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep, toolLabel } from "./mcp";
 import { resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
@@ -68,15 +69,15 @@ import { turnZoneEnv } from "./turn-zone";
  *   Cursor's config folder (`accountEnv`), or its sealed `CURSOR_API_KEY`.
  */
 
-/** The longest prompt argument: Linux refuses a single argument past 128 KiB (`MAX_ARG_STRLEN`). */
-export const CURSOR_PROMPT_MAX = 120_000;
+/** The longest prompt argument, in UTF-8 bytes: Linux refuses a single argument of 128 KiB or more. */
+export const CURSOR_PROMPT_MAX = ARGUMENT_MAX_BYTES;
 /**
  * On Windows: a whole command line is at most 32,767 characters there (CreateProcess), the program's path and the
  * other arguments included.
  */
 export const WINDOWS_PROMPT_MAX = 24_000;
 
-/** The longest prompt argument on `platform`. */
+/** The longest prompt argument on `platform`: in characters on Windows, in UTF-8 bytes elsewhere. */
 export const promptMaxOn = (platform: NodeJS.Platform) =>
   platform === "win32" ? WINDOWS_PROMPT_MAX : CURSOR_PROMPT_MAX;
 const KILL_GRACE_MS = 5000;
@@ -186,7 +187,11 @@ export function cursorChatBreach(ev: Record<string, unknown>, bridge = true): st
     name.startsWith(`mcp_${CODEX_MCP_SERVER}`) ||
     (key === "mcpToolCall" && str(args.providerIdentifier) === CODEX_MCP_SERVER);
   if (bridge && (key === "mcpToolCall" || key === "function") && ours) return null;
-  return `Cursor used a tool${bridge ? " of its own" : ""} (${(key.replace(/ToolCall$/, "") || "unknown").slice(0, 64)}), so the turn stopped.`;
+  const kind = toolLabel(key.replace(/ToolCall$/, "")) || "unknown";
+  // An MCP server's tool or a `function`: which one, as its kind says nothing.
+  const asked = key === "mcpToolCall" || key === "function" ? [args.providerIdentifier, name] : [];
+  const tool = toolLabel(...asked);
+  return `Cursor used a tool${bridge ? " of its own" : ""} (${tool ? `${kind}: ${tool}` : kind}), so the turn stopped.`;
 }
 
 /** Whether `--approve-mcps` may go: `cwd` is `folder` or under it, with no `.cursor/mcp.json` but ours on the way. */
@@ -199,18 +204,39 @@ export function cursorMayApproveMcps(folder: string, cwd: string): boolean {
   return true;
 }
 
-/** The prompt argument: a new chat's leads with the engine's context, cut in its middle past `max`. */
-export function cursorPrompt(system: string, prompt: string, newChat: boolean, max = CURSOR_PROMPT_MAX): string {
+/** The first (or `last`) characters of `text` that fit in `max` bytes, never half of one. */
+function fitting(text: string, max: number, last = false): string {
+  const bytes = Buffer.from(text);
+  if (bytes.length <= max) return text;
+  const inside = (at: number) => ((bytes[at] ?? 0) & 0xc0) === 0x80;
+  let at = last ? bytes.length - max : max;
+  while (inside(at)) at += last ? 1 : -1;
+  return last ? bytes.toString("utf8", at) : bytes.toString("utf8", 0, at);
+}
+
+/** The prompt argument: a new chat's leads with the engine's context, cut in its middle past `promptMaxOn(platform)`. */
+export function cursorPrompt(
+  system: string,
+  prompt: string,
+  newChat: boolean,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  const windows = platform === "win32";
+  const max = promptMaxOn(platform);
+  const size = (text: string) => (windows ? text.length : Buffer.byteLength(text));
+  const start = (text: string, n: number) => (windows ? text.slice(0, n) : fitting(text, n));
+  const end = (text: string, n: number) => (windows ? text.slice(-n) : fitting(text, n, true));
   const context = newChat ? system.trim() : "";
-  const room = max - prompt.length - 2;
+  const room = max - size(prompt) - 2;
   // ponytail: a context past the argument limit loses its middle; a rules file per chat if real contexts get there.
   const fitted =
-    context.length <= room
+    size(context) <= room
       ? context
       : room > 2000
-        ? `${context.slice(0, Math.floor(room / 2) - 1)}\n…\n${context.slice(context.length - Math.floor(room / 2) + 2)}`
+        ? // The mark between them takes five bytes.
+          `${start(context, Math.floor(room / 2) - 3)}\n…\n${end(context, Math.floor(room / 2) - 3)}`
         : "";
-  return (fitted ? `${fitted}\n\n${prompt}` : prompt).slice(-max);
+  return end(fitted ? `${fitted}\n\n${prompt}` : prompt, max);
 }
 
 /** The `agent` arguments for one turn. */
@@ -497,7 +523,7 @@ export async function runCursorTurn(input: CursorTurnInput, opts: CursorTurnOpti
   if (fresh) opts.emit({ type: "session_fresh" });
   const args = cursorTurnArgs({
     cwd: input.cwd,
-    prompt: cursorPrompt(input.system, fresh ?? input.prompt, !chat, promptMaxOn(platform)),
+    prompt: cursorPrompt(input.system, fresh ?? input.prompt, !chat, platform),
     ...(chat ? { chat } : {}),
     ...(input.model ? { model: input.model } : {}),
     profile: input.profile ?? "work",

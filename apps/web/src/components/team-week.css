@@ -186,7 +186,7 @@ html button.tw__go:focus-visible:not([data-pointed]) {
 }
 .tw__mark {
   display: flex;
-  flex: 1 1 calc(24ch + var(--tw-mark-indent));
+  flex: 1 1 calc(32ch + var(--tw-mark-indent));
   align-items: flex-start;
   gap: var(--space-2h);
   min-width: 0;

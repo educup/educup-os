@@ -505,6 +505,10 @@ export function accountRoutes(deps: AppDeps) {
               description:
                 "The largest file this server takes (`MAX_FILE_MB`, ADR 0350): over 8 MiB it goes up in parts (`POST /api/app/organizations/{orgId}/uploads`).",
             }),
+            askedMeansApproved: z.boolean().openapi({
+              description:
+                "At the level that asks only for what is risky, what a person asked for in their own words may go out without a card (`ASKED_MEANS_APPROVED`, ADR 0338): the apps say so where they explain that level.",
+            }),
             turnstileSiteKey: z.string().nullable().openapi({
               description:
                 "The bot check's site key (`TURNSTILE_SITE_KEY`, ADR 0075): pages run Cloudflare Turnstile and send its token in `x-captcha-response`. Null: no check, and nothing loads from Cloudflare; always null on a registered host (`host`), which runs no check.",
@@ -606,6 +610,7 @@ export function accountRoutes(deps: AppDeps) {
           referralsUrl: config.REFERRALS_URL ?? null,
           cloud: isAgentesCloud(config.PUBLIC_URL),
           maxFileBytes: maxFileBytes(config),
+          askedMeansApproved: config.ASKED_MEANS_APPROVED,
           turnstileSiteKey: look ? null : (deps.adapters.humanCheck?.siteKey ?? null),
           errorReports: reportsTo(config.SENTRY_WEB_DSN),
           desktopErrorReports: reportsTo(config.SENTRY_DESKTOP_DSN ?? config.SENTRY_WEB_DSN),
@@ -1737,6 +1742,10 @@ export function accountRoutes(deps: AppDeps) {
   // An agent's own image (ADR 0282), for its workspace's members. Asked again each time it shows (`no-cache`), with
   // its hash as the ETag: a member who left stops getting it from a cache, and one who stays gets a 304.
   app.get("/agent-images/:orgId/:agentId/:file", async (c) => {
+    // Routing normalizes UUIDs for locks and limits. A stored image still has just one address.
+    const { orgId, agentId, file } = c.req.param();
+    if (!new URL(c.req.url).pathname.endsWith(`/agent-images/${orgId}/${agentId}/${file}`))
+      throw new NotFoundError("Not found");
     const { key, etag } = await agentImageAccess(
       db,
       c.get("user").id,

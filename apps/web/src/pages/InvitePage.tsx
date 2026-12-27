@@ -44,8 +44,8 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { AuthShell } from "@/components/AuthLayout";
-import { OrgMark } from "@/components/ProfilePhoto";
+import { AuthShell, OpenAgentesButton } from "@/components/AuthLayout";
+import { OrgMark } from "@/components/ProfileMarks";
 import { prepareBurst } from "@/components/Sky";
 import { rememberSignIn, SocialButtons, useSocialProviders } from "@/components/SocialButtons";
 import { useNow } from "@/hooks/useNow";
@@ -264,7 +264,7 @@ function OrgLine({ org }: { org: OrgFacts }) {
   );
 }
 
-/** A link's steps as bars: the ones before done, the one under way lit. */
+/** The steps as bars: the ones before done, the one under way lit. */
 function StepBars({ at, total }: { at: number; total: number }) {
   const { t } = useTranslation();
   return (
@@ -303,7 +303,7 @@ function Who({
       className={cx("auth__who ac-iconline", ok && "auth__who--ok")}
       title={locked ? t("invite.emailHelp") : undefined}
     >
-      <Icon name={ok ? "check" : locked ? "lock" : "mail"} size={14} />
+      <Icon name={ok ? "check" : "mail"} size={14} />
       <span className="auth__who-email">{softBreaks(email, "@")}</span>
       {onChange && (
         <button type="button" className="auth__who-change" onClick={onChange}>
@@ -460,6 +460,9 @@ function useSignOutHere(token: string) {
 /* ---------- An email invitation ---------- */
 
 type EmailStep = "accept" | "other" | "name" | "newPassword" | "password" | "social" | "forgot" | "sent";
+
+/** A new account's questions, as bars over them. */
+const NEW_ACCOUNT_STEPS: readonly EmailStep[] = ["name", "newPassword"];
 
 /** The steps that send something a bot could flood, and what their bot check is for (ADR 0075). */
 const EMAIL_CHECKS: Partial<Record<EmailStep, HumanAction>> = {
@@ -851,7 +854,7 @@ function EmailInvitation({
               </a>
             </Button>
           )}
-          <Button size="lg" block onClick={() => go(signInStep)}>
+          <Button variant={mail ? "default" : "primary"} size="lg" block onClick={() => go(signInStep)}>
             {t("auth.flow.backToSignIn")}
           </Button>
         </>
@@ -869,6 +872,11 @@ function EmailInvitation({
       busy={pending}
       step={step}
       bubble={`${step}-${wrong}`}
+      progress={
+        NEW_ACCOUNT_STEPS.includes(step)
+          ? { at: NEW_ACCOUNT_STEPS.indexOf(step) + 1, total: NEW_ACCOUNT_STEPS.length }
+          : undefined
+      }
       onSubmit={submit}
       header={header}
     >
@@ -880,10 +888,10 @@ function EmailInvitation({
 /** The way out of an invitation that takes nobody: the app for who is signed in, the sign-in for who isn't. */
 function WayOut() {
   const { t } = useTranslation();
-  const signedIn = Boolean(useMe().data?.user);
+  if (useMe().data?.user) return <OpenAgentesButton />;
   return (
     <Button asChild variant="primary" size="lg" block>
-      <Link to={signedIn ? "/" : "/login"}>{t(signedIn ? "linkErrors.action.open" : "linkErrors.action.signIn")}</Link>
+      <Link to="/login">{t("linkErrors.action.signIn")}</Link>
     </Button>
   );
 }
@@ -1202,6 +1210,7 @@ function CodeField({
           <Input
             ref={input}
             className="auth__big ac-input--code"
+            placeholder={"0".repeat(CODE_LENGTH)}
             aria-label={t("invite.ask.code")}
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -1826,7 +1835,9 @@ function AskAsAccount({ token, preview }: { token: string; preview: InvitationPr
           title={t("invite.ask.approvedTitle")}
           lead={emailsGoOut ? t("invite.ask.approvedEmail", { email: address }) : t("invite.ask.approvedNoEmail")}
           step="approved"
-        />
+        >
+          <WayOut />
+        </InviteScreen>
       );
     case "denied":
       return (
@@ -1857,7 +1868,9 @@ function AskAsAccount({ token, preview }: { token: string; preview: InvitationPr
                 : t("invite.ask.sentNoEmail")
           }
           step="sent"
-        />
+        >
+          <WayOut />
+        </InviteScreen>
       );
   }
 

@@ -41,6 +41,7 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlanText } from "@/hooks/usePlanText";
 import { useToast } from "@/lib/toast";
+import { PlanRoom } from "./PlanRoom";
 import "./ai-choice.css";
 
 /*
@@ -219,7 +220,7 @@ function ExtraOption({ extra }: { extra: AiChoiceExtra }) {
         )}
       </span>
       <span className="aa-row__end">
-        {extra.off ? <span className="aa-room">{extra.off}</span> : <Room usage={extra.usage} />}
+        {extra.off ? <span className="aa-room">{extra.off}</span> : <PlanRoom usage={extra.usage} />}
         <span className="ac-tz__check" aria-hidden="true" />
       </span>
     </>
@@ -361,6 +362,7 @@ export function AiChoiceFields({
   onManage,
   onAgain,
   extra = [],
+  accountNote,
   open = false,
   disabled = false,
   className,
@@ -382,6 +384,8 @@ export function AiChoiceFields({
   onAgain?: (row: AiChoiceRow) => void;
   /** Ways to think the accounts don't list, each in its group (`AiChoiceExtra`). */
   extra?: readonly AiChoiceExtra[];
+  /** Under Conta: what stops the account in use, with its way out. */
+  accountNote?: ReactNode;
   /** The Conta list opens shown (a link that leads to the choice). */
   open?: boolean;
   disabled?: boolean;
@@ -542,6 +546,7 @@ export function AiChoiceFields({
           />
         </Field>
       )}
+      {accountNote}
       {(showModel || showEffort) && (
         <div className={cx("aa-pair", !(showModel && showEffort) && "aa-pair--one")}>
           {showModel && (

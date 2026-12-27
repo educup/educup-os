@@ -51,10 +51,11 @@ const EXPECTED: Record<string, Counts> = {
     ],
   },
   "calls/meetings.ts": {
-    unlinked: [
-      "the right hand's card for an outside meeting: the platform, who sent it and its state",
-      "what someone in the meeting asked, approved by who sent the right hand: a stranger's words, marked as outside",
-    ],
+    unlinked: ["the right hand's card for an outside meeting: the platform, who sent it and its state"],
+  },
+  "calls/missed-line.ts": {
+    run: 1,
+    unlinked: ["call state and participants, never words from a held run: personal agents cannot place calls"],
   },
   "calls/recap.ts": {
     unlinked: [
@@ -80,13 +81,17 @@ const EXPECTED: Record<string, Counts> = {
       "a hand-off's trace: by its consultation's keys",
     ],
   },
+  "coding/bridge.ts": { stamped: 1 },
   "coding/tasks.ts": { unlinked: ["a coding app's own words, `forRunId` naming the run: closed to personal agents"] },
   "context/asked.ts": { run: 1, stamped: 1 },
   "context/proposals.ts": { stamped: 1 },
   "continuation.ts": { stamped: 2 },
+  "continue-tasks.ts": {
+    unlinked: ["the name of the person continuing a run and a fixed instruction, never its transcript"],
+  },
   "delivery.ts": { unlinked: ["`deliverNotice` itself: its callers are listed"] },
   "device-waits.ts": { linked: 1 },
-  "executor.ts": { stamped: 1, run: 2 },
+  "executor.ts": { stamped: 1, run: 4 },
   // An outside agent's words: an answer to a question names the run here that handed it over (`producerRunIds`, phase
   // 4); a post that answers nothing was handed nothing by a run of ours.
   "external-agents/traffic.ts": { linked: 1 },
@@ -95,6 +100,11 @@ const EXPECTED: Record<string, Counts> = {
   "git/github-events.ts": {
     stamped: 1, // GitHub activity delivered to the active run that opened the item.
     unlinked: ["GitHub's words and names", "GitHub's words and names", "GitHub's words and names"],
+  },
+  "go-ahead.ts": { linked: 1 },
+  "holds-restarted.ts": {
+    stamped: 1,
+    unlinked: ["owner DM fallback for machine holds: a held run cannot start a hold"],
   },
   "hand-off.ts": { edit: 1, linked: 2 },
   "issues.ts": {
@@ -163,7 +173,7 @@ const EXPECTED: Record<string, Counts> = {
   "team-templates.ts": { unlinked: ["a template's greeting"] },
   "turn-thread.ts": { linked: 1 },
   "wiki-dm.ts": { linked: 1 },
-  "workspace-actions.ts": { run: 1 },
+  "workspace-actions.ts": { run: 1, stamped: 1 },
   "works.ts": { run: 6, stamped: 1, unlinked: ["people's asks passed to ended work"] },
 };
 

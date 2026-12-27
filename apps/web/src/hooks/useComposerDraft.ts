@@ -1,32 +1,55 @@
-import { type ComposerDraft, readDraftBook, withDraft } from "@agenteschat/client/lib/composer-drafts";
+import {
+  type ComposerDraft,
+  type DraftBook,
+  type DraftFile,
+  readDraftBook,
+  withDraft,
+  withDraftFiles,
+} from "@agenteschat/client/lib/composer-drafts";
 import { forgetAllQuotes } from "@agenteschat/client/lib/quotes";
 import { forgetReplyDrafts } from "@agenteschat/client/lib/reply-draft";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AuthClient } from "@/auth/client";
+import { forgetComposerFiles } from "@/lib/composer-files";
 import { forgetLeftOutboxes } from "@/lib/outbox-store";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
-import { forgetFileDrafts } from "./useFileDraft";
 
 /** How long typing settles before the text is written down (the last change is also written when leaving). */
 const SAVE_DELAY_MS = 400;
 
 const bookKey = (userId: string) => `${STORAGE_KEYS.composerDrafts}.${userId}`;
 
-/** The text this person left unsent in a conversation, from this browser's storage. */
+/** The text and the files this person left unsent in a conversation, from this browser's storage. */
 export function readComposerDraft(userId: string, key: string): ComposerDraft | undefined {
   return readDraftBook(storage.get(bookKey(userId)), Date.now())[key];
 }
 
-/** Writes (or, blank, removes) one entry of this person's book of unsent texts. */
+/** Writes (or, blank, removes) one entry's text in this person's book of unsent texts; its files stay. */
 export function writeComposerDraft(userId: string, key: string, text: string) {
+  changeBook(userId, (book, now) => withDraft(book, key, text, now));
+}
+
+/** Writes what one conversation's composer added to its uploaded files or took out (`withDraftFiles`); its text stays. */
+export function writeComposerDraftFiles(
+  userId: string,
+  key: string,
+  before: readonly DraftFile[],
+  after: readonly DraftFile[],
+) {
+  changeBook(userId, (book, now) => withDraftFiles(book, key, before, after, now));
+}
+
+function changeBook(userId: string, change: (book: DraftBook, now: number) => DraftBook) {
   const name = bookKey(userId);
-  const next = withDraft(readDraftBook(storage.get(name), Date.now()), key, text, Date.now());
+  const now = Date.now();
+  const next = change(readDraftBook(storage.get(name), now), now);
   if (Object.keys(next).length === 0) storage.remove(name);
   else storage.set(name, JSON.stringify(next));
 }
 
-/** Every person's unsent texts in this browser, forgotten on sign-out. */
+/** Every person's unsent texts in this browser, and the files beside them, forgotten on sign-out. */
 export function forgetComposerDrafts() {
+  forgetComposerFiles();
   try {
     const prefix = `${STORAGE_KEYS.composerDrafts}.`;
     for (const name of Object.keys(localStorage)) if (name.startsWith(prefix)) storage.remove(name);
@@ -41,7 +64,6 @@ export function withComposerDraftsSignOut(auth: AuthClient): AuthClient {
     ...auth,
     signOut: async () => {
       forgetComposerDrafts();
-      forgetFileDrafts();
       forgetReplyDrafts();
       forgetAllQuotes();
       forgetLeftOutboxes();
@@ -55,6 +77,28 @@ export interface DraftStore {
   get(): string;
   set(next: string | ((old: string) => string)): void;
   subscribe(listener: () => void): () => void;
+}
+
+/** A draft kept in memory only; `onSet` hears each change. */
+export function draftStore(initial: string, onSet?: (text: string) => void): DraftStore {
+  let text = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => text,
+    set(next) {
+      const value = typeof next === "function" ? next(text) : next;
+      if (value === text) return;
+      text = value;
+      onSet?.(value);
+      for (const l of listeners) l();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }
 
 /**
@@ -78,28 +122,13 @@ export function useComposerDraft(userId: string, key: string, handed?: string): 
   const flushNow = useRef(flush);
   flushNow.current = flush;
 
-  const [store] = useState(() => {
-    let text = handed ?? readComposerDraft(userId, key)?.text ?? "";
-    const listeners = new Set<() => void>();
-    return {
-      get: () => text,
-      set(next: string | ((old: string) => string)) {
-        const value = typeof next === "function" ? next(text) : next;
-        if (value === text) return;
-        text = value;
-        pending.current = value;
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => flushNow.current(), SAVE_DELAY_MS);
-        for (const l of listeners) l();
-      },
-      subscribe(listener: () => void) {
-        listeners.add(listener);
-        return () => {
-          listeners.delete(listener);
-        };
-      },
-    };
-  });
+  const [store] = useState(() =>
+    draftStore(handed ?? readComposerDraft(userId, key)?.text ?? "", (value) => {
+      pending.current = value;
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = setTimeout(() => flushNow.current(), SAVE_DELAY_MS);
+    }),
+  );
 
   // Handed text replaces what was left here: written down at once, like any change.
   useEffect(() => {

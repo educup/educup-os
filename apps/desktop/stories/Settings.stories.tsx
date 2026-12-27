@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, waitFor, within } from "storybook/test";
+import type { FakeHost } from "../src/host/fake";
 import type { LayerSection } from "../src/host/types";
-import { desktopWindow, routeAt, scrollToEnd, type WindowOptions, words } from "./window";
+import { desktopWindow, press, routeAt, scrollToEnd, type WindowOptions, words } from "./window";
 
 // Settings › This computer (`src/layer/settings`): the kit's dialog over the site in the main window (a stand-in of
 // the site behind it), on a Mac where agentes.chat runs and Acme's agents work.
@@ -17,6 +18,15 @@ const settings = (section: LayerSection, more = "", options: WindowOptions = {})
     `window=app&scenario=here&mac=ready&requests=0${more}&${routeAt({ screen: "settings", section })}`,
     options,
   );
+
+/** The runners don't answer requests of `type`. */
+function refuse(host: FakeHost, type: string) {
+  const send = host.send;
+  host.send = async (home, line) => {
+    if (JSON.parse(line).type === type) throw new Error("Offline");
+    await send(home, line);
+  };
+}
 
 export const Overview: StoryObj = {
   ...settings("overview", "", { covers: ["settings/overview"] }),
@@ -96,6 +106,19 @@ export const OverviewOnWindows: StoryObj = desktopWindow(
 export const OverviewWithoutTheSite: StoryObj = settings("overview", "&site=0");
 
 export const Folders: StoryObj = settings("folders", "", { covers: ["settings/folders"] });
+/** The workspaces' server and their accounts didn't answer: each says so, with Try again. */
+export const FoldersUnreachable: StoryObj = settings("folders", "", {
+  setup: (host) => {
+    refuse(host, "accounts.list");
+    host.siteFetch = async () => {
+      throw new Error("Offline");
+    };
+  },
+  play: async () => {
+    await within(document.body).findByText(words().prefs.accounts.loadFailed);
+    scrollToEnd();
+  },
+});
 export const ToolsMissing: StoryObj = settings("folders", "&programs=missing&tools=none");
 /** Every combination of install button, command menu and access switch, including the Linux desktop. */
 export const ToolsMissingOnLinux: StoryObj = settings("folders", "&programs=missing&tools=none", {
@@ -113,6 +136,12 @@ export const Server: StoryObj = {
 export const ServerReachOn: StoryObj = settings("server", "&reach=1");
 
 export const ServerFailing: StoryObj = settings("server", "&phase=failing");
+
+/** This computer's processor can't run it: another server. */
+export const ServerOldProcessor: StoryObj = settings("server", "&phase=failing&old=1");
+
+/** Another app's data in its folder: use it, or start with a new database (Linux opens here, it has no cover). */
+export const ServerOtherApp: StoryObj = settings("server", "&phase=foreign&keepable=1");
 
 export const ServerBackupFailed: StoryObj = settings("server", "&backup=failed");
 
@@ -155,7 +184,7 @@ export const ServerChangeWay: StoryObj = settings("server", "&reach=1", {
 export const ServerMenu: StoryObj = settings("server", "&reach=1", {
   play: async () => {
     const more = await waitFor(() => {
-      const button = document.querySelector<HTMLElement>(".dk-sx__acts button");
+      const button = document.querySelector<HTMLElement>(".dk-sx .ac-dialog__head .ac-acts .ac-more");
       if (!button) throw new Error("the page's ⋯ isn't there yet");
       return button;
     });
@@ -168,13 +197,7 @@ export const Activity: StoryObj = settings("activity", "", { covers: ["settings/
 
 /** An unavailable runner must not look like an empty activity log. */
 export const ActivityUnavailable: StoryObj = settings("activity", "", {
-  setup: (host) => {
-    const send = host.send;
-    host.send = async (home, line) => {
-      if (JSON.parse(line).type === "activity") throw new Error("Offline");
-      await send(home, line);
-    };
-  },
+  setup: (host) => refuse(host, "activity"),
 });
 
 export const AppSettings: StoryObj = settings("app", "", { covers: ["settings/app"] });
@@ -199,6 +222,16 @@ export const FoldersEnd: StoryObj = settings("folders", "", toEnd);
 export const ServerEnd: StoryObj = settings("server", "", toEnd);
 
 export const ActivityEnd: StoryObj = settings("activity", "", toEnd);
+
+/** The limits couldn't be read: never the defaults in their place. */
+export const AdvancedUnavailable: StoryObj = settings("app", "", {
+  setup: (host) => refuse(host, "config.get"),
+  play: async () => {
+    await userEvent.click(await within(document.body).findByText(words().settings.app.advanced));
+    await within(document.body).findByText(words().prefs.advanced.loadFailed);
+    scrollToEnd();
+  },
+});
 
 export const AppSettingsEnd: StoryObj = settings("app", "", toEnd);
 

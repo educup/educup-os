@@ -340,6 +340,9 @@ export interface MarkdownProps {
   breaks?: boolean;
   /** Its task boxes tick and clear: the box on this line of the source was pressed (`toggleTask` in the wiki's lib). */
   onToggleTask?: (line: number) => void;
+
+  /** What stands for quote lines (their words, without the "> "), when they are more than the writer's own; else null. */
+  quote?: (words: string) => ReactNode;
 }
 
 const CALLOUT = /^\[!([\w-]+)\][+-]?\s*(.*)$/i;
@@ -372,7 +375,7 @@ type Blocks = ReturnType<typeof parseMarkdown>;
 /** What the blocks of a text are drawn with: the same for each of its parts. */
 type BlockLook = Pick<
   MarkdownProps,
-  "mention" | "channel" | "wikiLink" | "embed" | "idRef" | "passage" | "excerpt" | "breaks" | "onToggleTask"
+  "mention" | "channel" | "wikiLink" | "embed" | "idRef" | "quote" | "passage" | "excerpt" | "breaks" | "onToggleTask"
 > & {
   variant: "document" | "message";
 };
@@ -387,6 +390,7 @@ const BlockRun = memo(function BlockRun({
   wikiLink,
   embed,
   idRef,
+  quote,
   passage,
   excerpt,
   breaks,
@@ -453,7 +457,15 @@ const BlockRun = memo(function BlockRun({
         item(b.items[j] ?? "", `${k}-${j}`, () => {
           if (last === sub) return null;
           const L = b.nest?.[sub]?.ordered ? "ol" : "ul";
-          return <L>{items(b, k, sub, last, depth + 1)}</L>;
+          const start = b.nest?.[sub]?.start;
+          return (
+            <L
+              start={start}
+              style={message && start !== undefined ? { counterReset: `md-ol ${start - 1}` } : undefined}
+            >
+              {items(b, k, sub, last, depth + 1)}
+            </L>
+          );
         }),
       );
       j = end;
@@ -516,6 +528,13 @@ const BlockRun = memo(function BlockRun({
             </aside>
           );
         }
+        const original = quote?.(b.lines.join("\n"));
+        if (original)
+          return (
+            <blockquote key={k} className="md__original">
+              {original}
+            </blockquote>
+          );
         const words = quoteInline(b.text, k);
         return passage?.(from + i, k, words) ?? <blockquote key={k}>{words}</blockquote>;
       }
@@ -623,6 +642,7 @@ export function Markdown({
   wikiLink,
   embed,
   idRef,
+  quote,
   passage,
   title,
   excerpt,
@@ -652,6 +672,7 @@ export function Markdown({
     wikiLink,
     embed,
     idRef,
+    quote,
     passage,
     excerpt,
     breaks,

@@ -89,6 +89,19 @@ const WAIT_CAUSES: Record<string, string> = {
 const waitCauseOf = (code: unknown) =>
   typeof code === "string" && Object.hasOwn(WAIT_CAUSES, code) ? WAIT_CAUSES[code] : null;
 
+/**
+ * How to update the program an agent waits on (`meta.brainUnavailable.update`): in the app on that computer, or by the
+ * command there. Null where the note doesn't say (an older one, a computer that updates by itself).
+ */
+function updateLine(t: TFunction, wait: unknown): string | null {
+  const update = (wait as { update?: { way?: unknown; computer?: unknown } | null } | null | undefined)?.update;
+  const { way, computer } = update ?? {};
+  if (typeof computer !== "string" || !computer) return null;
+  if (way === "app") return t("chat.body.brain_update_app", { computer });
+  if (way === "command") return t("chat.body.brain_update_command", { computer });
+  return way === "installer" ? t("chat.body.brain_update_installer", { computer }) : null;
+}
+
 /** Why a computer brain's turn stopped after its tools ran (`meta.brainInterrupted.code`), as its note says it. */
 const brainCutKey = (code: unknown) =>
   code === "timeout"
@@ -106,7 +119,14 @@ const brainCutKey = (code: unknown) =>
  * (a task's end, a mission's plan: `bodyParams.computer`) names the computer only with `namesComputer`
  * (`namesComputers`), else it reads in its code's `…NoComputer` words. `locale` formats a usage wait's reset time.
  */
-export function serverBody(t: TFunction, body: string, meta: Meta, locale?: string, namesComputer = false): string {
+export function serverBody(
+  t: TFunction,
+  body: string,
+  meta: Meta,
+  locale?: string,
+  namesComputer = false,
+  today = new Date(),
+): string {
   const m = meta ?? {};
   const interrupted = m.interrupted as { text?: unknown } | undefined;
   if (interrupted && typeof interrupted === "object" && typeof interrupted.text === "string") {
@@ -155,7 +175,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   }
   // A routine's firing its plan's owner said No to: when it runs next, in the reader's zone.
   if (code === "routine_declined" && typeof params.at === "string" && !Number.isNaN(Date.parse(params.at)))
-    return t("chat.body.routine_declined", { when: usageWhen(t, locale, params.at), defaultValue: body });
+    return t("chat.body.routine_declined", { when: usageWhen(t, locale, params.at, today), defaultValue: body });
   // Waiting for room on a busy computer, not for one that went away; no AI because its sign-in ended, or because the
   // computer's own sign-in of that CLI isn't there (`own`), not none at all.
   const waitNote = code === "brain_unavailable" ? (m.brainUnavailable as { code?: unknown } | undefined) : undefined;
@@ -178,8 +198,11 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
       noAi.reason === "account_on_hold")
       ? `no_ai_${noAi.reason}`
       : null;
-  // The plan's CLI failed: the line says what it said.
-  const cliSaid = noAi?.reason === "cli_failed" && typeof noAi.why === "string" && noAi.why ? noAi.why : null;
+  // The plan's CLI failed: the line says what it said. A guard stopped it: the tool it reached for.
+  const cause =
+    (noAi?.reason === "cli_failed" || noAi?.reason === "plan_tools") && typeof noAi.why === "string" && noAi.why
+      ? noAi.why
+      : null;
   const own =
     signedOut &&
     (noAi?.own === "codex" ||
@@ -206,7 +229,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
         : line;
     }
     const resetsAt = (m.usageWait as { resetsAt?: unknown } | undefined)?.resetsAt;
-    const when = typeof resetsAt === "string" ? usageWhen(t, locale, resetsAt) : "";
+    const when = typeof resetsAt === "string" ? usageWhen(t, locale, resetsAt, today) : "";
     const said = t(`chat.body.${code}`, { ...params, when, defaultValue: body });
     const text = creditsEnded(t, m.usageWait, params.plan, said);
     // Someone said not to run it, its agent was archived, or it failed meanwhile: the promise above no longer holds.
@@ -249,7 +272,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     });
   if (code === "work_auto_update") return autoUpdateText(t, params);
   // The autonomy brakes (ADR 0131): a working agent's status line, a proposal of costly work, the noise digest.
-  if (code === "talker_status") return talkerStatusText(t, params, locale);
+  if (code === "talker_status") return talkerStatusText(t, params, locale, today);
   if (code === "autonomy_proposal")
     return t(
       `chat.body.autonomy_proposal.${params.cost === "install" || params.cost === "long" ? params.cost : "pr"}`,
@@ -268,7 +291,11 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   }
   // Waiting on something that doesn't pass by itself: its cause and who fixes it, not "until it's back".
   const waitCause = code === "brain_unavailable" ? waitCauseOf(waitNote?.code) : null;
-  if (waitCause) return t(`chat.body.brain_unavailable_${waitCause}`, { ...params, defaultValue: body });
+  if (waitCause) {
+    const said = t(`chat.body.brain_unavailable_${waitCause}`, { ...params, defaultValue: body });
+    const how = waitCause === "outdated" ? updateLine(t, m.brainUnavailable) : null;
+    return how ? `${said}\n\n${how}` : said;
+  }
   // A secret request posted before the body named its agent.
   const anon = code === "secret_request" && typeof params.agent !== "string";
   // Still in line after a long while, whatever holds the turn: one wording, older notes too.
@@ -277,7 +304,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     : signedOut
       ? "no_ai_signed_out"
       : planLine
-        ? `${planLine}${cliSaid ? "Why" : ""}`
+        ? `${planLine}${cause ? "Why" : ""}`
         : anon
           ? "secret_requestAnon"
           : code;
@@ -296,7 +323,7 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
     ...params,
     ...model,
     ...notYours,
-    ...(cliSaid ? { why: cliSaid } : {}),
+    ...(cause ? { why: cause } : {}),
     defaultValue: body,
   });
 }

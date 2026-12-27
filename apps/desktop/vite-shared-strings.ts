@@ -37,6 +37,7 @@ const groups = [
   "limits",
   "machines",
   "mail",
+  "meetingGoogle",
   "newAgent",
   "oauthReturn",
   "plugins",

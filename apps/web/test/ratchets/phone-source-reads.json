@@ -92,7 +92,7 @@
   "apps/mobile/test/features/voice.test.ts": 1,
   "apps/mobile/test/features/who-sees.test.ts": 2,
   "apps/mobile/test/features/widget-kinds.test.ts": 1,
-  "apps/mobile/test/features/work-along.test.ts": 5,
+  "apps/mobile/test/features/work-along.test.ts": 1,
   "apps/mobile/test/features/workspace-computer.test.ts": 1,
   "apps/mobile/test/go-back.test.ts": 2,
   "apps/mobile/test/hints.test.ts": 1,
@@ -122,5 +122,6 @@
   "apps/mobile/test/two-pane.test.ts": 1,
   "apps/mobile/test/type-scale.test.ts": 1,
   "apps/mobile/test/worklet-defaults.test.ts": 1,
-  "apps/mobile/test/workspaces.test.ts": 1
+  "apps/mobile/test/workspaces.test.ts": 1,
+  "apps/mobile/test/patched-modules.test.ts": 2
 }

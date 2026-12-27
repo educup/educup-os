@@ -244,9 +244,12 @@ export const featureKeysPtBR = {
     search: "Buscar",
     withCount: "{{label}}, {{count}}",
   },
-  dock: {
-    goTo: "Ir para",
-    goToWaiting: "{{label}}, {{waiting}}",
+  menu: {
+    title: "Menu",
+    close: "Fechar menu",
+    more: "Mais",
+    allWorkspaces: "Ver todos",
+    unreadElsewhere: "Não lidas em outros workspaces",
   },
   home: {
     greeting: {
@@ -345,6 +348,8 @@ export const featureKeysPtBR = {
     },
     /** Conversas' strip of the person's Favoritos (the web sidebar's, ADR 0260), under Início's widgets. */
     favorites: "Favoritos",
+    /** The home's widgets before there is one: the row that adds it. */
+    firstWidget: "Adicione o primeiro widget",
     /** Conversas' one list: every chat by its latest activity, with no grouping. */
     recent: "Recentes",
     view: {
@@ -358,6 +363,8 @@ export const featureKeysPtBR = {
     seeAll: "Ver todas as conversas",
     /** On a large screen (the iPhone Duo open), where the open chat stands beside the list while there is none yet. */
     splitEmpty: "Suas conversas abrem aqui.",
+    /** A row whose field still holds words I typed and didn't send, before them. */
+    draft: "Rascunho:",
     wait: {
       verb: {
         approval: "precisa do seu ok",
@@ -402,7 +409,27 @@ export const featureKeysPtBR = {
     createChannelPersonal: "Criar conversa em grupo",
     waitIn: "em {{where}}",
     /** A conversation's row swiped left: the pane beside Pin, short so the word fits the pane. */
-    swipe: { mute: "Silenciar", unmute: "Reativar" },
+    swipe: {
+      mute: "Silenciar",
+      unmute: "Reativar",
+      /** Uma palavra só para os dois lados: a estrela, ou a estrela cortada, diz qual. */
+      favorite: "Favorito",
+      read: "Lida",
+      unread: "Não lida",
+      /** Um agente arquivado de volta ao trabalho, um aviso feito de volta na caixa: uma palavra curta (10 letras). */
+      restore: "Restaurar",
+    },
+    /** Lido em voz alta depois do nome de um canal que você silenciou (o alto-falante cortado ao lado dele). */
+    mutedMark: "silenciado",
+    /** Em cima da lista: quais conversas aparecem, e o que ela diz quando não sobra nenhuma. */
+    filter: {
+      label: "Quais conversas mostrar",
+      all: "Todas",
+      unread: "Não lidas",
+      waiting: "Esperando",
+      noUnread: "Você leu tudo",
+      noWaiting: "Nada espera por você",
+    },
     first: {
       title: "Comece pelo seu primeiro agente",
       subtitle: "Dê um nome e diga o que ele faz. Ele aparece aqui, como uma conversa.",
@@ -522,9 +549,6 @@ export const featureKeysPtBR = {
     headerAgent: "{{who}}. Abrir o perfil",
     headerChannel: "{{who}}. Opções",
     headerMembers: "{{who}}. Ver quem está aqui",
-    inPortrait: "No mosaico",
-    otherParticipants: "Outros participantes ({{count}})",
-    seeParticipants: "Ver todos os participantes ({{count}})",
     switchHint: "Segure para trocar de conversa",
     switchTitle: "Trocar de conversa",
     switchSearch: "Buscar conversa",
@@ -1189,6 +1213,8 @@ export const featureKeysPtBR = {
       /** An agent's model left its plan's list (`plan_model_dropped`): `runs` the model it uses now. */
       plan_model_dropped_one: "O {{model}} saiu do {{plan}}. {{names}} está usando o {{runs}} por enquanto",
       plan_model_dropped_other: "O {{model}} saiu do {{plan}}. {{names}} está usando o {{runs}} por enquanto",
+      /** A plan almost at its weekly or monthly limit (`plan_near_limit`). */
+      plan_near_limit: "{{plan}} usou {{percent}}% do limite",
       /** Someone else's plan left the agent (`audience_narrowed`): its owner's own plan answers only them. */
       audience_narrowed_one: "Só você fala com {{names}} agora: o plano de outra pessoa saiu",
       audience_narrowed_other: "Só você fala com {{names}} agora: o plano de outra pessoa saiu",
@@ -1202,6 +1228,7 @@ export const featureKeysPtBR = {
       computer_back_other: "Um computador voltou",
       app_created_one: "Um app de IA criou coisas para você",
       app_created_other: "Um app de IA criou coisas para você",
+      unknown: "Atualize o app para ver esta notificação",
     },
     markRead: "Marcar como lida",
     markUnread: "Marcar como não lida",
@@ -1264,6 +1291,7 @@ export const featureKeysPtBR = {
     placeholder: "Buscar nas configurações",
     workspace: "Configurações do workspace",
     words: {
+      email: "endereço, domínio, caixa de entrada, correio",
       status: "ausente, ocupado, presença, online",
       account: "nome, foto, e-mail, fuso, senha, @",
       deleteAccount: "excluir, remover, encerrar conta",
@@ -1310,6 +1338,7 @@ export const featureKeysPtBR = {
     top: "No topo",
     field: "Campo do {{name}}",
     fieldHint: "Para falar com {{name}} sob o título",
+    favoritesHint: "Numa faixa de rostos, e não no topo da lista",
     parts: "O que aparece",
     reset: "Voltar ao padrão",
     /** What VoiceOver says a row's handle does. */
@@ -1549,6 +1578,7 @@ export const featureKeysPtBR = {
       todo: "A fazer",
       doneToday: "Feitas hoje",
     },
+    unreadElsewhere: "Não lidas, fora da lista abaixo",
     filters: "Filtrar tarefas",
     section: {
       todo: "A fazer",
@@ -1862,6 +1892,20 @@ export const featureKeysPtBR = {
       approval: "esperando você",
       question: "espera sua resposta",
       mission: "espera sua revisão",
+    },
+    /**
+     * O começo da linha de uma conversa quando algo ali espera você, antes da coisa em si: "Espera seu ok: fazer o
+     * merge do PR #131". Na conversa do próprio agente o nome já é o da linha; num canal ou numa thread diz quem pede.
+     */
+    waitLead: {
+      approval: "Espera seu ok:",
+      question: "Pergunta:",
+      mission: "Espera sua revisão:",
+    },
+    waitLeadBy: {
+      approval: "{{name}} espera seu ok:",
+      question: "{{name}} pergunta:",
+      mission: "{{name}} espera sua revisão:",
     },
     doingLabel: "trabalhando: {{what}}",
     first: {
@@ -2417,7 +2461,6 @@ export const featureKeysPtBR = {
     search: "Buscar ou colar um endereço",
     connected: "Conectados",
     seeAll: "Ver todos",
-    soon: "Em breve",
     adminsOnly: "Só um admin da {{org}} conecta apps. Peça para um deles.",
     adminsOnlyPersonal: "Só quem cuida deste workspace conecta apps. Peça para essa pessoa.",
     asks: "{{text}} · pede sua aprovação",
@@ -3525,7 +3568,7 @@ export const featureKeysPtBR = {
     orderSub: "No limite, os agentes passam para a próxima conta.",
     skipped: "pulada",
     orderGroup: "{{plan}} · {{computer}}",
-    noOrder: "Com duas contas da mesma IA num computador, a ordem delas aparece aqui.",
+    noOrder: "Com duas contas num computador, a ordem delas aparece aqui.",
     keyFallback: "Continuar com a chave de API quando todos os planos estiverem no limite",
     keyFallbackHint:
       "Depois da última conta, os agentes seguem pela chave de API do workspace, que cobra por uso. Missões nunca passam para a chave.",
@@ -3657,9 +3700,11 @@ export const featureKeysPtBR = {
     openChat: "Abrir o chat",
     mute: "Silenciar",
     unmute: "Ativar som",
-    cameraOn: "Câmera",
-    cameraOff: "Desligar câmera",
-    speaker: "Alto-falante",
+    microphone: "Microfone",
+    camera: "Câmera",
+    speaker: "Viva-voz",
+    earpiece: "Telefone",
+    headphones: "Fones",
     more: "Mais",
     leave: "Sair",
     captionsOn: "Mostrar legendas",
@@ -3668,6 +3713,8 @@ export const featureKeysPtBR = {
     inviteTitle: "Convidar para a chamada",
     you: "Você",
     speaking: "{{name}} está falando",
+    thinking: "{{name}} está pensando",
+    otherCall: "Você está em outra ligação",
     chip: {
       thinking: "Pensando",
       working: "Trabalhando",
@@ -3697,7 +3744,6 @@ export const featureKeysPtBR = {
     endedIdle: "A chamada terminou depois de um tempo em silêncio.",
     endedLength: "Durou {{time}}.",
     endedOther: "Todos saíram da chamada.",
-    movedTitle: "Em outro dispositivo",
     movedText: "Você entrou nesta chamada em outro dispositivo.",
     joinHere: "Entrar aqui",
     failedTitle: "A chamada não conectou",
@@ -3707,6 +3753,9 @@ export const featureKeysPtBR = {
     voiceNoteWaits: "As mensagens de voz esperam a chamada terminar",
     channel: "Chamadas",
     channelDescription: "Alguém ligando para você",
+    fullScreen: "Chamadas em tela cheia",
+    fullScreenHint:
+      "Seu celular mostra as chamadas num aviso no topo. Permita a tela cheia para vê-las na tela de bloqueio.",
     recap: {
       title: "Resumo da chamada",
       outside: "Reunião de fora",

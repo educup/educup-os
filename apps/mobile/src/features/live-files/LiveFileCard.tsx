@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
     gap: 8,
     paddingHorizontal: MESSAGE_CARD_X,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
   words: { flex: 1, minWidth: 0 },
 });

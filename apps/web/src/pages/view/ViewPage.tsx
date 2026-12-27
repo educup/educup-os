@@ -14,6 +14,7 @@ import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { OpenAgentesButton } from "@/components/AuthLayout";
 import { SourceCodeLink } from "@/components/SourceCodeLink";
 import { useTimeWords } from "@/hooks/useAgo";
 import { type LocaleCode, setLocale } from "@/i18n";
@@ -176,7 +177,12 @@ export function ViewPage({ task, paid = false, slug }: { task?: string; paid?: b
 
   const end = ended ?? (opened.isError ? viewEnd(opened.error, false) : null);
   // Back from paying in a tab that no longer holds its page: the payment still counts.
-  if (end && paid) return <Said title={t("surface.view.plan.paidNoSession")} />;
+  if (end && paid)
+    return (
+      <Said title={t("surface.view.plan.paidNoSession")}>
+        <OpenAgentesButton />
+      </Said>
+    );
   if (end) return <Ended end={end} surface={view?.surface ?? ""} />;
   if (opened.isError || stuck) {
     const retry = () => (stuck && linkToken ? reopen(linkToken) : void opened.refetch());
@@ -281,6 +287,8 @@ function Ended({ end, surface }: { end: ViewEnd; surface: string }) {
     <Said
       title={t(`surface.view.${key}.title`)}
       lead={t(key === "done" ? "surface.view.connected.lead" : "surface.view.gone.lead")}
-    />
+    >
+      <OpenAgentesButton />
+    </Said>
   );
 }

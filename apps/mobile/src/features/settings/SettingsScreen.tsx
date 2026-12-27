@@ -13,6 +13,7 @@ import { AdvancedScreen } from "./AdvancedScreen";
 import { AppsScreen } from "./AppsScreen";
 import { AuditScreen } from "./AuditScreen";
 import { ChannelsScreen } from "./ChannelsScreen";
+import { EmailSettingsScreen } from "./EmailSettingsScreen";
 import { ExternalAgentsScreen } from "./ExternalAgentsScreen";
 import { GeneralScreen } from "./GeneralScreen";
 import { usePersonalView } from "./hooks";
@@ -26,11 +27,12 @@ import { settingsFallback, settingsSplit } from "./split";
 import { WorkspaceScreen } from "./WorkspaceScreen";
 
 /**
- * Each page a row of the settings opens, drawn as its route draws it (`app/(app)/(main,sheet)/settings/*`,
- * `ai-accounts`, `connectors`, `me/members`, `me/account`), so it can stand beside the list (`SETTINGS_PAGES` names them).
+ * Each page a row of the settings opens, drawn as its route draws it (`app/(app)/(main)/settings/*`, `ai-accounts`,
+ * `connectors`, `me/members`, `me/account`), so it can stand beside the list (`SETTINGS_PAGES` names them).
  */
 const SETTINGS_PAGE_VIEWS = {
   "/settings/general": () => <GeneralScreen />,
+  "/settings/email": () => <EmailSettingsScreen />,
   "/settings/media": () => <MediaSettingsScreen />,
   "/settings/personal-agents": () => <PersonalAgentsScreen />,
   "/me/members": () => <MembersPage />,

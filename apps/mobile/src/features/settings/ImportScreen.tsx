@@ -133,5 +133,5 @@ export function ImportScreen() {
 }
 
 const styles = StyleSheet.create({
-  note: { paddingHorizontal: 4, paddingTop: 10 },
+  note: { paddingHorizontal: 4, paddingTop: 12 },
 });

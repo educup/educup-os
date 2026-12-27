@@ -33,6 +33,7 @@ export function MentionPicker({
   pick,
   channelId,
   members,
+  peopleOnly = false,
   everyone = false,
   onAgent,
 }: {
@@ -43,6 +44,8 @@ export function MentionPicker({
   channelId: string;
   /** The channel's members; null = no sections and no "Adicionar" (a DM). */
   members: ReadonlySet<string> | null;
+  /** A DM between people: no agent is offered. */
+  peopleOnly?: boolean;
   /** The person may mention everyone here (`offersEveryone`): `@todos`, in their language, comes first. */
   everyone?: boolean;
 }) {

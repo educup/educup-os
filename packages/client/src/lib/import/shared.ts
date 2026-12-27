@@ -1,3 +1,4 @@
+import { EXPORT_BUNDLE_FILE } from "@agenteschat/tokens/files";
 import {
   AGENT_ACCESSORIES,
   AGENT_COLORS,
@@ -152,7 +153,7 @@ export const PASTED = "pasted";
  * browser that already has one adds " (1)".
  */
 const MANIFEST_PATH =
-  /(^|\/)(openbot-import\.json|openbot-transfer\.json|agentes-chat-export\.json|agentes-chat-\d{4}-\d{2}-\d{2}( ?\(\d+\))?\.json|[^/]*\.openmaus\.json)$/i;
+  /(^|\/)(openbot-import\.json|openbot-transfer\.json|agentes-chat(-export|-\d{4}-\d\d-\d\d)?\.json|agentes-chat-\d{4}-\d{2}-\d{2}( ?\(\d+\))?\.json|[^/]*\.openmaus\.json)$/i;
 /** The most of one file the import reads. */
 export const importFileCap = (path: string) =>
   path === PASTED || MANIFEST_PATH.test(path) ? IMPORT_TEXT_MAX_BYTES : IMPORT_MAX_BYTES;
@@ -281,7 +282,7 @@ export function resolvePath(dir: string, path: string): string | null {
  * reads them, only lists their names. (Databases and other binaries are never read either: no format keeps what we
  * bring in them.)
  */
-export { isSecretPath };
+export { EXPORT_BUNDLE_FILE, isSecretPath };
 
 // ── Reading text ──────────────────────────────────────────────────────────────
 
@@ -673,6 +674,8 @@ export interface DraftAgent {
   skills?: string[];
   /** How much it asks (`BundleAgent.approvals`); none: it follows the workspace. */
   approvals?: BundleAgent["approvals"];
+  /** Its team or department there, by name. */
+  department?: string;
 }
 
 export interface DraftNote {
@@ -784,6 +787,7 @@ export class Draft {
       appearance: { ...lookFor(a.seed || key, a.color), ...look },
       skills: [...new Set(a.skills ?? [])],
       ...(a.approvals ? { approvals: a.approvals } : {}),
+      ...(a.department?.trim() ? { department: a.department.trim() } : {}),
     });
     return key;
   }

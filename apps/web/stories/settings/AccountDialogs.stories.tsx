@@ -36,7 +36,7 @@ const STORAGE = `/org/${ORG_ID}/settings/storage`;
 /** A settings row that opens its dialog, by the words its name starts with. */
 const openRow = (title: string) => press(new RegExp(`^${title}`));
 
-/** A fold of a danger card ("Delete account", "Reset or delete") opened by its title: its contents. */
+/** The fold of the danger card ("Reset or delete") opened by its title: its contents. */
 const openFold = async (title: string) => {
   const [summary] = await within(document.body).findAllByText(title, { selector: "summary *" }, { timeout: 5000 });
   await userEvent.click(summary as HTMLElement);
@@ -53,7 +53,7 @@ const rowDialog = (title: string, state?: (s: FakeState) => FakeState, path = AC
   });
 
 /** Profile: name, handle, time zone and photo. */
-export const Profile: StoryObj = rowDialog("Profile");
+export const Profile: StoryObj = rowDialog("Walter");
 
 /** Email: the new address, then the code sent to the current one. */
 export const ChangeEmail: StoryObj = rowDialog("Email");

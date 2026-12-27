@@ -113,6 +113,9 @@ const INVENTORY: Record<string, Entry> = {
   "reader\tsrc/context/tools.ts#teamMemoryForPrompt": PREDICATE,
   "reader\tsrc/exports.ts#exportBundle": { exempt: "a workspace export, an administrator's copy of its records" },
   "reader\tsrc/search.ts#builder:context_item": PREDICATE,
+  "agentCreate\tsrc/agent-duplicate.ts#duplicateAgent": {
+    exempt: "direct, authorized copy of an existing workspace agent",
+  },
   "agentCreate\tsrc/agent-packages.ts#install": { exempt: "the sender's own decision on an .agentes package card" },
   "agentCreate\tsrc/agent-proposals.ts#createProposedAgent": CARD,
   "agentCreate\tsrc/apps/agent-tools.ts#registerAgentTools": { exempt: "a person's own action through their AI app" },
@@ -123,7 +126,9 @@ const INVENTORY: Record<string, Entry> = {
   "itemById\tsrc/context/proposal-review.ts#settleProposals": {
     exempt: "a proposal's own items, checked again with it (`proposalStands`)",
   },
-  "itemById\tsrc/context/proposals.ts#offerTextChange": { exempt: "reads the items the gate then checks" },
+  "itemById\tsrc/context/tools.ts#hitsForEveryone": {
+    exempt: "rechecks active, unsuperseded team items in channels open to everyone",
+  },
   "itemById\tsrc/context/proposals.ts#proposalStands": { exempt: "the resolver's own read of a proposal's items" },
   "itemById\tsrc/context/proposals.ts#proposalsVisible": { exempt: "only whether a proposal's items are visible" },
   "itemById\tsrc/context/tools.ts#changeableItem": { exempt: "an item to change, which the change's own gate checks" },

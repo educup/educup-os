@@ -4,6 +4,7 @@ import {
   MailAuthError,
   type MailPoller,
   type MailSummary,
+  writtenInAllMail,
 } from "@agenteschat/adapters";
 import { and, type Database, eq, inArray, isNull, lt, or, schema, sql } from "@agenteschat/db";
 import { countComposio } from "../connector-usage";
@@ -228,6 +229,7 @@ export async function ingestMail(
   const wanted = messages.filter(
     (m) =>
       matchesMailFilter(watch.filter, m) &&
+      !writtenInAllMail(watch.folder, m) &&
       // Never hand the agent a message it couldn't read itself, nor one from outside the watched folder (a Composio
       // delivery is checked by the folders its mailbox reported, never by the folder the watch asked for).
       gate.allows({

@@ -141,7 +141,7 @@ html .thread-marker__open:focus-visible:not([data-pointed]) {
   overflow-y: auto;
   list-style: none;
 }
-/* A MediaRow with its words beside the face or kind tile (32, `ac-mediarow--beside`): the name with its time or state at
+/* A MediaRow with its words beside the face (32, `ac-mediarow--beside`): the name with its time or state at
    its line's end, and under the name what it says, two lines at most, with a row's usual room on each side. */
 .thread-pop__row {
   width: 100%;
@@ -247,17 +247,6 @@ html .pins-pop__item:has(> .thread-pop__row:focus-visible:not([data-pointed])) {
   padding: 8px 4px 2px;
   border-top: 1px solid var(--line);
 }
-.thread-kind {
-  width: 32px;
-  height: 32px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-item);
-  background: var(--tray, var(--sunken));
-  color: var(--ink2);
-}
 
 /* ── Thread view ───────────────────────────────────────────────────────── */
 .thread-head__text {
@@ -301,11 +290,6 @@ html .pins-pop__item:has(> .thread-pop__row:focus-visible:not([data-pointed])) {
   margin: 0 var(--dialog-pad) var(--space-1);
   /* The kit's `max-width: 100%` leaves no room for the side margins, so a long row ran past the dialog's edge. */
   max-width: calc(100% - 2 * var(--dialog-pad));
-}
-/* The lock alone in the foot: a box as tall as its glyph, so the foot centres it on its buttons. As an `.ac-iconline`
-   lead it moved to a first line of words that it no longer has. */
-.consult-dialog__lock {
-  display: flex;
 }
 /* Over one exchange, the way to the rest of what the two agents said. */
 .consult-dialog__whole {
@@ -1098,7 +1082,7 @@ html .thread-line:focus-visible:not([data-pointed]) {
   top: calc(var(--shell-top, 0px) + var(--sheet-top));
   right: var(--space-2);
   bottom: var(--space-2);
-  width: min(640px, calc(100vw - 16px));
+  width: min(var(--pane-w, 640px), calc(100vw - 16px));
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1110,6 +1094,24 @@ html .thread-line:focus-visible:not([data-pointed]) {
   --surface: var(--pane);
   background: var(--pane);
   box-shadow: var(--e3), var(--top);
+}
+/* A pane the person sizes by its left edge (`SidePanel`'s `resizable`): `--thread-w` is on <body>, only once dragged.
+   The other panes, which may open over this one, keep their own width. */
+.thread-panel--sized {
+  --pane-w: var(--thread-w);
+}
+.lf-talk-grip.thread-panel__grip {
+  top: 0;
+  right: auto;
+  bottom: 0;
+  left: 0;
+  width: var(--space-2);
+}
+/* A finger has no edge to find, and the kit's bar would always show. */
+@media (hover: none) {
+  .lf-talk-grip.thread-panel__grip {
+    display: none;
+  }
 }
 .thread-panel:focus {
   outline: none;
@@ -1147,7 +1149,7 @@ html .thread-line:focus-visible:not([data-pointed]) {
 }
 @media (max-width: 1100px) {
   .thread-panel {
-    width: min(560px, calc(100vw - 16px));
+    width: min(var(--pane-w, 560px), calc(100vw - 16px));
   }
 }
 @media (max-width: 860px) {
@@ -1156,6 +1158,9 @@ html .thread-line:focus-visible:not([data-pointed]) {
     width: auto;
     border-radius: 0;
     box-shadow: none;
+  }
+  .lf-talk-grip.thread-panel__grip {
+    display: none;
   }
 }
 @media (min-width: 861px) {
@@ -1195,17 +1200,18 @@ html .thread-line:focus-visible:not([data-pointed]) {
     width: auto;
   }
 }
-/* Its × (AgentPanel), top right where the cover's buttons end, stays put while the page scrolls under it; the
-   cover's own buttons, a page's header and the tabs stuck under it make room for it. */
+/* Its × (AgentPanel), top right beside the cover's buttons, stays put while the page scrolls under it, over the bar its
+   tabs stick in and in the middle of it (48 high, 8 around a small control). The cover's own buttons, a page's header
+   and those tabs make room for it. */
 .thread-panel__close {
   position: absolute;
-  z-index: 2;
-  top: 14px;
-  right: 14px;
+  z-index: calc(var(--z-sticky) + 1);
+  top: var(--space-2);
+  right: var(--space-2);
 }
-/* The cover's buttons end the buttons' own 6px before the × (14px in, one small control wide). */
 .thread-panel--wide .agp-cover__acts {
-  right: calc(14px + var(--control-h-sm) + 6px);
+  top: var(--space-2);
+  right: calc(var(--control-h-sm) + 2 * var(--space-2));
 }
 .thread-panel--wide .page__header,
 .thread-panel--wide .agp-tabs .ac-tabs {

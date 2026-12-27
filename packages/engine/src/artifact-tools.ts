@@ -23,6 +23,7 @@ import {
   nothingListed,
   privateMarks,
   readableTitles,
+  readsFileForEveryone,
   renameArtifact,
   requireWritable,
   restoreArtifact,
@@ -31,6 +32,7 @@ import {
   tableToCsv,
   validateContent,
 } from "./artifacts";
+import { publicChannelIds } from "./channels";
 import { deleteFolder, folderByPath, folderPath, pathWithin, updateFolder } from "./drive-folders";
 import { NotFoundError } from "./errors";
 import type { ModelFile } from "./file-reader";
@@ -38,6 +40,7 @@ import { andList, plural } from "./format";
 import { saveTable, saveVersion } from "./live/create";
 import type { LiveDocs } from "./live/docs";
 import { DRIVE_FILE_ACTION, driveFileDone } from "./lodi-actions/knowledge";
+import { fileLink } from "./message-links";
 import { admitFiles } from "./personal-agents/admit";
 import { personBehindCall } from "./requester";
 import { replyThreadOf } from "./runs";
@@ -193,7 +196,7 @@ export async function fileLanded(
   folder?: unknown,
 ) {
   const filed = await putInFolder(deps, ctx, artifactId, folder);
-  return `${await landed(deps, ctx, artifactId, sharedDrive)}${filed}`;
+  return `${await landed(deps, ctx, artifactId, sharedDrive)} Its link: <${fileLink(ctx.orgId, artifactId)}>.${filed}`;
 }
 
 /** `folder` on a tool that saved a file: moved there, said in words; a refusal is said too, the file is saved anyway. */
@@ -560,14 +563,20 @@ export function createArtifactToolSource(
     {
       name: "read_artifact",
       description:
-        "Read an artifact (latest version unless you ask for one). Tables come as CSV, diffs as a patch; uploaded files as name, type and size, plus their text (pictures and PDFs shown to you). Long ones go on at `offset`. A file some people here can't see (one private to a DM, asked about in a channel) doesn't open here, since they would read your answer: the result says where it is private and what to offer.",
+        "Read an artifact (latest version unless you ask for one). Tables come as CSV, diffs as a patch; uploaded files as name, type and size, plus their text (pictures and PDFs shown to you). `inside` opens one file held in another: in an archive, attached to an email, a picture in a document. Long ones go on at `offset`. A file some people here can't see (one private to a DM, asked about in a channel) doesn't open here, since they would read your answer: the result says where it is private and what to offer.",
       scope: "drive:read",
+      everyMember: readsFileForEveryone("artifact_id"),
       inputSchema: {
         type: "object",
         properties: {
           artifact_id: { type: "string", minLength: 36, maxLength: 36 },
           version: { type: "integer", minimum: 1 },
           offset: { type: "integer", minimum: 0 },
+          inside: {
+            type: "string",
+            maxLength: 1000,
+            description: 'A path in the file, as its list of files gives it ("docs/contract.pdf"), or a folder in it.',
+          },
         },
         required: ["artifact_id"],
         additionalProperties: false,
@@ -580,7 +589,9 @@ export function createArtifactToolSource(
           // A file as the model reads it: pictures and PDFs go as themselves (the provider leaves them out, with the
           // cause, where the model can't read them), Office files and audio as their text.
           const opened =
-            a.content.kind === "file" ? await fileForModel(deps, actor, ctx.orgId, a.id, a.shownVersion) : undefined;
+            a.content.kind === "file"
+              ? await fileForModel(deps, actor, ctx.orgId, a.id, a.shownVersion, str(input.inside) || undefined)
+              : undefined;
           const text = artifactText(a.content, opened);
           const offset = typeof input.offset === "number" ? input.offset : 0;
           const end = offset + MAX_READ_CHARS;
@@ -608,6 +619,7 @@ export function createArtifactToolSource(
       description:
         "List Drive files you can see, newest first, with where each came from (#channel, DM, Drive) and who made it. By default it includes the conversations (DMs, private channels) you share with the person who asked, and your own files wherever they read them; filter by words, kind, your own files or date. A file some people here can't see is marked private: don't open it here.",
       scope: "drive:read",
+      everyMember: async (input) => input.in_trash !== true,
       inputSchema: {
         type: "object",
         properties: {
@@ -647,6 +659,7 @@ export function createArtifactToolSource(
             requesterUserId: requester,
             folderId,
             inTrash: input.in_trash === true,
+            everyMember: ctx.everyMember,
           };
           const found = await listArtifacts(deps.db, actor, ctx.orgId, {
             ...filters,
@@ -671,14 +684,26 @@ export function createArtifactToolSource(
           const list = admitted.filter((a) => !unnamed.has(a.id));
           if (list.length === 0 && input.in_trash === true)
             return { content: "No file you can reach is in the trash." };
+          if (list.length === 0 && ctx.everyMember) return { content: "No file matches." };
           if (list.length === 0) return { content: await nothingListed(deps.db, actor, ctx.orgId, filters) };
           const names = await artifactOrigins(deps.db, ctx.orgId, list);
+          // A file shared with everyone may live in a DM or a private channel, which not every member may know of.
+          const open = ctx.everyMember
+            ? await publicChannelIds(
+                deps.db,
+                ctx.orgId,
+                list.flatMap((a) => a.channelId ?? []),
+              )
+            : null;
           const folderIds = [...new Set(list.flatMap((a) => (a.folderId ? [a.folderId] : [])))];
           const paths = new Map(
             await Promise.all(folderIds.map(async (id) => [id, await folderPath(deps.db, ctx.orgId, id)] as const)),
           );
           const lines = list.map((a) => {
-            const here = a.channelId === ctx.channelId ? "here" : names.origin(a);
+            const here =
+              a.channelId === ctx.channelId
+                ? "here"
+                : names.origin(open?.has(a.channelId ?? "") === false ? { channelId: null } : a);
             const when = a.updatedAt.slice(0, 10);
             const path = a.folderId ? paths.get(a.folderId) : null;
             const inFolder = path ? `; in folder "${path}"` : "";

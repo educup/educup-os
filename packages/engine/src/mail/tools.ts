@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   forwardBody,
+  MAIL_ATTACHMENTS_MAX_BYTES,
   MailAuthError,
   MailError,
   type MailMessage,
@@ -39,7 +40,9 @@ import {
   openAccount,
   orgMailAccounts,
 } from "./accounts";
+import { cardFiles, fileIdsArg, filesToAttach, shownName, withBytes, withFilesWords } from "./files";
 import { agentMailPolicies, type MailPolicy, mailPolicyRefusal } from "./policies";
+import type { MailPreviewFile } from "./preview";
 import { type MailPreview, mailDetail, mailDetailFits, mailDetailHash, mailHash, withoutReplyPrefix } from "./preview";
 import {
   addressDomain,
@@ -671,7 +674,26 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
       : null;
 
     // ── Writing ──────────────────────────────────────────────────────────
+    const filesMax = (account.provider === "outlook" ? 3 : 18) * 1024 * 1024;
+    const attachable = files ? { file_ids: fileIdsArg(filesMax) } : {};
+    const toAttach = async (input: Record<string, unknown>, ctx: ToolContext) =>
+      files ? filesToAttach(files, ctx, input, filesMax) : [];
+    // A preview belongs to this exact call. The approved call resolves the pinned versions from the saved card again.
+    const pinnedFiles = new WeakMap<Record<string, unknown>, MailPreviewFile[]>();
+    const checkFiles = async (input: Record<string, unknown>, ctx: ToolContext) => {
+      const carried = await toAttach(input, ctx);
+      if (typeof carried === "string") return carried;
+      pinnedFiles.set(input, cardFiles(carried));
+      return null;
+    };
+    const forwardedWith = (input: Record<string, unknown>, runId: string | undefined) => {
+      const original = recalled(runId, account.id, str(input.message_id));
+      return [...(original?.attachments ?? []), ...(original?.attachedToo ?? [])].map(
+        ({ filename, size }): MailPreviewFile => ({ id: null, pin: "", name: shownName(filename), size }),
+      );
+    };
     const outgoingProps = {
+      ...attachable,
       to: ARRAY_OF_ADDRESSES,
       cc: ARRAY_OF_ADDRESSES,
       bcc: ARRAY_OF_ADDRESSES,
@@ -765,7 +787,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
         total += got.data.byteLength;
         if (total > FORWARDED_BYTES) return "The forwarded attachments are too large to send.";
         files.push({
-          filename: got.filename,
+          filename: shownName(got.filename),
           contentType: got.contentType,
           size: got.data.byteLength,
           sha256: createHash("sha256").update(got.data).digest("hex"),
@@ -791,6 +813,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
         answers: verb === "send" ? null : `${verb}:${str(input.message_id)}`,
         ...(p.inReplyTo ? { inReplyTo: p.inReplyTo } : {}),
         ...(p.references ? { references: p.references } : {}),
+        files: pinnedFiles.get(input),
         ...(p.attachments ? { attachments: manifest(p) } : {}),
       });
 
@@ -813,11 +836,18 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
         }
         const action = verb === "send" ? "Send email to" : verb === "reply" ? "Reply by email to" : "Forward email to";
         const all = [...p.to, ...p.cc, ...p.bcc];
+        const leaves = [
+          ...(pinnedFiles.get(input) ?? []),
+          ...(verb === "forward" ? forwardedWith(input, ctx?.runId) : []),
+        ];
         // Every recipient and every word on the card (twenty-fifth round), with the hash the send goes out under.
         return {
-          title: `${action} ${all.slice(0, 5).join(", ")}${all.length > 5 ? ` and ${all.length - 5} more` : ""}: "${oneLine(p.subject, 120)}"`,
+          title:
+            `${action} ${all.slice(0, 5).join(", ")}${all.length > 5 ? ` and ${all.length - 5} more` : ""}: "${oneLine(p.subject, 120)}"` +
+            withFilesWords(leaves),
           detail: mailDetail({
             hash: hashOf(verb, input, p),
+            files: leaves,
             from: p.from,
             to: p.to,
             cc: p.cc,
@@ -847,9 +877,12 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
         : null;
       const verb = replyTo ? "Save a draft reply" : "Save a draft";
       return {
-        title: `${verb}${to.length > 0 ? ` to ${to.join(", ")}` : ""} in ${account.address}: "${oneLine(str(input.subject), 120)}"`,
+        title:
+          `${verb}${to.length > 0 ? ` to ${to.join(", ")}` : ""} in ${account.address}: "${oneLine(str(input.subject), 120)}"` +
+          withFilesWords(pinnedFiles.get(input) ?? []),
         detail: mailDetail({
           from: draftFrom(input, ctx?.runId),
+          files: pinnedFiles.get(input),
           to: addresses(input.to),
           cc: addresses(input.cc),
           bcc: addresses(input.bcc),
@@ -932,6 +965,19 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
           )
             return { ok: false, message: new MailInexact().message };
         }
+        const unfit = await checkFiles(input, ctx);
+        if (unfit) return { ok: false, message: unfit };
+        if (verb === "forward") {
+          const total = [...(pinnedFiles.get(input) ?? []), ...forwardedWith(input, ctx.runId)].reduce(
+            (sum, file) => sum + file.size,
+            0,
+          );
+          if (total > MAIL_ATTACHMENTS_MAX_BYTES)
+            return {
+              ok: false,
+              message: "This forward can't be sent: its files, with those of the message, come to more than 25 MB.",
+            };
+        }
         if (verb === "forward") {
           const tooLarge = await readForwarded(ctx, str(input.message_id));
           if (tooLarge) return { ok: false, message: tooLarge };
@@ -966,6 +1012,9 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
           if (!p) return { content: "Could not read the original message.", isError: true };
           // An approved send goes out exactly as its card showed it (twenty-fifth round): the message it resolves to now
           // must have the hash the person approved, every recipient and word; else they are asked again.
+          const carried = await toAttach(input, ctx);
+          if (typeof carried === "string") return { content: carried, isError: true, local: true };
+          pinnedFiles.set(input, cardFiles(carried));
           if (ctx.approved && mailDetailHash(ctx.approvedDetail ?? "") !== hashOf(verb, input, p)) {
             return {
               content:
@@ -984,7 +1033,9 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
             contentType,
             data,
           }));
+          const extra = await withBytes(carried);
           const exact: OutgoingMail = {
+            ...(extra.length ? { attachments: extra } : {}),
             ...fromField(p.from),
             to: p.to,
             cc: p.cc,
@@ -1056,7 +1107,12 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
             actor: { type: "agent", id: ctx.agentId },
             action: "mail.sent",
             target: { type: "mail_account", id: account.id },
-            details: { kind: verb, recipients, subject: cutText(p.subject, 200) },
+            details: {
+              kind: verb,
+              recipients,
+              subject: cutText(p.subject, 200),
+              ...(carried.length ? { files: carried.map((f) => f.name) } : {}),
+            },
             // Top level (twenty-fifth round): the audit log redacts a personal run's entries by it.
             runId: ctx.runId,
           });
@@ -1096,6 +1152,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
           message_id: MESSAGE_ID,
           body: outgoingProps.body,
           reply_all: { type: "boolean" },
+          ...attachable,
           cc: ARRAY_OF_ADDRESSES,
           bcc: ARRAY_OF_ADDRESSES,
           from: outgoingProps.from,
@@ -1114,6 +1171,7 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
           cc: ARRAY_OF_ADDRESSES,
           bcc: ARRAY_OF_ADDRESSES,
           body: { type: "string", maxLength: 100_000 },
+          ...(account.provider === "gmail" ? {} : attachable),
           from: outgoingProps.from,
         },
         required: ["message_id", "to"],
@@ -1130,6 +1188,8 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
         checkCall: async (input, ctx) => {
           const refused = fromRefusal(input);
           if (refused) return refused;
+          const unfit = await checkFiles(input, ctx);
+          if (unfit) return { ok: false, message: unfit };
           if (!str(input.in_reply_to)) return { ok: true };
           // Decided before reading (R15, thirty-third round): the message a personal agent's reply draft answers holds
           // its run to the mailbox's owner, and a held run's draft is refused everywhere (it has no owner's card), so it
@@ -1141,11 +1201,15 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
         },
         execute: async (input, ctx) => {
           try {
+            const carried = await toAttach(input, ctx);
+            if (typeof carried === "string") return { content: carried, isError: true, local: true };
+            const attachments = await withBytes(carried);
             const saved = await withMailbox(
               ctx,
               account,
               (p) =>
                 p.createDraft({
+                  ...(attachments.length ? { attachments } : {}),
                   ...fromField(draftFrom(input, ctx.runId)),
                   to: addresses(input.to),
                   cc: addresses(input.cc),

@@ -45,6 +45,7 @@ import { prepareBurst } from "@/components/Sky";
 import { LastUsed, lastSignIn, rememberSignIn, SocialButtons, useSocialProviders } from "@/components/SocialButtons";
 import { Trans } from "@/i18n/Trans";
 import { announceAccountChange } from "@/lib/accounts";
+import { type BrowserStartProvider, isBrowserStartProvider } from "@/lib/browser-start";
 import {
   browserSignInUrl,
   challengeOf,
@@ -112,10 +113,6 @@ const STEP_ACTIONS: Partial<Record<Step, HumanAction>> = {
 /** How often the Mac app's window asks whether the browser finished, and for how long. */
 const REDEEM_EVERY_MS = 2000;
 export const REDEEM_FOR_MS = 10 * 60_000;
-
-/** The providers the desktop app's first screen starts a sign-in with (`/login?with=`, ADR 0265 §3). */
-export type BrowserStartProvider = "google" | "apple";
-export const isBrowserStartProvider = (v: unknown): v is BrowserStartProvider => v === "google" || v === "apple";
 
 /**
  * Continue on this Mac refused for a reason the page can name (`sign_in_window` in the desktop app): the server's
@@ -261,7 +258,7 @@ export function AuthPage({
   useEffect(() => {
     if (!cancelled || cancelSaid.current) return;
     cancelSaid.current = true;
-    toast.show(t("auth.refused.cancelled"), "info");
+    toast.show(t("auth.refused.cancelled"), "neutral");
   }, [cancelled, t, toast]);
   const [error, setError] = useState<string | null>(refusal);
   const [wrong, setWrong] = useState(false);
@@ -283,7 +280,7 @@ export function AuthPage({
   // The e-mail's Continue carries "Último usado" too, on the first step, as the providers' buttons do.
   const emailWasLast = step === "email" && lastSignIn() === "email";
   // Where this sign-in leads, in place of the general line, read from the address alone: only what the page before
-  // already showed (an invitation's workspace, by its token; the ready email's Connect your AI or Create an agent).
+  // already showed (an invitation's workspace, by its token; the ready email's Connect an AI or Create an agent).
   const goal = signInFor(redirect);
   const invite = goal && "invite" in goal ? goal.invite : "";
   const invitation = useQuery({ ...invitationQuery(api, invite), enabled: invite !== "" });
@@ -757,6 +754,7 @@ export function AuthPage({
         className="auth__big"
         type={show ? "text" : "password"}
         aria-label={fresh ? t("invite.createPassword") : t("auth.password")}
+        placeholder={fresh ? t("invite.createPassword") : t("auth.password")}
         autoComplete={fresh ? "new-password" : "current-password"}
         value={password}
         onChange={(e) => {
@@ -920,6 +918,7 @@ export function AuthPage({
                 <div className="auth__field">
                   <Input
                     className="auth__big ac-input--code"
+                    placeholder={"0".repeat(CODE_LENGTH)}
                     aria-label={t("auth.flow.emailCodeLabel")}
                     inputMode="numeric"
                     autoComplete="one-time-code"
@@ -1097,7 +1096,13 @@ export function AuthPage({
               )}
 
               {(step === "closed" || step === "expired" || step === "noPassword") && (
-                <Button type="button" size="lg" block onClick={() => go("email")}>
+                <Button
+                  type="button"
+                  variant={step === "noPassword" ? "default" : "primary"}
+                  size="lg"
+                  block
+                  onClick={() => go("email")}
+                >
                   {t("auth.flow.otherEmail")}
                 </Button>
               )}
@@ -1125,7 +1130,13 @@ export function AuthPage({
                     </button>
                   </>
                 ) : (
-                  <Button type="button" size="lg" block onClick={() => go(options?.password ? "password" : "email")}>
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="lg"
+                    block
+                    onClick={() => go(options?.password ? "password" : "email")}
+                  >
                     {t("auth.forgotHere.back")}
                   </Button>
                 ))}
@@ -1149,7 +1160,13 @@ export function AuthPage({
                       </a>
                     </Button>
                   )}
-                  <Button type="button" size="lg" block onClick={() => go("password")}>
+                  <Button
+                    type="button"
+                    variant={mail ? "default" : "primary"}
+                    size="lg"
+                    block
+                    onClick={() => go("password")}
+                  >
                     {t("auth.flow.backToSignIn")}
                   </Button>
                 </>

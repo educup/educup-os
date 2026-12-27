@@ -263,7 +263,7 @@ describe("updates", () => {
     expect(essentialsOf(input({ autoUpdate: false, update })).some((item) => item.id === "autoUpdate")).toBe(false);
   });
 
-  test("installing at night is on by default; off is one to turn on again", () => {
+  test("installing by itself is on by default; off is one to turn on again", () => {
     expect(byId(essentialsOf(input()), "autoUpdate").state).toBe("on");
     expect(byId(essentialsOf(input({ autoUpdate: false })), "autoUpdate")).toEqual({
       id: "autoUpdate",
@@ -272,7 +272,7 @@ describe("updates", () => {
     });
   });
 
-  test("a version that can't keep working needs the update, even with installing at night on", () => {
+  test("a version that can't keep working needs the update, even with installing by itself on", () => {
     const item = byId(essentialsOf(input({ update: { available: true, required: true } })), "autoUpdate");
     expect(item).toEqual({ id: "autoUpdate", state: "off", fix: { kind: "update" }, reason: "required" });
     // Only available: the night's install takes it, nothing needs the person.
@@ -345,7 +345,7 @@ describe("needsYou", () => {
         autoUpdate: false,
       }),
     );
-    // Screen Recording, the nightly backup and installing at night; not reach (only this computer) nor macOS's own.
+    // Screen Recording, the nightly backup and installing by itself; not reach (only this computer) nor macOS's own.
     expect(needsYou(list)).toBe(3);
     expect(needsYou([])).toBe(0);
   });

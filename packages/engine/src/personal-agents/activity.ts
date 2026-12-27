@@ -441,7 +441,7 @@ async function projectActivity(db: Database, orgId: string, published: ChannelEv
 
   if (event.type === "message.deleted") {
     // The placeholder names no author: the stored row says whose private card it was.
-    const stored = await getMessage(db, orgId, event.message.id);
+    const stored = await getMessage(db, orgId, "message" in event ? event.message.id : event.messageId);
     const authorId = stored?.authorAgentId;
     if (!authorId || !personalInternalCard(stored.meta)) return () => event;
     const owners = await personalAgentOwners(db, orgId, [authorId]);

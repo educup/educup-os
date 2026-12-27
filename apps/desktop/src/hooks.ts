@@ -13,7 +13,7 @@ import { EDUCUP_RELEASES } from "./control/distribution";
 import { type LocalServerStatus, NO_SERVER, type Tailnet } from "./control/local-server";
 import type { ServerWorkspaces } from "./control/server";
 import type { Home } from "./control/store";
-import { CHECK_EVERY_MS, type LatestRelease, type UpdateState, updateStateOf } from "./control/version";
+import { type LatestRelease, nextCheckIn, type UpdateState, updateStateOf } from "./control/version";
 import type { AppInfo, Host, LayerState, WindowName } from "./host/types";
 import { settingsRouteOf } from "./layer/routes";
 
@@ -101,8 +101,8 @@ export interface UpdateCheck {
 }
 
 /**
- * Native check against the EducUp release feed (ADR 0312). `auto`: at start and every hour
- * (the popover window, which owns the tray icon); also check when Preferences first opens.
+ * Native check against the EducUp release feed (ADR 0312): once at the start. `auto`: again every hour, sooner
+ * after one that failed (the popover window, which owns the tray icon); also check when Preferences first opens.
  */
 export function useUpdateCheck(auto: boolean): UpdateCheck {
   const info = useAppInfo();
@@ -134,10 +134,18 @@ export function useUpdateCheck(auto: boolean): UpdateCheck {
 
   useEffect(() => {
     if (!enabled || !version) return;
-    void check();
-    if (!auto) return;
-    const timer = setInterval(() => void check(), CHECK_EVERY_MS);
-    return () => clearInterval(timer);
+    let live = true;
+    let failures = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const look = async () => {
+      failures = (await check()) ? 0 : failures + 1;
+      if (auto && live) timer = setTimeout(look, nextCheckIn(failures));
+    };
+    void look();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [auto, version, check, enabled]);
 
   return {

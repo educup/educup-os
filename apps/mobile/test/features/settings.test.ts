@@ -50,7 +50,7 @@ import {
 import { pushedByDefault } from "../main-stack";
 import { translator } from "./fixtures";
 
-const APP = join(import.meta.dir, "..", "..", "app", "(app)", "(main,sheet)");
+const APP = join(import.meta.dir, "..", "..", "app", "(app)", "(main)");
 const NOW = new Date(2026, 9, 28, 15, 0);
 
 const machine = (over: Partial<Machine> & { id: string }): Machine => ({
@@ -106,7 +106,11 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
       "manage_connectors",
       "manage_channels",
     ];
-    expect(visibleSections(as("owner", all)).length).toBe(SETTINGS_SECTIONS.length);
+    // Email (ADR 0333) is there only where the server gives agents an address.
+    const agentMail = { domain: "agents.example.com", suffix: null, newAgents: true, ownDomain: false };
+    expect(visibleSections({ ...as("owner", all), agentMail }).length).toBe(SETTINGS_SECTIONS.length);
+    expect(ids(all)).not.toContain("email");
+    expect(visibleSections({ ...as("member", ["read"]), agentMail }).map((s) => s.id)).not.toContain("email");
     // Every channel in one place (ADR 0309): only for who manages channels.
     expect(ids(["read", "manage_channels"])).toContain("channels");
     expect(ids(["read", "create_channels"])).not.toContain("channels");

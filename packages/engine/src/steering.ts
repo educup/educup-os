@@ -17,6 +17,7 @@ import { enqueue } from "./outbox";
 import { visibleMessageSql } from "./personal-agents/activity";
 import { holdsMessages } from "./run-hold";
 import { handOnMessages, markTriage, queueAfterRun, releaseFromRun } from "./run-inbox";
+import { AGENTS_PAUSED_WAIT } from "./run-state";
 import { type AgentRun, addRunStep, computerWaitOf, outageParkedOf, replyThreadOf, runAtWork } from "./runs";
 import { sayNowApplies } from "./say-now";
 import type { Talker } from "./talker";
@@ -177,8 +178,9 @@ export async function afterSteered(deps: SteeringDeps, input: SteeredInput) {
         ? ((active.transcript as { waitingForBrain?: { waitId?: string; code?: string; source?: string } } | null)
             ?.waitingForBrain ?? null)
         : null;
-    // Long work paused near a limit is no wait a message moves (`holdsMessages`): it isn't woken for it.
-    const brainWait = parked?.code === "usage_pause" ? null : parked;
+    // Long work paused near a limit, or a run paused with every other agent, is no wait a message moves
+    // (`holdsMessages`): it isn't woken for it.
+    const brainWait = parked?.code === "usage_pause" || parked?.code === AGENTS_PAUSED_WAIT ? null : parked;
     // A conversation's catch-up on its plan or budget takes the message and stays in its place in line: a look now
     // would only ask the plan again, early and out of order.
     const usageWait = brainWait?.code === "plan_limit" || brainWait?.code === "budget";

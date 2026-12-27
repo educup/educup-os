@@ -32,12 +32,14 @@ import {
   wikiPageQuery,
   wikiTreeQuery,
 } from "@agenteschat/client";
-import { seesDetails } from "@agenteschat/client/lib/audience";
+import { ownsAgentMe } from "@agenteschat/client/lib/agent-owner";
+import { editsAgent, managesAgent, seesDetails } from "@agenteschat/client/lib/audience";
 import { startOfDay } from "@agenteschat/client/lib/calendar";
 import { isPreviewImage, previewKind } from "@agenteschat/client/lib/files";
 import type { membershipIn } from "@agenteschat/client/lib/guards";
 import { tasksOpenOn } from "@agenteschat/client/lib/issue-views";
 import type { InboxFilter } from "@agenteschat/client/lib/notifications";
+import { can } from "@agenteschat/client/lib/permissions";
 import { readsMemoryOf } from "@agenteschat/client/lib/personal-agents";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { localeInfo } from "@agenteschat/i18n/locale";
@@ -196,8 +198,12 @@ export const prefetchAgent = (route: Ask, agentId: string, tab: AgentTab = "over
     if (!agent || !seesDetails(agent)) return;
     const code = preloadAgentTab(shownAgentTab(tab, undefined, isPersonal(org)), Boolean(agent.external));
     void qc.prefetchQuery(ahead(agentDetailQuery(api, orgId, agentId)));
-    if (!readsMemoryOf(agent, qc.getQueryData<Me | null>(keys.me)?.user.id)) return code;
+    const userId = qc.getQueryData<Me | null>(keys.me)?.user.id;
+    if (!readsMemoryOf(agent, userId)) return code;
     void qc.prefetchQuery(ahead(agentAccessQuery(api, orgId, agentId)));
+    // AppsCard also lists revocable accounts without scopes for owners, editors and connector managers.
+    if (managesAgent(agent) || editsAgent(agent) || ownsAgentMe(agent, userId) || can(org, "manage_connectors"))
+      void qc.prefetchQuery(ahead(agentAccessQuery(api, orgId, agentId, true)));
     void qc.prefetchQuery(ahead(agentReposQuery(api, orgId, agentId)));
     void qc.prefetchQuery(ahead(agentSkillsQuery(api, orgId, agentId)));
     return code;

@@ -10,9 +10,10 @@ export const MEDIA_LINK_SECONDS = 3600;
 export const MEDIA_LINK_PATH = "/api/connector-media/";
 
 /**
- * Links a vendor fetches a Drive file from (Threads' and TikTok's media come by URL): `{PUBLIC_URL}/api/connector-media/
+ * Links a vendor fetches a Drive file from (Threads', TikTok's and Instagram's media come by URL): `{PUBLIC_URL}/api/connector-media/
  * {payload}.{signature}`, good for an hour, only on a server the internet reaches (null elsewhere). The tool makes one
- * only for a file the agent may read (`NativeCall.file` first).
+ * only for a file the agent may read (`NativeCall.file` first). With `version`, the link keeps to that version, however
+ * the file changes meanwhile.
  */
 export function connectorMediaLinks(deps: { secret: string; publicUrl: string; resolveHost?: ResolveHost }) {
   return async (orgId: string, artifactId: string, version: number, now = Date.now()) => {

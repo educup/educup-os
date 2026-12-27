@@ -22,7 +22,7 @@ export const DOOR_FILES = "/* DOOR_FILES */ {}";
 const ID = /^\0?virtual:door-words\/door-([\w-]+)$/;
 
 /** Whether a word is among them (`auth.terms`): its section is, or that part of one the sign-in says a line of. */
-const DOOR_PARTS: Record<string, readonly string[]> = { settings: ["about"] };
+const DOOR_PARTS: Record<string, readonly string[]> = { settings: ["about"], linkErrors: ["action"] };
 export const isDoorWord = (key: string) => {
   const [section = "", part = ""] = key.split(".");
   return DOOR_SECTIONS.includes(section) || (DOOR_PARTS[section]?.includes(part) ?? false);

@@ -1,5 +1,5 @@
 import type { Actor, CalendarEvent, CalendarProposal, CalendarRange, SeriesScope } from "@agenteschat/client";
-import { useCalendar, useCalendarAction, useReminderAction } from "@agenteschat/client";
+import { useCalendar, useCalendarAction, useExternalCalendar, useReminderAction } from "@agenteschat/client";
 import {
   addDays,
   addMinutes,
@@ -33,7 +33,7 @@ import { useTranslation } from "react-i18next";
 import { useActors } from "@/components/actors";
 import { CalendarHeader, VIEW_KEYS, type WebCalendarView } from "@/components/calendar/CalendarHeader";
 import { type CardState, slotKey } from "@/components/calendar/EventBlock";
-import { EventCard, ItemCard } from "@/components/calendar/EventCard";
+import { EventCard, GoogleCard, ItemCard } from "@/components/calendar/EventCard";
 import { EventForm } from "@/components/calendar/EventForm";
 import { useProposalPlace } from "@/components/calendar/Mark";
 import { MonthView } from "@/components/calendar/MonthView";
@@ -94,7 +94,8 @@ export function CalendarPage({ day, view: requested }: Omit<CalendarSearch, "ope
   const { month, days, from, to } = calendarDays(view, focus, compact, weekStart);
   const nextMonth = (n: number) => new Date(month.getFullYear(), month.getMonth() + n, 1);
   const range = useCalendar(org.id, from.toISOString(), to.toISOString());
-  const items = useMemo(() => toItems(range.data), [range.data]);
+  const external = useExternalCalendar(org.id, from.toISOString(), to.toISOString()).data;
+  const items = useMemo(() => toItems(range.data, external), [range.data, external]);
   const events = useMemo(() => eventsByKey(range.data), [range.data]);
   const proposals = range.data?.proposals ?? [];
   // The last range stays on screen while the next one loads: it says nothing about these days.
@@ -205,6 +206,7 @@ export function CalendarPage({ day, view: requested }: Omit<CalendarSearch, "ope
     );
   };
   const details = (item: CalItem) => {
+    if (item.source === "google") return <GoogleCard item={item} now={now} />;
     const event = events.get(item.key);
     const { reminderId } = item;
     if (!event)
@@ -248,6 +250,7 @@ export function CalendarPage({ day, view: requested }: Omit<CalendarSearch, "ope
     <div className="cal-page" data-view={view} data-compact={compact || undefined}>
       <CalendarHeader
         nav={{ month, view, onView: (next) => go({ view: next }), onStep: step }}
+        reconnectId={external?.reconnectId}
         create={create && { label: t("calendar.new"), onPress: create }}
       />
       <div className="cal-page__body" ref={body}>

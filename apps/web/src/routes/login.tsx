@@ -2,7 +2,8 @@ import { authConfigQuery, invitationQuery, meQuery } from "@agenteschat/client";
 import { safeRedirect, signInFor } from "@agenteschat/client/lib/guards";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { fallBackToAccount } from "@/lib/accounts";
-import { AuthPage, type BrowserStartProvider, isBrowserStartProvider } from "@/pages/AuthPage";
+import { type BrowserStartProvider, isBrowserStartProvider } from "@/lib/browser-start";
+import { AuthPage } from "@/pages/AuthPage";
 
 export const Route = createFileRoute("/login")({
   // `error`: a provider sign-in the server refused comes back here with its code. `add`: another account beside the

@@ -8,6 +8,7 @@ import { CONFIDENTIAL_STUB, isConfidential, threadIsConfidential, unsealed } fro
 import { requireDmWriter } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageRevised } from "./events";
+import { forwardedOf } from "./forwarded";
 import { deliverLive } from "./live-steer";
 import { messageDeliveries } from "./message-deliveries";
 import {
@@ -21,7 +22,7 @@ import {
   replyExcerpt,
 } from "./messages";
 import { notificationSnippet } from "./notifications";
-import { can, requireActiveMembership, requireChangePermission } from "./organizations";
+import { can, getMembership, requireActiveMembership, requireChangePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { requirePersonalCardRead, visibleMessageSql } from "./personal-agents/activity";
 import { dmParty, mayQuoteSql } from "./quotes-elsewhere";
@@ -31,7 +32,7 @@ import { accountInUse, closedRefusal } from "./standing";
 import { commentChanged, githubCommentOf } from "./task-comments";
 import { withWikiLinks } from "./wiki-links";
 
-const { messages, receiptPreferences, messageVersions, messageReceipts, channelMembers, organizationMembers, users } =
+const { messages, receiptPreferences, receiptVersions, messageReceipts, channelMembers, organizationMembers, users } =
   schema;
 type Deps = { db: Database; pubsub: PubSub };
 
@@ -87,6 +88,7 @@ export async function acknowledgeMessages(
 }
 
 export async function messageHistory(db: Database, userId: string, orgId: string, id: string) {
+  if (!(await getMembership(db, userId, orgId))) throw new NotFoundError("Message not found");
   const message = await getMessageFor(db, orgId, id, userId);
   if (!message || message.deletedAt || message.audience) throw new NotFoundError("Message not found");
   await requireChannelAccess(db, userId, orgId, message.channelId, { fresh: true });
@@ -94,15 +96,15 @@ export async function messageHistory(db: Database, userId: string, orgId: string
   const { enabled } = await messageReceiptSetting(db, userId, orgId);
   const versions = await db
     .select()
-    .from(messageVersions)
+    .from(receiptVersions)
     .where(
       and(
-        eq(messageVersions.orgId, orgId),
-        eq(messageVersions.messageId, id),
-        sql`${userId}=any(${messageVersions.readers})`,
+        eq(receiptVersions.orgId, orgId),
+        eq(receiptVersions.messageId, id),
+        sql`${userId}=any(${receiptVersions.readers})`,
       ),
     )
-    .orderBy(messageVersions.version);
+    .orderBy(receiptVersions.version);
   const members = enabled
     ? await db
         .select({ id: users.id, name: users.name })
@@ -154,9 +156,10 @@ export async function reviseMessage(
   id: string,
   input: { version: string; body: string; attachments: string[]; notify: boolean },
 ) {
+  // Someone outside the workspace sees the same response for a real id and a missing one.
+  if (!(await getMembership(db, userId, orgId))) throw new NotFoundError("Message not found");
   const body = input.body.trim();
-  if ((!body && !input.attachments.length) || body.length > MAX_MESSAGE_LENGTH)
-    throw new ValidationError("Invalid message");
+  if (body.length > MAX_MESSAGE_LENGTH) throw new ValidationError("Invalid message");
   const stop: string[] = [];
   const steer: string[] = [];
   // Whether the edit changed other messages: a request it called off, a turn it stopped or told.
@@ -188,6 +191,9 @@ export async function reviseMessage(
     if (closed) throw closed;
     if (!can(membership, "post")) throw postRefusal(workspace);
     await requireDmWriter(tx, orgId, membership, channel);
+    const forwarded = forwardedOf(m.meta);
+    if (!body && !input.attachments.length && (!forwarded || forwarded.deleted))
+      throw new ValidationError("Invalid message");
     const version = m.editedAt ?? m.createdAt;
     if (version.toISOString() !== input.version)
       throw new ConflictError("Message changed. Reopen it to edit the latest version.", "version_conflict");
@@ -237,10 +243,10 @@ export async function reviseMessage(
             )
         : [];
     await tx
-      .insert(messageVersions)
+      .insert(receiptVersions)
       .values({ orgId, messageId: id, channelId: m.channelId, version, readers: [userId], body: prior, attachments })
       .onConflictDoUpdate({
-        target: [messageVersions.orgId, messageVersions.messageId, messageVersions.version],
+        target: [receiptVersions.orgId, receiptVersions.messageId, receiptVersions.version],
         set: { body: prior, attachments },
       });
     const [saved] = await tx

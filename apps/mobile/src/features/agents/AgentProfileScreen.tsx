@@ -80,6 +80,7 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  type GroupedRowProps,
   haptics,
   Icon,
   type IconName,
@@ -88,6 +89,7 @@ import {
   ProviderLogo,
   RoleMark,
   SCREEN_X,
+  SHEET_GAP,
   SkeletonOver,
   Sky,
   SwipeRow,
@@ -102,6 +104,7 @@ import { CoverBarBackdrop, CoverParallax, useCoverScroll, useScrollFade } from "
 import { ROW_TILE } from "@/ui/IconTile";
 import { router } from "@/ui/navigation";
 import { useReadableSide } from "@/ui/pane";
+import { closeWaitingRows } from "@/ui/swipe-open";
 import { openPolicy } from "../agents/hub/PolicyScreen";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { openConnectAi } from "../ai/NoAiCard";
@@ -149,6 +152,7 @@ import { useAgentProfileStatus, usePresenceOf } from "../status/hooks";
 import { StatusCard } from "../status/StatusCard";
 import { openAgentUsage } from "../usage/parts";
 import { openAgentEdit } from "./AgentEditScreen";
+import { openAgentEmail, useCopyAddress } from "./AgentEmailScreen";
 import { AgentFacts } from "./AgentFacts";
 import { useAgentMailboxes } from "./AgentMailSection";
 import { openAgentTools } from "./AgentToolServersScreen";
@@ -181,6 +185,8 @@ import { PersonalAgentGroup } from "./PersonalAgentGroup";
 import { useMemoryRowOrigin } from "./useMemoryOriginText";
 import { agoShort, workTitle, workWhere } from "./work";
 
+/** A row left open on its key closes as the page moves. */
+const onDrag = () => void closeWaitingRows();
 const MEMORY_LIMIT = { max: FIELD_LIMITS.memory };
 const NOTEBOOK_LIMIT = { max: FIELD_LIMITS.notebook };
 
@@ -205,6 +211,28 @@ export type ProfileView = "access" | "memory" | "did";
 /** One part of an agent's profile on its own pushed screen (`agent-view/[id]?v=`), back to the profile. */
 export const openAgentView = (id: string, view: ProfileView) =>
   router.push({ pathname: "/agent-view/[id]", params: { id, v: view } });
+
+/**
+ * The row of the agent's own email address (ADR 0333), to copy; whoever edits the agent opens its email from it. One
+ * that doesn't work says why in its address's place, to them alone: null to the rest.
+ */
+function useAgentEmailRow(agent: Agent | undefined): GroupedRowProps | null {
+  const { t } = useTranslation();
+  const copy = useCopyAddress();
+  if (!agent?.email) return null;
+  const { address, state } = agent.email;
+  const works = state === "on";
+  const opens = editsAgent(agent);
+  if (!works && !opens) return null;
+  return {
+    icon: "mail",
+    label: t("agentPage.tabs.email"),
+    sub: works ? address : t(`agentEmail.state.${state}`),
+    subLines: 0,
+    ...(works ? { buttons: [{ icon: "copy", label: t("agentEmail.copy"), onPress: () => copy(address) }] } : {}),
+    ...(opens ? { chevron: true, onPress: () => openAgentEmail(agent.id) } : {}),
+  };
+}
 
 /**
  * An agent's profile as a teammate, the web's card as the screen (no views): its sky and living body (its presence on
@@ -281,6 +309,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
     [underBar],
   );
   const agent = dir.agentById.get(id);
+  const emailRow = useAgentEmailRow(agent);
   const models = useModels();
   // Someone it doesn't answer (not its owner, not an admin) sees only its public card: no tools, memory or month.
   const details = seesDetails(agent);
@@ -488,12 +517,11 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
         right={{
           label: t("mobile.intentAgents.knows.forget"),
           icon: "trash",
-          color: c.danger,
-          ink: c.bg,
+          danger: true,
           onAction: () => forgetAsk(m),
         }}
       >
-        {/* The swipe's pane shows under the row, so the row is opaque, in the list's own white. */}
+        {/* The swipe's key stands under the row, so the row is opaque, in the list's own white. */}
         <View style={{ backgroundColor: c.raised }}>{row}</View>
       </SwipeRow>
     );
@@ -969,6 +997,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
+        onScrollBeginDrag={onDrag}
         // The browser card's own text field: its buttons and the page take a tap with the keyboard up.
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
@@ -1048,6 +1077,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                   onPress={() => openAgentEdit(id)}
                 />
               ) : null}
+              {emailRow ? <GroupedRow {...emailRow} /> : null}
               <GroupedRow
                 icon="shield"
                 label={t("rightHand.profile.permissions")}
@@ -1140,6 +1170,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                   <GroupedRow key="usage" icon="chart" {...ai.usage} chevron onPress={() => openAgentUsage(id)} />
                 </>
               ) : null}
+              {emailRow && !agent?.external ? <GroupedRow key="email" {...emailRow} /> : null}
               {/* Someone else's personal agent: its configuration, never its memory (ADR 0283 §2). */}
               {memoryOff || agent?.external ? null : (
                 <GroupedRow
@@ -1437,6 +1468,9 @@ function GivenRules({ agentId, name, rightHand }: { agentId: string; name: strin
                 name: m.origin?.name ?? t("memory.origin.someone"),
                 date: when.short(m.origin?.at ?? m.updatedAt),
               })}
+              {...(m.removable
+                ? { swiped: { label: t("mobile.intentAgents.knows.ruleRemove"), onPress: () => ask(m) } }
+                : {})}
             />
           );
           if (!m.removable) return <Fragment key={m.id}>{row}</Fragment>;
@@ -1446,8 +1480,7 @@ function GivenRules({ agentId, name, rightHand }: { agentId: string; name: strin
               right={{
                 label: t("mobile.intentAgents.knows.ruleRemove"),
                 icon: "trash",
-                color: c.danger,
-                ink: c.bg,
+                danger: true,
                 onAction: () => ask(m),
               }}
             >
@@ -1591,7 +1624,7 @@ export function MemoryFix({
   source,
   onSee,
   onDone,
-  title,
+  title: named,
 }: {
   memory: Memory;
   agentId: string;
@@ -1609,16 +1642,24 @@ export function MemoryFix({
   const toast = useToast();
   const action = useMemoryAction(orgId, agentId);
   const { text, write, kept, forget: drop } = useKeptText(`memory:${m.id}`, m.text);
-  const heading = title ?? t(`mobile.intentAgents.fix.title${g}`, { name: agentName });
-  const changed = text.trim() !== "" && text.trim() !== m.text.trim() && !overLimit(text, MEMORY_LIMIT);
+  const title = useKeptText(`memory-title:${m.id}`, m.summary ?? "");
+  const dropAll = () => {
+    drop();
+    title.forget();
+  };
+  const heading = named ?? t(`mobile.intentAgents.fix.title${g}`, { name: agentName });
+  const changed =
+    text.trim() !== "" &&
+    (text.trim() !== m.text.trim() || title.text.trim() !== (m.summary ?? "")) &&
+    !overLimit(text, MEMORY_LIMIT);
   const failed = useErrorToast();
   const save = () =>
     action.mutate(
-      { type: "edit", id: m.id, text: text.trim() },
+      { type: "edit", id: m.id, text: text.trim(), title: title.text.trim() },
       {
         onSuccess: () => {
           toast({ title: t("mobile.intentAgents.fix.saved"), agentId });
-          drop();
+          dropAll();
           onDone();
         },
         onError: failed,
@@ -1651,7 +1692,16 @@ export function MemoryFix({
   return (
     <>
       <SheetTitle title={heading} />
-      <Locked when={action.isPending}>
+      <Locked when={action.isPending} style={styles.fixFields}>
+        <TextArea
+          value={title.text}
+          onChangeText={title.write}
+          placeholder={t("wiki.form.title")}
+          accessibilityLabel={t("wiki.form.title")}
+          minHeight={44}
+          maxLength={300}
+          submitBehavior="blurAndSubmit"
+        />
         <TextArea value={text} onChangeText={write} accessibilityLabel={heading} autoFocus limit={MEMORY_LIMIT} />
       </Locked>
       <View style={styles.src}>
@@ -1680,14 +1730,14 @@ export function MemoryFix({
         disabled={!changed || action.isPending}
         onPress={save}
       />
-      {kept ? (
+      {kept || title.kept ? (
         <Button
           variant="ghost"
           wide
           label={t("mobile.agentEdit.discard")}
           disabled={action.isPending}
           onPress={() => {
-            drop();
+            dropAll();
             onDone();
           }}
         />
@@ -1831,6 +1881,7 @@ const styles = StyleSheet.create({
   beforeAct: { marginBottom: 8 },
   apart: { marginTop: 24 },
   src: { flexDirection: "row", alignItems: "center", gap: 6 },
+  fixFields: { gap: SHEET_GAP },
   shrink: { flexShrink: 1 },
   // A grouped header's room (20 above its 18 line, 8 under), the bar in the line's middle.
   boneHead: { height: 46, paddingTop: 24, paddingHorizontal: GROUPED_ROW.padX },

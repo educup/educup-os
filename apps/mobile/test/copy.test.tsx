@@ -105,6 +105,7 @@ test("the line that connects a computer carries a one-time code: it is a secret 
  * more line in this list.
  */
 const PLAIN = [
+  "features/agents/AgentEmailScreen.tsx: address",
   "features/agents/CodingSettings.tsx: example",
   "features/agents/ImportAgents.tsx: text",
   "features/agents/ImportAgents.tsx: EXPORT_PROMPT",
@@ -121,7 +122,6 @@ const PLAIN = [
   "features/chat/sheets.tsx: text",
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the copied expression, as written
   "features/chats/ChatsScreen.tsx: `${serverUrl()}/org/${orgId}/c/${id}`",
-  "features/coding/CodingDetails.tsx: name",
   "features/connectors/ComputerHandoff.tsx: link",
   "features/connectors/GitHubApp.tsx: url",
   "features/connectors/OwnClient.tsx: redirectUri",
@@ -145,6 +145,7 @@ const PLAIN = [
   "features/routines/RoutineScreen.tsx: text",
   "features/settings/AppsScreen.tsx: data.serverUrl",
   "features/settings/AuditScreen.tsx: row.id",
+  "features/settings/EmailDomainScreen.tsx: text",
   "features/settings/ExternalAgentsScreen.tsx: list.data.mcpUrl",
   "features/settings/IntegrationsScreen.tsx: addresses.api",
   "features/settings/IntegrationsScreen.tsx: addresses.mcp",

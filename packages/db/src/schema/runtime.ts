@@ -290,6 +290,12 @@ export const agentRuns = pgTable(
      * work's thread and its end goes home; the newest run with this id is the work's current one.
      */
     workId: uuid().references((): AnyPgColumn => agentWorks.id, { onDelete: "set null" }),
+    /**
+     * A person moved the email it works on to Spam while it was at work (ADR 0333): it goes no further and asks nobody
+     * anything, also once the email is back, which a run of its own answers then. Written with the move, never by the
+     * run's own saves.
+     */
+    mailSetAside: boolean().notNull().default(false),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     startedAt: timestamp({ withTimezone: true }),
     finishedAt: timestamp({ withTimezone: true }),
@@ -463,8 +469,13 @@ export const agentRunSteps = pgTable(
   },
   (t) => [
     unique().on(t.runId, t.seq),
-    // The operator's work analytics look up a run's waits for room among all its steps.
-    index().on(t.runId).where(sql`${t.kind} = 'error' and ${t.data}->>'reason' = 'brain_unavailable'`),
+    // The operator's work analytics look up a run's waits for its computer among all its steps.
+    // In line for room, or the computer just gone or waking: a `context` step, an `error` one on older runs. Away for
+    // real: an `error` one.
+    index("agent_run_steps_computer_wait_idx")
+      .on(t.runId)
+      .where(sql`(${t.kind} = 'error' or ${t.kind} = 'context') and ${t.data}->>'reason' = 'brain_unavailable'`)
+      .concurrently(),
     // The same lookup for a run's waits on its provider. An index of its own: the planner reads rows through a partial
     // index only for a condition it can prove from the index's, and one reason by equality is all it proves here.
     // Built concurrently, as the next one is.
@@ -569,6 +580,7 @@ export const usageRecords = pgTable(
      * `plan` for a computer brain's plan, and `person` for a call on a person's
      * own key (ADR 0283 §8: their money, never the workspace's). Org usage
      * reports keep `platform` and `person` rows apart.
+     * Server-initiated queries without an agent or run use `server` and stay out of organization reports.
      */
     billedTo: text().notNull().default("org"),
     /**
@@ -788,7 +800,10 @@ export const approvals = pgTable(
     why: text().notNull().default(""),
     /**
      * Asked while nobody was watching (ADR 0053): `{ kind: "routine" | "unattended", routineId?,
-     * routineName? }`. The card and the notification say so. Null when a person was behind the run.
+     * routineName?, mail?, stranger?, inside? }`. The card and the notification say so, but where an email started the
+     * run (`mail` a member's, `stranger` a stranger's, whose refusal teaches nothing): they show the email. Null when a
+     * person was behind the run. `inside`: it may hold something from inside the workspace, so approving it takes having
+     * read it whole.
      */
     origin: jsonb().$type<Record<string, unknown>>(),
     status: approvalStatusEnum().notNull().default("pending"),
@@ -828,6 +843,12 @@ export const approvals = pgTable(
      */
     routineId: uuid(),
     runAt: timestamp({ withTimezone: true }),
+    /**
+     * Why nobody was asked about an action set ahead (ADR 0338), so its run lets it out only while that still holds:
+     * `never` (the agent never asks), `order` (the person's own words asked for the post), `rule` (a saved "Aprovar
+     * sempre") or `free` (a call of it opens no card). Null: a person decides it, or `never` in a row from before this.
+     */
+    unaskedFor: text().$type<"never" | "order" | "rule" | "free">(),
     /**
      * Asked with `request_approval` (ADR 0126): who decides it, snapshot when it was asked. Null: the agent's owner
      * and whoever may approve actions, as for any other approval.
@@ -1487,6 +1508,8 @@ export const machineHolds = pgTable(
     why: text().notNull(),
     pid: integer(),
     browser: boolean().notNull().default(false),
+    /** The command that starts its program again, credentials masked: the agent reads it after the computer restarts. */
+    restart: text(),
     until: timestamp({ withTimezone: true }),
     endedAt: timestamp({ withTimezone: true }),
     endReason: text().$type<"exited" | "expired" | "stopped_by_person" | "ended_by_agent" | "restarted">(),

@@ -86,7 +86,13 @@ export async function startFileUpload(
   owner: UploadOwner,
   orgId: string,
   /** `id`: the one the app chose for the new file, as for one sent whole (`createFileArtifact`). */
-  input: { name: string; size: number; contentType?: string | null; id?: string } & schema.FileUploadTarget,
+  input: {
+    name: string;
+    size: number;
+    contentType?: string | null;
+    id?: string;
+    newId?: string;
+  } & schema.FileUploadTarget,
 ): Promise<FileUploadView> {
   const { db } = deps;
   if (!Number.isSafeInteger(input.size) || input.size < 1) throw new ValidationError("size must be the file's bytes");
@@ -96,7 +102,7 @@ export async function startFileUpload(
   if (input.artifactId) await versionedFile(deps, actor, orgId, input.artifactId);
   else await checkFilePlace(deps, actor, orgId, { ...input, title });
 
-  const artifactId = input.artifactId ?? input.id ?? Bun.randomUUIDv7();
+  const artifactId = input.artifactId ?? input.id ?? input.newId ?? Bun.randomUUIDv7();
   const location = await deps.blobs.forOrg(orgId);
   const partSize = uploadPartBytes(input.size);
   const contentType = fileContentType(name, input.contentType);

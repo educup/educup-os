@@ -45,7 +45,7 @@ message in its conversation's composer. The ⋯ menu holds saving, copying, down
 
 The hold is the same code on both systems and owns its look, its haptics and its accessibility. The lifted message is
 a picture taken at the hold, so a reaction arriving meanwhile shows once the menu closes. Android blurs a picture of the
-app taken at the hold, while iOS blurs the live screen. The `message-bubble` preview kept in the router's patch serves
+app taken at the hold, while iOS blurs the live screen (both live since the second addendum of 2026-12-22). The `message-bubble` preview kept in the router's patch serves
 no message now and goes with that patch's next change. The decisions are values in `features/chat/hold/logic.ts`,
 held by `test/features/message-hold.test.ts`.
 

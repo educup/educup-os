@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, type Database, eq, gte, isNull, schema, sql } from "@agenteschat/db";
 import { type ArtifactDeps, fileBytesOf } from "../../artifacts";
 import { UUID } from "../../authority";
+import { hearsTelegramBot } from "../../connector-triggers";
 import { NotFoundError, TooManyError } from "../../errors";
 import { connectorBudgetLeft } from "../../limits";
 import { FILE_CHANGED_REFUSAL, sendFilesGuarded } from "../../personal-agents/files";
@@ -9,7 +10,7 @@ import { BOUNDED_TOOL_REFUSAL, readUnlessReached } from "../../personal-agents/t
 import { fireRoutineEvent } from "../../routines";
 import { replyThreadOf } from "../../runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../../tools/types";
-import { CONNECTOR_CATALOG, connectorScope, fillTitle } from "../catalog";
+import { CONNECTOR_CATALOG, connectorScope, fillTitle, rememberedVerb } from "../catalog";
 import {
   activeConnections,
   type ConnectorConnection,
@@ -17,8 +18,8 @@ import {
   connectionSecret,
   dropVendorAccount,
   markToReconnect,
+  nativeToolPrefix,
   openConnectionSecret,
-  toolPrefixOfConnection,
 } from "../connections";
 import { exposedToolName } from "../mcp";
 import { auditLabel, personalTool, usableConnections } from "../personal";
@@ -50,7 +51,8 @@ export async function nativeFailure(
 /**
  * The tools of our own connectors (ADR 0170), one set per live connection of a `native` catalog entry, built as the
  * git tools are: the connection's scope, label and prefix, usage `via: "native"`, the catalog's `sensitive` and
- * approval title. "Aprovar sempre" is offered on a sensitive tool unless its catalog entry says `askAlways`.
+ * approval title. "Aprovar sempre" is offered on every sensitive tool, its rule kept by `rememberedVerb`'s name, else by
+ * the listed one.
  */
 export function createNativeConnectorToolSource(
   deps: ConnectorDeps & {
@@ -75,12 +77,12 @@ export function createNativeConnectorToolSource(
         const def = CONNECTOR_CATALOG[connection.connector];
         const service = NATIVE_SERVICES[connection.connector];
         if (!def || !service) return [];
-        // `meta-ads_…` would read as two words to the model: tool names take underscores only.
-        const prefix = toolPrefixOfConnection(connection).replace(/-/g, "_");
+        const prefix = nativeToolPrefix(connection);
         const named = auditLabel(connection);
         return Object.entries(service.tools).flatMap(([verb, tool]) => {
           const mapped = def.tools[verb];
           if (!mapped) return [];
+          const rememberAs = rememberedVerb(def, verb);
           const built: ToolDefinition = {
             name: exposedToolName(prefix, verb),
             description: `[${named}${connection.accountLabel ? ` ${connection.accountLabel}` : ""}] ${tool.description}`,
@@ -97,7 +99,7 @@ export function createNativeConnectorToolSource(
             service: def.id,
             toolPrefix: prefix,
             sensitive: mapped.sensitive === true,
-            ...(mapped.sensitive && !mapped.askAlways ? { rememberAs: verb } : {}),
+            ...(rememberAs ? { rememberAs } : {}),
             ahead: true,
             ...(tool.external ? { external: true } : {}),
             describe: (input) => ({
@@ -175,7 +177,7 @@ async function callsThisMonth(db: Database, connection: ConnectorConnection) {
 
 const { connectorConnections } = schema;
 
-/** The messages to the bot fire the routines listening to `telegram.message`, each once. */
+/** The messages to the bot fire the routines listening to `telegram.message` that may hear it, each once. */
 async function fireTelegramRoutines(
   db: Database,
   connection: ConnectorConnection,
@@ -209,6 +211,7 @@ async function fireTelegramRoutines(
       },
       {
         dedupeKey: `telegram:${connection.id}:${m.updateId}`,
+        hears: (r) => hearsTelegramBot(db, connection, r),
         ...(owner ? { visibleTo: async (userId: string) => userId === owner } : {}),
       },
     );
@@ -344,16 +347,16 @@ export function nativeFiles(
     runId: ctx.runId,
   };
   /** The files read for the vendor, by id: the version each admitted read read. */
-  const readVersions = new Map<string, number | null>();
+  const readVersions = new Map<string, number | string | null>();
   const out: Pick<NativeCall, "file" | "mediaLink"> & { dispatch: (http: typeof fetch) => typeof fetch } = {
     // A file goes to the app only if reading it leaves the run as the gateway judged it (ADR 0283 R3/R5, sixteenth
     // round): one that would hold the run is refused, and its read marks nothing.
-    file: async (id) => {
+    file: async (id, maxBytes) => {
       const artifacts = deps.artifacts;
       if (!artifacts) throw local(new NativeError("connector.failed", "The Drive isn't available on this server."));
       // A file not found, not readable or not a file is our answer, before the vendor is asked (nineteenth round).
       const read = await readUnlessReached(ctx, (db) =>
-        fileBytesOf({ ...artifacts, db } as typeof artifacts, actor, ctx.orgId, id),
+        fileBytesOf({ ...artifacts, db } as typeof artifacts, actor, ctx.orgId, id, maxBytes),
       ).catch((error: unknown) => {
         throw local(
           error instanceof NativeError
@@ -362,7 +365,9 @@ export function nativeFiles(
         );
       });
       if (!read.ok) throw local(new NativeError("connector.refused", `${BOUNDED_TOOL_REFUSAL} Nothing was sent.`));
-      readVersions.set(id, read.value.version);
+      if (readVersions.has(id) && readVersions.get(id) !== read.value.sendPin)
+        throw local(new NativeError("connector.refused", FILE_CHANGED_REFUSAL));
+      readVersions.set(id, read.value.sendPin);
       return read.value;
     },
     // Each request to the vendor once a file was read (ADR 0283 R3/R6, nineteenth and twentieth rounds), inside one
@@ -384,7 +389,7 @@ export function nativeFiles(
     // The link names exactly the version the admitted read read (seventeenth round), never one written since.
     mediaLink: async (id) => {
       const read = await out.file(id);
-      return deps.media && read.version !== null ? deps.media(ctx.orgId, id, read.version) : null;
+      return deps.media && read.version !== null ? deps.media(ctx.orgId, id.slice(0, 36), read.version) : null;
     },
   };
   return out;

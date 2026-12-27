@@ -14,6 +14,7 @@ import { canTalk, planKeepsOut, startsDm } from "./audience";
 import { httpsUrl } from "./guards";
 import { plainLine } from "./markdown";
 import { mediaKindOf, messageMediaOf } from "./media";
+import { wordsGone } from "./message-changes";
 import { can } from "./permissions";
 import { listedText, voiceOf } from "./voice";
 
@@ -87,6 +88,14 @@ export function outsideQuotesOf(meta: Record<string, unknown> | undefined): Repl
     ];
   });
 }
+
+/** What a reply says of a message with nothing left (`wordsGone`), as the server writes it. */
+export const goneReply = ({ media: _, ...ref }: ReplyRef): ReplyRef => ({
+  ...ref,
+  authorName: "",
+  excerpt: "",
+  deleted: true,
+});
 
 /**
  * What "Reply in thread" already answers as the thread opens: an agent's message, when direct replies wake that agent
@@ -166,7 +175,7 @@ export function localMeta(
     const voice = voiceOf(quote.meta);
     const bare = voice !== null && !voice.text;
     const media = voice ? (bare ? ("voice" as const) : undefined) : messageMediaOf(quote.meta)?.kind;
-    meta.replyTo = {
+    const ref: ReplyRef = {
       messageId: quote.id,
       threadId: quote.threadId,
       ...(channelId && quote.channelId !== channelId ? { channelId: quote.channelId } : {}),
@@ -177,7 +186,8 @@ export function localMeta(
         ? ""
         : quoteExcerpt(listedText(quote.body, quote.meta) || (artifactRefs(quote.meta)[0]?.title ?? "")),
       ...(media ? { media } : {}),
-    } satisfies ReplyRef;
+    };
+    meta.replyTo = wordsGone(quote) ? goneReply(ref) : ref;
   }
   if (files.length > 0) meta.artifacts = files;
   return meta;

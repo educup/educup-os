@@ -1,6 +1,8 @@
 import { and, eq, gte, inArray, schema, sql } from "@agenteschat/db";
-import { type ArtifactDeps, fileBytesOf, storedFileOfArtifact } from "./artifacts";
+import { type ArtifactDeps, fileBytesOf } from "./artifacts";
 import { recordAudit } from "./audit";
+import { SENT_DOCUMENT_HINT } from "./connectors/native/types";
+import { ownBodySql } from "./message-origin";
 import { FILE_CHANGED_REFUSAL, sendFilesGuarded } from "./personal-agents/files";
 import { BOUNDED_TOOL_REFUSAL, readUnlessReached } from "./personal-agents/tool-policy";
 import { replyThreadOf } from "./runs";
@@ -57,7 +59,7 @@ async function addressFrom(ctx: ToolContext, url: string): Promise<{ app: string
     }
   }
   const wrote = await ctx.db
-    .select({ body: schema.messages.body })
+    .select({ body: ownBodySql() })
     .from(schema.messages)
     .where(
       and(
@@ -90,7 +92,12 @@ export function createSendFileToolSource(deps: ArtifactDeps & { fetch: typeof fe
     inputSchema: {
       type: "object",
       properties: {
-        file_id: { type: "string", minLength: 36, maxLength: 36, description: "The Drive file's id." },
+        file_id: {
+          type: "string",
+          minLength: 36,
+          maxLength: 41,
+          description: `The Drive file's id. ${SENT_DOCUMENT_HINT}`,
+        },
         url: {
           type: "string",
           minLength: 9,
@@ -140,13 +147,9 @@ export function createSendFileToolSource(deps: ArtifactDeps & { fetch: typeof fe
         // Read so that it holds the run only if it is sent (ADR 0283 R3/R5): a file that would hold it goes nowhere.
         const read = await readUnlessReached(ctx, async (db) => {
           const at = { ...deps, db } as typeof deps;
-          const stored = await storedFileOfArtifact(at, actor, ctx.orgId, str(input.file_id));
-          if (stored.size > SEND_FILE_MAX_BYTES) return null;
-          // ponytail: the file is read whole into memory (the guarded fetch takes bytes, not a stream); fine at 100 MB.
-          return fileBytesOf(at, actor, ctx.orgId, str(input.file_id));
+          return fileBytesOf(at, actor, ctx.orgId, str(input.file_id), SEND_FILE_MAX_BYTES);
         });
         if (!read.ok) return refused(`${BOUNDED_TOOL_REFUSAL} Nothing was sent.`);
-        if (!read.value) return refused("This file is over 100 MB, more than this sends.");
         const file = read.value;
         const post = input.method === "POST";
         let init: RequestInit;
@@ -170,7 +173,7 @@ export function createSendFileToolSource(deps: ArtifactDeps & { fetch: typeof fe
         // Decided at the send itself and held through it (ADR 0283 R3/R6, nineteenth and twentieth rounds): the file
         // still at the version read and held by no reached run, the run reached nothing since, under their locks
         // until the address answers (its name's lookup included).
-        const sent = await sendFilesGuarded(ctx.db, ctx, new Map([[str(input.file_id), file.version]]), () =>
+        const sent = await sendFilesGuarded(ctx.db, ctx, new Map([[str(input.file_id), file.sendPin]]), () =>
           deps.fetch(url, { ...init, redirect: "manual", signal: ctx.signal }),
         );
         if (!sent.ok)
@@ -186,7 +189,7 @@ export function createSendFileToolSource(deps: ArtifactDeps & { fetch: typeof fe
           orgId: ctx.orgId,
           actor: { type: "agent", id: ctx.agentId },
           action: "artifact.sent",
-          target: { type: "artifact", id: str(input.file_id) },
+          target: { type: "artifact", id: str(input.file_id).slice(0, 36) },
           details: { host, name: file.name, size: file.bytes.byteLength, ...(from.app ? { app: from.app } : {}) },
           runId: ctx.runId,
           channelId: ctx.channelId,

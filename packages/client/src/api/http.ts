@@ -390,6 +390,16 @@ export type Requester = ReturnType<typeof createRequester>;
  */
 export function createFileRequester(options: TransportOptions = {}) {
   const t = transport(options);
+  const download = async (path: string, signal?: AbortSignal) => {
+    const res = await t.fetch(t.base + path, {
+      method: "GET",
+      headers: t.headers ? await t.headers() : {},
+      credentials: t.credentials,
+      ...(signal ? { signal } : {}),
+    });
+    if (!res.ok) await parseResponse<never>(res);
+    return res;
+  };
   return {
     /** `POST` a form; the platform sets the multipart boundary. With `onProgress`, by `XMLHttpRequest` where there is one. */
     async upload<T>(path: string, form: FormData, upload?: UploadOptions): Promise<T> {
@@ -462,15 +472,12 @@ export function createFileRequester(options: TransportOptions = {}) {
     },
     /** The bytes of a download. */
     async blob(path: string, signal?: AbortSignal): Promise<Blob> {
-      const res = await t.fetch(t.base + path, {
-        method: "GET",
-        headers: t.headers ? await t.headers() : {},
-        credentials: t.credentials,
-        ...(signal ? { signal } : {}),
-      });
-      if (!res.ok) await parseResponse<never>(res);
       // Bun's and React Native's Blob types differ from the DOM's; the value is the platform's Blob.
-      return (await res.blob()) as unknown as Blob;
+      return (await (await download(path, signal)).blob()) as unknown as Blob;
+    },
+    /** The same for the phone too, where a Blob gives no bytes back. */
+    async bytes(path: string): Promise<Uint8Array<ArrayBuffer>> {
+      return new Uint8Array(await (await download(path)).arrayBuffer());
     },
   };
 }

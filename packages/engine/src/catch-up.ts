@@ -3,9 +3,10 @@ import { readsOfRun } from "./agents-dm-reads";
 import type { ReleasedAsks } from "./catch-up-triage";
 import { ago, andList, cutText, possessive } from "./format";
 import { landedAfterSql } from "./message-place";
+import { readThreadOf } from "./outsider";
 import { heldMessageSql } from "./personal-agents/admit";
 import { stripSentinel } from "./reply-policy";
-import { type AgentRun, replyThreadOf } from "./runs";
+import type { AgentRun } from "./runs";
 
 const { agents, messages, users } = schema;
 
@@ -63,7 +64,7 @@ export async function catchUpText(
   },
   now = Date.now(),
 ): Promise<string> {
-  const threadId = replyThreadOf(run);
+  const threadId = await readThreadOf(db, run);
   const askIds = [run.triggerMessageId, ...run.pendingMessageIds];
   const released = (run.transcript as { releasedAsks?: ReleasedAsks[] } | null | undefined)?.releasedAsks ?? [];
   const skip = [...askIds, ...released.flatMap((r) => r.messageIds)];

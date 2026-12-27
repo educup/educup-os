@@ -1,6 +1,7 @@
 import { upperFirst } from "@agenteschat/client/lib/format";
+import { ROUTINE_ORDERS, type RoutineOrder } from "@agenteschat/client/lib/routine-view";
 import { Button, Icon, Menu, MenuItem, MenuSeparator, PHONE_QUERY, Segmented, useMatchMedia } from "@agenteschat/ui";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -27,9 +28,15 @@ export interface CalendarNav {
 /** The one header of the calendar's two halves: what shows, the way through it, its view, the other half, Create. */
 export function CalendarHeader({
   nav,
+  reconnectId,
+  order,
   create,
 }: {
   nav?: CalendarNav;
+  /** The viewer's Google Calendar connection, where it needs its sign-in again. */
+  reconnectId?: string | null;
+  /** The routines' order, where there is more than one to order. */
+  order?: { value: RoutineOrder; onChange: (order: RoutineOrder) => void };
   create?: { label: string; onPress: () => void };
 }) {
   const { t, i18n } = useTranslation();
@@ -86,6 +93,16 @@ export function CalendarHeader({
           </nav>
         )}
       </div>
+      {reconnectId && (
+        <Link
+          className="ac-link cal-bar__link"
+          to="/org/$orgId/settings/$section"
+          params={{ orgId: org.id, section: "connectors" }}
+          search={{ service: `on:${reconnectId}` }}
+        >
+          {t("calendar.external.reconnect")}
+        </Link>
+      )}
       <div className="cal-bar__end">
         {nav && (
           <Menu
@@ -115,6 +132,33 @@ export function CalendarHeader({
             <MenuItem hint="T" onSelect={() => nav.onStep(0)}>
               {t("calendar.today")}
             </MenuItem>
+          </Menu>
+        )}
+        {order && (
+          <Menu
+            align="end"
+            label={t("drive.sortBy")}
+            trigger={
+              <Button
+                icon={phone ? "sortDesc" : undefined}
+                iconOnly={phone}
+                aria-label={`${t("drive.sortBy")}, ${t(`routines.order.${order.value}`)}`}
+                title={phone ? t("drive.sortBy") : undefined}
+              >
+                {!phone && (
+                  <>
+                    {t(`routines.order.${order.value}`)}
+                    <Icon name="chevronDown" size={14} />
+                  </>
+                )}
+              </Button>
+            }
+          >
+            {ROUTINE_ORDERS.map((o) => (
+              <MenuItem key={o} current={o === order.value} onSelect={() => order.onChange(o)}>
+                {t(`routines.order.${o}`)}
+              </MenuItem>
+            ))}
           </Menu>
         )}
         <Segmented

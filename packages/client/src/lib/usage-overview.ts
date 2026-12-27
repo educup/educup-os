@@ -19,6 +19,7 @@ import {
   formatTime,
   formatUsd,
   joinNames,
+  keepWhole,
   numberFormat,
   upcomingAt,
 } from "./format";
@@ -93,15 +94,15 @@ export const usdText = (locale: string, usd: number) =>
       }).format(usd)
     : formatUsd(locale, usd);
 
-/** A list row's line under its name: its share of the period, and what it cost ("≈" when part is a plan's estimate). */
+/** A list row's line under its name: its share of the period, and what the keys charged for it, never an estimate. */
 export function partLine(
   locale: string,
   part: { tokens: number; usd?: number | null; estimate?: boolean },
   total: number,
 ) {
   const share = formatPercent(locale, total > 0 ? (part.tokens / total) * 100 : 0);
-  if (part.usd === undefined || part.usd === null) return share;
-  return `${share} · ${part.estimate ? "≈ " : ""}${usdText(locale, part.usd)}`;
+  if (part.usd === undefined || part.usd === null || part.estimate) return share;
+  return `${share} · ${usdText(locale, part.usd)}`;
 }
 
 /** Of everything the models read, the part that came from the cache (0–100); null when they read nothing. */
@@ -598,7 +599,7 @@ export function sourcePickLine(s: Pick<OverviewSource, "account" | "where">) {
   return [s.account?.plan ? planName(s.account.plan) : null, s.where].filter(Boolean).join(" · ") || null;
 }
 
-/** A source's line under its bar: its share of the period, what it cost ("≈" for a plan's estimate) and its answers. */
+/** A source's line under its bar: its share of the period, what the keys charged for it and its answers. */
 export function sourceLine(t: TFunction, locale: string, s: UsageOverviewSource, total: number) {
   return [
     partLine(locale, s, total),
@@ -767,7 +768,7 @@ export function limitState(
   const { state, until, paid } = planState(usage, now.getTime());
   const alert =
     state === "limited" ? text.limited(until) : paid ? text.paid(paid) : state === "almost" ? text.almost : null;
-  const words = [alert, shown.age].filter(Boolean).join(" · ");
+  const words = [alert, shown.age && keepWhole(shown.age)].filter(Boolean).join(" · ");
   return words ? { text: words, level: shown.level } : null;
 }
 

@@ -17,6 +17,7 @@ import { AgentSticker } from "./AgentSticker";
 import { InfoHint } from "./InfoHint";
 import { SkyGlow } from "./PixelSky";
 import { ProviderLogo } from "./ProviderLogo";
+import { Spinner } from "./Skeleton";
 
 /** Neutral card (`surface-raised` + `line`). State never tints it: use a Chip. */
 export function Card({
@@ -128,6 +129,61 @@ export function ListRow({ lead, title, meta, trailing, className, type = "button
         {meta && <span className="ac-row__meta">{meta}</span>}
       </span>
       {trailing}
+    </button>
+  );
+}
+
+export interface MediaRowButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "name"> {
+  /** A face (an agent's, a person's) or a tile, at the row's face size. */
+  face: ReactNode;
+  name: ReactNode;
+  /** Quiet words on the name's line (a role). */
+  meta?: ReactNode;
+  /** What ends the name's line (a time). */
+  end?: ReactNode;
+  /** What the row says under the name's line, at its full width. */
+  children?: ReactNode;
+  /** Its action runs: off, with the kit's loader at the end of the name's line. */
+  busy?: boolean;
+}
+
+/**
+ * A list row that is one action (invite this agent): MediaRow's face, then the name and its line, the whole row a
+ * button with the soft plate under the pointer. A name and role on one line centre on the face; once they wrap, the
+ * first line's capitals start level with the face's top. Every row keeps room for the loader at the end of the name's
+ * first line, so a row that turns busy never moves a word; it stays, off, as the rows around it are while its action
+ * runs (`Locked`).
+ */
+export function MediaRowButton({
+  face,
+  name,
+  meta,
+  end,
+  busy = false,
+  className,
+  disabled,
+  type = "button",
+  children,
+  ...rest
+}: MediaRowButtonProps) {
+  return (
+    <button
+      type={type}
+      className={cx("ac-mediarow ac-mediarow--button", className)}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
+      {...rest}
+    >
+      <span className="ac-mediarow__face">{face}</span>
+      <span className="ac-mediarow__head">
+        <b>{name}</b>
+        {meta && <span className="ac-mediarow__meta">{meta}</span>}
+        <span className="ac-mediarow__busy" aria-hidden="true">
+          {busy && <Spinner size={14} />}
+        </span>
+      </span>
+      {end ? <span className="ac-mediarow__end">{end}</span> : <span className="ac-mediarow__end" aria-hidden="true" />}
+      {children && <span className="ac-mediarow__body">{children}</span>}
     </button>
   );
 }
@@ -248,6 +304,8 @@ export function Notice({
   iconTone,
   title,
   action,
+  close,
+  role = tone === "danger" ? "alert" : "status",
   children,
   className,
 }: {
@@ -259,14 +317,15 @@ export function Notice({
   title?: ReactNode;
   /** One button, or a group of them in an `.ac-acts`. */
   action?: ReactNode;
+  /** A `CloseButton`, for one the person may put away: at the end of the words' first line. */
+  close?: ReactNode;
+  /** `note` for one that is part of the page from the start: nothing announces it as news. */
+  role?: "alert" | "status" | "note";
   children?: ReactNode;
   className?: string;
 }) {
   return (
-    <div
-      role={tone === "danger" ? "alert" : "status"}
-      className={cx("ac-notice ac-actline", tone !== "neutral" && `ac-notice--${tone}`, className)}
-    >
+    <div role={role} className={cx("ac-notice ac-actline", tone !== "neutral" && `ac-notice--${tone}`, className)}>
       <p className={cx("ac-notice__text", icon && "ac-iconline")}>
         {icon && <Icon name={icon} size={16} tone={iconTone} />}
         <span>
@@ -276,6 +335,7 @@ export function Notice({
         </span>
       </p>
       {action}
+      {close && <span className="ac-notice__close">{close}</span>}
     </div>
   );
 }

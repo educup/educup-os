@@ -1,7 +1,7 @@
 import type { AgentSection, AgentTab } from "@agenteschat/client/lib/agent-edit";
 import { Button, GroupHeading, type IconName } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
-import { AccessTab } from "./AccessTab";
+import { ApprovalRulesCard } from "./ApprovalRulesCard";
 import { SettingsTab } from "./SettingsTab";
 
 /** The tabs a personal workspace's bar leaves out, a click away from Advanced. */
@@ -14,7 +14,7 @@ const ELSEWHERE: { tab: AgentTab; icon: IconName }[] = [
 /**
  * A personal workspace's Advanced tab (ADR 0159 §3): what one person rarely needs, all of it still here. Activity,
  * Files and Usage a click away; then Configurações' advanced part (owner and who it reports to, who talks to it, its
- * brakes, conversations, computer, danger zone) and the access tab's (built-in areas, databases, rules). The skills
+ * brakes, conversations, computer, danger zone) and approval rules. The skills
  * have their own tab in the bar.
  */
 export function AdvancedTab({
@@ -42,7 +42,7 @@ export function AdvancedTab({
       </nav>
       <SettingsTab part="advanced" section={section} onSection={onSection} onArchive={onArchive} onDelete={onDelete} />
       <GroupHeading title={t("agentPage.advanced.tools")} />
-      <AccessTab part="advanced" />
+      <ApprovalRulesCard />
     </div>
   );
 }

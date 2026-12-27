@@ -3858,6 +3858,132 @@
       "when": 1798177083923,
       "tag": "0555_right_hand_any_computer",
       "breakpoints": true
+    },
+    {
+      "idx": 556,
+      "version": "7",
+      "when": 1798177083924,
+      "tag": "0556_meeting_people",
+      "breakpoints": true
+    },
+    {
+      "idx": 557,
+      "version": "7",
+      "when": 1798177083925,
+      "tag": "0557_agent_mail_answers",
+      "breakpoints": true
+    },
+    {
+      "idx": 558,
+      "version": "7",
+      "when": 1798177083926,
+      "tag": "0558_coding_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 559,
+      "version": "7",
+      "when": 1798177083927,
+      "tag": "0559_account_named",
+      "breakpoints": true
+    },
+    {
+      "idx": 560,
+      "version": "7",
+      "when": 1798177083928,
+      "tag": "0560_agent_mail_flags",
+      "breakpoints": true
+    },
+    {
+      "idx": 561,
+      "version": "7",
+      "when": 1798177083929,
+      "tag": "0561_agent_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 562,
+      "version": "7",
+      "when": 1798177083930,
+      "tag": "0562_agent_mailbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 563,
+      "version": "7",
+      "when": 1798189336950,
+      "tag": "0563_connection_signed_in_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 564,
+      "version": "7",
+      "when": 1798194806470,
+      "tag": "0564_machine_holds_restart",
+      "breakpoints": true
+    },
+    {
+      "idx": 565,
+      "version": "7",
+      "when": 1798221369357,
+      "tag": "0565_public_link_ended",
+      "breakpoints": true
+    },
+    {
+      "idx": 566,
+      "version": "7",
+      "when": 1798221369358,
+      "tag": "0566_message_forwards",
+      "breakpoints": true
+    },
+    {
+      "idx": 567,
+      "version": "7",
+      "when": 1798231819576,
+      "tag": "0567_message_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 568,
+      "version": "7",
+      "when": 1798237075837,
+      "tag": "0568_agents_paused",
+      "breakpoints": true
+    },
+    {
+      "idx": 569,
+      "version": "7",
+      "when": 1798253690635,
+      "tag": "0569_call_seat_dropped",
+      "breakpoints": true
+    },
+    {
+      "idx": 570,
+      "version": "7",
+      "when": 1798262680617,
+      "tag": "0570_connection_preset",
+      "breakpoints": true
+    },
+    {
+      "idx": 571,
+      "version": "7",
+      "when": 1798265164923,
+      "tag": "0571_approval_unasked_for",
+      "breakpoints": true
+    },
+    {
+      "idx": 572,
+      "version": "7",
+      "when": 1798273380232,
+      "tag": "0572_computer_wait_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 573,
+      "version": "7",
+      "when": 1798321978226,
+      "tag": "0573_held_notice_kinds",
+      "breakpoints": true
     }
   ]
 }

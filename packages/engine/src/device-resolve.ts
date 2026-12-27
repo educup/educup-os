@@ -18,6 +18,7 @@ import {
   sessionAllows,
 } from "./devices";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import type { DeviceOwner } from "./machine-provider";
 import { formatDuration } from "./machine-task-text";
 import { taskRequester } from "./machine-tasks";
 import { MACHINE_LIMITS, maintenancePhrase } from "./machines";
@@ -683,7 +684,7 @@ function statusWords(s: DeviceStatus, people: Map<string, string>) {
     case "moving":
       return s.maintenance ? maintenancePhrase(s.maintenance) : "moving to another server, back in a few minutes";
     case "offline":
-      return `${s.withHost ? "offline with its computer" : "offline"} (${seenAgo(s.lastSeenAt)})`;
+      return `${s.withHost ? "offline with its computer" : "offline"}${s.lastSeenAt ? ` (${seenAgo(s.lastSeenAt)})` : ""}`;
     case "unsupported":
       return `can't be used (${s.reason})`;
   }
@@ -803,7 +804,7 @@ export async function devicesForRequester(
   const requester = await deviceRequester(ctx);
   if (!requester) return { text: "" };
   // Someone no longer in the workspace sees no devices.
-  const all = await listDevices(ctx.db, ctx.orgId, requester).catch(() => null);
+  const all = await listDevices(ctx.db, ctx.orgId, requester, undefined, { forAgent: true }).catch(() => null);
   if (!all) return { text: "" };
   const { devices } = all;
   const people = await firstNames(ctx.db, [
@@ -920,6 +921,19 @@ export async function autoComputer(ctx: ToolContext): Promise<string> {
   const home = list?.devices.find((d) => d.id === homeId);
   if (!list || !home || roomNow(home)) return "";
   return helpers(list, helpedFor(agent, requester), homeId)[0]?.name ?? "";
+}
+
+/**
+ * Whose computer this is to the run: `requester`, the person's it works for, who can be asked for a folder there
+ * (`request_folder_access`, which the right hand is never offered); someone else's or nobody's; undefined: its own.
+ */
+export async function deviceOwner(
+  ctx: ToolContext,
+  computer: { id: string; pairedByUserId?: string | null },
+): Promise<DeviceOwner | undefined> {
+  if ((await homeOf(ctx)) === computer.id) return undefined;
+  if (!computer.pairedByUserId || isRightHand(await getAgentCached(ctx.db, ctx.orgId, ctx.agentId))) return "other";
+  return computer.pairedByUserId === (await deviceRequester(ctx)) ? "requester" : "other";
 }
 
 /**

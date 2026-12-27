@@ -37,6 +37,7 @@ const READ = [
   "explain_routine",
   "find_agent",
   "find_free_time",
+  "get_event",
   "get_my_usage",
   "get_summary",
   "image_search",
@@ -170,12 +171,13 @@ const REFUSED = [
   // A call's shared screen is everyone's there: no record says whose it was, so a held run doesn't take it in.
   "look_at_shared_screen",
   // An outside meeting and a call's guests hear and see what these say: nobody's record keeps an audience there.
-  "answer_meeting_ask",
+  "call_person",
   "invite_to_call",
   "join_meeting",
   "leave_meeting",
   "say_in_meeting",
   "show_in_meeting",
+  "write_in_meeting",
   // Sharing its own screen shows it to everyone in the call.
   "share_call_screen",
   // A skill moved between its person and the team is read by whoever it goes to.
@@ -183,6 +185,9 @@ const REFUSED = [
   // A CAPTCHA goes to an outside provider with the page's address, and its form is sent.
   "browser_solve",
   // Work in a connected coding app (ADR 0342): its words go there, and its thread is read by the conversation.
+  "start_coding_task",
+  "write_to_coding_session",
+  "read_coding_session",
   "send_coding_message",
   "stop_coding_task",
   // A button on a reply everyone here reads.

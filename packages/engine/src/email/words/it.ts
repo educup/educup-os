@@ -24,7 +24,7 @@ export const words: EmailWords = {
     headline: "Conferma la tua email",
     body: "Manca un solo passo: conferma che questo indirizzo è tuo.",
     button: "Conferma email",
-    small: "Il link vale per un’ora. Se non ti sei registrato, puoi ignorare questa email.",
+    small: "Il link vale per un’ora. Se non sei stato tu, ignora questa email.",
     why: (host) =>
       host
         ? atHost("Ricevi questa email perché questo indirizzo è stato usato per registrarsi", "su", host)
@@ -36,7 +36,7 @@ export const words: EmailWords = {
     headline: "Scegli una nuova password",
     body: "Abbiamo ricevuto una richiesta per reimpostare la password di questo indirizzo.",
     button: "Scegli una nuova password",
-    small: "Il link vale per un’ora. Non l’hai chiesto tu? Ignora questa email.",
+    small: "Il link vale per un’ora. Se non sei stato tu, ignora questa email.",
     why: (host) =>
       host
         ? atHost(
@@ -75,14 +75,14 @@ export const words: EmailWords = {
   },
   inviteRequest: {
     subject: "Qualcuno ha chiesto un nuovo invito",
-    preheader: "Il suo invito è scaduto. Puoi mandarne uno nuovo da Membri.",
+    preheader: "Il suo invito è scaduto. Puoi mandarne uno nuovo.",
     headline: "Qualcuno ha chiesto un nuovo invito",
     body: (email, org) =>
       email
         ? [{ b: email }, " ha aperto un invito scaduto per ", { b: org }, " e ne ha chiesto uno nuovo."]
         : ["Qualcuno con un link di invito scaduto per ", { b: org }, " ne ha chiesto uno nuovo."],
-    next: "Se aspetti questa persona, mandale un nuovo invito da Membri.",
-    button: "Apri Membri",
+    next: "Se aspetti questa persona, mandale un nuovo invito.",
+    button: "Manda un nuovo invito",
     why: (org) => `Ricevi questa email perché hai creato questo invito, o gestisci i membri di ${org}.`,
     personal: {
       body: (email) =>
@@ -114,8 +114,16 @@ export const words: EmailWords = {
         ? ["Abbiamo ricevuto una richiesta per aggiungere ", { b: email }, ` alla lista d’attesa di ${brand.name}.`]
         : `Abbiamo ricevuto una richiesta per aggiungere questo indirizzo alla lista d’attesa di ${brand.name}.`,
     button: "Conferma la mia email",
-    small: "Il link vale per 48 ore. Non sei stato tu? Ignora questa email.",
+    small: "Il link vale per 48 ore. Se non sei stato tu, ignora questa email.",
     why: `Ricevi questa email perché questo indirizzo è stato inserito nella lista d’attesa di ${brand.name}.`,
+  },
+  partnerWaitlist: {
+    subject: "Abbiamo ricevuto la tua iscrizione al Programma Partner",
+    preheader: "Ti avviseremo quando si aprirà il primo gruppo.",
+    headline: "Abbiamo ricevuto la tua iscrizione",
+    body: `Sei nella lista d’attesa del Programma Partner di ${brand.name}. Il primo gruppo non è ancora aperto e non ha una data.`,
+    next: "Valuteremo il tuo profilo. Quando si aprirà il primo gruppo, ti avviseremo a questo indirizzo e su WhatsApp.",
+    why: `Ricevi questa email perché questo indirizzo è stato inserito in un’iscrizione al Programma Partner di ${brand.name}. Se non sei stato tu, ignora questa email.`,
   },
   earlyAccess: {
     subject: `Il tuo invito ad ${brand.name} è arrivato`,
@@ -160,8 +168,7 @@ export const words: EmailWords = {
     preheader: "Chiedi a un agente di cancellare ciò che nessuno usa più.",
     used: (used, size, computer, org) =>
       `${used} su ${size} in uso su ${computer} (${org}). Quando è pieno, gli agenti non possono salvare più nulla.`,
-    fills:
-      "Di solito lo riempiono: file e progetti degli agenti, cache di gestori di pacchetti, browser e strumenti di build, cartelle node_modules e immagini di container. Chiedi a un agente di svuotare cache e file temporanei e cancellare ciò che nessuno usa più.",
+    fills: "Chiedi a un agente di cancellare le cache e i file che nessuno usa.",
     bigger: (gb) => `Un altro piano include ${gb} di archiviazione.`,
     button: "Vedi cosa occupa spazio",
     why: (org) => `Ricevi questa email perché sei proprietario o admin di ${org}.`,
@@ -198,7 +205,7 @@ export const words: EmailWords = {
   ready: {
     subject: "Il computer dei tuoi agenti è pronto",
     preheader: {
-      ai: "Prossimo passo: collega la tua IA, così i tuoi agenti possono ragionare.",
+      ai: "Prossimo passo: collega un’IA, così i tuoi agenti possono ragionare.",
       task: "Prossimo passo: dai una prima attività ai tuoi agenti.",
       create: "Prossimo passo: crea il tuo primo agente.",
     },
@@ -208,14 +215,14 @@ export const words: EmailWords = {
     next: "Prossimi passi",
     steps: {
       ai: [
-        "Collega la tua IA.",
+        "Collega un’IA.",
         "Accedi con il tuo piano Claude o ChatGPT, il piano per programmare di un’altra IA, o una chiave API. I tuoi agenti ragionano con quella.",
       ],
       task: ["Dai una prima attività.", "In #general, chiama un agente con @ e scrivi di cosa hai bisogno."],
       watch: ["Guardali lavorare.", "Nella pagina di un agente, premi Apri per vedere il suo computer dal vivo."],
       create: ["Crea un agente.", "Lavora su questo computer fin dall’inizio."],
     },
-    button: { ai: "Collega la tua IA", task: "Dai una prima attività", create: "Crea un agente" },
+    button: { ai: "Collega un’IA", task: "Dai una prima attività", create: "Crea un agente" },
     why: (org) => `Ricevi questa email perché sei il proprietario di ${org} su ${brand.name}.`,
     personal: {
       body: () => "Il computer dei tuoi agenti è acceso e configurato, con un utente tutto suo per ogni agente.",
@@ -230,7 +237,7 @@ export const words: EmailWords = {
   },
   joinRequest: {
     subject: "Qualcuno chiede di entrare nel tuo spazio di lavoro",
-    preheader: "Approva o rifiuta in Membri. Non succede nulla finché non rispondi.",
+    preheader: "Approva o rifiuta. Non succede nulla finché non rispondi.",
     headline: "C’è una richiesta di accesso in attesa",
     body: (org) => ["Una persona ha aperto il link di invito di ", { b: org }, " e ha chiesto di entrare."],
     outside: (by) => [
@@ -288,9 +295,9 @@ export const words: EmailWords = {
   joinCode: {
     subject: (code) => `${code} è il tuo codice ${brand.name}`,
     preheader: "Inseriscilo nella pagina per chiedere di entrare. Vale per 10 minuti.",
-    headline: "Il tuo codice",
+    headline: "Chiedi di entrare",
     body: (org) => ["Inserisci questo codice nella pagina per chiedere di entrare in ", { b: org }, "."],
-    small: ["Vale per 10 minuti. Se non l’hai chiesto tu, ", { nobr: "ignora questa email." }],
+    small: ["Vale per 10 minuti. Se non sei stato tu, ", { nobr: "ignora questa email." }],
     why: (org) =>
       `Ricevi questa email perché qualcuno ha inserito questo indirizzo per chiedere di entrare in ${org} su ${brand.name}.`,
     personal: {
@@ -310,7 +317,11 @@ export const words: EmailWords = {
     ],
     whyReset: (org) => `Ricevi questa email perché il tuo account ha chiesto di reimpostare ${org} su ${brand.name}.`,
     preheader: `Inseriscilo in ${brand.name} per confermare. Vale per 10 minuti.`,
-    headline: "Il tuo codice",
+    headline: {
+      account: "Elimina il tuo account",
+      workspace: "Elimina uno spazio di lavoro",
+      reset: "Reimposta uno spazio di lavoro",
+    },
     workspace: (org) => [
       "Inserisci questo codice per eliminare lo spazio di lavoro ",
       { b: org },
@@ -348,7 +359,7 @@ export const words: EmailWords = {
     code: {
       subject: (code) => `${code} è il tuo codice per cambiare la tua email`,
       preheader: `Inseriscilo in ${brand.name} per confermare. Vale per 10 minuti.`,
-      headline: "Il tuo codice",
+      headline: "Cambia la tua email",
       body: (email, newEmail) => [
         "Inserisci questo codice per cambiare l’email dell’account ",
         { b: email },
@@ -364,7 +375,7 @@ export const words: EmailWords = {
       headline: "Conferma la tua nuova email",
       body: "Manca un passo: conferma che questo indirizzo è tuo. Da lì in poi il tuo account accede con questo.",
       button: "Conferma la nuova email",
-      small: "Il link vale per un’ora. Se non l’hai chiesto tu, puoi ignorare questa email.",
+      small: "Il link vale per un’ora. Se non sei stato tu, ignora questa email.",
       why: `Ricevi questa email perché qualcuno ha chiesto di usare questo indirizzo per un account ${brand.name}.`,
     },
     changed: {
@@ -626,6 +637,18 @@ export const words: EmailWords = {
     button: "Non ero io",
     why: `Ricevi questa email perché un account GitHub è stato collegato al tuo account ${brand.name}.`,
   },
+  googleLinked: {
+    subject: `Un account Google è stato collegato al tuo account ${brand.name}`,
+    headline: "Un account Google è stato collegato",
+    body: (login, day, time) => [
+      "L’account Google ",
+      { b: login },
+      ` è stato collegato al tuo account il ${day} alle ${time}. Ora Lodi ti riconosce così in Google Meet. Non serve per accedere al tuo account.`,
+    ],
+    notYou:
+      "Non sei stato tu? Premi il pulsante entro 7 giorni. L’account Google viene scollegato e ogni sessione del tuo account viene chiusa.",
+    why: `Ricevi questa email perché un account Google è stato collegato al tuo account ${brand.name}.`,
+  },
   surface: {
     linked: {
       subject: (surface) => `${surface} è stato collegato al tuo account ${brand.name}`,
@@ -644,13 +667,14 @@ export const words: EmailWords = {
     },
     unlinked: {
       subject: (surface) => `${surface} è stato scollegato dal tuo account ${brand.name}`,
-      preheader: "La sua identità è cambiata. Collegalo di nuovo nelle Impostazioni se sei stato tu.",
+      preheader: "La sua identità è cambiata. Se sei stato tu, collegalo di nuovo.",
       headline: (surface) => `${surface} è stato scollegato`,
       body: (surface, display) => [
         { b: display },
         ` su ${surface} è stato scollegato perché la sua identità è cambiata.`,
       ],
-      small: "Collegalo di nuovo nelle Impostazioni se sei stato tu.",
+      next: "Se sei stato tu, collegalo di nuovo.",
+      button: "Collega di nuovo",
       why: (surface) => `Ricevi questa email perché ${surface} era collegato al tuo account ${brand.name}.`,
       picture: "Il tuo assistente, non più sul tuo telefono",
     },
@@ -682,6 +706,7 @@ export const words: EmailWords = {
       why: (surface) => `Ricevi questa email perché ${surface} è collegato al tuo account ${brand.name}.`,
     },
     code: {
+      headline: "Crea il tuo account",
       preheader: "Scrivilo nella chat per creare il tuo account. Vale per 10 minuti.",
       body: (surface, display) => [
         { b: display },
@@ -692,6 +717,7 @@ export const words: EmailWords = {
         `Ricevi questa email perché qualcuno su ${surface} ha scritto questo indirizzo per creare un account ${brand.name}.`,
     },
     codeAccount: {
+      headline: "Collega il tuo account",
       preheader: "Scrivilo nella chat per collegare il tuo account. Vale per 10 minuti.",
       body: (surface, display) => [
         { b: display },

@@ -12,6 +12,7 @@ export const SETTINGS_PARTS: Readonly<Record<string, string>> = {
   download: "account",
   approvals: "account",
   apps: "account",
+  email: "general",
   media: "general",
   voice: "general",
   personal_agents: "general",

@@ -11,13 +11,13 @@ const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
 describe("the tabs of a personal workspace", () => {
   test("the same five as a team's: no tab is hidden by the mode, and Threads is pushed from Inbox in both", () => {
-    const tabs = read("app/(app)/(main,sheet)/(tabs)/_layout.tsx");
+    const tabs = read("app/(app)/(main)/(tabs)/_layout.tsx");
     expect(tabs).not.toContain("teamOnly");
     // Home can be hidden explicitly in either workspace.
     expect(read("src/features/tabs/SystemTabBar.tsx")).toContain('hidden={tab.name === "home" && !!hideHome}');
     expect(tabs).not.toContain("isPersonal");
     // Preserve pushed deep links while Inbox renders its thread management inline.
-    const route = read("app/(app)/(main,sheet)/conversations/[kind].tsx");
+    const route = read("app/(app)/(main)/conversations/[kind].tsx");
     expect(route).toContain('if (kind === "threads") return <ThreadsScreen />;');
     expect(route).not.toContain("isPersonal");
     expect(read("src/features/chats/ThreadsScreen.tsx")).toContain("<PushedLargeTitle");
@@ -28,8 +28,8 @@ describe("the tabs of a personal workspace", () => {
 
   test("the bar's mark is the person's own photo, and its label names no workspace", () => {
     const header = read("src/features/shared/tabHeader.tsx");
-    expect(header).toContain('<PersonAvatar name={face.name || "?"} size={ORG} photo={face.photo} />');
-    expect(header).toContain("accessibilityLabel={org?.name && !personal ? ");
+    expect(header).toContain('<PersonAvatar name={face.name || "?"} size={PHOTO} photo={face.photo} />');
+    expect(header).toContain('accessibilityLabel={t("mobile.me.title")}');
   });
 });
 
@@ -110,10 +110,11 @@ describe("You in a personal workspace", () => {
 
   test("a personal workspace in the lists wears your face and says whose it is", () => {
     const pages = read("src/features/me/WorkspacesPages.tsx");
-    expect(pages).toContain('if (isPersonal(org) && org.role === "owner")');
+    expect(read("src/features/me/workspaces-logic.ts")).toContain('isPersonal(o) && o.role === "owner"');
+    expect(pages).toContain("if (isMine(org)) return group && !group.current ? <MeThere");
     // From the place it is listed under: a server, or one of its accounts (ADR 0183).
-    expect(pages).toContain("<WorkspaceMark org={o} server={g.place} />");
-    expect(pages).toContain("label={mine(o) && !several && face.name ? face.name : o.name}");
+    expect(pages).toContain("<WorkspaceMark org={o} group={g} />");
+    expect(pages).toContain("label={workspaceLabel(o, g.orgs, meIn(g, face.name))}");
     expect(pages).toContain("sub={notes.get(o.id) ?? t(modeKey(o, `mobile.me.role.");
     for (const tree of [featureKeysEn, featureKeysPtBR]) {
       expect(typeof tree.me.role.ownerPersonal).toBe("string");

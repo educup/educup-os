@@ -174,11 +174,11 @@ describe("Configurações do workspace", () => {
     await go(seedState({ telemetry: { enabled: true, envOff: true, report: { report: 1, install: "desktop" } } }));
     const desktop = screen().getByRole("region", { name: "Estatísticas de uso" });
     expect(desktop.querySelector(".ac-setrow__status")?.textContent).toBe(
-      "Desligado no app do EducUp OS no computador deste servidor (Configurações\u00a0›\u00a0Servidor neste Mac).",
+      "Desligado no app do EducUp OS no computador deste servidor (Configurações\u00a0›\u00a0Ajustes do app).",
     );
     expect(desktop.textContent).not.toContain("TELEMETRY=off");
     cleanup();
-    // In that app, on that very computer: the line says so and the button opens its Server on this Mac, at the switch.
+    // In that app, on that very computer: the line says so and the button opens its App settings, at the switch.
     const win = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
     const asked: Record<string, unknown>[] = [];
     win.__agentesDesktop = { version: "0.20.0", settings: 1 };
@@ -233,47 +233,26 @@ describe("Configurações do workspace", () => {
     expect(document.getElementById("notice-threads-switch")).toBeTruthy();
   });
 
-  test("Notificações: no phone gets them yet, so the row opens the phone app with a code", async () => {
-    await go(seedState(), "settings/notifications");
-    // How to turn them on is the ⓘ's, as on the rows beside it; the button keeps the name's line.
-    const row = document.getElementById("notice-phone-help")?.closest(".ac-setrow") as HTMLElement;
-    expect(document.getElementById("notice-phone-help")?.textContent).toBe("Ative no app do celular");
-    expect(document.getElementById("notice-phone-status")).toBeNull();
-    expect(row.textContent).not.toContain("›");
-    // The button's word is short enough for the name's line; a screen reader hears what it opens.
-    const open = within(row).getByRole("button", { name: "Abrir no celular" });
-    expect(open.textContent).toBe("Abrir");
-    await click(open);
+  test("Notificações: one line leads to the apps; in the Mac app its own settings are a row", async () => {
+    const { router } = await go(seedState(), "settings/notifications");
+    expect(document.getElementById("notice-mac-help")).toBeNull();
+    await click(screen().getByRole("button", { name: /^Apps do EducUp OS/ }));
     await settle(4);
-    expect(screen().getByRole("dialog", { name: "Abrir em outro dispositivo" })).toBeTruthy();
-  });
-
-  test("Notificações: the Mac app's row offers the app in a browser, its own settings in the app", async () => {
-    await go(seedState(), "settings/notifications");
-    const row = document.getElementById("notice-mac-help")?.closest(".ac-setrow") as HTMLElement;
-    const get = within(row).getByRole("link", { name: "Baixar" });
-    expect(get.getAttribute("href")).toBe(`/org/${ORG_ID}/settings/download`);
-    // In the app itself there is nothing to download.
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/download`);
     cleanup();
     const win = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
-    win.__agentesDesktop = { version: "0.8.6" };
     const asked: Record<string, unknown>[] = [];
+    win.__agentesDesktop = { version: "0.20.0", settings: 1 };
+    win.__TAURI_INTERNALS__ = {
+      invoke: async (cmd: string, args: { request?: Record<string, unknown> }) => {
+        if (cmd === "this_mac" && args.request) asked.push(args.request);
+        return args.request?.kind === "status" ? { orgs: [] } : {};
+      },
+    };
     try {
       await go(seedState(), "settings/notifications");
-      const inApp = document.getElementById("notice-mac-help")?.closest(".ac-setrow") as HTMLElement;
-      expect(within(inApp).queryByRole("link")).toBeNull();
-      // An app with its own settings: the row opens them where its notifications are chosen.
-      cleanup();
-      win.__agentesDesktop = { version: "0.20.0", settings: 1 };
-      win.__TAURI_INTERNALS__ = {
-        invoke: async (cmd: string, args: { request?: Record<string, unknown> }) => {
-          if (cmd === "this_mac" && args.request) asked.push(args.request);
-          return args.request?.kind === "status" ? { orgs: [] } : {};
-        },
-      };
-      await go(seedState(), "settings/notifications");
-      const withSettings = document.getElementById("notice-mac-help")?.closest(".ac-setrow") as HTMLElement;
-      await click(within(withSettings).getByRole("button", { name: "Ajustes do app" }));
+      const row = document.getElementById("notice-mac-help")?.closest(".ac-setrow") as HTMLElement;
+      await click(within(row).getByRole("button", { name: "Ajustes do app" }));
       expect(asked.at(-1)).toEqual({ kind: "settings", section: "app", focus: "notifications" });
     } finally {
       delete win.__agentesDesktop;
@@ -287,9 +266,11 @@ describe("Configurações do workspace", () => {
       "settings/connectors",
     );
     const section = document.querySelector(".store") as HTMLElement;
-    // Over the list, the way to the app store: a few services and Open the app store.
+    // The way to the app store is the page's one main button.
     expect(
-      within(section.querySelector(".store-band") as HTMLElement).getByRole("button", { name: "Abrir a loja de apps" }),
+      within(document.querySelector(".settings__head-acts") as HTMLElement).getByRole("button", {
+        name: "Abrir a loja de apps",
+      }),
     ).toBeTruthy();
     const github = screen().getByRole("region", { name: "Repositórios do GitHub" });
     expect(hintOf("Repositórios do GitHub", github).text).toBe(
@@ -491,7 +472,7 @@ describe("Configurações do workspace", () => {
     await settle(4);
     expect(within(add).getByRole("heading", { name: "A chave não funcionou" })).toBeTruthy();
     expect(add.textContent).toContain("OpenAI diz que esta chave está sem crédito");
-    expect(add.textContent).toContain(said);
+    expect(add.textContent).not.toContain(said);
     expect(within(add).getByRole("link", { name: "Abrir platform.openai.com" }).getAttribute("href")).toBe(
       "https://platform.openai.com/settings/organization/billing/overview",
     );
@@ -569,7 +550,7 @@ describe("Configurações do workspace", () => {
       label: "OpenAI",
     });
     // Who uses it: nobody for now, it stays on the list.
-    await click(within(add).getByRole("button", { name: "Deixar de reserva" }));
+    await click(within(add).getByRole("button", { name: "Agora não" }));
     await settle(4);
     await click(within(await keyMenu("OpenAI")).getByRole("menuitem", { name: "Tornar padrão" }));
     await settle(4);
@@ -615,7 +596,9 @@ describe("Configurações do workspace", () => {
       "Ada · 30% · 4,5 mi tokens",
       "Atlas · 11% · 600 mil tokens",
     ]);
-    expect(plans.textContent).toContain("5,1 mi tokens este mês · ≈ US$\u00a092,00 pelo preço da API");
+    expect(plans.textContent).toContain("5,1 mi tokens este mês");
+    // The plan is already paid: its tokens have no price.
+    expect(plans.textContent).not.toContain("US$");
     await act(async () => fireEvent.keyDown(plans, { key: "Escape" }));
     await settle(2);
     await usageTab();
@@ -739,7 +722,8 @@ describe("Configurações do workspace", () => {
     expect(nav().getByRole("link", { name: "IA e uso" }).getAttribute("aria-current")).toBe("page");
     expect(screen().getByRole("heading", { level: 2, name: "IA e uso" })).toBeTruthy();
     expect(screen().getByRole("heading", { level: 2, name: "Plano e cobrança" })).toBeTruthy();
-    expect(document.body.textContent).toContain("O plano, o cartão e as faturas, numa página nossa fora do app.");
+    // In sight, not behind an ⓘ: where to change the card or cancel.
+    expect(screen().getByText("Troque o cartão, baixe faturas ou cancele na nossa página de cobrança.")).toBeTruthy();
     await click(screen().getByRole("button", { name: "Abrir plano e cobrança" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "orgs.billingLink")?.args).toEqual([ORG_ID, "settings"]);
@@ -880,7 +864,7 @@ describe("Buscar no workspace", () => {
     ];
     const { state } = await go(seeded, "search");
     const box = screen().getByRole("combobox", { name: "Buscar" });
-    expect(box.getAttribute("placeholder")).toBe("Mensagens, decisões, resumos…");
+    expect(box.getAttribute("placeholder")).toBe("Buscar mensagens, decisões, ações");
     expect(document.body.textContent).toContain("Busca nos canais em que você está.");
     await type(box, "login");
     await act(() => new Promise((r) => setTimeout(r, 300)));
@@ -952,7 +936,7 @@ test("Your account and Notifications in Spanish and English: every row keeps its
     services.i18n.addResource(
       "es",
       "translation",
-      path === "settings/account" ? "shell.language" : "noticePrefs.phone",
+      path === "settings/account" ? "shell.language" : "settings.section.download",
       longLabel,
     );
     for (const [lang, title] of [

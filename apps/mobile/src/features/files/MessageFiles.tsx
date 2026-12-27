@@ -849,7 +849,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    paddingHorizontal: 7,
+    paddingHorizontal: 8,
     // Grows with a large text size (up to the chrome's cap) instead of the time spilling out of it.
     minHeight: 20,
     paddingVertical: 2,
@@ -863,7 +863,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 12,
     paddingHorizontal: MESSAGE_CARD_X,
-    paddingVertical: 10,
+    paddingVertical: 12,
     // As the pictures' beside it.
     borderRadius: 14,
   },

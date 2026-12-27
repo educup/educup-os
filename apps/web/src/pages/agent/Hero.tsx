@@ -1,4 +1,4 @@
-import { useAgentDetail } from "@agenteschat/client";
+import { useAgentDetail, useAiStatus } from "@agenteschat/client";
 import { startsDm } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { ownPersonalAgent, readsMemoryOf, seesWorkOf } from "@agenteschat/client/lib/personal-agents";
@@ -7,11 +7,12 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { useAgentCopy } from "@/components/entity-menus";
 import { NoAiChip } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
 import { AgentCover } from "@/components/Sky";
 import { UsageQueueChip } from "@/components/UsageQueue";
-import { ownsOrManages } from "@/lib/agent-edit";
+import { type AgentTab, ownsOrManages } from "@/lib/agent-edit";
 import { withImageOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import { useStreams } from "@/realtime/context";
@@ -53,11 +54,13 @@ function useLiveRun(agentId: string) {
 
 /** `panel` / `onExpand`: in the panel beside its DM, where "Conversar" is the conversation next to it (its × is the panel's). */
 export function AgentHero({
+  tab,
   onArchive,
   onDelete,
   panel,
   onExpand,
 }: {
+  tab: AgentTab;
   onArchive: () => void;
   /** Delete it for good (the page's confirmation): an admin's, on someone's personal agent (ADR 0283 §9). */
   onDelete?: () => void;
@@ -71,6 +74,8 @@ export function AgentHero({
   const { agent, draft, viewer, goTo, saved } = useAgentEdit();
   const detail = useAgentDetail(org.id, agent.id);
   const live = useLiveRun(agent.id);
+  const copy = useAgentCopy();
+  const stopped = useAiStatus(org.id).data?.agents.find((a) => a.agentId === agent.id)?.signedOut;
   const busy = Boolean(live && live.status !== "waiting_approval");
   const name = draft.name.trim() || agent.name;
   const role = draft.role.trim() || agent.role;
@@ -118,6 +123,11 @@ export function AgentHero({
                   }}
                 >
                   {t("agent.editIdentity")}
+                </MenuItem>
+              )}
+              {copy.allowed(agent) && (
+                <MenuItem icon="copy" disabled={copy.pending} onSelect={() => copy.run(agent)}>
+                  {t("agentPage.duplicate", g)}
                 </MenuItem>
               )}
               {!agent.external && readsMemoryOf(agent, me.user.id) && (
@@ -178,8 +188,9 @@ export function AgentHero({
           <div className="agp-ident">
             <h1 className="agp-name">{name}</h1>
             <HandleLine>{handleLine}</HandleLine>
+            {/* Its account signed out or on hold is the line over the overview, with its way back. */}
             <PersonalAgentChips agent={agent} />
-            {!agent.external && <NoAiChip agentId={agent.id} />}
+            {!agent.external && !(tab === "overview" && stopped) && <NoAiChip agentId={agent.id} />}
             {!agent.external && seesWorkOf(agent, me.user.id) && <UsageQueueChip agentId={agent.id} />}
           </div>
         </div>

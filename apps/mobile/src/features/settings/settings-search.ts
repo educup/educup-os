@@ -55,7 +55,7 @@ export interface SettingsReach {
   /** The server has a support chat (Contact us) and takes feedback (Send feedback): Você's Help sheets. */
   contact?: boolean;
   feedback?: boolean;
-  /** Some outside surface the server bridges lets this account link it: Você's Linked accounts. */
+  /** They have anything in Você's Linked accounts (`useLinksShown`). */
   links?: boolean;
 }
 
@@ -125,6 +125,7 @@ function mine(reach: SettingsReach): SettingEntry[] {
       label: "settings.section.links",
       path: pref,
       href: "/me/linked-accounts",
+      words: "meetingGoogle.none",
     },
     // A personal workspace lists its approvals under Settings › Advanced (ADR 0159 §3).
     {

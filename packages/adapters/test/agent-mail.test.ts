@@ -4,6 +4,7 @@ import {
   AgentMailSignatureError,
   createAgentMail,
   createFakeMillionSend,
+  EXTRACTED_MAX,
   FileTooLargeError,
   MailAuthError,
 } from "../src";
@@ -209,9 +210,11 @@ describe("receiving", () => {
     expect(got).toEqual({
       emailId,
       threadId,
+      copies: [],
       verdict: "clean",
       trust: "external",
       heldReason: null,
+      reasons: [],
       authentication: { spf: "pass", dkim: "pass", dmarc: "pass" },
       from: { address: "bia@example.com", name: "Bia Araújo" },
       soleFrom: true,
@@ -225,6 +228,12 @@ describe("receiving", () => {
       attachments: [{ id: expect.any(String), name: "a.pdf", size: 3, contentType: "application/pdf" }],
     });
     expect(ms.calls.at(-1)?.path).toBe(`/emails/receiving/${emailId}?html_format=cid`);
+  });
+
+  test("a control character inside an encoded name doesn't come out", async () => {
+    const { ms, mail, inboxId } = await setup();
+    const { emailId } = ms.deliver({ to: ADA, from: "=?utf-8?B?QQBC?= <bia@example.com>" });
+    expect((await mail.received(emailId, inboxId))?.from).toEqual({ address: "bia@example.com", name: "A B" });
   });
 
   test("two people in the From header are never one sender", async () => {
@@ -256,10 +265,67 @@ describe("receiving", () => {
       const heldReason = verdict === "quarantined" ? "injection" : null;
       expect(got).toMatchObject({ verdict, heldReason, text: null, attachments: [], headers: {} });
       expect(JSON.stringify(got)).not.toContain("secret words");
+      // Only for a person who asked to see it.
+      const shown = await mail.received(emailId, inboxId, { held: true });
+      expect(shown).toMatchObject({ verdict, text: "secret words", attachments: [{ name: "secret words.pdf" }] });
       if (verdict !== "quarantined") continue;
       ms.release(emailId);
       expect(await mail.received(emailId, inboxId)).toMatchObject({ verdict: "released", text: "secret words" });
     }
+  });
+
+  test("one in quarantine is let through there, unless the screening holds it again; any other needs nothing", async () => {
+    const { ms, mail, inboxId } = await setup();
+    const verdict = async (emailId: string) => (await mail.received(emailId, inboxId))?.verdict;
+    const held = ms.deliver({ to: ADA, from: "bia@example.com", verdict: "quarantined", heldReason: "phishing" });
+    ms.state.holdsAgain = true;
+    expect(await mail.release(inboxId, held.emailId)).toBe("held");
+    expect(await verdict(held.emailId)).toBe("quarantined");
+    ms.state.holdsAgain = false;
+    expect(await mail.release(inboxId, held.emailId)).toBe("released");
+    expect(await mail.release(inboxId, held.emailId)).toBe("not_held");
+    expect(await verdict(held.emailId)).toBe("released");
+    const marked = ms.deliver({ to: ADA, from: "bia@example.com", verdict: "suspicious" });
+    expect(await mail.release(inboxId, marked.emailId)).toBe("not_held");
+    expect(await verdict(marked.emailId)).toBe("suspicious");
+    ms.next("/release", { status: 403, name: "restricted_api_key" });
+    expect((await failure(mail.release(inboxId, held.emailId))).code).toBe("restricted_api_key");
+  });
+
+  test("one longer than the service extracts is whole as plain text, and says it was cut when it came as HTML", async () => {
+    const { ms, mail, inboxId } = await setup();
+    const textOf = async (text: string, html?: string) => {
+      const { emailId } = ms.deliver({ to: ADA, from: "bia@example.com", text, ...(html ? { html } : {}) });
+      return (await mail.received(emailId, inboxId))?.text ?? "";
+    };
+    const text = `${"The list goes on. ".repeat(3000)}The last line.`;
+    expect(await textOf(text)).toBe(text);
+    const cut = await textOf(text, `<p>${text}</p>`);
+    expect(cut).toStartWith(text.slice(0, EXTRACTED_MAX));
+    expect(cut).not.toContain("The last line.");
+    expect(cut).toEndWith("Its sender didn't cut it.]");
+    expect(await textOf("Short.", "<p>Short.</p>")).toBe("Short.");
+    // Cleaned as the service cleans what it extracts: a NUL would keep the email from being stored.
+    const [NUL, ESC] = [String.fromCharCode(0), String.fromCharCode(27)];
+    expect(await textOf(`\n\n${text}\r\nAnd${NUL} more${ESC}[2J.`)).toBe(`${text}\nAnd more[2J.`);
+    expect(await textOf(`Dear${ESC} Ada, ${text}`)).toBe(`Dear Ada, ${text}`);
+  });
+
+  test("a service that says whether it cut an email is believed, however long the text", async () => {
+    const { ms, mail, inboxId } = await setup();
+    ms.state.extracts = 60_000;
+    const textOf = async (text: string, html?: string) => {
+      const { emailId } = ms.deliver({ to: ADA, from: "bia@example.com", text, ...(html ? { html } : {}) });
+      return (await mail.received(emailId, inboxId))?.text ?? "";
+    };
+    const [whole, longer] = [3000, 6000].map((n) => `${"The list goes on. ".repeat(n)}The last line.`) as [
+      string,
+      string,
+    ];
+    expect(whole.length).toBeGreaterThan(EXTRACTED_MAX);
+    expect(await textOf(whole, `<p>${whole}</p>`)).toBe(whole);
+    expect(await textOf(longer, `<p>${longer}</p>`)).toEndWith("Its sender didn't cut it.]");
+    expect(await textOf(longer)).toBe(longer);
   });
 
   test("the verdict is the one for the inbox asked about", async () => {
@@ -269,6 +335,13 @@ describe("receiving", () => {
     const { emailId } = ms.deliver({ to: [ADA, leo], from: "bia@example.com", verdicts: { [leo]: "quarantined" } });
     expect(await mail.received(emailId, inboxId)).toMatchObject({ verdict: "clean", text: "Hello there." });
     expect(await mail.received(emailId, other.inboxId)).toMatchObject({ verdict: "quarantined", text: null });
+    // The copy that is held is not one to read this email at; with one verdict each names the other.
+    expect((await mail.received(emailId, inboxId))?.copies).toEqual([]);
+    const both = ms.deliver({ to: [ADA, leo], from: "bia@example.com" });
+    const [ours, theirs] = await Promise.all(
+      [inboxId, other.inboxId].map((inbox) => mail.received(both.emailId, inbox)),
+    );
+    expect(ours?.copies).toEqual([{ inboxId: other.inboxId, threadId: theirs?.threadId ?? "" }]);
     // Gone, and another inbox's.
     expect(await mail.received(NONE, inboxId)).toBeNull();
     expect(await mail.received(emailId, NONE)).toBeNull();
@@ -278,7 +351,7 @@ describe("receiving", () => {
     const { ms, mail, inboxId } = await setup();
     const leo = "leo@acme.agents.example.com";
     const other = await mail.createInbox({ address: leo, fromNames: ["Leo"] });
-    const both = { to: [ADA, leo], from: "bia@example.com", heldReason: "phishing" };
+    const both = { to: [ADA, leo], from: "bia@example.com", heldReason: "phishing", reasons: ["credential_lure"] };
     const { emailId } = ms.deliver({
       ...both,
       trusts: { [ADA]: "known_thread", [leo]: "unauthenticated" },
@@ -289,6 +362,7 @@ describe("receiving", () => {
       verdict: "quarantined",
       trust: "unauthenticated",
       heldReason: "phishing",
+      reasons: ["credential_lure"],
     });
     const reply = ms.deliver({ ...both, trusts: { [ADA]: "unauthenticated", [leo]: "known_thread" } });
     expect((await mail.received(reply.emailId, other.inboxId))?.trust).toBe("known_thread");
@@ -367,6 +441,10 @@ describe("attachments", () => {
       const file = ms.received.get(held.emailId)?.attachments[0]?.id ?? "";
       const refused = await failure(mail.attachment(inboxId, held.emailId, file));
       expect([refused.code, refused.retryable]).toEqual(["not_found", false]);
+      // One its caller let out by itself is only marked there: what waits in quarantine is never given.
+      const letOut = mail.attachment(inboxId, held.emailId, file, { suspicious: true });
+      if (verdict === "suspicious") expect((await letOut).data).toHaveLength(1);
+      else expect((await failure(letOut)).code).toBe("not_found");
       expect((await mail.attachment(other.inboxId, held.emailId, file)).data).toHaveLength(1);
     }
   });
@@ -490,6 +568,24 @@ describe("drafts", () => {
     // Its key forgotten since: the draft says it went out.
     expect(await mail.sendDraft({ inboxId, draftId, key: "later" })).toEqual(sent);
     expect(ms.sent).toHaveLength(1);
+  });
+
+  test("its files go as base64, also on the unsent draft it takes over, whose own leave", async () => {
+    const { ms, mail, answer, inboxId, threadId, emailId } = await setup();
+    const file = (name: string) => ({
+      filename: name,
+      contentType: "text/plain",
+      data: new TextEncoder().encode(name),
+    });
+    const wire = (name: string) => ({ filename: name, content_type: "text/plain", content: btoa(name) });
+    const first = await mail.createDraft({ inboxId, ...content, attachments: [file("a.txt")] });
+    await mail.sendDraft({ inboxId, draftId: first.draftId, key: "1" });
+    ms.state.holdReplies = ["private_code"];
+    await mail.reply({ ...answer, text: "Old words", key: "old" });
+    const answers = { threadId, emailId };
+    const next = await mail.createDraft({ inboxId, ...content, answers, attachments: [file("b.txt"), file("c.txt")] });
+    await mail.sendDraft({ inboxId, draftId: next.draftId, key: "2" });
+    expect(ms.sent.map((s) => s.attachments)).toEqual([[wire("a.txt")], [wire("b.txt"), wire("c.txt")]]);
   });
 
   test("the unsent draft that already answers an email gets this one's words and recipients", async () => {
@@ -636,13 +732,15 @@ describe("refusals", () => {
   });
 });
 
-test("an email's status is the last thing that happened to it", async () => {
+test("an email's status is the last thing that happened to it, and since when MillionSend has it", async () => {
   const { ms, mail, answer } = await setup();
   const sent = await mail.reply({ ...answer, text: "Hi", key: "k" });
   if (sent.state !== "sent") throw new Error("expected it sent");
-  expect(await mail.emailStatus(sent.emailId)).toBe("sent");
-  Object.assign(ms.sent[0] ?? {}, { lastEvent: "bounced" });
-  expect(await mail.emailStatus(sent.emailId)).toBe("bounced");
+  const takenAt = ms.sent[0]?.at.toISOString() ?? "";
+  for (const last of ["sent", "queued", "bounced"]) {
+    Object.assign(ms.sent[0] ?? {}, { lastEvent: last });
+    expect(await mail.emailStatus(sent.emailId)).toEqual({ last, takenAt });
+  }
   expect(await mail.emailStatus(NONE)).toBeNull();
 });
 

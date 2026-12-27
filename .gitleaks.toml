@@ -129,3 +129,11 @@ targetRules = ["generic-api-key"]
 condition = "AND"
 paths = ['''^docs/external-agents/fixtures/delivery\.json$''']
 regexes = ['''^whsec_c3ludGhldGljLWV4YW1wbGUtb25seQ={0,2}$''']
+
+# The masking test's curl commands sign in as a made-up user, to verify that the password is masked.
+[[allowlists]]
+description = "Made-up curl user in the masking test"
+targetRules = ["curl-auth-user"]
+condition = "AND"
+paths = ['''^packages/engine/test/sign-in-scrub\.test\.ts$''']
+regexes = ['''^ada:fake-value$''']

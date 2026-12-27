@@ -124,7 +124,8 @@ describe("uploaded files in the Drive", () => {
     expect(row.querySelector(".artifact-tile__type")?.textContent).toBe("ZIP");
     expect(row.querySelector(".artifact-tile__meta")?.textContent).toMatch(/^ZIP · /);
     // A file in a message downloads as it is now, whichever version the message named.
-    await click(within(row).getByRole("button", { name: "Baixar" }));
+    const menu = await openMenu(within(row).getByRole("button", { name: "Mais ações: carrossel.zip" }));
+    await click(within(menu).getByRole("menuitem", { name: "Baixar" }));
     expect(saved.at(-1)).toEqual({
       url: `/api/app/organizations/${ORG_ID}/artifacts/${zip.id}/file`,
       name: "carrossel.zip",
@@ -316,23 +317,23 @@ describe("uploaded files in the Drive", () => {
     }
   });
 
-  test("SVG and other types are download-only; small text files show their text, read-only", async () => {
+  test("a type with no preview is download-only; small text files show their text, read-only", async () => {
     const api = createFakeApi(seedState());
-    const svg = await api.artifacts.upload(
+    const art = await api.artifacts.upload(
       ORG_ID,
-      new File(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'], "logo.svg", {
-        type: "image/svg+xml",
+      new File([new Uint8Array([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0, 4])], "pacote.7z", {
+        type: "application/x-7z-compressed",
       }),
     );
     const notes = await api.artifacts.upload(
       ORG_ID,
       new File(["linha 1\nlinha 2"], "notas.txt", { type: "text/plain" }),
     );
-    await renderApp(`/org/${ORG_ID}/drive?artifact=${svg.id}`, { api });
+    await renderApp(`/org/${ORG_ID}/drive?artifact=${art.id}`, { api });
     await settle(8);
-    let dialog = screen().getByRole("dialog", { name: "logo.svg" });
-    expect(dialog.querySelector("img")).toBeNull();
-    expect(dialog.querySelector("iframe")).toBeNull();
+    let dialog = screen().getByRole("dialog", { name: "pacote.7z" });
+    expect(dialog.querySelectorAll("img")).toHaveLength(0);
+    expect(dialog.querySelectorAll("iframe")).toHaveLength(0);
     expect(dialog.textContent).toContain("Sem prévia para este tipo de arquivo.");
     cleanup();
     await renderApp(`/org/${ORG_ID}/drive?artifact=${notes.id}`, { api });
@@ -432,8 +433,7 @@ describe("uploaded files in the Drive", () => {
     await renderApp(`/org/${ORG_ID}/drive?artifact=${file.id}`, { api });
     await settle(8);
     const dialog = screen().getByRole("dialog", { name: "vendas.csv" });
-    // In the name's menu.
-    const menu = await openMenu(within(dialog).getByRole("button", { name: "vendas.csv" }));
+    const menu = await openMenu(within(dialog).getByRole("button", { name: "Mais ações: vendas.csv" }));
     expect(within(menu).getByRole("menuitem", { name: "Enviar nova versão" })).toBeTruthy();
     await key(menu, "Escape");
     await choose(dialog.querySelector("input[data-upload-input]") as HTMLInputElement, [csv("vendas-v2.csv")]);
@@ -446,7 +446,7 @@ describe("uploaded files in the Drive", () => {
     expect(screen().getByText("Versão 2 salva.")).toBeTruthy();
     // Ver versões lists both.
     const latest = screen().getByRole("dialog");
-    const again = await openMenu(within(latest).getByRole("button", { name: "vendas.csv" }));
+    const again = await openMenu(within(latest).getByRole("button", { name: "Mais ações: vendas.csv" }));
     await click(within(again).getByRole("menuitem", { name: "Ver versões" }));
     await settle(2);
     const history = within(latest).getByRole("navigation", { name: "Versões" });
@@ -874,7 +874,7 @@ describe("an agent's folder request in the chat (ADR 0036 §8)", () => {
     expect(taskNoticeOf({ bodyCode: "machine_access_maybe" })).toBeNull();
     const en = createI18n("en");
     expect(en.t("missions.notice.machine_access_denied", { ...params, agent: "Ada", folder: "loja-v5" })).toBe(
-      "Declined: Ada won't use loja-v5 on MacBook do Walter",
+      "Refused: Ada won't use loja-v5 on MacBook do Walter",
     );
   });
 });
@@ -1242,7 +1242,7 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
     );
     expect(shownText(pc)).not.toContain("Quem conectou este computador");
     expect(pc.querySelector(".agp-ro")).toBeNull();
-    expect(within(pc).getByRole("button", { name: "Mudar onde trabalha" })).toBeTruthy();
+    expect(within(pc).getByRole("button", { name: "Mudar o computador" })).toBeTruthy();
   });
 
   test("browser: an agent at work in its browser stays in use between its calls; Ver shows its card (ADR 0040)", async () => {
@@ -1299,7 +1299,7 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
 });
 
 describe("agent page: which computer", () => {
-  // Picking the computer moved to the page's sentence ("Mudar onde trabalha", saved at once):
+  // Picking the computer moved to the page's sentence ("Mudar o computador", saved at once):
   // apps/web/test/agent-brain.test.tsx covers it.
 
   test("members who don't own the agent don't get the selector", async () => {
@@ -1307,7 +1307,7 @@ describe("agent page: which computer", () => {
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     const api = createFakeApi(state);
     fakeMachinesOf.get(api)?.pair({ name: "Escritório" });
-    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api });
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=computer`, { api });
     await settle(8);
     expect(screen().queryByRole("combobox", { name: "Computador" })).toBeNull();
   });

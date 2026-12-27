@@ -1,5 +1,5 @@
 import type { UsageOverview as Overview, UsageOverviewPeriod } from "@agenteschat/client";
-import { useUsageOverview } from "@agenteschat/client";
+import { useAgentGroups, useOverview, useUsageOverview } from "@agenteschat/client";
 import { formatTokensShort } from "@agenteschat/client/lib/format";
 import { USAGE_PERIODS } from "@agenteschat/client/lib/person-usage";
 import { accountName } from "@agenteschat/client/lib/plan-usage";
@@ -18,8 +18,8 @@ import {
   posterData,
   statusLine,
   tokensIn,
-  type UsageBy,
   type UsageCut,
+  type UsageWay,
   usageCuts,
 } from "@agenteschat/client/lib/usage-parts";
 import {
@@ -38,7 +38,6 @@ import type { PosterId } from "@agenteschat/ui/usage/posters";
 import { Link } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useConnectAi, useMayConnectAi } from "@/components/connect-ai-context";
 import { ErrorState, LoadingPage } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -58,15 +57,17 @@ import "./usage-overview.css";
 /*
  * Configurações › IA e uso › Consumo (ADR 0296): every account, or one, and a period. Whether the agents' AI lasts, in
  * a line; then the period as one page (addendum of 2026-12-23): its number, its days and who used them, by agent, by
- * model or by account, each a pointer away from having the page to itself. One account opens with its limits now. The
- * period's pictures and its story (`UsageShare`, `UsageRecap`) are of every account.
+ * department, by model or by account, each a pointer away from having the page to itself. One account opens with its
+ * limits now. The period's pictures and its story (`UsageShare`, `UsageRecap`) are of every account.
  */
 export function UsageOverview({ orgId, children }: { orgId: string; children?: ReactNode }) {
   const { t } = useTranslation();
   const [period, setPeriod] = useState<UsageOverviewPeriod>("month");
+  // This read also controls whether the API cards below the overview appear.
+  useOverview(orgId, true);
   const [account, setAccount] = useState<string | null>(null);
   const phone = useMatchMedia(PHONE_QUERY);
-  const query = useUsageOverview(orgId, period, account);
+  const query = useUsageOverview(orgId, period, account, true);
   const view = query.data;
   const sources = useMemo(() => overviewSources(t, view?.sources ?? []), [t, view?.sources]);
   // An account that is gone (removed since it was picked) shows every account again.
@@ -86,7 +87,7 @@ export function UsageOverview({ orgId, children }: { orgId: string; children?: R
   // What the numbers on screen are for: the last view's while the next one loads.
   const shown = view.account ? (sources.find((s) => s.key === view.account) ?? null) : null;
   // On a phone, at the end of the number's first line: beside the choices they would take a line of their own.
-  const tell = !shown && view.tokens > 0 && !firstDay(view) && <Tell view={view} phone={phone} />;
+  const tell = !shown && view.tokens > 0 && !firstDay(view) && <Tell view={view} />;
   return (
     <div className="uso" ref={top}>
       <Toolbar size="sm" actions={!phone && tell}>
@@ -148,7 +149,7 @@ function AccountPick({
 }
 
 /** The period told: its story to watch and its pictures to share. */
-function Tell({ view, phone }: { view: Overview; phone: boolean }) {
+function Tell({ view }: { view: Overview }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -159,17 +160,14 @@ function Tell({ view, phone }: { view: Overview; phone: boolean }) {
     [t, i18n.language, view, org.name, dir],
   );
   if (!data) return null;
-  const words = (label: string) => (phone ? { iconOnly: true as const, "aria-label": label } : { children: label });
   return (
     <>
-      <Button size="sm" variant="ghost" icon="play" onClick={() => setRecap(true)} {...words(t("usageShare.recap"))} />
-      <Button
-        size="sm"
-        variant={phone ? "ghost" : "default"}
-        icon="send"
-        onClick={() => setPicture("city")}
-        {...words(t("usageShare.title"))}
-      />
+      <Button size="sm" variant="ghost" icon="play" onClick={() => setRecap(true)}>
+        {t("usageShare.recap")}
+      </Button>
+      <Button size="sm" icon="send" onClick={() => setPicture("city")}>
+        {t("usageShare.title")}
+      </Button>
       <UsageRecap
         open={recap}
         data={data}
@@ -184,7 +182,7 @@ function Tell({ view, phone }: { view: Overview; phone: boolean }) {
   );
 }
 
-/** Whether the AI lasts, in a line; of an account with no answer to give, why. */
+/** Whether the AI lasts, in a line; of an account with no answer to give, why. Connecting one is the page header's. */
 function Status({
   view,
   source,
@@ -195,8 +193,6 @@ function Status({
   onDetails: (key: string) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const connect = useConnectAi();
-  const mayConnect = useMayConnectAi();
   const now = useNow(60_000);
   const { outlook } = view;
   if (!outlook) {
@@ -204,25 +200,17 @@ function Status({
     return note ? <p className="uso-status">{note}</p> : null;
   }
   const words = statusLine(t, i18n.language, outlook, source ? 1 : 1 + view.accounts.length, new Date(now));
-  const connects = words.short && connect && mayConnect && outlook.kind === "plan";
   const about = source || !(words.short || words.at) ? null : outlookSource(view);
   return (
     <section className="uso-status" aria-label={t("usageOverview.situation")}>
       <p>
         <b data-tone={words.short || words.at ? "danger" : "ok"}>{words.state}</b> {words.line}
       </p>
-      {(connects || about) && (
+      {about && (
         <div className="ac-acts">
-          {connects && (
-            <Button size="sm" icon="plus" onClick={() => connect.open({ account: true })}>
-              {t("usageOverview.connect")}
-            </Button>
-          )}
-          {about && (
-            <Button size="sm" variant="ghost" onClick={() => onDetails(about)}>
-              {t("usageOverview.details")}
-            </Button>
-          )}
+          <Button size="sm" variant="ghost" onClick={() => onDetails(about)}>
+            {t("usageOverview.details")}
+          </Button>
         </div>
       )}
     </section>
@@ -236,10 +224,17 @@ function Limits({ view, source }: { view: Overview; source: OverviewSource }) {
   const usage = source.account ? source.usage : null;
   const { outlook } = view;
   if (!usage && !outlook) return null;
-  const why = outlook && statusLine(t, i18n.language, outlook, 1, new Date(now)).why.join(" ");
+  const words = outlook && statusLine(t, i18n.language, outlook, 1, new Date(now));
   const name = outlook?.account ? accountName(t, outlook.account) : null;
   return (
-    <UsageBlock title={t("usageOverview.limits")} text={why} aside={usage && <PlanMeter usage={usage} text={text} />}>
+    <UsageBlock
+      title={t("usageOverview.limits")}
+      text={words?.why.join(" ")}
+      // At the limit, the line over the page says so and until when.
+      aside={
+        usage && <PlanMeter usage={usage} text={words?.short && words.at ? { ...text, limited: () => "" } : text} />
+      }
+    >
       {outlook && (
         <BurnChart
           outlook={outlook}
@@ -250,11 +245,19 @@ function Limits({ view, source }: { view: Overview; source: OverviewSource }) {
   );
 }
 
+const WAY_LABEL = {
+  agents: "usageOverview.by.agents",
+  departments: "team.view.sectors",
+  models: "usageOverview.by.models",
+  accounts: "usageOverview.by.accounts",
+} as const satisfies Record<UsageWay, string>;
+
 const DAYS_LABEL = {
   agents: "usageOverview.days.byAgent",
+  departments: "usageOverview.days.byDepartment",
   models: "usageOverview.days.label",
   accounts: "usageOverview.days.byAccount",
-} as const satisfies Record<UsageBy, string>;
+} as const satisfies Record<UsageWay, string>;
 
 /** The period: its number, its days and who used them, then its numbers, its hours and what the tokens were. */
 function Period({
@@ -272,19 +275,24 @@ function Period({
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const ways = useMemo(
-    () =>
-      (["agents", "models", "accounts"] as const).filter((by) =>
-        by === "agents" ? view.agents.length > 0 : by === "models" ? view.models.length > 0 : sources.length > 0,
-      ),
-    [view, sources],
-  );
-  const [picked, setBy] = useState<UsageBy>("agents");
+  const { org } = useOrg();
+  const groups = useAgentGroups(org.id).data;
+  const ways = useMemo(() => {
+    const has: Record<UsageWay, boolean> = {
+      agents: view.agents.length > 0,
+      // A department may hold only channels.
+      departments: !!groups?.some((g) => view.agents.some((a) => g.agentIds.includes(a.agentId))),
+      models: view.models.length > 0,
+      accounts: sources.length > 0,
+    };
+    return (["agents", "departments", "models", "accounts"] as const).filter((by) => has[by]);
+  }, [view, sources, groups]);
+  const [picked, setBy] = useState<UsageWay>("agents");
   const by = ways.includes(picked) ? picked : (ways[0] ?? "agents");
   const [over, setOver] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const [unit, setUnit] = useState(0);
-  const cuts = useMemo(() => usageCuts(t, locale, view, sources, by), [t, locale, view, sources, by]);
+  const cuts = useMemo(() => usageCuts(t, locale, view, sources, by, groups), [t, locale, view, sources, by, groups]);
   const tones = useCutTones(cuts);
   const cut = cuts.shown.find((c) => c.key === (over ?? pinned)) ?? null;
   const tone = cut && tones.alone(cut.key);
@@ -305,7 +313,7 @@ function Period({
               setPinned(null);
               setBy(next);
             }}
-            options={ways.map((value) => ({ value, label: t(`usageOverview.by.${value}`) }))}
+            options={ways.map((value) => ({ value, label: t(WAY_LABEL[value]) }))}
           />
         )}
         <DayChart

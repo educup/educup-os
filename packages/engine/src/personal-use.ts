@@ -3,6 +3,7 @@ import { getAgent } from "./agents";
 import { namesLabel, namesOf } from "./approvals";
 import { canTalkTo, speakerFor } from "./audience";
 import { accountablePerson, fedByWebhook, type RunAuthority, runChain, steeredByOthers } from "./authority";
+import { exposedToolName } from "./connectors/catalog";
 import { auditLabel } from "./connectors/personal";
 import { getMembership } from "./organizations";
 import { routineCreatorOf } from "./requester";
@@ -70,7 +71,7 @@ async function ownerOnlyUse(ctx: RunRef): Promise<{ person: string | null; joine
  * Whether someone else's words reached a run of the chain `runId` is the end of (an agent passing an ask on to another
  * carries it): written into one of its runs, or an answer to a question one of them asked.
  */
-async function othersSpoke(db: Database, orgId: string, personId: string, runId: string) {
+export async function othersSpoke(db: Database, orgId: string, personId: string, runId: string) {
   const runIds = (await runChain(db, orgId, runId))?.runIds ?? [runId];
   if (await steeredByOthers(db, orgId, personId, runIds)) return true;
   const [answered] = await db
@@ -118,7 +119,7 @@ export async function personalLostNote(ctx: RunRef, toolName: string): Promise<s
         isNull(schema.connectorConnections.revokedAt),
       ),
     );
-  const named = own.filter((c) => toolName.startsWith(`${c.prefix}_`));
+  const named = own.filter((c) => toolName.startsWith(exposedToolName(c.prefix, "")));
   if (named.length === 0) return null;
   const { joined } = await ownerOnlyUse(ctx);
   const hit = named.find((c) => c.ownerUserId === joined);

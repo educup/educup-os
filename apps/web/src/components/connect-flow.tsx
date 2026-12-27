@@ -48,11 +48,12 @@ export type FlowState =
       teamServer?: TeamServer;
       /** A package requires a separate personal sign-in for the agents named on its card. */
       initialAgentIds?: string[];
+      giveTo?: string[];
       dialog?: boolean;
       viaComputer?: boolean;
     }
   /** Connected: a notice says it (with "Ajustar") and the app's routine starts; nothing to press. */
-  | { step: "done"; item: ConnectedItem }
+  | { step: "done"; item: ConnectedItem; giveTo?: string[] }
   /** A connection's dialog (`page`: who uses it, or what they can do). */
   | { step: "open"; item: ConnectedItem; page?: "who" | "tools" };
 
@@ -105,7 +106,7 @@ export function useSignInLeftOffer(onChange: (flow: FlowState) => void) {
           def,
           url: access || !def ? left.serverUrl : undefined,
           viaComputer: true,
-          ...(access ? { personal: true, initialAgentIds: access.agentIds } : {}),
+          ...(access ? { personal: true, initialAgentIds: access.agentIds } : { giveTo: left.giveTo }),
         }),
     });
   };

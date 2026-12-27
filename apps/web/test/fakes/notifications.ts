@@ -32,8 +32,10 @@ const DEFAULT_PREFS: NoticePrefs = {
   mentionsAndRequestsOnly: false,
   categories: [
     { id: "waiting", on: true },
+    { id: "waitingEmail", on: true },
     { id: "replies", on: true },
     { id: "mentions", on: true },
+    { id: "agentMentions", on: true },
     { id: "threads", on: false },
     { id: "tasks", on: false },
     { id: "routines", on: true },

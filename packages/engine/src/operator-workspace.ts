@@ -15,6 +15,7 @@ import {
   sql,
 } from "@agenteschat/db";
 import { agentMailFor } from "./agent-mail/addresses";
+import { agentEmailHealth } from "./agent-mail/views";
 import { AUDIENCE_MODES, personalActivityVisibleSql } from "./audience";
 import { connectorKeyOf } from "./connector-usage";
 import { CUSTOM_PREFIX } from "./connectors/custom";
@@ -80,7 +81,8 @@ export async function agentMailCounts(db: Database, orgId: string) {
   const n = (where: SQL) => sql<number>`(count(*) filter (where ${where}))::int`;
   const { state, enabled, isCurrent } = agentAddresses;
   const items = agentMailItems;
-  const [[addresses], [emails]] = await Promise.all([
+  const sent = sql`${items.direction} = 'out' and ${items.state} in ('sent', 'delivered', 'bounced', 'complained')`;
+  const [[addresses], [emails], health] = await Promise.all([
     db
       .select({
         on: n(sql`${enabled} and ${state} = 'ready'`),
@@ -94,7 +96,8 @@ export async function agentMailCounts(db: Database, orgId: string) {
       .select({
         received: n(sql`${items.direction} = 'in'`),
         held: n(sql`${items.direction} = 'in' and ${items.state} = 'held'`),
-        sent: n(sql`${items.direction} = 'out' and ${items.state} in ('sent', 'delivered', 'bounced', 'complained')`),
+        sent: n(sent),
+        sent2Days: n(sql`${sent} and ${items.at} > now() - interval '2 days'`),
         bounced: n(sql`${items.direction} = 'out' and ${items.state} = 'bounced'`),
         complained: n(sql`${items.direction} = 'out' and ${items.state} = 'complained'`),
       })
@@ -106,9 +109,10 @@ export async function agentMailCounts(db: Database, orgId: string) {
           gt(items.at, sql`now() - make_interval(days => ${OPERATOR_AGENT_MAIL_DAYS})`),
         ),
       ),
+    agentEmailHealth(db, orgId),
   ]);
   if (!addresses || !emails) return null;
-  return { addresses, emails };
+  return { addresses, emails, health };
 }
 
 // ── Connections ──────────────────────────────────────────────────────────────

@@ -37,13 +37,13 @@ describe("Configurações › Você › Aprovações (ADR 0139)", () => {
     const nav = screen().getByRole("navigation", { name: "Seções das configurações" });
     // A tab of Sua conta: the list marks the entry, the strip the section.
     expect(within(nav).getByRole("link", { name: "Sua conta" }).getAttribute("aria-current")).toBe("page");
-    expect(screen().getByRole("tab", { name: "Aprovações" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen().getByRole("tab", { name: "Quem aprova por mim" }).getAttribute("aria-selected")).toBe("true");
     expect(section().getByRole("region", { name: "Quem aprova por mim" })).toBeTruthy();
     // No one yet: only the person to pick, and what never leaves you.
     expect(section().queryByRole("switch", { name: "Merge, deploy e outras ações de risco" })).toBeNull();
     expect(section().getByText(/Sempre com você: dinheiro/)).toBeTruthy();
 
-    await pick("Pessoa", joao(state));
+    await pick("Aprova por mim", joao(state));
     expect(last(state, "approvals.setCover")).toEqual([
       ORG_ID,
       { userId: "u-joao", mode: "while_out", risky: false, endsAt: null },
@@ -54,7 +54,7 @@ describe("Configurações › Você › Aprovações (ADR 0139)", () => {
     await pick("Quando", "Sempre");
     expect(last(state, "approvals.setCover")?.[1]).toMatchObject({ mode: "always", risky: true });
 
-    await pick("Pessoa", "Ninguém");
+    await pick("Aprova por mim", "Ninguém");
     expect(last(state, "approvals.endCover")).toEqual([ORG_ID, state.me?.user.id]);
   });
 

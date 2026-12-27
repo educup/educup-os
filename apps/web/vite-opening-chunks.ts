@@ -274,6 +274,12 @@ export function openingLayers(folder: string, whole: Graph): Map<string, string>
     ["chat-documents", "src/components/live/document/DocumentEditor.tsx"],
     ["chat-cards", "src/components/ActionCard.tsx"],
     ["chat-work", "src/components/agents/AgentSidebar.tsx", "src/components/missions/MissionHeader.tsx"],
+    [
+      "chat-messages",
+      "src/components/MessageMore.tsx",
+      "src/components/BackgroundWork.tsx",
+      "src/components/RequestCard.tsx",
+    ],
     ["chat-coding", "src/components/code/CodingThread.tsx", "src/components/code/CodingTaskCard.tsx"],
   ] as const) {
     const part = importsOf(paths.map(at), graph);

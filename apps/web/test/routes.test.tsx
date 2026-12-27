@@ -83,12 +83,12 @@ describe("route guards", () => {
     expect(router.state.location.search).toEqual({ tab: "settings", sec: "budget" });
   });
 
-  test("an email's Connect your AI: Início with the dialog open, and the address drops the request", async () => {
+  test("an email's Connect an AI: Início with the dialog open, and the address drops the request", async () => {
     const { router } = await renderApp(`/org/${ORG_ID}?connect=ai`, { api: createFakeApi() });
     await settle();
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/home`);
     // Nobody waits for one: it adds an AI.
-    expect(screen().getByRole("dialog", { name: "Adicionar IA" })).toBeTruthy();
+    expect(screen().getByRole("dialog", { name: "Conectar uma IA" })).toBeTruthy();
     expect(router.state.location.search).toEqual({});
   });
 

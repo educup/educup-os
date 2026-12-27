@@ -20,26 +20,27 @@
   gap: var(--space-4);
 }
 
-/* ── Stalled tasks: a count among the page's counts ──────────────────────── */
-/* In the count line's own muted words, its words underlined as a link's, which it is (it opens the stalled ones). */
-.issues-stalledcount {
+/* ── Stalled and idle tasks: counts among the page's counts ──────────────── */
+/* In the count line's own muted words, its words underlined as a link's, which it is (it opens the ones it counts). */
+.issues-countlink {
   white-space: nowrap;
 }
-.issues-stalledcount > span {
+.issues-countlink > span {
   text-decoration: underline;
   text-decoration-color: var(--stalled-line, var(--line2));
   text-underline-offset: 3px;
 }
-.issues-stalledcount:hover {
+.issues-countlink:hover,
+.issues-countlink[aria-pressed="true"] {
   --stalled-line: currentColor;
   color: var(--ink);
 }
 /* A finger's target past the line's own height, as the kit's link actions have. */
 @media (pointer: coarse) {
-  .issues-stalledcount {
+  .issues-countlink {
     position: relative;
   }
-  .issues-stalledcount::after {
+  .issues-countlink::after {
     content: "";
     position: absolute;
     inset: calc(-1 * var(--space-3)) 0;
@@ -221,6 +222,8 @@ html .issues-stalled__title:focus-visible:not([data-pointed]) {
 /* A sprint's days, its mark and its menu after its name: the menu's plate never makes its band taller. */
 .issues-sprintnote {
   display: inline-flex;
+  /* Place the complete sprint label on the next line when it no longer fits beside the dates. */
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   color: var(--muted);
@@ -1740,8 +1743,10 @@ html .issues-dest:focus-visible:not([data-pointed]) {
   overflow: hidden;
 }
 /* The face and Stop on the title's first line (`.ac-iconline`), when the title wraps too. */
+/* Stop goes under the words where it would squeeze them into a column beside the face. */
 .issue-work__head {
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 4px 10px;
 }
 .issue-work__tail {
   flex: none;
@@ -1750,7 +1755,7 @@ html .issues-dest:focus-visible:not([data-pointed]) {
   height: 22px;
 }
 .issue-work__text {
-  flex: 1;
+  flex: 1 1 170px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -1881,8 +1886,9 @@ html .issue-ask__other:focus-visible:not([data-pointed]) {
 .issue-event__who {
   color: var(--ink);
 }
+/* Its margins keep it from making the sentence's line taller, which would leave the row's icon above the words. */
 .issue-event__auto {
-  margin-left: 6px;
+  margin: -4px 0 -4px 6px;
   height: 18px;
   font-size: 10.5px;
 }
@@ -2458,27 +2464,33 @@ html .task-talk__summary:focus-visible:not([data-pointed]) {
   color: var(--ink);
   font-weight: 650;
 }
-.task-talk__open {
-  margin-left: auto;
-  color: var(--ink);
-  font-weight: 600;
+.task-talk {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
 }
-.task-talk__chev {
-  flex: none;
+.task-talk > .thread-panel__chat {
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
 }
-.task-talk__summary > span:only-of-type {
-  flex: 1;
+.task-talk__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 .task-talk__toggle .ac-countchip {
   margin-left: 2px;
 }
 /* A reply I haven't read in it: the label in ink and heavier, as an unread channel's name. A ghost button is already
    600 in the muted color, so weight alone would change nothing. */
-.task-talk__toggle[data-unread] {
+.task-talk__toggle[data-unread],
+.task-talk__tab[data-unread] {
   color: var(--ink);
   font-weight: 700;
 }
-/* Mentions of me not read there: the sidebar's red count (`.sidebar__unread`), on the button, a card and a row. */
+/* Mentions of me not read there: the sidebar's red count (`.sidebar__unread`), on the tab, a card and a row. */
 .task-talk__mentions {
   flex: none;
   min-width: 18px;
@@ -2490,28 +2502,33 @@ html .task-talk__summary:focus-visible:not([data-pointed]) {
   font-weight: 700;
   font-variant-numeric: normal;
 }
-/* The task's own page with its conversation: the details and the thread panel side by side. */
 .issue-page__bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
+.issue-page__bar > .issue-page__back {
+  align-self: center;
+}
 .issue-page__tools {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-/* "Tasks" and "Conversation" sit a step above the details, never on the fields card. */
+/* "Tasks" sits a step above the details, never on the fields card. */
 .issue-page__main {
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-width: 0;
 }
-.ac-details__side > .thread-panel__chat {
-  flex: 1 1 auto;
+/* On its conversation the page is as tall as the screen, as a channel is: its messages scroll, not the page. */
+.page:has(.issue-details--talk) {
   height: 100%;
+}
+.page:has(.issue-details--talk) > .issue-page__main {
+  flex: 1 1 auto;
   min-height: 0;
 }
 .issue-subl {
@@ -2709,4 +2726,15 @@ html .task-talk__summary:focus-visible:not([data-pointed]) {
   padding: 0;
   color: var(--muted);
   list-style: none;
+}
+
+.issue-handoffs .issue-subl li a > :first-child {
+  align-self: flex-start;
+}
+.issue-handoffs .issue-work__text small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }

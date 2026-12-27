@@ -23,7 +23,7 @@ export function composerFileCards(
       progress={f.progress}
       statusLabel={
         f.status === "uploading"
-          ? t(f.waiting ? "channel.sendingOffline" : "channel.fileUploading")
+          ? t(f.ref ? "common.loading" : f.waiting ? "channel.sendingOffline" : "channel.fileUploading")
           : f.status === "failed"
             ? t("channel.fileNotSent")
             : undefined

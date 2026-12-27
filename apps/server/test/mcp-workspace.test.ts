@@ -189,6 +189,91 @@ test("knowledge: wiki rename, restore and audience; skill lock, delete and resto
   expect((await api(owner)(`/artifacts/${fileId}`)).status).toBe(404);
 }, 30_000);
 
+test("the links of a file, a task, the Vault and a wiki page open the app's own pages", async () => {
+  const { app, orgId } = await start();
+  const bearer = app.access;
+  const at = (url: unknown) => {
+    const u = new URL(String(url));
+    return u.pathname + u.search;
+  };
+  const text = Buffer.from("one\n  two\n").toString("base64");
+  const file = await act(
+    bearer,
+    "knowledge",
+    "file_upload",
+    { name: "notes.txt", base64: text, mime: "text/plain" },
+    { idempotency_key: "link-file" },
+  );
+  expect(at(file.data.url)).toBe(`/org/${orgId}/drive?artifact=${file.data.id}`);
+  const read1 = await read(bearer, "file", { id: file.data.id });
+  expect(at(read1.url)).toBe(at(file.data.url));
+  const task = await act(bearer, "work", "create", { title: "Water the plants" }, { idempotency_key: "link-task" });
+  expect(at(task.data.url)).toBe(`/org/${orgId}/issues/${task.data.number}`);
+  const vault = (await callTool(t, bearer, "read_vault", { what: "items" })).structuredContent as { url: string };
+  expect(at(vault.url)).toBe(`/org/${orgId}/settings/vault`);
+  const page = (await callTool(t, bearer, "create_wiki_page", { title: "Onboarding", body: "Day one." }))
+    .structuredContent as { url: string };
+  expect(at(page.url)).toBe(`/org/${orgId}/wiki/onboarding`);
+}, 30_000);
+
+test("a long file is read in parts: each says how much is left and where to go on", async () => {
+  const { app } = await start();
+  const bearer = app.access;
+  const lines = Array.from({ length: 9_000 }, (_, i) => `Line ${i}.`).join("\n\n");
+  const made = await act(
+    bearer,
+    "knowledge",
+    "file_create",
+    { title: "Long", text: lines },
+    { idempotency_key: "long-1" },
+  );
+  expect(made.data.content.markdown.truncated).toBe(true);
+  let whole = "";
+  let cursor: string | undefined;
+  do {
+    const part = await read(bearer, "file", { id: made.data.id, ...(cursor ? { cursor } : {}) });
+    const { untrusted_text, truncated } = part.file.content.markdown;
+    whole += untrusted_text;
+    expect(truncated === true).toBe(part.next_cursor !== undefined);
+    cursor = part.next_cursor;
+  } while (cursor);
+  expect(whole).toBe(lines);
+}, 30_000);
+
+test("a person's use as an app reads it: a real charge has an amount, a plan's use only its part", async () => {
+  const { app, orgId, agentId } = await start();
+  const [owner] = await t.db
+    .select()
+    .from(schema.organizationMembers)
+    .where(eq(schema.organizationMembers.orgId, orgId));
+  const spend = (billedTo: string, costNanoUsd: number) =>
+    t.db.insert(schema.usageRecords).values({
+      orgId,
+      agentId,
+      personId: owner?.userId,
+      billedTo,
+      provider: "anthropic",
+      model: "claude-sonnet-5-5",
+      requestedModel: "claude-sonnet-5-5",
+      inputTokens: 1_000_000,
+      outputTokens: 0,
+      costNanoUsd,
+    });
+  await spend("org", 2e9);
+  const person = async () => {
+    const { person_usage: usage } = await read(app.access, "person_usage");
+    expect(usage).not.toHaveProperty("totalUsd");
+    expect(usage.totalPaidUsd).toBe(2);
+    return usage.people[0];
+  };
+  expect(await person()).toMatchObject({ costUsd: 2, paidUsd: 2 });
+  await spend("plan", 0);
+  const mixed = await person();
+  expect(mixed).toMatchObject({ paidUsd: 2, percentOfTotal: 100 });
+  expect(mixed).not.toHaveProperty("costUsd");
+  expect(mixed).not.toHaveProperty("monthUsd");
+});
+
 test("administration: roles with the app's own refusals, invitations by email, usage limits", async () => {
   const { app, api, owner, orgId } = await start();
   const bearer = app.access;
@@ -512,3 +597,30 @@ async function addPrivateEvent(orgId: string) {
     .returning();
   return row?.id ?? "";
 }
+
+test("the audit read and its route leave a computer's details out for who holds only view_audit", async () => {
+  const { owner, app, api, orgId } = await start();
+  const lia = await joinByInvitation(t, owner, orgId, "lia@example.com");
+  const { members } = (await (await api(owner)("/members")).json()) as { members: { userId: string; email: string }[] };
+  const liaId = members.find((m) => m.email === "lia@example.com")?.userId;
+  const { id: role } = (await (
+    await api(owner)("/roles", { json: { name: "Auditors", permissions: ["view_audit"] } })
+  ).json()) as { id: string };
+  expect((await api(owner)(`/members/${liaId}/roles`, { method: "PUT", json: { roleIds: [role] } })).status).toBe(200);
+  await pairComputer(
+    t,
+    api(owner),
+    { hostname: "ana-box", os: "linux", arch: "x64", version: "0.1.0" },
+    { name: "Build server", ip: "203.0.113.44" },
+  );
+  const liaApp = await connectApp(t, lia, orgId, { access: "read", scope: "read" });
+
+  const connected = (json: Json) =>
+    (json.audit ?? json).rows.find((r: Json) => r.action === "machine.connected").details;
+  const theirs = { name: "Build server" };
+  const full = { ...theirs, hostname: "ana-box", os: "linux", arch: "x64", ip: "203.0.113.44" };
+  expect(connected(await (await api(owner)("/audit")).json())).toEqual(full);
+  expect(connected(await (await api(lia)("/audit")).json())).toEqual(theirs);
+  expect(connected(await read(app.access, "audit"))).toEqual(full);
+  expect(connected(await read(liaApp.access, "audit"))).toEqual(theirs);
+});

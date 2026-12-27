@@ -71,7 +71,7 @@ test("a connected app says when it was last used as time goes by", async () => {
   fakeAppsOf.get(api)?.connect({ name: "Claude", connectedAt: at, lastUsedAt: at });
   await renderApp(`/org/${ORG_ID}/settings/apps`, { api });
   await settle(6);
-  const facts = () => screen().getByText("Claude", { selector: ".app-row__name" }).closest(".app-row")?.textContent;
+  const facts = () => screen().getByText("Claude", { selector: ".app-row__name" }).closest(".ac-mediarow")?.textContent;
   expect(facts()).toContain("agora");
   await away(5 * MINUTE + 1000);
   await waitFor(() => expect(facts()).toContain("Usado há 5 min"));

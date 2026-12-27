@@ -83,7 +83,7 @@ export function ActivitySummary({
         {first ? (
           <Button
             variant="primary"
-            label={t("notifications.brief.review", { count: brief.pending })}
+            label={t("notifications.brief.review")}
             onPress={() => visit(() => onSelect(first))}
           />
         ) : (

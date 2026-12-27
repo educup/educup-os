@@ -1,6 +1,6 @@
 import type { PlanUsage } from "@agenteschat/adapters";
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
-import { NEXT_ACCOUNT_KINDS, OWN_SIGN_IN } from "@agenteschat/providers/plans";
+import { NEXT_ACCOUNT_KINDS, nextAccountKinds, OWN_SIGN_IN } from "@agenteschat/providers/plans";
 import type { Agent } from "./agents";
 import { movableKindSql } from "./ai-accounts/chain";
 import { accountsServing } from "./ai-accounts/serves";
@@ -9,7 +9,7 @@ import { planLimitOf } from "./brains/select";
 import { type BrainKind, isComputerBrain } from "./brains/types";
 import { shareOrgRead } from "./cache";
 import { canReadPlanQuota, loadPrivatePlanQuotas, ownPlanLogin } from "./personal-agents/plan-quotas";
-import { isRightHand, RIGHT_HAND } from "./right-hand";
+import { isRightHand, RIGHT_HAND, rightHandPerson, rightHandStandIn, thinkingAgent } from "./right-hand";
 import { runState } from "./run-state";
 import { monthStartUtc, orgDefaultAgentBudget } from "./usage";
 import { nextMonthStart, paysExtraUsage, usageWaitKey, wakeLimitWaitsElsewhere } from "./usage-pause";
@@ -141,7 +141,8 @@ export async function officeOf(
     let room = false;
     let protectedFallback = false;
     for (const r of next) {
-      if (r.machineId !== own.machineId || r.kind !== own.kind || r.id === own.id) continue;
+      if (r.machineId !== own.machineId || r.id === own.id) continue;
+      if (!nextAccountKinds(own.kind).includes(r.kind)) continue;
       if (!serving.get(a.ownerUserId ?? null)?.has(r.id)) continue;
       if (
         options.quotaViewer !== undefined &&
@@ -152,7 +153,7 @@ export async function officeOf(
       }
       const limit = planLimitOf(
         own.machineId,
-        brainOf(a.brain),
+        r.kind === own.kind ? brainOf(a.brain) : (r.kind as BrainKind),
         r.id,
         r.usage as PlanUsage | null,
         ms,
@@ -183,7 +184,7 @@ const movesOn = (a: OutOfOfficeAgent, own: AccountUsage) =>
   Boolean(a.ownerUserId) &&
   !isRightHand(a);
 
-/** The shared signed-in CLI accounts on the computers and kinds of `chained` (whom each serves is `accountsServing`'s). */
+/** The shared signed-in CLI accounts on the computers of `chained` (whom each serves is `accountsServing`'s). */
 function nextAccounts(db: Database, orgId: string, chained: { own: AccountUsage }[]) {
   const { machineAccounts } = schema;
   return db
@@ -201,7 +202,6 @@ function nextAccounts(db: Database, orgId: string, chained: { own: AccountUsage 
       and(
         eq(machineAccounts.orgId, orgId),
         inArray(machineAccounts.machineId, [...new Set(chained.map((c) => c.own.machineId))]),
-        inArray(machineAccounts.kind, [...new Set(chained.map((c) => c.own.kind))]),
         eq(machineAccounts.status, "active"),
         eq(machineAccounts.shared, true),
         movableKindSql,
@@ -305,9 +305,17 @@ export async function outOfOfficeIds(
  * The minute's look (`planRechecks`): an agent with runs (people's conversations, routines) parked on one sign-in's
  * limit while the readings give it room on another (`officeOf`) has them go on there now (`wakeLimitWaitsElsewhere`),
  * instead of at the old sign-in's reset, days away maybe. A turn of the agent going through elsewhere wakes them too (the executor).
+ * Each parked run of the right hand looks for the person it answers: a plan that would stand in for it now.
  */
 export async function wakeParkedWithRoom(db: Database, now = Date.now()): Promise<string[]> {
   const { agents, agentRuns } = schema;
+  const parkedOnLimit = and(
+    eq(agentRuns.status, "waiting_input"),
+    isNull(agentRuns.workId),
+    sql`${runState}->'waitingForBrain'->>'code' = 'plan_limit'`,
+    sql`not (${runState}->'waitingForBrain' ? 'scope')`,
+    isNull(agents.archivedAt),
+  );
   const parked = await db
     .selectDistinct({
       id: agents.id,
@@ -326,15 +334,7 @@ export async function wakeParkedWithRoom(db: Database, now = Date.now()): Promis
     .from(agentRuns)
     .innerJoin(agents, eq(agents.id, agentRuns.agentId))
     .where(
-      and(
-        eq(agentRuns.status, "waiting_input"),
-        isNull(agentRuns.workId),
-        sql`${runState}->'waitingForBrain'->>'code' = 'plan_limit'`,
-        sql`not (${runState}->'waitingForBrain' ? 'scope')`,
-        isNull(agents.archivedAt),
-        eq(agents.brainAccountPinned, false),
-        sql`${agents.builtin} is distinct from ${RIGHT_HAND}`,
-      ),
+      and(parkedOnLimit, eq(agents.brainAccountPinned, false), sql`${agents.builtin} is distinct from ${RIGHT_HAND}`),
     )
     .limit(200);
   const woken: string[] = [];
@@ -348,6 +348,24 @@ export async function wakeParkedWithRoom(db: Database, now = Date.now()): Promis
     for (const [agentId, key] of roomOn) {
       woken.push(...(await wakeLimitWaitsElsewhere(db, orgId, agentId, key, { now, skipWork: true })));
     }
+  }
+  const rightHands = await db
+    .select({
+      agent: agents,
+      run: { id: agentRuns.id, orgId: agentRuns.orgId, triggerMessageId: agentRuns.triggerMessageId },
+    })
+    .from(agentRuns)
+    .innerJoin(agents, eq(agents.id, agentRuns.agentId))
+    .where(and(parkedOnLimit, eq(agents.builtin, RIGHT_HAND)))
+    .limit(200);
+  for (const { agent, run } of rightHands) {
+    const person = await rightHandPerson(db, agent, run);
+    const to = await rightHandStandIn({ db }, await thinkingAgent(db, agent, person), person, "plan_limit");
+    if (!to?.machineId || !to.brainAccountId) continue;
+    const room = planKey(to.machineId, brainOf(to.brain), to.brainAccountId);
+    woken.push(
+      ...(await wakeLimitWaitsElsewhere(db, run.orgId, agent.id, room, { now, skipWork: true, runId: run.id })),
+    );
   }
   return woken;
 }

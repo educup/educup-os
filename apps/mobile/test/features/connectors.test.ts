@@ -12,7 +12,7 @@ import {
 } from "@agenteschat/client";
 import { brandLook } from "@agenteschat/client/lib/brand-look";
 import { connectedItems } from "@agenteschat/client/lib/connected";
-import { isServerUrl } from "@agenteschat/client/lib/custom-tools";
+import { isServerUrl, ownServerUrl } from "@agenteschat/client/lib/custom-tools";
 import { knownErrorText, oauthReturnText } from "@agenteschat/client/lib/errors";
 import {
   appAccountsText,
@@ -59,6 +59,7 @@ import {
   suggestionsOf,
   tileConnected,
 } from "../../src/features/connectors/logic";
+import { connectorsHref } from "../../src/features/connectors/nav";
 import { translator } from "./fixtures";
 
 const def = (id: string, over: Partial<ConnectorDef> = {}): ConnectorDef => ({
@@ -425,6 +426,30 @@ describe("connectors gallery", () => {
     expect(connectHow(def("linear", { kind: "remote_mcp" }))).toBe("signIn");
   });
 
+  test("Executor on the phone: found as a gateway, its plain lines, one click or an address of one's own", async () => {
+    const pt = await translator("pt-BR");
+    const executor = def("executor", {
+      label: "Executor",
+      kind: "remote_mcp",
+      category: "dev",
+      description: "Your MCP servers and APIs in Executor, through one connection.",
+      serverUrl: "https://mcp.executor.sh/mcp",
+      auth: ["oauth", "api_key"],
+      address: "optional",
+    });
+    expect(ids(searchStore(pt, existsIn(pt), rows([def("github"), executor]), "gateway"))).toEqual(["executor"]);
+    const tr = pt as unknown as (k: string) => string;
+    const exists = (k: string) => tr(k) !== k;
+    expect(capabilityLines(tr, exists, executor, () => "", "risky")).toEqual([
+      { text: "Achar e ler as ferramentas dos seus apps lá", asks: false },
+      { text: "Chamar essas ferramentas e rodar código com elas", asks: false },
+      { text: "Por padrão, rodar ferramentas e código pede sua aprovação", asks: true, said: true },
+    ]);
+    expect(connectHow(executor)).toBe("signIn");
+    expect(ownServerUrl(executor.serverUrl, "https://executor.example.com")).toBe("https://executor.example.com/mcp");
+    expect(tr("connectFlow.ownAddress.label")).toBe("Seu próprio endereço");
+  });
+
   test("what agents could do: our plain lines when we have them (ask last), else the scopes", () => {
     const words: Record<string, string> = {
       "connectors.can.github.1": "Ler código",
@@ -464,7 +489,7 @@ describe("connectors gallery", () => {
     expect(capabilityLines(tr, exists, mailchimp, () => "")).toEqual([
       { text: "Ver públicos, campanhas e resultados", asks: false },
       { text: "Criar segmentos e rascunhos de campanha", asks: false },
-      { text: "Emails de teste e agendamentos pedem sua aprovação", asks: true, said: true },
+      { text: "E-mails de teste e agendamentos pedem sua aprovação", asks: true, said: true },
     ]);
     expect(capabilityLines(tr, exists, ramp, () => "").map((l) => l.text)).toEqual([
       "Ver gastos, recibos e contas a pagar",
@@ -869,6 +894,12 @@ describe("a service's own page", () => {
     const vendor = def("notion", { kind: "remote_mcp", serverUrl: "https://mcp.notion.example/mcp" });
     expect(serviceFacts(vendor)).toEqual({ tools: null, asks: 0, how: "signIn", host: "mcp.notion.example" });
     expect(serviceFacts(def("keyonly", { auth: ["api_key"], oauthConfigured: false })).how).toBe("key");
+  });
+
+  test("its address with what it was given, encoded, and nothing left empty", () => {
+    expect(connectorsHref("")).toBe("/connectors");
+    expect(connectorsHref("/category", { c: "dev", personal: undefined })).toBe("/connectors/category?c=dev");
+    expect(connectorsHref("/tools", { id: "c 1" })).toBe("/connectors/tools?id=c%201");
   });
 });
 

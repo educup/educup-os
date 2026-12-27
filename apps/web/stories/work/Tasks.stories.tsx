@@ -451,7 +451,7 @@ const stalledWork: Parameters<typeof screen>[1] = {
 export const Stalled: StoryObj = screen(path, {
   ...stalledWork,
   play: async () => {
-    await expect(await onPage(".issues-stalledcount")).toBeVisible();
+    await expect(await onPage(".issues-countlink")).toBeVisible();
   },
 });
 
@@ -459,7 +459,7 @@ export const Stalled: StoryObj = screen(path, {
 export const StalledOpen: StoryObj = screen(path, {
   ...stalledWork,
   play: async () => {
-    await userEvent.click(await onPage(".issues-stalledcount"));
+    await userEvent.click(await onPage(".issues-countlink"));
     await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
   },
 });

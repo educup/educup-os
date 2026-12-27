@@ -47,7 +47,7 @@ export function pageLocale(c: Context): AppLocale {
     : (requestLocale(c.req.header("accept-language")) ?? DEFAULT_LOCALE);
 }
 
-const escapeHtml = (s: string) =>
+export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch] ?? ch);
 
 const LOGO = `<span class="logo">${vilinSvg.replace("<svg ", '<svg aria-hidden="true" ')}${escapeHtml(brand.name)}</span>`;

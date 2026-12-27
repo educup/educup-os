@@ -44,7 +44,7 @@
     box-shadow: none;
   }
   .shell__work > .outages,
-  .shell__notices > .ac-morph__in > .outages {
+  .shell__notices-list > .outages {
     margin-bottom: 0;
     border-radius: 0;
     box-shadow: none;
@@ -228,6 +228,7 @@
   }
   .channel__messages .ac-msg {
     --msg-inline: 12px;
+    --reply-gap: 10px;
     column-gap: 10px;
   }
   /* A mention of me, and the row a long press opened its menu for: the plate stands 6 off the screen's edges, as on the
@@ -294,13 +295,6 @@
   }
   .tabs-bar .ac-toolbar {
     flex: 1 1 100%;
-  }
-}
-
-/* Centered card pages on a phone (invite, onboarding) */
-@media (max-width: 640px) {
-  .center {
-    padding: calc(env(safe-area-inset-top, 0px) + 24px) 16px calc(env(safe-area-inset-bottom, 0px) + 32px);
   }
 }
 
@@ -515,9 +509,6 @@
   }
 }
 @container agp-side (max-width: 640px) {
-  .level-row__below {
-    padding-left: 0;
-  }
   /* The tile above its card, the role's field the rest of its line and its list as wide as it (layout.css). */
   .agp-id {
     flex-direction: column;

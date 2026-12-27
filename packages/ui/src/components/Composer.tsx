@@ -19,6 +19,7 @@ import { searchEmoji } from "../emoji-data";
 import { EDGE_ROOM, placeOverSelection } from "../floating";
 import {
   applyFormat,
+  continueList,
   FORMAT_KINDS,
   type FormatKind,
   formatShortcut,
@@ -31,7 +32,7 @@ import { lookOnce, watchSize } from "../hooks/sizeWatch";
 import { useScrollSides } from "../hooks/useScrollSides";
 import { Icon, type IconName } from "../icons/Icon";
 import { selectionRect } from "../selection-rect";
-import { dragsFiles, pastedFiles, transferFiles } from "../transfer";
+import { type DroppedFolder, dragsFiles, pastedFiles, takeDrop } from "../transfer";
 import { typeInto } from "../type-into";
 import { wordsWidth } from "../words-width";
 import { Button } from "./Button";
@@ -115,6 +116,8 @@ export interface ComposerWorking {
   /** The stop button's tooltip ("Parar o Theo · Esc"). */
   stopText?: ReactNode;
   onStop: () => void;
+  /** Asked before Esc stops it (the button never asks): false, not yet. Without it, Esc stops right away. */
+  confirmEsc?: () => boolean;
 }
 
 /**
@@ -217,8 +220,11 @@ export interface ComposerProps {
    */
   pickerTabs?: PickerTab[];
   pickerLabels?: { dialog: string; tabs: string };
-  /** Files picked with the attach button (when there is no `onAttach`), dropped on the box or pasted. */
-  onFiles?: (files: File[]) => void;
+  /**
+   * Files picked with the attach button (when there is no `onAttach`), dropped on the box or pasted. `folder`: they are
+   * what a dropped folder holds, none when it is empty or couldn't be read.
+   */
+  onFiles?: (files: File[], folder?: DroppedFolder) => void;
   /** A host that can recover missing files may claim the original paste. */
   onPasteMissingFiles?: (event: globalThis.ClipboardEvent) => boolean;
   /** Inside the card, above the text (e.g. "Respondendo a Ana" with the quoted line). */
@@ -995,11 +1001,19 @@ export function Composer({
       setAsking(true);
       return;
     }
-    // Esc in an empty box while an agent works: stop it right away.
+    // Esc in an empty box while an agent works stops it. A held key repeats: it is one press.
     if (e.key === "Escape" && stopMode) {
       e.preventDefault();
       e.stopPropagation();
-      stop();
+      if (!e.repeat && (working?.confirmEsc?.() ?? true)) stop();
+      return;
+    }
+    if (e.key === "Enter" && (e.shiftKey || onScreenKeyboard()) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const next = continueList(value, e.currentTarget.selectionStart, e.currentTarget.selectionEnd);
+      if (next) {
+        e.preventDefault();
+        edit(next);
+      }
       return;
     }
     // On-screen keyboards: Enter is a new line; the send button sends.
@@ -1317,8 +1331,7 @@ export function Composer({
                   if (!hasFiles(e)) return;
                   // Taken even when it can't be used: left alone, the browser opens the file in place of the app.
                   e.preventDefault();
-                  const dropped = transferFiles(e.dataTransfer);
-                  if (dropped.length > 0 && !disabled) onFiles(dropped);
+                  if (!disabled) takeDrop(e.dataTransfer, onFiles);
                 }
               : undefined
           }

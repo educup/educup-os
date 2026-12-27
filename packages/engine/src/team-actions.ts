@@ -17,7 +17,8 @@ import {
 import { personalActivityVisibleSql } from "./audience";
 import { caches } from "./cache";
 import { personalAgentOwners } from "./personal-agents/activity";
-import { agentSearchChannels, enqueueIndex, registerDocumentBuilder, registerReindexSource } from "./search";
+import { agentSearchChannels, enqueueIndex } from "./search";
+import { registerDocumentBuilder, registerReindexSource } from "./search-builders";
 import { maskCredentials } from "./tool-detail";
 import { opensPullRequest, toolKind } from "./tools/run-policy";
 import type { ToolDefinition } from "./tools/types";
@@ -561,9 +562,10 @@ export async function linkRunChecks(db: Executor, orgId: string, ids: string[], 
 // ── Search ────────────────────────────────────────────────────────────────
 
 registerDocumentBuilder("action", async (db, orgId, id) => {
-  const [a] = await db
-    .select()
+  const [row] = await db
+    .select({ a: teamActions, channel: { id: channels.id, deletedAt: channels.deletedAt } })
     .from(teamActions)
+    .innerJoin(channels, eq(channels.id, teamActions.channelId))
     .where(
       and(
         eq(teamActions.orgId, orgId),
@@ -571,14 +573,15 @@ registerDocumentBuilder("action", async (db, orgId, id) => {
         personalActivityVisibleSql(orgId, sql`${teamActions.agentId}`, null),
       ),
     );
-  // No channel = nobody's to read (an empty list would mean the whole org).
-  if (!a?.channelId) return null;
+  // No channel, or a deleted one = nobody's to read (an empty list would mean the whole org).
+  if (!row || row.channel.deletedAt) return null;
+  const { a, channel } = row;
   return {
     orgId,
     kind: "action",
     sourceId: a.id,
     modelAgentId: a.agentId,
-    channelIds: [a.channelId],
+    channelIds: [channel.id],
     title: a.tool,
     body: [a.summary, ...a.targets.map(shownTarget)].join("\n"),
     createdAt: a.createdAt,

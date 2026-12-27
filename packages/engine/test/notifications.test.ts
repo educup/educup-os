@@ -208,6 +208,23 @@ test("someone in a live call gets what isn't about it quietly: in Activity, with
   });
   expect(events.filter((e) => e.type === "notification.upserted").map((e) => e.alert)).toEqual([false, true, true]);
   expect(await pushes()).toBe(2);
+  // Held for a plan's reset, a push goes long after the call.
+  await notify(deps(), {
+    orgId: f.org.id,
+    userIds: [bia.id],
+    kind: "routine_waiting_plan",
+    groupKey: "quiet:plan",
+    actor: { type: "agent", id: f.agent.id },
+    source: {},
+    latest: { resetsAt: new Date(Date.now() + 3600_000).toISOString(), routineIds: ["deploys"] },
+  });
+  expect(events.filter((e) => e.type === "notification.upserted").map((e) => e.alert)).toEqual([
+    false,
+    true,
+    true,
+    false,
+  ]);
+  expect(await pushes()).toBe(3);
   // Out of the call, the next one rings and pushes again.
   await f.db.update(schema.callParticipants).set({ state: "left" }).where(eq(schema.callParticipants.callId, call.id));
   await notice("after");
@@ -215,9 +232,10 @@ test("someone in a live call gets what isn't about it quietly: in Activity, with
     false,
     true,
     true,
+    false,
     true,
   ]);
-  expect(await pushes()).toBeGreaterThan(0);
+  expect(await pushes()).toBe(4);
 });
 
 test("an agent's answer reaches the person who asked, merged per conversation; reading it there resolves it", async () => {
@@ -695,6 +713,17 @@ test("a merged request-to-join notice keeps the first two names, each once, and 
     });
   const [row] = (await inbox(f.owner.id)).items;
   expect([row?.count, row?.latest]).toEqual([4, { title: "Carla Dias", names: ["Ana Souza", "Bruno Lima"] }]);
+});
+
+test("mail incidents and unanswered conversations are direct notices for their recipient", async () => {
+  f = await setup();
+  const { bia } = await people();
+  const kinds = ["mail_paused", "mail_domain", "mail_unanswered"] as const;
+  for (const kind of kinds)
+    await notify(deps(), { orgId: f.org.id, userIds: [bia.id], kind, groupKey: kind + ":fixture", source: {} });
+  expect((await inbox(bia.id, "forYou")).items.map((row) => row.kind).sort()).toEqual([...kinds].sort());
+  expect((await inbox(bia.id, "following")).items).toHaveLength(0);
+  expect((await inbox(f.owner.id, "forYou")).items).toHaveLength(0);
 });
 
 test("snoozed notifications leave the inbox and come back on top when their time comes", async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { createFakeMillionSend } from "@agenteschat/adapters";
+import { createFakeMillionSend, orgTopic } from "@agenteschat/adapters";
 import { and, countQueries, eq, inArray, isNull, rowsOf, schema, sql, tracingLogger } from "@agenteschat/db";
 import { issuedBy } from "@agenteschat/db/testing";
 import {
@@ -16,11 +16,13 @@ import {
   deleteAgent,
   drainOutbox,
   fromNames,
+  getAgentEmail,
   giveAddress,
   INBOXES_PER_TURN,
   indexSource,
   insertMessage,
   LONG_JOB_KINDS,
+  listMemberships,
   mailRoomKey,
   purgeWorkspace,
   requestReset,
@@ -64,6 +66,13 @@ const make = (name: string, more: { handle?: string; email?: boolean } = {}, org
   createAgent(f.db, by, orgId, { name, handle: name.toLowerCase(), ...more }, MODEL);
 const address = async (agentId: string) => (await currentAddress(f.db, agentId))?.address ?? null;
 const drain = (now?: Date) => drainOutbox(f.db, f.handlers, { now });
+/** Everything the workspace's open apps hear from now on. */
+function listenOrg() {
+  const heard: unknown[] = [];
+  f.pubsub.subscribe(orgTopic(f.org.id), (e) => heard.push(e));
+  return heard;
+}
+const AGENTS_CHANGED = { type: "org.broadcast", event: { type: "agents.changed" } };
 const inboxes = () => [...ms.inboxes.values()].map((i) => i.address).sort();
 const jobs = (kind: string) => f.db.select().from(outbox).where(eq(outbox.kind, kind));
 const remove = (agentId: string) => deleteAgent({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, agentId);
@@ -297,9 +306,12 @@ describe("making the inbox", () => {
     const ada = await make("Ada");
     expect(await currentAddress(f.db, ada.id)).toMatchObject({ state: "creating", enabled: true, inboxId: null });
     expect(ms.calls).toEqual([]);
+    const heard = listenOrg();
     await drain();
     expect(await currentAddress(f.db, ada.id)).toMatchObject({ state: "ready", enabled: true });
     expect(inboxes()).toEqual(["ada@acme.agents.example.com"]);
+    // The apps show its address where they said it was on its way.
+    expect(heard).toContainEqual(expect.objectContaining(AGENTS_CHANGED));
   });
 
   test("the provider being down never keeps an agent from being made; the sweep asks again until it answers", async () => {
@@ -335,8 +347,10 @@ describe("making the inbox", () => {
     await world();
     ms.next("POST /inboxes", { status: 403, name: "validation_error" });
     const ada = await make("Ada");
+    const heard = listenOrg();
     await drain();
     expect((await currentAddress(f.db, ada.id))?.state).toBe("failed");
+    expect(heard).toContainEqual(expect.objectContaining(AGENTS_CHANGED));
     expect((await setAddressEnabled(f.db, ada, true))?.state).toBe("creating");
     await drain();
     expect((await currentAddress(f.db, ada.id))?.state).toBe("ready");
@@ -579,6 +593,9 @@ describe("the end of an agent or a workspace", () => {
       agentId: ada.id,
       direction: "out",
       state: "sending",
+      fromAddress: "ada@acme.agents.example.com",
+      draftId: "draft",
+      flags: ["to_outsider:rui@example.net"],
       text,
       at: new Date(),
     });
@@ -592,6 +609,7 @@ describe("the end of an agent or a workspace", () => {
     ]);
     for (const item of kept) {
       expect(item).toMatchObject({ threadId: null, addressId: null, text: null, subject: null, fromName: null });
+      expect(item).toMatchObject({ fromAddress: null, draftId: null, replyTo: [], attachments: [], flags: [] });
       expect(item.toAddresses).toEqual([]);
     }
     await drain();
@@ -722,6 +740,39 @@ describe("the backfill", () => {
     expect(await turn()).toBe(0);
     expect(await turn()).toBe(0);
     expect(await currentAddress(f.db, archived?.id ?? "")).toBeNull();
+  });
+
+  test("told to give none by themselves, agents wait for it, and a person's choice still holds", async () => {
+    await world();
+    const kept = await make("Kept");
+    await drain();
+    setAgentMailServer(ms.mail, null, null, false);
+    const waits = await make("Waits");
+    const off = await make("Off", { email: false });
+    const asked = await make("Asked", { email: true });
+    const turn = createAgentMailSweep(f.db);
+    expect(await turn()).toBe(0);
+    expect(await address(waits.id)).toBeNull();
+    expect(await address(f.agent.id)).toBeNull();
+    const read = (id: string) => getAgentEmail(f.db, f.owner.id, f.org.id, id);
+    expect(await read(waits.id)).toMatchObject({ address: null, enabled: false, state: "off" });
+    // What was there goes on, one a person asks for is made, and "Create agent" doesn't promise any.
+    await setAddressEnabled(f.db, f.agent, true);
+    await drain();
+    const have = ["asked", "dev", "kept"].map((name) => `${name}@acme.agents.example.com`);
+    expect(inboxes()).toEqual(have);
+    expect(await read(kept.id)).toMatchObject({ enabled: true, state: "on" });
+    const promised = async () => (await listMemberships(f.db, f.owner.id))[0]?.agentMail?.newAgents;
+    expect(await promised()).toBe(false);
+
+    setAgentMailServer(ms.mail);
+    expect(await read(waits.id)).toMatchObject({ enabled: true, state: "creating" });
+    expect(await promised()).toBe(true);
+    expect(await turn()).toBe(1);
+    await drain();
+    expect(inboxes()).toEqual([...have, "waits@acme.agents.example.com"]);
+    expect((await currentAddress(f.db, off.id))?.enabled).toBe(false);
+    expect((await currentAddress(f.db, asked.id))?.enabled).toBe(true);
   });
 
   test("not in a workspace being deleted, reset or held, nor twice for one agent", async () => {

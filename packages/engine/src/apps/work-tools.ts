@@ -2,7 +2,13 @@ import { LOCATION_MAX } from "@agenteschat/ui/meeting-link";
 import { z } from "zod";
 import { listAudit } from "../agent-audit";
 import { getOwnDomain } from "../agent-mail/domains";
-import { getArtifact, listArtifacts, listArtifactVersions, listDeletedArtifacts } from "../artifacts";
+import {
+  type ArtifactDetailView,
+  getArtifact,
+  listArtifacts,
+  listArtifactVersions,
+  listDeletedArtifacts,
+} from "../artifacts";
 import {
   type CalendarDeps,
   calendarRange,
@@ -14,10 +20,11 @@ import {
   updateCalendarEvent,
 } from "../calendar";
 import { getCodingTask } from "../coding/tasks";
+import { confidentialFiles } from "../confidential";
 import { listDatabaseConnections, listDatabaseTables } from "../databases/connections";
 import { listDevices } from "../devices";
 import { listFolders } from "../drive-folders";
-import { ForbiddenError, NotFoundError } from "../errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { listInviteLinks, listWaitingJoinRequests } from "../invite-requests";
 import { createIssueColumn, deleteIssueColumn, listIssueColumns, updateIssueColumn } from "../issue-columns";
 import { deleteIssue } from "../issue-deletion";
@@ -37,6 +44,7 @@ import {
 } from "../issues";
 import { listMachines } from "../machines";
 import { getOrgSettings, listRuns, orgOverview, orgSettingsFor, usageReport } from "../management";
+import { appPageLink, fileLink } from "../message-links";
 import { listNotifications, NOTIFICATION_FILTERS, notificationCounts } from "../notifications";
 import { listInvitationsWithStatus, listMembers, requirePermission } from "../organizations";
 import { getPersonLimits } from "../person-usage";
@@ -47,10 +55,21 @@ import { cancelReminder, createReminderFromApp, listMyReminders } from "../routi
 import { getSandboxSettings } from "../sandbox";
 import { describeHits, searchForUser } from "../search";
 import { canViewCost, usageSummary } from "../usage";
+import { openedFile, refuseConfidentialFile, SHOWN, withoutConfidential } from "./files";
 import type { AppPrincipal } from "./grants";
 import { type AppsToolDeps, cleanUntrusted, page, type RegisterTool } from "./tools";
-import { appsUrls } from "./urls";
-import { appWrites, areaInput, asData, confirmed, fieldsOf, givenFields, needArgs, needKey, services } from "./writes";
+import {
+  appWrites,
+  areaInput,
+  asData,
+  confirmed,
+  fieldsOf,
+  givenFields,
+  needArgs,
+  needKey,
+  services,
+  text,
+} from "./writes";
 
 /**
  * The workspace's reads, its search and its tasks on `/mcp` (ADR 0119 addendum on parity): each read with the same
@@ -97,6 +116,19 @@ const READS = [
   "email_domain",
 ] as const;
 
+/**
+ * Each person's use with real charges alone: where a plan was used, the amounts are what it would have cost through
+ * the API, which an agent would tell as spending. Their part of everyone's use says it instead.
+ */
+const paidOnly = ({ totalUsd, people, ...rest }: Awaited<ReturnType<typeof peopleUsage>>) => ({
+  ...rest,
+  people: people.map(({ costUsd, monthUsd, ...person }) =>
+    person.estimated
+      ? { ...person, percentOfTotal: totalUsd > 0 ? Math.round((costUsd / totalUsd) * 1000) / 10 : 0 }
+      : { ...person, costUsd, monthUsd },
+  ),
+});
+
 const WORK = [
   "create",
   "update",
@@ -132,6 +164,24 @@ const ASSIGNEE = z.object({ type: z.enum(["person", "agent"]), id: ID }).strict(
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const AT = z.iso.datetime({ offset: true });
 const DAY_MS = 86_400_000;
+
+const FILE_CHARS = 40_000;
+
+/** A file as `asData` gives it, its text whole from `cursor` (a character's place) in parts of `FILE_CHARS`. */
+function fileOut(file: ArtifactDetailView, cursor = "0") {
+  const at = Number(cursor);
+  if (!Number.isSafeInteger(at) || at < 0) throw new ValidationError("Unknown cursor");
+  const out = asData(file) as { content: Record<string, unknown> };
+  let left = 0;
+  for (const key of ["markdown", "html", "mermaid", "text"]) {
+    const value = (file.content as unknown as Record<string, unknown>)[key];
+    if (typeof value !== "string") continue;
+    const text = cleanUntrusted(value, Number.POSITIVE_INFINITY).text;
+    left = Math.max(0, text.length - at - FILE_CHARS);
+    out.content[key] = { untrusted_text: text.slice(at, at + FILE_CHARS), ...(left ? { truncated: true } : {}) };
+  }
+  return { file: out, ...(left ? { characters_left: left, next_cursor: String(at + FILE_CHARS) } : {}) };
+}
 
 /** The session link carries its remote id, so stays in the app. This read reaches no external service. */
 async function codingCard(deps: AppsToolDeps, p: AppPrincipal, id: string) {
@@ -233,7 +283,6 @@ export const WORK_FIELDS = z
   .strict();
 
 export function registerWorkTools(deps: AppsToolDeps, p: AppPrincipal, tool: RegisterTool) {
-  const base = `${appsUrls(deps.publicUrl).issuer}/org/${p.orgId}`;
   const person = { type: "person" as const, userId: p.userId };
   const issues = { db: deps.db, pubsub: deps.pubsub };
   const { act } = appWrites(deps, p);
@@ -252,7 +301,7 @@ export function registerWorkTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
     {
       scope: "read",
       title: "Read the workspace",
-      description: `Reads what ${p.personName} sees. Lists take limit and cursor. task, task_activity, file, file_versions and database_tables take id. coding_task takes the coding_task_id from read_conversation as id and returns progress, result, PR, checks and the local thread_id for read_conversation. calendar takes from and to (else the next 7 days).`,
+      description: `Reads what ${p.personName} sees. Lists take limit and cursor, long files cursor. task, task_activity, file, file_versions and database_tables take id. file opens any file; inside: a path in an archive, email or document. coding_task takes read_conversation's coding_task_id as id, and gives its progress, result, PR, checks and thread_id. calendar takes from and to (else the next 7 days).`,
       input: z
         .object({
           what: z.enum(READS),
@@ -263,6 +312,7 @@ export function registerWorkTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
           to: z.string().max(40).optional(),
           limit: z.number().int().min(1).max(100).optional(),
           cursor: z.string().max(200).optional(),
+          inside: text(1000).optional(),
         })
         .strict(),
       readOnly: true,
@@ -298,20 +348,30 @@ export function registerWorkTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
           const to = args.to ?? new Date(Date.parse(from) + 7 * DAY_MS || 0).toISOString();
           return one(await calendarRange(calendar(), p.userId, p.orgId, from, to));
         }
-        case "files":
-          return listed(await listArtifacts(deps.db, person, p.orgId, { q: args.query, limit: 500 }), args, key);
+        case "files": {
+          const files = await listArtifacts(deps.db, person, p.orgId, { q: args.query, limit: 500 });
+          return listed(await withoutConfidential(deps, p, files), args, key);
+        }
         case "file": {
           const file = await getArtifact(svc().artifacts(), person, p.orgId, needArgs(args, "file", "id").id);
-          return { file: asData(file), url: `${base}/files/${file.id}` };
+          const opened = await openedFile(deps, p, file, args.inside, args.cursor);
+          return {
+            ...fileOut(opened.file, args.cursor),
+            ...(opened.note ? { note: opened.note } : {}),
+            url: fileLink(p.orgId, file.id),
+            // Shown once, with the first part of its text.
+            ...(Number(args.cursor ?? 0) === 0 ? { [SHOWN]: opened.shown } : {}),
+          };
         }
-        case "file_versions":
-          return one(
-            await listArtifactVersions(svc().artifacts(), person, p.orgId, needArgs(args, "file_versions", "id").id),
-          );
+        case "file_versions": {
+          const { id } = needArgs(args, "file_versions", "id");
+          await refuseConfidentialFile(deps, p, id);
+          return one(await listArtifactVersions(svc().artifacts(), person, p.orgId, id));
+        }
         case "folders":
           return one(await listFolders(deps.db, person, p.orgId));
         case "trash":
-          return one(await listDeletedArtifacts(deps.db, p.userId, p.orgId));
+          return one(await withoutConfidential(deps, p, await listDeletedArtifacts(deps.db, p.userId, p.orgId)));
         case "members": {
           await requirePermission(deps.db, p.userId, p.orgId, "read");
           // Status and availability go out only where a hidden person reads as offline, as in the app's list.
@@ -348,7 +408,7 @@ export function registerWorkTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
         case "limits":
           return one(await getPersonLimits(deps.db, p.userId, p.orgId));
         case "person_usage":
-          return one(await peopleUsage(deps.db, p.userId, p.orgId));
+          return one(paidOnly(await peopleUsage(deps.db, p.userId, p.orgId)));
         case "plan_usage":
           return one(await orgPlanUsage(deps.db, p.userId, p.orgId));
         case "runs":
@@ -421,7 +481,14 @@ export function registerWorkTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
         kinds: args.kinds,
         limit: args.limit ?? 20,
       });
-      return { hits: asData(await describeHits(deps.db, p.orgId, found)) };
+      // Asked now, not when a file is indexed: its thread may have become confidential since.
+      const sealed = await confidentialFiles(
+        deps.db,
+        p.orgId,
+        found.filter((h) => h.kind === "file").map((h) => h.sourceId),
+      );
+      const hits = found.filter((h) => !(h.kind === "file" && sealed.has(h.sourceId)));
+      return { hits: asData(await describeHits(deps.db, p.orgId, hits)) };
     },
   );
 
@@ -430,7 +497,7 @@ export function registerWorkTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
     {
       scope: "write",
       title: "Change tasks, reminders and events",
-      description: `Tasks on the board, reminders and calendar events, as ${p.personName}. task_id for every task action but create and from_message (message_id). create: title. comment: text. ask_agent: agent. check_criterion: criterion_id, done. audience: user_ids, or everyone. column_*: column_id, name, status (its stage), move_to on delete. project_*: project_id, name. remind: channel_id, at, text. cancel_reminder: id. event_create: title, start, end. event_*: event_id. event_confirm, event_dismiss: a proposal's id. delete needs confirm. The fields of each action go in fields, and describe_actions lists them.`,
+      description: `Tasks on the board, reminders and calendar events, as ${p.personName}. task_id for every task action but create and from_message (message_id). create: title. comment: text. ask_agent: agent. check_criterion: criterion_id, done. audience: user_ids, or everyone. column_*: column_id, name, status (its stage), move_to on delete. project_*: project_id, name. remind: channel_id, at, text. cancel_reminder: id. event_create: title, start, end. event_*: event_id. event_confirm, event_dismiss: a proposal's id. delete needs confirm. Each action's fields go in fields, listed by describe_actions.`,
       input: areaInput(WORK),
       readOnly: false,
       destructive: true,
@@ -502,7 +569,7 @@ export function registerWorkTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
                 parentIssueId: args.parent_id,
                 ...(args.user_ids || args.everyone ? { audience: audience() } : {}),
               });
-              return out(made, { url: `${base}/tasks/${made.number}` });
+              return out(made, { url: appPageLink(p.orgId, `/issues/${made.number}`) });
             }
             case "update":
               return out(
@@ -531,7 +598,11 @@ export function registerWorkTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
               return { id: task(), deleted: true };
             }
             case "comment":
-              return out(await commentIssue(issues, person, p.orgId, task(), needArgs(args, a, "text").text));
+              return out(
+                await commentIssue(issues, person, p.orgId, task(), needArgs(args, a, "text").text, {
+                  untyped: !p.scopes.includes("manage"),
+                }),
+              );
             case "open_conversation":
               return out(await openTaskConversation(deps.db, person, p.orgId, task()));
             case "ask_agent": {

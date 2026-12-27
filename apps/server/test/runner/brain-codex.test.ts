@@ -33,7 +33,15 @@ import { handleRequest } from "../../runner/handlers";
 import { CODEX_MCP_SERVER } from "../../runner/mcp";
 import { agentWorkspace } from "../../runner/paths";
 import type { Spawn } from "../../runner/scope-gate";
-import { errorCode, removeDirs, tempDir, withContainersClient } from "./helpers";
+import {
+  errorCode,
+  LINUX_ARGUMENT_BYTES,
+  LONG_INSTRUCTIONS,
+  longestArgument,
+  removeDirs,
+  tempDir,
+  withContainersClient,
+} from "./helpers";
 
 const dirs: string[] = [];
 afterEach(() => removeDirs(dirs));
@@ -283,7 +291,7 @@ test("MCP bridge overrides: stdio by run with the token through env_vars, or HTT
     `${key}.env_vars=["AGENTES_MCP_TOKEN","AGENTES_MCP_SOCKET","AGENTES_RUNNER_HOME"]`,
     `${key}.default_tools_approval_mode="approve"`,
     `${key}.startup_timeout_sec=60`,
-    `${key}.tool_timeout_sec=300`,
+    `${key}.tool_timeout_sec=4020`,
     `${key}.required=true`,
   ]);
   const http = codexBridgeOverrides({ runId: RUN, url: "https://agentes.chat/mcp/run" });
@@ -977,6 +985,8 @@ test("a chat turn (protocol 41): no user config nor rules, every feature that ad
     "--ignore-rules",
   ]);
   for (const c of CODEX_CHAT_CONFIG) expect(args).toContain(c);
+  // Nobody answers it in `exec`.
+  expect(args).toContain("tools.experimental_request_user_input.enabled=false");
   for (const feature of [
     "shell_tool",
     "unified_exec",
@@ -1055,12 +1065,50 @@ test("a chat turn's kill: anything but the model's words or our bridge's calls",
     "web_search",
     "collab_tool_call",
     "todo_list",
+    "sub_agent_activity",
+    "hook_prompt",
+    "tool_call",
     "anything_new",
   ]) {
     expect(codexChatBreach(item(type))).toContain(type);
   }
   expect(codexChatBreach(item("mcp_tool_call", { server: "someone_elses" }))).toContain("mcp_tool_call");
+  // Listing with no server named comes under the server name `codex`; a read names its server.
+  for (const tool of ["list_mcp_resources", "list_mcp_resource_templates"]) {
+    expect(codexChatBreach(item("mcp_tool_call", { server: "codex", tool }))).toBeNull();
+    expect(codexChatBreach(item("mcp_tool_call", { server: "someone_elses", tool }))).toContain(tool);
+    expect(codexChatBreach(item("mcp_tool_call", { server: "codex", tool }), false)).toContain(tool);
+  }
+  expect(codexChatBreach(item("mcp_tool_call", { server: "codex", tool: "read_mcp_resource" }))).toContain(
+    "read_mcp_resource",
+  );
   expect(codexChatBreach({ type: "item.completed", item: {} })).toContain("unknown");
+});
+
+test("a chat turn's kill names the tool a bare tool_call carries (Codex 0.178.0), and lets a supplied result by", () => {
+  const event = (type: string, item: Record<string, unknown>) => ({ type, item: { id: "item_0", ...item } });
+  // As `codex exec --json` writes them: started, completed alone, or started at the turn's end for a call cut short.
+  for (const type of ["item.started", "item.completed"])
+    for (const tool of ["view_image", "sleep", "image_generation", "local_shell", "tool_search", "exec"])
+      expect(codexChatBreach(event(type, { type: "tool_call", tool }))).toBe(
+        `Codex used a tool of its own (tool_call: ${tool}), so the turn stopped.`,
+      );
+  expect(codexChatBreach(event("item.started", { type: "collab_tool_call", tool: "spawn_agent" }))).toContain(
+    "(collab_tool_call: spawn_agent)",
+  );
+  // A spoken turn has no bridge: the same name, without "of its own".
+  expect(codexChatBreach(event("item.started", { type: "tool_call", tool: "sleep" }), false)).toBe(
+    "Codex used a tool (tool_call: sleep), so the turn stopped.",
+  );
+  // The model writes the name: cut, and nothing in it but a name's characters.
+  expect(codexChatBreach(event("item.started", { type: "tool_call", tool: `a b\n"<c>${"x".repeat(200)}` }))).toBe(
+    `Codex used a tool of its own (tool_call: abc${"x".repeat(61)}), so the turn stopped.`,
+  );
+  for (const tool of [undefined, 7, "", "\n"])
+    expect(codexChatBreach(event("item.started", { type: "tool_call", tool }))).toContain("(tool_call)");
+  // A result handed to the thread is input, not a call; a hook's prompt means a hook ran, and hooks are off.
+  expect(codexChatBreach(event("item.completed", { type: "function_call_output", name: "agent.notes" }))).toBeNull();
+  expect(codexChatBreach(event("item.completed", { type: "hook_prompt" }))).toContain("hook_prompt");
 });
 
 test("a chat turn's folder: one per agent, emptied every turn", () => {
@@ -1206,4 +1254,62 @@ test.skipIf(!posix)(
     expect(await turn()).toEqual({ type: "usage", input: 1800, output: 60, source: "plan", cacheRead: 1600 });
     expect(await turn()).toEqual({ type: "usage", input: 300, output: 10, source: "plan" });
   },
+);
+
+test.skipIf(!posix)(
+  "200 KB of instructions: what fits in the argument goes there, the rest leads the thread's first prompt, nothing cut",
+  async () => {
+    const root = tempDir("brain-codex-");
+    dirs.push(root);
+    const fake = path.join(root, "fake");
+    const ws = path.join(root, "ws");
+    const home = path.join(root, "home");
+    for (const d of [fake, ws, home]) mkdirSync(d, { recursive: true });
+    const bin = fakeCodex(fake);
+    const ctx = {
+      folder: await agentWorkspace(ws, AGENT),
+      exec: true,
+      runnerHome: home,
+      mcp: { socketPath: path.join(home, "mcp.sock"), command: ["/usr/bin/env", "/r/runner.js"] },
+      codexVersion: () => "codex-cli 0.163.0",
+      bin,
+    };
+    const req = {
+      runId: RUN,
+      kind: "codex" as const,
+      session: { id: SESSION, resume: false },
+      cwd: "",
+      system: LONG_INSTRUCTIONS,
+      prompt: "Say pong",
+      mcp: { token: "tok_per_run" },
+      agent: AGENT,
+    };
+    const signal = new AbortController().signal;
+    const events: CodexBrainEvent[] = [];
+    process.env.FAKE_DIR = fake;
+    try {
+      await handleCodexBrainTurn(ctx, req, { signal, emit: (e) => events.push(e) });
+      expect(events.at(-1)).toMatchObject({ type: "done", text: "pong" });
+      const args = readFileSync(path.join(fake, "args-0"), "utf8").trim().split("\n");
+      expect(longestArgument(args)).toBeLessThan(LINUX_ARGUMENT_BYTES);
+      const key = "developer_instructions=";
+      const head = JSON.parse(args.find((a) => a.startsWith(key))?.slice(key.length) ?? '""') as string;
+      const prompt = readFileSync(path.join(fake, "prompt-0"), "utf8");
+      expect(head.startsWith("Rule 0:")).toBe(true);
+      expect(prompt).toContain(`\n\n${LONG_INSTRUCTIONS.slice(head.length).trim()}\n\n`);
+      expect(LONG_INSTRUCTIONS.startsWith(head)).toBe(true);
+      expect(prompt.endsWith("\n\nSay pong")).toBe(true);
+
+      // The thread keeps them: its next turn is the message alone.
+      await handleCodexBrainTurn(
+        ctx,
+        { ...req, runId: RUN.replace(/1$/, "2"), session: { id: SESSION, resume: true }, prompt: "again" },
+        { signal, emit: () => {} },
+      );
+      expect(readFileSync(path.join(fake, "prompt-1"), "utf8")).toBe("again");
+    } finally {
+      delete process.env.FAKE_DIR;
+    }
+  },
+  15_000,
 );

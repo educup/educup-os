@@ -17,10 +17,12 @@
 import { clockNow, drawAt, dropDraw } from "../frame-clock";
 import { onSight, outOfSight, type Sight, sight } from "../sight";
 import { avatarSky } from "../sky/avatar";
+import { motionHeld, onMotionHeld } from "../sky/engine";
 import { gone, moves, still as stillCanvas } from "../still";
 import { PAINT_ATTRS } from "../theme";
 import {
   ACCESSORY_REACH,
+  type AgentColorName,
   bodyTones,
   type CallGesture,
   callPose,
@@ -43,7 +45,7 @@ export interface LiveAgent {
   box: HTMLElement;
   /** Read each frame: what to draw. */
   look: () => {
-    color?: DrawAgentOptions["color"];
+    color?: AgentColorName;
     eyes?: DrawAgentOptions["eyes"];
     accessory?: string;
     state: "idle" | "thinking" | "writing" | "waiting" | "sleeping";
@@ -429,7 +431,9 @@ export type AgentMotion = "full" | "rest" | "still";
  * in front (`away`, at rest's rate: nobody follows it closely there), only an agent at work moves: one waiting on
  * someone who isn't there would move for hours. A face being made always plays to its end, or it would stay on. An
  * agent in a call (`live`) moves even with nobody touching the app: people listen to a call without a key or a click.
- * Never with reduced motion, nor out of sight.
+ * Never with reduced motion, nor out of sight. Where the app paints in software (`held`, `holdSkies`) every frame is a
+ * repaint on the CPU: only what is short or answers someone moves there (a face being made, a voice in a call, at
+ * rest's rate), and an agent at work stands still, its ring and its words saying so.
  */
 export function agentMotion(
   state: ReturnType<LiveAgent["look"]>["state"],
@@ -441,11 +445,14 @@ export function agentMotion(
     hovered: boolean;
     /** In a call (its voice heard, or turning to a new gaze): moves even with nobody touching the app. */
     live?: boolean;
+    /** The app paints in software (`motionHeld`). */
+    held?: boolean;
   },
 ): AgentMotion {
   if (on.reduced || on.sight === "hidden") return "still";
   if (on.reacting) return "full";
-  if (on.live) return on.sight === "away" ? "rest" : "full";
+  if (on.live) return on.held || on.sight === "away" ? "rest" : "full";
+  if (on.held) return "still";
   if (on.sight !== "present") {
     if (state !== "thinking" && state !== "writing") return "still";
     return on.sight === "away" ? "rest" : "full";
@@ -463,6 +470,7 @@ const motionOf = (a: LiveAgent): AgentMotion => {
     gazing: Boolean(gaze && a.box.closest("[data-gaze]")),
     hovered: hovered.has(a.box),
     live: voiceMoves(look.level) || turning(a, look.gaze),
+    held: motionHeld(),
   });
 };
 
@@ -529,6 +537,7 @@ export function addLiveAgent(agent: LiveAgent): () => void {
   if (!followsSight) {
     followsSight = true;
     onSight(wakeLiveAgents);
+    onMotionHeld(wakeLiveAgents);
   }
   if (typeof IntersectionObserver === "function") {
     observer ??= new IntersectionObserver((entries) => {

@@ -64,7 +64,9 @@ export function helpDocument(slug: HelpSlug, locale: string): HelpDocument {
     line
       .split(/(`[^`]+`)/g)
       .map((part) => (part.startsWith("`") ? part : brandText(part)))
-      .join("");
+      .join("")
+      .replaceAll("https://play.google.com/store/apps/details?id=chat.agentes.app", "/download?system=android")
+      .replaceAll("https://testflight.apple.com/join/f5QtGMkg", "/download?system=ios");
   const branded = {
     ...doc,
     title: prose(doc.title),

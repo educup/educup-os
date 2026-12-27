@@ -94,11 +94,25 @@ describe("the list", () => {
   });
 });
 
+test("⌘K finds the Wiki, Threads and Unreads pages", async () => {
+  await go("home");
+  await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
+  const palette = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+  for (const page of ["Wiki", "Threads", "Não lidas"]) {
+    await act(async () => fireEvent.change(palette, { target: { value: page } }));
+    const found = within(screen().getByRole("listbox", { name: "Resultados" })).getAllByRole("option");
+    expect({ page, found: found.some((o) => o.textContent?.startsWith(`${page}página`)) }).toEqual({
+      page,
+      found: true,
+    });
+  }
+});
+
 describe("every old address opens its new home", () => {
   const homes: [section: string, entry: string, tab: string | undefined][] = [
     ["account", "Sua conta", "Perfil"],
     ["notifications", "Sua conta", "Notificações"],
-    ["approvals", "Sua conta", "Aprovações"],
+    ["approvals", "Sua conta", "Quem aprova por mim"],
     ["apps", "Sua conta", "Apps de IA"],
     ["appearance", "Aparência", undefined],
     ["general", "Workspace", "Geral"],
@@ -127,7 +141,7 @@ describe("every old address opens its new home", () => {
 
   test("the tabs of an entry are its sections, and a tab opens that section's address", async () => {
     const { router } = await go("settings/account");
-    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do EducUp OS", "Aprovações", "Apps de IA"]);
+    expect(tabs()).toEqual(["Perfil", "Notificações", "Apps do EducUp OS", "Quem aprova por mim", "Apps de IA"]);
     await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: "Notificações" }), { button: 0 }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/notifications`);

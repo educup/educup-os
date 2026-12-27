@@ -22,10 +22,14 @@ import {
   useSetPlanCredits,
 } from "@agenteschat/client";
 import {
+  accountMark,
+  hasOrder,
   newestUsage,
   offersSignInAgain,
   orderAccounts,
+  orderAcrossMakers,
   orderPlaces,
+  orderSkipText,
   removableLogins,
 } from "@agenteschat/client/lib/ai-accounts";
 import { accountFacts, accountShortName } from "@agenteschat/client/lib/ai-choice";
@@ -40,7 +44,7 @@ import {
 } from "@agenteschat/client/lib/ai-hub";
 import { computerNameOf } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { firstName, formatTokensShort, formatUsd, joinNames } from "@agenteschat/client/lib/format";
+import { firstName, formatTokensShort, joinNames, namesText } from "@agenteschat/client/lib/format";
 import {
   accountName,
   accountShares,
@@ -76,11 +80,9 @@ import {
   ProviderLogo,
   planLine,
   Section,
-  SettingNote,
   SettingRow,
   SettingRows,
   Switch,
-  useNow,
 } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -102,6 +104,7 @@ import { useToast } from "@/lib/toast";
 import { AgentsAiDialog } from "../team/AgentsBulk";
 import { useOrderMoves } from "./AccountOrder";
 import { AccountMenu, AccountNotes } from "./AiAccounts";
+import { PlanRoom } from "./PlanRoom";
 import { useWhoList, WhoList } from "./WhoUses";
 import "@/components/plan-usage.css";
 import "./ai-hub.css";
@@ -114,7 +117,7 @@ import "./ai-hub.css";
  */
 
 /** The state at a line's end: on hold by its provider, signed out, only its owner's, else its window closest to the limit. */
-function AccountState({ a, meter }: { a: AiHubAccount; meter: boolean }) {
+function AccountState({ a }: { a: AiHubAccount }) {
   const { t } = useTranslation();
   const { text, now } = usePlanText();
   if (a.status === "active" && a.hold)
@@ -138,10 +141,10 @@ function AccountState({ a, meter }: { a: AiHubAccount; meter: boolean }) {
   const line = a.usage ? planLine(a.usage, text, now) : null;
   if (!line) return null;
   const limited = line.state === "limited";
-  if (!line.top || !meter)
-    return line.top || limited ? (
-      <span className="aa-state" data-level={line.top ? line.level : "limited"}>
-        {limited ? line.alert : line.top ? `${text.short(line.top)} ${line.top.used}%` : ""}
+  if (!line.top)
+    return limited ? (
+      <span className="aa-state" data-level="limited">
+        {line.alert}
       </span>
     ) : null;
   return (
@@ -203,7 +206,7 @@ export function AiAccountsActions() {
 }
 
 /**
- * Who uses an AI, at its row's end: the faces and how many, or "Usar". It opens "Quem usa?" on it. `usable` false: it
+ * Who uses an AI, at its row's end: the faces and how many, or "Add agents". It opens "Quem usa?" on it. `usable` false: it
  * can take no agent now (signed out, only its owner's), so with nobody on it there is nothing to open.
  */
 export function UsesButton({
@@ -226,7 +229,7 @@ export function UsesButton({
   return (
     <Button
       size="sm"
-      className="ai-uses"
+      className="ai-uses ai-row__go"
       aria-haspopup="dialog"
       aria-label={button.said}
       onClick={() => connectAi.open({ who: source })}
@@ -269,15 +272,16 @@ function IdleRow({ hub }: { hub: AiHub }) {
       title={t("aiFlow.none")}
       sub={names}
     >
-      <Button size="sm" className="ai-uses" onClick={choose}>
+      <Button size="sm" className="ai-uses ai-row__go" onClick={choose}>
         {t("aiFlow.choose")}
       </Button>
       {picking && (
         <AgentsAiDialog
           picked={asked}
-          names={joinNames(
-            asked.map((x) => x.name),
+          names={namesText(
             t,
+            asked.map((x) => x.name),
+            3,
           )}
           onClose={() => setPicking(false)}
           onReopen={() => setPicking(true)}
@@ -288,48 +292,41 @@ function IdleRow({ hub }: { hub: AiHub }) {
 }
 
 /**
- * What needs a press on an account its agents use: signed out, the way back in (the viewer's own); at its limit, its
- * agents moved to the one of the viewer's with the most room.
+ * An account's button in the list: who uses it, or what it needs first (`hubNotes`): signed out, the way back in (the
+ * viewer's own); at its limit, its agents moved to the one of the viewer's with the most room.
  */
-function HubNotes({ blocks }: { blocks: AiHubAccount[][] }) {
+function AccountButton({ logins, blocks }: { logins: AiHubAccount[]; blocks: AiHubAccount[][] }) {
   const { t } = useTranslation();
-  const { text, now } = usePlanText();
   const connectAi = useConnectAi();
-  const { out, full } = hubNotes(blocks, useNow(60_000));
-  if (!out && !full) return null;
+  const { out, full } = hubNotes(blocks, undefined, logins);
   const free = full?.free;
+  if (connectAi && out)
+    return (
+      <Button size="sm" className="ai-row__go" onClick={() => connectAi.open({ again: out.id })}>
+        {t(planOf(out.provider) ? "aiAccounts.page.newKey" : "aiAccounts.page.signInAgain")}
+      </Button>
+    );
+  if (connectAi && full && free) {
+    const count = full.agentIds.length;
+    return (
+      <Button
+        size="sm"
+        className="ai-row__go"
+        aria-label={t("aiFlow.pass", { count, name: whoName(t, { account: free }).inline })}
+        onClick={() => connectAi.open({ who: { account: free.id }, agentIds: full.agentIds })}
+      >
+        {t("aiFlow.move", { count })}
+      </Button>
+    );
+  }
+  const a = leadLogin(logins);
   return (
-    <div className="ai-notes">
-      {out && (
-        <SettingNote
-          icon="alert"
-          action={
-            connectAi && (
-              <Button size="sm" onClick={() => connectAi.open({ again: out.id })}>
-                {t(planOf(out.provider) ? "aiAccounts.page.newKey" : "aiAccounts.page.signInAgain")}
-              </Button>
-            )
-          }
-        >
-          <b>{whoName(t, { account: out }).inline}</b> {t("aiAccounts.useReason.signed_out")}
-        </SettingNote>
-      )}
-      {full && (
-        <SettingNote
-          icon="alert"
-          action={
-            free &&
-            connectAi && (
-              <Button size="sm" onClick={() => connectAi.open({ who: { account: free.id }, agentIds: full.agentIds })}>
-                {t("aiFlow.pass", { count: full.agentIds.length, name: whoName(t, { account: free }).inline })}
-              </Button>
-            )
-          }
-        >
-          <b>{whoName(t, { account: full.account }).inline}</b> {planLine(full.usage, text, now)?.alert}
-        </SettingNote>
-      )}
-    </div>
+    <UsesButton
+      source={{ account: a.id }}
+      name={whoName(t, { account: a }).inline}
+      agentIds={accountAgentIds(logins)}
+      usable={a.status === "active" && !a.hold && a.rights.canUse}
+    />
   );
 }
 
@@ -401,7 +398,7 @@ export function AiRow({
 /**
  * IA e uso › Contas: every AI the agents think with in one list, the viewer's accounts first, then the team's, the
  * computers' own sign-ins and the API keys (`keys`, drawn by Settings), each with who uses it; the agents with none;
- * then what happens at a limit. An account signed out or at its limit says so on top, with the one press that fixes it.
+ * then what happens at a limit. An account signed out or at its limit has the one press that fixes it on its row.
  */
 export function AiAccountsTab({ keys, notes }: { keys?: ReactNode; notes?: ReactNode }) {
   const { t } = useTranslation();
@@ -451,14 +448,14 @@ export function AiAccountsTab({ keys, notes }: { keys?: ReactNode; notes?: React
         off={a.status !== "active"}
         title={name.title}
         sub={accountFacts(t, a)}
-        state={<AccountState a={{ ...a, usage: newestUsage(logins) }} meter />}
+        state={<AccountState a={{ ...a, usage: newestUsage(logins) }} />}
         onOpen={() => setOpen(a.id)}
       >
-        <UsesButton
-          source={{ account: a.id }}
-          name={name.inline}
-          agentIds={accountAgentIds(logins)}
-          usable={a.status === "active" && !a.hold && a.rights.canUse}
+        <AccountButton logins={logins} blocks={blocks} />
+        <AccountMenu
+          logins={logins}
+          canManage={a.rights.canManage}
+          label={t("aiHub.detail.more", { name: name.inline })}
         />
       </AiRow>
     );
@@ -484,7 +481,6 @@ export function AiAccountsTab({ keys, notes }: { keys?: ReactNode; notes?: React
   return (
     <section className="ac-groups" aria-label={t("aiHub.accounts")}>
       {hold && <PlanHold hold={hold} />}
-      <HubNotes blocks={blocks} />
       {nothing && !hold && (
         <EmptyState
           size="panel"
@@ -521,9 +517,7 @@ export function AiAccountsTab({ keys, notes }: { keys?: ReactNode; notes?: React
       {grokLogins.length > 1 && <RemoveGrokLogins logins={grokLogins} />}
       {blocks.length > 0 && <AtTheLimit hub={hub} />}
       {shown && <AccountDialog logins={shown} onClose={() => setOpen(null)} />}
-      {ownShown && (
-        <OwnSignInDialog used={ownShown} money={planUsage.data?.money ?? false} onClose={() => setOwnOpen(null)} />
-      )}
+      {ownShown && <OwnSignInDialog used={ownShown} onClose={() => setOwnOpen(null)} />}
     </section>
   );
 }
@@ -540,9 +534,7 @@ function AtTheLimit({ hub }: { hub: AiHub }) {
     <Card aria-labelledby="ai-limit">
       <CardHeader id="ai-limit" title={t("aiFlow.limit.title")} />
       <SettingRows>
-        {hub.order.length > 0 && (
-          <SettingRow title={t("aiFlow.limit.next")} value={t("aiHub.order.title")} onOpen={() => setOrdering(true)} />
-        )}
+        {hasOrder(hub.order) && <SettingRow title={t("aiHub.order.title")} onOpen={() => setOrdering(true)} />}
         <SettingRow
           title={label}
           hint={{ name: t("common.about", { label }), text: t("aiHub.order.fallbackHint") }}
@@ -566,25 +558,23 @@ function AccountUse({
   used,
   usage,
   provider,
-  money,
 }: {
   /** The usage views' row of the account: its agents' parts. */
   used: PlanAccountUsage | undefined;
   /** Its newest windows, where the usage views have none. */
   usage: PlanUsage | null;
   provider: string | null;
-  money: boolean;
 }) {
   return (
     <>
       <AccountLimits used={used} usage={usage} provider={provider} />
-      {used && <AccountUseDetail used={used} money={money} />}
+      {used && <AccountUseDetail used={used} />}
     </>
   );
 }
 
 /** The computer's own sign-in ("Conta deste computador"): its use alone, since it has no permissions of its own. */
-function OwnSignInDialog({ used, money, onClose }: { used: PlanAccountUsage; money: boolean; onClose: () => void }) {
+function OwnSignInDialog({ used, onClose }: { used: PlanAccountUsage; onClose: () => void }) {
   const { t } = useTranslation();
   return (
     <Dialog
@@ -603,7 +593,7 @@ function OwnSignInDialog({ used, money, onClose }: { used: PlanAccountUsage; mon
           info={{ name: t("common.about", { label: t("aiHub.detail.limits") }), text: t("usageViews.estimate") }}
         >
           {used.usage ? (
-            <AccountUse used={used} usage={null} provider={used.provider} money={money} />
+            <AccountUse used={used} usage={null} provider={used.provider} />
           ) : (
             <p className="plan-empty">{noWindowsText(t, used)}</p>
           )}
@@ -688,7 +678,6 @@ function AccountDialog({ logins, onClose }: { logins: readonly AiHubAccount[]; o
     (planUsage.data?.accounts ?? []).filter((u) => u.accountId !== null && logins.some((l) => l.id === u.accountId)),
     ai.data,
   )[0];
-  const money = planUsage.data?.money ?? false;
   const agentIds = accountAgentIds(logins);
   const main = page === "main";
   const back = () => setPage("main");
@@ -799,7 +788,7 @@ function AccountDialog({ logins, onClose }: { logins: readonly AiHubAccount[]; o
                 </SettingRows>
               </>
             )}
-            {page === "usage" && used && <AccountUseDetail used={used} money={money} />}
+            {page === "usage" && used && <AccountUseDetail used={used} />}
             {(page === "manage" || page === "use" || page === "reply") && (
               <OptionList<AccountAudienceMode>
                 aria-label={t(`aiHub.detail.${page}`)}
@@ -919,7 +908,7 @@ function AccountLimits({
 }
 
 /** "Uso": its agents and its kinds of use, biggest first, then the month's tokens. */
-function AccountUseDetail({ used, money }: { used: PlanAccountUsage; money: boolean }) {
+function AccountUseDetail({ used }: { used: PlanAccountUsage }) {
   const { t, i18n } = useTranslation();
   const { text, now } = usePlanText();
   const shares = accountShares(used, now);
@@ -931,9 +920,6 @@ function AccountUseDetail({ used, money }: { used: PlanAccountUsage; money: bool
       {used.monthTokens > 0 && (
         <div className="plan-details__facts">
           {t("usageViews.monthTokens", { tokens: formatTokensShort(t, i18n.language, used.monthTokens) })}
-          {money && typeof used.equivalentUsd === "number"
-            ? ` · ${t("usageViews.equivalent", { amount: formatUsd(i18n.language, used.equivalentUsd) })}`
-            : null}
         </div>
       )}
     </>
@@ -1073,16 +1059,14 @@ function PickDialog({
 }
 
 /**
- * "Ordem de uso": one box per maker and computer, its accounts numbered first to last (whoever may move one drags it
- * by its place, or presses the place for Mover para cima / para baixo), a signed-out one skipped at the end; then the
- * switch that goes on with the API key once every plan is at its limit.
+ * "Ordem de uso": one box per computer, its accounts numbered first to last whatever their maker (whoever may move one
+ * drags it by its place, or presses the place for Mover para cima / para baixo), a signed-out one skipped at the end.
  */
 function OrderDialog({ hub, onClose }: { hub: AiHub; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   // The order's own view: a move updates it at once.
   const groups = useAccountOrder(org.id).data?.groups ?? hub.order;
-  const several = new Set(groups.map((g) => g.machineId)).size > 1 || groups.length > 1;
   return (
     <Dialog
       open
@@ -1094,14 +1078,17 @@ function OrderDialog({ hub, onClose }: { hub: AiHub; onClose: () => void }) {
     >
       <div className="ac-dialog__body">
         {groups.map((g) => (
-          <OrderGroup key={`${g.machineId}:${g.kind}`} group={g} computer={several} />
+          <OrderGroup key={`${g.machineId}:${g.kind}`} group={g} computer={groups.length > 1} />
         ))}
       </div>
     </Dialog>
   );
 }
 
-/** One maker's accounts on one computer, in their order: the placed first, the skipped after. */
+/**
+ * One computer's accounts in their order, the placed first, the skipped after. Across makers, each row is led by its
+ * maker's mark; of one maker alone, the heading is.
+ */
 function OrderGroup({ group, computer }: { group: AccountOrderGroup; computer: boolean }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -1116,40 +1103,30 @@ function OrderGroup({ group, computer }: { group: AccountOrderGroup; computer: b
   // skipped), no place at all: no empty column before the names.
   const alone = places.filter((n) => n !== null).length < 2;
   const unplaced = places.every((n) => n === null);
-  const maker = t(`aiAccounts.connect.${group.kind}`);
+  const makers = orderAcrossMakers(group);
+  const maker = makers ? t("aiHub.order.allMakers") : t(`aiAccounts.connect.${group.kind}`);
   const name = computer
     ? t("aiHub.order.group", {
         maker,
         computer: computerNameOf(t, org.name, group.computer, isPersonal(org)),
       })
     : maker;
-  const { text, now } = usePlanText();
   return (
     <div className="plan-order">
       <div className="plan-order__head">
         <div className="plan-order__title ac-iconline">
-          <ProviderLogo id={group.kind} size="xs" />
+          {!makers && <ProviderLogo id={group.kind} size="xs" />}
           <span className="ac-hintline">
             <span>{name}</span>
-            <InfoHint name={t("common.about", { label: name })}>{t("usageViews.order.hint")}</InfoHint>
+            <InfoHint name={t("common.about", { label: name })}>
+              {t(makers ? "aiHub.order.allMakersHint" : "usageViews.order.hint")}
+            </InfoHint>
           </span>
         </div>
       </div>
       {rows.map((a) => {
         const title = accountShortName(t, a);
         const skipped = places[blocks.findIndex((b) => b.includes(a))] === null;
-        const line = a.usage ? planLine(a.usage, text, now) : null;
-        const limited = line?.state === "limited";
-        const state =
-          a.status !== "active"
-            ? { level: "almost", text: t("aiHub.order.signedOut") }
-            : skipped
-              ? { level: "", text: t("aiHub.order.skipped") }
-              : limited
-                ? { level: "limited", text: line?.alert ?? "" }
-                : line?.top
-                  ? { level: line.level, text: `${text.short(line.top)} ${line.top.used}%` }
-                  : null;
         const sub = [
           a.plan ? planName(a.plan) : null,
           a.ownerName ? t("aiHub.of", { name: firstName(a.ownerName) }) : null,
@@ -1157,7 +1134,12 @@ function OrderGroup({ group, computer }: { group: AccountOrderGroup; computer: b
           .filter(Boolean)
           .join(" · ");
         return (
-          <div key={a.id} className="plan-row plan-row--placed" data-skipped={skipped || undefined} {...drop(a.id)}>
+          <div
+            key={a.id}
+            className={makers ? "plan-row plan-row--placed plan-row--maker" : "plan-row plan-row--placed"}
+            data-skipped={skipped || undefined}
+            {...drop(a.id)}
+          >
             {unplaced ? null : alone ? (
               <span className="plan-row__place" aria-hidden={skipped || undefined}>
                 {skipped ? "" : 1}
@@ -1166,6 +1148,7 @@ function OrderGroup({ group, computer }: { group: AccountOrderGroup; computer: b
               place(a.id, title)
             )}
             <div className="plan-row__head">
+              {makers && <ProviderLogo id={accountMark(a)} size="sm" off={a.status !== "active"} className="aa-mark" />}
               <span className="plan-acct__name">
                 <span className="plan-row__title" title={title}>
                   {title}
@@ -1176,10 +1159,12 @@ function OrderGroup({ group, computer }: { group: AccountOrderGroup; computer: b
                   </span>
                 )}
               </span>
-              {state && (
-                <span className="aa-state" data-level={state.level}>
-                  {state.text}
+              {skipped ? (
+                <span className="aa-state" data-level={a.status !== "active" ? "almost" : undefined}>
+                  {orderSkipText(t, a)}
                 </span>
+              ) : (
+                <PlanRoom usage={a.usage} />
               )}
             </div>
           </div>

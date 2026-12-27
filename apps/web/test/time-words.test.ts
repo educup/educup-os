@@ -41,7 +41,6 @@ const UNNAMED: Record<string, Record<string, number>> = {
   timer: {
     "apps/web/src/calls/CallTile.tsx useUntil Date.now()": 1,
     "apps/web/src/components/AccountSettings.tsx EmailDialog Date.now()": 1,
-    "apps/web/src/components/BackgroundWork.tsx useWorkLine workLine": 1,
     "apps/web/src/components/DeleteWorkspace.tsx DeletionProofField Date.now()": 1,
     "apps/web/src/components/DeleteWorkspace.tsx useDeletionProof signedInOnThisMacLately": 1,
     "apps/web/src/components/RequestCard.tsx useExpired Date.now()": 1,
@@ -97,6 +96,8 @@ const UNNAMED: Record<string, Record<string, number>> = {
   },
   // A date days away, or words the time only gives a year, a zone or a rule's start.
   far: {
+    // The recap offers this for a week. The server decides at connection, and the card checks again on focus.
+    "packages/client/src/calls/meeting-google.ts useMeetingGoogleOffer Date.now()": 1,
     "apps/web/src/calls/CallStage.tsx useVoiceBackOn new Date()": 1,
     "apps/web/src/chat/ChatVoice.tsx ChatVoice voiceExpired": 1,
     "apps/web/src/components/Audit.tsx AuditPanel auditReason": 1,
@@ -130,7 +131,6 @@ const UNNAMED: Record<string, Record<string, number>> = {
   },
   // Wrong only past midnight, until something new draws it: a time of yesterday said without its day.
   midnight: {
-    "apps/web/src/components/ChatNotices.tsx SystemLine serverBody": 1,
     "apps/web/src/components/CommandMenu.tsx Palette new Date()": 1,
     "apps/web/src/components/ConsultationDialog.tsx ConsultationDialog consultChoiceLabel": 1,
     "apps/web/src/components/RightHandCards.tsx OpenPageCardView openPageWords": 1,
@@ -143,7 +143,6 @@ const UNNAMED: Record<string, Record<string, number>> = {
     "apps/web/src/components/ai/AiAccounts.tsx AccountNotes signInNote": 1,
     "apps/web/src/components/calendar/EventForm.tsx When new Date()": 2,
     "apps/web/src/pages/ChannelPage.tsx ChannelView todayStart": 1,
-    "apps/web/src/pages/ChannelPage.tsx MessageRow serverBody": 1,
     "apps/web/src/pages/HomePage.tsx InboxRow latestText": 1,
     "apps/web/src/pages/HomePage.tsx RecentRow previewBody": 2,
     "apps/web/src/pages/InboxSaved.tsx SavedRow latestText": 1,

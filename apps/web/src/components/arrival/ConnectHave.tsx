@@ -16,11 +16,12 @@ import { keyLine } from "@agenteschat/client/lib/providers";
 import { Icon, InlineName, ProviderLogo, planState, Radio, RadioGroup } from "@agenteschat/ui";
 import { sortHave } from "@agenteschat/ui/plan-state";
 import type { TFunction } from "i18next";
-import { type CSSProperties, Fragment, type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNow } from "@/hooks/useNow";
 import { useRenameAccount } from "@/hooks/useRenameAccount";
 import { planWord } from "@/lib/plan-usage";
+import { PlanRoom } from "../ai/PlanRoom";
 import "./arrival.css";
 
 /** A row's id in the list: an account's or a key's. */
@@ -28,8 +29,8 @@ export const haveId = (r: ExistingAi) => (r.kind === "key" ? `key:${r.key.id}` :
 
 /**
  * One row of what the person already has, as the list draws it: an account, a key, or (the agent's "Quem pensa") any
- * other way it thinks. The list orders and groups these; the row puts the radio, the mark, the name and how full the
- * plan is on one line, then a line about it and its state in words.
+ * other way it thinks. The list orders and groups these; the row puts the radio, the mark, the name and how much of its
+ * plan is used on one line, then a line about it.
  */
 export interface HaveItem {
   id: string;
@@ -45,7 +46,7 @@ export interface HaveItem {
   mark: ReactNode;
   /** Its plan's limits; null where nothing says (a key). */
   usage: PlanUsage | null;
-  /** Its state in words over the plan's own (`planWord`): someone else's says when it is fine too. */
+  /** What it says of itself in words, over its plan's going on into paid usage. */
   word?: string | null;
   /** It can't be picked. */
   off?: boolean;
@@ -205,10 +206,9 @@ export function HaveRow({
       ? word
       : item.word !== undefined
         ? item.word
-        : item.usage
+        : state?.paid
           ? planWord(t, i18n.language, item.usage, new Date(now))
           : null;
-  const used = state ? Math.min(100, Math.round(state.used)) : 0;
   if (renaming && item.rename) return <RenameRow item={item} onDone={() => setRenaming(false)} />;
   const body = (
     <>
@@ -242,18 +242,7 @@ export function HaveRow({
           </span>
         )}
       </span>
-      {state && (
-        // Only the bar is hidden: how full the plan is stays read with the row, since the rows are sorted and picked
-        // by room (ADR 0032, addendum).
-        <span className="arrival-have__room" data-plan={state.state}>
-          <span className="arrival-have__meter" aria-hidden="true">
-            <i style={{ "--used": `${used}%` } as CSSProperties} />
-          </span>
-          <span className="arrival-have__pct">
-            {new Intl.NumberFormat(i18n.language, { style: "percent" }).format(used / 100)}
-          </span>
-        </span>
-      )}
+      <PlanRoom usage={item.usage} />
     </>
   );
   if (still) {

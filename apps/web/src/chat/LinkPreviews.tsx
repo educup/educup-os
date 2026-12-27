@@ -9,7 +9,7 @@ import { GitHubMark } from "@/components/GitHubMark";
 import { GithubActions } from "./GithubActions";
 import { useGithubVisibility } from "./github-visibility";
 
-type CardMessage = GithubPlace & { editedAt?: string; meta?: { suppressedPreviews?: unknown } };
+type CardMessage = GithubPlace & { editedAt?: string | null; meta?: { suppressedPreviews?: unknown } };
 
 import { Button, Icon } from "@agenteschat/ui";
 import { useMemo, useState } from "react";
@@ -91,7 +91,8 @@ function LinkPreviewCard({
 }) {
   const orgId = useOrgIfAny()?.org.id ?? null;
   const { t } = useTranslation();
-  const { id: messageId, editedAt } = message;
+  const { id: messageId } = message;
+  const editedAt = message.editedAt ?? undefined;
   const [details, show] = useState(false);
   const place = { id: message.id, channelId: message.channelId, threadId: message.threadId, link, revision: editedAt };
   const [hidden, hide] = useHiddenGithubLink(orgId, place);

@@ -1,20 +1,20 @@
-import { useAuthConfig, useJoinRequests, useSurfaceLinks } from "@agenteschat/client";
+import { useAuthConfig, useJoinRequests, useLinksShown } from "@agenteschat/client";
 import { selfHosted, showsAbout } from "@agenteschat/client/lib/about";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { settingsSectionNameKey, settingsSectionTextKey } from "@agenteschat/client/lib/personal-view";
 import { settingsTabs } from "@agenteschat/client/lib/settings-nav";
-import { linksShown } from "@agenteschat/client/lib/surface-links";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Alert, Icon, PageHeader, TabPanel, Tabs, useCentreCurrent, useScrollSides } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AgentEmailSettings } from "@/components/AgentEmailSettings";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
 import { LoadingList } from "@/components/Loading";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { PagePart } from "@/components/PagePart";
-import { MyFace, OrgMark } from "@/components/ProfilePhoto";
+import { MyFace, OrgMark } from "@/components/ProfileMarks";
 import { SettingsHeadSlot } from "@/components/SettingsHead";
 import { ThisDeviceSettingsGroup } from "@/components/ThisMac";
 import { usePersonalView } from "@/hooks/usePersonalView";
@@ -118,9 +118,8 @@ function Settings({
   const { t } = useTranslation();
   const { org } = useOrg();
   const server = useAuthConfig().data;
-  // Linked accounts, for an account some bridged surface lets link: while its list loads, only when it is the one open.
-  const links = useSurfaceLinks().data;
-  const linksOpen = links ? linksShown(links) : section === "links";
+  // Linked accounts, for who has anything there: until that is known, only when it is the one open.
+  const linksOpen = useLinksShown() ?? section === "links";
   const visible = SETTINGS_SECTIONS.filter((s) => s.allowed(org, server) && (s.id !== "links" || linksOpen));
   // A section a link names that this person can't open: their first one, their account, saying why. Opening the
   // settings with no section named has nothing to explain. Billing where no billing service runs, or Sobre and Voz on
@@ -130,6 +129,7 @@ function Settings({
     (section === "billing" && !server?.billingUrl) ||
     (section === "about" && !showsAbout(server)) ||
     (section === "voice" && !selfHosted(server)) ||
+    (section === "email" && !org.agentMail) ||
     section === "links";
   const refused = section && current !== section && !serverLacks ? section : null;
   // One short list of entries, each a page whose tabs are the sections it holds, every other section under Advanced
@@ -193,6 +193,7 @@ function Settings({
       {current === "approvals" && <ApprovalsSection />}
       {current === "apps" && <AiAppsSection />}
       {current === "general" && <GeneralSection />}
+      {current === "email" && <AgentEmailSettings />}
       {current === "members" && <MembersPage embedded />}
       {current === "invites" && <InvitesPage />}
       {current === "roles" && <RolesSection roleId={role} tab={tab} create={create} />}
@@ -309,12 +310,15 @@ function Settings({
       <div className="settings__body" data-scroll-restoration-id="settings-section">
         {refused && <Alert tone="neutral">{t("settings.notOpen", { section: sectionName(refused) })}</Alert>}
         {/* One header for every entry, its title first and then its tabs, so moving between entries moves neither;
-            a section's own actions go on it (`SettingsHeadActions`). */}
-        <PageHeader
-          level={2}
-          title={entryName(marked)}
-          actions={<span ref={setHeadActs} className="settings__head-acts ac-acts" />}
-        />
+            a section's own actions go on it (`SettingsHeadActions`). A role's page or a device's has its own title,
+            the way back over it. */}
+        {!((current === "roles" && role) || (current === "devices" && device)) && (
+          <PageHeader
+            level={2}
+            title={entryName(marked)}
+            actions={<span ref={setHeadActs} className="settings__head-acts ac-acts" />}
+          />
+        )}
         <SettingsHeadSlot.Provider value={headActs}>
           {tabs.length > 0 ? (
             <Tabs

@@ -3,7 +3,6 @@ import type {
   DashboardEditPolicy,
   DashboardOwner,
   DashboardSummary,
-  Member,
   OrgRole,
 } from "@agenteschat/client";
 import {
@@ -56,13 +55,6 @@ export const audienceReady = (a: BoardAudience) =>
 export function useCustomRoles(orgId: string): OrgRole[] {
   const roles = useRoles(orgId);
   return sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
-}
-
-/** Whether a member is an admin: the workspace's owner, or holding a role with `administrator` (ADR 0085). */
-export function adminOf(member: Pick<Member, "role" | "roleIds">, roles: readonly OrgRole[]): boolean {
-  if (member.role === "owner") return true;
-  const held = new Set(member.roleIds ?? []);
-  return roles.some((r) => held.has(r.id) && r.permissions.includes("administrator"));
 }
 
 /** The roles' names, in the workspace's order, joined for a sentence ("Sales, Support"). */

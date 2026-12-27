@@ -4,6 +4,7 @@ import {
   CHAT_TEXT_SIZES,
   channelActivity,
   chatLookOf,
+  chatWidthOf,
   facesShown,
   firstUnreadId,
   listStyleOf,
@@ -11,6 +12,7 @@ import {
   mineOnRight,
   openAtOf,
   opensAtLastRead,
+  phoneLookOf,
   textSizeOf,
   unreadMayBeginAbove,
   unreadThreadRootId,
@@ -33,6 +35,12 @@ test("the sidebar's agents: with the people in Mensagens diretas until the perso
   expect(agentListOf(undefined)).toBe("dms");
   expect(agentListOf({ listStyle: "compact" })).toBe("dms");
   expect(agentListOf({ agentList: "sections" })).toBe("sections");
+});
+
+test("the conversation takes the whole width until the person picks", () => {
+  expect(chatWidthOf(undefined)).toBe("full");
+  expect(chatWidthOf({ textSize: "xs" })).toBe("full");
+  expect(chatWidthOf({ width: "medium" })).toBe("medium");
 });
 
 const said = (id: string, author: { type: "person" | "agent"; id: string }, createdAt: string) => ({
@@ -75,6 +83,17 @@ test("channels and DMs each keep their own choice", () => {
 test("the ink is one more color to choose, never the one a person who hasn't chosen gets", () => {
   expect(chatLookOf({ dmTone: "ink" }, true)).toEqual({ style: "bubbles", tone: "ink" });
   expect(chatLookOf({ dmTone: "ink" }, false)).toEqual({ style: "left", tone: "light" });
+});
+
+test("the phone opens on the page look, in a channel and in a DM, and a look the person chose wins there too", () => {
+  for (const dm of [false, true]) {
+    expect(phoneLookOf(undefined, dm)).toEqual({ style: "comfortable", tone: "light" });
+    expect(phoneLookOf({ textSize: "lg" }, dm)).toEqual({ style: "comfortable", tone: "light" });
+  }
+  const prefs = { channelStyle: "bubbles", channelTone: "strong", dmTone: "strong" } as const;
+  expect(phoneLookOf(prefs, false)).toEqual({ style: "bubbles", tone: "strong" });
+  expect(phoneLookOf(prefs, true)).toEqual({ style: "comfortable", tone: "strong" });
+  expect(phoneLookOf({ dmStyle: "left" }, true)).toEqual({ style: "left", tone: "light" });
 });
 
 test("my rows stand apart only in the styles that keep the right side", () => {
@@ -147,6 +166,18 @@ test("opened with an unread reply in a thread and nothing new at the end: the th
       "me",
     ),
   ).toBe("other");
+  // One with something for me before a later one with none.
+  expect(
+    unreadThreadRootId(
+      list,
+      [
+        { ...thread("root", ada, "2026-11-05T12:00:00.000Z"), unread: 1 },
+        { ...thread("other", ada, "2026-11-05T13:00:00.000Z"), unread: 0 },
+      ],
+      read,
+      "me",
+    ),
+  ).toBe("root");
   // A reply before my read, my own reply, and a thread with no reply: nothing to bring.
   expect(unreadThreadRootId(list, [thread("root", ada, "2026-11-05T10:30:00.000Z")], read, "me")).toBeNull();
   expect(unreadThreadRootId(list, [thread("root", me, "2026-11-05T12:00:00.000Z")], read, "me")).toBeNull();

@@ -357,6 +357,7 @@ describe("columns that scroll on their own", () => {
     ".ni__list",
     ".public-drive__document",
     ".public-drive__scroll",
+    ".public-drive__form",
     ".public-drive__text",
     ".roles-ticks__list",
     ".save-wiki__list",

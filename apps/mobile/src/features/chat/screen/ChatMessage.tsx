@@ -1,6 +1,8 @@
 import type { Message, MessageReceipt, ReplyRef, ThreadInfo } from "@agenteschat/client";
 import { runPosition } from "@agenteschat/client/lib/chat";
-import { type ComponentRef, memo, useCallback, useMemo, useRef, useState } from "react";
+import type { WorkMove } from "@agenteschat/client/lib/long-work";
+import { routineReplyOf } from "@agenteschat/client/lib/routines";
+import { type ComponentRef, memo, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
@@ -10,11 +12,17 @@ import { PushOfferLine } from "../../push/PushOfferLine";
 import { FanStrip } from "../../queue/parts";
 import { useColors } from "../../shared/hooks";
 import { AgentReceiptLine, EveryoneLine } from "../AgentReceipts";
+import { OpenedMessagesContext } from "../ClippedMessage";
 import { ActionLinks, AgentDecision } from "../Forum";
+import type { HoldList } from "../hold/logic";
 import { HoldPartsContext } from "../hold/store";
 import { useMessageHold } from "../hold/useMessageHold";
+import { keepOpen } from "../kept-sizes";
+import { isPage } from "../logic";
+import { useRowLook } from "../look";
 import { MessageRow } from "../MessageRow";
 import { LitPassageContext, useLitPassage } from "../passage-lit";
+import { ReportRow } from "../RoutineReport";
 import { useRowDirectory } from "../row-data";
 import { SwipeReply } from "../SwipeReply";
 import type { MessageActionsContext } from "../sheets";
@@ -28,6 +36,7 @@ export interface RowHands {
   onSelectText: (m: Message) => void;
   onMission: (goal: string, threadId: string) => void;
   onRemind: (m: Message) => void;
+  onMoveWork: (change: WorkMove) => void;
   /** "+" beside a held message's quick reactions: every other emoji (`ReactionPicker`). */
   onMoreReactions: (m: Message) => void;
   onRetry: (m: Message) => void;
@@ -52,7 +61,8 @@ export interface RowHands {
  * notifications' offer. Kept as it was unless what is its own changes: a receipt arriving, a thread's link or the lit
  * row redraw that one row, never every row on screen. Its actions are built only once it is held (`HoldMenu`). A row
  * mounted again as it scrolls back into view plays nothing in again (`skipEntering`); what shows up on it later still
- * comes in.
+ * comes in. One that scrolls away takes all of it along (`skipExiting`): a part fading out by itself would hold the old
+ * row up where the list already draws another.
  */
 export const ChatMessage = memo(function ChatMessage({
   item,
@@ -68,15 +78,17 @@ export const ChatMessage = memo(function ChatMessage({
   aboveThread,
   markReceipt,
   seenBy,
+  tail,
   fanReceipt,
   line,
   lineReceipt,
   connectInline,
   offer,
+  list,
   hands,
 }: {
   item: MessageItem;
-  /** Just arrived at the bottom: it rises in, an agent's reply too (it shows whole, once, with nothing to replace). */
+  /** Just arrived at the bottom: it rises in, but for a reply that starts with the face its working line had. */
   fresh: boolean;
   /** The message gone to, lit for a moment. */
   lit: boolean;
@@ -94,6 +106,8 @@ export const ChatMessage = memo(function ChatMessage({
   /** The agents' receipt its mark shows, on the row that wears it. */
   markReceipt: MessageReceipt | undefined;
   seenBy: string | undefined;
+  /** The conversation's last message, on a page (`tailKeyOf`): mine says there when it was sent and who saw it. */
+  tail: boolean;
   /** The receipt of an agent's message that called several agents, or of a mention of everyone. */
   fanReceipt: MessageReceipt | undefined;
   /** Its receipt's line under it (the one message that has it), with that receipt. */
@@ -102,6 +116,8 @@ export const ChatMessage = memo(function ChatMessage({
   connectInline: boolean;
   /** The notifications' offer under it. */
   offer: boolean;
+  /** The list it is in, asked as it is held. */
+  list: HoldList;
   hands: RowHands;
 }) {
   const m = item.message;
@@ -109,9 +125,26 @@ export const ChatMessage = memo(function ChatMessage({
   if (PERF_BENCH) markChatOpening("firstRow");
   const c = useColors();
   const dir = useRowDirectory();
-  const { onReply, onSelectText, onMission, onRemind, onMoreReactions, onReport, onHistory } = hands;
+  const { onReply, onSelectText, onMission, onRemind, onMoveWork, onMoreReactions, onReport, onHistory } = hands;
   const { inChannel, privately, deletes } = hands;
   const reply = useCallback(() => onReply(m), [onReply, m]);
+  // A page keeps a routine's own report in the message's menu: picked, the message opens with it over its words.
+  const opened = useContext(OpenedMessagesContext);
+  const routine = routineReplyOf(m);
+  const answers = item.stack === "first" || item.stack === "line" ? null : routine?.noticeId;
+  const page = isPage(useRowLook().style);
+  const [reportAsked, setReportAsked] = useState(0);
+  const onRoutineReport = useMemo(
+    () =>
+      answers && page && opened
+        ? () => {
+            keepOpen(`report:${m.id}`, true);
+            opened.open(m.id);
+            setReportAsked((times) => times + 1);
+          }
+        : undefined,
+    [answers, page, opened, m.id],
+  );
   const menu = useMemo<MessageActionsContext>(
     () => ({
       message: m,
@@ -121,10 +154,12 @@ export const ChatMessage = memo(function ChatMessage({
       onMission,
       onRemind,
       onReply: canReply ? onReply : undefined,
+      onMoveWork: canReply ? onMoveWork : undefined,
       // Its words in a sheet to select: copied anywhere, quoted where I can write (`SelectTextSheet`).
       onSelectText,
       onMoreReactions: m.local ? undefined : onMoreReactions,
       onReport,
+      onRoutineReport,
       onHistory,
       inChannel,
       privately,
@@ -137,11 +172,13 @@ export const ChatMessage = memo(function ChatMessage({
       menuThread,
       onMission,
       onRemind,
+      onMoveWork,
       canReply,
       onReply,
       onSelectText,
       onMoreReactions,
       onReport,
+      onRoutineReport,
       onHistory,
       inChannel,
       privately,
@@ -150,33 +187,40 @@ export const ChatMessage = memo(function ChatMessage({
   );
   // Held still, it lifts over the conversation (ADR 0339). A message still on its way is held too: its menu holds
   // what works before the server has it.
-  const hold = useMessageHold({ context: menu, mine: m.author.id === meId, enabled: !m.deletedAt });
-  const row = (
-    <MessageRow
-      message={m}
-      grouped={item.grouped}
-      run={runPosition(item.grouped, item.continued ?? false)}
-      above={item.above}
-      aboveThread={aboveThread}
-      works={item.works}
-      before={item.before}
-      elsewhere={item.elsewhere}
-      linedTasks={item.linedTasks}
-      answeredChoiceId={item.answeredChoiceId}
-      meId={meId}
-      thread={thread}
-      replying={replying}
-      inThread={isThread}
-      canReply={canReply}
-      {...(hold.open ? { onLongPress: hold.open } : {})}
-      onRetry={hands.onRetry}
-      onDiscard={hands.onDiscard}
-      onQuote={hands.onQuote}
-      receipt={markReceipt}
-      seenBy={m.delivery?.readAt ? seenBy : undefined}
-      showDelivery={Boolean(seenBy)}
-    />
-  );
+  const hold = useMessageHold({ list, context: menu, mine: m.author.id === meId, enabled: !m.deletedAt });
+  // Keep a folded report in the same gesture and selection context as a full message.
+  const row =
+    !m.deletedAt && (item.stack === "first" || item.stack === "line") ? (
+      <ReportRow message={m} headTime={item.headTime} lit={lit} onLongPress={hold.open} />
+    ) : (
+      <MessageRow
+        message={m}
+        grouped={item.grouped}
+        run={runPosition(item.grouped, item.continued ?? false)}
+        above={item.above}
+        aboveThread={aboveThread}
+        works={item.works}
+        before={item.before}
+        elsewhere={item.elsewhere}
+        linedTasks={item.linedTasks}
+        answeredChoiceId={item.answeredChoiceId}
+        meId={meId}
+        thread={thread}
+        replying={replying}
+        inThread={isThread}
+        canReply={canReply}
+        {...(hold.open ? { onLongPress: hold.open } : {})}
+        onRetry={hands.onRetry}
+        onDiscard={hands.onDiscard}
+        onQuote={hands.onQuote}
+        receipt={markReceipt}
+        seenBy={m.delivery?.readAt ? seenBy : undefined}
+        showDelivery={Boolean(seenBy)}
+        tail={tail}
+        lit={lit && routine !== null}
+        reportAsked={reportAsked}
+      />
+    );
   const box = useRef<ComponentRef<typeof View>>(null);
   const passage = useLitPassage(m.id, lit, useTheme().reducedMotion, box, hands.onPassage);
   const parts = (
@@ -188,9 +232,11 @@ export const ChatMessage = memo(function ChatMessage({
       <SwipeReply enabled={canReply && !m.local && !m.deletedAt} onReply={reply} waitFor={hold.gesture}>
         <GestureDetector gesture={hold.gesture}>
           <Animated.View style={hold.style}>
-            <View ref={hold.rowRef} collapsable={false}>
-              <HoldPartsContext.Provider value={hold.parts}>{row}</HoldPartsContext.Provider>
-            </View>
+            <LayoutAnimationConfig skipExiting>
+              <View ref={hold.rowRef} collapsable={false}>
+                <HoldPartsContext.Provider value={hold.parts}>{row}</HoldPartsContext.Provider>
+              </View>
+            </LayoutAnimationConfig>
           </Animated.View>
         </GestureDetector>
       </SwipeReply>

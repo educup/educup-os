@@ -89,7 +89,7 @@ import { isPausedAt, MachineAccessCards, MachineAgents, MachineFactsExtra, Machi
 import { CommandBlock, MaintenanceHint } from "@/components/machine-bits";
 import { SignedOutLines } from "@/components/NoAi";
 import { useOrg } from "@/components/org-context";
-import { OrgMark } from "@/components/ProfilePhoto";
+import { OrgMark } from "@/components/ProfileMarks";
 import { useTimeWords, useToday } from "@/hooks/useAgo";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
@@ -387,9 +387,9 @@ function WorkFailed({ failed, computer }: { failed: NonNullable<ComputerDevice["
 }
 
 /**
- * A computer someone connected: its state and one action, facts and toolchains; who can use it, how many tasks at once
- * and whether it belongs to the workspace; the phones it reaches; then its folders and tools; Remove. The workspace
- * computer keeps its own page.
+ * A computer someone connected: its state and one action; its facts and toolchains, for who may change it; who can use
+ * it, how many tasks at once and whether it belongs to the workspace; the phones it reaches; then its folders and
+ * tools; Remove. The workspace computer keeps its own page.
  */
 function ComputerPage({ machineId }: { machineId: string }) {
   const { t, i18n } = useTranslation();
@@ -513,9 +513,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
         />
         <StatusLine
           status={status}
-          text={
-            pausedFromApps ?? (status.kind === "busy" && !d.maintenance ? taskLimitLine(t, d, tasksEditable) : null)
-          }
+          text={pausedFromApps ?? (status.kind === "busy" && !d.maintenance ? taskLimitLine(t, d) : null)}
           maintenance={d.maintenance}
           cli={terminalInstall(machine)}
         />
@@ -607,16 +605,18 @@ function ComputerPage({ machineId }: { machineId: string }) {
             {t("machines.egress.own")}
           </span>
         )}
-        <Disclosure summary={t("common.details")}>
-          <Facts facts={more} />
-          {machine && <MachineFactsExtra machine={machine} />}
-          {d.systemMode ? (
-            <p className="ac-setnote ac-iconline">
-              <Icon name="code" size={14} />
-              <span>{t("machines.agentUsers")}</span>
-            </p>
-          ) : null}
-        </Disclosure>
+        {d.mayManage && (
+          <Disclosure summary={t("common.details")}>
+            <Facts facts={more} />
+            {machine && <MachineFactsExtra machine={machine} />}
+            {d.systemMode ? (
+              <p className="ac-setnote ac-iconline">
+                <Icon name="code" size={14} />
+                <span>{t("machines.agentUsers")}</span>
+              </p>
+            ) : null}
+          </Disclosure>
+        )}
         {machine && <MachineAgents machine={machine} />}
         {machine && <SignedOutLines agentIds={machine.agents.map((a) => a.id)} />}
       </Card>
@@ -665,7 +665,15 @@ function ComputerPage({ machineId }: { machineId: string }) {
           )}
           {/* Only once the computer says its limit: a guess here would be a setting that changes nothing. */}
           {!d.taskRoom && d.maxTasks !== null && (
-            <SettingRow id="dv-pc-tasks" title={t("devices.maxTasks")} hint={t("devices.maxTasksHint")}>
+            <SettingRow
+              id="dv-pc-tasks"
+              title={t("devices.maxTasks")}
+              hint={
+                tasksEditable
+                  ? t("devices.maxTasksHint")
+                  : t("common.joinSentences", { a: t("devices.maxTasksHint"), b: t("devices.line.tasksOwner") })
+              }
+            >
               <Select
                 size="sm"
                 align="end"
@@ -703,7 +711,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
           {!owner && d.mayManage && d.machineKind === "connected" && !d.systemMode && (
             <SettingRow
               id="dv-pc-spill"
-              title={t("devices.spillOwn")}
+              title={t("devices.helpUse")}
               hint={t(d.belongsToWorkspace ? "devices.spillTeamHint" : "devices.spillOwnHint")}
               status={helpOff ? t("devices.spillWorkspaceOff") : undefined}
             >
@@ -898,7 +906,7 @@ function PhonePage({ phoneId }: { phoneId: string }) {
   const forgetWords = iphoneOverWifi(p) ? t("devices.iphone.wifi.stop") : t("devices.forget");
   const facts = [
     { label: t("devices.facts.system"), value: phoneSystem(t, p) },
-    { label: t("devices.facts.model"), value: p.model },
+    ...(p.model ? [{ label: t("devices.facts.model"), value: p.model }] : []),
     ...(link ? [{ label: t("devices.facts.connection"), value: link }] : []),
   ];
   return (

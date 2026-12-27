@@ -17,6 +17,7 @@ import {
   seedState,
   withRightHand,
 } from "./fake-api";
+import { pick } from "./new-agent-flow";
 import { renderApp, screen, settle } from "./render";
 
 /** The right hand's team setup on the web (ADR 0137 §10): answers to tap, the team card, the templates. */
@@ -162,7 +163,7 @@ describe("the team card", () => {
     expect(card.textContent).toContain("Tom de voz · como a Acme fala");
     expect(card.textContent).toContain("As respostas da Iara esperam a sua aprovação.");
     expect(card.textContent).toContain("eu conto aqui como foi a semana do time");
-    for (const name of ["Criar o time", "Ver como mapa", "Descartar", "Ajustar Iara", "Ajustar Ada"])
+    for (const name of ["Criar o time", "Ver como mapa", "Mais opções", "Ajustar Iara", "Ajustar Ada"])
       expect(within(card).getByRole("button", { name })).toBeTruthy();
     // Each agent a MediaRow: the face, the name and the role on one line, its channel and Ajustar at that line's end
     // (under the words in a narrow card), what it does under them at the row's width.
@@ -173,6 +174,20 @@ describe("the team card", () => {
     expect(iara.querySelector(":scope > .ac-mediarow__body > .tp-agent__line")?.textContent).toBe(
       "Responde os clientes no WhatsApp e no e-mail.",
     );
+  });
+
+  test("the team's agents answer only whoever creates it, until they pick everyone on the card", async () => {
+    const state = lodiDm();
+    await openDm(state);
+    const who = screen().getByRole("combobox", { name: "Quem pode falar" });
+    expect(who.textContent).toBe("Só você, por enquanto");
+    await pick(who, "Todos do workspace");
+    await click(button("Criar o time"), 12);
+    expect(calls(state, "agents.createTeam")[0]?.args.slice(1)).toEqual([
+      "m-team",
+      { mode: "everyone", userIds: [], roleIds: [], consultable: false },
+    ]);
+    expect(screen().queryByRole("combobox", { name: "Quem pode falar" })).toBeNull();
   });
 
   test("Criar o time makes it in one click; the receipt has Desfazer and a first task per agent", async () => {
@@ -206,13 +221,14 @@ describe("the team card", () => {
     expect(calls(state, "chat.post")).toEqual([]);
   });
 
-  test("while the team is being made, Ajustar and Descartar are off and Ver como mapa stays to read", async () => {
+  test("while the team is being made, Ajustar and ⋯ are off and Ver como mapa stays to read", async () => {
     const state = lodiDm();
     const message = state.messages.find((m) => m.id === "m-team");
     (message?.meta?.actionCard as TeamProposalCard).state = "creating";
     await openDm(state);
     expect((button("Ajustar Iara") as HTMLButtonElement).disabled).toBe(true);
-    expect((button("Descartar") as HTMLButtonElement).disabled).toBe(true);
+    const card = screen().getByRole("group", { name: /time/i });
+    expect((within(card).getByRole("button", { name: "Mais opções" }) as HTMLButtonElement).disabled).toBe(true);
     const map = button("Ver como mapa") as HTMLButtonElement;
     expect(map.disabled || map.closest("fieldset[disabled]") !== null).toBe(false);
   });
@@ -352,7 +368,13 @@ describe("team templates", () => {
     const again = screen().getByRole("dialog", { name: "Modelos de time" });
     await click(within(again).getByRole("button", { name: /Clínica ou consultório/ }), 4);
     await click(within(again).getByRole("button", { name: "Criar o time" }), 12);
-    expect(calls(state, "agents.applyTeamTemplate").map((c) => c.args[1])).toEqual(["clinic"]);
+    expect(calls(state, "agents.applyTeamTemplate")[0]?.args[1]).toBe("clinic");
+    expect(calls(state, "agents.applyTeamTemplate")[0]?.args[3]).toEqual({
+      mode: "owner",
+      userIds: [],
+      roleIds: [],
+      consultable: false,
+    });
     expect(screen().queryByRole("dialog", { name: "Modelos de time" })).toBeNull();
   });
 });

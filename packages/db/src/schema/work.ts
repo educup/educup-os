@@ -254,8 +254,8 @@ export const issues = pgTable(
      */
     afterIssueId: uuid().references((): AnyPgColumn => issues.id, { onDelete: "set null" }),
     afterBy: text(),
-    /** `[{ number, url, openedBy }]`. */
     mergePolicy: text().notNull().default("any"),
+    /** `[{ number, url, openedBy, state?, at? }]`; `state`: `merged` or `closed` on GitHub; `at`: its last close or reopening. */
     pullRequests: jsonb().$type<Record<string, unknown>[]>().notNull().default([]),
     /** The GitHub issue or pull request this task is about: a link and nothing more, no sync. */
     githubUrl: text(),

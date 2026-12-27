@@ -28,6 +28,7 @@ import type { TFunction } from "i18next";
 import { type DragEvent, type MouseEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
+import { useArtifactDownload } from "@/components/artifacts/ArtifactActions";
 import { useAuthorName } from "@/components/artifacts/viewer-context";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { useOrg } from "@/components/org-context";
@@ -262,6 +263,7 @@ export function useFolderActions() {
   const toast = useToast();
   const folders = useDriveFolders(org.id);
   const arrange = useDriveArrange(org.id);
+  const downloads = useArtifactDownload();
   const all = folders.data ?? [];
   const [naming, setNaming] = useState<Naming | null>(null);
   const [moving, setMoving] = useState<{ drag: DriveDrag; from: string | null | undefined } | null>(null);
@@ -417,6 +419,8 @@ export function useFolderActions() {
     loaded: folders.isSuccess,
     dialogs,
     move,
+    download: (folder: DriveFolder) => downloads.saveZip({ folders: [folder.id] }),
+    downloading: downloads.zipping,
     newFolder: (parentId: string | null) => setNaming({ kind: "new", parentId }),
     renameFolder: (folder: DriveFolder) => setNaming({ kind: "folder", folder }),
     renameFile: (file: Artifact) => setNaming({ kind: "file", file }),
@@ -430,7 +434,7 @@ export function useFolderActions() {
 
 export type FolderActions = ReturnType<typeof useFolderActions>;
 
-/** A folder's menu: open, rename, move, delete. */
+/** A folder's menu: open, download, rename, move, delete. */
 function folderEntries(
   t: TFunction,
   folder: DriveFolder,
@@ -440,6 +444,14 @@ function folderEntries(
 ): MenuEntry[] {
   return [
     { kind: "item", id: "open", label: t("drive.openFolder"), icon: "drive", run: onOpen },
+    {
+      kind: "item",
+      id: "download",
+      label: t("artifacts.download"),
+      icon: "download",
+      disabled: actions.downloading,
+      run: () => void actions.download(folder),
+    },
     ...(may
       ? ([
           {
@@ -600,38 +612,30 @@ export function FolderRow(props: FolderItemProps) {
 function Crumb({
   id,
   name,
-  current,
   onOpen,
   onDrop,
 }: {
   id: string | null;
   name: string;
-  current: boolean;
   onOpen: (id: string | null) => void;
   onDrop: (drag: DriveDrag, id: string | null) => void;
 }) {
   const drop = useDropTarget((drag) => onDrop(drag, id));
   return (
     <li className="drive-crumbs__step">
-      {current ? (
-        <span className="drive-crumbs__here" aria-current="page">
-          {name}
-        </span>
-      ) : (
-        <button
-          type="button"
-          className={cx("drive-crumbs__link", drop.over && "drive-crumbs__link--over")}
-          onClick={() => onOpen(id)}
-          {...drop.props}
-        >
-          {name}
-        </button>
-      )}
+      <button
+        type="button"
+        className={cx("drive-crumbs__link", drop.over && "drive-crumbs__link--over")}
+        onClick={() => onOpen(id)}
+        {...drop.props}
+      >
+        {name}
+      </button>
     </li>
   );
 }
 
-/** "Drive › Reports › 2026": where the person is, each step a way back and a place to drop items. */
+/** "Drive / Reports" under the title of a folder in Reports: the way back up, each step a place to drop items too. */
 export function DriveCrumbs({
   trail,
   onOpen,
@@ -645,9 +649,9 @@ export function DriveCrumbs({
   return (
     <nav aria-label={t("drive.path")}>
       <ol className="drive-crumbs">
-        <Crumb id={null} name={t("drive.title")} current={trail.length === 0} onOpen={onOpen} onDrop={onDrop} />
-        {trail.map((f, i) => (
-          <Crumb key={f.id} id={f.id} name={f.name} current={i === trail.length - 1} onOpen={onOpen} onDrop={onDrop} />
+        <Crumb id={null} name={t("drive.title")} onOpen={onOpen} onDrop={onDrop} />
+        {trail.slice(0, -1).map((f) => (
+          <Crumb key={f.id} id={f.id} name={f.name} onOpen={onOpen} onDrop={onDrop} />
         ))}
       </ol>
     </nav>

@@ -1,24 +1,11 @@
 import { keys } from "@agenteschat/client";
-import {
-  Avatar,
-  type AvatarProps,
-  Button,
-  cx,
-  Dialog,
-  DialogBody,
-  DialogFooter,
-  Locked,
-  LogoMark,
-  transferFiles,
-  workspaceSky,
-} from "@agenteschat/ui";
-import { hasLightInk } from "@agenteschat/ui/org-logo";
+import { Avatar, Button, Dialog, DialogBody, DialogFooter, Locked, transferFiles } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
-import { useDirectory } from "@/hooks/useDirectory";
+import { OrgMark } from "./ProfileMarks";
 
 /** The crop square on screen and the size we upload. */
 export const VIEW_PX = 240;
@@ -380,44 +367,5 @@ export function OrgLogoDialog({ open, onClose }: { open: boolean; onClose: () =>
       onSaved={done}
       onRemoved={done}
     />
-  );
-}
-
-/** My face as this workspace shows it: my photo, else my initials. */
-export function MyFace(props: Omit<AvatarProps, "name" | "imageUrl">) {
-  const { org, me } = useOrg();
-  const photo = useDirectory(org.id).memberById.get(me.user.id)?.image ?? me.user.image;
-  return <Avatar {...props} name={me.user.name} imageUrl={photo} />;
-}
-
-/**
- * The workspace's mark: its logo when there is one, else the agent mark. `accent`: that workspace's own (null: none),
- * for a list that shows several; absent, the mark takes the active workspace's.
- */
-export function OrgMark({
-  logo,
-  accent,
-  size = 28,
-  className,
-}: {
-  logo?: string | null;
-  accent?: string | null;
-  size?: number;
-  className?: string;
-}) {
-  if (logo) {
-    return (
-      <img
-        className={cx("org-mark", className)}
-        src={logo}
-        alt=""
-        width={size}
-        height={size}
-        data-ink={hasLightInk(logo) ? "light" : undefined}
-      />
-    );
-  }
-  return (
-    <LogoMark className={className} size={size} {...(accent !== undefined ? { sky: workspaceSky(accent) } : {})} />
   );
 }

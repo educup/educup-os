@@ -6,7 +6,7 @@ setupDom();
 import type { Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { renderApp, settle } from "./render";
+import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -46,9 +46,9 @@ async function talk(github: { repository: string; public: boolean } | null) {
   };
   await renderApp(`/org/${ORG_ID}/issues/131`, { api });
   await settle(8);
-  await click(document.querySelector(".task-talk__toggle") as HTMLElement);
+  await act(async () => fireEvent.mouseDown(screen().getByRole("tab", { name: /^Conversa/ }), { button: 0 }));
   await settle(8);
-  const pane = document.querySelector<HTMLElement>(".issue-page__talk") as HTMLElement;
+  const pane = document.querySelector<HTMLElement>(".task-talk") as HTMLElement;
   const send = async (text: string) => {
     const box = pane.querySelector("textarea") as HTMLTextAreaElement;
     await act(async () => fireEvent.change(box, { target: { value: text } }));

@@ -5,6 +5,7 @@ import {
   applyUnreadEvent,
   readConversationListsNow,
   refreshRepliedThread,
+  THREAD_READ_REFRESH_MS,
   UNREAD_REFRESH_MS,
   UNREAD_SPREAD_MS,
 } from "../src/api/queries";
@@ -112,6 +113,7 @@ describe("live unread on my own topic", () => {
     const qc = seeded();
     expect(stale(qc, keys.dms(ORG))).toBe(false);
     applyUnreadEvent(qc, ORG, { type: "thread.read", threadId: "t1", channelId: "d1", lastReadAt: "" } as never);
+    jest.advanceTimersByTime(THREAD_READ_REFRESH_MS);
     expect(stale(qc, keys.dms(ORG))).toBe(true);
     expect(stale(qc, keys.channels(ORG))).toBe(true);
   });

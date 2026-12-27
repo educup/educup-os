@@ -1,4 +1,6 @@
-"use no memo";
+import { WebSites } from "@/components/WebSites";
+
+("use no memo");
 
 // Not compiled by React Compiler: `useWorkView` reads the live store and refs while rendering.
 
@@ -232,6 +234,11 @@ function usePausedOffScreen(ref: RefObject<HTMLElement | null>, drawn: boolean) 
     io.observe(el);
     return () => io.disconnect();
   }, [ref, drawn]);
+}
+
+function WorkingSites({ runId }: { runId: string }) {
+  const run = useStreams((s) => s.runs[runId]);
+  return run ? <WebSites run={run} /> : null;
 }
 
 /** The last code an agent at work ran, with what it prints as it comes. */
@@ -488,6 +495,7 @@ export function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: s
             </>
           )}
         </div>
+        {step !== null && soloId && <WorkingSites runId={soloId} />}
         {codeOpen && soloId && <WorkingCode runId={soloId} />}
       </div>
     </div>

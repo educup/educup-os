@@ -65,7 +65,7 @@ test("a DM routine finds and comments on its earlier private task and finds the 
     content: "Commented on #1.",
   });
   expect(await call(second, "update_issue", { issue: "#1", title: "Changed", status: "done" })).toMatchObject({
-    content: "Failed: Issue not found",
+    content: expect.stringContaining('Failed: no task "#1" that you can see here'),
     isError: true,
   });
   expect(await getIssue(db, person(owner.id), org.id, { number: 1 })).toMatchObject({

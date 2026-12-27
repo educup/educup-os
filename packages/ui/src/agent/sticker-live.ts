@@ -4,6 +4,7 @@
  * stands still: each sticker is drawn once, at its still frame, and again when what it shows changes.
  */
 import { canvasLoop } from "../canvas-loop";
+import { motionHeld, onMotionHeld } from "../sky/engine";
 import { drawSticker, STICKER_STILL_T, type StickerLook, type StickerMood } from "./stickers";
 
 export interface LiveSticker {
@@ -15,7 +16,7 @@ export interface LiveSticker {
   spec: () => { look: StickerLook; mood: StickerMood; size: number; seed: number; end?: number };
 }
 
-const loop = canvasLoop(drawLiveSticker, 40, false);
+const loop = canvasLoop(drawLiveSticker, 40, false, { held: motionHeld, subscribe: onMotionHeld });
 /** The loop's clock, in seconds. */
 export const stickerNow = () => (typeof performance === "object" ? performance.now() : Date.now()) / 1000;
 

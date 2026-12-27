@@ -1,5 +1,8 @@
+import type { TFunction } from "i18next";
 import { ApiError } from "../api/http";
 import type { ChoiceQuestion, Message } from "../api/types";
+import { errorText, noAnswer } from "./errors";
+import { tooLongRefusal } from "./message-length";
 
 /**
  * Choice cards (ADR 0124), the same on the web and the phone: options numbered 1, 2, 3… as an agent's question's
@@ -174,3 +177,11 @@ export function formAnswer(questions: ChoiceQuestion[], rows: QuestionDraft[]): 
     others: rows.map((r) => r.text.trim() || null),
   };
 }
+
+/**
+ * Why a pick wasn't taken: a written answer too long (`fix` says what to do), the server's refusal, or no answer from
+ * it. A failure of the server's own says nothing the person can use: `failed`.
+ */
+export const choiceFailure = (t: TFunction, locale: string, e: unknown, words: { failed: string; fix: string }) =>
+  tooLongRefusal(t, locale, e, words.fix) ??
+  (noAnswer(e) || (e instanceof ApiError && e.status < 500) ? errorText(t, e, locale) : words.failed);

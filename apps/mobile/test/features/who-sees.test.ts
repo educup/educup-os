@@ -81,7 +81,7 @@ describe("Hide private channels I'm not in, on the phone (ADR 0151 addendum of 2
     const layout = src("features/me/HomeLayoutPage.tsx");
     expect(layout).toContain('label={t("shell.hideAdminChannels")}');
     expect(layout).toContain("toggle={hideAdmin}");
-    expect(src("features/chat/ChannelPicker.tsx")).toContain("useBrowsableChannels(useOrgId())");
+    expect(src("features/chat/ChannelPicker.tsx")).toContain("useBrowsableChannels(orgId)");
     expect(src("features/routines/RoutineForm.tsx")).toContain("useBrowsableChannels(orgId,");
     const dock = src("features/chat/screen/ChatDock.tsx");
     expect(dock).toContain('t(hiddenHere ? "channel.adminHidden" : "channel.adminReading")');

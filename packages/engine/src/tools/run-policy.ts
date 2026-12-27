@@ -23,6 +23,7 @@ import type { ToolDefinition } from "./types";
  *   and 2026-12-10).
  * - `unattended` an integration app's message started (`fromApp`, ADR 0252): as one a routine's reading feeds, and
  *   besides the web (`PUBLIC_READS`) and the help pages every read, internal change and word elsewhere asks a person.
+ *   It rings nobody (`call_person`), nor does an email's.
  * - `routine`: nothing that speaks for someone (reactions, GIFs and stickers, questions, reminders,
  *   routines, events, channels, secrets, permissions). It may come back to its own work (`follow_up`, `ROUTINE_RESUME`):
  *   blocked now, it resumes by itself where it reports, in a run that keeps its bounds. It reports through `hand_off`, whose message may carry a GIF
@@ -35,11 +36,13 @@ import type { ToolDefinition } from "./types";
  *   invite, a tool an admin set to ask, merge, deploy and rollback) asks. Otherwise every write to a connected app
  *   asks a person, except the actions its creator allowed for its job (`routines.own_actions`: the gateway lets those
  *   through, `ownJobCovers`). It reaches other agents (`ask_agent`,
- *   `tell_agent`) and posts where its creator can post (`post_message`, `send_dm` to its creator): the
- *   tools hold it to its creator's rooms and agents (ADR 0053 §2, amended 2026-10-31).
+ *   `tell_agent`), posts where its creator can post (`post_message`, `send_dm` to its creator) and rings its creator
+ *   alone (`call_person`): the tools hold it to its creator's rooms and agents (ADR 0053 §2, amended 2026-10-31).
  * - `unattended` an email to the agent's own address started (`mailFed`): a stranger's is held as an app's message is,
- *   and besides reads its own thread. A member's reads as the agent does and asks for every change, but for a web page.
- *   Nobody reads its room, so of `here` it has only its answer to that email and its follow-ups. At `never` a member's
+ *   and besides reads its own thread and what every member of the workspace may read (`everyMember`: the gateway asks
+ *   for a call that may show more). A member's reads as the agent does and asks for every change, but for a web page.
+ *   Nobody reads its room, so of `here` it has only its answer to that email, its follow-ups and `ask_user`, whose card
+ *   goes where its approvals go (`cardOrigin`). At `never` a member's
  *   asks nothing and a stranger's still asks: the gateway neither lifts nor refuses it (`unaskedAtNever`).
  * - `routine` redoing a widget (its brief's `widget`, ADR 0135 §5): it reads (built-in reads, connected apps'
  *   reads, the web, the browser, the computer's screen) and runs commands on its computer as a routine's run does
@@ -126,7 +129,10 @@ export async function approvalsLevelOf(db: Executor, orgId: string, agentId: str
 export const asksOf = (level: ApprovalsLevel): { asks?: "always" | "never" } =>
   level === "risky" ? {} : { asks: level };
 
-export type PolicyTool = Pick<ToolDefinition, "name" | "scope" | "connectionId" | "sensitive" | "opensPullRequest">;
+export type PolicyTool = Pick<
+  ToolDefinition,
+  "name" | "scope" | "connectionId" | "sensitive" | "opensPullRequest" | "everyMember"
+>;
 
 const ALLOW: PolicyDecision = { action: "allow" };
 const APPROVE: PolicyDecision = { action: "approve" };
@@ -136,6 +142,7 @@ const refuse = (reason: string): PolicyDecision => ({ action: "refuse", reason }
 const ELSEWHERE = new Set([
   "post_message",
   "send_dm",
+  "call_person",
   "ask_agent",
   "tell_agent",
   "schedule_reminder",
@@ -167,17 +174,48 @@ const SELF_WORK = new Set(["work_in_background", "post_update", "steer_work", "s
  */
 const MAIL_SELF = new Set([...SELF_WORK, "request_approval", "withdraw_request"]);
 
+/**
+ * What wakes the agent later, in a run of its own, to go on: the end of work it started, or a person's answer to its
+ * card. Not a card the person's click finishes (`propose_agent`).
+ */
+const COMES_BACK = new Set([
+  "ask_agent",
+  "tell_agent",
+  "follow_up",
+  "work_in_background",
+  "start_task",
+  "start_coding_task",
+  "send_coding_message",
+  "write_to_coding_session",
+  "generate_video",
+  "request_folder_access",
+  "ask_choices",
+  "offer_answers",
+  "show_block",
+  "start_poll",
+  "suggest_code_session",
+  "offer_connect_app",
+  "offer_install_skill",
+  "offer_proxy",
+  "propose_mission",
+]);
+export const comesBackLater = (tool: PolicyTool): boolean =>
+  !tool.connectionId && COMES_BACK.has(codingToolBaseName(tool.name));
+
 /** What a routine may use of `HERE`: its own resume, woken where it reports (`deliverNoticeToRun`). */
 const ROUTINE_RESUME = new Set(["follow_up", "cancel_follow_up"]);
 
+/** What an email's run may use of `HERE` beside its answer: also a question, asked of who decides for the agent. */
+const MAIL_HERE = new Set([...ROUTINE_RESUME, "ask_user"]);
+
 /** What a routine may use of `ELSEWHERE`, by name. */
-const ROUTINE_REACH = new Set(["post_message", "send_dm", "ask_agent", "tell_agent"]);
+const ROUTINE_REACH = new Set(["post_message", "send_dm", "call_person", "ask_agent", "tell_agent"]);
 
 /**
  * What a run an integration app's message started reads without asking (ADR 0252): the web holds nothing of ours. A
  * run a webhook's calls feed asks for these instead (`fedByWebhook`): a fetched address can carry out what it read.
  */
-const PUBLIC_READS = new Set(["web_search", "web_fetch", "image_search"]);
+export const PUBLIC_READS: ReadonlySet<string> = new Set(["web_search", "web_fetch", "image_search"]);
 
 /** What an app's run reads unasked: the web, and the help pages, which are public and fetch nothing. */
 const APP_READS = new Set([...PUBLIC_READS, "product_help"]);
@@ -189,6 +227,29 @@ const OWN_MAIL = new Set([...OWN_MAIL_READS, "mail_own_reply", "mail_own_send"])
 
 /** A tool of the agent's own mailbox. By provenance too: a connected app's tool may carry the same name. */
 export const isOwnMail = (tool: PolicyTool): boolean => !tool.connectionId && OWN_MAIL.has(tool.name);
+
+/**
+ * Our own tools whose answer holds nothing from inside the workspace, by name: the web and the help pages, the run's own
+ * email conversation, and what only moves its own work. What a stranger's run got from any other counts as inside
+ * (`holdsInside`), a tool added later too, until it is put here.
+ */
+export const NOTHING_INSIDE: ReadonlySet<string> = new Set([
+  ...APP_READS,
+  ...OWN_MAIL,
+  "follow_up",
+  "cancel_follow_up",
+  "work_in_background",
+  "post_update",
+  // A bare yes says nothing: a note a person adds is looked at apart.
+  "request_approval",
+  // Why it was not asked. What a person answers comes later, in a step that isn't marked.
+  "ask_user",
+  "pass",
+]);
+
+/** Whether what a call of `tool` answered holds nothing from inside, the tool directory's own answers included. */
+export const saysNothingInside = (tool: PolicyTool): boolean =>
+  !tool.connectionId && (NOTHING_INSIDE.has(tool.name) || directoryRole(tool as ToolDefinition) !== undefined);
 
 /** Speaks in the run's own conversation, by name. */
 const HERE = new Set([
@@ -235,8 +296,8 @@ const HERE = new Set([
   "say_in_meeting",
   // Shows there what who writes here named, with that person's rights (`meeting-tools.ts`).
   "show_in_meeting",
-  // Their own yes or no to something asked there (`meeting-tools.ts`).
-  "answer_meeting_ask",
+  // Writes in its chat what they asked for (`meeting-tools.ts`).
+  "write_in_meeting",
   // Lets another agent's wait here go, with a note here (`parked-asks.ts`).
   "release_waiting_agent",
 ]);
@@ -272,6 +333,7 @@ const READS = new Set([
   "phone_logs",
   "list_repositories",
   "wait_for_code",
+  "read_coding_session",
 ]);
 
 /**
@@ -295,6 +357,8 @@ const MISSION = new Set([
  * agent that always asks adds no approval in front of them.
  */
 const ASKS_ITSELF = new Set([
+  // As every agent has it (`toolKind`): the right hand's whole catalog has a scope, and asks.
+  "workspace_action",
   "request_secret",
   "request_permission",
   "request_settings_change",
@@ -411,6 +475,8 @@ export function toolKind(tool: PolicyTool): ToolKind {
   if (isOwnMail(tool)) return { kind: OWN_MAIL_READS.has(tool.name) ? "read" : tool.sensitive ? "external" : "here" };
   if (tool.name === "hand_off") return { kind: "hand_off" };
   if (tool.name === "update_widget" && tool.scope === "") return { kind: "widget" };
+  // Making a department, as every agent has it: like its own settings, never what a routine or what it read asks for.
+  if (tool.name === "workspace_action" && tool.scope === "") return { kind: "elsewhere" };
   if (tool.name === "pass") return { kind: "pass" };
   if (
     tool.name === "set_status" ||
@@ -463,10 +529,16 @@ export const REFUSALS = {
     "A routine's report or work started this, so you keep within what that routine may do: you can't manage routines or reminders, propose events, change channels, ask for secrets or permissions, or use this tool. Say it in your reply here; the people decide.",
   fedMission:
     "A routine's report or work started this, not the mission: say in your reply what you'd do; the people decide.",
-  mailHere: "Nobody reads this conversation. Answer with mail_own_reply, or call request_approval.",
+  mailHere:
+    "Nobody reads this conversation. Answer with mail_own_reply. For words only a person here has, call ask_user, and for their yes or no, request_approval.",
   mailElsewhere:
     "An email started this, so you can't manage routines or reminders, propose events, change channels, ask for secrets or permissions, start work for others, or use this tool. If it needs doing, call request_approval: a person decides.",
+  mailInsideFollowUp:
+    "You looked inside the workspace for this email, so you can't come back to it later by yourself. Answer now with what you have, or call request_approval if a person must decide something.",
+  mailInsideText: "Write it with plain characters and single spaces.",
   mailSenderLeft: "Whoever wrote this email is no longer in the workspace: nothing more is done for it. End your turn.",
+  outsideCall:
+    "An email or an outside app's message started this, so it can't ring anyone. Say what is urgent where you report: people read it there.",
   handOffOnly: "Only background work (a routine's run) hands off: just reply.",
   missionOnly:
     "A routine's background work doesn't start a mission's tasks or upload its files: put what you'd do in hand_off; the people decide.",
@@ -535,6 +607,7 @@ const RUNS_CODE = new Map([
   ["start_coding_task", "sandbox:run"],
   ["send_coding_message", "sandbox:run"],
   ["stop_coding_task", "sandbox:run"],
+  ["write_to_coding_session", ""],
   ["run_skill_script", "sandbox:run"],
   ["desktop_do", "desktop:use"],
   ["apps_act", "desktop:use"],
@@ -616,9 +689,12 @@ export function toolPolicy(
   const mail = mailFed(authority);
   if (fromApp(authority) && what.kind === "read") {
     const ownThread = mail && isOwnMail(tool) && OWN_THREAD_READS.has(tool.name);
-    if (!APP_READS.has(tool.name) && !ownThread) return APPROVE;
+    const everyMember = mail && !tool.connectionId && tool.everyMember !== undefined;
+    if (!APP_READS.has(tool.name) && !ownThread && !everyMember) return APPROVE;
   }
   if (fromApp(authority) || mail) {
+    // A stranger's words never ring a phone, and nobody is asked whether they may.
+    if (what.kind === "elsewhere" && tool.name === "call_person") return refuse(REFUSALS.outsideCall);
     if (what.kind === "internal" || (what.kind === "elsewhere" && ROUTINE_REACH.has(tool.name))) return APPROVE;
   }
   // What a routine read feeds a run its report or work woke (`fedByRoutine`): that run keeps the routine's
@@ -627,8 +703,9 @@ export function toolPolicy(
     case "read":
       // Anyone holding a webhook's address writes what feeds the run: a page it opens could carry what it read out.
       if (fedByWebhook(authority) && PUBLIC_READS.has(tool.name)) return APPROVE;
-      // A member's email reads the workspace unasked, so the same page asks there; a stranger's has nothing to carry.
-      return mail && !fromApp(authority) && tool.name === "web_fetch" ? APPROVE : ALLOW;
+      // So could one opened from an email, where the run reads what someone here wrote: a member's, a colleague agent's or
+      // an outside collaborator's. An outsider's holds nothing but their own words.
+      return mail && tool.name === "web_fetch" && !authority.mail.conversation.endsWith(":outsider") ? APPROVE : ALLOW;
     case "hand_off":
       return fed ? refuse(REFUSALS.handOffOnly) : ALLOW;
     case "elsewhere":
@@ -636,7 +713,7 @@ export function toolPolicy(
         return refuse(mail ? REFUSALS.mailElsewhere : fed ? REFUSALS.fedElsewhere : REFUSALS.routineElsewhere);
       return asks ? APPROVE : ALLOW;
     case "here":
-      if (mail && !isOwnMail(tool) && !ROUTINE_RESUME.has(tool.name)) return refuse(REFUSALS.mailHere);
+      if (mail && !isOwnMail(tool) && !MAIL_HERE.has(tool.name)) return refuse(REFUSALS.mailHere);
       if (!fed && !ROUTINE_RESUME.has(tool.name))
         return refuse(ROUTINE_HERE_REFUSAL[tool.name] ?? REFUSALS.routineHere);
       return asks ? APPROVE : ALLOW;
@@ -743,8 +820,13 @@ export function widgetUpFront(tool: PolicyTool): boolean {
   return tool.name === "web_search" || tool.name === "web_fetch" || (tool.name === "run_code" && runsCode(tool));
 }
 
-/** Where an approval asked while nobody watched comes from (`approvals.origin`): the card and notification say so. */
-export type ApprovalOrigin = { kind: "routine"; routineId: string; routineName: string } | { kind: "unattended" };
+/**
+ * Where an approval asked while nobody watched comes from (`approvals.origin`): the card and notification say so. Not
+ * where an email is behind it (`mail`): they show that email.
+ */
+export type ApprovalOrigin =
+  | { kind: "routine"; routineId: string; routineName: string }
+  | { kind: "unattended"; mail?: true };
 
 /** Approvals asked while nobody watched say so (`approvals.origin`); null when a person was behind the run. */
 export function approvalOrigin(authority: RunAuthority): ApprovalOrigin | null {
@@ -752,7 +834,7 @@ export function approvalOrigin(authority: RunAuthority): ApprovalOrigin | null {
   if (authority.kind === "routine" && authority.brief) {
     return { kind: "routine", routineId: authority.brief.routineId, routineName: authority.brief.name };
   }
-  return { kind: "unattended" };
+  return { kind: "unattended", ...(mailFed(authority) ? { mail: true } : {}) };
 }
 
 // ── The required reason ("why") ──────────────────────────────────────────────

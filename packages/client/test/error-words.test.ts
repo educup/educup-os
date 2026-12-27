@@ -592,6 +592,10 @@ const PLAIN_LINE = new Set([
   "poll.result_pending",
   // An agent's own email (ADR 0354): the apps show it only to who edits the agent (`canEdit`).
   "agent_mail.not_allowed",
+  // A yes to a request that has to be read first, from where it wasn't shown whole: the apps only offer it where it was.
+  "approval.read_first",
+  // A file changed between an email's card and its send: only the agent reads it, and asks again.
+  "artifact.changed_since",
   // An agent's card refused by its values: the server's sentence in English, `errors.said.card` in any other language.
   "card.not_applicable",
   // A right hand's catalog action on a server that didn't pass it what its screen needs: only the agent reads it, and
@@ -640,8 +644,12 @@ const PLAIN_LINE = new Set([
   "meeting.not_recorded",
   "meeting.not_shown",
   "meeting.one_agent",
+  "meeting.outside",
   "meeting.token",
+  "meeting.unknown",
   "meeting.zoom",
+  // The apps offer connecting a Google account only where the server can (`MeetingGoogle.available`).
+  "meeting_google.off",
   // Calls' media signaling (`sfu` joins): the device's media engine acts on these (rebuilds, stops, or says the call
   // moved to the person's other device), and a failed join is worded by the apps' own media errors.
   "call.media_busy",
@@ -663,6 +671,7 @@ const PLAIN_LINE = new Set([
   "integration.color",
   "integration.no_webhook",
   "message.empty",
+  "message.forward_thread",
   "rate_limited",
   // External agents (ADR 0281): refusals of an external agent's own `/mcp` tools, read by its program, never by the
   // apps; the consent page offers connecting only as the agents the person manages.

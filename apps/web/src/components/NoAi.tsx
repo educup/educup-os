@@ -9,7 +9,7 @@ import {
   useThreadMessages,
 } from "@agenteschat/client";
 import { ownsAgentAs, ownsAgentMe } from "@agenteschat/client/lib/agent-owner";
-import { type FoundKey, withoutApiKeys } from "@agenteschat/client/lib/api-key-text";
+import type { FoundKey } from "@agenteschat/client/lib/api-key-text";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import type { BillingHold } from "@agenteschat/client/lib/billing";
 import { offlineRunComputerText } from "@agenteschat/client/lib/computer-outage";
@@ -48,11 +48,14 @@ import {
   Button,
   Chip,
   Dialog,
+  DialogBody,
   DialogFooter,
   EventPill,
   EventPillAction,
   Icon,
   InfoHint,
+  MenuItem,
+  MoreMenu,
   Notice,
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -375,7 +378,6 @@ function KeptCard({ message, card, hold }: { message: Message; card: NoAiCardMet
     const mine = connect !== null && mayConnectAi(agent, me.user.id, org);
     return (
       <RequestNote
-        agent={agent}
         title={t("noAi.kept.activeTitle")}
         actions={
           connect && mine ? (
@@ -397,7 +399,6 @@ function KeptCard({ message, card, hold }: { message: Message; card: NoAiCardMet
   return (
     <>
       <RequestNote
-        agent={agent}
         title={t("noAi.kept.title")}
         hint={t(code === "payment" ? "noAi.kept.plan" : "standing.billing.sub")}
         actions={
@@ -744,18 +745,22 @@ export function SignedOutLines({ agentIds }: { agentIds: readonly string[] }) {
 /**
  * "Isso parece uma chave de API": before a message with a key goes out (everyone in the chat would read it). Nothing
  * is sent until the person picks. "Salvar no Cofre" (anyone) opens the Vault's new key on it, its name guessed from
- * its shape; an AI provider's key can instead become the workspace's AI key, for who manages those.
+ * its shape; an AI provider's key can instead become the workspace's AI key, for who manages those. `skill`: the same
+ * question before a skill with a key or a password in it is saved.
  */
 export function KeyGuardDialog({
   ask,
-  onSend,
-  onEdit,
+  skill = false,
+  onAnyway,
+  onRemove,
   onClose,
 }: {
-  ask: { text: string; found: FoundKey } | null;
-  onSend: () => void;
-  /** The text without the key, back in the composer. */
-  onEdit: (text: string) => void;
+  ask: { found: FoundKey } | null;
+  skill?: boolean;
+  /** Sent or saved as written. */
+  onAnyway: () => void;
+  /** The key out of the text, which stays unsent or unsaved where it was typed. */
+  onRemove: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -776,30 +781,38 @@ export function KeyGuardDialog({
         onOpenChange={(o) => !o && onClose()}
         title={t(found?.ai ? "keyGuard.title" : "keyGuard.titleSecret")}
         closeLabel={t("common.close")}
-        size={ai ? "md" : "sm"}
+        size="sm"
       >
-        <DialogFooter>
-          <Button variant="ghost" onClick={onSend}>
-            {t("keyGuard.send")}
-          </Button>
-          <Button onClick={() => ask && onEdit(withoutApiKeys(ask.text))}>{t("keyGuard.remove")}</Button>
-          {ai && (
-            <Button
-              onClick={() => {
-                if (!ask) return;
-                onEdit(withoutApiKeys(ask.text));
-                connect.open({ account: true, start: "key", apiKey: ask.found.key });
-              }}
-            >
-              {t("keyGuard.useAsAi")}
-            </Button>
+        <DialogBody>
+          <p>{t(skill ? "keyGuard.skillLine" : "keyGuard.line")}</p>
+          {/* A name in a skill's prose can be taken for a password: which one it is, to choose by. */}
+          {skill && found && (
+            <p>
+              <code className="ac-inlinecode">{found.key}</code>
+            </p>
           )}
+        </DialogBody>
+        <DialogFooter>
+          <MoreMenu align="start">
+            {ai && (
+              <MenuItem
+                onSelect={() => {
+                  if (!ask) return;
+                  onRemove();
+                  connect.open({ account: true, start: "key", apiKey: ask.found.key });
+                }}
+              >
+                {t("keyGuard.useAsAi")}
+              </MenuItem>
+            )}
+            <MenuItem onSelect={onAnyway}>{t(skill ? "keyGuard.saveAnyway" : "keyGuard.send")}</MenuItem>
+          </MoreMenu>
+          <Button onClick={() => ask && onRemove()}>{t("keyGuard.remove")}</Button>
           <Button
             variant="primary"
-            icon="lock"
             onClick={() => {
               if (!ask) return;
-              onEdit(withoutApiKeys(ask.text));
+              onRemove();
               setVault(ask.found);
             }}
           >

@@ -223,8 +223,9 @@ describe("a quoted passage in a message", () => {
       ),
     );
     const block = reply().querySelector("blockquote");
-    expect(block?.className).toBe("passage");
-    expect(block?.textContent).toBe("Joãomigração de preços na sexta");
+    expect(block?.className).toBe("md__original");
+    expect(block?.querySelector(".fwd-from__name")?.textContent).toBe("João");
+    expect(block?.querySelector(".fwd__words")?.textContent).toBe("migração de preços na sexta");
     await pressQuote();
     expect(litWords()).toEqual(["migração de preços na sexta"]);
     const original = document.querySelector(`[data-message-id="${PLAN_ID}"]`);
@@ -281,7 +282,8 @@ describe("a quoted passage in a message", () => {
     await settle(6);
     expect(document.body.textContent).not.toContain("não está disponível");
     expect(within(reply()).queryByRole("button", { name: /^Resposta a/ })).toBeNull();
-    expect(reply().querySelector("blockquote")?.textContent).toBe("Joãona sexta de manhã");
+    expect(reply().querySelector("blockquote .fwd-from__name")?.textContent).toBe("João");
+    expect(reply().querySelector("blockquote .fwd__words")?.textContent).toBe("na sexta de manhã");
   });
 
   test("a file's passage opens the file", async () => {

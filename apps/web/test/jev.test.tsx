@@ -32,6 +32,12 @@ const open = async (patch: Partial<ReturnType<typeof seedState>>) => {
   return { ...r, state };
 };
 const card = () => screen().getByRole("region", { name: "Jev" });
+const menu = () => within(card()).getByRole("button", { name: /^Ações de Chave d/ });
+/** An action behind the key's ⋯. */
+async function more(name: string) {
+  await act(async () => fireEvent.pointerDown(menu(), { button: 0, pointerType: "mouse" }));
+  await click(screen().getByRole("menuitem", { name }));
+}
 const click = async (el: Element, rounds = 4) => {
   await act(async () => fireEvent.click(el));
   await settle(rounds);
@@ -49,6 +55,7 @@ const THIS_MONTH: Words = [
   "Termina em 9f2c · 1.240 decisões este mês · US$\u00a00,13",
   "Ends in 9f2c · 1,240 decisions this month · $0.13",
 ];
+const MORE: Words = ["Ações de Chave da TypeSafe", "Actions for TypeSafe key"];
 const REPLACE: Words = ["Trocar a chave", "Replace the key"];
 const KEYS_PAGE: Words = ["Abrir as chaves de API", "Open API keys"];
 /** Each state of the card: its chip, its key's line, the note under it, its buttons after the ⓘ, its links before "How Jev works". */
@@ -77,7 +84,7 @@ const STATES: {
     chip: ["Ligado", "On"],
     facts: THIS_MONTH,
     note: null,
-    buttons: [REPLACE, ["Apagar", "Delete"]],
+    buttons: [MORE],
     links: [],
     text: [["Chave da TypeSafe", "TypeSafe key"]],
   },
@@ -87,7 +94,7 @@ const STATES: {
     chip: ["Chave recusada", "Key not accepted"],
     facts: ["Termina em 9f2c", "Ends in 9f2c"],
     note: null,
-    buttons: [REPLACE, ["Apagar", "Delete"]],
+    buttons: [REPLACE, MORE],
     links: [],
   },
   {
@@ -96,7 +103,7 @@ const STATES: {
     chip: ["Sem crédito", "Out of credit"],
     facts: THIS_MONTH,
     note: ["Adicione crédito na TypeSafe. O Jev volta sozinho.", "Add credit at TypeSafe. Jev resumes by itself."],
-    buttons: [["Verificar de novo", "Check again"]],
+    buttons: [["Verificar de novo", "Check again"], MORE],
     links: [["Abrir a TypeSafe", "Open TypeSafe"]],
   },
   {
@@ -134,7 +141,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
 
   test("an endpoint without a usable model gets a tool test message even when the router is off", async () => {
     await open({ aiStatus: { ...routed("off"), reflection: false, reflectionReason: "endpoint" } });
-    expect(document.querySelector(".who-line")?.textContent).toContain(
+    expect(screen().getByText(/As tarefas em segundo plano estão pausadas/).textContent).toContain(
       "As tarefas em segundo plano estão pausadas. Autorize um endpoint, salve e teste um modelo.",
     );
   });
@@ -172,6 +179,8 @@ describe("Jev's key in Configurações › IA e uso", () => {
     // No reassurance under the field: it describes nothing until it has an error.
     expect(field().hasAttribute("aria-describedby")).toBe(false);
     const save = () => within(card()).getByRole("button", { name: "Salvar chave" });
+    // In sight before there is a key, so Cancelar is never the only button under the field.
+    expect(save().hasAttribute("disabled")).toBe(true);
     await type(field(), "ts_1234");
     expect(save().hasAttribute("disabled")).toBe(true);
     expect(site.className).not.toContain("ac-btn--primary");
@@ -182,7 +191,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(card().querySelector(".ac-chip")?.textContent).toBe("Ligado");
     expect(card().textContent).toContain("Termina em 9f2c");
     expect(within(card()).queryByLabelText("Cole aqui")).toBeNull();
-    expect(document.activeElement === within(card()).getByRole("button", { name: "Trocar a chave" })).toBe(true);
+    expect(document.activeElement === menu()).toBe(true);
     // The key itself is never on the page.
     expect(document.body.innerHTML).not.toContain("ts_live_9f2c");
   });
@@ -207,14 +216,14 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(document.activeElement === within(card()).getByRole("button", { name: "Configurar o Jev" })).toBe(true);
   });
 
-  test("on: its last 4 and this month's use; Trocar a chave asks only for the new key; Apagar asks first", async () => {
+  test("on: its last 4 and this month's use; Trocar a chave asks only for the new key; Desconectar asks first", async () => {
     const { state } = await open({ aiStatus: routed("jev"), jev: ON });
     expect(card().querySelector(".ac-chip")?.textContent).toBe("Ligado");
     expect(card().textContent).toContain("Chave da TypeSafe");
     expect(card().textContent).toContain("Termina em 9f2c · 1.240 decisões este mês · US$\u00a00,13");
     expect(card().querySelector(".ac-setnote")).toBeNull();
 
-    await click(within(card()).getByRole("button", { name: "Trocar a chave" }));
+    await more("Trocar a chave");
     expect(document.activeElement === field()).toBe(true);
     // Steps ② and ③ only, numbered 1 and 2.
     expect(within(card()).queryByRole("link", { name: "Abrir a TypeSafe" })).toBeNull();
@@ -225,13 +234,13 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(card().textContent).toContain("Termina em 7777");
 
     // Removed with Trocar a chave open and a key half typed: the card starts over, its steps closed and empty.
-    await click(within(card()).getByRole("button", { name: "Trocar a chave" }));
+    await more("Trocar a chave");
     await type(field(), "ts_half_typed");
-    await click(within(card()).getByRole("button", { name: "Apagar" }));
-    const ask = screen().getByRole("dialog", { name: "Apagar a chave do Jev?" });
+    await more("Desconectar");
+    const ask = screen().getByRole("dialog", { name: "Desconectar o Jev?" });
     expect(ask.textContent).toContain("Os agentes continuam trabalhando sem ele.");
     expect(calls(state, "system.removeJev")).toEqual([]);
-    await click(within(ask).getByRole("button", { name: "Apagar" }), 6);
+    await click(within(ask).getByRole("button", { name: "Desconectar" }), 6);
     expect(calls(state, "system.removeJev")).toEqual([[]]);
     expect(card().querySelector(".ac-chip")?.textContent).toBe("Desligado");
     expect(within(card()).queryByLabelText("Cole aqui")).toBeNull();
@@ -257,7 +266,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
     // No month line with nothing this month.
     expect(card().textContent).not.toContain("este mês");
     expect(within(card()).queryByRole("link", { name: "Abrir as chaves de API" })).toBeNull();
-    expect(within(card()).getByRole("button", { name: "Apagar" })).toBeTruthy();
+    expect(menu()).toBeTruthy();
     await click(within(card()).getByRole("button", { name: "Trocar a chave" }));
     expect(within(card()).getByRole("link", { name: "Abrir as chaves de API" }).getAttribute("href")).toBe(
       "https://console.typesafe.ai/keys",
@@ -280,8 +289,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
     const env: JevKey = { ...ON, source: "env" };
     const { state } = await open({ jev: env });
     expect(card().textContent).toContain("Definida nas configurações deste servidor (TYPESAFE_API_KEY).");
-    expect(within(card()).queryByRole("button", { name: "Trocar a chave" })).toBeNull();
-    expect(within(card()).queryByRole("button", { name: "Apagar" })).toBeNull();
+    expect(within(card()).queryByRole("button", { name: /^Ações de/ })).toBeNull();
     expect(
       within(card())
         .queryAllByRole("link")
@@ -472,7 +480,7 @@ test("the gateway picker saves a model and ordered native fallbacks and edits th
     fallbacks: ["typesafe-ai/jev-1.14.0", "typesafe-ai/jev"],
   });
   expect(card().textContent).toContain("1234");
-  await click(within(card()).getByRole("button", { name: "Editar" }));
+  await more("Editar");
   await pick("Reserva 1", "Apagar");
   await click(within(card()).getByRole("button", { name: /^Salvar$/ }), 6);
   expect(calls(state, "system.saveJev").at(-1)).toEqual([
@@ -490,9 +498,10 @@ test("an out-of-credit gateway key shows the model chain and recovery actions", 
   await open({ jev: { ...ON, via: "vercel", state: "no_credit", gateway: { model, fallbacks: [fallback] } } });
   const jev = within(card());
   expect(jev.getByText(`${model} → ${fallback}`)).toBeTruthy();
-  expect(jev.getByRole("button", { name: "Editar" })).toBeTruthy();
-  expect(jev.getByRole("button", { name: "Apagar" })).toBeTruthy();
   expect(jev.getByRole("button", { name: "Verificar de novo" })).toBeTruthy();
+  await act(async () => fireEvent.pointerDown(menu(), { button: 0, pointerType: "mouse" }));
+  expect(screen().getByRole("menuitem", { name: "Editar" })).toBeTruthy();
+  expect(screen().getByRole("menuitem", { name: "Desconectar" })).toBeTruthy();
 });
 
 test("a failed gateway recheck explains that it can be retried and keeps the key and its current health", async () => {

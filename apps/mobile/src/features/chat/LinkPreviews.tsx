@@ -8,7 +8,7 @@ import { useIsFocused } from "expo-router";
 import { GithubActions } from "./GithubActions";
 import { messageLinks } from "./github-links";
 
-type CardMessage = GithubPlace & { editedAt?: string; meta?: { suppressedPreviews?: unknown } };
+type CardMessage = GithubPlace & { editedAt?: string | null; meta?: { suppressedPreviews?: unknown } | null };
 
 import { Image } from "expo-image";
 import { useMemo, useState } from "react";
@@ -101,7 +101,8 @@ function LinkPreviewCard({
 }) {
   const orgId = useOrgIdMaybe();
   const { t } = useTranslation();
-  const { id: messageId, editedAt } = message;
+  const { id: messageId } = message;
+  const editedAt = message.editedAt ?? undefined;
   const [details, show] = useState(false);
   const place = { id: message.id, channelId: message.channelId, threadId: message.threadId, link, revision: editedAt };
   const [hidden, hide] = useHiddenGithubLink(orgId, place);

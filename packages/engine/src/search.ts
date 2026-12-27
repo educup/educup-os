@@ -1,3 +1,7 @@
+import { builders, extraSources, type IndexDocument, registerDocumentBuilder } from "./search-builders";
+
+export { type DocumentBuilder, registerDocumentBuilder, registerReindexSource } from "./search-builders";
+
 import type {
   MessageFilter,
   SearchDocument,
@@ -27,6 +31,7 @@ import {
 } from "@agenteschat/db";
 import type { EmbeddingResult } from "@agenteschat/providers";
 import { agentIdsSeen, isPlaybook, personalActivityVisibleSql } from "./audience";
+import { runAuthorityById } from "./authority";
 import { caches } from "./cache";
 import { adminOnlyChannelIds } from "./channels";
 import { CONFIDENTIAL_STUB, isConfidential, threadIsConfidential } from "./confidential";
@@ -34,6 +39,7 @@ import { ACCESS_WORD, HOW_TO_WORD } from "./context/items";
 import { standingReadableSql } from "./context/standing";
 import { personAgentDmKey, personalDmSql } from "./dms";
 import { cutText, wordCount } from "./format";
+import { forwardedOf, withForwarded } from "./forwarded";
 import type { ModelGateway } from "./gateway";
 import { mediaOf } from "./media";
 import { readableBody, snippetOf, voiceOf } from "./message-preview";
@@ -47,7 +53,7 @@ import { fileHeldLocked } from "./personal-agents/files";
 import { publicUsageBody } from "./personal-agents/plan-quotas";
 import { personalScopeOf } from "./personal-agents/reach";
 import { rightHandId } from "./right-hand";
-import { isHiddenRoomKey, isRoutineRoomKey, routineInstructionSql } from "./routine-brief";
+import { isHiddenRoomKey, isRoutineRoomKey, routineBriefOf, routineInstructionSql } from "./routine-brief";
 import { openOrg } from "./standing";
 import { adminChannelSql, artifactCol, fileSeenSql, fileSharedSql, taskSeenSql } from "./task-access";
 import { visibleWikiPageIds } from "./wiki-links";
@@ -61,19 +67,17 @@ export interface SearchDeps {
   gateway: Pick<ModelGateway, "embed"> & Partial<Pick<ModelGateway, "embeds">>;
 }
 
-/** Builds the search document of one source, or null when it should not be in the index. */
-type IndexDocument = SearchDocument & { modelAgentId?: string | null; threadRootId?: string | null };
-export type DocumentBuilder = (db: Executor, orgId: string, sourceId: string) => Promise<IndexDocument | null>;
-
-const builders = new Map<SearchKind, DocumentBuilder>();
 const searchableMessage = and(
   isNull(messages.deletedAt),
   sql`(${messages.body} <> '' or not (${messages.meta} ? 'threadStart'))`,
 );
 
-/** Registers how a kind of source becomes a search document (messages, context items, issues, files). */
-export function registerDocumentBuilder(kind: SearchKind, builder: DocumentBuilder) {
-  builders.set(kind, builder);
+/** Search public text and forwarded words together. Voice recordings and private plan notices stay private. */
+function searchableBody(body: string, meta: Record<string, unknown>) {
+  const own = publicUsageBody(body, meta);
+  if (own !== body) return own;
+  const passed = forwardedOf(meta);
+  return passed && !passed.voice && !passed.deleted ? [own, passed.body].filter(Boolean).join("\n\n") : own;
 }
 
 registerDocumentBuilder("message", async (db, orgId, id) => {
@@ -101,7 +105,7 @@ registerDocumentBuilder("message", async (db, orgId, id) => {
     sourceId: m.id,
     channelIds: [m.channelId],
     ...(m.meta.forum ? { title: (m.meta.forum as { title: string }).title } : {}),
-    body: publicUsageBody(m.body, m.meta),
+    body: searchableBody(m.body, m.meta),
     modelAgentId: m.authorAgentId,
     createdAt: m.createdAt,
   };
@@ -163,6 +167,15 @@ export async function enqueueIndex(tx: Executor, input: { orgId: string; kind: S
     kind: "search.index",
     payload: { kind: input.kind, sourceId: input.sourceId },
   });
+}
+
+/**
+ * `enqueueIndex` for several whose words changed or went: out of the index with the caller's change, so nobody finds
+ * the old ones meanwhile, and in it again by the job with what is left (it also sees to an index kept elsewhere).
+ */
+export async function indexAgain(tx: Executor, orgId: string, kind: SearchKind, ids: string[]) {
+  await removeIndexedSources(tx, orgId, kind, ids);
+  for (const id of ids) await enqueueIndex(tx, { orgId, kind, sourceId: id });
 }
 
 /** Job `search.index`: builds the document (or removes it), embeds it if possible, upserts. */
@@ -308,7 +321,11 @@ async function sourceStillCurrent(tx: Executor, doc: IndexDocument | undefined) 
   // purges the file's document, so it waits for this upsert or this sees it, and the builder below decides on that.
   if (doc.kind === "file") await fileHeldLocked(tx, doc.sourceId);
   const current = await builders.get(doc.kind)?.(tx, doc.orgId, doc.sourceId);
-  return !!current && JSON.stringify(current) === JSON.stringify(doc);
+  if (!current) return false;
+  if (JSON.stringify(current) === JSON.stringify(doc)) return true;
+  // This work may be the last job in the queue. Schedule the replacement under the source lock.
+  await enqueueIndex(tx, { orgId: doc.orgId, kind: doc.kind, sourceId: doc.sourceId });
+  return false;
 }
 
 /**
@@ -396,12 +413,6 @@ export async function removePersonalActionDocuments(deps: Pick<SearchDeps, "db" 
   return rows.length;
 }
 
-/** Lists the source ids of other kinds for reindexing (registered by their modules). */
-const extraSources = new Map<SearchKind, (db: Database, orgId: string) => Promise<string[]>>();
-export function registerReindexSource(kind: SearchKind, list: (db: Database, orgId: string) => Promise<string[]>) {
-  extraSources.set(kind, list);
-}
-
 /**
  * At boot (ADR 0167): each open workspace holding documents of `kinds` that `model` didn't embed gets one reindex of
  * those kinds, once per model and kinds (its dedupe key), and again at a later start when that one failed (the
@@ -450,6 +461,7 @@ async function loadAgentChannels(db: Database, orgId: string, agentId: string) {
  * that routine's own runs: never by another routine's run or a conversation's.
  * A routine's run also reads the conversation it reports to, private or a DM, its files included, while its creator
  * is still in it (`routineReportChannel`): everyone who reads its report reads them already (ADR 0053 §2).
+ * `runId`: work heard apart from its conversation (`RunAuthority`) reads its thread alone there, so nothing of it here.
  */
 export async function agentSearchChannels(
   db: Database,
@@ -466,9 +478,12 @@ export async function agentSearchChannels(
     runId?: string | null;
   } = {},
 ) {
+  // A hand-off into someone's DM brings only its own thread, never the older conversation.
+  const authority = runId ? await runAuthorityById(db, orgId, runId) : null;
+  const apart = authority?.kind === "person" && authority.apart;
   // A personal agent reads its owner's reach, never its own memberships (ADR 0283 §5), resolved at every call.
   const personal = await personalScopeOf(db, { orgId, agentId, channelId: currentChannelId, runId });
-  if (personal) return personal.channels;
+  if (personal) return apart ? personal.channels.filter((id) => id !== currentChannelId) : personal.channels;
   const rows = (await caches.scopes.getOrLoad(`${orgId}:${agentId}:visible-kind`, async () =>
     db
       .select({
@@ -486,7 +501,7 @@ export async function agentSearchChannels(
   return rows
     .filter(
       (r) =>
-        r.id === currentChannelId ||
+        (!apart && r.id === currentChannelId) ||
         r.id === reports ||
         (r.visibility === "public" && r.kind === "channel" && !isHiddenRoomKey(r.dmKey)),
     )
@@ -666,7 +681,7 @@ export async function runQueryText(
   db: Executor,
   trigger: Pick<Message, "orgId" | "channelId" | "threadId" | "createdAt" | "body" | "authorType" | "meta">,
 ): Promise<string> {
-  const own = trigger.body.trim();
+  const own = withForwarded(trigger).trim();
   if (!thinTrigger(trigger)) return own;
   const earlier = await db
     .select({ body: messages.body })
@@ -873,7 +888,7 @@ function redactedSearchMessages(db: Database, orgId: string, refs: SearchRef[]) 
             sql`${messages.meta}->'quotesRedacted' = 'true'::jsonb`,
           ),
         )
-        .then((rows) => rows.map((m) => ({ id: m.id, body: publicUsageBody(m.body, m.meta) })))
+        .then((rows) => rows.map((m) => ({ id: m.id, body: searchableBody(m.body, m.meta) })))
     : Promise.resolve([]);
 }
 
@@ -926,8 +941,26 @@ async function goneMessages(db: Database, orgId: string, refs: SearchRef[]) {
     if (!m) return [{ kind, sourceId }];
     if (body === undefined || m.body === null) return [];
     const meta = typeof m.meta === "string" ? (JSON.parse(m.meta) as Record<string, unknown>) : (m.meta ?? {});
-    return publicUsageBody(m.body, meta) === body ? [] : [{ kind, sourceId }];
+    return searchableBody(m.body, meta) === body ? [] : [{ kind, sourceId }];
   });
+}
+
+/** The most hits an index gives (`SearchIndex.query`). */
+const MOST_HITS = 100;
+
+/**
+ * Up to `limit` hits of `search` that `open` keeps. The index also ranks what the reader can't open: where some of it
+ * came up, it searches again for all there is, so none of that takes the place of what the reader can open.
+ */
+// ponytail: the index ranks 50 documents by words and 50 by meaning: more closed ones than that before an open one still hide it. Leave them out in the index's query if it happens.
+export async function openHits(
+  limit: number,
+  search: (limit: number) => Promise<SearchHit[]>,
+  open: (hits: SearchHit[]) => Promise<SearchHit[]>,
+): Promise<SearchHit[]> {
+  const first = await search(limit);
+  const kept = await open(first);
+  return kept.length === first.length ? kept : (await open(await search(MOST_HITS))).slice(0, limit);
 }
 
 /** A person's search filters (ADR 0123): what `searchForUser` takes besides the words. */
@@ -1009,7 +1042,7 @@ export async function searchForUser(
     const gone = new Set(archived.map((r) => r.id));
     hits = hits.filter((h) => h.kind !== "message" || !gone.has(h.sourceId));
   }
-  // A file's document follows a change of who sees it a moment later: the file itself decides.
+  // A file's document follows its trip to the trash and a change of who sees it a moment later: the file decides.
   const files = hits.filter((h) => h.kind === "file").map((h) => h.sourceId);
   if (files.length > 0) {
     const shown = await deps.db
@@ -1018,6 +1051,7 @@ export async function searchForUser(
       .where(
         and(
           inArray(schema.artifacts.id, files),
+          isNull(schema.artifacts.deletedAt),
           fileSeenSql(sql`${userId}::text`),
           // A file a held run wrote into (ADR 0283 §13): only inside its audience. Kept out of the index besides.
           sql`not ${fileHeldFromSql(artifactCol("id"), [userId])}`,

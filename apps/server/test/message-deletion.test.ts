@@ -43,7 +43,8 @@ test("only readers with deletion rights can delete, leaving one audit record and
     body: "agent result",
   });
   const remove = (b: typeof owner, id: string) => b(`${base}/messages/${id}`, { method: "DELETE" });
-  expect((await remove(outsider, root.id)).status).toBe(403);
+  expect((await remove(outsider, root.id)).status).toBe(404);
+  expect((await remove(outsider, crypto.randomUUID())).status).toBe(404);
   expect((await remove(member, agent.id)).status).toBe(403);
   expect((await remove(owner, agent.id)).status).toBe(200);
   const events: unknown[] = [];
@@ -92,10 +93,12 @@ test("only readers with deletion rights can delete, leaving one audit record and
   expect(thread).toMatchObject({ messages: [tombstone, { id: reply.id, body: "the reply stays", meta: {} }] });
   const details = await member(`${base}/threads/${root.id}`);
   expect(details.status).toBe(200);
-  expect(await details.json()).toMatchObject({ id: root.id, rootText: "", replyCount: 1 });
+  expect(await details.json()).toMatchObject({ id: root.id, rootText: "Message deleted", replyCount: 1 });
   const threads = await (await member(`${base}/channels/${channelId}/threads`)).json();
   expect(threads).toMatchObject({
-    threads: expect.arrayContaining([expect.objectContaining({ id: root.id, rootText: "", replyCount: 1 })]),
+    threads: expect.arrayContaining([
+      expect.objectContaining({ id: root.id, rootText: "Message deleted", replyCount: 1 }),
+    ]),
   });
   const hidden = await post(member, { body: "legacy hidden row" });
   await t.db.update(schema.messages).set({ deletedAt: new Date() }).where(eq(schema.messages.id, hidden.id));

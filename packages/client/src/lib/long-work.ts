@@ -129,6 +129,7 @@ export function workLine(t: TFunction, w: WorkView, c: WorkLineContext): WorkLin
       result: null,
     };
   const waits: Partial<Record<NonNullable<WorkView["state"]>, string>> = {
+    agents_paused: "taskManager.state.paused",
     waiting_approval: approvalWaitsOn(w, c.meId) ? "work.line.waitingApprovalYou" : "work.line.waitingApproval",
     waiting_input: (asked?.requestedForUserId ? asked.requestedForUserId === c.meId : mine)
       ? "work.line.waitingAnswerYou"
@@ -184,6 +185,7 @@ export function handedLine(t: TFunction, w: WorkView, c: WorkLineContext): Hande
   }
   if (w.status === "canceled") return { ...out, state: say("work.handed.stopped"), facts: [took] };
   if (base.tone === "queued") return { ...out, state: say("work.handed.queued"), facts: [] };
+  if (w.state === "agents_paused") return { ...out, state: lowerFirst(base.text), facts: [took] };
   const mine = Boolean(c.meId && w.requestedByUserId === c.meId);
   const asked = w.state === "waiting_input" ? w.question : null;
   const forMe = asked?.requestedForUserId ? asked.requestedForUserId === c.meId : mine;
@@ -283,22 +285,22 @@ export const inWorkThread = (work: WorkView | null | undefined) =>
       work.threadId === work.anchorMessageId,
   );
 
-/** Only the asker's live card can move. Show the return action at the root inside the chosen thread. */
-export function workThreadAction(
-  work: WorkView,
-  viewer: string | null | undefined,
-  inside: boolean,
-  hasHistory = false,
-) {
+/**
+ * Where a live job posts its updates, questions and answer: only who asked can change it. Inside the chosen thread it
+ * offers the way back to the chat.
+ */
+export function workThreadAction(work: WorkView, viewer: string | null | undefined, inside: boolean) {
   if (!viewer || viewer !== work.requestedByUserId || !work.runId || work.how === "handed" || workIsOver(work))
     return null;
   if (inside ? !inWorkThread(work) : work.homeThreadId || work.threadId) return null;
   return {
     runId: work.runId,
     inThread: !inside,
-    label: inside ? "work.backToMain" : hasHistory ? "work.continueInThisThread" : "work.continueInThread",
+    label: inside ? "work.postInMain" : "work.postInThread",
   } as const;
 }
+
+export type WorkMove = NonNullable<ReturnType<typeof workThreadAction>>;
 
 /**
  * A saved page, a second device, or an older page joined while the move was in flight can still
@@ -347,7 +349,7 @@ export function workDestination(w: WorkView, inside = false) {
     messageId: pending ?? (w.threadId ? null : w.anchorMessageId),
     label:
       w.threadId && !inside
-        ? "work.openThread"
+        ? "work.openConversation"
         : question
           ? "work.viewQuestion"
           : approval
@@ -617,10 +619,15 @@ export function autoUpdateText(t: TFunction, params: Record<string, unknown>): s
  * `reads: "turn"`: when its computer's turn ended) and what it did; parked on its plan or budget (`wait`), that and when
  * it would be back (`until`). Nothing posts it any more: kept so those messages still read right.
  */
-export function talkerStatusText(t: TFunction, params: Record<string, unknown>, locale?: string): string {
+export function talkerStatusText(
+  t: TFunction,
+  params: Record<string, unknown>,
+  locale?: string,
+  today = new Date(),
+): string {
   const say = loose(t);
   const minutes = Number(params.minutes ?? 0);
-  const back = typeof params.until === "string" && params.until ? usageWhen(t, locale, params.until) : null;
+  const back = typeof params.until === "string" && params.until ? usageWhen(t, locale, params.until, today) : null;
   if (params.wait === "budget")
     return back ? say("work.statusReplyBudget", { when: back }) : say("work.statusReplyBudgetUnknown");
   if (params.wait === "plan")

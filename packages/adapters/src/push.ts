@@ -23,7 +23,8 @@ export interface PushMessage {
   category?: string;
   /**
    * A call ringing the person (ADR 0298): Android shows it on the app's calls channel, over what is on screen, and a
-   * later push of the same notification replaces it there and rings again.
+   * later push of the same notification replaces it there and rings again, as does one that names it (`line` in its
+   * data: its missed call, which doesn't ring).
    */
   ring?: boolean;
   /** iOS: the number on the app's icon once this arrives. Android counts its own notifications. */

@@ -30,6 +30,7 @@ import {
   memoryVisibleChannels,
   NOTEBOOK_MAX,
   NotFoundError,
+  notForgottenSql,
   ownerDecides,
   ownsAgent,
   ownsOrManagesAgent,
@@ -345,13 +346,22 @@ async function memoryViews(db: Database, items: ContextItem[], visible: readonly
   );
   // A DM with one person in it (theirs with an agent): only they read what came from it.
   const ownDms = new Set(channels.filter((c) => c.dmKey && dmPeople(c.dmKey).length === 1).map((c) => c.id));
-  // Each earlier version as this viewer may read it (ADR 0283 §13, twenty-third round).
-  const replaced = await previousVersionsFor(
-    db,
-    items[0]?.orgId ?? "",
-    viewerId,
-    items.map((i) => i.id),
-  );
+  const replaced = await db
+    .select({
+      supersededBy: schema.contextItems.supersededBy,
+      content: schema.contextItems.content,
+      channelIds: schema.contextItems.channelIds,
+    })
+    .from(schema.contextItems)
+    .where(
+      and(
+        inArray(
+          schema.contextItems.supersededBy,
+          items.map((i) => i.id),
+        ),
+        notForgottenSql(),
+      ),
+    );
   // A version merged in from a channel the viewer can't read isn't quoted.
   const previous = new Map(
     replaced.filter((r) => itemVisibleIn(r, visible)).map((r) => [r.supersededBy, itemWords(r).text]),
@@ -899,6 +909,10 @@ export function memoryRoutes(deps: AppDeps) {
         body: body(
           z.object({
             text: z.string().min(1).max(8000).optional(),
+            title: z.string().trim().max(300).optional().openapi({
+              description:
+                "The line shown above the text; empty clears it. A new `text` sent without it clears it too.",
+            }),
             pinned: z.boolean().optional(),
             archived: z.boolean().optional(),
             confirmed: z.literal(true).optional(),
@@ -912,6 +926,7 @@ export function memoryRoutes(deps: AppDeps) {
       const input = c.req.valid("json");
       const row = await editContextItem(db, c.get("user").id, orgId, memoryId, {
         content: input.text,
+        title: input.title,
         pinned: input.pinned,
         archived: input.archived,
         confirmed: input.confirmed,

@@ -8,6 +8,7 @@ import {
   previewKind,
   previewKindOfName,
 } from "@agenteschat/client/lib/files";
+import type { DroppedFolder } from "@agenteschat/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
@@ -19,6 +20,7 @@ import { stoppableUpload } from "@/lib/stoppable-upload";
 import { useToast } from "@/lib/toast";
 import { composerFileCards } from "./composer-file-cards";
 import type { PendingFile } from "./useFileDraft";
+import { useFolderRefused } from "./useFileDrop";
 
 export type { PendingFile } from "./useFileDraft";
 
@@ -122,8 +124,10 @@ export function useComposerFiles(channelId: string | null, focus?: () => void, t
       },
     });
   };
-  const add = (list: File[]) => {
+  const folderRefused = useFolderRefused();
+  const add = (list: File[], folder?: DroppedFolder) => {
     const room = MAX_ATTACHMENTS - files.length;
+    if (folderRefused(folder, list.length, room)) return;
     if (list.length > room) toast.show(t("channel.tooManyFiles", { max: MAX_ATTACHMENTS }), "error");
     for (const file of list.slice(0, Math.max(0, room))) {
       if (!fitsUpload(file, maxBytes)) {

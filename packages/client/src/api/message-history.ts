@@ -211,6 +211,7 @@ export function mayReviseMessage(m: Message, meId: string | null) {
     m.author.id === meId &&
     !m.deletedAt &&
     !m.local &&
+    (!m.meta?.forwarded || !!m.body.trim()) &&
     !m.meta?.voice &&
     !m.meta?.app &&
     githubCommentOf(m.meta)?.way !== "in" &&

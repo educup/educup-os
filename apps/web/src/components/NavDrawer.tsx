@@ -20,7 +20,7 @@ import { putBehind } from "@/lib/behind";
 import { droppedCount, useArrivals } from "./lodi-cursor/arrivals";
 import { OnMove } from "./OnMove";
 import { useOrg } from "./org-context";
-import { MyFace, OrgMark } from "./ProfilePhoto";
+import { MyFace, OrgMark } from "./ProfileMarks";
 import { openPalette } from "./palette";
 
 /**

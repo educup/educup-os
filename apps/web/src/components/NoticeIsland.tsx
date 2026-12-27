@@ -3,10 +3,12 @@ import { useApprovals, useChannels, useNotificationAction, useNotificationReply 
 import { approvalTitle } from "@agenteschat/client/lib/approval-words";
 import {
   type IslandItem,
+  type IslandNotice,
   type IslandSnapshot,
   islandChannel,
   islandLead,
   noticeLine,
+  titleFrom,
 } from "@agenteschat/client/lib/island";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import {
@@ -28,7 +30,7 @@ import {
   Locked,
   MorphRoom,
 } from "@agenteschat/ui";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   type CSSProperties,
   type FormEvent,
@@ -116,8 +118,7 @@ function ShownIsland({ items, snap }: { items: IslandItem[]; snap: IslandSnapsho
   }, [none]);
 
   const visible = usePageVisible();
-  // A new notice comes from the top edge. A reminder that stays must leave the conversation controls free.
-  // Headers with tabs always keep those controls.
+  // Under the conversation's header: its name and controls stay readable and free.
   const href = useRouterState({ select: (s) => s.location.href });
   const [headBottom, setHeadBottom] = useState<number | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: another page brings other headers to measure
@@ -126,9 +127,7 @@ function ShownIsland({ items, snap }: { items: IslandItem[]; snap: IslandSnapsho
     const heads = () =>
       [...document.querySelectorAll<HTMLElement>(".channel__header")].filter((el) => isVisibleInActivity(el));
     const measure = () => {
-      const bottoms = heads()
-        .filter((h) => small || h.querySelector('[role="tablist"]'))
-        .map((h) => h.getBoundingClientRect().bottom);
+      const bottoms = heads().map((h) => h.getBoundingClientRect().bottom);
       setHeadBottom(bottoms.length ? Math.max(...bottoms) : null);
     };
     measure();
@@ -140,7 +139,7 @@ function ShownIsland({ items, snap }: { items: IslandItem[]; snap: IslandSnapsho
       ro.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [visible, href, small]);
+  }, [visible, href]);
 
   // A small waiting notice has no more time to count down. Hover and typing pause the store itself.
   const countdown = visible && !open && snap.items.some((item) => !item.small);
@@ -293,9 +292,9 @@ function ShownIsland({ items, snap }: { items: IslandItem[]; snap: IslandSnapsho
                 <Who n={lead.n} dir={dir} className="ni__face" />
                 <span className="ni__summary" id={summaryId}>
                   <span className="ni__head">
-                    <Headline n={lead.n} dir={dir} channelName={channelName} />
+                    <Said n={lead.n} dir={dir} channelName={channelName} />
                   </span>
-                  {!small && <Line n={lead.n} className="ni__line" />}
+                  {!small && !lead.n.elsewhere && <Line n={lead.n} className="ni__line" />}
                 </span>
                 {others > 0 && <CountBadge className="ni__count">+{others}</CountBadge>}
               </Button>
@@ -324,7 +323,7 @@ function ShownIsland({ items, snap }: { items: IslandItem[]; snap: IslandSnapsho
       <span className="ac-visually-hidden" role="status">
         {snap.items[0] && (
           <>
-            <Headline n={snap.items[0].n} dir={dir} channelName={channelName} />: <Line n={snap.items[0].n} />
+            <Said n={snap.items[0].n} dir={dir} channelName={channelName} />: <Line n={snap.items[0].n} />
           </>
         )}
       </span>
@@ -336,6 +335,12 @@ function ShownIsland({ items, snap }: { items: IslandItem[]; snap: IslandSnapsho
 function agentColor(n: AppNotification, dir: Dir) {
   const actor = n.actors[0];
   return actor?.type === "agent" ? colorOf(dir.anyAgent(actor.id)) : undefined;
+}
+
+/** Who did what, and, for another workspace's, where. */
+function Said({ n, dir, channelName }: { n: IslandNotice; dir: Dir; channelName: (id: string) => string }) {
+  if (n.elsewhere) return <bdi>{titleFrom(n.elsewhere.title, n.elsewhere.orgName)}</bdi>;
+  return <Headline n={n} dir={dir} channelName={channelName} />;
 }
 
 /** The sender, with an agent standing directly on the overlay. */
@@ -353,15 +358,16 @@ function Who({ n, dir, className }: { n: AppNotification; dir: Dir; className?: 
   return <SystemFace n={n} className={cx("ni__sys", className)} />;
 }
 
-function Line({ n, className }: { n: AppNotification; className?: string }) {
+function Line({ n, className }: { n: IslandNotice; className?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   // A request's title in words, from the request itself (the notification keeps the tool's raw title), as the phone.
   const approvals = useApprovals(org.id);
   const request = n.kind === "approval" ? approvals.data?.find((a) => a.id === n.source.approvalId) : undefined;
   // What the right hand found is its headline: nothing under it says it again.
-  const line =
-    n.kind === "team_watch" || n.kind === "budget_paused"
+  const line = n.elsewhere
+    ? n.elsewhere.body
+    : n.kind === "team_watch" || n.kind === "budget_paused"
       ? ""
       : request
         ? approvalTitle(t, request)
@@ -375,8 +381,17 @@ function useOpenNotice() {
   const act = useNotificationAction(org.id);
   const openNotification = useNotificationOpener();
   const openDetails = useContext(OpenDetailsContext);
-  const canOpen = (n: AppNotification) => Boolean(openTarget(n) || opensOnComputer(n) || opensConnectAi(n, undefined));
-  const open = (n: AppNotification) => {
+  const navigate = useNavigate();
+  const canOpen = (n: IslandNotice) =>
+    Boolean(n.elsewhere || openTarget(n) || opensOnComputer(n) || opensConnectAi(n, undefined));
+  const open = (n: IslandNotice) => {
+    if (n.elsewhere) {
+      island.settle(n.id);
+      const { orgId, notificationId } = n.elsewhere;
+      // Its own inbox reads it and opens it where it happened, as a click on its push does.
+      void navigate({ to: "/org/$orgId/notifications", params: { orgId }, search: { open: notificationId } });
+      return;
+    }
     if (!n.readAt) act.mutate({ type: "read", item: n, read: true });
     island.settle(n.id);
     // An approval opens in its dialog over the page I'm on (approve or refuse there); the rest, where it happened.
@@ -397,7 +412,7 @@ function NoticeRow({
   channelName,
   onDismiss,
 }: {
-  n: AppNotification;
+  n: IslandNotice;
   dir: Dir;
   channel: ReturnType<typeof islandChannel>;
   channelName: (id: string) => string;
@@ -476,8 +491,19 @@ function NoticeRow({
       </span>
       <span className="ac-mediarow__head ni__title">
         <span>
-          <Headline n={n} dir={dir} channelName={channelName} />
+          {n.elsewhere ? (
+            <b>
+              <bdi>{n.elsewhere.title}</bdi>
+            </b>
+          ) : (
+            <Headline n={n} dir={dir} channelName={channelName} />
+          )}
         </span>
+        {n.elsewhere?.orgName && (
+          <span className="ni__channel ac-iconline">
+            <bdi>{n.elsewhere.orgName}</bdi>
+          </span>
+        )}
         {channel && (
           <span className="ni__channel ac-iconline">
             <Icon name={channel.visibility === "private" ? "lock" : "channel"} size={14} />

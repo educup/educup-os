@@ -15,7 +15,6 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { keyLooksValid } from "@agenteschat/client/lib/providers";
 import {
   Button,
-  Card,
   Chip,
   type ChipTone,
   codeAndBold,
@@ -27,12 +26,14 @@ import {
   Input,
   List,
   Locked,
+  MenuItem,
+  MoreMenu,
   OptionList,
   ProviderLogo,
   SettingNote,
 } from "@agenteschat/ui";
 import { useRouterState } from "@tanstack/react-router";
-import { Fragment, type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { HelpLink } from "@/components/HelpLink";
 import { useOrg } from "@/components/org-context";
@@ -191,14 +192,10 @@ export function JevSteps({
               }}
             />
           </Locked>
+          {onCancel && <Button onClick={onCancel}>{t("common.cancel")}</Button>}
           {onSave && (
             <Button variant="primary" disabled={key.length < JEV_KEY_MIN} loading={saving} onClick={onSave}>
               {t("settings.saveKey")}
-            </Button>
-          )}
-          {onCancel && (
-            <Button variant="ghost" onClick={onCancel}>
-              {t("common.cancel")}
             </Button>
           )}
         </span>
@@ -222,18 +219,17 @@ export function JevSteps({
  * API answers null to everyone else).
  */
 export function JevSection() {
-  const jev = useJevKey();
   const { t } = useTranslation();
   const { org } = useOrg();
   const admin = can(org, "manage_credentials");
-  // An endpoint that can't take the choice says so to who can change it.
-  const endpointUnavailable = useAiStatus(org.id, admin).data?.reflectionReason === "endpoint" && admin;
-  if (!jev.data && !endpointUnavailable) return null;
+  const key = useJevKey().data;
+  const unavailable = useAiStatus(org.id, admin).data?.reflectionReason === "endpoint" && admin;
+  if (!key && !unavailable) return null;
   return (
-    <Card>
-      {endpointUnavailable && <p className="who-line">{t("routing.endpointUnavailable")}</p>}
-      {jev.data && <JevCard />}
-    </Card>
+    <>
+      {unavailable && <SettingNote icon="alert">{t("routing.endpointUnavailable")}</SettingNote>}
+      {key && <JevCard />}
+    </>
   );
 }
 
@@ -277,13 +273,13 @@ function JevCard() {
   const [removing, setRemoving] = useState(false);
   const box = useRef<HTMLElement>(null);
   // The steps open in place of the button pressed and close into the card as it is now: focus goes back to its way in
-  // ("Configurar o Jev", "Trocar a chave"), or to the card, never to the page.
+  // ("Configurar o Jev", "Trocar a chave", the key's ⋯), or to the card, never to the page.
   const opener = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   useEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
-    (opener.current ?? box.current)?.focus();
+    (opener.current ?? box.current?.querySelector<HTMLElement>(".jev__more") ?? box.current)?.focus();
   });
   const hash = useRouterState({ select: (s) => s.location.hash });
   // `?open=jev` (the desktop app's row) lands here: brought into view and focused.
@@ -363,16 +359,6 @@ function JevCard() {
       <span className="ac-acts">
         <Button
           size="sm"
-          variant="primary"
-          autoFocus={focusIn}
-          loading={save.isPending}
-          disabled={save.isPending}
-          onClick={() => turnOn(credential)}
-        >
-          {t("jev.openRouter.turnOn")}
-        </Button>
-        <Button
-          size="sm"
           variant="ghost"
           onClick={() => {
             setPaste(true);
@@ -382,8 +368,18 @@ function JevCard() {
         >
           {t("jev.openRouter.otherKey")}
         </Button>
-        <Button size="sm" variant="ghost" onClick={close}>
+        <Button size="sm" onClick={close}>
           {t("common.cancel")}
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          autoFocus={focusIn}
+          loading={save.isPending}
+          disabled={save.isPending}
+          onClick={() => turnOn(credential)}
+        >
+          {t("jev.openRouter.turnOn")}
         </Button>
       </span>
     </div>
@@ -438,38 +434,49 @@ function JevCard() {
         {t(openRouter ? "jev.openRouter.open" : "jev.steps.openSite")}
       </OpenPage>
     ) : null;
-  const ghost = (
-    label: string,
-    onClick: () => void,
-    extra?: { danger?: boolean; loading?: boolean; ref?: Ref<HTMLButtonElement> },
-  ) => (
-    <Button
-      ref={extra?.ref}
-      size="sm"
-      variant="ghost"
-      className={extra?.danger ? "ac-btn--danger" : undefined}
-      loading={extra?.loading}
-      disabled={extra?.loading}
-      onClick={onClick}
-    >
-      {label}
-    </Button>
-  );
-  // What the owner can do: only the console where the key comes from `.env`. A refused key has a working one's
-  // actions, its chip says why: Replace's steps open the keys page.
+  const keyName = t(openRouter ? "jev.openRouter.keyName" : "jev.keyName");
+  const replace = () => open("replace");
+  // The menu holds the focus until it is gone, so what it opened takes it then.
+  const intoSteps = () => {
+    if (document.activeElement !== document.body) return;
+    const find = (what: string) => box.current?.querySelector<HTMLElement>(what);
+    (find(".jev-steps input") ?? find(".jev-ready .ac-btn--primary"))?.focus();
+  };
+  // What the owner can do: only the console where the key comes from `.env`. The way out of a key that doesn't work
+  // stands in view (a refused one's: Replace, whose steps open the keys page), the rest is in the ⋯.
   const actions: ReactNode = env ? (
     site
-  ) : view.state === "no_credit" ? (
-    <>
-      {site}
-      {ghost(t("jev.checkAgain"), () => check.mutate(), { loading: check.isPending })}
-      {vercel && ghost(t("common.edit"), () => open("replace"), { ref: opener })}
-      {vercel && ghost(t("settings.remove"), () => setRemoving(true), { danger: true })}
-    </>
   ) : (
     <>
-      {ghost(t(vercel ? "common.edit" : "settings.rotate"), () => open("replace"), { ref: opener })}
-      {ghost(t("settings.remove"), () => setRemoving(true), { danger: true })}
+      {view.state === "no_credit" && (
+        <>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={check.isPending}
+            disabled={check.isPending}
+            onClick={() => check.mutate()}
+          >
+            {t("jev.checkAgain")}
+          </Button>
+          {site}
+        </>
+      )}
+      {view.state === "invalid" && (
+        <Button ref={opener} size="sm" onClick={replace}>
+          {t(vercel ? "common.edit" : "settings.rotate")}
+        </Button>
+      )}
+      <MoreMenu label={t("settings.keyMore", { label: keyName })} className="jev__more" onClosed={intoSteps}>
+        {view.state !== "invalid" && (
+          <MenuItem icon="key" onSelect={replace}>
+            {t(vercel ? "common.edit" : "settings.rotate")}
+          </MenuItem>
+        )}
+        <MenuItem icon="trash" danger onSelect={() => setRemoving(true)}>
+          {t("aiAccounts.page.disconnect")}
+        </MenuItem>
+      </MoreMenu>
     </>
   );
   const note = env
@@ -510,7 +517,7 @@ function JevCard() {
             {steps ? (
               chooser(false)
             ) : (
-              <Button ref={opener} size="sm" variant="primary" onClick={() => open("set")}>
+              <Button ref={opener} size="sm" onClick={() => open("set")}>
                 {t("jev.setUp")}
               </Button>
             )}
@@ -519,9 +526,7 @@ function JevCard() {
           <>
             <div className={vercel ? "ac-list__row jev__key jev__body" : "ac-list__row jev__key"}>
               <span className="list-col">
-                <span className="ai-accounts__name">
-                  {vercel ? JEV_GATEWAY_NAME : t(openRouter ? "jev.openRouter.keyName" : "jev.keyName")}
-                </span>
+                <span className="ai-accounts__name">{vercel ? JEV_GATEWAY_NAME : keyName}</span>
                 <span className="small muted">
                   {facts.map((fact, i) => (
                     <Fragment key={String(fact)}>
@@ -542,9 +547,7 @@ function JevCard() {
                   </SettingNote>
                 )}
               </span>
-              {actions && (
-                <span className={vercel ? "ac-acts jev-gateway-actions" : "ac-acts ac-captail"}>{actions}</span>
-              )}
+              {actions && <span className={vercel ? "ac-acts jev-gateway-actions" : "ac-acts"}>{actions}</span>}
             </div>
             {steps === "replace" && <div className="ac-list__row jev__body">{chooser(true)}</div>}
           </>
@@ -576,7 +579,7 @@ function JevCard() {
               })
             }
           >
-            {t("settings.remove")}
+            {t("aiAccounts.page.disconnect")}
           </Button>
         </DialogFooter>
       </Dialog>

@@ -130,6 +130,11 @@ export interface ClaimOptions {
    * one has jobs due or running in that lane (`workspaceCapOf`). Undefined: no cap (batches, tests).
    */
   workspaceCaps?: Record<Lane, number>;
+  /**
+   * Of the long room, the slots a workspace past its cap leaves free, so the others' runs that come in start at once; it
+   * may take the rest. Undefined: it takes none.
+   */
+  keepForShare?: number;
   /** Measurements: `queue_wait_ms` for each claimed job (from when it was due to when a worker took it). */
   onTiming?(name: string, ms: number, attrs: Record<string, unknown>): void;
 }
@@ -141,7 +146,8 @@ export type ClaimedJob = OutboxJob & { long: boolean; background: boolean };
  * Kinds that can hold a slot for minutes, or that sweeps queue by the hundred with nobody waiting on them
  * (ADR 0053 §10). They share the long slots, so a quick job (a message's routing, its notifications, search
  * indexing, push, email) never waits behind them. Every other kind is quick. Background work is long too. A call's
- * recap is quick: one model call its people wait on as the call ends, never behind a busy workspace's agent runs.
+ * recap is quick, though on a plan it takes turns of minutes: its people wait on it as the call ends, never behind a
+ * busy workspace's agent runs, and a workspace holds only its share of the quick slots (`workspaceCapOf`).
  */
 export const LONG_JOB_KINDS = [
   "agent_run.execute",
@@ -184,15 +190,18 @@ export const LONG_JOB_KINDS = [
   "agent_mail.domain",
   "agent_mail.domain_release",
   "agent_mail.move",
+  // An email read back from the provider: after an outage the catch-up queues them by the hundred.
+  "agent_mail.received",
 ];
 
 const longJobSql = inArray(outbox.kind, LONG_JOB_KINDS);
 
 /**
  * Kinds only a process serving the app runs (`SERVER_ROLE=all`), never a worker: a push waits while its person has the
- * app open, and in core only the process holding their socket knows that (`Presence`, in memory).
+ * app open, and in core only the process holding their socket knows that (`Presence`, in memory); a look at the agents'
+ * AI in a call reads what their answers found, and opens what those use (`calls/voice-ai.ts`, in memory too).
  */
-export const APP_JOB_KINDS = ["push.send"];
+export const APP_JOB_KINDS = ["push.send", "call.ai"];
 
 /** The id under `key` in a job's payload (null for a malformed payload). */
 const payloadId = (key: "runId" | "routineRunId") => {
@@ -290,7 +299,8 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   const quick =
     due.quick && quickRoom > 0 ? await claimWhere(db, options, now, lanes.quick, quickRoom, caps?.quick) : [];
   const longRoom = due.long ? Math.min(batch - quick.length, options.maxLong ?? batch) : 0;
-  const long = longRoom > 0 ? await claimWhere(db, options, now, lanes.long, longRoom, caps?.long) : [];
+  const spare = options.keepForShare === undefined ? 0 : Math.max(0, longRoom - options.keepForShare);
+  const long = longRoom > 0 ? await claimWhere(db, options, now, lanes.long, longRoom, caps?.long, spare) : [];
   const room = Math.min(longRoom - long.length - (options.keepLong ?? 0), options.maxBackground ?? batch);
   const background = room > 0 ? await claimWhere(db, options, now, lanes.background, room, caps?.background) : [];
   const claimed: ClaimedJob[] = [
@@ -338,12 +348,22 @@ const turnKey = sql`coalesce(${outbox.orgId}::text, ${outbox.kind}) collate "C"`
  * `FOR UPDATE`), then locked and checked again: only the first turns, twice the claim and some, so the lock looks each
  * one up by its id, with room for the ones another worker is taking. With `cap`, a workspace holds at most that many
  * of the lane's jobs while another one has jobs due or running in it: one workspace's burst of slow jobs can't take
- * every slot and every database connection before the others' jobs come in. Alone in the lane, it takes them all.
+ * every slot and every database connection before the others' jobs come in. Alone in the lane, it takes them all. Past
+ * its cap it may still take what the claim leaves of `spare`, after every job under a cap: a slot nobody wants makes
+ * nobody wait.
  * The rows are locked in a CTE of their own, which runs once: a planner that expects a job or two in the table joins by
  * running a plain subquery again for each row of it, and each time `skip locked` passes the ones just claimed and
  * `limit` lets the next ones through.
  */
-function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL, limit: number, cap?: number) {
+function claimWhere(
+  db: Database,
+  options: ClaimOptions,
+  now: Date,
+  filter: SQL,
+  limit: number,
+  cap?: number,
+  spare = 0,
+) {
   const leaseUntil = new Date(now.getTime() + (options.leaseMs ?? DEFAULT_LEASE_MS));
   const at = sql`${now.toISOString()}::timestamptz`;
   const mine = sql`not (${outbox.status} = 'processing' and ${orphanedRunJobSql})
@@ -392,10 +412,13 @@ function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL,
             from ${dueJobs} where ${mine}
           ) c where c.nth <= ${room}
         ), turns as materialized (
-          select c.id, c.due_at, coalesce(b.n, 0) + c.nth as turn
-          from cands c left join busy b on b.key = c.key
-          where ${capped}
-          order by turn, c.due_at
+          select id, due_at, turn from (
+            select c.id, c.due_at, coalesce(b.n, 0) + c.nth as turn, ${capped} as fair,
+              row_number() over (order by coalesce(b.n, 0) + c.nth, c.due_at) as place
+            from cands c left join busy b on b.key = c.key
+          ) t
+          where fair or place <= ${spare}
+          order by turn, due_at
           limit ${room}
         ), taken as materialized (
           select ${outbox.id} as id from ${outbox} join turns t on t.id = ${outbox.id}
@@ -436,8 +459,8 @@ export async function renewLease(
   return rows.length > 0;
 }
 
-/** Marks a job done, unless it was taken over after its lease expired. */
-export async function completeJob(db: Database, job: OutboxJob, now = new Date()): Promise<boolean> {
+/** Marks a job done, unless it was taken over after its lease expired. Can share a transaction with its effects. */
+export async function completeJob(db: Executor, job: OutboxJob, now = new Date()): Promise<boolean> {
   const rows = await db
     .update(outbox)
     .set({ status: "done", completedAt: now, lockedUntil: null, lastError: null, lastErrorStatus: null })
@@ -606,6 +629,8 @@ export interface OutboxPump {
   pump(): Promise<number>;
   /** Jobs running now. */
   inFlight(): number;
+  /** The agent runs whose job runs now. */
+  runs(): string[];
   /** Resolves when every running job has finished. */
   idle(): Promise<void>;
   /**
@@ -900,7 +925,7 @@ export function createOutboxPump(
     long: capOf(s.long),
     background: capOf(backgroundSlotsOf(s.long)),
   });
-  const running = new Set<Promise<void>>();
+  const running = new Map<Promise<void>, OutboxJob>();
   let backgroundRunning = 0;
   const noWaits = (): Record<Lane, number[]> => ({ quick: [], long: [], background: [] });
   let waits = noWaits();
@@ -926,6 +951,8 @@ export function createOutboxPump(
         maxBackground: Math.max(0, backgroundSlotsOf(slots.long) - backgroundRunning),
         keepLong: personSlotsOf(slots.long),
         workspaceCaps: capsOf(slots),
+        // A cap the operator set is a hard one.
+        keepForShare: options.maxPerWorkspace === undefined ? workspaceCapOf(slots.long) : undefined,
       });
       for (const job of jobs) {
         if (job.long) {
@@ -939,15 +966,19 @@ export function createOutboxPump(
           if (job.background) backgroundRunning--;
           options.onSlotFree?.();
         });
-        running.add(p);
+        running.set(p, job);
       }
       peak.quick = Math.max(peak.quick, running.size - longRunning);
       peak.long = Math.max(peak.long, longRunning);
       return jobs.length;
     },
     inFlight: () => running.size,
+    runs: () =>
+      [...running.values()].flatMap(({ kind, payload }) =>
+        kind === RUN_JOB && typeof payload.runId === "string" ? [payload.runId] : [],
+      ),
     async idle() {
-      while (running.size > 0) await Promise.all(running);
+      while (running.size > 0) await Promise.all(running.keys());
     },
     async tune({ now = new Date(), lateBeats = 0, rssBytes = process.memoryUsage().rss } = {}) {
       const [due, dbMs] = [

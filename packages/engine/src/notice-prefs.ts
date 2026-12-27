@@ -1,5 +1,5 @@
 import { and, type Database, eq, schema, sql } from "@agenteschat/db";
-import type { NotificationKind } from "./notifications";
+import type { NotificationActor, NotificationKind } from "./notifications";
 import { requirePermission } from "./organizations";
 
 const { organizationMembers, pushDevices } = schema;
@@ -12,8 +12,11 @@ const { organizationMembers, pushDevices } = schema;
  */
 export const NOTICE_CATEGORIES = [
   "waiting",
+  "waitingEmail",
   "replies",
   "mentions",
+  "agentMentions",
+  "agentCalls",
   "threads",
   "tasks",
   "routines",
@@ -26,7 +29,10 @@ export type NoticeCategory = (typeof NOTICE_CATEGORIES)[number];
 /** The kinds of each category. Anything waiting on the person is `waiting`, whatever its kind. */
 export const NOTICE_KINDS: Record<NoticeCategory, readonly NotificationKind[]> = {
   waiting: ["approval", "agent_question", "browser_handoff", "secret_request", "join_request"],
+  waitingEmail: [],
   replies: ["agent_reply", "run_failed"],
+  agentMentions: [],
+  agentCalls: [],
   mentions: ["mention", "dm", "call_incoming", "call_missed"],
   threads: ["thread_reply"],
   tasks: ["issue_assigned", "issue_comment", "issue_status"],
@@ -55,8 +61,11 @@ export const NOTICE_KINDS: Record<NoticeCategory, readonly NotificationKind[]> =
 
 export const NOTICE_DEFAULTS: Record<NoticeCategory, boolean> = {
   waiting: true,
+  waitingEmail: true,
   replies: true,
   mentions: true,
+  agentMentions: true,
+  agentCalls: true,
   threads: false,
   tasks: false,
   routines: true,
@@ -72,18 +81,26 @@ const isCategory = (value: unknown): value is NoticeCategory =>
   typeof value === "string" && (NOTICE_CATEGORIES as readonly string[]).includes(value);
 
 /** The category a notification falls in; null for kinds that never notify a device (the inbox shows them). */
-export function noticeCategoryOf(kind: string, waiting: boolean): NoticeCategory | null {
+export function noticeCategoryOf(
+  kind: string,
+  waiting: boolean,
+  actors: readonly NotificationActor[] = [],
+  latest?: { onBehalfOf?: unknown },
+): NoticeCategory | null {
   if (waiting) return "waiting";
+  if ((kind === "mention" || kind === "dm") && actors[0]?.type === "agent" && !latest?.onBehalfOf)
+    return "agentMentions";
   return NOTICE_CATEGORIES.find((c) => (NOTICE_KINDS[c] as readonly string[]).includes(kind)) ?? null;
 }
+
+/** The person's choice for a category. Who turned mentions off when they held the agents' too hears neither. */
+export const noticeCategoryOn = (prefs: NoticePrefs, category: NoticeCategory): boolean =>
+  prefs[category] ?? (category === "agentMentions" ? prefs.mentions : undefined) ?? NOTICE_DEFAULTS[category];
 
 /** The outage of a runner a person connected, where someone can act on the notice. */
 export const CONNECTED_COMPUTER_OUTAGE = "machine_offline";
 
-export function notificationAlertsOn(
-  prefs: NoticePrefs,
-  row: { kind: string; waiting: boolean; latest?: Record<string, unknown> },
-): boolean {
+export function notificationAlertsOn(prefs: NoticePrefs, row: NoticeRow): boolean {
   if ((row.kind === "computer_down" || row.kind === "computer_back") && typeof row.latest?.deviceAlert === "boolean")
     return !prefs.mentionsAndRequestsOnly && (prefs.computers ?? true) && row.latest.deviceAlert;
   if (
@@ -92,16 +109,33 @@ export function notificationAlertsOn(
     row.latest?.reason === CONNECTED_COMPUTER_OUTAGE
   )
     return prefs.computers ?? NOTICE_DEFAULTS.computers;
-  return noticeOn(prefs, row.kind, row.waiting, row.latest);
+  return noticeOn(prefs, row);
 }
 
 /** Whether this notification reaches the person's devices, given their choices. */
+interface NoticeRow {
+  kind: string;
+  waiting: boolean;
+  actors?: readonly NotificationActor[];
+  latest?: {
+    onBehalfOf?: unknown;
+    deviceAlert?: unknown;
+    reason?: unknown;
+    mentioned?: unknown;
+    focusOnly?: unknown;
+    [key: string]: unknown;
+  };
+}
+export function noticeOn(prefs: NoticePrefs, row: NoticeRow): boolean;
+export function noticeOn(prefs: NoticePrefs, kind: string, waiting: boolean, latest?: Record<string, unknown>): boolean;
 export function noticeOn(
   prefs: NoticePrefs,
-  kind: string,
-  waiting: boolean,
-  latest?: Record<string, unknown>,
+  value: string | NoticeRow,
+  wait = false,
+  detail?: Record<string, unknown>,
 ): boolean {
+  const { kind, waiting, latest, actors } =
+    typeof value === "string" ? { kind: value, waiting: wait, latest: detail, actors: undefined } : value;
   // They chose the time themselves: it is told whatever they turned off.
   if (kind === "message_reminder") return true;
   // An alert a channel's rule sends to the person by name or role (ADR 0308) is addressed to them, like a mention: it
@@ -115,8 +149,8 @@ export function noticeOn(
       (kind === "alert" && (prefs.alerts ?? NOTICE_DEFAULTS.alerts))
     );
   if (latest?.focusOnly === true) return false;
-  const category = noticeCategoryOf(kind, waiting);
-  return category !== null && (prefs[category] ?? NOTICE_DEFAULTS[category]);
+  const category = noticeCategoryOf(kind, waiting, actors, latest);
+  return category !== null && noticeCategoryOn(prefs, category);
 }
 
 /** Only known categories with a boolean: what a row holds is never trusted as is. */
@@ -154,7 +188,7 @@ export async function noticePrefsView(db: Database, orgId: string, userId: strin
     .where(and(eq(pushDevices.userId, userId), sql`${pushDevices.platform} <> 'web'`));
   return {
     mentionsAndRequestsOnly: prefs.mentionsAndRequestsOnly ?? false,
-    categories: NOTICE_CATEGORIES.map((id) => ({ id, on: prefs[id] ?? NOTICE_DEFAULTS[id] })),
+    categories: NOTICE_CATEGORIES.map((id) => ({ id, on: noticeCategoryOn(prefs, id) })),
     phones: phones?.n ?? 0,
   };
 }
@@ -168,10 +202,14 @@ export async function setNoticePref(
   on: boolean,
 ): Promise<NoticePrefsView> {
   await requirePermission(db, userId, orgId, "read");
+  const changes =
+    key === "mentions"
+      ? sql`jsonb_build_object('agentMentions', coalesce(${organizationMembers.noticePrefs}->'agentMentions', ${organizationMembers.noticePrefs}->'mentions', 'true'::jsonb))`
+      : sql`'{}'::jsonb`;
   await db
     .update(organizationMembers)
     .set({
-      noticePrefs: sql`${organizationMembers.noticePrefs} || jsonb_build_object(${key}::text, ${on}::boolean)`,
+      noticePrefs: sql`${organizationMembers.noticePrefs} || ${changes} || jsonb_build_object(${key}::text, ${on}::boolean)`,
     })
     .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.userId, userId)));
   return noticePrefsView(db, orgId, userId);

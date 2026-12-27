@@ -841,6 +841,30 @@ test("a scroll over a list wheels over it (a list inside the page doesn't move w
   ]);
 });
 
+test("a click with hold_seconds keeps the button down that long, and lets go even when the wait fails", async () => {
+  const b = await browserSetup();
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
+  b.s.respond = () => page('- button "Hold to confirm" [ref=e5]');
+  const sent = b.since();
+  await b.call("browser_click", { target: "e5", hold_seconds: 4 });
+  expect(
+    sent()
+      .slice(0, 4)
+      .map((c) => [c.command, ...c.args]),
+  ).toEqual([
+    ["hover", "@e5"],
+    ["mouse", "down", "left"],
+    ["wait", "4000"],
+    ["mouse", "up", "left"],
+  ]);
+  expect(actionCommands({ kind: "click", at: { x: 10, y: 20 }, holdMs: 4000 }, () => null)).toMatchObject([
+    { command: "mouse", args: ["move", "10", "20"] },
+    { command: "mouse", args: ["down", "left"] },
+    { command: "wait", args: ["4000"], timeoutSeconds: 9, tolerate: true },
+    { command: "mouse", args: ["up", "left"] },
+  ]);
+});
+
 test("a box found only on the image isn't ticked by a click there (a click would only flip it)", () => {
   expect(() => actionCommands({ kind: "check", at: { x: 10, y: 20 } }, () => null)).toThrow("ticked by its element");
   expect(actionCommands({ kind: "check", at: { ref: "e3" } }, () => null)).toMatchObject([
@@ -1390,9 +1414,11 @@ test("a password step: the Vault, else the private card for that site; the perso
   );
   expect(BROWSER_GUIDANCE).toContain("never type one you got any other way");
   expect(BROWSER_GUIDANCE).toContain(
-    "with `browser_ask_person` only when it needs their own hands (a QR code, a captcha, a passkey, a site refusing automated sign-in) or they'd rather do it",
+    "with `browser_ask_person` only when it needs their own hands (a QR code, a captcha, a passkey the site offers no other way around, a site refusing automated sign-in) or they'd rather do it",
   );
   expect(BROWSER_GUIDANCE).toContain("Use the way they ask for.");
+  // A passkey prompt fails at once in the agent's browser: it takes the site's other way in, not the person's hands.
+  expect(BROWSER_GUIDANCE).toContain("pick the site's other way in yourself");
   const b = await browserSetup();
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
   const tools = f.tools as NonNullable<Fixture["tools"]>;

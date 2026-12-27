@@ -22,6 +22,7 @@ import { type EventMerge, queueEventRun, routineInFlight } from "../routine-even
 import { haltRoutineRuns } from "../routine-firing";
 import { commitScriptReport, lockScriptDelivery } from "../routine-scripts/guards";
 import { widgetChanged } from "../routine-scripts/store";
+import { ROUTINE_FATIGUE_LIMIT } from "../routine-state";
 import { queueRoutineRun } from "../routines";
 import type { ToolContext } from "../tools/types";
 import { assertMayContinuePause, overrideUsagePause } from "../usage-pause";
@@ -340,6 +341,9 @@ async function readyRoutine(
     set.pausedReason = null;
     set.failuresInRow = 0;
     set.nextRunAt = routine.cron ? nextCronTime(routine.cron, routine.timezone ?? "UTC", nowOf(deps)) : null;
+  } else if (routine.failuresInRow >= ROUTINE_FATIGUE_LIMIT) {
+    // On its one automatic try (`retryStoppedWidgets`): a person asking starts the count over, as Resolve does.
+    set.failuresInRow = 0;
   }
   if (Object.keys(set).length === 0) return routine;
   await db

@@ -4,7 +4,7 @@ import {
   terminalFrame,
   terminalSize,
   terminalSocketUrl,
-} from "@agenteschat/client";
+} from "@agenteschat/client/lib/terminal";
 
 /** What the terminal shows: its shell opening or live, or why it closed (`dropped`: it was live, then its socket broke). */
 export type TerminalState = "opening" | "live" | "dropped" | "moved" | TerminalEnd;

@@ -64,6 +64,7 @@
     "./file-name": "./src/file-name.ts",
     "./format": "./src/format.ts",
     "./image-size": "./src/image-size.ts",
+    "./handle-end": "./src/handle-end.ts",
     "./markdown": "./src/markdown.ts",
     "./release-notes": "./src/components/ReleaseNotes.tsx",
     "./media-grid": "./src/media-grid.ts",
