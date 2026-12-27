@@ -61,14 +61,14 @@ Before deleting the launcher, disable startup and stop every managed workspace. 
 
 ## Local comparison and platform checks
 
-With a Linux x64 0.16.0 candidate, run `bun scripts/standalone-computer-benchmark.ts /path/to/runner-linux-x64`. The fixture uses a temporary home, a local WebSocket server and the same candidate in both modes. It measures spawn to the first authenticated hello, then waits five seconds and samples an idle 15-second interval. CPU is a percentage of one logical core. Proportional resident memory includes the supervisor in service mode. It excludes the fixture, the desktop window and web renderer in both modes.
+With the signed [0.17.2 Linux x64 runner](https://github.com/educup/educup-os/releases/tag/runner-v0.17.2), run `bun scripts/standalone-computer-benchmark.ts /path/to/runner-linux-x64`. The fixture uses a temporary home, a local WebSocket server and the same binary in both modes. It measures spawn to the first authenticated hello, then waits five seconds and samples an idle 15-second interval. CPU is a percentage of one logical core. Proportional resident memory includes the supervisor in service mode. It excludes the fixture, the desktop window and web renderer in both modes.
 
-On December 27, 2026 UTC, four runs per mode in alternating order on a shared Linux machine gave these results. Startup and CPU are medians. This sample measures the connection components only. It does not predict network latency, power use or the memory savings of closing a particular desktop.
+On December 27, 2026 UTC, four runs per mode, reversing the order after each pair, on a shared Linux machine gave these results. Startup and CPU are medians. This sample measures the connection components only. It does not predict network latency, power use or the memory savings of closing a particular desktop.
 
 | Connection | Processes | Startup | Memory (PSS) | Idle CPU |
 | --- | ---: | ---: | ---: | ---: |
-| Desktop-managed runner | 1 | 509 ms | 43.3–43.4 MiB | 0.07% |
-| Independent supervisor and worker | 2 | 80 ms | 47.4–47.5 MiB | 0.27% |
+| Desktop-managed runner | 1 | 328 ms | 45.0–45.2 MiB | 0.07% |
+| Independent supervisor and worker | 2 | 43 ms | 48.9–49.3 MiB | 0.13% |
 
 `bun scripts/standalone-computer-smoke.ts /path/to/runner-<platform> --login-service` exercises an isolated pairing and an actual startup registration under the current user. Use a signed-in test user. Without the flag it runs detached and leaves the operating system service manager alone. On Linux x64 (native), Apple silicon macOS and Windows x64 (bundled JavaScript) the manager installed, started and removed the test entry. A dropped socket reconnected, an unauthorized command failed, a permitted command ran once, and logout and profile cleanup finished. The Windows test needed extra time for Task Scheduler. The service test does not sign out the OS user, physically reboot a computer, approve screen control or uninstall an existing desktop application.
 

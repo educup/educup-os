@@ -69494,17 +69494,20 @@
   "appsDownload.notes": {
     "value": "Release notes"
   },
-  "appsDownload.highlights.home": {
-    "value": "Arrange Home to see your tasks, upcoming events and pinned widgets together."
+  "appsDownload.highlights.apps": {
+    "value": "Build a workspace app, test a draft and request approval to publish it."
   },
-  "appsDownload.highlights.inbox": {
-    "value": "Find pending requests in Inbox. Reading an approval leaves it pending until you decide."
+  "appsDownload.highlights.support": {
+    "value": "With Intercom connected, review support conversations and discuss cases privately with your team."
   },
-  "appsDownload.highlights.forum": {
-    "value": "Search tags while creating a post and filter the forum by priority or assignee."
+  "appsDownload.highlights.projects": {
+    "value": "Compare changes to a task description in GitHub and EducUp OS before choosing what to keep."
   },
-  "appsDownload.highlights.sharing": {
-    "value": "Choose where a personal agent can share results from each tool."
+  "appsDownload.highlights.sources": {
+    "value": "Choose which synced skills, instructions and MCP servers each agent can use."
+  },
+  "appsDownload.highlights.computer": {
+    "value": "Run local agents from the terminal and keep them working when the desktop app closes."
   },
   "appsDownload.highlights.serverVersion": {
     "value": "Server version"

@@ -3242,11 +3242,14 @@ export const ptBR = {
     scan: "Leia para abrir o guia no celular",
     notes: "Notas da versão",
     highlights: {
-      home: "Organize o Início para ver suas tarefas, próximos eventos e widgets fixados em um só lugar.",
-      inbox:
-        "Encontre solicitações na caixa de entrada. As aprovações continuam pendentes após a leitura até você decidir.",
-      forum: "Busque etiquetas ao criar uma publicação e filtre o fórum por prioridade ou responsável.",
-      sharing: "Escolha onde um agente pessoal pode compartilhar os resultados de cada ferramenta.",
+      apps: "Crie um app para o espaço, teste um rascunho e peça aprovação para publicá-lo.",
+      support:
+        "Com o Intercom conectado, revise as conversas de suporte e discuta os casos em particular com a equipe.",
+      projects:
+        "Compare as alterações na descrição de uma tarefa no GitHub e no EducUp OS antes de escolher o que manter.",
+      sources: "Escolha quais habilidades, instruções e servidores MCP sincronizados cada agente pode usar.",
+      computer:
+        "Execute agentes locais pelo terminal e deixe que continuem trabalhando ao fechar o app para computador.",
       serverVersion: "Versão do servidor",
       desktopNotes: "Notas do aplicativo para computador · {{version}}",
     },

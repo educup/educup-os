@@ -42,9 +42,11 @@ export function AboutSection() {
       <Card>
         <Disclosure summary={t("appsDownload.notes")}>
           <ul className="about-highlights">
-            <li>{t("appsDownload.highlights.home")}</li>
-            <li>{t("appsDownload.highlights.inbox")}</li>
-            <li>{t("appsDownload.highlights.sharing")}</li>
+            <li>{t("appsDownload.highlights.apps")}</li>
+            <li>{t("appsDownload.highlights.support")}</li>
+            <li>{t("appsDownload.highlights.projects")}</li>
+            <li>{t("appsDownload.highlights.sources")}</li>
+            <li>{t("appsDownload.highlights.computer")}</li>
           </ul>
         </Disclosure>
       </Card>

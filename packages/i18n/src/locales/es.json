@@ -2717,10 +2717,11 @@
     "scan": "Escanea para abrir la guía en tu teléfono",
     "notes": "Notas de la versión",
     "highlights": {
-      "home": "Organiza Inicio para ver tus tareas, próximos eventos y widgets fijados en un solo lugar.",
-      "inbox": "Encuentra las solicitudes en la bandeja de entrada. Las aprobaciones siguen pendientes al leerlas hasta que tomes una decisión.",
-      "forum": "Busca etiquetas al crear una publicación y filtra el foro por prioridad o responsable.",
-      "sharing": "Elige dónde puede compartir un agente personal los resultados de cada herramienta.",
+      "apps": "Crea una app para tu espacio, prueba un borrador y solicita autorización para publicarla.",
+      "support": "Con Intercom conectado, revisa las conversaciones de soporte y comenta los casos en privado con tu equipo.",
+      "projects": "Compara los cambios en la descripción de una tarea en GitHub y EducUp OS antes de elegir qué conservar.",
+      "sources": "Elige qué habilidades, instrucciones y servidores MCP sincronizados puede usar cada agente.",
+      "computer": "Ejecuta agentes locales desde la terminal y deja que sigan trabajando al cerrar la app de escritorio.",
       "serverVersion": "Versión del servidor",
       "desktopNotes": "Notas de escritorio · {{version}}"
     }
