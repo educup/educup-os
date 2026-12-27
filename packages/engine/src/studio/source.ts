@@ -35,7 +35,7 @@ export function safeFile(p: string) {
     p.length > 0 &&
     p.length <= 256 &&
     p.normalize("NFC") === p &&
-    !/[\u0000-\u001f<>:"\\|?*\u007f]/.test(p) &&
+    !/[\p{Cc}<>:"\\|?*]/u.test(p) &&
     !/\.(?:key|pem|p12|pfx|jks)$/i.test(p) &&
     p.split("/").every((s) => s !== "" && s.length <= 128 && !/[. ]$/.test(s) && s.trim() === s && !reserved.test(s))
   );

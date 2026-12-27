@@ -67,7 +67,7 @@ export const label = z
   .trim()
   .min(1)
   .max(96)
-  .refine((s) => !/[\u0000-\u001f\u007f]/.test(s));
+  .refine((s) => !/\p{Cc}/u.test(s));
 export const grant = z
   .object({ kind: z.enum(["user", "role"]), id, rights: z.array(z.enum(appRights)).min(1).max(appRights.length) })
   .strict();
