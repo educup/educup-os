@@ -204,6 +204,8 @@ export interface MachineExecutors {
   authEgressGroup?: true;
   /** `hello.app` (protocol 87): the agentes.chat app runs its runner; absent: from the terminal, or an older runner. */
   app?: true;
+  /** Non-secret selector on a personal computer. Never an authorization or a host credential. */
+  cliWorkspace?: string;
   /**
    * `hello.permissions` and `permissions.changed`: the OS permissions its agents' work waits on there (macOS's Full
    * Disk Access, Screen Recording…), one each, with what asked and when; absent: none reported.

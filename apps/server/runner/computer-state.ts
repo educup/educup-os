@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { type LegacyHost, type LegacyStartup, legacyStartup, transferStartup } from "./computer-legacy";
 import { configPath, expandHome, type RunnerConfig, readConfig, readStoredConfig } from "./config";
 import { acquireLock, readLock, stillHeld } from "./lock";
 
@@ -76,6 +77,7 @@ export interface ComputerState extends Computer {
   schema: 1;
   installed: boolean;
   source?: "desktop" | "terminal";
+  legacy?: LegacyStartup;
   server?: string;
   machineId?: string;
   orgId?: string;
@@ -210,9 +212,10 @@ export function pairedWorkspaces(server: string, exceptHome: string) {
   return ids.size ? { pairedOrgIds: [...ids] } : {};
 }
 
-export function migrationCandidate(home: string) {
+export function migrationCandidate(home: string, host?: LegacyHost) {
   const config = pairedAt(home);
   const ownerFile = path.join(home, "made-by");
+  if (existsSync(ownerFile) && !lstatSync(ownerFile).isFile()) throw new Error("Unexpected ownership link.");
   const owner = existsSync(ownerFile) ? readFileSync(ownerFile, "utf8").trim() : undefined;
   if (
     (owner && owner !== EDUCUP_DESKTOP) ||
@@ -230,12 +233,13 @@ export function migrationCandidate(home: string) {
     source: config.managedBy === "desktop" ? ("desktop" as const) : ("terminal" as const),
     running: Boolean(lock && stillHeld(lock)),
     folders: config.access?.folders.length ?? 0,
+    legacy: legacyStartup(home, host),
   };
 }
 
 /** Preview is read-only. Always take the same runner lock before the first change, including on a resumed migration. */
-export function adopt(home: string) {
-  const candidate = migrationCandidate(home);
+export function adopt(home: string, host?: LegacyHost) {
+  const candidate = migrationCandidate(home, host);
   if (candidate.running)
     throw new Error("This pairing is running. Finish jobs and quit the old runner before migration.");
   const owner = acquireLock(home, "migration");
@@ -259,7 +263,7 @@ export function adopt(home: string) {
       const backup = path.join(home, "educup-before-" + id + ".json");
       // Only config ownership changes. Back up the exact bytes with restricted permissions.
       atomicPrivate(backup, readFileSync(configPath(home), "utf8"));
-      saveState({ schema: 1, id, home, source, server, machineId, orgId, installed: false });
+      saveState({ schema: 1, id, home, source, server, machineId, orgId, installed: false, legacy: candidate.legacy });
     } else boundConfig(home);
     const raw = JSON.parse(readFileSync(configPath(home), "utf8"));
     if (raw.managedBy === "desktop") {
@@ -276,13 +280,15 @@ export function adopt(home: string) {
     if (!existsSync(entryHome(id))) reserve(id);
     else assertPrivate(entryHome(id), true);
     atomicPrivate(aliasPath(id), JSON.stringify({ path: home }));
+    // A repeated --apply resumes the recorded transfer, including after writing the alias.
+    transferStartup(home, existing ? existing.legacy : candidate.legacy, false, host);
     return { id, home };
   } finally {
     owner.release();
   }
 }
 
-export function rollbackComputer({ home, id }: Computer) {
+export function rollbackComputer({ home, id }: Computer, host?: LegacyHost) {
   const lock = acquireLock(home, "rollback");
   if (!lock.ok) throw new Error("Stop the service before rollback.");
   try {
@@ -295,6 +301,7 @@ export function rollbackComputer({ home, id }: Computer) {
     if (original?.server !== state.server || original?.machineId !== state.machineId || original?.orgId !== state.orgId)
       throw new Error("The backup does not match this pairing.");
     const current = JSON.parse(readFileSync(configPath(home), "utf8"));
+    transferStartup(home, state.legacy, true, host);
     // Never restore an old token, old folder grants or old approvals.
     if (state.source === "desktop") {
       current.managedBy = "desktop";

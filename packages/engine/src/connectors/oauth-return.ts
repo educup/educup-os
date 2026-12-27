@@ -58,7 +58,7 @@ export const DESKTOP_OAUTH_RETURN = "desktop:";
  * The desktop app's deep link (its scheme in apps/desktop tauri.conf.json, read by deep_link.rs) that receives
  * `org`, `state` and `code`: the app opens them in its window, which finishes with the window's session.
  */
-export const DESKTOP_OAUTH_REDIRECT = "agenteschat://desktop/connectors/oauth";
+export const DESKTOP_OAUTH_REDIRECT = "educupos://desktop/connectors/oauth";
 
 /**
  * Stored as the state's `returnTo` when a `connect` page of the outside chat (ADR 0187 §12) started the authorization:

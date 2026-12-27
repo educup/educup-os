@@ -720,7 +720,7 @@ describe("Connect a device", () => {
     const dialog = screen().getByRole("dialog", { name: "This computer" });
     expect(calls(state, "devices.createLink")[0]?.args).toEqual([ORG_ID, "computer"]);
     const app = within(dialog).getByRole("link", { name: "Open the EducUp OS app" });
-    expect(app.getAttribute("href")).toBe("agenteschat://pair?server=https%3A%2F%2Fapp.agentes.chat&link=7KQ2-M9X1");
+    expect(app.getAttribute("href")).toBe("educupos://pair?server=https%3A%2F%2Fapp.agentes.chat&link=7KQ2-M9X1");
     expect(dialog.textContent).toContain("Waiting for the app on this computer…");
     expect(within(dialog).getByRole("heading", { name: "Don't have the app?" })).toBeTruthy();
     expect(dialog.textContent).toContain("After installing, press Open the EducUp OS app again.");
@@ -1628,6 +1628,31 @@ describe("A device's page", () => {
   test("an iPhone follows its Mac", async () => {
     await open(`/org/${ORG_ID}/settings/devices/phones/${IPHONE}`);
     expect(document.querySelector(".ac-setrows")?.textContent).toContain("Same as Sam's MacBook Pro");
+  });
+
+  test("the CLI service gives the owner scoped commands without changing other workspaces", async () => {
+    const opened = await open(`/org/${ORG_ID}/settings/devices/${IMAC}`, (devices) => devices.set(acmeDevices()));
+    const cliWorkspace = "0123456789abcdef";
+    fakeMachinesOf
+      .get(opened.api)
+      ?.pair({ id: IMAC, name: "Service", os: "linux", app: false, canManage: true, cliWorkspace });
+    await refetch(opened.services);
+    const section = () =>
+      [...document.querySelectorAll("details.ac-disclosure")].find(
+        (d) => d.querySelector("summary")?.textContent === "Computer service",
+      );
+    const card = section();
+    expect(card).toBeTruthy();
+    const commands = [...(card?.querySelectorAll("code") ?? [])].map((c) => c.textContent);
+    expect(commands).toEqual(
+      ["service install", "stop", "doctor", "service uninstall"].map(
+        (c) => "educup-os " + c + " --workspace " + cliWorkspace,
+      ),
+    );
+    await showIn(opened.services, "es");
+    await settle(4);
+    expect(document.body.textContent).toContain("Servicio de la computadora");
+    expect(document.body.textContent).toContain("sesión gráfica desbloqueada");
   });
 
   test("a brought computer offline for a known cause: plain words, the command only under Technical details", async () => {

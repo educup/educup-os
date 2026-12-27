@@ -66,6 +66,7 @@ import {
 } from "@agenteschat/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { personalInstaller } from "../../runner/computer-installer";
 import { installScript, withoutTrailingSlashes } from "../../runner/install-script";
 import { cliReleaseSettingsOf } from "../engine";
 import { requestIp, requestLimitIp } from "../http/client-ip";
@@ -208,6 +209,10 @@ export const Machine = z
       description:
         "Its runner is behind this server: `command`, its owner runs `agentes-runner update` there; `installer`, the install command again, as root (system mode). Null: nothing to update from here (current, the workspace's or this server's own computer, or run by the agentes.chat app, which updates itself).",
     }),
+    cliWorkspace: z
+      .string()
+      .regex(/^[a-f0-9]{16}$/)
+      .optional(),
     app: z.boolean().openapi({
       description:
         "The agentes.chat app runs it; `false`: installed from the Terminal (or the server's own, or the workspace's own computer). A runner too old to say counts as the app off Linux.",
@@ -1885,6 +1890,24 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
       return c.json({ pins }, 200);
     },
   );
+
+  for (const ext of ["sh", "ps1"] as const) {
+    api.get("/machines/educup-os." + ext, async (c) => {
+      c.header("cache-control", "no-store");
+      c.header("x-content-type-options", "nosniff");
+      try {
+        const script = await personalInstaller(ext === "ps1");
+        return c.body(script, 200, { "content-type": "text/plain; charset=utf-8" });
+      } catch {
+        return apiError(
+          c,
+          503,
+          "machine.release_unavailable",
+          "The signed computer release is not available. Try again later.",
+        );
+      }
+    });
+  }
 
   api.get("/machines/install.sh", (c) =>
     c.body(installScript(config.PUBLIC_URL), 200, {

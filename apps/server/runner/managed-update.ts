@@ -36,8 +36,19 @@ function put(file: string, value: string | Uint8Array) {
 }
 export function verifyRelease(version: string, platform: string, data: Uint8Array, sig: Uint8Array, publicKey = key) {
   const digest = createHash("sha256").update(data).digest("hex");
+  verifyReleaseDigest(version, platform, digest, sig, publicKey);
+}
+export function verifyReleaseDigest(
+  version: string,
+  platform: string,
+  digest: string,
+  sig: Uint8Array,
+  publicKey = key,
+) {
   if (
     !release.test(version) ||
+    !/^[a-f0-9]{64}$/.test(digest) ||
+    sig.length !== 64 ||
     !verify(null, Buffer.from(["educup-runner", version, platform, digest].join("\n")), publicKey, sig)
   )
     throw Error("Invalid runner signature");

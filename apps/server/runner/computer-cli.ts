@@ -28,13 +28,13 @@ import { requestUpgrade } from "./managed-update";
 
 const HELP = `EducUp OS • connected computers
 
-  educup-os login [--server https://os.educup.io] [--new] [--name NAME] [--no-exec]
+  educup-os login [--server https://os.educup.io] [--new] [--name NAME] [--no-exec] [--start]
   educup-os status [--json]
   educup-os doctor [--json]
   educup-os start | stop | restart
   educup-os service install | uninstall
   educup-os update
-  educup-os folders list | add PATH | remove PATH
+  educup-os folders list | allow PATH | remove PATH
   educup-os tools list | enable TOOL | disable TOOL
   educup-os logout
   educup-os migrate [--from PATH] [--apply]
@@ -192,7 +192,7 @@ function preview(p: CliArgs) {
   console.log(
     "Adopted workspace " +
       c.id +
-      ". Use service install to start at login, or rollback before reinstalling the old service.",
+      ". Use service install to start at login, or rollback to return the previous startup setting.",
   );
 }
 
@@ -257,13 +257,16 @@ async function login(
     const code = await pair(p);
     if (!code) {
       boundConfig(c.home);
-      console.log("Workspace " + c.id + ". Run educup-os start or educup-os service install.");
+      console.log("Workspace " + c.id + ". To resume at login, run educup-os service install --workspace " + c.id);
     }
-    return code;
+    if (code) return code;
   } finally {
     lock.release();
     if (!chosen && !existsSync(configPath(c.home))) rmSync(c.home, { recursive: true, force: true });
   }
+  if (p.flags.has("start")) await launchComputer(c);
+  else console.log("To run once, use educup-os start --workspace " + c.id);
+  return 0;
 }
 
 /** Return undefined only for commands that the existing runner handles with the selected home. */

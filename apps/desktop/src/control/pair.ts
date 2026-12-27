@@ -35,7 +35,7 @@ export const PAIR_OFFERED_PREF = "pairOffered";
 
 export const targetKey = (t: Pick<PairTarget, "server" | "orgId">) => `${t.server} ${t.orgId}`;
 
-const PAIR_LINK = /^agenteschat:\/\/pair\/?\?(.*)$/i;
+const PAIR_LINK = /^(?:educupos|agenteschat):\/\/pair\/?\?(.*)$/i;
 
 /** `agenteschat://pair?server=&link=` as Rust hands it over: the server and the code as stored (`ABCDEFGH`). */
 export function parsePairLink(raw: string): { server: string; code: string } | null {

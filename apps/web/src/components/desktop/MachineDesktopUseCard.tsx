@@ -1,5 +1,11 @@
 import type { Machine } from "@agenteschat/client";
-import { commandInReason, machineReasonText, oneClickTerminal, screensLack } from "@agenteschat/client/lib/machines";
+import {
+  commandInReason,
+  computerCommand,
+  machineReasonText,
+  oneClickTerminal,
+  screensLack,
+} from "@agenteschat/client/lib/machines";
 import { Card, CardHeader, Chip, Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { MachineToolButtons, useToolOneClick } from "../devices/ToolOneClick";
@@ -64,7 +70,7 @@ export function MachineDesktopUseCard({ machine: m }: { machine: Machine }) {
             <Icon name="computer" size={16} />
             <div style={{ flex: 1, minWidth: 0 }}>
               {t("desktop.use.offHelp")}
-              <CommandBlock command={TURN_ON} />
+              <CommandBlock command={m.cliWorkspace ? computerCommand(m, "tools enable desktop commands") : TURN_ON} />
             </div>
           </div>
         )

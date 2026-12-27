@@ -491,6 +491,8 @@ async function pair(p: Parsed, independent = false): Promise<number> {
 
 async function start(independent = false): Promise<number> {
   const home = runnerHome();
+  if (!independent && existsSync(statePath(home)))
+    throw new Error("A personal service owns this workspace. Use educup-os start or educup-os rollback.");
   const config = independent ? boundConfig(home) : readConfig(home);
   if (!config) {
     console.error(`This computer isn't connected yet (${configPath(home)}). Run: agentes-runner pair --server <url>`);
@@ -516,7 +518,7 @@ async function start(independent = false): Promise<number> {
   const daemon = new RunnerDaemon({
     home,
     mode: "start",
-    ...(control ? { onEvent: control.event } : {}),
+    ...(control ? { onEvent: control.event, cliWorkspace: computerState(home)?.id } : {}),
     updateChild,
     log,
     print: (line) => console.log(line),
@@ -1567,6 +1569,7 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (command === "computer-daemon") {
+    if (p.flags.has("no-cli-updates")) process.env.EDUCUP_OS_CLI_UPDATES = "off";
     const dir = runnerHome();
     return withSupervisor(dir, () => supervise(dir, "computer-worker"));
   }
@@ -1604,7 +1607,11 @@ async function main(argv: string[]): Promise<number> {
       "desktop-check",
       "computer",
     ].includes(command);
-  if (wrapped || (cliName && cliCommand) || p.flags.has("workspace")) {
+  if (
+    wrapped ||
+    (cliName && cliCommand && (!home || existsSync(statePath(runnerHome())))) ||
+    p.flags.has("workspace")
+  ) {
     if (!cliCommand) throw new Error("Unknown personal computer command. Try educup-os help.");
     const code = await computerCli(p, (args) => pair(args, true));
     if (code !== undefined) return code;

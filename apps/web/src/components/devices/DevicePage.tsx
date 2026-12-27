@@ -48,6 +48,7 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { clockAt, joinNames } from "@agenteschat/client/lib/format";
 import {
+  computerCommand,
   PAUSE_CHOICES,
   pairCommand,
   pauseChoiceText,
@@ -574,7 +575,9 @@ function ComputerPage({ machineId }: { machineId: string }) {
               machine.mode !== "system" ? (
               <>
                 <span className="small muted">{t("machines.runnerControl.bootstrap")}</span>
-                <CommandBlock command={RUNNER_UPDATE_COMMAND} />
+                <CommandBlock
+                  command={machine?.cliWorkspace ? computerCommand(machine, "update") : RUNNER_UPDATE_COMMAND}
+                />
               </>
             ) : null}
           </>
@@ -582,19 +585,47 @@ function ComputerPage({ machineId }: { machineId: string }) {
         {machine?.canManage && machine.update && (
           <>
             <span className="small muted">{t(`machines.runnerBehind.${machine.update}`, { computer: d.name })}</span>
-            {machine.update === "command" && <CommandBlock command={RUNNER_UPDATE_COMMAND} />}
+            {machine.update === "command" && (
+              <CommandBlock
+                command={machine?.cliWorkspace ? computerCommand(machine, "update") : RUNNER_UPDATE_COMMAND}
+              />
+            )}
           </>
         )}
-        {machine?.canManage && status.kind === "offline" && status.elsewhere && terminalInstall(machine) && (
-          <>
-            <span className="small muted">{t("devices.bringBack")}</span>
-            <CommandBlock command={pairCommand(window.location.origin)} />
-          </>
+        {machine?.canManage && machine.cliWorkspace && (
+          <Disclosure summary={t("devices.link.service")}>
+            <span className="small muted">{t("devices.link.headless")}</span>
+            {(
+              [
+                ["autostart", "service install"],
+                ["stopService", "stop"],
+                ["checkService", "doctor"],
+                ["uninstallService", "service uninstall"],
+              ] as const
+            ).map(([label, command]) => (
+              <div key={command}>
+                <span className="small muted">{t(`devices.link.${label}`)}</span>
+                <CommandBlock command={computerCommand(machine, command)} />
+              </div>
+            ))}
+          </Disclosure>
         )}
+        {machine?.canManage &&
+          !machine.cliWorkspace &&
+          status.kind === "offline" &&
+          status.elsewhere &&
+          terminalInstall(machine) && (
+            <>
+              <span className="small muted">{t("devices.bringBack")}</span>
+              <CommandBlock command={pairCommand(window.location.origin)} />
+            </>
+          )}
         {machine?.canManage && doctorShown(status, machine) && (
           <Disclosure summary={t("devices.technical.title")}>
             <span className="small muted">{t("devices.technical.doctor")}</span>
-            <CommandBlock command={RUNNER_DOCTOR_COMMAND} />
+            <CommandBlock
+              command={machine?.cliWorkspace ? computerCommand(machine, "doctor") : RUNNER_DOCTOR_COMMAND}
+            />
           </Disclosure>
         )}
         {seen.length > 0 && <Facts facts={seen} />}

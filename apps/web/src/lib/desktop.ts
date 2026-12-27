@@ -290,7 +290,7 @@ export async function challengeOf(verifier: string) {
  * The app's link that only brings it forward (deep_link.rs), for the browser's page once a sign-in for it is done. Apps
  * that take it say `signedInLink` in `window.__agentesDesktop`; older ones would show it as a link that isn't one.
  */
-export const APP_FRONT_LINK = "agenteschat://desktop/signed-in";
+export const APP_FRONT_LINK = "educupos://desktop/signed-in";
 export const takesSignedInLink = () =>
   (window as { __agentesDesktop?: { signedInLink?: unknown } }).__agentesDesktop?.signedInLink === true;
 
@@ -301,7 +301,9 @@ export const takesSignedInLink = () =>
 export function desktopLinkIn(hash: string): string | null {
   try {
     const link = decodeURIComponent(hash.replace(/^#/, ""));
-    return link.startsWith("agenteschat://desktop/") ? link : null;
+    // Older pages can still hand us a link. Never dispatch their sign-in code to a co-installed upstream app.
+    const current = link.replace(/^agenteschat:\/\/desktop\//, "educupos://desktop/");
+    return current.startsWith("educupos://desktop/") ? current : null;
   } catch {
     return null;
   }

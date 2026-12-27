@@ -345,7 +345,7 @@ describe("in the browser, for the app", () => {
       expect(document.querySelector(".auth__lead")?.textContent).toBe(
         "Você entrou no app EducUp OS. Pode fechar esta aba.",
       );
-      expect(assign.urls).toEqual(["agenteschat://desktop/signed-in"]);
+      expect(assign.urls).toEqual(["educupos://desktop/signed-in"]);
       // The app's window signed itself in and comes forward on its own: no button to open it.
       expect(screen().queryByRole("link", { name: "Abrir o app" })).toBeNull();
     } finally {
@@ -355,7 +355,7 @@ describe("in the browser, for the app", () => {
 
   test("a connector's sign-in for the app: the tab hands its link to the app and says so, only the app's own links", async () => {
     const assign = recordAssign();
-    const link = "agenteschat://desktop/connectors/oauth?org=o1&state=s1&code=c1";
+    const link = "educupos://desktop/connectors/oauth?org=o1&state=s1&code=c1";
     try {
       await renderApp(`/desktop/back#${encodeURIComponent(link)}`, { api: createFakeApi(seedState({ me: null })) });
       await settle(3);
@@ -372,7 +372,7 @@ describe("in the browser, for the app", () => {
       expect(heading()).toBe("Esse pedido expirou.");
       expect(document.querySelector(".auth__lead")?.textContent).toBe("Volte ao app para tentar de novo.");
       expect(screen().getByRole("link", { name: "Abrir o app" }).getAttribute("href")).toBe(
-        "agenteschat://desktop/signed-in",
+        "educupos://desktop/signed-in",
       );
     } finally {
       assign.restore();
@@ -389,7 +389,7 @@ describe("in the browser, for the app", () => {
         api: createFakeApi(seedState({ me: null })),
       });
       await settle(3);
-      expect(assign.urls).toEqual(["agenteschat://desktop/signed-in"]);
+      expect(assign.urls).toEqual(["educupos://desktop/signed-in"]);
       // "Open the app?" takes focus right away: closing now would take it, and the link, with the tab.
       window.dispatchEvent(new Event("blur"));
       expect(closed).not.toHaveBeenCalled();

@@ -26,7 +26,7 @@ import { configPath, readStoredConfig, type StoredConfig, writeConfig } from "..
 import type { RunnerDaemon } from "../../runner/daemon";
 import { acquireLock } from "../../runner/lock";
 import { requestUpgrade } from "../../runner/managed-update";
-import { launchdPlistPath, systemdUnitPath } from "../../runner/service";
+import { launchdPlist, launchdPlistPath, systemdUnit, systemdUnitPath } from "../../runner/service";
 import { tempDir } from "./helpers";
 
 let root: string;
@@ -252,4 +252,74 @@ test("service definitions are user-only, contain no tokens and uninstall only th
   expect(windows).not.toContain(fake);
   expect(windowsTask(d, "uninstall")).toContain("Unregister-ScheduledTask");
   expect(() => computerService({ ...c, id: "../oops" })).toThrow();
+});
+
+test("only the original user's matching service is disabled after verification and restored once", () => {
+  const dir = path.join(root, "legacy");
+  const home = path.join(dir, "home with $ and %");
+  pair(home, { server: EDUCUP_ORIGIN });
+  const file = systemdUnitPath(root);
+  mkdirSync(path.dirname(file), { recursive: true });
+  const unit = (home: string) => systemdUnit({ home, runtime: "/bin/bun", script: "/usr/local/runner.mjs" });
+  const actions: string[] = [];
+  let enabled = true;
+  const host = {
+    platform: "linux" as const,
+    userHome: root,
+    run: (cmd: string, args: string[]) => {
+      expect(cmd).toBe("systemctl");
+      expect(args[0]).toBe("--user");
+      if (args[1] === "is-enabled") return { code: enabled ? 0 : 1, output: enabled ? "enabled" : "disabled" };
+      actions.push(args[1] ?? "");
+      enabled = args[1] === "enable";
+      return { code: 0, output: "" };
+    },
+  };
+  writeFileSync(file, unit(home + "2"), { mode: 0o600 });
+  expect(migrationCandidate(home, host).legacy).toBeUndefined();
+  writeFileSync(file, unit(home));
+  expect(migrationCandidate(home, host).legacy).toMatchObject({ manager: "systemd", enabled: true });
+  expect(actions).toEqual([]);
+  const c = adopt(home, host);
+  expect(actions).toEqual(["disable"]);
+  adopt(home, host);
+  expect(actions).toEqual(["disable"]);
+  writeFileSync(file, unit(home) + "\n# replaced");
+  expect(() => rollbackComputer(c, host)).toThrow("changed");
+  expect(actions).toEqual(["disable"]);
+  writeFileSync(file, unit(home));
+  rollbackComputer(c, host);
+  expect(actions).toEqual(["disable", "enable"]);
+  expect(readFileSync(configPath(home), "utf8")).toContain(fake);
+});
+
+test("macOS preserves a foreign LaunchAgent and resumes after a failed disable", () => {
+  const home = path.join(root, "mine & yours");
+  pair(home, { server: EDUCUP_ORIGIN });
+  const file = launchdPlistPath(root);
+  mkdirSync(path.dirname(file), { recursive: true });
+  const plist = (dir: string) => launchdPlist({ home: dir, runtime: "/usr/local/bin/agentes-runner" });
+  let allowed = false;
+  let disabled = false;
+  const host = {
+    platform: "darwin" as const,
+    userHome: root,
+    run: (_file: string, args: string[]) => {
+      if (args[0] === "print-disabled") return { code: 0, output: disabled ? '"chat.agentes.runner" => disabled' : "" };
+      if (args[0] === "print" || !allowed) return { code: 1, output: "" };
+      disabled = args[0] === "disable";
+      return { code: 0, output: "" };
+    },
+  };
+  writeFileSync(file, plist(home + "-other"), { mode: 0o600 });
+  expect(migrationCandidate(home, host).legacy).toBeUndefined();
+  writeFileSync(file, plist(home));
+  expect(() => adopt(home, host)).toThrow("disable");
+  const [c] = computers();
+  if (!c) throw new Error("missing journal");
+  allowed = true;
+  expect(adopt(home, host)).toEqual(c);
+  expect(disabled).toBe(true);
+  rollbackComputer(c, host);
+  expect(disabled).toBe(false);
 });

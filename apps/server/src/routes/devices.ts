@@ -33,6 +33,7 @@ import {
 } from "@agenteschat/engine";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
+import { personalConnect } from "../../runner/computer-installer";
 import {
   expiredLinkScript,
   expiredLinkScriptPowerShell,
@@ -938,6 +939,7 @@ export function registerConnectScripts(app: OpenAPIHono, deps: AppDeps) {
     // Only the code's own letters reach the script, whatever the address said.
     const code = normalizeUserCode(c.req.param("code") ?? "");
     const options = { link: `${code.slice(0, 4)}-${code.slice(4)}` };
+    if (link.kind === "computer") return c.body(personalConnect(config.PUBLIC_URL, options.link, ps), 200, headers);
     return c.body(
       ps ? installScriptPowerShell(config.PUBLIC_URL, options) : installScript(config.PUBLIC_URL, options),
       200,

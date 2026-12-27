@@ -21,6 +21,7 @@ import {
   cliOneClick,
   codexSandboxNote,
   commandInReason,
+  computerCommand,
   computerKind,
   computerShape,
   computerState,
@@ -988,4 +989,11 @@ test("keptSignIn: signing in again that came back as another account offers to k
   expect(keptSignIn(undefined, failed)).toBeNull();
   expect(keptSignIn("acct_1", { state: "failed" } as AccountLoginStatus)).toBeNull();
   expect(keptSignIn("acct_1", undefined)).toBeNull();
+});
+
+test("copying a personal command cannot select the wrong home or insert shell text", () => {
+  const id = "0123456789abcdee";
+  expect(computerCommand({ cliWorkspace: id }, "start")).toBe("educup-os start --workspace " + id);
+  expect(computerCommand({ cliWorkspace: id, mode: "system" }, "doctor")).toBe("sudo agentes-runner doctor");
+  expect(computerCommand({ cliWorkspace: "invalid option" }, "doctor")).toBe("agentes-runner doctor");
 });

@@ -479,6 +479,7 @@ export interface DaemonOptions {
   updateChild?: string;
   home: string;
   mode: "start" | "app";
+  cliWorkspace?: string;
   log: (line: string) => void;
   /** App mode: events for the desktop app. */
   onEvent?: (event: ControlEvent) => void;
@@ -2820,6 +2821,7 @@ export class RunnerDaemon implements RequestObserver {
       ...this.loginHello(),
       ...(this.accounts.authEgressGroup() ? { authEgressGroup: true as const } : {}),
       ...(this.stored?.managedBy === "desktop" ? { app: true as const } : {}),
+      ...(this.opts.cliWorkspace ? { cliWorkspace: this.opts.cliWorkspace } : {}),
     };
   }
 

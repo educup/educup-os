@@ -27,7 +27,12 @@ export function computerService(c: Computer, program = thisRunner()): ServiceDef
     label: "io.educup.os.runner." + c.id,
     description: "EducUp OS computer " + c.id,
     program,
-    args: ["computer-daemon", "--home", c.home],
+    args: [
+      "computer-daemon",
+      "--home",
+      c.home,
+      ...(process.env.EDUCUP_OS_CLI_UPDATES === "off" ? ["--no-cli-updates"] : []),
+    ],
     env: [
       ["NODE_USE_SYSTEM_CA", "1"],
       [

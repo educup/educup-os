@@ -10,6 +10,7 @@ import {
   Dialog,
   DialogBody,
   DialogFooter,
+  Disclosure,
   GroupHeading,
   Icon,
   InfoHint,
@@ -517,6 +518,12 @@ function ComputerFlow({
           </p>
         )}
         {found && <ComputerShareSwitch machineId={found.id} />}
+        <Disclosure summary={t("devices.link.independent")}>
+          <span className="small muted">{t("devices.link.independentHint")}</span>
+          <CommandBlock command={`educup-os login --server ${publicOrigin()} --start`} />
+          <CommandBlock command="educup-os service install" />
+          <span className="small muted">{t("devices.link.headless")}</span>
+        </Disclosure>
       </DialogBody>
       <FlowFooter
         onClose={onClose}
@@ -637,6 +644,7 @@ function LinkFlow({
             <li>
               <span className="apps-step">
                 <span>{t(kind === "server" ? "devices.link.step1Server" : "devices.link.step1Computer")}</span>
+                {kind === "computer" && <span className="small muted">{t("devices.link.independentHint")}</span>}
                 <Segmented
                   block
                   label={t("devices.link.system")}
@@ -657,6 +665,12 @@ function LinkFlow({
                     <span className="machine-command dv-cmd" aria-busy="true">
                       <PixelSpinner size={14} label={t("devices.link.making")} />
                     </span>
+                  )}
+                  {kind === "computer" && (
+                    <Disclosure summary={t("devices.link.autostart")}>
+                      <CommandBlock command="educup-os service install" />
+                      <span className="small muted">{t("devices.link.headless")}</span>
+                    </Disclosure>
                   )}
                   <span className="ac-field__example">
                     <span className="ac-hintline">

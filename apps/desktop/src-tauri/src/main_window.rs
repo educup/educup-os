@@ -131,7 +131,7 @@ fn t3_thread(url: &Url) -> bool {
 /// checks those again when they come back).
 fn outside_or_drop(url: &Url) -> Route {
     match url.scheme() {
-        "http" | "https" | "mailto" | crate::deep_link::SCHEME => Route::Outside,
+        "http" | "https" | "mailto" | crate::deep_link::SCHEME | crate::deep_link::LEGACY_SCHEME => Route::Outside,
         _ if t3_thread(url) => Route::Outside,
         _ => Route::Drop,
     }

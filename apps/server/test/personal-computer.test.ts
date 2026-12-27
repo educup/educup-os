@@ -109,7 +109,7 @@ test.skipIf(process.platform === "win32")(
       expect(owner).toBeTruthy();
       await cli("start");
       expect(runningAt(home)?.pid).toBe(owner?.pid);
-      expect(await list()).toHaveLength(1);
+      expect(await list()).toMatchObject([{ id: machine, cliWorkspace: report.workspace }]);
       // No browser activity between dispatch and the result. A real command, scoped to the synthetic agent.
       const reply = await t.engine.machineHub.call<"exec">(machine, {
         op: "exec",

@@ -337,7 +337,7 @@ test("Gmail started in the desktop app: the browser without our session hands th
   expect(back.status).toBe(302);
   expect(new URL(back.headers.get("location") ?? "").pathname).toBe("/desktop/back");
   expect(desktopBackLink(back.headers.get("location") ?? "")).toBe(
-    `agenteschat://desktop/connectors/oauth?org=${orgId}&state=mail&code=connected`,
+    `educupos://desktop/connectors/oauth?org=${orgId}&state=mail&code=connected`,
   );
   const { accounts } = (await (await api("/mail/accounts")).json()) as {
     accounts: { id: string; address: string; status: string }[];
@@ -354,10 +354,10 @@ test("Gmail started in the desktop app: the browser without our session hands th
   const remote = fake.composio.state.accounts.get(refused.ca);
   if (remote) remote.status = "failed";
   expect(desktopBackLink((await callback(refused.accountId)).headers.get("location") ?? "")).toBe(
-    `agenteschat://desktop/connectors/oauth?org=${orgId}&state=mail&code=failed`,
+    `educupos://desktop/connectors/oauth?org=${orgId}&state=mail&code=failed`,
   );
   expect(desktopBackLink((await callback(crypto.randomUUID())).headers.get("location") ?? "")).toBe(
-    "agenteschat://desktop/connectors/oauth?state=mail&code=failed",
+    "educupos://desktop/connectors/oauth?state=mail&code=failed",
   );
 
   // Started on the web, back in a browser that isn't signed in: it connects all the same.

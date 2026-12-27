@@ -48334,6 +48334,30 @@
   "devices.link.step1Server": {
     "value": "Run this in the server's terminal:"
   },
+  "devices.link.independent": {
+    "value": "Work without the desktop app"
+  },
+  "devices.link.independentHint": {
+    "value": "After you approve the connection, you can close this window. To start automatically at login, run the service command below."
+  },
+  "devices.link.headless": {
+    "value": "Commands can run without a screen. Screenshots and mouse controls need an unlocked graphical session."
+  },
+  "devices.link.service": {
+    "value": "Computer service"
+  },
+  "devices.link.autostart": {
+    "value": "Start at login"
+  },
+  "devices.link.stopService": {
+    "value": "Stop until next login"
+  },
+  "devices.link.checkService": {
+    "value": "Check the connection"
+  },
+  "devices.link.uninstallService": {
+    "value": "Disable automatic startup"
+  },
   "devices.link.step1Computer": {
     "value": "Run this in the computer's terminal:"
   },

@@ -773,13 +773,16 @@ export function setServerLending(on: boolean) {
 
 export const serverLending = () => lendingOnThisServer;
 
-type LendingFacts = Pick<MachineRow, "kind" | "os" | "protocol"> & { executors?: { app?: true } | null };
+type LendingFacts = Pick<MachineRow, "kind" | "os" | "protocol"> & {
+  executors?: { app?: true; cliWorkspace?: string } | null;
+};
 
 /**
  * ADR 0237: a connected computer that is a server rather than a person's desktop: a Linux runner the agentes.chat app
  * doesn't run (a Terminal install on a VPS or a server-room box). Where this server lends, it borrows by default.
  */
-export const serverBox = (m: LendingFacts) => m.kind === "connected" && m.os === "linux" && !runByApp(m);
+export const serverBox = (m: LendingFacts) =>
+  m.kind === "connected" && m.os === "linux" && !runByApp(m) && !m.executors?.cliWorkspace;
 
 /**
  * Whether a computer goes out through a lending one (ADR 0237): the workspace's managed computer, and, where the
@@ -1064,6 +1067,9 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
       update: runnerUpdateOf(m),
       /** The agentes.chat app runs it, not a Terminal install (`runByApp`); the workspace's own computer: neither. */
       app: !managed && runByApp(m),
+      ...(details && m.kind === "connected" && m.executors?.cliWorkspace
+        ? { cliWorkspace: m.executors.cliWorkspace }
+        : {}),
       /** Its runner can hold browser profiles (ADR 0110); a system-mode computer has none at all (`mode`). */
       browserProfiles: m.protocol >= BROWSER_PROFILE_PROTOCOL,
       execAllowed: m.execAllowed,

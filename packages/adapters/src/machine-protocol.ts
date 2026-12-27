@@ -4150,6 +4150,8 @@ export interface RunnerInfo {
   holds?: RunnerHolds;
   /** `RUNNER_APP_PROTOCOL`: the agentes.chat app runs it; absent, a runner installed from the terminal. */
   app?: true;
+  /** Non-secret selector on a personal computer. Never an authorization or a host credential. */
+  cliWorkspace?: string;
 }
 
 export interface RunnerHolds {
@@ -5920,6 +5922,12 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
         ...(isString(f.claudeLoginBlocked) ? { claudeLoginBlocked: f.claudeLoginBlocked.slice(0, 300) } : {}),
         ...(f.authEgressGroup === true ? { authEgressGroup: true as const } : {}),
         ...(f.app === true ? { app: true as const } : {}),
+        ...(typeof f.cliWorkspace === "string" &&
+        /^[a-f0-9]{16}$/.test(f.cliWorkspace) &&
+        f.app !== true &&
+        f.mode !== "system"
+          ? { cliWorkspace: f.cliWorkspace }
+          : {}),
         ...(Array.isArray(f.phones) ? { phones: parsePhones(f.phones) } : {}),
         ...(isObject(f.toolchains) ? { toolchains: parseToolchains(f.toolchains) } : {}),
         ...(Array.isArray(f.permissions) ? { permissions: parsePermissionNeeds(f.permissions) } : {}),
