@@ -65,6 +65,26 @@ export function computerCommand(m: Pick<Machine, "cliWorkspace" | "mode">, comma
   return "educup-os " + command + " --workspace " + m.cliWorkspace;
 }
 
+/** Only an HTTP(S) origin goes into shell commands. Browser pages and the desktop bridge can
+ * supply links with paths, so use the parsed origin and reject shell punctuation. */
+export function personalInstallCommand(origin: string, platform: "unix" | "windows") {
+  const url = new URL(origin);
+  const host = url.origin;
+  if (url.username || url.password || !/^https?:\/\/[A-Za-z0-9.\-:[\]]+$/.test(host))
+    throw Error("Expected a server origin");
+  return platform === "windows"
+    ? `& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing -Uri '${host}/api/machines/educup-os.ps1').Content))`
+    : `curl -fsS '${host}/api/machines/educup-os.sh' | sh && export PATH="$HOME/.local/bin:$PATH"`;
+}
+
+export const computerServiceCommands = [
+  ["startService", "start"],
+  ["autostart", "service install"],
+  ["stopService", "stop"],
+  ["checkService", "doctor"],
+  ["uninstallService", "service uninstall"],
+] as const;
+
 export const pairCommand = (origin: string) => `agentes-runner pair --server ${origin.replace(/\/+$/, "")}`;
 
 /** The terminal installer (servers, Linux): no code; it prints one to confirm in the browser. */

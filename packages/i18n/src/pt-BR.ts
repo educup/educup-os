@@ -21969,6 +21969,7 @@ export const ptBR = {
         "Comandos podem rodar sem tela. Capturas e controle do mouse precisam de uma sessão gráfica desbloqueada.",
       service: "Serviço do computador",
       autostart: "Iniciar ao entrar",
+      startService: "Iniciar agora",
       stopService: "Parar até o próximo login",
       checkService: "Verificar a conexão",
       uninstallService: "Desativar inicialização automática",

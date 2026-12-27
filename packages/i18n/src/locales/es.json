@@ -21064,6 +21064,7 @@
       "headless": "Los comandos funcionan sin pantalla. Las capturas y el control del ratón requieren una sesión gráfica desbloqueada.",
       "service": "Servicio de la computadora",
       "autostart": "Arrancar al iniciar sesión",
+      "startService": "Iniciar ahora",
       "stopService": "Detener hasta el próximo inicio de sesión",
       "checkService": "Comprobar la conexión",
       "uninstallService": "Desactivar el arranque automático",

@@ -19881,6 +19881,7 @@
       "headless": "Komutlar ekran olmadan çalışır. Ekran görüntüleri ve fare denetimi için kilidi açık bir grafik oturumu gerekir.",
       "service": "Bilgisayar hizmeti",
       "autostart": "Oturum açınca başlat",
+      "startService": "Şimdi başlat",
       "stopService": "Sonraki oturuma kadar durdur",
       "checkService": "Bağlantıyı kontrol et",
       "uninstallService": "Otomatik başlatmayı kapat",

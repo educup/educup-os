@@ -13,7 +13,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { type LegacyHost, type LegacyStartup, legacyStartup, transferStartup } from "./computer-legacy";
-import { configPath, expandHome, type RunnerConfig, readConfig, readStoredConfig } from "./config";
+import { configPath, expandHome, type RunnerConfig, readConfig, readStoredConfig, writeConfig } from "./config";
 import { acquireLock, readLock, stillHeld } from "./lock";
 
 export const EDUCUP_DESKTOP = "io.educup.os.desktop";
@@ -175,6 +175,23 @@ export function boundConfig(home: string): RunnerConfig {
   )
     throw new Error("The adopted pairing changed. Check the original installation before continuing.");
   return config;
+}
+
+/** Explicit logout and confirmed removal must not leave a pairing proof or an adoption backup
+ * that still contains the old token. The caller holds the runner lock for this exact home. */
+export function clearComputerPairing(home: string, cfg: RunnerConfig) {
+  const state = computerState(home);
+  if (!state) throw new Error("Unknown computer.");
+  const current = readStoredConfig(home);
+  if (
+    current?.machineId !== cfg.machineId ||
+    current.server !== cfg.server ||
+    (current.token && current.token !== cfg.token) ||
+    (current.previousToken && !current.token && current.previousToken !== cfg.token)
+  )
+    throw new Error("The computer identity changed. Check the pairing.");
+  writeConfig({ machineId: cfg.machineId, server: cfg.server, workspace: cfg.workspace, exec: false }, home);
+  if (state.source) rmSync(path.join(home, "educup-before-" + state.id + ".json"), { force: true });
 }
 
 export function legacyHomes(from?: string): string[] {

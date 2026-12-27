@@ -19310,6 +19310,7 @@
       "headless": "Perintah dapat berjalan tanpa layar. Tangkapan layar dan kontrol tetikus memerlukan sesi grafis yang tidak terkunci.",
       "service": "Layanan komputer",
       "autostart": "Mulai saat masuk",
+      "startService": "Mulai sekarang",
       "stopService": "Berhenti hingga masuk lagi",
       "checkService": "Periksa koneksi",
       "uninstallService": "Nonaktifkan mulai otomatis",

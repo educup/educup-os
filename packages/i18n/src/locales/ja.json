@@ -19255,6 +19255,7 @@
       "headless": "コマンドは画面なしで実行できます。スクリーンショットとマウス操作には、ロック解除済みのグラフィカルセッションが必要です。",
       "service": "コンピューターサービス",
       "autostart": "ログイン時に起動",
+      "startService": "今すぐ開始",
       "stopService": "次のログインまで停止",
       "checkService": "接続を確認",
       "uninstallService": "自動起動を無効にする",

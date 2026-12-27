@@ -5,11 +5,18 @@ import { PassThrough } from "node:stream";
 import type { ControlOut, ControlStatus } from "@agenteschat/adapters/runner-control";
 import { computerReport, loginServer } from "../../runner/computer-cli";
 import { askComputer, attachComputer, ComputerControl } from "../../runner/computer-control";
-import { computerService, serviceAction, windowsTask, withSupervisor } from "../../runner/computer-service";
+import {
+  computerService,
+  retireLoginService,
+  serviceAction,
+  windowsTask,
+  withSupervisor,
+} from "../../runner/computer-service";
 import {
   adopt,
   atomicPrivate,
   boundConfig,
+  clearComputerPairing,
   computerState,
   computers,
   EDUCUP_DESKTOP,
@@ -19,6 +26,7 @@ import {
   newComputer,
   pairedWorkspaces,
   rollbackComputer,
+  saveState,
   selectComputer,
   statePath,
 } from "../../runner/computer-state";
@@ -322,4 +330,35 @@ test("macOS preserves a foreign LaunchAgent and resumes after a failed disable",
   expect(disabled).toBe(true);
   rollbackComputer(c, host);
   expect(disabled).toBe(false);
+});
+
+test("confirmed revocation clears the pairing proof and disables only the revoked service", async () => {
+  const c = newComputer();
+  pair(c.home);
+  const state = computerState(c.home);
+  if (!state) throw Error("missing state");
+  saveState({ ...state, installed: true });
+  const removed: string[] = [];
+  const retire = () =>
+    retireLoginService(c.home, (d) => {
+      removed.push(d.label);
+    });
+  const cfg = boundConfig(c.home);
+  expect(retire()).toBe(false);
+  pair(c.home, { token: "another" });
+  expect(() => clearComputerPairing(c.home, cfg)).toThrow("changed");
+  pair(c.home, { token: undefined, previousToken: fake });
+  expect(retire()).toBe(false);
+  clearComputerPairing(c.home, cfg);
+  expect(readStoredConfig(c.home)?.previousToken).toBeUndefined();
+  expect(readStoredConfig(c.home)?.token).toBeUndefined();
+  expect(retire()).toBe(true);
+  expect(retire()).toBe(true);
+  expect(removed).toEqual(["io.educup.os.runner." + c.id]);
+  expect(computerState(c.home)?.installed).toBe(false);
+  expect(
+    await withSupervisor(c.home, async () => {
+      throw Error("cannot connect again");
+    }),
+  ).toBe(0);
 });

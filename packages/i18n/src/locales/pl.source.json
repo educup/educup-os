@@ -48349,6 +48349,9 @@
   "devices.link.autostart": {
     "value": "Start at login"
   },
+  "devices.link.startService": {
+    "value": "Start now"
+  },
   "devices.link.stopService": {
     "value": "Stop until next login"
   },

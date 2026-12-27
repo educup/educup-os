@@ -55,6 +55,7 @@ import {
   otherThanHint,
   pausedByText,
   pauseUntil,
+  personalInstallCommand,
   platformOf,
   profileRefusalLine,
   profileToolOff,
@@ -996,4 +997,15 @@ test("copying a personal command cannot select the wrong home or insert shell te
   expect(computerCommand({ cliWorkspace: id }, "start")).toBe("educup-os start --workspace " + id);
   expect(computerCommand({ cliWorkspace: id, mode: "system" }, "doctor")).toBe("sudo agentes-runner doctor");
   expect(computerCommand({ cliWorkspace: "invalid option" }, "doctor")).toBe("agentes-runner doctor");
+});
+
+test("independent installation uses the public server and keeps Windows and Unix commands separate", () => {
+  expect(personalInstallCommand("https://os.educup.io/settings#fragment", "unix")).toContain(
+    "https://os.educup.io/api/machines/educup-os.sh",
+  );
+  expect(personalInstallCommand("https://example.org", "windows")).toContain(
+    "https://example.org/api/machines/educup-os.ps1",
+  );
+  expect(() => personalInstallCommand("https://someone@example.org", "windows")).toThrow();
+  expect(() => personalInstallCommand("file:///tmp/example", "unix")).toThrow();
 });

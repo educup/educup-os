@@ -10,6 +10,8 @@ import { join, resolve } from "node:path";
 const source = resolve(process.argv[2] ?? "");
 const service = process.argv.includes("--login-service");
 const script = source.endsWith(".mjs");
+const revoke = process.argv.includes("--revoke");
+let removeComputer: (() => void) | undefined;
 const temp = realpathSync(mkdtempSync(join(tmpdir(), "educup smoke ")));
 const program = join(temp, script ? "runner.mjs" : process.platform === "win32" ? "educup-os.exe" : "educup-os");
 const state = join(temp, "profile");
@@ -95,14 +97,20 @@ const server = Bun.serve({
         );
       } else if (msg.type === "result") {
         if (msg.id === "denied") denied = msg.ok === false;
-        if (msg.id === "approved") granted = msg.ok === true && msg.data?.stdout?.includes("educup-native-ok");
+        if (msg.id === "approved") {
+          granted = msg.ok === true && msg.data?.stdout?.includes("educup-native-ok");
+          removeComputer = () =>
+            ws.send(JSON.stringify({ type: "refused", reason: "revoked", message: "Removed in test" }));
+        }
       }
     },
   },
 });
 const cli = async (...args: string[]) => {
   const child = Bun.spawn([...binary, ...args], { env, stdin: "ignore", stdout: "pipe", stderr: "pipe", cwd: temp });
-  const timer = setTimeout(() => child.kill(), 40000);
+  // Task Scheduler loads its PowerShell module in each process. On a cold login the install and
+  // start commands together can take more than 40 s, even though the worker is healthy.
+  const timer = setTimeout(() => child.kill(), process.platform === "win32" && service ? 135000 : 40000);
   try {
     const [code, stdout, stderr] = await Promise.all([
       child.exited,
@@ -150,13 +158,32 @@ try {
   await cli("restart");
   await until(() => granted, "approved command");
   assert.equal(once, 1);
-  if (service) {
-    await cli("service", "uninstall");
+  if (revoke) {
+    assert(removeComputer);
+    removeComputer();
+    const home = join(state, "orgs", workspace);
+    await until(
+      () =>
+        !readFileSync(join(home, "config.json"), "utf8").includes(token) &&
+        !existsSync(join(home, "computer-control.json")) &&
+        !existsSync(join(home, "computer-supervisor.lock")),
+      "revoke credentials and disable startup",
+    );
+    const [removed] = JSON.parse(await cli("doctor", "--json"));
+    assert.equal(removed.connection, "signed-out");
+    assert.equal(removed.autostart, false);
     installed = false;
-  } else await cli("stop");
-  await cli("logout");
+    await cli("logout");
+    assert(!closed);
+  } else {
+    if (service) {
+      await cli("service", "uninstall");
+      installed = false;
+    } else await cli("stop");
+    await cli("logout");
+    assert(closed);
+  }
   paired = false;
-  assert(closed);
   await cli("forget", "--confirm");
   assert(!existsSync(join(state, "orgs", workspace)));
   console.log(
@@ -168,6 +195,7 @@ try {
       denied,
       granted,
       closed,
+      revoke,
       startupMs: Math.round(ready - launch),
       totalMs: Math.round(performance.now() - started),
     }),

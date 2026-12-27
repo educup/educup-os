@@ -22685,6 +22685,7 @@ export const en = {
       headless: "Commands can run without a screen. Screenshots and mouse controls need an unlocked graphical session.",
       service: "Computer service",
       autostart: "Start at login",
+      startService: "Start now",
       stopService: "Stop until next login",
       checkService: "Check the connection",
       uninstallService: "Disable automatic startup",

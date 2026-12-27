@@ -20018,6 +20018,7 @@
       "headless": "Opdrachten werken zonder scherm. Schermafbeeldingen en muisbediening vereisen een ontgrendelde grafische sessie.",
       "service": "Computerservice",
       "autostart": "Starten bij aanmelden",
+      "startService": "Nu starten",
       "stopService": "Stoppen tot de volgende aanmelding",
       "checkService": "Verbinding controleren",
       "uninstallService": "Automatisch starten uitschakelen",

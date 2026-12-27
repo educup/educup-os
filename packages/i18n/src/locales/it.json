@@ -20617,6 +20617,7 @@
       "headless": "I comandi funzionano senza schermo. Per le schermate e il mouse serve una sessione grafica sbloccata.",
       "service": "Servizio del computer",
       "autostart": "Avvia all’accesso",
+      "startService": "Avvia ora",
       "stopService": "Ferma fino al prossimo accesso",
       "checkService": "Verifica la connessione",
       "uninstallService": "Disattiva l’avvio automatico",

@@ -9,6 +9,7 @@ import {
   assertPrivate,
   boundConfig,
   type Computer,
+  clearComputerPairing,
   computerRoot,
   computerState,
   computers,
@@ -21,7 +22,7 @@ import {
   rollbackComputer,
   selectComputer,
 } from "./computer-state";
-import { configPath, normalizeServerUrl, pauseOf, readStoredConfig, writeConfig } from "./config";
+import { configPath, normalizeServerUrl, pauseOf, readStoredConfig } from "./config";
 import { RUNNER_VERSION } from "./errors";
 import { acquireLock } from "./lock";
 import { requestUpgrade } from "./managed-update";
@@ -121,6 +122,11 @@ export async function computerReport(c: Computer) {
 }
 
 async function logout(c: Computer) {
+  if (!readStoredConfig(c.home)?.token) {
+    await installComputer(c, false);
+    console.log("Already signed out.");
+    return;
+  }
   const cfg = boundConfig(c.home);
   await installComputer(c, false);
   await stopComputer(c);
@@ -138,9 +144,7 @@ async function logout(c: Computer) {
     });
     if (result.status !== 204 && result.status !== 401)
       throw new Error("Could not revoke the pairing. It was kept locally. Check the server and retry.");
-    const state = computerState(c.home);
-    writeConfig({ machineId: cfg.machineId, server: cfg.server, workspace: cfg.workspace, exec: false }, c.home);
-    if (state?.source) rmSync(path.join(c.home, "educup-before-" + c.id + ".json"), { force: true });
+    clearComputerPairing(c.home, cfg);
     console.log(
       result.status === 204
         ? "Pairing revoked. Workspace files are unchanged."

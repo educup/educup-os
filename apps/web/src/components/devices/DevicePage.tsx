@@ -49,6 +49,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { clockAt, joinNames } from "@agenteschat/client/lib/format";
 import {
   computerCommand,
+  computerServiceCommands,
   PAUSE_CHOICES,
   pairCommand,
   pauseChoiceText,
@@ -595,14 +596,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
         {machine?.canManage && machine.cliWorkspace && (
           <Disclosure summary={t("devices.link.service")}>
             <span className="small muted">{t("devices.link.headless")}</span>
-            {(
-              [
-                ["autostart", "service install"],
-                ["stopService", "stop"],
-                ["checkService", "doctor"],
-                ["uninstallService", "service uninstall"],
-              ] as const
-            ).map(([label, command]) => (
+            {computerServiceCommands.map(([label, command]) => (
               <div key={command}>
                 <span className="small muted">{t(`devices.link.${label}`)}</span>
                 <CommandBlock command={computerCommand(machine, command)} />

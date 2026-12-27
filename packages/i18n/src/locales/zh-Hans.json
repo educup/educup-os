@@ -19322,6 +19322,7 @@
       "headless": "命令可以在无屏幕环境下运行。截图和鼠标控制需要已解锁的图形会话。",
       "service": "计算机服务",
       "autostart": "登录时启动",
+      "startService": "立即启动",
       "stopService": "停止直到下次登录",
       "checkService": "检查连接",
       "uninstallService": "关闭自动启动",

@@ -21272,6 +21272,7 @@
       "headless": "Polecenia działają bez ekranu. Zrzuty ekranu i sterowanie myszą wymagają odblokowanej sesji graficznej.",
       "service": "Usługa komputera",
       "autostart": "Uruchom przy logowaniu",
+      "startService": "Uruchom teraz",
       "stopService": "Zatrzymaj do kolejnego logowania",
       "checkService": "Sprawdź połączenie",
       "uninstallService": "Wyłącz automatyczne uruchamianie",

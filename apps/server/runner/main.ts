@@ -46,7 +46,7 @@ import { computerCli } from "./computer-cli";
 import { attachComputer, ComputerControl } from "./computer-control";
 import { computerNow } from "./computer-now";
 import { withSupervisor } from "./computer-service";
-import { boundConfig, computerState, pairedWorkspaces, statePath } from "./computer-state";
+import { boundConfig, clearComputerPairing, computerState, pairedWorkspaces, statePath } from "./computer-state";
 import {
   accessToStore,
   configPath,
@@ -543,11 +543,20 @@ async function start(independent = false): Promise<number> {
         log("Another runner connected with this computer's token and took over. This one stops.");
         return 0;
       case "outdated":
-        log("This runner is too old for the server. Update it: agentes-runner update");
+        log(
+          independent
+            ? "This service is too old. Run educup-os update."
+            : "This runner is too old for the server. Update it: agentes-runner update",
+        );
         return serviceSafe(3);
       case "revoked": {
-        const removed = !independent && removeOwnService({ manager: process.env.AGENTES_RUNNER_SERVICE });
-        if (independent) daemon.unpair();
+        if (independent) {
+          daemon.unpair();
+          clearComputerPairing(home, config);
+          log("This computer was removed. Check Computers before running educup-os login.");
+          return 0;
+        }
+        const removed = removeOwnService({ manager: process.env.AGENTES_RUNNER_SERVICE });
         log(
           removed
             ? `This computer was removed from the workspace, so its login service is gone too (${removed}). To connect it again: agentes-runner pair --server <url>`
@@ -556,7 +565,11 @@ async function start(independent = false): Promise<number> {
         return serviceSafe(TOKEN_REFUSED_EXIT);
       }
       default:
-        log("Connect this computer again: agentes-runner pair --server <url>");
+        log(
+          independent
+            ? "Check your pairing in Computers. Run educup-os doctor."
+            : "Connect this computer again: agentes-runner pair --server <url>",
+        );
         return serviceSafe(TOKEN_REFUSED_EXIT);
     }
   } finally {

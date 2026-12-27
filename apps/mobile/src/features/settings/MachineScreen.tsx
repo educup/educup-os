@@ -47,6 +47,7 @@ import {
   commandInReason,
   computerCommand,
   computerKind,
+  computerServiceCommands,
   computerShape,
   computerState,
   egressOfflineText,
@@ -418,14 +419,7 @@ function MachinePage({ machineId }: { machineId: string }) {
         <>
           <GroupedHeader>{t("devices.link.service")}</GroupedHeader>
           <GroupedFooter>{t("devices.link.headless")}</GroupedFooter>
-          {(
-            [
-              ["autostart", "service install"],
-              ["stopService", "stop"],
-              ["checkService", "doctor"],
-              ["uninstallService", "service uninstall"],
-            ] as const
-          ).map(([label, command]) => (
+          {computerServiceCommands.map(([label, command]) => (
             <View key={command}>
               <Gap />
               <GroupedFooter>{t(`devices.link.${label}`)}</GroupedFooter>

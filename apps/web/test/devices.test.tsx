@@ -785,6 +785,25 @@ describe("Connect a device", () => {
     }
   });
 
+  test("another computer can install the service from this server without the desktop app", async () => {
+    servedAt("https://os.educup.io/");
+    await open(`/org/${ORG_ID}/settings/devices`);
+    await click(screen().getByRole("button", { name: "Connect a device" }));
+    await click(screen().getByRole("button", { name: /Another computer/ }));
+    const summary = [...document.querySelectorAll("summary")].find(
+      (s) => s.textContent === "Work without the desktop app",
+    );
+    if (!summary) throw Error("Missing service guide");
+    await click(summary);
+    const details = summary.closest("details");
+    expect(details?.textContent).toContain("https://os.educup.io/api/machines/educup-os.sh");
+    expect(details?.textContent).toContain("educup-os login --server https://os.educup.io --start");
+    expect(details?.textContent).toContain("educup-os service install");
+    if (!details) throw Error("No disclosure");
+    await click(within(details).getByText("Windows"));
+    expect(details.textContent).toContain("https://os.educup.io/api/machines/educup-os.ps1");
+  });
+
   test("this computer without the app: one line for its terminal, or a server's", async () => {
     servedAt("https://app.agentes.chat/");
     await open(`/org/${ORG_ID}/settings/devices`);
@@ -1645,7 +1664,7 @@ describe("A device's page", () => {
     expect(card).toBeTruthy();
     const commands = [...(card?.querySelectorAll("code") ?? [])].map((c) => c.textContent);
     expect(commands).toEqual(
-      ["service install", "stop", "doctor", "service uninstall"].map(
+      ["start", "service install", "stop", "doctor", "service uninstall"].map(
         (c) => "educup-os " + c + " --workspace " + cliWorkspace,
       ),
     );

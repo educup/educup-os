@@ -19247,6 +19247,7 @@
       "headless": "명령은 화면 없이도 실행됩니다. 스크린샷과 마우스 제어에는 잠금이 해제된 그래픽 세션이 필요합니다.",
       "service": "컴퓨터 서비스",
       "autostart": "로그인 시 시작",
+      "startService": "지금 시작",
       "stopService": "다음 로그인까지 중지",
       "checkService": "연결 확인",
       "uninstallService": "자동 시작 끄기",

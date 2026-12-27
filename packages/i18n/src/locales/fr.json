@@ -20594,6 +20594,7 @@
       "headless": "Les commandes fonctionnent sans écran. Les captures et la souris exigent une session graphique déverrouillée.",
       "service": "Service de l’ordinateur",
       "autostart": "Démarrer à la connexion",
+      "startService": "Démarrer maintenant",
       "stopService": "Arrêter jusqu’à la prochaine connexion",
       "checkService": "Vérifier la connexion",
       "uninstallService": "Désactiver le démarrage automatique",

@@ -19955,6 +19955,7 @@
       "headless": "Befehle laufen ohne Bildschirm. Screenshots und Maussteuerung brauchen eine entsperrte grafische Sitzung.",
       "service": "Computerdienst",
       "autostart": "Bei Anmeldung starten",
+      "startService": "Jetzt starten",
       "stopService": "Bis zur nächsten Anmeldung anhalten",
       "checkService": "Verbindung prüfen",
       "uninstallService": "Autostart deaktivieren",

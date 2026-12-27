@@ -7,6 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { ControlStatus } from "@agenteschat/adapters/runner-control";
 import { askComputer } from "./computer-control";
 import { atomicPrivate, boundConfig, type Computer, computerState, saveState, validComputerId } from "./computer-state";
+import { readStoredConfig } from "./config";
 import { thisRunner } from "./launch";
 import { acquireLock, readLock, stillHeld } from "./lock";
 import {
@@ -120,12 +121,14 @@ export function serviceAction(
       if (!loaded) exec("launchctl", ["bootstrap", user, file]);
       else exec("launchctl", ["kickstart", user + "/" + d.label]);
     } else {
+      // A revoked LaunchAgent may be removing itself. Do not leave a file that starts it on the next login.
+      if (action === "uninstall") rmSync(file, { force: true });
       if (loaded) exec("launchctl", ["bootout", user + "/" + d.label]);
       if (action === "install") {
         mkdirSync(path.dirname(file), { recursive: true });
         atomicPrivate(file, launchdPlistText(d));
         exec("launchctl", ["enable", user + "/" + d.label]);
-      } else rmSync(file, { force: true });
+      }
     }
     return;
   }
@@ -232,13 +235,37 @@ export async function installComputer(c: Computer, install: boolean) {
   }
 }
 
+/** The worker clears its credentials on confirmed revocation. Remove only this user's matching
+ * login entry after it has exited. A failed removal stays visible so service uninstall can retry. */
+export function retireLoginService(
+  home: string,
+  remove: (d: ServiceDefinition) => void = (d) => serviceAction(d, "uninstall"),
+) {
+  const state = computerState(home);
+  const config = readStoredConfig(home);
+  if (!state || !config || config.token || config.previousToken) return false;
+  if (state.installed) {
+    saveState({ ...state, installed: false });
+    try {
+      remove(computerService(state));
+    } catch {
+      saveState(state);
+      console.error("Could not disable startup. Run educup-os service uninstall --workspace " + state.id);
+    }
+  }
+  return true;
+}
+
 export async function withSupervisor(home: string, run: () => Promise<number>) {
-  boundConfig(home);
   if (liveSupervisor(home)) return 0;
   const lock = acquireLock(home, "supervisor", { file: SUPERVISOR_LOCK });
   if (!lock.ok) return 0;
   try {
-    return await run();
+    if (retireLoginService(home)) return 0;
+    boundConfig(home);
+    const code = await run();
+    if (retireLoginService(home)) return 0;
+    return code;
   } finally {
     lock.release();
   }
