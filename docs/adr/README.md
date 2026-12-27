@@ -314,3 +314,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0354](0354-an-agents-own-email-address.md) | An agent's own email address, `ada@acme.agents.example.com`, through MillionSend (`AGENT_MAIL_*`, all four or none): its own tables, not a mailbox of ADR 0038; a name given once and never again; a hidden room per conversation; an outsider's run asks for all but answering who wrote, at "never" too, with a prompt that holds almost nothing of the workspace; a member's run reads freely; email held back is never read by an agent; migration 0526 (accepted) |
 | [0355](0355-configuration-sources.md) | Publishing agent configuration without transferring authority |
 | [0356](0356-support-panel-sessions.md) | Support panel sessions, tool audiences and single-use decisions |
+| [0357](0357-support-desk.md) | Separate provider state, local collaboration and customer delivery |
