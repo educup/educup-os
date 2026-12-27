@@ -1207,5 +1207,5 @@ test("a file the agent attached opens from its name for who sees it in the Drive
   });
   await click(button(/Quote for 40 desk chairs/));
   await click(button("prices.txt"));
-  expect(screen().getAllByRole("dialog").at(-1)?.textContent).toContain("Tea 4");
+  await waitFor(() => expect(screen().getAllByRole("dialog").at(-1)?.textContent).toContain("Tea 4"));
 });
