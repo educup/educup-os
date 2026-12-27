@@ -62,6 +62,8 @@ bun run build
 
 Inspect the generated plan. Configure the Worker with `CONTROL_TOKEN`, `CONTROL_ORIGIN`, `PREVIEW_ORIGIN` and `WORKSPACE_ORIGIN` through the provider's secret manager, then deploy the reviewed Worker, Durable Object and container configuration. Use a 40–128 character random base64url control value shared only with the server's sandbox profile. Route the exact control hostname and a wildcard for session hosts under the preview origin to that deployment. No other origin should expose the command interface.
 
+For dedicated gateway domains use the [Terraform module](../../deploy/studio-sandbox/domains/README.md) with protected remote state. It owns only two fixed gateway records and routes. The Worker deployment owns code and runtime bindings. Per-app workers, uploads, application hostnames and preview sessions remain with the corresponding provider adapters. Do not put the same resource under two owners.
+
 The environment runs from a checkpoint with a bounded lifetime and no production secrets. Use the reviewed image and dependency lockfile. A warm update can reuse the same dependency recipe. A changed recipe requires a fresh environment. The current idle and maximum session intervals are five and fifteen minutes. A command may run for up to 120 seconds. The workspace must remain reachable from the preview gateway so it can recheck the scoped preview pass. Treat preview links and command output as private. Explicitly suspend a live draft and inspect container usage when ending a pilot.
 
 ## Optional managed data

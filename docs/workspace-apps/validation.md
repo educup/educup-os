@@ -53,6 +53,13 @@ A disposable Cloudflare Worker with two assets alternated two previously uploade
 
 One provider acknowledgement can precede actual asset availability. Recheck the expected version and content after switching traffic. The pilot used a disposable address and removed the Worker afterward. It establishes neither global convergence nor reachability from a particular country.
 
+## Client and provider evidence
+
+- A real local server and two synthetic members completed a leave request from a desktop Chromium window and a second from the Android 15 emulator. The other member confirmed each decision in a separate narrow web session. Each request appeared once on the team calendar. Android showed four approved days after refresh. Its draft editor saved a change and restored a previous file as a new checkpoint. A concurrent change prevented an obsolete restore with HTTP 409. The new head survived. The native Support row also reached the connection setup screen.
+- A separate Chromium check uses the web host and both mobile message protocols with the same generated form. The initial pilot exposed a sandbox that blocked the browser's built-in form submission before the script ran. The local-event test now checks required fields, exact inputs and a single review without granting network or form navigation permission. The iOS protocol check is browser-based. A native iPhone and a desktop installer remain separate release checks.
+- The optional preview gateway DNS module passed Terraform validation and three mocked plans on Terraform 1.17.3 with Cloudflare 5.30.0. The primary account did not allow container provisioning in the pilot. No paid upgrade, managed database, customer domain or alternative hosted sandbox was provisioned. No attributable provider invoice was available. Treat hosted cost and cold startup as unmeasured.
+- Keep static embedded use available independently. Require a real GitHub-to-Workers build, a verified custom hostname, provider credentials, capacity and cost evidence before turning on those paths for a workspace. The independent Worker asset trial did not create a GitHub installation or exercise the hosted build trigger.
+
 ## Checks for the target installation
 
 1. Run the disabled-installation tests in `apps/server/test/studio.test.ts` and `studio-oauth.test.ts`. Confirm that Apps is absent from navigation and an authenticated deep link cannot reach the catalog. In an enabled test workspace, exercise the OAuth, scoped tool and replay cases in `studio-mcp.test.ts`.
