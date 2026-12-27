@@ -84,13 +84,18 @@ describe("the microphone with no engine on the server", () => {
   const way = (name: RegExp) => screen().getByRole("radio", { name });
   const HERE = /^Seu próprio servidor/;
   const PROVIDER = /^Um provedor/;
+  // The dialog shell can mount before the speech configuration query has filled in its choices.
+  const ownerDialog = async () => {
+    await press();
+    const dialog = await screen().findByRole("dialog", { name: "Escolha o que transforma a voz em texto" });
+    await within(dialog).findByRole("radio", { name: PROVIDER });
+    return dialog;
+  };
 
   test("the server's owner chooses a provider right there, and only its key field shows", async () => {
     restore = fakeMicrophone();
     await open(owner());
-    await press();
-    await settle();
-    expect(screen().getByRole("dialog", { name: "Escolha o que transforma a voz em texto" })).toBeTruthy();
+    await ownerDialog();
     // Nothing runs on this server's own computer here: a provider is the first choice.
     expect(screen().queryByRole("radio", { name: HERE })).toBeNull();
     expect(way(PROVIDER).getAttribute("aria-checked")).toBe("true");
@@ -111,9 +116,7 @@ describe("the microphone with no engine on the server", () => {
   test("your own server is the first choice when the model fits, and only it offers the download", async () => {
     restore = fakeMicrophone();
     const state = await open(owner(LOCAL));
-    await press();
-    await settle();
-    const dialog = screen().getByRole("dialog", { name: "Escolha o que transforma a voz em texto" });
+    const dialog = await ownerDialog();
     expect(way(HERE).getAttribute("aria-checked")).toBe("true");
     expect(dialog.textContent).toContain("Parakeet, um download de 738 MB");
     const download = screen().getByRole("button", { name: "Baixar e ligar" });
@@ -138,8 +141,7 @@ describe("the microphone with no engine on the server", () => {
   test("a computer too small says so in numbers where the model would be chosen, and a provider comes first", async () => {
     restore = fakeMicrophone();
     await open(owner({ ...LOCAL, fit: "memory", memoryBytes: 4 * 2 ** 30 }));
-    await press();
-    await settle();
+    await ownerDialog();
     expect(way(HERE).textContent).toContain("Precisa de 8 GB de memória, e este computador tem 4 GB");
     expect(way(HERE).hasAttribute("disabled")).toBe(true);
     expect(way(PROVIDER).getAttribute("aria-checked")).toBe("true");
@@ -150,9 +152,7 @@ describe("the microphone with no engine on the server", () => {
   test("the dialog and Configurações › Voz are one component", async () => {
     restore = fakeMicrophone();
     await open(owner(LOCAL));
-    await press();
-    await settle();
-    const inDialog = screen().getByRole("dialog").querySelector(".voice-setup");
+    const inDialog = (await ownerDialog()).querySelector(".voice-setup");
     expect(inDialog).not.toBeNull();
     cleanup();
     await renderApp(`/org/${ORG_ID}/settings/voice`, { api: createFakeApi(owner(LOCAL)) });
