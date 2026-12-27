@@ -53,6 +53,8 @@ const SUPPORT_OPERATOR =
 const SUPPORT_EFFECT =
   "external effects need the operator to review the exact subject, sender, destination and one-time request (ADR 0357)";
 const LODI_APP_ONLY: Record<string, string> = {
+  "POST /studio":
+    "the signed-in control panel owns credentials, access changes and approvals. Coding and business tools have separate audiences on /mcp/apps (ADR 0358)",
   "POST /support/:connectionId/conversations/read": SUPPORT_OPERATOR,
   "POST /support-desk/oauth": SUPPORT_OPERATOR,
   "POST /support-desk/private": SUPPORT_ADMIN,

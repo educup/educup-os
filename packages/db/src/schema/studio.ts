@@ -12,7 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { type AnyPgColumn, organizations } from "./tenancy";
+import { organizations } from "./tenancy";
 
 const org = () =>
   uuid()

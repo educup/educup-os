@@ -156,6 +156,10 @@ export async function membership(db: Database, actor: Caller) {
       p.rights.some((r) => !current.rights.includes(r))
     )
       throw new ForbiddenError();
+    if (current.kind === "session") {
+      const { currentSession } = await import("./runtime");
+      await currentSession(db, orgId, p.appId, current.binding);
+    }
   }
   return m;
 }

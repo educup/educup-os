@@ -8,7 +8,16 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import { GroupedHeader, GroupedList, GroupedRow, ProviderLogo, SearchField, SkeletonList, useToast } from "@/ui";
+import {
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  ProviderLogo,
+  SearchField,
+  SkeletonList,
+  useToast,
+} from "@/ui";
 import { openPage } from "../ai/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";

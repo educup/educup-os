@@ -5,5 +5,8 @@ export * from "./catalog";
 export * from "./development";
 export * from "./drafts";
 export * from "./identity";
+export * from "./issuer";
 export * from "./mcp";
+export { block } from "./registry";
 export * from "./review";
+export * from "./runtime";

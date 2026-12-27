@@ -117,6 +117,7 @@ import { savedMessageRoutes } from "./routes/app/saved-messages";
 import { secretRoutes } from "./routes/app/secrets";
 import { skillRoutes } from "./routes/app/skills";
 import { storageRoutes } from "./routes/app/storage";
+import { studioPublicRoutes, studioRoutes } from "./routes/app/studio";
 import { supportChatRoutes } from "./routes/app/support-chat";
 import { supportCallback, supportDeskRoutes, supportEvents } from "./routes/app/support-desk";
 import { supportInboxRoutes } from "./routes/app/support-inbox";
@@ -332,6 +333,8 @@ export function createApp(options: AppOptions) {
     mount(agentRoutes(deps));
     mount(personalKeyRoutes(deps));
     mount(supportInboxRoutes(deps));
+    api.route("/app/organizations/:orgId/studio", studioRoutes(deps));
+    if (deps.config.WORKSPACE_APPS) api.route("/apps", studioPublicRoutes(deps));
     api.route("/app/organizations/:orgId/support-desk", supportDeskRoutes(deps));
     api.route("/app/support/oauth", supportCallback(deps));
     api.route("/support/intercom", supportEvents(deps));

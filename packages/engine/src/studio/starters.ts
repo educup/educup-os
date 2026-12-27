@@ -150,7 +150,7 @@ function leave(files: Files, manifest: Manifest) {
       enabled: true,
     });
   }
-  manifest.permissions.push("data");
+  manifest.permissions.push("data", "identity");
   files["fixtures/requests.json"] = pretty([{ days: 2, title: "Example leave" }]);
   files["docs/operations.md"] =
     "Map an employee to records and a reviewer to team and decide. A reviewer must share the assigned team role and may never decide their own request. Request signatures and approvals expire when the active release changes.\\n";

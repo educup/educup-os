@@ -2259,7 +2259,7 @@ route	GET /api/machines/org-logo	not-personal-reachable	source:2681ed25bce9	Inst
 route	GET /api/machines/pulls/{pullId}	not-personal-reachable	source:71f4532405bf	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/native/download/{version}/{file}	not-personal-reachable	source:ce8b9163c7b0	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/native/latest	not-personal-reachable	source:485aa87f2d00	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
-route	GET /api/oauth/authorize	not-personal-reachable	source:7d28c47650bf	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
+route	GET /api/oauth/authorize	not-personal-reachable	source:519747f4bdef	Validates client, redirect and resource and starts a consent request. Carries no workspace content.
 route	GET /api/openapi.json	not-personal-reachable	source:aeabc3294caf	Publishes service metadata, protocol discovery or a health response.
 route	GET /api/reference	not-personal-reachable	source:7ddc28480af9	Serves the localized API documentation wrapper without workspace records.
 route	GET /api/site-icons/{file}{[a-z0-9.-]+\.webp}	not-personal-reachable	source:e1b2a0fdff6b	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
@@ -2333,7 +2333,7 @@ route	POST /api/v1/channels/{channelId}/forum/posts/{externalId}/replies	persona
 route	PUT /api/app/organizations/{orgId}/configuration-sources/{id}/agents/{agentId}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	PUT /api/app/organizations/{orgId}/configuration-sources/{id}/copy	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	PUT /api/app/organizations/{orgId}/issue-projects/{projectId}/sprints	personal-safe	guard:getMembership	Only members who may create tasks, and never a project shared from GitHub.
-route	POST /mcp/apps	personal-safe	guard:draftPrincipal	A current draft token and live membership and project role restrict access to the issuing editor.
+route	POST /mcp/apps	personal-safe	guard:authenticate	The token binds one OAuth audience and is checked against current grants and membership. The older development profile permits its original draft token only.
 route	PUT /api/app/organizations/{orgId}/channels/{channelId}/forum/settings	personal-safe	guard:setForumSettings	Only a channel manager can read or replace the rule list. AI targets are workspace agents in this channel.
 route	PUT /api/app/organizations/{orgId}/personal-keys/{credentialId}	personal-safe	guard:ownKey	Resolves and rotates keys scoped to their owner.
 route	PUT /api/external-agents/v1/me/manifest	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.
@@ -3509,3 +3509,22 @@ route	POST /api/app/organizations/{orgId}/support-desk/preview	not-personal-reac
 route	POST /api/app/organizations/{orgId}/support-desk/private	not-personal-reachable	source:6ab6fae56506	Intercom installation and inbox operations are scoped to the signed-in organization member. No private agent resources are read.
 route	POST /api/app/organizations/{orgId}/support/{connectionId}/conversations/read	not-personal-reachable	source:94530bdb25d1	Intercom installation and inbox operations are scoped to the signed-in organization member. No private agent resources are read.
 route	POST /api/support/intercom/{connectionId}	not-personal-reachable	source:45a9e94ddafb	Provider signature verification and inbox receipt only. This route never looks up personal agents.
+route	ALL /.well-known/oauth-protected-resource/mcp/apps	not-personal-reachable	source:50401f19db47	Origin, session, body limit and preflight middleware. Does not serve workspace content.
+route	ALL /.well-known/oauth-protected-resource/mcp/apps/{appId}	not-personal-reachable	source:50401f19db47	Origin, session, body limit and preflight middleware. Does not serve workspace content.
+route	ALL /api/app/organizations/{orgId}/studio/*	not-personal-reachable	source:89a78d76f143	Origin, session, body limit and preflight middleware. Does not serve workspace content.
+route	ALL /api/apps/run/*	not-personal-reachable	source:4d13450a667b	Origin, session, body limit and preflight middleware. Does not serve workspace content.
+route	DELETE /mcp/apps/	not-personal-reachable	source:b5bc59f6dc2b	Unsupported transport method. Returns 405 with no application data.
+route	DELETE /mcp/apps/{appId}	not-personal-reachable	source:b5bc59f6dc2b	Unsupported transport method. Returns 405 with no application data.
+route	DELETE /mcp/apps/{appId}/	not-personal-reachable	source:b5bc59f6dc2b	Unsupported transport method. Returns 405 with no application data.
+route	GET /.well-known/oauth-protected-resource/mcp/apps	not-personal-reachable	source:e9e30745f26e	Public protocol discovery containing only issuer, resource metadata or verification keys.
+route	GET /.well-known/oauth-protected-resource/mcp/apps/{appId}	not-personal-reachable	source:e9e30745f26e	Public protocol discovery containing only issuer, resource metadata or verification keys.
+route	GET /api/apps/identity/{orgId}/{appId}/production/.well-known/jwks.json	not-personal-reachable	source:4c9829e834d8	Public protocol discovery containing only issuer, resource metadata or verification keys.
+route	GET /api/apps/identity/{orgId}/{appId}/production/.well-known/openid-configuration	not-personal-reachable	source:571882d4f4b6	Public protocol discovery containing only issuer, resource metadata or verification keys.
+route	GET /mcp/apps/	not-personal-reachable	source:b5bc59f6dc2b	Unsupported transport method. Returns 405 with no application data.
+route	GET /mcp/apps/{appId}	not-personal-reachable	source:b5bc59f6dc2b	Unsupported transport method. Returns 405 with no application data.
+route	GET /mcp/apps/{appId}/	not-personal-reachable	source:b5bc59f6dc2b	Unsupported transport method. Returns 405 with no application data.
+route	POST /api/app/organizations/{orgId}/studio	personal-safe	guard:access	Requires the signed-in workspace member. Every project operation checks the current rights and private draft, release or token binding.
+route	POST /api/apps/run/{orgId}/{appId}/{action}	personal-safe	guard:runtimeActor	Only an exact origin may exchange its one-time launch pass. Every subsequent call checks a scoped app session, current membership and release.
+route	POST /mcp/apps/	personal-safe	guard:authenticate	The token binds one OAuth audience and is checked against current grants and membership. The older development profile permits its original draft token only.
+route	POST /mcp/apps/{appId}	personal-safe	guard:authenticate	The token binds one OAuth audience and is checked against current grants and membership. The older development profile permits its original draft token only.
+route	POST /mcp/apps/{appId}/	personal-safe	guard:authenticate	The token binds one OAuth audience and is checked against current grants and membership. The older development profile permits its original draft token only.

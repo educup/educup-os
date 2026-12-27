@@ -131,9 +131,22 @@ export const envVars = {
   WORKSPACE_APPS: {
     schema: z.stringbool().default(false),
     description:
-      "Enable workspace links, static projects and private text drafts with short-lived MCP access. No code execution or provisioning.",
+      "Enable workspace apps, projects, release approvals and separate development and business MCP resources. External runtimes need explicit provider setup.",
     section: "Server",
     example: "false",
+  },
+  WORKSPACE_APPS_ORIGIN: {
+    schema: z.url().optional(),
+    description:
+      "Optional HTTPS parent origin reserved for isolated apps. Configure wildcard hosts on a domain separate from Chat.",
+    section: "Server",
+  },
+  WORKSPACE_APPS_ISSUER_KEYS: {
+    schema: z.string().optional(),
+    description:
+      "Managed app identity keyring generated with scripts/app-issuer-key.ts. Serve the current and previous public keys from each app issuer.",
+    section: "Server",
+    secret: true,
   },
   NODE_ENV: {
     schema: z.enum(["development", "test", "production"]).default("development"),
