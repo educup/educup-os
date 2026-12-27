@@ -208,6 +208,7 @@ export async function releaseQueue(db: Database, actor: Caller, appId: string, o
       deployment: r.providerId,
       build: r.receipt.buildId,
       origin: r.receipt.origin,
+      functions: r.receipt.functions,
       schemaRevision: r.receipt.schemaRevision,
       schemaSource: r.receipt.schemaSource,
       verified: r.receipt.verified,
@@ -267,6 +268,7 @@ export async function activate(
     origin?: string;
     buildId?: string;
     schemaRevision?: string;
+    functions?: import("./expressions").EdgeReceipt;
   },
 ) {
   const { app, actor } = a;
@@ -293,6 +295,7 @@ export async function activate(
         compatible: true,
         buildId: receipt?.buildId,
         schemaSource: plan.restored ? plan.priorSchema : plan.version,
+        functions: receipt?.functions,
         schemaRevision: receipt?.schemaRevision,
         origin: receipt?.origin,
       },

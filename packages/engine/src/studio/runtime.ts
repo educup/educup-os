@@ -279,6 +279,7 @@ export async function describeRuntime(db: Database, actor: Caller, appId: string
     identity,
     teams,
     operations,
+    functions: version.manifest.functions ?? [],
     ...(includeAssets
       ? {
           bundle: {

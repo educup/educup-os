@@ -1,7 +1,9 @@
 /** Real PostgreSQL + PostgREST compatibility pilot, entirely inside a throwaway
  * private Docker network. No port publishing, project data, accounts or paid services. */
+
 import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
+import { createLocalJWKSet, jwtVerify } from "jose";
 import { appIssuer, applicationAssertion, publicSigningKeys, rotateIssuer } from "../src/studio/issuer";
 import { managedPlan } from "../src/studio/migrations";
 import type { DataGrant } from "../src/studio/providers";
@@ -111,6 +113,14 @@ try {
   await sql(
     "create role anon nologin;create role authenticated nologin;create role gateway login noinherit; grant anon,authenticated to gateway;",
   );
+  // Reproduce the Storage policy surface in PostgreSQL. No real object-storage service or
+  // network is required to prove the RLS predicates against a signed user assertion.
+  await sql(`create schema storage;
+    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects(bucket_id text,name text,primary key(bucket_id,name));
+    grant usage on schema storage to authenticated;
+    grant select,insert,delete on storage.objects to authenticated;
+    alter table storage.objects enable row level security;`);
   const migration = managedPlan(scope, issuer, {
     "migrations/001.sql": "create table requests (id uuid primary key, start_date date, days integer not null);",
     "migrations/002.sql":
@@ -126,6 +136,42 @@ try {
     await sql("select count(*) from information_schema.columns where table_name='requests' and column_name='partial';"),
     "0",
   );
+  const fileDigest = "f".repeat(64);
+  const name = employee + "/" + fileDigest;
+  const fileSql = async (user: string, action: "put" | "get" | "remove", query: string, s = scope) => {
+    const token = await applicationAssertion(env, s, user, release, undefined, {
+      capability: "storage",
+      file_action: action,
+      file_digest: fileDigest,
+    });
+    const { payload } = await jwtVerify(token, createLocalJWKSet(publicSigningKeys(env)), {
+      issuer: appIssuer(env, s),
+      audience: appIssuer(env, s),
+    });
+    return sql(
+      "begin;set local role authenticated;set local request.jwt.claims='" +
+        JSON.stringify(payload).replaceAll("'", "''") +
+        "';" +
+        query +
+        ";commit;",
+    );
+  };
+  const writeFile = "insert into storage.objects values('workspace-private','" + name + "')";
+  const countFiles = "select count(*) from storage.objects";
+  const own = (query: string) => fileSql(employee, "get", query);
+  await assert.rejects(() => own(writeFile));
+  await assert.rejects(() => fileSql(randomUUID(), "put", writeFile));
+  await assert.rejects(() => fileSql(employee, "put", writeFile.replace(fileDigest, "e".repeat(64))));
+  await fileSql(employee, "put", writeFile);
+  assert.equal(await own(countFiles), "1");
+  assert.equal(await fileSql(randomUUID(), "get", countFiles), "0");
+  assert.equal(await fileSql(employee, "get", countFiles, { ...scope, appId: randomUUID() }), "0");
+  await own("delete from storage.objects");
+  await fileSql(randomUUID(), "remove", "delete from storage.objects");
+  assert.equal(await own(countFiles), "1");
+  await fileSql(employee, "remove", "delete from storage.objects");
+  assert.equal(await own(countFiles), "0");
+  console.log("Private object RLS checked with user, app, path and operation changes");
   await start(server, [
     "--network-alias",
     "api",

@@ -14,6 +14,7 @@ export { workOnce } from "./queue";
 export { block } from "./registry";
 export * from "./repositories";
 export * from "./requests";
+export { resourceAction, resourceRequest } from "./resources";
 export * from "./review";
 export * from "./runtime";
 export { openPreview, previewSession, sandboxConfig, sandboxProvider } from "./sandbox";

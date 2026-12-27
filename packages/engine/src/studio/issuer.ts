@@ -83,6 +83,7 @@ export async function applicationAssertion(
   subject: string,
   releaseId: string,
   grant?: DataGrant,
+  capability?: { capability: "storage"; file_action: "put" | "get" | "remove"; file_digest: string },
 ) {
   const { active } = keys(env.signingKeys);
   const privateKey = await importJWK(active, "ES256");
@@ -94,6 +95,7 @@ export async function applicationAssertion(
     app_id: scope.appId,
     environment: "production",
     release_id: uuid.parse(releaseId),
+    ...capability,
     ...(grant
       ? {
           collection: grant.collection,
@@ -113,4 +115,32 @@ export async function applicationAssertion(
     .setSubject(uuid.parse(subject))
     .setJti(randomUUID())
     .sign(privateKey);
+}
+/** A separate audience without a database role. The assertion is valid only for these request bytes. */
+export async function edgeAssertion(
+  env: IssuerSettings,
+  s: Scope,
+  input: { project: string; subject: string; releaseId: string; digest: string; body: string; probe: boolean },
+) {
+  const { active } = keys(env.signingKeys);
+  const issuer = appIssuer(env, s);
+  const now = Math.floor(Date.now() / 1000);
+  return new SignJWT({
+    capability: "function",
+    environment: "production",
+    org_id: s.orgId,
+    app_id: s.appId,
+    release_id: uuid.parse(input.releaseId),
+    project_ref: input.project,
+    body: input.body,
+    purpose: input.probe ? "probe" : "call",
+  })
+    .setProtectedHeader({ alg: "ES256", kid: active.kid, typ: "JWT" })
+    .setIssuedAt(now)
+    .setExpirationTime(now + 30)
+    .setIssuer(issuer)
+    .setAudience(issuer + "/functions/" + input.digest)
+    .setSubject(uuid.parse(input.subject))
+    .setJti(randomUUID())
+    .sign(await importJWK(active, "ES256"));
 }

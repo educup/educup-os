@@ -44,11 +44,11 @@ const validCookie=(req)=>{
 const scopedCookie=(value,age)=>cookie+"="+value+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age="+age;
 async function bridge(req,origin,action,session){
  if(req.method!=="POST"||req.headers.get("origin")!==origin||req.headers.get("content-type")?.split(";")[0]!=="application/json")return fail(403);
- if(!["exchange","context","call","close"].includes(action))return fail(404);
+ if(!["exchange","context","call","resource","close"].includes(action))return fail(404);
  if(action!=="exchange"&&!session)return fail(401);
  if(Number(req.headers.get("content-length"))>131072)return fail(413);
  let body;
- try{const raw=await req.text(); if(raw.length>131072)return fail(413);body=JSON.parse(raw)}catch{return fail(400)}
+ try{const raw=await req.text(); if(raw.length>(action==="resource"?360000:131072))return fail(413);body=JSON.parse(raw)}catch{return fail(400)}
  const answer=await remote(action,origin,body,action==="exchange"?null:session);
  if(!answer.ok)return fail(answer.status);
  if(action==="exchange"){

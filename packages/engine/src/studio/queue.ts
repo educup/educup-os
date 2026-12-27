@@ -35,6 +35,7 @@ import {
 } from "./activation";
 import { lockBudget } from "./catalog";
 import { invalidatePreview } from "./drafts";
+import { edgeReceipt } from "./expressions";
 import { sourceRef } from "./github";
 import { liveDeveloper } from "./identity";
 import { migrationsOf, planMigrations, prepare, readManifest } from "./manifest";
@@ -206,6 +207,7 @@ async function deployStudioJob(
       : undefined;
   let computeCost = 0;
   let schemaRevision: string | undefined;
+  let functions: import("./expressions").EdgeReceipt | undefined;
   if (
     a.app.backend === "managed" ||
     Object.keys(version.migrationHashes).length ||
@@ -221,6 +223,8 @@ async function deployStudioJob(
     if (!receipt.compatible) throw invalid("schema_incompatible");
     computeCost = receipt.spentCents ?? 0;
     schemaRevision = receipt.lastApplied;
+    functions = receipt.functions;
+    if (version.manifest.functions && !functions) throw invalid("function_unavailable");
   }
   await guard();
   const receipt = await hosting.deploy(
@@ -242,7 +246,7 @@ async function deployStudioJob(
   return {
     providerId: receipt.deployment,
     spentCents: computeCost + (receipt.spentCents ?? j.estimatedCents),
-    data: { ...receipt, buildId, schemaRevision, compatible: true },
+    data: { ...receipt, buildId, schemaRevision, functions, compatible: true },
   };
 }
 
@@ -305,7 +309,7 @@ async function executeStudioJob(
     const declaration = readManifest(files);
     let spentCents = 0;
     let migrationProof: string | undefined;
-    if (migrations.added.length) {
+    if (migrations.added.length || declaration.functions) {
       const backend = checkProvider(profiles.database, "backend");
       const projectId = await managedBackend(db, scope);
       const branch = await backend.test(
@@ -326,11 +330,7 @@ async function executeStudioJob(
     }
     let output: Files | undefined, providerVersion: string | undefined;
     // The built-in static checker parses text and packages approved web assets. No subprocess.
-    if (
-      declaration.stack !== "static" ||
-      Object.keys(declaration.commands ?? {}).length ||
-      Object.keys(files).some((k) => k.startsWith("functions/"))
-    ) {
+    if (declaration.stack !== "static" || Object.keys(declaration.commands ?? {}).length) {
       const build = await checkProvider(profiles.sandbox, "sandbox").build(
         { ...sample, files, revision: candidate, timeoutSeconds: 300 },
         guard,
@@ -401,6 +401,7 @@ async function completeStudioJob(db: Database, profiles: Providers, j: Job, resu
         deployment: providerId,
         buildId: typeof data.buildId === "string" ? data.buildId : undefined,
         schemaRevision: typeof data.schemaRevision === "string" ? data.schemaRevision : undefined,
+        functions: data.functions ? edgeReceipt.parse(data.functions) : undefined,
         digest: String(data.digest),
         verified: true,
         compatible: true,

@@ -2,10 +2,12 @@ import { z } from "zod";
 import { sha256 } from "../crypto";
 import { ConflictError, ForbiddenError } from "../errors";
 import type { Files, Scope } from "./access";
+import { callFunction, prepareFunctions } from "./edge-functions";
 import { appIssuer, applicationAssertion, type IssuerSettings } from "./issuer";
-import { compatibleHistory, migrationsOf } from "./manifest";
+import { compatibleHistory, migrationsOf, readManifest } from "./manifest";
 import { managedPlan, type Step, unapplied } from "./migrations";
 import { type DatabaseProvider, invalid, ProviderFailure, type Recheck } from "./providers";
+import { personalFile } from "./storage";
 import { databaseBranch, declined, endpoint, SupabaseApi, type SupabaseConfig, waiting } from "./supabase-api";
 
 const migrationList = z.array(z.object({ version: z.string(), name: z.string().nullish() }));
@@ -92,6 +94,9 @@ async function cleanup(api: SupabaseApi, ref: string, name: string, id: string) 
     throw declined();
   await api.request("/branches/" + b.id, z.unknown(), { method: "DELETE", guard: async () => {} });
 }
+function functionsFor(files: Files) {
+  return Object.hasOwn(files, "app.yaml") ? (readManifest(files).functions ?? []) : [];
+}
 function backendSteps(api: SupabaseApi, s: Scope, files: Files) {
   return managedPlan(s, appIssuer(api.env, s), files);
 }
@@ -121,7 +126,8 @@ export function supabaseProvider(
       try {
         if (!["MIGRATIONS_PASSED", "FUNCTIONS_DEPLOYED"].includes(branch.status)) throw invalid("preview_failed");
         const proof = await applyOrdered(api, input, branch.project_ref, steps, false, guard);
-        return { passed: true, proof: sha256(JSON.stringify([projectId, proof, input.revision])) };
+        const functions = await prepareFunctions(api, input, branch.project_ref, files, functionsFor(files), guard);
+        return { passed: true, proof: sha256(JSON.stringify([projectId, proof, input.revision, functions?.digest])) };
       } finally {
         await cleanup(api, projectId, name, branch.id).catch(() => {
           throw new ProviderFailure("unknown", "preview_cleanup");
@@ -136,8 +142,11 @@ export function supabaseProvider(
       await api.existing(s, projectId);
       await api.bind(s, projectId, guard);
       const lastApplied = await applyOrdered(api, s, projectId, plan, restore, guard);
-      return { compatible: true, lastApplied };
+      const functions = await prepareFunctions(api, s, projectId, files, functionsFor(files), guard, restore);
+      return { compatible: true, lastApplied, functions };
     },
+    invoke: (scope, target) => callFunction(api, scope, target),
+    file: (scope, target, input) => personalFile(api, scope, target, input),
     async operation(s, input) {
       try {
         const { grant, projectId } = input;

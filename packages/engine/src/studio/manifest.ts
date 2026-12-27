@@ -4,6 +4,7 @@ import { ValidationError } from "../errors";
 import { syntaxError } from "../file-syntax";
 import { canonicalJson, type JsonSchema } from "../tools/json-schema";
 import { type Files, label } from "./access";
+import { functionPlan, functionsList } from "./expressions";
 import { checkTree, fileOf, filePath, fingerprint, safeFile, sortedFiles } from "./source";
 
 const symbol = z.string().regex(/^[a-z][a-z0-9_]{0,47}$/);
@@ -40,12 +41,13 @@ export const projectManifest = z
       .object({ install: command, dev: command, build: command, test: command, lint: command, typecheck: command })
       .strict()
       .optional(),
+    functions: functionsList.optional(),
     environment: z.array(envName).max(50).default([]),
     tools: z.array(tool).max(32).default([]),
     publicRoutes: z.array(filePath).max(128).default([]),
     permissions: z
-      .array(z.enum(["identity", "notifications", "navigation", "directory", "data"]))
-      .max(5)
+      .array(z.enum(["identity", "notifications", "navigation", "directory", "data", "storage", "realtime"]))
+      .max(7)
       .default([]),
   })
   .strict();
@@ -64,6 +66,11 @@ export function readManifest(files: Files) {
   if (!data || Buffer.byteLength(data) > 64_000) throw new ValidationError("Add a version 1 app.yaml");
   try {
     const value = projectManifest.parse(Bun.YAML.parse(data));
+    if (value.functions) functionPlan(value.functions, files);
+    if (value.permissions.includes("storage") && !value.permissions.includes("identity"))
+      throw new Error("Storage requires identity");
+    if (value.permissions.includes("realtime") && !value.permissions.includes("data"))
+      throw new Error("Watching a collection requires data");
     if (new Set(value.tools.map((t) => t.id)).size !== value.tools.length) throw new Error("duplicate operation");
     if (
       value.stack !== "static" &&

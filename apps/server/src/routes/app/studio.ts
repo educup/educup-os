@@ -220,6 +220,10 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
       const h = handle.parse(p);
       return s.describeRuntime(db, await runtime(h), h.appId, true);
     }
+    case "resource": {
+      const h = handle.extend({ input: s.resourceRequest }).parse(p);
+      return s.resourceAction(db, await runtime(h), h.appId, h.input, profiles);
+    }
     case "call": {
       const r = bridge.parse(p);
       return s.runOperation(db, await runtime(r), r.appId, r.input, profiles.database);
@@ -299,11 +303,12 @@ export function studioPublicRoutes(d: AppDeps) {
     if (!limited.allowed) return c.body(null, 429);
     await next();
   });
-  app.post(base + "/:action", bodyLimit({ maxSize: 65536 }), async (c) => {
+  app.post(base + "/:action", bodyLimit({ maxSize: 360000 }), async (c) => {
     const target = scope(c),
       origin = c.req.header("origin") ?? "",
       action = c.req.param("action");
     const body = await json(c);
+    if (action !== "resource" && Buffer.byteLength(JSON.stringify(body)) > 65536) return c.body(null, 413);
     const data = await validated(async () => {
       if (action === "exchange") {
         const { code } = z.object({ code: z.string() }).strict().parse(body);
@@ -313,6 +318,14 @@ export function studioPublicRoutes(d: AppDeps) {
       if (action === "serving") return s.authorizeAsset(d.db, env, target, origin, token, s.serving.parse(body));
       const actor = await s.runtimeActor(d.db, env, target, token, origin);
       if (action === "context") return s.describeRuntime(d.db, actor, target.appId);
+      if (action === "resource")
+        return s.resourceAction(
+          d.db,
+          actor,
+          target.appId,
+          s.resourceRequest.parse(body),
+          appProviders(d).providers(target.orgId),
+        );
       if (action === "call")
         return s.runOperation(
           d.db,

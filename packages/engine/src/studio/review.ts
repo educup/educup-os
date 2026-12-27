@@ -1,6 +1,6 @@
 import { type Database, desc, type Executor, eq, sql } from "@agenteschat/db";
 import type { z } from "zod";
-import { ConflictError, ForbiddenError } from "../errors";
+import { ConflictError, ForbiddenError, ValidationError } from "../errors";
 import {
   type Access,
   access,
@@ -112,10 +112,15 @@ export async function inspectCandidate(db: Database, a: Access, d: Draft) {
   const baseMigrations = planMigrations({}, main.files).next;
   const migrations = planMigrations(baseMigrations, files);
   const declaration = readManifest(files);
+  if (declaration.permissions.includes("storage") && app.backend !== "managed")
+    throw new ValidationError("File storage requires a dedicated backend");
+  if (declaration.functions && (app.backend !== "managed" || !declaration.permissions.includes("identity")))
+    throw new ValidationError("Approve a dedicated backend and sign-in to run app functions");
   const managed = !!app.source.repository;
   const needsRemote =
     declaration.stack !== "static" ||
     managed ||
+    !!declaration.functions ||
     migrations.added.length > 0 ||
     changed.some((p) => p.startsWith("supabase/") || p.startsWith("functions/"));
   const external = needsRemote ? await remoteEvidence(db, a, candidate, "checks") : undefined;

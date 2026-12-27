@@ -4,6 +4,7 @@ import type { Files, Scope } from "./access";
 import { uuid } from "./access";
 import { planMigrations } from "./manifest";
 import { invalid, ProviderFailure } from "./providers";
+import filesSql from "./sql/files.sql" with { type: "text" };
 import schema from "./sql/records.sql" with { type: "text" };
 
 const literal = (value: string) => "'" + value.replaceAll("'", "''") + "'";
@@ -12,6 +13,8 @@ export function initializeStore(s: Scope, issuer: string) {
     throw invalid("issuer_url");
   return (
     schema +
+    "\n" +
+    filesSql +
     "\ninsert into workspace_store.binding(issuer, organization_id, application_id) values (" +
     [issuer, uuid.parse(s.orgId), uuid.parse(s.appId)].map(literal).join(", ") +
     ");\n"

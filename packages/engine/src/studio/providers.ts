@@ -124,6 +124,12 @@ export type DataRequest = {
   payload: Record<string, unknown>;
 };
 export interface DatabaseProvider {
+  invoke?(s: Scope, target: import("./expressions").EdgeInput): Promise<Record<string, unknown>>;
+  file?(
+    s: Scope,
+    target: import("./storage").FileTarget,
+    op: import("./storage").FileOperation,
+  ): Promise<Record<string, unknown>>;
   operation?(scope: Scope, input: DataRequest): Promise<Record<string, unknown>>;
   provision(
     a: Scope,
@@ -138,7 +144,12 @@ export interface DatabaseProvider {
     s: Scope,
     input: { projectId: string; files: Files; previous: Files; releaseKey: string; restore: boolean },
     guard: Recheck,
-  ): Promise<{ compatible: true; lastApplied?: string; spentCents?: number }>;
+  ): Promise<{
+    compatible: true;
+    functions?: import("./expressions").EdgeReceipt;
+    lastApplied?: string;
+    spentCents?: number;
+  }>;
 }
 export type PublishedArtifact = { files: Files; digest: string; manifest: Record<string, unknown> };
 export interface HostingProvider {
