@@ -39,6 +39,12 @@ In **Settings → Computers**, check that the same computer is online. To keep i
 - `update` stages a newer signed runner if one exists. Activation waits for idle and a welcome from the server. The supervisor falls back when the trial fails. `status` shows the running version, which may be newer than the installed launcher. Reinstall the launcher to update the command help or installer.
 - `logout` revokes the pairing and clears its local sign-in after server confirmation. A network failure leaves the pairing available for retry. `forget --confirm` removes signed-out standalone profile data, leaving the working directory intact. It refuses to delete adopted homes. Do not publish the migration preview, service logs or configuration.
 
+## Check startup after a restart
+
+Sign in to the same operating system account that installed the service. Leave the desktop app closed and run `educup-os status --workspace ID`, followed by `educup-os doctor --workspace ID`. Confirm the original computer appears once and connects without a second login. For an offline computer, check the server address, network, sleep settings and the user login service. On Windows allow Task Scheduler time to finish starting the task. Do not pair again to troubleshoot a stopped service.
+
+A successful command check does not prove screen access. Test an approved command first. Then, in an unlocked graphical session, check the screen and accessibility permissions of the program that runs the task. If those permissions are absent, keep using command-only access until you want to enable the desktop tools.
+
 ## Move a previously paired computer
 
 Run `educup-os migrate` to preview eligible desktop and terminal homes. For a custom directory use `educup-os migrate --from PATH`. Check the machine, server and workspace. Close the previous app or stop its process after active work finishes. Run `educup-os migrate --from PATH --apply` for just the reviewed path. If interrupted, repeat this exact command. The CLI records a restricted backup in that directory and retains the device identity, account files and grants in place. Never delete or move the old data directory while adopted. An unrelated upstream installation must stay separate. If verification fails, leave that directory untouched and check the original computer before pairing again.
@@ -102,6 +108,12 @@ Comprueba en **Ajustes → Computadoras** que esté en línea. Ejecuta `educup-o
 - `educup-os service uninstall` desactiva el inicio automático y detiene el servicio. Si lo iniciaste manualmente, usa `educup-os stop`. Puedes cerrar o desinstalar la aplicación de escritorio sin perder el servicio independiente.
 - `educup-os logout` revoca el vínculo. Si falla la conexión, vuelve a intentarlo. `educup-os forget --confirm` elimina el perfil independiente después de cerrar sesión. Conserva tus archivos de trabajo y rechaza el borrado de directorios migrados.
 - Antes de desinstalar el comando, detén todos los espacios y desactiva su inicio automático. Elimina solo el ejecutable instalado y su archivo `.educup-os-installed` en `~/.local/bin` o `%LOCALAPPDATA%\EducUpOS\bin`.
+
+## Comprobar el inicio después de reiniciar
+
+Entra con la misma cuenta del sistema que instaló el servicio. Deja cerrada la aplicación de escritorio y ejecuta `educup-os status --workspace ID` y después `educup-os doctor --workspace ID`. Comprueba que el equipo original aparezca una sola vez y se conecte por sí solo. Si sigue desconectado, revisa la dirección del servidor, la red, la suspensión y el servicio de inicio de sesión. En Windows, dale tiempo al Programador de tareas para iniciar el servicio. Si se detuvo, puedes volver a iniciarlo sin repetir la vinculación.
+
+Prueba primero un comando autorizado. Para comprobar el acceso al escritorio, desbloquea la sesión gráfica y revisa los permisos de pantalla y accesibilidad del programa que ejecuta la tarea. Puedes seguir usando solo los comandos mientras esos permisos estén desactivados.
 
 ## Migrar sin duplicar el equipo
 
