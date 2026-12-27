@@ -33,9 +33,39 @@ try {
     if (result !== "ok") throw Error(`Panel check: ${result || "browser entry did not load"}`);
     console.log("Support panel passed: opaque origin, resize, locale, theme, restricted read, error and fallback.");
   } finally {
-    browser.close();
-    await browser.exited;
+    // Let the isolated profile flush before removing it. On Windows a forced tree shutdown
+    // can race Chrome's own descendants and leave the parent waiting for its process handle.
+    const stopped = browser
+      .send("Browser.close")
+      .then(() => browser.exited)
+      .then(
+        () => true,
+        () => false,
+      );
+    if (!(await Promise.race([stopped, Bun.sleep(4000).then(() => false)]))) {
+      browser.close();
+      await browser.exited;
+    }
   }
 } finally {
-  await rm(out, { recursive: true, force: true, maxRetries: 3 });
+  await removeProfile();
+}
+// As in the geometry suite, a closed browser's pipe can outlive the successful check.
+process.exit(0);
+
+async function removeProfile() {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rm(out, { recursive: true, force: true, maxRetries: 3 });
+      break;
+    } catch (error) {
+      if (
+        process.platform !== "win32" ||
+        attempt >= 30 ||
+        !["EBUSY", "EPERM", "ENOTEMPTY"].includes((error as NodeJS.ErrnoException).code ?? "")
+      )
+        throw error;
+      await Bun.sleep(500);
+    }
+  }
 }

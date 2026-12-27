@@ -461,6 +461,12 @@ jobs:
           test "$(wc -l <<<"$refs")" -eq 2
           for f in $refs; do test -f "$f"; done
           if grep -l mermaidAPI $(ls assets/*.js | grep -vxF "$refs"); then exit 1; fi
+      - name: Support panel in an isolated Chrome profile
+        if: >-
+          (success() || failure()) && steps.build.outcome == 'success' &&
+          (needs.changes.outputs.shared == 'true' || needs.changes.outputs.web == 'true')
+        timeout-minutes: 3
+        run: bun scripts/support-panel-check.ts
       # The build runs the app through React Compiler and the tests draw it as written, so an answer kept too long
       # ("2 min ago", for good) passes them all. A few suites run compiled here (scripts/compiled/run.ts).
       - name: Tests through React Compiler

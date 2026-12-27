@@ -412,7 +412,8 @@
   .sd-composer > .sd-send {
     position: sticky;
     bottom: 0;
-    padding-block: var(--space-2);
+    margin-inline: calc(-1 * var(--space-3));
+    padding: var(--space-2) var(--space-3);
     background: inherit;
   }
 }
