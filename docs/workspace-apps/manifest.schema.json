@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96
+    },
+    "stack": {
+      "type": "string",
+      "enum": ["static", "vite", "custom"]
+    },
+    "output": {
+      "type": "string"
+    },
+    "entry": {
+      "type": "string"
+    },
+    "commands": {
+      "type": "object",
+      "properties": {
+        "install": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "dev": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "build": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "test": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "lint": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "typecheck": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      },
+      "required": ["install", "dev", "build", "test", "lint", "typecheck"],
+      "additionalProperties": false
+    },
+    "functions": {
+      "minItems": 1,
+      "maxItems": 16,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]{0,47}$"
+      }
+    },
+    "schedules": {
+      "maxItems": 12,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "everyMinutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 10080
+          },
+          "offsetMinutes": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10079
+          }
+        },
+        "required": ["id", "everyMinutes"],
+        "additionalProperties": false
+      }
+    },
+    "connections": {
+      "maxItems": 7,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "chat.search",
+          "calendar.read",
+          "tasks.search",
+          "drive.search",
+          "wiki.search",
+          "connectors.list",
+          "model.summarize"
+        ]
+      }
+    },
+    "environment": {
+      "default": [],
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+      }
+    },
+    "tools": {
+      "default": [],
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "handler": {
+            "type": "string",
+            "enum": ["list", "get", "create", "update", "decide", "delete"]
+          },
+          "collection": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$"
+          },
+          "permission": {
+            "type": "string",
+            "enum": ["run", "records", "team", "decide"]
+          },
+          "input": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "approval": {
+            "type": "string",
+            "enum": ["required", "none"]
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "handler",
+          "collection",
+          "permission",
+          "input",
+          "output",
+          "approval",
+          "enabled"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "publicRoutes": {
+      "default": [],
+      "maxItems": 128,
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "permissions": {
+      "default": [],
+      "maxItems": 7,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["identity", "notifications", "navigation", "directory", "data", "storage", "realtime"]
+      }
+    }
+  },
+  "required": ["version", "name", "stack", "output", "entry"],
+  "additionalProperties": false,
+  "title": "Workspace app.yaml v1",
+  "description": "Relative POSIX paths. In addition to this shape, the server validates safe paths, operation permissions, schedule offsets, schema references and release compatibility."
+}

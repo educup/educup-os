@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { randomUUID } from "node:crypto";
-import { schema } from "@agenteschat/db";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { eq, schema } from "@agenteschat/db";
 import { studio } from "@agenteschat/engine";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -173,6 +174,101 @@ test("public MCP journey from a clean client to reviewed publication and approve
     expect(await team.call("list_requests", {})).toMatchObject({
       result: { items: [{ fields: { title: "Leave", days: 1 } }] },
     });
+    // The public, dependency-free clients hit the real routes through a loopback port.
+    // All grants, data and webhook signatures are made for this database and die with it.
+    const writer = await studio.createKey(db, owner, ORIGIN, {
+      appId,
+      kind: "personal",
+      name: "Example writer",
+      purpose: "business",
+      days: 1,
+      rights: ["run", "records"],
+    });
+    const expired = await studio.createKey(db, owner, ORIGIN, {
+      appId,
+      kind: "personal",
+      name: "Expired",
+      purpose: "business",
+      days: 1,
+      rights: ["run"],
+    });
+    await db
+      .update(schema.studioCredentials)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(schema.studioCredentials.id, expired.id));
+    const id = randomUUID(),
+      ts = String(Math.floor(Date.now() / 1000));
+    const signing = randomBytes(32);
+    const body = JSON.stringify({
+      version: 1,
+      type: "operation.committed",
+      orgId,
+      appId,
+      id,
+      data: { label: "Día libre" },
+    });
+    const signature = createHmac("sha256", signing)
+      .update(id + "." + ts + "." + body)
+      .digest("base64");
+    const listener = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: async (request) => {
+        if (request.method !== "POST" || new URL(request.url).pathname !== new URL(business).pathname)
+          return new Response(null, { status: 404 });
+        const headers = new Headers(request.headers);
+        headers.delete("host");
+        return t.app.request(business, { method: "POST", headers, body: await request.text() });
+      },
+    });
+    try {
+      const py = Bun.which("python3");
+      const examples = [[process.execPath, "client.ts"], ...(py ? [[py, "-B", "client.py"]] : [])];
+      for (const cmd of examples) {
+        const child = Bun.spawn(cmd, {
+          cwd: join(import.meta.dir, "../../../docs/workspace-apps/examples"),
+          env: {
+            PATH: process.env.PATH ?? "",
+            APPS_EXAMPLE_ENDPOINT: "http://127.0.0.1:" + listener.port + new URL(business).pathname,
+            APPS_EXAMPLE_WRITER: writer.token,
+            APPS_EXAMPLE_READER: service.token,
+            APPS_EXAMPLE_EXPIRED: expired.token,
+            APPS_EXAMPLE_SIGNED: JSON.stringify({
+              body,
+              secret: "whsec_" + signing.toString("base64"),
+              headers: { "webhook-id": id, "webhook-timestamp": ts, "webhook-signature": "v1," + signature },
+            }),
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+          timeout: 15000,
+        });
+        const [exit, out, err] = await Promise.all([
+          child.exited,
+          new Response(child.stdout).text(),
+          new Response(child.stderr).text(),
+        ]);
+        if (exit !== 0)
+          throw Error(
+            "Example " +
+              cmd.at(-1) +
+              " failed: " +
+              err
+                .replaceAll(writer.token, "[key]")
+                .replaceAll(service.token, "[key]")
+                .replaceAll(expired.token, "[key]")
+                .slice(-700),
+          );
+        expect(out).toContain("denied / expired / signature OK");
+      }
+      const rows = await studio.operationReceipts(db, owner, appId);
+      expect(rows.filter((row) => row.status === "approval")).toHaveLength(examples.length);
+      expect(await team.call("list_requests", {})).toMatchObject({
+        result: { items: [{ fields: { title: "Leave", days: 1 } }] },
+      });
+    } finally {
+      await listener.stop(true);
+    }
     await studio.revokeKey(db, owner, service.id);
     await expect(team.names()).rejects.toThrow();
     expect(await d.names()).toContain("apps_list");
