@@ -295,13 +295,14 @@ export async function lifecycle(db: Database, actor: Caller, input: z.infer<type
   return db.transaction(async (tx) => {
     const { a, d } = await editing(tx, actor, parsed);
     const state = parsed.state;
+    const currentState = d.state;
     if (state === "checkpoint") return save(tx, a, d, (await snapshot(tx, d, d.head)).files, "Save checkpoint");
     if (state === "submit" && d.state === "conflict")
       throw new ConflictError("Resolve the conflicts before submitting", "draft_conflict", { paths: d.conflicts });
     if (
-      (state === "submit" && d.state === "submitted") ||
-      (state === "resume" && d.state === "active") ||
-      (state === "suspend" && d.state === "sleeping")
+      (state === "submit" && currentState === "submitted") ||
+      (state === "resume" && currentState === "active") ||
+      (state === "suspend" && currentState === "sleeping")
     )
       return brief(d);
     if ((state === "resume" && d.state !== "sleeping") || (state === "withdraw" && d.state !== "submitted"))
