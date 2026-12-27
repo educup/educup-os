@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DELETE_BRANCHES_POINTER } from "@agenteschat/adapters/command-policy";
-import { OutputBuffer, runCommand, shellCommand } from "../../runner/exec";
+import { agentsGoLast, OutputBuffer, runCommand, shellCommand } from "../../runner/exec";
 import { windowsPython } from "../../runner/executors";
 import { handleRequest } from "../../runner/handlers";
 import { errorCode, gitRepo, hasGit, removeDirs, tempDir } from "./helpers";
@@ -360,3 +360,15 @@ test.skipIf(!posix || !hasGit)(
   },
   30_000,
 );
+
+test("a personal runner receives both output and exit for a short command", async () => {
+  agentsGoLast(true);
+  try {
+    const result = await runCommand({ command: "echo educup-command-ok", cwd: process.cwd(), timeoutSeconds: 5 });
+    expect(result.exitCode).toBe(0);
+    expect(result.timedOut).toBe(false);
+    expect(result.stdout.trim()).toBe("educup-command-ok");
+  } finally {
+    agentsGoLast(false);
+  }
+}, 10000);
