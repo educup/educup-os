@@ -7,7 +7,6 @@ import type { Widen } from "./widen";
  * no exclamation marks, buttons start with a verb, "agentes" in lower case.
  */
 export const en = {
-  configurationSources: "Configuration sources",
   moderation: {
     reportMessage: "Report message",
     reportUser: "Report person",
@@ -14091,6 +14090,7 @@ export const en = {
     },
   },
   skills: {
+    configurationSources: "Configuration sources",
     installStep: {
       fetching: "Downloading the skill…",
       reading: "Reading the files…",

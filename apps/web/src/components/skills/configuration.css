@@ -37,7 +37,8 @@
   user-select: text;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  background: var(--faint);
+  background: var(--surface-sunken);
+  color: var(--ink);
   border-radius: var(--radius-md);
 }
 .cfg-action {

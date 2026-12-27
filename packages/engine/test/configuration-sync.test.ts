@@ -1,15 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema } from "@agenteschat/db";
+import { deleteAccount, drainOutbox } from "../src";
 import {
   bindings,
   createConfigurationSource,
   issueConfigurationToken,
   listConfigurationSources,
+  managedConfigurationSource,
   objects,
   plans,
   publishedSource,
   resources,
-  sourceFor,
   sources,
   updateConfigurationSource,
 } from "../src/configuration/access";
@@ -32,10 +33,10 @@ let f: Fixture;
 afterEach(async () => {
   await f?.close();
 });
-async function fixture() {
+async function fixture(joined = false) {
   f = await setup();
   const db = f.db;
-  const who = { userId: f.owner.id, orgId: f.org.id };
+  const who = { userId: joined ? (await addMember(db, f.org.id, "member", "Author")).id : f.owner.id, orgId: f.org.id };
   const deps = { db, blobs: f.artifactDeps.blobs };
   const { id } = await createConfigurationSource(deps, who, { name: "Notebook" });
   const rotate = async (scopes: ConfigScope[] = [...configScopes]) => {
@@ -124,8 +125,10 @@ test("no token can change another owner's source, review, grant or affect a hidd
   const { db, id, who, deps, auth, plan, stage, apply, list, rotate } = await fixture();
   const other = { ...who, userId: (await addMember(db, who.orgId, "admin", "Someone")).id };
   expect((await listConfigurationSources(deps, other)).sources).toEqual([]);
-  await expect(sourceFor(db, other, id)).rejects.toMatchObject({ code: "not_found" });
-  await expect(sourceFor(db, { ...who, orgId: crypto.randomUUID() }, id)).rejects.toMatchObject({ code: "not_found" });
+  await expect(managedConfigurationSource(db, other, id)).rejects.toMatchObject({ code: "not_found" });
+  await expect(managedConfigurationSource(db, { ...who, orgId: crypto.randomUUID() }, id)).rejects.toMatchObject({
+    code: "not_found",
+  });
   await expect(publishedSource(db, crypto.randomUUID(), auth, [])).rejects.toMatchObject({
     code: "invalid_credential",
   });
@@ -234,4 +237,23 @@ test("collision, independent copy, explicit retirement, rollback and disconnect 
     enabled: true,
     tokenHash: null,
   });
+});
+
+test("leaving an account deletes the personal library and its staged and published bytes only", async () => {
+  const { db, plan, stage, apply, who, id } = await fixture(true);
+  const first = await plan(0, [text]);
+  await stage(first, guide);
+  await apply(first);
+  const pending = await plan(1, [template], "delta");
+  await stage(pending, skill);
+  const rows = await db.select().from(schema.configurationObjects);
+  expect(rows).toHaveLength(2);
+  expect(rows.every((r) => f.platformBlobs.objects.has(r.blobKey))).toBe(true);
+  const keep = "orgs/" + who.orgId + "/configuration/copies/" + crypto.randomUUID();
+  await f.platformBlobs.put(keep, Buffer.from("unrelated"), { contentType: "text/plain" });
+  await deleteAccount(db, who.userId);
+  await drainOutbox(db, f.handlers);
+  expect((await db.select().from(schema.configurationSources)).some((row) => row.id === id)).toBe(false);
+  expect(rows.some((r) => f.platformBlobs.objects.has(r.blobKey))).toBe(false);
+  expect(f.platformBlobs.objects.has(keep)).toBe(true);
 });

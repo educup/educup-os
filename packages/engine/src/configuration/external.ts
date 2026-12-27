@@ -15,7 +15,7 @@ import { bundleFile, policyForChannel, readBundle } from "./runtime";
 /** A wake is a reference, not a standing grant. Require the live principal and the human's
  * original, addressed message on every page. Only material explicitly released to this provider
  * is eligible. In v1 external clients cannot drive a person's computer or see pending previews. */
-async function eligible(deps: ConfigDeps, p: ExternalAgentPrincipal, wake: string) {
+async function eligibleExternalConfiguration(deps: ConfigDeps, p: ExternalAgentPrincipal, wake: string) {
   const { db } = deps;
   const missing = () => new NotFoundError();
   if (!p.scopes.includes("read") || !(await principalStillLive(db, p))) throw missing();
@@ -71,7 +71,7 @@ export async function externalConfiguration(
   op: "list_skills" | "get_agent_guidance" | "read_skill" | "read_skill_file",
   args: { wake_id: string; name?: string; path?: string; offset?: number },
 ) {
-  const rows = await eligible(deps, p, args.wake_id);
+  const rows = await eligibleExternalConfiguration(deps, p, args.wake_id);
   const skills = rows.filter((r) => r.resource.kind === "skill");
   const offset = args.offset ?? 0;
   if (op === "list_skills")
@@ -97,7 +97,7 @@ export async function externalConfiguration(
     sections.push(text);
     if (sections.reduce((sum, t) => sum + t.length, 0) > offset + 32000) break;
   }
-  const current = await eligible(deps, p, args.wake_id);
+  const current = await eligibleExternalConfiguration(deps, p, args.wake_id);
   if (
     !selected.every((item) =>
       current.some((r) => r.resource.id === item.resource.id && r.resource.version === item.resource.version),

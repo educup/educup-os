@@ -1386,6 +1386,14 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     [USER_FILES_PURGE_JOB]: async (job) => {
       if (!deps.storage) throw new PermanentJobError("no storage configured");
+      if (job.payload.configurationFiles !== undefined) {
+        await (await import("./configuration/removal")).purgeConfigurationFiles(
+          deps.storage,
+          orgOf(job),
+          job.payload.configurationFiles,
+        );
+        return;
+      }
       await purgeUserFiles(deps.storage, String(job.payload.userId));
     },
     // The files an agent's look no longer names (ADR 0282): the image it replaced or removed, a deleted agent's.

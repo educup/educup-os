@@ -51,6 +51,7 @@ const READ = [
   "list_routines",
   "list_tasks",
   "load_skill",
+  "ask_configuration_read",
   "notebook_read",
   "pass",
   "product_help",

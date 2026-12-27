@@ -2179,6 +2179,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     return budget > 0 ? Math.round((spent / budget) * 1000) / 10 : 0;
   };
   return {
+    configuration: async () => ({ sources: [], available: true, canManageWorkspace: false }) as never,
     moderation: {
       report: async () => {},
       blocks: async () => [],

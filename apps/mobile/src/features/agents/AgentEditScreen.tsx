@@ -392,8 +392,8 @@ export function AgentEditScreen({ id }: { id: string }) {
           <Gap />
           <GroupedList>
             <GroupedRow
-              label={t("configurationSources")}
-              icon="settings"
+              label={t("skills.configurationSources")}
+              icon="book"
               chevron
               onPress={() => router.push({ pathname: "/settings/skills", params: { configurationAgent: id } })}
             />

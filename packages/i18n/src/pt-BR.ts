@@ -7,7 +7,6 @@ import type { LocaleStrings } from "./plurals";
  * no exclamation marks, buttons start with a verb, "agentes" in lower case.
  */
 export const ptBR = {
-  configurationSources: "Fontes de configuração",
   moderation: {
     reportMessage: "Denunciar mensagem",
     reportUser: "Denunciar pessoa",
@@ -13612,6 +13611,7 @@ export const ptBR = {
     },
   },
   skills: {
+    configurationSources: "Fontes de configuração",
     installStep: { fetching: "Baixando a skill…", reading: "Lendo os arquivos…", saving: "Salvando na biblioteca…" },
     title: "Skills",
     install: "Instalar skill",

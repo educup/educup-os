@@ -4,6 +4,7 @@ import { anchorsOfRun } from "../personal-agents/consultation-audience";
 import { audienceOfAnchors } from "../personal-agents/reach";
 import { type SharingSource, sharingDestination, sharingRules } from "../personal-agents/sharing";
 import { absorbPrivate, sourceCall } from "../personal-agents/sharing-origin";
+import { SANDBOX_SCOPE } from "../sandbox-scope";
 import { markSkillsRead, ownerSkillsFit } from "../skills";
 import { freshGrantedKeys, isAllowed, toolAccess } from "../tools/scopes";
 import { vaultPersonOfRun } from "../vault/access";
@@ -18,6 +19,7 @@ import {
 } from "./access";
 import { availability, type Bound, boundAgent, boundResources, liveCapabilities } from "./bindings";
 import { type ConfigPackage, packageContents, readPackage, semanticHash } from "./contract";
+import type { LocalTool } from "./local";
 import { readObject } from "./uploads";
 
 export type Invocation = { orgId: string; agentId: string; runId: string; machineId?: string | null };
@@ -70,7 +72,7 @@ export async function deliveryPolicy(
   )
     return "private";
   const all = await boundResources(db, agent);
-  if (availability(item, await liveCapabilities(db, agent, all)) !== "available") return "private";
+  if (availability(item, await liveCapabilities(db, agent, all), true) !== "available") return "private";
   return policyForChannel(limitsOf(item, record.tool), run.channelId);
 }
 export async function readBundle(deps: ConfigDeps, item: Bound): Promise<ConfigPackage> {
@@ -94,6 +96,7 @@ export interface Authorized {
   item: Bound;
   shared: boolean;
   run: Invocation;
+  discovered?: LocalTool[];
 }
 export async function authorized(
   deps: ConfigDeps,
@@ -103,6 +106,7 @@ export async function authorized(
     name?: string;
     granted?: ReadonlySet<string>;
     tool?: string;
+    askRead?: boolean;
   } = {},
 ): Promise<Authorized[]> {
   if (!run.runId || deps.enabled === false || process.env.EDUCUP_CONFIGURATION_SOURCES === "off") return [];
@@ -147,18 +151,6 @@ export async function authorized(
   const actor = (await vaultPersonOfRun(db, run)).personId;
   if (!actor || actor !== request.author) return [];
   await activeMember(db, { orgId, userId: actor });
-  const all = await boundResources(db, agent);
-  const rows = all.filter(
-    ({ resource }) =>
-      (!options.kind || resource.kind === options.kind) && (!options.name || resource.name === options.name),
-  );
-  if (!rows.length) return [];
-  const permissions = await freshGrantedKeys(db, orgId, agentId);
-  const verified = await liveCapabilities(db, agent, all, options.granted, run.machineId);
-  const cli = await (await import("./local"))
-    .probeCommands(db, agent, all, deps.hub, run.machineId)
-    .catch(() => undefined);
-  if (cli) verified.capabilities.cli = cli;
   const owned = agent.scope === "personal" && agent.ownerUserId === actor;
   const readers = owned ? await audienceOfAnchors(db, orgId, await anchorsOfRun(db, orgId, runId)) : [];
   const privateAudience = readers.length > 0 && readers.every((id) => id === actor);
@@ -169,12 +161,11 @@ export async function authorized(
     request.mentions?.includes(agentId) &&
     !(await threadIsConfidential(db, orgId, request.thread));
   const rules = shared ? await sharingRules(db, run) : null;
-  const allowed: Authorized[] = [];
-  for (const item of rows) {
-    const { resource, source } = item;
-    if (availability(item, verified) !== "available") continue;
-    const name = options.tool ?? "load_skill";
-    if (resource.kind !== "mcp-server" && !isAllowed(toolAccess(permissions, { name, scope: "skills:read" }))) continue;
+  const permissions = await freshGrantedKeys(db, orgId, agentId);
+  const all: Bound[] = [];
+  const discovered = new Map<string, LocalTool[]>();
+  for (const item of await boundResources(db, agent)) {
+    const { source, resource, choice } = item;
     if (source.scope === "personal") {
       if (!owned || source.ownerUserId !== actor) continue;
       if (privateAudience) {
@@ -186,7 +177,54 @@ export async function authorized(
       )
         continue;
     }
-    allowed.push({ run, item, shared: shared && source.scope === "personal" });
+    if (resource.kind === "mcp-server" && choice.machineId) {
+      if (!isAllowed(toolAccess(permissions, { name: "run_code", scope: SANDBOX_SCOPE }))) continue;
+      const entries = Object.entries(choice.tools ?? {}).filter(
+        ([name, t]) =>
+          t.mode !== "disabled" &&
+          (!shared ||
+            (!!rules &&
+              policyForChannel(limitsOf(item, name), request.channel) !== "private" &&
+              sharingDestination(rules, [pathOf(item, name)], request.channel) !== "private")),
+      );
+      if (!entries.length) continue;
+      const { verifyLocalDefinitions } = await import("./local");
+      const tools = await verifyLocalDefinitions(deps, agent, run, item).catch(() => []);
+      const allowed = tools.filter((t) => entries.some(([name]) => t.name === name));
+      if (!allowed.length) continue;
+      discovered.set(resource.id, allowed);
+      all.push({
+        ...item,
+        choice: {
+          ...choice,
+          tools: Object.fromEntries(entries.filter(([key]) => allowed.some((tool) => tool.name === key))),
+        },
+      });
+    } else all.push(item);
+  }
+  const rows = all.filter(
+    ({ resource }) =>
+      (!options.kind || resource.kind === options.kind) && (!options.name || resource.name === options.name),
+  );
+  if (!rows.length) return [];
+  const verified = await liveCapabilities(db, agent, all, options.granted, run.machineId);
+  const cli = await (await import("./local"))
+    .probeCommands(db, agent, all, deps.hub, run.machineId)
+    .catch(() => undefined);
+  if (cli) verified.capabilities.cli = cli;
+  const allowed: Authorized[] = [];
+  for (const item of rows) {
+    const { resource, source } = item;
+    if (options.askRead && (resource.kind === "mcp-server" || item.choice.mode !== "ask")) continue;
+    if (availability(item, verified, options.askRead) !== "available") continue;
+    const name = options.tool ?? "load_skill";
+    if (resource.kind !== "mcp-server" && !isAllowed(toolAccess(permissions, { name, scope: "skills:read" }))) continue;
+    allowed.push({
+      run,
+      item,
+      shared: !!shared && source.scope === "personal",
+      discovered: discovered.get(resource.id),
+    });
   }
   return allowed;
 }

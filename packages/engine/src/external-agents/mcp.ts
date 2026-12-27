@@ -290,7 +290,7 @@ export function buildExternalAgentMcpServer(deps: ExternalMcpDeps, p: ExternalAg
     const configured = { db: deps.db, blobs: deps.blobs };
     const page = { wake_id, offset: z.int().min(0).max(32_000_000).optional() };
     const read = { ...page, name: z.string().min(1).max(128) };
-    const external = (
+    const readReleasedConfiguration = (
       name: "get_agent_guidance" | "list_skills" | "read_skill" | "read_skill_file",
       args: { wake_id: string; name?: string; path?: string; offset?: number },
     ) => import("../configuration/external").then((c) => c.externalConfiguration(configured, p, name, args));
@@ -303,7 +303,7 @@ export function buildExternalAgentMcpServer(deps: ExternalMcpDeps, p: ExternalAg
         input: z.strictObject(page),
         readOnly: true,
       },
-      (args) => external("get_agent_guidance", args),
+      (args) => readReleasedConfiguration("get_agent_guidance", args),
     );
     tool(
       "list_skills",
@@ -313,7 +313,7 @@ export function buildExternalAgentMcpServer(deps: ExternalMcpDeps, p: ExternalAg
         input: z.strictObject(page),
         readOnly: true,
       },
-      (args) => external("list_skills", args),
+      (args) => readReleasedConfiguration("list_skills", args),
     );
     tool(
       "read_skill",
@@ -323,7 +323,7 @@ export function buildExternalAgentMcpServer(deps: ExternalMcpDeps, p: ExternalAg
         input: z.strictObject(read),
         readOnly: true,
       },
-      (args) => external("read_skill", args),
+      (args) => readReleasedConfiguration("read_skill", args),
     );
     tool(
       "read_skill_file",
@@ -333,7 +333,7 @@ export function buildExternalAgentMcpServer(deps: ExternalMcpDeps, p: ExternalAg
         input: z.strictObject({ ...read, path: z.string().min(1).max(512) }),
         readOnly: true,
       },
-      (args) => external("read_skill_file", args),
+      (args) => readReleasedConfiguration("read_skill_file", args),
     );
   }
   if (p.hubEnabled && !p.t3) {

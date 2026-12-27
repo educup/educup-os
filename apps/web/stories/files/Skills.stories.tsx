@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { ADA_ID, ORG_ID } from "../../test/fake-api";
+import { fakeConfiguration } from "../../test/fakes/configuration";
 import { dialogOpen, openMenu, press } from "../plays";
 import { filesScreen as screen } from "./page";
 
@@ -11,6 +12,7 @@ const meta = {
       route: "/org/$orgId/skills/",
       files: [
         "components/skills/SkillsPage.tsx",
+        "components/skills/ConfigurationDialog.tsx",
         "components/skills/SkillAgentsDialog.tsx",
         "components/skills/SkillPage.tsx",
         "components/skills/TeachSkillDialog.tsx",
@@ -112,5 +114,18 @@ export const DetailAgents: StoryObj = screen(skills, {
     await page().findByText("How to do it", {}, { timeout: 5000 });
     await press("Teach another agent");
     await dialogOpen();
+  },
+});
+
+/** Open a private publisher without starting a connection or reading files ahead of time. */
+export const ConfigurationSources: StoryObj = screen(skills, {
+  prepare: (api) => {
+    api.configuration = fakeConfiguration(ADA_ID).configuration;
+  },
+  play: async () => {
+    await press("Configuration sources", "button");
+    await dialogOpen();
+    await press(/Editorial/, "button");
+    await page().findByText("Last successful sync", {}, { timeout: 5000 });
   },
 });

@@ -6,13 +6,13 @@ import {
 } from "@agenteschat/client/lib/configuration-editor";
 import { sourceText } from "@agenteschat/client/lib/configuration-words";
 import { errorText } from "@agenteschat/client/lib/errors";
-import * as WebBrowser from "expo-web-browser";
+
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { Button, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, Text } from "@/ui";
 import { LabeledInput } from "@/ui/LabeledInput";
-import { APP_RETURN_URL } from "../connectors/logic";
+import { useConnectActions } from "../connectors/connect";
 import { copyText } from "../shared/parts";
 import { Gap, SettingsPage } from "./parts";
 
@@ -92,6 +92,7 @@ export function ConfigurationScreen({
 }) {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
+  const { signInWith } = useConnectActions();
   const label = sourceText(i18n.language);
   const m = useConfigurationEditor({
     orgId,
@@ -102,13 +103,16 @@ export function ConfigurationScreen({
     copy: async (value) => {
       if (!(await copyText(value, { sensitive: true }))) throw new Error();
     },
-    open: async (url) => {
-      await WebBrowser.openAuthSessionAsync(url, APP_RETURN_URL);
+    client: "mobile",
+    open: async (url, name) => {
+      const result = await signInWith(url, name, {});
+      if (result.kind === "failed") throw result.error ?? new Error();
+      return result.kind === "done" ? "returned" : "closed";
     },
   });
   return (
     <SettingsPage
-      title={t("configurationSources")}
+      title={t("skills.configurationSources")}
       subtitle={m.header}
       keyboard
       onRefresh={async () => {

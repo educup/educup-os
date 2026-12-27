@@ -23,6 +23,7 @@ export interface ConfigDeps {
   blobs: BlobStoreResolver;
   enabled?: boolean;
   hub?: import("../machine-hub").MachineCaller;
+  observe?: (counts: { conflicts?: number; changes?: number; stagedBytes?: number; unavailable?: number }) => void;
 }
 export type Principal = { orgId: string; userId: string };
 export type Publisher = { token: string };
@@ -76,7 +77,13 @@ export async function activeMember(db: Executor, who: Principal) {
   if (!member || !can(member, "read") || workRefusal(member.standing)) throw unavailable();
   return member;
 }
-export async function sourceFor(db: Executor, who: Principal, id: string, lock = false, history = false) {
+export async function managedConfigurationSource(
+  db: Executor,
+  who: Principal,
+  id: string,
+  lock = false,
+  history = false,
+) {
   if (!z.uuid().safeParse(id).success) throw unavailable();
   const member = await activeMember(db, who);
   const query = db
@@ -219,7 +226,7 @@ export async function listConfigurationSources(deps: ConfigDeps, who: Principal)
 export async function updateConfigurationSource(deps: ConfigDeps, who: Principal, id: string, raw: unknown) {
   const data = validate(updateSourceInput, raw);
   return deps.db.transaction(async (tx) => {
-    const s = await sourceFor(tx, who, id, true);
+    const s = await managedConfigurationSource(tx, who, id, true);
     const [changed] = await tx
       .update(sources)
       .set({ ...data, updatedAt: new Date() })
@@ -236,7 +243,7 @@ export async function issueConfigurationToken(deps: ConfigDeps, who: Principal, 
   const data = raw === null ? null : validate(issueTokenInput, raw);
   if (data) configEnabled(deps);
   return deps.db.transaction(async (tx) => {
-    const s = await sourceFor(tx, who, id, true);
+    const s = await managedConfigurationSource(tx, who, id, true);
     if (s.kind !== "push") throw denied();
     const token = data ? "ecs_" + randomToken(32) : null;
     const validUntil = data ? new Date(Date.now() + data.days * 86400_000) : null;

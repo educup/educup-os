@@ -4,6 +4,7 @@ import {
   auditSource,
   type ConfigDeps,
   configEnabled,
+  managedConfigurationSource,
   objects,
   type Principal,
   type Publisher,
@@ -13,13 +14,12 @@ import {
   resources,
   revisions,
   type Source,
-  sourceFor,
   summary,
   unavailable,
   validate,
 } from "./access";
 import { type ConfigManifest, configKinds, readPackage, resourceKey, type SourceResource } from "./contract";
-import { compareManifest, currentCatalog, identity, live, planView, readPlan } from "./plan";
+import { compareManifest, currentCatalog, identity, live, planView, readConfigurationPlan } from "./plan";
 import { readObject } from "./uploads";
 
 export function publicItem(r: Resource) {
@@ -160,8 +160,8 @@ async function detail(deps: ConfigDeps, s: Source, spec: SourceResource) {
   };
 }
 export async function inspectPlan(deps: ConfigDeps, who: Principal, id: string, planId: string, key?: string) {
-  const s = await sourceFor(deps.db, who, id);
-  const plan = await readPlan(deps.db, s, planId);
+  const s = await managedConfigurationSource(deps.db, who, id);
+  const plan = await readConfigurationPlan(deps.db, s, planId);
   const manifest = plan.manifest as ConfigManifest;
   const all = await currentCatalog(deps.db, s);
   if (key) {
@@ -178,8 +178,8 @@ export async function inspectPlan(deps: ConfigDeps, who: Principal, id: string, 
 }
 export async function declinePlan(deps: ConfigDeps, who: Principal, id: string, planId: string) {
   return deps.db.transaction(async (tx) => {
-    const s = await sourceFor(tx, who, id, true);
-    const plan = await readPlan(tx, s, planId);
+    const s = await managedConfigurationSource(tx, who, id, true);
+    const plan = await readConfigurationPlan(tx, s, planId);
     await tx.delete(plans).where(eq(plans.id, plan.id));
     await auditSource(tx, s, who, "declined", { plan: plan.id });
     return { declined: true };

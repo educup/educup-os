@@ -12,9 +12,9 @@ import {
   type ConfigDeps,
   configEnabled,
   denied,
+  managedConfigurationSource,
   type Principal,
   resources,
-  sourceFor,
   stale,
   unavailable,
   validate,
@@ -30,13 +30,14 @@ export type VaultLink = {
   actorId: string;
 };
 const { vaultItems } = schema;
-const connect = z.strictObject({
+export const configurationConnectInput = z.strictObject({
   baseRevision: z.int().nonnegative(),
   resourceId: z.uuid(),
   endpoint: configId,
   url: z.string().url(),
   confirm: z.literal(true),
   vaultReference: configId.optional(),
+  client: z.enum(["mobile", "desktop", "web"]).default("web"),
 });
 export async function connectConfiguration(
   deps: ConfigDeps,
@@ -46,8 +47,8 @@ export async function connectConfiguration(
   raw: unknown,
 ) {
   configEnabled(deps);
-  const data = validate(connect, raw);
-  const source = await sourceFor(deps.db, who, id);
+  const data = validate(configurationConnectInput, raw);
+  const source = await managedConfigurationSource(deps.db, who, id);
   if (source.revision !== data.baseRevision || !source.enabled) throw stale();
   const [row] = await deps.db
     .select()
@@ -107,6 +108,10 @@ export async function connectConfiguration(
     serverUrl: target.url,
     personal: source.scope === "personal",
     initialAgentIds: [],
+    returnTo:
+      data.client === "mobile"
+        ? "app:connectors"
+        : (data.client === "desktop" ? "desktop:" : "") + "/org/" + who.orgId + "/settings/connectors",
     ...(vaultLink ? { configurationVault: vaultLink } : {}),
   });
   await auditSource(deps.db, source, who, "connection_started", {
@@ -125,7 +130,7 @@ export async function configurationHeaders(
 ): Promise<Record<string, string>> {
   if (process.env.EDUCUP_CONFIGURATION_SOURCES === "off" || c.revokedAt || c.status !== "active") throw denied();
   const who = { orgId: c.orgId, userId: link.actorId };
-  const s = await sourceFor(deps.db, who, link.sourceId);
+  const s = await managedConfigurationSource(deps.db, who, link.sourceId);
   if (
     !s.enabled ||
     s.ownerUserId !== c.ownerUserId ||

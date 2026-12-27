@@ -218,7 +218,7 @@ export function SkillsScreen({ configurationAgent }: { configurationAgent?: stri
         </View>
       ) : null}
       <GroupedList>
-        <GroupedRow label={t("configurationSources")} icon="settings" chevron onPress={() => setShowSources(true)} />
+        <GroupedRow label={t("skills.configurationSources")} icon="book" chevron onPress={() => setShowSources(true)} />
       </GroupedList>
       <Gap />
       {/* Why there is nothing to do here, in the footer's column under it (an icon's note started elsewhere). */}

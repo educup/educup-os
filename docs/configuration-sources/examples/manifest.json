@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "mode": "delta",
+  "revision": "weekly-1",
+  "baseRevision": 0,
+  "resources": [
+    {
+      "kind": "skill",
+      "id": "weekly-notes",
+      "digest": "sha256:54c275a328929db3e2cacc469712504a473253d7a8ffd80132d3755a8dcaf7f1",
+      "execution": "any"
+    }
+  ]
+}

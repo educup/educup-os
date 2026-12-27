@@ -214,7 +214,7 @@ export const planQuery = (db: Executor, s: Source, id: string) =>
     .select()
     .from(plans)
     .where(and(eq(plans.sourceId, s.id), eq(plans.orgId, s.orgId), eq(plans.id, id)));
-export async function readPlan(db: Executor, s: Source, id: string, replay = false) {
+export async function readConfigurationPlan(db: Executor, s: Source, id: string, replay = false) {
   if (!z.uuid().safeParse(id).success) throw unavailable();
   const [p] = await planQuery(db, s, id);
   if (!p || p.tokenVersion !== s.tokenVersion) throw unavailable();
@@ -273,6 +273,10 @@ export async function planConfiguration(deps: ConfigDeps, id: string, auth: Publ
         .update(objects)
         .set({ expiresAt })
         .where(and(eq(objects.sourceId, id), inArray(objects.digest, staged), gt(objects.expiresAt, new Date())));
+    deps.observe?.({
+      conflicts: diff.conflicts.length,
+      changes: diff.creates.length + diff.updates.length + diff.retirements.length,
+    });
     return planView(p, diff);
   });
 }

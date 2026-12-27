@@ -1,0 +1,1 @@
+{"files":[{"path":"SKILL.md","content":"---\nname: weekly-notes\ndescription: Group weekly notes by topic and show open questions.\n---\n\nUse only the notes supplied in the current request. Follow references/format.md.\n"},{"path":"references/format.md","content":"Use two sections. List decisions first, then open questions.\n"}]}

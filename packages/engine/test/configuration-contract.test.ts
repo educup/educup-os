@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
+import { contracts, directory } from "../scripts/configuration-contract";
 import {
   compatibility,
   configManifest,
   configPackage,
   decodeBase64,
+  hashBytes,
   packageContents,
   parseManifest,
   readPackage,
@@ -148,4 +150,18 @@ describe("configuration sources v1", () => {
       ),
     ).toBe("available");
   });
+});
+
+test("every checked-in schema matches the live validator and the runnable package", async () => {
+  const generated = contracts();
+  for (const [name, shape] of Object.entries(generated))
+    expect(await Bun.file(directory + "/" + name).json()).toEqual(shape);
+  const sample = await Bun.file(directory + "/examples/skill.bundle").bytes();
+  const manifest = parseManifest(await Bun.file(directory + "/examples/manifest.json").json());
+  expect(manifest.resources[0]).toMatchObject({ digest: hashBytes(sample) });
+  expect(packageContents(readPackage(sample), "skill").name).toBe("weekly-notes");
+  const paths = generated["openapi.json"].paths;
+  expect(Object.values(paths).flatMap((o) => Object.keys(o))).toHaveLength(26);
+  expect(paths["/{id}/apply"]?.post).toMatchObject({ security: [{ Publisher: [] }] });
+  expect(paths["/{id}/review"]?.post).toMatchObject({ security: [{ OwnerSession: [] }] });
 });

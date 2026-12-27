@@ -10,8 +10,8 @@ export function ConfigurationLauncher({ agentId }: { agentId?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" icon="settings" onClick={() => setOpen(true)}>
-        {t("configurationSources")}
+      <Button icon="settings" onClick={() => setOpen(true)}>
+        {t("skills.configurationSources")}
       </Button>
       {open && (
         <Suspense fallback={<LoadingList count={1} avatar={false} />}>

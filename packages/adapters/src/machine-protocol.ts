@@ -972,22 +972,22 @@ export const HELD_TURN_PROTOCOL = 93;
 export const PERSON_APPS_PROTOCOL = 94;
 /** Configuration sources v1. A server definition arrives only after review. All environment
  * references are resolved by the selected personal runner. No secret field exists in either direction. */
-export const CONFIGURATION_PROTOCOL=128;
+export const CONFIGURATION_PROTOCOL = 128;
 export interface ConfigurationServer {
- command:string;
- args?:string[];
- platforms:string[];
- environment?:Record<string,{source:"local-environment";name:string}>;
+  command: string;
+  args?: string[];
+  platforms: string[];
+  environment?: Record<string, { source: "local-environment"; name: string }>;
 }
-export type ConfigurationCommand=
- | {action:"check";commands:string[]}
- | {action:"list";server:ConfigurationServer}
- | {action:"call";server:ConfigurationServer;tool:string;input:Record<string,unknown>;digest:string};
-export interface ConfigurationReply{
- commands?:string[];
- tools?:Array<{name:string;description:string;inputSchema:Record<string,unknown>;digest:string}>;
- text?:string;
- isError?:boolean;
+export type ConfigurationCommand =
+  | { action: "check"; commands: string[] }
+  | { action: "list"; server: ConfigurationServer }
+  | { action: "call"; server: ConfigurationServer; tool: string; input: Record<string, unknown>; digest: string };
+export interface ConfigurationReply {
+  commands?: string[];
+  tools?: Array<{ name: string; description: string; inputSchema: Record<string, unknown>; digest: string }>;
+  text?: string;
+  isError?: boolean;
 }
 
 /**
@@ -4533,7 +4533,7 @@ export type MachineRequest = (
   /** Protocol 25: the text on the agent's screen, read on the computer. */
   | { op: "desktop.text" }
   /** `PERSON_APPS_PROTOCOL`: one `agent-desktop` command on the person's apps; `text` goes in on its stdin. */
-  | { op: "configuration.mcp"; request:ConfigurationCommand }
+  | { op: "configuration.mcp"; request: ConfigurationCommand }
   | { op: "apps.run"; command: AppsCommand; args: string[]; text?: string }
   /** Protocol 45: a one-use key the request's agent's Vault values are sealed to (ADR 0144). */
   | { op: "vault.key" }

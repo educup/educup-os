@@ -82,7 +82,21 @@ export async function registeredPersonalSurfaces(): Promise<RegisteredSurface[]>
         json: { name: "Inventory external", handle: "inventory-external" },
       });
       if (!external.ok) throw new Error(`Inventory external agent: ${external.status}`);
-      const { token } = (await external.json()) as { token: string };
+      const { token, externalAgent } = (await external.json()) as {
+        token: string;
+        externalAgent: { agent: { id: string } };
+      };
+      // The optional registry is visible on an explicitly configured external agent. Its empty
+      // binding enables discovery without making any resource available to this provider.
+      const configPath = org + "/configuration-sources";
+      const source = await b(configPath, { json: { name: "Inventory configuration", scope: "workspace" } });
+      if (!source.ok) throw new Error("Inventory source: " + source.status);
+      const { id } = (await source.json()) as { id: string };
+      const binding = await b(configPath + "/" + id + "/agents/" + externalAgent.agent.id, {
+        method: "PUT",
+        json: { baseRevision: 0, preferences: {} },
+      });
+      if (!binding.ok) throw new Error("Inventory agent: " + binding.status);
       toolLists.push(registeredTools(t, token, "external-agent"));
     }
 

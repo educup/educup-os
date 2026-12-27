@@ -10,6 +10,7 @@ import {
   collision,
   configEnabled,
   createSourceRow,
+  managedConfigurationSource,
   objects,
   type Principal,
   type Publisher,
@@ -19,7 +20,6 @@ import {
   resources,
   revisions,
   type Source,
-  sourceFor,
   sourceName,
   sources,
   stale,
@@ -47,12 +47,12 @@ import {
   identity,
   live,
   planView,
-  readPlan,
+  readConfigurationPlan,
   requireComplete,
 } from "./plan";
 import { bundleMetadata, markUnreferenced, readObject } from "./uploads";
 
-const reviewInput = z.strictObject({ planId: z.uuid(), manifestDigest: applyInput.shape.manifestDigest });
+export const reviewInput = z.strictObject({ planId: z.uuid(), manifestDigest: applyInput.shape.manifestDigest });
 const base = z.number().int().nonnegative();
 export const rollbackInput = z.strictObject({
   baseRevision: base,
@@ -98,8 +98,8 @@ export async function reviewConfiguration(deps: ConfigDeps, who: Principal, id: 
   configEnabled(deps);
   const request = validate(reviewInput, raw);
   return deps.db.transaction(async (tx) => {
-    const s = await sourceFor(tx, who, id, true);
-    const p = await readPlan(tx, s, request.planId);
+    const s = await managedConfigurationSource(tx, who, id, true);
+    const p = await readConfigurationPlan(tx, s, request.planId);
     if (!s.enabled || p.manifestDigest !== request.manifestDigest) throw stale();
     const m = parseManifest(p.manifest);
     const { diff } = await compareManifest(tx, s, m, await currentCatalog(tx, s));
@@ -210,7 +210,7 @@ export async function applyConfiguration(
       key,
     ),
   );
-  const previous = await readPlan(deps.db, s, request.planId, true);
+  const previous = await readConfigurationPlan(deps.db, s, request.planId, true);
   if (request.manifestDigest !== previous.manifestDigest || request.baseRevision !== previous.baseRevision)
     throw stale();
   if (previous.appliedRevision === null) {
@@ -221,7 +221,7 @@ export async function applyConfiguration(
   }
   return deps.db.transaction(async (tx) => {
     const current = await publishedSource(tx, id, auth, ["sync"], true);
-    const p = await readPlan(tx, current, request.planId, true);
+    const p = await readConfigurationPlan(tx, current, request.planId, true);
     if (p.appliedRevision !== null) {
       if (p.idempotencyHash !== retry) throw stale();
       return { revision: p.appliedRevision, status: p.appliedRevision === p.baseRevision ? "unchanged" : "applied" };
@@ -241,7 +241,7 @@ export async function applyConfiguration(
     if (comparison.diff.requiredApprovals.length) {
       if (!p.approvedBy || !p.approvedAt)
         throw new ConfigError("approval_required", "Review the plan in Configuration sources.", 409);
-      await sourceFor(tx, { orgId: current.orgId, userId: p.approvedBy }, id);
+      await managedConfigurationSource(tx, { orgId: current.orgId, userId: p.approvedBy }, id);
     }
     const result = await commitCatalog(tx, current, m, all, comparison, null, "applied");
     await tx
@@ -262,7 +262,7 @@ export async function getConfigurationRevision(deps: ConfigDeps, s: Source, revi
 export async function rollbackConfiguration(deps: ConfigDeps, who: Principal, id: string, raw: unknown) {
   configEnabled(deps);
   const { baseRevision, revision } = validate(rollbackInput, raw);
-  const source = await sourceFor(deps.db, who, id);
+  const source = await managedConfigurationSource(deps.db, who, id);
   if (source.revision !== baseRevision) throw stale();
   const old = await getConfigurationRevision(deps, source, revision);
   const m = parseManifest({
@@ -274,7 +274,7 @@ export async function rollbackConfiguration(deps: ConfigDeps, who: Principal, id
   });
   await checkPackageSet(deps, source, m);
   return deps.db.transaction(async (tx) => {
-    const s = await sourceFor(tx, who, id, true);
+    const s = await managedConfigurationSource(tx, who, id, true);
     if (s.revision !== baseRevision) throw stale();
     await lockCatalog(tx, s);
     const all = await currentCatalog(tx, s);
@@ -282,7 +282,7 @@ export async function rollbackConfiguration(deps: ConfigDeps, who: Principal, id
   });
 }
 export async function disconnectPreview(deps: ConfigDeps, who: Principal, id: string) {
-  const s = await sourceFor(deps.db, who, id);
+  const s = await managedConfigurationSource(deps.db, who, id);
   const rows = await deps.db.select({ agentId: bindings.agentId }).from(bindings).where(eq(bindings.sourceId, id));
   return {
     revision: s.revision,
@@ -293,7 +293,7 @@ export async function disconnectPreview(deps: ConfigDeps, who: Principal, id: st
 export async function disconnectConfiguration(deps: ConfigDeps, who: Principal, id: string, raw: unknown) {
   const { baseRevision } = validate(disconnectInput, raw);
   return deps.db.transaction(async (tx) => {
-    const s = await sourceFor(tx, who, id, true);
+    const s = await managedConfigurationSource(tx, who, id, true);
     if (s.revision !== baseRevision) throw stale();
     const now = new Date();
     await tx.delete(bindings).where(eq(bindings.sourceId, id));
@@ -330,7 +330,7 @@ export async function disconnectConfiguration(deps: ConfigDeps, who: Principal, 
 export async function copyConfiguration(deps: ConfigDeps, who: Principal, id: string, raw: unknown) {
   configEnabled(deps);
   const { baseRevision, resourceId, name } = validate(copyInput, raw);
-  const s = await sourceFor(deps.db, who, id);
+  const s = await managedConfigurationSource(deps.db, who, id);
   if (s.revision !== baseRevision) throw stale();
   const [original] = await deps.db
     .select()
@@ -360,7 +360,7 @@ export async function copyConfiguration(deps: ConfigDeps, who: Principal, id: st
   }
   try {
     return await deps.db.transaction(async (tx) => {
-      const source = await sourceFor(tx, who, id, true);
+      const source = await managedConfigurationSource(tx, who, id, true);
       if (source.revision !== baseRevision) throw stale();
       await lockCatalog(tx, source);
       const copy = await createSourceRow(tx, who, name, s.scope, "copy");
@@ -386,7 +386,7 @@ export async function copyConfiguration(deps: ConfigDeps, who: Principal, id: st
 }
 
 // Only the owner edits a detached copy. Preserve attachments and stable identities across revisions.
-const editCopy = z.strictObject({
+export const editCopy = z.strictObject({
   baseRevision: base,
   confirm: z.literal(true),
   content: z.string().min(1).max(configLimits.file),
@@ -394,7 +394,7 @@ const editCopy = z.strictObject({
 export async function editConfigurationCopy(deps: ConfigDeps, who: Principal, id: string, raw: unknown) {
   configEnabled(deps);
   const { baseRevision, content } = validate(editCopy, raw);
-  const s = await sourceFor(deps.db, who, id);
+  const s = await managedConfigurationSource(deps.db, who, id);
   if (s.kind !== "copy") throw unavailable();
   if (s.revision !== baseRevision) throw stale();
   const [row] = live(await currentCatalog(deps.db, s));
@@ -441,7 +441,7 @@ export async function editConfigurationCopy(deps: ConfigDeps, who: Principal, id
   let keep = false;
   try {
     return await deps.db.transaction(async (tx) => {
-      const source = await sourceFor(tx, who, id, true);
+      const source = await managedConfigurationSource(tx, who, id, true);
       if (source.revision !== baseRevision || source.kind !== "copy") throw stale();
       await lockCatalog(tx, source);
       if (bytes && metadata && storage && definition.kind !== "mcp-server") {

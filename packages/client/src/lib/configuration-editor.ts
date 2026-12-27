@@ -145,7 +145,8 @@ type Options = {
   scope?: SourceScope;
   advanced?: boolean;
   copy: (value: string) => Promise<unknown>;
-  open: (url: string) => Promise<unknown>;
+  client: "mobile" | "desktop" | "web";
+  open: (url: string, name: string) => Promise<"returned" | "leaving" | "closed">;
   error: (error: unknown) => string;
 };
 type Request = ReturnType<typeof useApi>["configuration"];
@@ -850,6 +851,10 @@ export function useConfigurationEditor(options: Options) {
                   () =>
                     void run(async () => {
                       const data = await post<{ tools: Tool[] }>(["agents", agent, "discover", rid], {});
+                      const updated = await request<Binding>(orgId, [id, "agents", agent]);
+                      if (updated.revision !== a.revision) throw new Error("stale_revision");
+                      setView({ ...view, binding: updated });
+                      setPrefs(updated.preferences);
                       setTools(data.tools);
                     }),
                   false,
@@ -905,17 +910,26 @@ export function useConfigurationEditor(options: Options) {
                       resourceId: rid,
                       endpoint: ep.name,
                       url: endpoint.url,
+                      client: options.client,
                       confirm: true,
                       ...(reference ? { vaultReference: vault } : {}),
                     });
                     if (response.status === "oauth" && response.authorizeUrl?.startsWith("https://")) {
-                      await options.open(response.authorizeUrl);
-                      tell(t("signup"));
-                    } else if (response.status === "connected") {
+                      const completed = await options.open(response.authorizeUrl, resource.name);
+                      if (completed === "closed") return;
+                      if (completed === "leaving") {
+                        tell(t("signup"));
+                        return;
+                      }
+                    } else if (response.status !== "connected") {
+                      tell(t("needsKey"));
+                      return;
+                    }
+                    {
                       const updated = await request<Binding>(orgId, [id, "agents", agent]);
                       setView({ ...view, binding: updated });
                       tell(t("connected"));
-                    } else tell(t("needsKey"));
+                    }
                   }),
                 false,
               ),

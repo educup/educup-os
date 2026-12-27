@@ -1,5 +1,4 @@
 {
-  "configurationSources": "Fuentes de configuración",
   "app": {
     "name": "agentes",
     "tabTitle": "agentes.chat · Tu equipo y tus agentes, en la misma conversación"
@@ -12729,6 +12728,7 @@
     }
   },
   "skills": {
+    "configurationSources": "Fuentes de configuración",
     "installStep": {
       "fetching": "Descargando la habilidad…",
       "reading": "Leyendo los archivos…",

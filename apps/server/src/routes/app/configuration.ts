@@ -7,7 +7,12 @@ import { type AppDeps, type AppEnv, createAppRouter, requireSession } from "./co
 function storage(deps: AppDeps): config.ConfigDeps {
   const blobs = deps.extras?.artifacts?.blobs;
   if (!blobs) throw new config.ConfigError("storage_required", "Configure storage to use Configuration sources.", 503);
-  return { db: deps.db, blobs, hub: deps.extras?.sandbox?.machines?.hub };
+  return {
+    db: deps.db,
+    blobs,
+    hub: deps.extras?.sandbox?.machines?.hub,
+    observe: (counts) => deps.log?.info("configuration counts", counts),
+  };
 }
 async function input(c: Context): Promise<unknown> {
   if (!c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase().endsWith("/json"))
@@ -31,14 +36,17 @@ export function configurationAdmin(deps: AppDeps, versioned = false) {
     if (!orgId || !z.uuid().safeParse(orgId).success) throw config.unavailable();
     return { orgId, userId: c.get("user").id };
   }
-  const source = (c: Context<AppEnv>) => config.sourceFor(deps.db, person(c), c.req.param("id") ?? "", false, true);
+  const authorizedConfigurationSource = (c: Context<AppEnv>) =>
+    config.managedConfigurationSource(deps.db, person(c), c.req.param("id") ?? "", false, true);
   const services = () => storage(deps);
   app.get("/", async (c) => c.json(await config.listConfigurationSources(services(), person(c))));
   app.post("/", async (c) =>
     c.json(await config.createConfigurationSource(services(), person(c), await input(c)), 201),
   );
-  app.get("/:id", async (c) => c.json(await config.sourceStatus(services(), await source(c))));
-  app.get("/:id/status", async (c) => c.json(await config.sourceStatus(services(), await source(c))));
+  app.get("/:id", async (c) => c.json(await config.sourceStatus(services(), await authorizedConfigurationSource(c))));
+  app.get("/:id/status", async (c) =>
+    c.json(await config.sourceStatus(services(), await authorizedConfigurationSource(c))),
+  );
   app.patch("/:id", async (c) =>
     c.json(await config.updateConfigurationSource(services(), person(c), c.req.param("id"), await input(c))),
   );
@@ -54,12 +62,14 @@ export function configurationAdmin(deps: AppDeps, versioned = false) {
   app.delete("/:id/credentials", async (c) =>
     c.json(await config.issueConfigurationToken(services(), person(c), c.req.param("id"), null)),
   );
-  app.get("/:id/history", async (c) => c.json(await config.sourceHistory(services(), await source(c), c.req.query())));
+  app.get("/:id/history", async (c) =>
+    c.json(await config.sourceHistory(services(), await authorizedConfigurationSource(c), c.req.query())),
+  );
   app.get("/:id/resources", async (c) =>
-    c.json(await config.sourceCatalog(services(), await source(c), c.req.query())),
+    c.json(await config.sourceCatalog(services(), await authorizedConfigurationSource(c), c.req.query())),
   );
   app.get("/:id/resources/:resource", async (c) =>
-    c.json(await config.sourceItem(services(), await source(c), c.req.param("resource"))),
+    c.json(await config.sourceItem(services(), await authorizedConfigurationSource(c), c.req.param("resource"))),
   );
   app.get("/:id/plans/:plan", async (c) =>
     c.json(

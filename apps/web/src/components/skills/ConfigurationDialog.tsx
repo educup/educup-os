@@ -24,6 +24,7 @@ import { useTranslation } from "react-i18next";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { copyText } from "@/lib/context-menu";
+import { oauthReturnPath } from "@/lib/desktop";
 import { navigateAway } from "@/lib/navigate";
 import "./configuration.css";
 
@@ -107,7 +108,11 @@ export default function ConfigurationDialog({ agentId, onClose }: { agentId?: st
       new Promise<void>((resolve, reject) => {
         void copyText(value, resolve, () => reject(new Error()));
       }),
-    open: async (url) => navigateAway(url),
+    client: oauthReturnPath("/").startsWith("desktop:") ? "desktop" : "web",
+    open: async (url) => {
+      navigateAway(url);
+      return "leaving";
+    },
   });
   const dismiss = () => {
     if (!m.busy) {
@@ -121,7 +126,7 @@ export default function ConfigurationDialog({ agentId, onClose }: { agentId?: st
       onOpenChange={(o) => {
         if (!o) dismiss();
       }}
-      title={m.alert?.label ?? t("configurationSources")}
+      title={m.alert?.label ?? t("skills.configurationSources")}
       closeLabel={t("common.close")}
       description={m.alert?.message ?? m.header}
       size={m.alert ? "sm" : "lg"}
@@ -142,7 +147,7 @@ export default function ConfigurationDialog({ agentId, onClose }: { agentId?: st
               ) : (
                 <div className="cfg-view">
                   {m.tabs.length > 0 && (
-                    <nav aria-label={t("configurationSources")} className="cfg-nav">
+                    <nav aria-label={t("skills.configurationSources")} className="cfg-nav">
                       {m.tabs.map((tab) => (
                         <Button
                           key={tab.key}

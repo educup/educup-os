@@ -430,7 +430,14 @@ export function cardOffers(
 }
 
 /** Our own tools whose job is asking a person: the agent chose to ask, so one that never asks still does. */
-const ASKING_TOOLS = new Set(["request_approval", REQUEST_PERMISSION_TOOL, "send_feedback", "request_public_link"]);
+const ASKING_TOOLS = new Set([
+  "ask_configuration_tool",
+  "ask_configuration_read",
+  "request_approval",
+  REQUEST_PERMISSION_TOOL,
+  "send_feedback",
+  "request_public_link",
+]);
 export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "connectionId">) =>
   !tool.connectionId && ASKING_TOOLS.has(tool.name);
 

@@ -107,7 +107,7 @@ background-delivery	team_week.post	personal-safe	guard:personalApprovalOwner	per
 background-delivery	team.hello	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 background-delivery	threads.assess	personal-safe	guard:visibleMessageSql	visibleMessageSql is called on this path.
 background-delivery	usage.person_limit	personal-safe	test:operator-limit-jobs,person-limit-notices	The inbox receives it immediately and operator diagnostics exclude the job and its timing.
-background-delivery	user.files.purge	not-personal-reachable	source:0303442aba9e	Purges deleted account files.
+background-delivery	user.files.purge	not-personal-reachable	source:0a9c725f521b	Purges deleted account files.
 background-delivery	vault.sync	not-personal-reachable	source:36f622c464fd	Delivers an encrypted vault synchronization update.
 background-delivery	voice.transcribe	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
 background-delivery	waitlist.contact	not-personal-reachable	source:92d98288e2e9	Saves a registration waitlist submission.
@@ -1469,19 +1469,23 @@ event-type	wake	not-personal-reachable	source:643d54371042	Protocol name only. T
 event-type	wiki.page.updated	not-personal-reachable	source:643d54371042	Protocol name only. The payload is classified at each publisher site.
 mcp	external-agent.claim_approval	personal-safe	guard:claimApproval	The source must be a readable human message with current membership and permissions.
 mcp	external-agent.download_attachment	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
+mcp	external-agent.get_agent_guidance	personal-safe	guard:readReleasedConfiguration	Only guidance and files released for this agent and its current private invocation can be read.
 mcp	external-agent.get_attachment_link	personal-safe	guard:externalContextSql	Runs the same pinned read as download_attachment, then returns a ten-minute signed link naming ids only; the bytes are served by the link route after the read runs again.
 mcp	external-agent.finish_approval	personal-safe	guard:finishApproval	Only the claiming agent can record the result.
 mcp	external-agent.get_attachment	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_channel_info	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
-mcp	external-agent.get_identity	not-personal-reachable	source:7c736780c811	Returns the credential’s own agent identity, capabilities and last-posted time. T3 verifies its own token or the exact OAuth family selected by the bridge owner. Follow-up capability requires a verified personal binding with write scope.
+mcp	external-agent.get_identity	not-personal-reachable	source:6cdea4718e87	Returns the credential’s own agent identity, capabilities and last-posted time. T3 verifies its own token or the exact OAuth family selected by the bridge owner. Follow-up capability requires a verified personal binding with write scope.
 mcp	external-agent.get_invocation_context	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_message	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_request_access	personal-safe	guard:getRequestAccess	The source must be a readable human message with current membership and permissions.
 mcp	external-agent.list_attachments	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.list_channels	personal-safe	guard:externalChannels	assertExternalMayWork and externalChannels require membership. Personal T3 lists only explicit standing reach and the owner DM after connection verification.
+mcp	external-agent.list_skills	personal-safe	guard:readReleasedConfiguration	Only guidance and files released for this agent and its current private invocation can be read.
 mcp	external-agent.post_message	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 mcp	external-agent.read_conversation	personal-safe	test:external-consultation-reads	Reads recheck membership, visibleMessageSql and a consultation's source, resolved now, before any content.
 mcp	external-agent.read_inbox	personal-safe	test:external-consultation-reads	Reads recheck membership, visibleMessageSql and a consultation's source, resolved now, before any content.
+mcp	external-agent.read_skill	personal-safe	guard:readReleasedConfiguration	Only guidance and files released for this agent and its current private invocation can be read.
+mcp	external-agent.read_skill_file	personal-safe	guard:readReleasedConfiguration	Only guidance and files released for this agent and its current private invocation can be read.
 mcp	external-agent.read_thread	personal-safe	test:external-consultation-reads	Reads recheck membership, visibleMessageSql and a consultation's source, resolved now, before any content.
 mcp	external-agent.reply_to_message	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
 mcp	external-agent.search_messages	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
@@ -1733,6 +1737,7 @@ route	ALL /api/app/organizations/{orgId}/artifacts/{artifactId}/marks	not-person
 route	ALL /api/app/organizations/{orgId}/artifacts/files	not-personal-reachable	source:a43b969d05fe	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/boot	not-personal-reachable	source:8357a16a90b4	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/channels/{channelId}/voice	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/app/organizations/{orgId}/configuration-sources/*	personal-safe	guard:sessionOf	Resolves the signed-in session before entering configuration management.
 route	ALL /api/app/organizations/{orgId}/imports	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/imports/files	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/app/organizations/{orgId}/plugins	not-personal-reachable	source:ff08273614a3	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -1761,6 +1766,7 @@ route	ALL /api/oauth/register	not-personal-reachable	source:50401f19db47	Registe
 route	ALL /api/oauth/revoke	not-personal-reachable	source:50401f19db47	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/oauth/token	not-personal-reachable	source:50401f19db47	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /api/v1/*	not-personal-reachable	source:9861f5301743	Registered middleware or fallback handles request framing, response headers or dispatch.
+route	ALL /api/v1/configuration-sources/*	personal-safe	guard:publishedSource	Validates a source-bound publisher or requires a separate signed-in management session.
 route	ALL /mcp	not-personal-reachable	source:50401f19db47	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	ALL /mcp/	not-personal-reachable	source:50401f19db47	Registered middleware or fallback handles request framing, response headers or dispatch.
 route	DELETE /api/app/account	not-personal-reachable	source:57c44b1c2fae	account serves its own account, integration or system resource under its route permissions
@@ -1797,6 +1803,9 @@ route	DELETE /api/app/organizations/{orgId}/channels/{channelId}/wallpaper	perso
 route	DELETE /api/app/organizations/{orgId}/code-sessions/{sessionId}	personal-safe	guard:personalApprovalOwner	personalApprovalOwner is called on this path.
 route	DELETE /api/app/organizations/{orgId}/code-sessions/{sessionId}/devices/{phoneId}	personal-safe	guard:requireChannelAccess	requireChannelAccess is called on this path.
 route	DELETE /api/app/organizations/{orgId}/code-sessions/{sessionId}/terminals/{terminalId}	personal-safe	guard:requireComputerDriver	requireComputerDriver is called on this path.
+route	DELETE /api/app/organizations/{orgId}/configuration-sources/{id}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	DELETE /api/app/organizations/{orgId}/configuration-sources/{id}/credentials	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	DELETE /api/app/organizations/{orgId}/configuration-sources/{id}/plans/{plan}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	DELETE /api/app/organizations/{orgId}/connector-oauth-clients	not-personal-reachable	source:c078ac8cb18d	connectors-custom serves its own account, integration or system resource under its route permissions
 route	DELETE /api/app/organizations/{orgId}/connectors/{connectionId}	not-personal-reachable	source:620934178231	connectors serves its own account, integration or system resource under its route permissions
 route	DELETE /api/app/organizations/{orgId}/connectors/{connectionId}/agents/{agentId}	not-personal-reachable	source:1069e5c2cdda	connectors serves its own account, integration or system resource under its route permissions
@@ -1855,6 +1864,9 @@ route	DELETE /api/app/push/live-activity	not-personal-reachable	source:1df51a349
 route	DELETE /api/app/speech-key	not-personal-reachable	source:08669df267f5	voice serves its own account, integration or system resource under its route permissions
 route	DELETE /api/app/speech-local	not-personal-reachable	source:dcba5045f06f	voice serves its own account, integration or system resource under its route permissions
 route	DELETE /api/hooks/{token}	personal-safe	guard:getMembership	getMembership is called on this path.
+route	DELETE /api/v1/configuration-sources/{id}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	DELETE /api/v1/configuration-sources/{id}/credentials	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	DELETE /api/v1/configuration-sources/{id}/plans/{plan}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	DELETE /mcp	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	DELETE /mcp/	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	GET /	not-personal-reachable	source:f8bd723a03cc	Serves the static front page by content host, without reading workspace or agent state.
@@ -1996,6 +2008,16 @@ route	GET /api/app/organizations/{orgId}/code-sessions/links/{messageId}	persona
 route	GET /api/app/organizations/{orgId}/code-sessions/start	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 route	GET /api/app/organizations/{orgId}/coding-sessions	personal-safe	guard:ownSessionSources	Session search uses the requesting person’s own connections.
 route	GET /api/app/organizations/{orgId}/computer-setup	personal-safe	guard:getMembership	getMembership is called on this path.
+route	GET /api/app/organizations/{orgId}/configuration-sources	personal-safe	guard:listConfigurationSources	Lists the signed-in member’s sources and only the workspace sources they manage.
+route	GET /api/app/organizations/{orgId}/configuration-sources/{id}	personal-safe	guard:authorizedConfigurationSource	Limits reads to the owner, an authorized team manager or a scoped publisher of this source.
+route	GET /api/app/organizations/{orgId}/configuration-sources/{id}/agents	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	GET /api/app/organizations/{orgId}/configuration-sources/{id}/agents/{agentId}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	GET /api/app/organizations/{orgId}/configuration-sources/{id}/disconnect	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	GET /api/app/organizations/{orgId}/configuration-sources/{id}/history	personal-safe	guard:authorizedConfigurationSource	Limits reads to the owner, an authorized team manager or a scoped publisher of this source.
+route	GET /api/app/organizations/{orgId}/configuration-sources/{id}/plans/{plan}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	GET /api/app/organizations/{orgId}/configuration-sources/{id}/resources	personal-safe	guard:authorizedConfigurationSource	Limits reads to the owner, an authorized team manager or a scoped publisher of this source.
+route	GET /api/app/organizations/{orgId}/configuration-sources/{id}/resources/{resource}	personal-safe	guard:authorizedConfigurationSource	Limits reads to the owner, an authorized team manager or a scoped publisher of this source.
+route	GET /api/app/organizations/{orgId}/configuration-sources/{id}/status	personal-safe	guard:authorizedConfigurationSource	Limits reads to the owner, an authorized team manager or a scoped publisher of this source.
 route	GET /api/app/organizations/{orgId}/connector-oauth-clients	not-personal-reachable	source:3a00e94f229c	connectors-custom serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/connectors	not-personal-reachable	source:8b4475597c29	connectors serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/connectors/custom	not-personal-reachable	source:58c5582d416c	connectors-custom serves its own account, integration or system resource under its route permissions
@@ -2060,6 +2082,13 @@ route	GET /api/app/organizations/{orgId}/join-requests/mine	not-personal-reachab
 route	GET /api/app/organizations/{orgId}/limits	not-personal-reachable	source:cd3eb789810d	billing serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/link-preview	personal-safe	test:link-preview	Checks the viewer can read a personal card before previewing a link from it.
 route	GET /api/app/organizations/{orgId}/link-preview-thumbnail/{messageId}/{imageId}	personal-safe	test:link-preview	Rechecks the card's audience before serving its cached thumbnail bytes.
+route	POST /api/app/organizations/{orgId}/configuration-sources	personal-safe	guard:createConfigurationSource	Derives the owner from live membership and requires management for a workspace source.
+route	POST /api/app/organizations/{orgId}/configuration-sources/{id}/agents/{agentId}/discover/{resourceId}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/app/organizations/{orgId}/configuration-sources/{id}/connect	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/app/organizations/{orgId}/configuration-sources/{id}/copy	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/app/organizations/{orgId}/configuration-sources/{id}/credentials	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/app/organizations/{orgId}/configuration-sources/{id}/review	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/app/organizations/{orgId}/configuration-sources/{id}/rollback	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	POST /api/app/organizations/{orgId}/link-previews	personal-safe	guard:mayPreviewLink	Each link goes through the same reader check and answer as its own GET (previewFor); one refused is as one with nothing to show.
 route	GET /api/app/organizations/{orgId}/live/presence	personal-safe	guard:requireActiveMembership	requireActiveMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/machines	personal-safe	guard:ownsAgentSql	ownsAgentSql is called on this path.
@@ -2230,6 +2259,16 @@ route	GET /api/openapi.json	not-personal-reachable	source:aeabc3294caf	Publishes
 route	GET /api/reference	not-personal-reachable	source:7ddc28480af9	Serves the localized API documentation wrapper without workspace records.
 route	GET /api/site-icons/{file}{[a-z0-9.-]+\.webp}	not-personal-reachable	source:e1b2a0fdff6b	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /api/v1/channels	personal-safe	guard:appChannels	appChannels is called on this path.
+route	GET /api/v1/configuration-sources	personal-safe	guard:listConfigurationSources	Lists the signed-in member’s sources and only the workspace sources they manage.
+route	GET /api/v1/configuration-sources/{id}	personal-safe	guard:authorizedConfigurationSource	Limits reads to the owner, an authorized team manager or a scoped publisher of this source.
+route	GET /api/v1/configuration-sources/{id}/agents	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	GET /api/v1/configuration-sources/{id}/agents/{agentId}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	GET /api/v1/configuration-sources/{id}/disconnect	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	GET /api/v1/configuration-sources/{id}/history	personal-safe	guard:authorizedConfigurationSource	Limits reads to the owner, an authorized team manager or a scoped publisher of this source.
+route	GET /api/v1/configuration-sources/{id}/plans/{plan}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	GET /api/v1/configuration-sources/{id}/resources	personal-safe	guard:authorizedConfigurationSource	Limits reads to the owner, an authorized team manager or a scoped publisher of this source.
+route	GET /api/v1/configuration-sources/{id}/resources/{resource}	personal-safe	guard:authorizedConfigurationSource	Limits reads to the owner, an authorized team manager or a scoped publisher of this source.
+route	GET /api/v1/configuration-sources/{id}/status	personal-safe	guard:authorizedConfigurationSource	Limits reads to the owner, an authorized team manager or a scoped publisher of this source.
 route	GET /api/v1/messages	personal-safe	test:integration-messages	Polling, posting and webhook regression checks the shared reply and private-card boundary.
 route	GET /apple-app-site-association	not-personal-reachable	source:1b382f5ed010	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /help	not-personal-reachable	source:1328abbe166b	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
@@ -2245,6 +2284,7 @@ route	GET /mcp/	not-personal-reachable	source:d2646962938e	MCP entry point deleg
 route	GET /migrate.ps1	not-personal-reachable	source:76a110b69c08	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	GET /migrate.sh	not-personal-reachable	source:cffda09a14d8	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	PATCH /api/app/organizations/{orgId}/channels/{channelId}/forum/posts/{postId}	personal-safe	guard:requireChannelAccess	Normal channel membership, message visibility and posting permissions apply.
+route	PATCH /api/app/organizations/{orgId}/configuration-sources/{id}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	PATCH /api/app/organizations/{orgId}/github-preview	not-personal-reachable	source:ad0dd0d772de	Reads the signed-in viewer’s preference or changes it and manager-controlled workspace policy. No agent content.
 route	PATCH /api/app/organizations/{orgId}/personal-agents/settings	personal-safe	guard:requirePersonalAgentsAdmin	Workspace administrators manage the personal agent switches.
 route	POST /api/app/organizations/{orgId}/agent-hub/{agentId}	personal-safe	guard:manageHub	Management requires access to this agent in the current workspace.
@@ -2282,6 +2322,8 @@ route	POST /api/external-agents/v1/me/operations/{id}	personal-safe	guard:authen
 route	POST /api/external-agents/v1/me/operations/{id}/{action}	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.
 route	POST /api/external-agents/v1/me/tools/available	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.
 route	POST /api/v1/channels/{channelId}/forum/posts/{externalId}/replies	personal-safe	guard:importForum	Only app-owned roots in granted channels are writable. Returns identifiers only.
+route	PUT /api/app/organizations/{orgId}/configuration-sources/{id}/agents/{agentId}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	PUT /api/app/organizations/{orgId}/configuration-sources/{id}/copy	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	PUT /api/app/organizations/{orgId}/issue-projects/{projectId}/sprints	personal-safe	guard:getMembership	Only members who may create tasks, and never a project shared from GitHub.
 route	PUT /api/app/organizations/{orgId}/channels/{channelId}/forum/settings	personal-safe	guard:setForumSettings	Only a channel manager can read or replace the rule list. AI targets are workspace agents in this channel.
 route	PUT /api/app/organizations/{orgId}/personal-keys/{credentialId}	personal-safe	guard:ownKey	Resolves and rotates keys scoped to their owner.
@@ -2425,6 +2467,7 @@ route	PATCH /api/app/organizations/{orgId}/vault/connections/{connectionId}	pers
 route	PATCH /api/app/organizations/{orgId}/vault/items/{itemId}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	PATCH /api/app/organizations/{orgId}/widgets/{widgetId}	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 route	PATCH /api/hooks/{token}	personal-safe	guard:getMembership	getMembership is called on this path.
+route	PATCH /api/v1/configuration-sources/{id}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	PATCH /mcp	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	PATCH /mcp/	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	POST /api/app/account/deletion/code	not-personal-reachable	source:3051f29b84cd	account serves its own account, integration or system resource under its route permissions
@@ -2814,6 +2857,16 @@ route	POST /api/oauth/register	not-personal-reachable	source:97c5389d410a	Instal
 route	POST /api/oauth/revoke	not-personal-reachable	source:d8258f867be5	Installation, account or integration protocol endpoint. Content-bearing operations are inventoried at their dispatch boundary.
 route	POST /api/oauth/token	personal-safe	test:personal-external-oauth-parking	Token exchange and refresh check the person's membership; a connection a rollback parked is unavailable for now (503), its tokens and codes kept, and a code redeems only on the generation it was decided for.
 route	POST /api/plugins/token	personal-safe	guard:standingRefusal	standingRefusal is called on this path.
+route	POST /api/v1/configuration-sources	personal-safe	guard:createConfigurationSource	Derives the owner from live membership and requires management for a workspace source.
+route	POST /api/v1/configuration-sources/{id}/agents/{agentId}/discover/{resourceId}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/v1/configuration-sources/{id}/apply	personal-safe	guard:publishedSource	Scoped, expiring publisher must belong to this active source and owner.
+route	POST /api/v1/configuration-sources/{id}/connect	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/v1/configuration-sources/{id}/copy	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/v1/configuration-sources/{id}/credentials	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/v1/configuration-sources/{id}/plan	personal-safe	guard:publishedSource	Scoped, expiring publisher must belong to this active source and owner.
+route	POST /api/v1/configuration-sources/{id}/review	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/v1/configuration-sources/{id}/rollback	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	POST /api/v1/configuration-sources/{id}/uploads	personal-safe	guard:publishedSource	Scoped, expiring publisher must belong to this active source and owner.
 route	POST /api/v1/messages	personal-safe	test:integration-messages	Polling, posting and webhook regression checks the shared reply and private-card boundary.
 route	POST /api/webhooks/{provider}/{endpointId}	personal-safe	guard:maySql	maySql is called on this path.
 route	POST /api/webhooks/agent-mail	not-personal-reachable	source:6e4b4a3234c7	Mail delivery callback. Personal agents have no address and no mailbox.
@@ -2927,6 +2980,8 @@ route	PUT /api/app/telemetry	not-personal-reachable	source:b4e1596acf76	telemetr
 route	PUT /api/hooks/{token}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	POST /api/machines/runner-update	not-personal-reachable	source:22662a929cb1	Authenticated computer reports software metadata and receives only its own release request.
 route	PUT /api/machines/uploads/{uploadId}	personal-safe	guard:channelActivityForViewers	Channel fanout projects shared replies and keeps run internals and private cards on the owner view.
+route	PUT /api/v1/configuration-sources/{id}/agents/{agentId}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	PUT /api/v1/configuration-sources/{id}/copy	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	PUT /mcp	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	PUT /mcp/	not-personal-reachable	source:d2646962938e	MCP entry point delegates to a principal-specific tool registry inventoried independently.
 route	surface ALL /api/surface/v1/*	not-personal-reachable	source:c6c6b52fa81a	Registered middleware or fallback handles request framing, response headers or dispatch.
@@ -2999,8 +3054,8 @@ background-delivery	call.ring_timeout	not-personal-reachable	source:6c11d9abeac4
 background-delivery	call.say	not-personal-reachable	source:3bfef18c78ca	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 background-delivery	call.sweep	not-personal-reachable	source:f45f54b751c4	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 background-delivery	external_agent.working	personal-safe	guard:channelActivityForViewers	Ends one wake's "is answering" once its time is up; its events carry ids only and go through the channel's projection, a personal agent's to its owner.
-event-publisher	apps/server/src/engine.ts#calls/publish(wake):1	not-personal-reachable	source:df65ff4b9ccc	The voice service's wake for its bridge queue: ids only.
-event-publisher	apps/server/src/engine.ts#desktopPointers/publishRecorderEvent(dynamic):1	not-personal-reachable	source:95d2c017afdc	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
+event-publisher	apps/server/src/engine.ts#calls/publish(wake):1	not-personal-reachable	source:c360a3d91b3b	The voice service's wake for its bridge queue: ids only.
+event-publisher	apps/server/src/engine.ts#desktopPointers/publishRecorderEvent(dynamic):1	not-personal-reachable	source:7298c35d3908	Calls (ADR 0298): a personal agent never joins one (`requireAgentCaller`), so no personal agent's words or state.
 event-publisher	packages/engine/src/agent-packages.ts#decideAgentPackage/publishChannelEvent(action_card.updated):1	not-personal-reachable	source:53e233f80133	The sender's own .agentes package card (ADR 0301), answered without a run.
 event-publisher	packages/engine/src/avatars.ts#setOrgAccent/publishMachineAgentsChanged(dynamic):1	not-personal-reachable	source:eb59e0b8b6ac	A workspace's accent: no agent content.
 event-publisher	packages/engine/src/browser/device-link.ts#signalDevice/publish(dynamic):1	not-personal-reachable	source:3f18659d79e0	The owner's own paired browser (ADR 0303): pairing, settings and signals with ids. A run reaches it only through `ownerOnlyPerson`, its owner's.

@@ -14,12 +14,12 @@ import {
   type ConfigDeps,
   configEnabled,
   denied,
+  managedConfigurationSource,
   type Principal,
   type Resource,
   resourcePolicy,
   resources,
   type Source,
-  sourceFor,
   sources,
   stale,
   unavailable,
@@ -36,6 +36,7 @@ import {
   type EffectiveNeeds,
   type RuntimeAccess,
   type SourceResource,
+  semanticHash,
 } from "./contract";
 import { currentCatalog, live } from "./plan";
 import { publicItem } from "./views";
@@ -173,6 +174,46 @@ async function storedPreferences(db: Executor, s: Source, agentId: string) {
     .where(and(eq(bindings.orgId, s.orgId), eq(bindings.sourceId, s.id), eq(bindings.agentId, agentId)));
   return preferences.parse(saved?.preferences ?? {});
 }
+/** Invalidate obsolete approvals only after a complete listing. A disconnect or timeout
+ * says nothing about the definitions. Never overwrite a newer decision while discovery runs. */
+export async function reconcileLocalTools(
+  deps: ConfigDeps,
+  agent: BoundAgent,
+  item: Bound,
+  definitions: { name: string; digest: string }[],
+  actor: Principal | null,
+) {
+  const tools = item.choice.tools;
+  if (!tools || !item.source.ownerUserId || !item.choice.machineId) return;
+  const obsolete = Object.entries(tools).filter(
+    ([name, t]) => t.mode !== "disabled" && !definitions.some((d) => d.name === name && d.digest === t.digest),
+  );
+  if (!obsolete.length) return;
+  await deps.db.transaction(async (tx) => {
+    const s = await managedConfigurationSource(
+      tx,
+      actor ?? { orgId: agent.orgId, userId: item.source.ownerUserId as string },
+      item.source.id,
+      true,
+    );
+    if (!s.enabled || s.revision !== item.source.revision) return;
+    const fresh = await boundAgent(tx, agent.orgId, agent.id);
+    if (!bindingOwner(fresh, s) || fresh.machineId !== item.choice.machineId) return;
+    const p = await storedPreferences(tx, s, agent.id);
+    const choice = p.overrides[item.resource.id];
+    if (!choice?.tools || semanticHash(choice) !== semanticHash(item.choice)) return;
+    for (const [key, t] of obsolete) choice.tools[key] = { ...t, mode: "disabled" };
+    await tx
+      .update(bindings)
+      .set({ preferences: p })
+      .where(and(eq(bindings.orgId, s.orgId), eq(bindings.sourceId, s.id), eq(bindings.agentId, agent.id)));
+    await auditSource(tx, s, actor, "tools_invalidated", {
+      agentId: agent.id,
+      resource: item.resource.id,
+      count: obsolete.length,
+    });
+  });
+}
 export async function setConfigurationBinding(
   deps: ConfigDeps,
   who: Principal,
@@ -183,7 +224,7 @@ export async function setConfigurationBinding(
   configEnabled(deps);
   const { baseRevision, preferences: p } = validate(bindingInput, raw);
   return deps.db.transaction(async (tx) => {
-    const s = await sourceFor(tx, who, id, true);
+    const s = await managedConfigurationSource(tx, who, id, true);
     if (s.revision !== baseRevision) throw stale();
     const agent = await manageBinding(tx, who, s, agentId);
     const all = await currentCatalog(tx, s);
@@ -272,7 +313,7 @@ export async function liveCapabilities(
   const tools = new Set<string>();
   const statuses = new Map<string, Availability>();
   for (const { source, resource, choice } of items) {
-    if (resource.kind !== "mcp-server") continue;
+    if (resource.kind !== "mcp-server" || choice.mode === "disabled" || !source.enabled) continue;
     const endpoint = endpointOf(resource, choice);
     let status: Availability = "authentication-required";
     if (!endpoint || agent.external) status = "restricted";
@@ -336,15 +377,19 @@ export async function liveCapabilities(
   }
   return { capabilities: { ...cap, mcp: identities, tools }, statuses, machine };
 }
-export function availability(item: Bound, verified: Awaited<ReturnType<typeof liveCapabilities>>): Availability {
+export function availability(
+  item: Bound,
+  verified: Awaited<ReturnType<typeof liveCapabilities>>,
+  askRead = false,
+): Availability {
   const { choice, resource, source } = item;
   if (!source.enabled || choice.mode === "disabled") return "disabled";
   if (resource.kind === "mcp-server") return verified.statuses.get(resource.id) ?? "restricted";
-  if (choice.mode === "ask") return "approval-required";
-  return compatibility(resource.requirements as EffectiveNeeds, verified.capabilities);
+  const status = compatibility(resource.requirements as EffectiveNeeds, verified.capabilities);
+  return status === "available" && choice.mode === "ask" && !askRead ? "approval-required" : status;
 }
 export async function getConfigurationBinding(deps: ConfigDeps, who: Principal, id: string, agentId: string) {
-  const source = await sourceFor(deps.db, who, id);
+  const source = await managedConfigurationSource(deps.db, who, id);
   const agent = await manageBinding(deps.db, who, source, agentId);
   const prefs = await storedPreferences(deps.db, source, agentId);
   const catalog = live(await currentCatalog(deps.db, source));
@@ -359,6 +404,11 @@ export async function getConfigurationBinding(deps: ConfigDeps, who: Principal, 
       : [];
   });
   const accounts = await matchingAccounts(deps.db, source, urls);
+  deps.observe?.({
+    unavailable: items.filter(
+      (item) => item.choice.mode !== "disabled" && availability(item, { machine, ...verified }) !== "available",
+    ).length,
+  });
   return {
     preferences: prefs,
     revision: source.revision,
@@ -387,7 +437,7 @@ export async function getConfigurationBinding(deps: ConfigDeps, who: Principal, 
 /** Do not use the general agent directory here. The list only contains agents the viewer may
  * actually manage in this source's scope. */
 export async function configurationAgents(deps: ConfigDeps, who: Principal, id: string) {
-  const s = await sourceFor(deps.db, who, id);
+  const s = await managedConfigurationSource(deps.db, who, id);
   const membership = await activeMember(deps.db, who);
   const rows = await deps.db
     .select()

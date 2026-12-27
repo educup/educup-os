@@ -33,7 +33,7 @@ import {
   type SourceResource,
   scopeFor,
 } from "./contract";
-import { digests, type Metadata, readPlan, type StoredObject } from "./plan";
+import { digests, type Metadata, readConfigurationPlan, type StoredObject } from "./plan";
 
 export const uploadInput = z.strictObject({
   planId: z.uuid(),
@@ -74,7 +74,7 @@ export async function stageConfiguration(deps: ConfigDeps, id: string, auth: Pub
   configEnabled(deps);
   const source = await publishedSource(deps.db, id, auth, ["sync"]);
   const input = validate(uploadInput, body);
-  const plan = await readPlan(deps.db, source, input.planId);
+  const plan = await readConfigurationPlan(deps.db, source, input.planId);
   const m = plan.manifest as ConfigManifest;
   const refs = m.resources.filter((r) => r.kind !== "mcp-server" && r.digest === input.digest);
   checkScopes(
@@ -102,7 +102,7 @@ export async function stageConfiguration(deps: ConfigDeps, id: string, auth: Pub
     }
     committed = await deps.db.transaction(async (tx) => {
       const s = await publishedSource(tx, id, auth, ["sync", ...refs.map((r) => scopeFor(r.kind))], true);
-      const current = await readPlan(tx, s, input.planId);
+      const current = await readConfigurationPlan(tx, s, input.planId);
       const [other] = await tx.select().from(objects).where(key);
       if (other) {
         if ((other.metadata as Metadata).kind !== meta.kind) throw collision("Incompatible package.");
@@ -135,6 +135,7 @@ export async function stageConfiguration(deps: ConfigDeps, id: string, auth: Pub
       });
       return true;
     });
+    deps.observe?.({ stagedBytes: committed ? bytes.length : 0 });
     return { digest: input.digest, stored: true };
   } finally {
     if (uploaded && !committed) await location.store.delete(blobKey).catch(() => undefined);
