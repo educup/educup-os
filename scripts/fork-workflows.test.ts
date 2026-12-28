@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { confirmTesting } from "../.github/scripts/educup-testflight.mjs";
 
 interface WorkflowStep {
   env?: Record<string, string>;
@@ -235,6 +236,73 @@ test("mobile recovery pins the original release and isolates each retry", async 
   expect(archive).toContain("CODE_SIGNING_ALLOWED=NO");
   expect(archive?.split("xcodebuild archive")[1]?.split(">")[0]).not.toContain("allowProvisioningUpdates");
   expect(exportStep).toContain("auth[@]");
+});
+
+test("TestFlight verification is separate from building and can use only the protected fork environment", async () => {
+  const { status, build } = (await workflow("fork-ios.yml")).jobs;
+  expect(status).toMatchObject({ environment: { name: "release", deployment: false }, "cache-mode": "none" });
+  expect(status.if).toContain("github.ref == 'refs/heads/next'");
+  expect(status.if).toContain("github.event_name == 'workflow_dispatch'");
+  expect(build.if).toContain("!inputs.status_build");
+  const expression = (value: string) => `\${{ ${value} }}`;
+  expect(status.steps?.find((step) => step.env?.TESTFLIGHT_RELEASE)?.env).toMatchObject({
+    TESTFLIGHT_RELEASE: expression("inputs.status_build"),
+    ASC_API_KEY_ID: expression("secrets.EDUCUP_ASC_API_KEY_ID"),
+    ASC_API_ISSUER_ID: expression("secrets.EDUCUP_ASC_API_ISSUER_ID"),
+    ASC_API_KEY_P8: expression("secrets.EDUCUP_ASC_API_KEY_P8"),
+  });
+});
+
+test("a TestFlight receipt must match the app, iOS version, build and its own internal testing state", async () => {
+  const app = { id: "123", attributes: { bundleId: "io.educup.os" } };
+  const version = { type: "preReleaseVersions", id: "ios", attributes: { platform: "IOS", version: "1.2.3" } };
+  const detail = { type: "buildBetaDetails", id: "current", attributes: { internalBuildState: "IN_BETA_TESTING" } };
+  const attrs = { buildAudienceType: "APP_STORE_ELIGIBLE", processingState: "VALID", expired: false, version: "42" };
+  const build = {
+    attributes: attrs,
+    relationships: {
+      preReleaseVersion: { data: { type: version.type, id: version.id } },
+      buildBetaDetail: { data: { type: detail.type, id: detail.id } },
+    },
+  };
+  const result = { data: [build], included: [version, { ...detail, id: "other" }, detail] };
+  const requests: URL[] = [];
+  const read = async (path: string) => {
+    const url = new URL(path, "https://example.com");
+    requests.push(url);
+    if (url.pathname === "/v1/apps") return { data: [app] };
+    if (url.pathname === "/v1/builds") return result;
+    throw new Error("Unexpected resource");
+  };
+  const check = () => confirmTesting(read, "1.2.3+42");
+  await expect(confirmTesting(read, "1.2.3+42&limit=9")).rejects.toThrow("version+build");
+  expect(requests).toHaveLength(0);
+  await expect(check()).resolves.toContain("IN_BETA_TESTING");
+  expect(requests).toHaveLength(2);
+  expect(requests[0].searchParams.get("filter[bundleId]")).toBe(app.attributes.bundleId);
+  expect(Object.fromEntries(requests[1].searchParams)).toMatchObject({
+    "filter[app]": app.id,
+    "filter[version]": "42",
+    "filter[preReleaseVersion.version]": "1.2.3",
+    "filter[preReleaseVersion.platform]": "IOS",
+  });
+  for (const state of ["READY_FOR_BETA_TESTING", "MISSING_EXPORT_COMPLIANCE", "PROCESSING"]) {
+    detail.attributes.internalBuildState = state;
+    await expect(check()).rejects.toThrow(state);
+  }
+  detail.attributes.internalBuildState = "IN_BETA_TESTING";
+  attrs.expired = true;
+  await expect(check()).rejects.toThrow("expired");
+  attrs.expired = false;
+  attrs.processingState = "INVALID";
+  await expect(check()).rejects.toThrow("INVALID");
+  attrs.processingState = "VALID";
+  version.attributes.version = "1.2.2";
+  await expect(check()).rejects.toThrow("requested iOS version");
+  result.data.push(build);
+  await expect(check()).rejects.toThrow("one matching");
+  app.attributes.bundleId = "com.example.different";
+  await expect(check()).rejects.toThrow("identify");
 });
 
 test("iOS requires a stable runner default and a device SDK of at least 27 before export", async () => {

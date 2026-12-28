@@ -3,6 +3,10 @@ name: EducUp OS iOS
 on:
   workflow_dispatch:
     inputs:
+      status_build:
+        description: "Check internal TestFlight access only (version+build, for example 1.2.3+42). Leave blank to build."
+        type: string
+        default: ""
       recover_testflight_23:
         description: Retry only TestFlight 0.9.26 (23) from the verified mobile tag
         type: boolean
@@ -30,9 +34,40 @@ env:
   DISABLE_EAS_ANALYTICS: "1"
 
 jobs:
+  status:
+    if: >-
+      github.repository_id == '1489106687' && github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/next' && inputs.status_build
+    cache-mode: none
+    environment:
+      name: release
+      deployment: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refuse simultaneous upload and status requests
+        if: inputs.recover_testflight_23
+        run: |
+          echo "::error::Choose either recovery or a TestFlight status check."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Confirm internal TestFlight availability
+        env:
+          TESTFLIGHT_RELEASE: ${{ inputs.status_build }}
+          ASC_API_KEY_ID: ${{ secrets.EDUCUP_ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.EDUCUP_ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.EDUCUP_ASC_API_KEY_P8 }}
+        run: node .github/scripts/testflight-status.mjs --educup
+
   build:
     if: >-
-      github.repository_id == '1489106687' &&
+      github.repository_id == '1489106687' && !inputs.status_build &&
       ((!inputs.release_ref && github.event_name == 'workflow_dispatch' &&
         (!inputs.recover_testflight_23 || github.ref == 'refs/heads/next')) ||
         (inputs.release_ref && github.event_name == 'workflow_run' && github.ref == 'refs/heads/next'))

@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
 
 const { ASC_API_KEY_ID: kid, ASC_API_ISSUER_ID: iss, IOS_BUILD_NUMBER: number, RUNNER_TEMP } = process.env;
-if (!number || !/^[1-9]\d{0,9}$/.test(number)) throw new Error("Expected a numeric TestFlight build number");
+const educup = process.argv.includes("--educup");
+if (!educup && (!number || !/^[1-9]\d{0,9}$/.test(number)))
+  throw new Error("Expected a numeric TestFlight build number");
 const key = process.env.ASC_API_KEY_P8 || readFileSync(`${RUNNER_TEMP}/AuthKey.p8`);
 // The bundle id the build was made under (app.config.ts has the same default).
 const appId = process.env.APP_ID || "chat.agentes.app";
@@ -93,4 +95,9 @@ async function report() {
   console.warn(`::warning::Internal testing not yet confirmed for build ${number} (${last}).`);
 }
 
-await report();
+if (educup) {
+  const { confirmTesting } = await import("./educup-testflight.mjs");
+  console.log(await confirmTesting(read, process.env.TESTFLIGHT_RELEASE));
+} else {
+  await report();
+}
