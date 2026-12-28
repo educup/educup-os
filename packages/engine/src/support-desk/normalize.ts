@@ -15,6 +15,11 @@ export function part(row: Record<string, unknown>, root = false) {
   const author = object(row.author);
   const redacted = row.redacted === true;
   const role = word(author.type);
+  const agentAnswer =
+    author.from_ai_agent === true ||
+    author.is_ai_answer === true ||
+    row.from_ai_agent === true ||
+    row.is_ai_answer === true;
   return {
     id: keyOf(row.id) ?? (root ? "source" : targetId(row.id)),
     type: root ? "source" : word(row.part_type) || "event",
@@ -24,7 +29,8 @@ export function part(row: Record<string, unknown>, root = false) {
     authorId: redacted ? null : keyOf(author.id),
     author: redacted ? "" : word(author.name),
     role,
-    ai: author.from_ai_agent === true || author.is_ai_answer === true || role === "bot",
+    ai: agentAnswer || role === "bot",
+    ...(agentAnswer && role === "bot" ? { agentAnswer: true } : {}),
     body: redacted ? "" : rendered(row.body),
     attachments: redacted
       ? []

@@ -1,6 +1,6 @@
 # 0362. Recheck a suggestion after a support case changes
 
-Status: accepted. Amends [0360](0360-support-suggestions.md).
+Status: accepted. Amends [0360](0360-support-suggestions.md). [0363](0363-support-opening-workflows.md) covers conversations that receive an automated notice while waiting for staff.
 
 ## Context
 

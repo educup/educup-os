@@ -134,7 +134,10 @@ export async function project(
             eq(cases.queueId, item.queueId),
           ),
         );
-      if (row)
+      if (row) {
+        // Opening workflows can greet the customer and route the case in separate updates.
+        // Anchor the delay to creation so further edits never restart the wait.
+        const openingEnds = item.kind === "conversation" && item.created ? item.created + 180 : 0;
         await tx
           .insert(work)
           .values({
@@ -143,7 +146,13 @@ export async function project(
             userId,
             kind: "suggestion",
             key: String(inbound),
-            data: { state: "queued", revision: entry.revision, version: row.version, inbound },
+            data: {
+              state: "queued",
+              revision: entry.revision,
+              version: row.version,
+              inbound,
+              ...(openingEnds > inbound ? { notBefore: openingEnds } : {}),
+            },
             expiresAt: new Date(inbound * 1000 + 86400000),
           })
           .onConflictDoUpdate({
@@ -159,6 +168,7 @@ export async function project(
               and (${work.data}->>'state' in ('queued','started')
                 or (${work.data}->>'state'='ready' and ${work.data}->'candidate'->>'fingerprint' is not null))`,
           });
+      }
     }
   }
   await reflectResolution(
