@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { eq, schema } from "@agenteschat/db";
+import { eq, schema, sql } from "@agenteschat/db";
 import { localWork } from "../src/support-desk/collaboration";
 import { runSupportDraft } from "../src/support-desk/drafts";
 import { currentCase } from "../src/support-desk/queue";
@@ -52,7 +52,14 @@ test("one live inbound event yields one reviewable suggestion, independent of op
     const s = await inbound();
     await webhook("101", crypto.randomUUID(), "conversation.user.replied");
     await sync();
+    // PostgreSQL's default now() can be more precise than a JavaScript Date.
+    const work = schema.supportWork;
+    await f.db
+      .update(work)
+      .set({ createdAt: sql`date_trunc('milliseconds', ${work.createdAt}) + interval '123 microseconds'` })
+      .where(eq(work.kind, "suggestion"));
     expect((await Promise.all([runSupportDraft(deps), runSupportDraft(deps)])).filter(Boolean)).toHaveLength(1);
+    expect(await runSupportDraft(deps)).toBe(false);
     expect(f.provider.calls).toHaveLength(1);
     const request = f.provider.calls[0]?.request;
     expect(JSON.stringify(request?.messages)).toContain("Where is the receipt?");
@@ -71,6 +78,27 @@ test("one live inbound event yields one reviewable suggestion, independent of op
     await activate();
     expect(await runSupportDraft(deps)).toBe(false);
     expect(remote.writes).toHaveLength(0);
+  } finally {
+    await close();
+  }
+});
+test("a late model response cannot complete a replacement claim for the same message", async () => {
+  const { inbound, f, deps, close } = await installed();
+  try {
+    const s = await inbound();
+    const work = schema.supportWork;
+    const replacement = { state: "started", claim: crypto.randomUUID() };
+    deps.gateway = {
+      async stream(request) {
+        const response = await f.gateway.stream(request);
+        await f.db.update(work).set({ data: replacement }).where(eq(work.kind, "suggestion"));
+        return response;
+      },
+    };
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await localWork(deps, s)).suggestion).toBeNull();
+    const [row] = await f.db.select({ data: work.data }).from(work).where(eq(work.kind, "suggestion"));
+    expect(row?.data).toEqual(replacement);
   } finally {
     await close();
   }
