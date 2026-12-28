@@ -314,6 +314,7 @@ export type Reference = { type: string; id: string; name: string; number?: numbe
 export type Links = { links: Reference[]; destinations: (Entity & { layout: string; visibility: string })[] };
 export type Escalation = { target: Reference & { visibility?: string }; intent: Action; token: string };
 export type ToolSpec = {
+  label?: string;
   name: string;
   mode: "read" | "review";
   input: Record<string, string>;
@@ -355,7 +356,7 @@ export type Placement = Entity & {
   height: number;
   collapsed: boolean;
   load: "manual" | "onOpen";
-  tools: { name: string; mode: "read" | "review"; fields: string[] }[];
+  tools: { name: string; label?: string; appOnly?: boolean; mode: "read" | "review"; fields: string[] }[];
 };
 export type Frame = {
   html?: string;
@@ -364,6 +365,7 @@ export type Frame = {
   entry: string;
 };
 export type PanelRequest = {
+  label?: string;
   id: string;
   name: string;
   userId: string;
@@ -375,6 +377,7 @@ export type PanelRequest = {
   canCancel: boolean;
 };
 export type Decision = {
+  label?: string;
   id?: string;
   token?: string;
   tool: string;

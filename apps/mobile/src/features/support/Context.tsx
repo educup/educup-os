@@ -228,7 +228,7 @@ function Panels({ item }: { item: OpenCase }) {
           key={r.id}
           disabled={busy}
           variant="secondary"
-          label={join(r.name, r.tool, label(r.state), time(r.expiresAt))}
+          label={join(r.name, r.label ?? r.tool, label(r.state), time(r.expiresAt))}
           onPress={() => void run(() => control.open(r))}
         />
       ))}
@@ -239,6 +239,7 @@ function Panels({ item }: { item: OpenCase }) {
             {join(
               current.name,
               current.value.destination,
+              current.value.label ?? "",
               current.value.tool,
               current.value.operatorId ?? item.queue.userId,
               current.value.assistantId,
@@ -296,13 +297,15 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
                     <Button
                       variant="secondary"
                       disabled={host.busy}
-                      label={join(l("review"), t.name)}
+                      label={t.label ?? join(l("review"), t.name)}
                       onPress={() => void host.run(() => control.review(p, t.name))}
                     />
-                    {item.queue.account.assistant && item.queue.account.policy?.grants.includes("assist") ? (
+                    {!t.appOnly &&
+                    item.queue.account.assistant &&
+                    item.queue.account.policy?.grants.includes("assist") ? (
                       <Button
                         variant="text"
-                        label={join(l("suggest"), t.name)}
+                        label={join(l("suggest"), t.label ?? t.name)}
                         onPress={() => {
                           agent.cancel();
                           choose(t.name);

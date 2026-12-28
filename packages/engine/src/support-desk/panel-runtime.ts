@@ -78,7 +78,13 @@ export async function casePanels(deps: SupportDeps, s: Target) {
       load: o.load,
       height: o.height,
       collapsed: o.collapsed,
-      tools: tools.map((t) => ({ name: t.name, mode: t.mode, fields: Object.values(t.input) })),
+      tools: tools.map((t) => ({
+        name: t.name,
+        label: t.label,
+        mode: t.mode,
+        fields: Object.values(t.input),
+        appOnly: o.appOnly.includes(t.name),
+      })),
     });
   }
   return result.sort((a, b) => a.order - b.order);

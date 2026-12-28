@@ -120,6 +120,14 @@ function Editor({ admin: a, panel: p }: { admin: Admin; panel: Interface }) {
                     </small>
                     {grant && (
                       <>
+                        {grant.mode === "review" && (
+                          <Line
+                            label={l("actionLabel")}
+                            value={grant.label ?? ""}
+                            change={(label) => update({ label: label || undefined })}
+                            limit={180}
+                          />
+                        )}
                         {t.fields.map((k) => (
                           <Choice
                             key={k}

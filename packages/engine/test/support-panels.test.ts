@@ -94,6 +94,7 @@ async function installed(ai = false) {
       name,
       mode: name === "resend" ? "review" : "read",
       input: { external_id: "external" },
+      label: name === "resend" ? "Request resend" : undefined,
       reviewers: name === "resend" ? [role.id] : [],
     })),
     fields: ["plan", "detail"],
@@ -117,7 +118,10 @@ test("only mapped fields cross the MCP boundary, resources and callbacks respect
     expect((await panelCatalog(deps, actor, connectorId)).tools?.length).toBe(4);
     await expect(panelCatalog(deps, second)).rejects.toThrow();
     await expect(casePanels(deps, { ...subject, userId: outsider.userId })).rejects.toThrow();
-    expect((await casePanels(deps, subject))[0]?.tools.length).toBe(3);
+    const visible = (await casePanels(deps, subject))[0]?.tools;
+    expect(visible).toHaveLength(3);
+    expect(visible?.find((t) => t.name === "view")?.appOnly).toBeTrue();
+    expect(visible?.find((t) => t.name === "resend")).toMatchObject({ label: "Request resend", appOnly: false });
     const open = await readPanel(deps, subject, p.id, 1);
     expect(open.html).toContain("Profile");
     expect(open.input).toEqual({ external_id: "person-42" });
@@ -156,12 +160,17 @@ test("a proposed effect requires an independent reviewer and a single claim, eve
   const { f, role, subject, reviewer, request, review, deps, stats, close } = await installed();
   try {
     const preview = await review();
+    expect(preview.label).toBe("Request resend");
     expect(preview.arguments).toEqual({ external_id: "person-42" });
     const first = await decidePanel(deps, subject, { step: "request", token: preview.token });
     await expect(decidePanel(deps, subject, { step: "request", token: preview.token })).rejects.toThrow();
     await expect(request()).rejects.toThrow();
     expect((await panelActivity(deps, reviewer))[0]?.mine).toBe(false);
-    expect((await inspectDecision(deps, reviewer, first.id)).arguments).toEqual(preview.arguments);
+    expect(await inspectDecision(deps, reviewer, first.id)).toMatchObject({
+      tool: "resend",
+      label: "Request resend",
+      arguments: preview.arguments,
+    });
     await expect(decidePanel(deps, subject, { step: "approve", id: first.id })).rejects.toThrow();
     await expect(decidePanel(deps, subject, { step: "execute", id: first.id })).rejects.toThrow();
     await decidePanel(deps, reviewer, { step: "approve", id: first.id });
