@@ -90,8 +90,19 @@
 }
 .sd-sync {
   font-size: var(--text-xs);
+  line-height: 1.5;
+  align-items: flex-start;
   padding: var(--space-2) var(--space-3);
   gap: var(--space-2);
+}
+.sd-sync > svg {
+  flex-shrink: 0;
+  margin-block-start: calc((1lh - 14px) / 2);
+}
+.sd-stale {
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface-raised);
 }
 .sd-sort {
   flex-wrap: nowrap;
@@ -100,7 +111,7 @@
 .sd-sort > :first-child {
   flex: 1 1 36%;
 }
-.sd-sort > :nth-last-child(2) {
+.sd-sort > :not(:first-child, :last-child) {
   flex: 2 1 50%;
 }
 .sd-sort > :last-child {
@@ -398,9 +409,9 @@
   min-width: 0;
   border-radius: inherit;
 }
-.sd-case-pick:focus-visible,
-.sd-queue-title:focus-visible,
-.sd-nav-link:focus-visible {
+html .sd-case-pick:focus-visible:not([data-pointed]),
+html .sd-queue-title:focus-visible:not([data-pointed]),
+html .sd-nav-link:focus-visible:not([data-pointed]) {
   box-shadow: var(--focus-ring-inset);
 }
 .sd-face {
@@ -485,12 +496,12 @@
   pointer-events: none;
 }
 .sd-case:is(:hover, :focus-within) .sd-pick-check,
-.sd-cases:has([aria-checked="true"]) .sd-pick-check {
+.sd-cases[data-selecting="true"] .sd-pick-check {
   opacity: 1;
   pointer-events: auto;
 }
 .sd-case:is(:hover, :focus-within):has(.sd-pick-check) .sd-face,
-.sd-cases:has([aria-checked="true"]) .sd-case:has(.sd-pick-check) .sd-face {
+.sd-cases[data-selecting="true"] .sd-case:has(.sd-pick-check) .sd-face {
   opacity: 0;
 }
 @media (hover: none) {
@@ -680,11 +691,20 @@
   line-height: 1.4;
   gap: var(--space-1);
 }
-.sd-submit {
-  margin-inline-start: auto;
-}
 .sd-send {
   gap: var(--space-2);
+  justify-content: space-between;
+}
+.sd-send-tools {
+  display: flex;
+  align-items: center;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.sd-send > .sd-submit {
+  flex: 0 0 auto;
 }
 .sd-side-scroll {
   padding: var(--space-2) var(--space-3) var(--space-4);
@@ -891,7 +911,9 @@
   }
   .sd-composer > .sd-send {
     position: sticky;
-    bottom: 0;
+    bottom: calc(-1 * var(--space-2));
+    margin: 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+    padding: var(--space-2);
     background: inherit;
   }
 }
@@ -919,6 +941,16 @@
   }
   .sd-case-facts {
     padding-inline-start: 0;
+  }
+}
+@container support (max-width: 420px) {
+  .sd-heading:has(.sd-accounts) {
+    flex-wrap: wrap;
+  }
+  .sd-accounts {
+    flex: 1 0 100%;
+    order: 1;
+    display: grid;
   }
 }
 @container sd-thread (max-width: 365px) {

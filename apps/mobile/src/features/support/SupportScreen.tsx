@@ -5,7 +5,7 @@ import { type Account, type Filters, sorts, states, type Target, views } from "@
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button, EmptyState, GroupedList, GroupedRow, SearchField, SkeletonList } from "@/ui";
 import { SettingsPage } from "../settings/parts";
-import { useMeId, useOrgId } from "../shared/hooks";
+import { useMeId, useNow, useOrgId } from "../shared/hooks";
 import { Administration } from "./Administration";
 import { Conversation } from "./Conversation";
 import { Check, Field, Heading, join, Named, Notice, Pick, Stack, useAction, useLabels } from "./common";
@@ -106,6 +106,7 @@ function Inbox({
 }) {
   const q = useQueue(desk, account);
   const { l, message, time, label } = useLabels();
+  const now = useNow(60_000);
   const [current, select] = useState<Target>();
   const [failure, failed] = useState("");
   const [filter, expand] = useState(false);
@@ -252,8 +253,7 @@ function Inbox({
                   label(r.state),
                   time(r.updated),
                   r.attachments && l("attachment"),
-                  r.slaDueAt &&
-                    (Date.parse(r.slaDueAt) < Date.now() ? l("overdue") : l("sla") + " · " + time(r.slaDueAt)),
+                  r.slaDueAt && (Date.parse(r.slaDueAt) < now ? l("overdue") : l("sla") + " · " + time(r.slaDueAt)),
                   r.ai && l("ai"),
                 )}
                 {...(batch

@@ -41,13 +41,16 @@ function AccountDesk({ search, go, orgId, userId }: RouteProps & { orgId: string
           {l("title")}
         </h1>
         {list.items.length > 1 ? (
-          <Select
-            size="sm"
-            aria-label={l("account")}
-            options={named(list.items.map((a) => ({ id: a.connectionId, name: a.label })))}
-            value={account?.connectionId ?? ""}
-            onValueChange={(id) => go({ account: id, settings: search.settings })}
-          />
+          <div className="sd-accounts">
+            <Select
+              size="sm"
+              aria-label={l("account")}
+              placeholder={l("account")}
+              options={named(list.items.map((a) => ({ id: a.connectionId, name: a.label })))}
+              value={account?.connectionId ?? ""}
+              onValueChange={(id) => go({ account: id, settings: search.settings })}
+            />
+          </div>
         ) : (
           <span className="sd-account">{account?.label}</span>
         )}

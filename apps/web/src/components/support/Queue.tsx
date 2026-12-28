@@ -13,6 +13,7 @@ import { Avatar, Button, Checkbox, Icon, type IconName, Input, Select } from "@a
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
+import { useNow } from "@/hooks/useNow";
 import {
   Alert,
   Bar,
@@ -295,6 +296,7 @@ export function Cases({
   bulk: ReviewControl;
 }) {
   const { l, time, shortTime, show, message } = useLabels();
+  const now = useNow(60_000);
   const { filters: f, query, account } = q;
   const input = useRef<HTMLInputElement>(null);
   const current = useRef<HTMLButtonElement>(null);
@@ -439,7 +441,7 @@ export function Cases({
         )}
         <Alert value={fail} />
       </div>
-      <section className="sd-cases" aria-label={l("queue")}>
+      <section className="sd-cases" data-selecting={q.selection.length > 0} aria-label={l("queue")}>
         {query.isPending && <LoadingList />}
         {!query.isPending && q.rows.length === 0 && <p>{l("noResults")}</p>}
         {q.rows.map((row) => {
@@ -512,9 +514,7 @@ export function Cases({
                     </span>
                     {row.slaDueAt && (
                       <span className="sd-clamp sd-warning" title={l("sla") + " · " + time(row.slaDueAt)}>
-                        {Date.parse(row.slaDueAt) < Date.now()
-                          ? l("overdue")
-                          : shortTime(Date.parse(row.slaDueAt) / 1000)}
+                        {Date.parse(row.slaDueAt) < now ? l("overdue") : shortTime(Date.parse(row.slaDueAt) / 1000)}
                       </span>
                     )}
                   </span>
@@ -532,7 +532,9 @@ export function Cases({
       {q.asOf && (
         <div className="sd-sync">
           <Icon name="refresh" size={14} />
-          {l("latest")} · {time(q.asOf)}
+          <span title={time(q.asOf)}>
+            {l("latest")} · {shortTime(Date.parse(q.asOf) / 1000)}
+          </span>
         </div>
       )}
       {filters && <FilterPanel queue={q} close={() => display(false)} />}

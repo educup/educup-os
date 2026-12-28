@@ -12,6 +12,7 @@ import {
 import { Avatar, Button, CloseButton, Field, Icon, Input, Textarea } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
+import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ActionDialog, Library, LinkDialog } from "./Actions";
 import { Alert, Bar, External, identified, Line, Modal, Options, Stack, useAction, useLabels } from "./common";
@@ -50,6 +51,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const toast = useToast();
   const composer = useComposer(item, shelf);
   const { l, time, shortTime, show, message } = useLabels();
+  const now = useNow(60_000);
   const [dialog, display] = useState<DialogName>();
   const [manual, setText] = useState("");
   const [automatic, inspect] = useState(false);
@@ -295,8 +297,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             </span>
             {d.slaDueAt && (
               <span className="sd-clamp sd-warning sd-due" title={l("sla") + " · " + time(d.slaDueAt)}>
-                {Date.parse(d.slaDueAt) < Date.now() ? l("overdue") : l("sla")} ·{" "}
-                {shortTime(Date.parse(d.slaDueAt) / 1000)}
+                {Date.parse(d.slaDueAt) < now ? l("overdue") : l("sla")} · {shortTime(Date.parse(d.slaDueAt) / 1000)}
               </span>
             )}
             <span className="sd-tools-right">
@@ -354,12 +355,12 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           </div>
         </header>
         {newer && (
-          <Bar>
+          <div className="sd-bar sd-stale">
             <span className="sd-warning">{l("newer")}</span>
             <Button size="sm" onClick={() => void refresh()}>
               {l("refreshCase")}
             </Button>
-          </Bar>
+          </div>
         )}
         <section
           className="sd-history"
@@ -490,35 +491,37 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               />
               {mode === "chat" && <TeamMentions item={item} composer={composer} />}
               <div className="sd-bar sd-send">
-                {mode !== "chat" && <Attachments composer={composer} />}
-                {mode !== "chat" && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    iconOnly
-                    icon="bolt"
-                    title={l("macros")}
-                    aria-label={l("macros")}
-                    onClick={() => display("macros")}
-                  />
-                )}
-                {mode !== "reply" && draft.text.trim() && permitted("reply") && (
-                  <Button size="sm" variant="ghost" onClick={() => suggest(draft.text)}>
-                    {l("copyReply")}
-                  </Button>
-                )}
-                {mode === "reply" && account.assistant && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    iconOnly
-                    icon="sparkle"
-                    aria-label={l("draft")}
-                    title={l("draft")}
-                    onClick={() => assistant("draft")}
-                  />
-                )}
-                {draft.dirty && !draft.failed && <small>{l("saving")}</small>}
+                <div className="sd-send-tools">
+                  {mode !== "chat" && <Attachments composer={composer} />}
+                  {mode !== "chat" && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      icon="bolt"
+                      title={l("macros")}
+                      aria-label={l("macros")}
+                      onClick={() => display("macros")}
+                    />
+                  )}
+                  {mode !== "reply" && draft.text.trim() && permitted("reply") && (
+                    <Button size="sm" variant="ghost" onClick={() => suggest(draft.text)}>
+                      {l("copyReply")}
+                    </Button>
+                  )}
+                  {mode === "reply" && account.assistant && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      iconOnly
+                      icon="sparkle"
+                      aria-label={l("draft")}
+                      title={l("draft")}
+                      onClick={() => assistant("draft")}
+                    />
+                  )}
+                  {draft.dirty && !draft.failed && <small>{l("saving")}</small>}
+                </div>
                 <Button
                   size="sm"
                   variant="primary"
