@@ -5,7 +5,7 @@ export interface Control {
   WORKSPACE_ORIGIN: string;
 }
 export interface ProjectApi {
-  run(input: Operation): Promise<Response>;
+  run(input: Operation, id: string): Promise<Response>;
   forward(request: Request, generation: string, revision: string): Promise<Response>;
 }
 export interface Operation {
@@ -148,7 +148,7 @@ export async function gateway(
       !/^[-0-9a-f]{36}$/.test(p.key)
     )
       return reject(400);
-    return project(id).run(p);
+    return project(id).run(p, id);
   }
   const id = url.hostname.split(".")[0];
   if (
