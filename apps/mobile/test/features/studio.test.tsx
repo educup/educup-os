@@ -126,3 +126,22 @@ test("a phone can return to a pending preview, review its cost and wait without 
   expect(pressable(l("openPreview"))).toBeTruthy();
   expect(calls.some((c) => c.action === "work" || c.action === "live-preview")).toBeFalse();
 });
+
+test("the More tab limits support to operators and workspace managers", async () => {
+  const state = seedState();
+  if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
+  await show(<MoreScreen />, { state });
+  expect(pressable(/Support/)).toBeFalsy();
+});
+test("a mapped member can find Support on the More tab", async () => {
+  const state = seedState();
+  if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
+  await show(<MoreScreen />, {
+    state,
+    server(api) {
+      const overview = api.orgs.overview;
+      api.orgs.overview = async (...a) => ({ ...(await overview(...a)), support: true });
+    },
+  });
+  expect(pressable(/Support/)).toBeTruthy();
+});

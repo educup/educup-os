@@ -1,4 +1,6 @@
+import type { SidebarItem, SidebarItems } from "@agenteschat/client";
 import { CLOUD_SERVER } from "@agenteschat/client/lib/server";
+import { inSidebarList, sidebarPlace } from "@agenteschat/client/lib/sidebar-items";
 import type { IconName } from "@/ui";
 import { rubberband } from "../chat/pull";
 import { type WorkRow, workRows } from "../me/logic";
@@ -126,7 +128,7 @@ export const PLACES: Record<MenuPlace, { label: string; icon: IconName; href: st
   store: { label: "appStore.title", icon: "apps", href: "/connectors/store" },
   members: { label: "members.title", icon: "members", href: "/me/members" },
   team: { label: "team.title", icon: "members", href: "/team" },
-  support: { label: "supportInbox.title", icon: "inbox", href: "/support" },
+  support: { label: "supportInbox.title", icon: "headphones", href: "/support" },
   skills: { label: "skills.title", icon: "sparkle", href: "/settings/skills" },
   code: { label: "shell.code", icon: "code", href: "/coding" },
   wiki: { label: "wiki.title", icon: "file", href: "/wiki" },
@@ -198,4 +200,39 @@ export function placeName(group: ServerWorkspaces, places: number, cloud: string
   if (places < 2) return null;
   const server = group.server === CLOUD_SERVER ? cloud : group.host;
   return group.several && group.email ? `${server} · ${group.email}` : server;
+}
+
+export type DrawerPlace = MenuPlace | "apps";
+
+/** Keep the native tabs and the phone's other places. Insert the two workspace shortcuts after
+ * the nearest preceding sidebar tool also found in the same part of the drawer. */
+export function drawerPlaces({
+  personal,
+  support,
+  apps,
+  items,
+  order,
+}: {
+  personal: boolean;
+  support: boolean;
+  apps: boolean;
+  items: SidebarItems | undefined;
+  order: readonly SidebarItem[];
+}): { first: DrawerPlace[]; more: DrawerPlace[] } {
+  const { first, more }: { first: DrawerPlace[]; more: DrawerPlace[] } = menuPlaces({
+    personal,
+    gone: new Set<MenuPlace>(["support"]),
+  });
+  for (const [i, tool] of order.entries()) {
+    if (tool !== "support" && tool !== "apps") continue;
+    if (tool === "support" ? !support : !apps) continue;
+    const list = inSidebarList(sidebarPlace(items, tool, personal), 0) ? first : more;
+    const before = order
+      .slice(0, i)
+      .reverse()
+      .find((id) => list.some((p) => (p === "store" ? "appStore" : p) === id));
+    const index = list.findIndex((p) => (p === "store" ? "appStore" : p) === before);
+    list.splice(index + 1, 0, tool);
+  }
+  return { first, more };
 }

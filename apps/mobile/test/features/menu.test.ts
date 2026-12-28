@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { OrgSummary } from "@agenteschat/client";
 import { CLOUD_SERVER } from "@agenteschat/client/lib/server";
+import { knownToolOrder } from "@agenteschat/client/lib/sidebar-items";
 import { en } from "@agenteschat/i18n/en";
 import { featureKeysEn } from "../../src/features/i18n/keys.en";
 import { type WorkRow, workRows } from "../../src/features/me/logic";
@@ -8,6 +9,7 @@ import { type ServerWorkspaces, workspacesOf } from "../../src/features/me/works
 import {
   ARM,
   armedAt,
+  drawerPlaces,
   follow,
   goesThrough,
   lift,
@@ -228,4 +230,27 @@ describe("the workspaces in the menu", () => {
     const second = group(["c"], { several: true, email: "duda@example.com", current: false });
     expect(placeName(second, 2, "Cloud")).toBe("Cloud · duda@example.com");
   });
+});
+
+test("the drawer keeps the inbox tools together after migrating the saved order and never repeats them under More", () => {
+  const initial = {
+    personal: false,
+    support: true,
+    apps: true,
+    items: undefined,
+    order: knownToolOrder(["waiting", "threads", "issues"]),
+  };
+  const available = drawerPlaces(initial);
+  expect(available.first.slice(0, 2)).toEqual(["support", "apps"]);
+  expect(available.more).not.toContain("support");
+  const changed = drawerPlaces({
+    ...initial,
+    items: { apps: "more" },
+    order: knownToolOrder(["issues", "support", "apps", "calendar"]),
+  });
+  expect(changed.first.indexOf("support")).toBe(changed.first.indexOf("issues") + 1);
+  expect(changed.first).not.toContain("apps");
+  expect(changed.more.filter((i) => i === "apps")).toHaveLength(1);
+  const restricted = drawerPlaces({ ...initial, apps: false, support: false });
+  for (const p of ["support", "apps"]) expect([...restricted.first, ...restricted.more]).not.toContain(p);
 });
