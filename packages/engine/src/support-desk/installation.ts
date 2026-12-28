@@ -188,7 +188,16 @@ export async function configureAccount(deps: SupportDeps, s: Member, input: unkn
   return { connectionId: key.connectionId, enabled: false, directory: info };
 }
 
-function validate(settings: Settings, dir: Directory, retentionDays: number) {
+function validate(settings: Settings, dir: Directory, retentionDays: number, userId: string) {
+  if (
+    settings.autoDraftFor &&
+    (settings.autoDraftFor !== userId ||
+      !settings.assistantId ||
+      !settings.mappings.some((m) => m.userId === userId && m.grants.includes("assist")))
+  )
+    throw new ValidationError(
+      "Choose an assistant and grant yourself access to suggestions before enabling automatic drafts.",
+    );
   if (settings.historyDays > retentionDays)
     throw new ValidationError("Retention must cover the selected import window.");
   const users = new Set<string>(),
@@ -228,7 +237,7 @@ export async function previewPolicy(deps: SupportDeps, s: Member, input: unknown
   const api = intercom(deps, parse(region, entry.region), credential.token);
   // A paused installation can always be paused or revoked while Intercom is unavailable.
   const dir = data.enabled ? await directory(api, entry.appId) : parse(directorySchema, entry.directory);
-  validate(data.settings, dir, data.retentionDays);
+  validate(data.settings, dir, data.retentionDays, s.userId);
   if (data.enabled && !data.settings.mappings.length) throw new ValidationError("Map at least one operator.");
   const since = new Date(Date.now() - data.settings.historyDays * 86_400_000);
   let estimated: number | null = null;
@@ -258,7 +267,7 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
     const key = { ...s, connectionId: data.connectionId };
     const entry = await installation(tx, key, true);
     if (entry.revision !== data.revision) throw stale();
-    validate(data.settings, dir, data.retentionDays);
+    validate(data.settings, dir, data.retentionDays, s.userId);
     const members = data.settings.mappings.map((m) => m.userId);
     if (members.length) {
       const rows = await tx
@@ -269,6 +278,11 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
     }
     const next = data.settings;
     const old = parse(settingsSchema, entry.settings);
+    // A policy change ends consent for jobs scheduled under the previous revision.
+    if (old.autoDraftFor)
+      await tx
+        .delete(schema.supportWork)
+        .where(and(scoped(schema.supportWork, key), eq(schema.supportWork.kind, "suggestion")));
     const reset =
       !entry.startedAt ||
       next.historyDays !== old.historyDays ||

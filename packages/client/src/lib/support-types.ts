@@ -31,6 +31,7 @@ export type Settings = {
   mappings: Mapping[];
   writes: boolean;
   assistantId?: string | null;
+  autoDraftFor?: string | null;
   escalationChannels: string[];
   fields: DataField[];
   panels: string[];
@@ -82,6 +83,16 @@ export type Account = {
 };
 export type Accounts = { manage: boolean; oauth: boolean; privateInstall: boolean; items: Account[] };
 export type Health = {
+  drafts?: {
+    spentCents: number;
+    monthlyCents: number;
+    today: number;
+    daily: number;
+    ready: number;
+    failed: number;
+    warning: boolean;
+    limited: boolean;
+  };
   pending: number;
   watermark: string | null;
   retry: string | null;
@@ -223,6 +234,7 @@ export type Conversation = { details: Details | null; parts: Part[]; next: numbe
 export const modes = ["reply", "note", "chat"] as const;
 export type Mode = (typeof modes)[number];
 export type Work = {
+  suggestion?: { name: string; text: string; at: string } | null;
   own: {
     kind: "favorite" | "draft" | "pin" | "presence";
     key: string;

@@ -209,6 +209,8 @@ export interface GatewayCall {
   kind?: "agent" | "voice";
   /** Only the workspace's own keys: with none for the model, no AI, and never the platform's key. */
   ownKeyOnly?: boolean;
+  /** For a capped background job. Check the resolved route and prices before any text is sent. */
+  spendingLimit?: { model: string; nanoUsd: number };
   /** What no agent acts on goes on while an admin has every agent paused (ADR 0340): what is written of a call that ended. */
   whilePaused?: boolean;
   outputSchema?: ModelRequest["outputSchema"];
@@ -1509,6 +1511,31 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       // Reserve 1-hour writes at catalog prices on direct and Vercel Claude calls. OpenRouter reports its cost.
       const longCache =
         request.cacheTtl === "1h" && (providerId === "anthropic" || agent.model.startsWith("vercel:anthropic/"));
+      if (call.spendingLimit) {
+        const { model, nanoUsd } = call.spendingLimit;
+        const prices = vercelRouting?.models.map(({ info }) => info) ?? [info];
+        // Use bytes plus room for framing, even for dense multilingual prompts.
+        const bytes =
+          new TextEncoder().encode(
+            JSON.stringify([request.system, request.messages, request.tools, request.notes, request.outputSchema]),
+          ).length + 512;
+        if (
+          owned ||
+          agent.scope !== "workspace" ||
+          model !== agent.model ||
+          !Number.isSafeInteger(nanoUsd) ||
+          nanoUsd <= 0 ||
+          !prices.length ||
+          prices.some(
+            (p) =>
+              p.estimated ||
+              p.provider === "custom" ||
+              !(p.prices.input > 0 && p.prices.output > 0) ||
+              !(maxCostNanoUsd(p, bytes, request.maxTokens, longCache) <= nanoUsd),
+          )
+        )
+          throw new ForbiddenError("This model cannot be used within the background task's spending limit.");
+      }
       // ponytail: the person's month is checked, not reserved, so calls in flight together can pass the limit by
       // one step each (as a plan's can, ADR 0141); a reservation like the agent's would close it.
       // A personal agent's calls are its owner's, whoever is behind them (ADR 0283 §8, `accountablePerson`).

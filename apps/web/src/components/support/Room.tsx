@@ -51,7 +51,14 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const composer = useComposer(item, shelf);
   const { l, time, show, message } = useLabels();
   const [dialog, display] = useState<DialogName>();
-  const [text, setText] = useState("");
+  const [manual, setText] = useState("");
+  const [automatic, inspect] = useState(false);
+  const suggestion = !newer && q.account.assistant ? item.latest?.suggestion : null;
+  const text = automatic ? suggestion?.text : manual;
+  const stopPreview = () => {
+    setText("");
+    inspect(false);
+  };
   const [command, filter] = useState("");
   const [tab, choose] = useState<"details" | "assistant">("details");
   const [translated, setTranslated] = useState("");
@@ -93,7 +100,10 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     showDetails();
   };
   const suggest = (value: string) => {
-    if (value.trim()) setText(value);
+    if (value.trim()) {
+      inspect(false);
+      setText(value);
+    }
   };
   const resolve = (name: Command) => {
     display(undefined);
@@ -437,6 +447,16 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             {mode !== "chat" && permitted(mode) && account.sender && " · " + account.sender}
             {mode !== "chat" && (!account.canWrite || !permitted(mode)) && " · " + l("readOnly")}
           </div>
+          {suggestion && mode === "reply" && (
+            <Bar>
+              <Button size="sm" variant="well" icon="agent" onClick={() => inspect(true)}>
+                {l("draftReady")}
+              </Button>
+              <small>
+                {suggestion.name} · {time(suggestion.at)}
+              </small>
+            </Bar>
+          )}
           <Presence item={item} />
           {draft.conflict && (
             <Stack>
@@ -604,14 +624,14 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
       {text && (
         <Modal
           title={l("copyReply")}
-          close={() => setText("")}
+          close={stopPreview}
           actions={
             <Button
-              disabled={!permitted("reply")}
+              disabled={!permitted("reply") || newer}
               variant="primary"
               onClick={() => {
                 composer.copyToReply(text);
-                setText("");
+                stopPreview();
                 jump("case");
               }}
             >
@@ -622,6 +642,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           <strong>
             {l("replyInfo")} · {d.title}
           </strong>
+          {automatic && <small>{l("draftReview")}</small>}
           <div className="sd-copy">{text}</div>
         </Modal>
       )}

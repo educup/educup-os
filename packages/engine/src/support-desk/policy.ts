@@ -72,6 +72,7 @@ export const settingsSchema = z
     mappings: z.array(mapping).max(500),
     writes: z.boolean().default(false),
     assistantId: z.uuid().nullish(),
+    autoDraftFor: z.string().min(1).max(256).nullish(),
     escalationChannels: z.array(z.uuid()).max(50).default([]),
     fields: z
       .array(z.enum(["email", "phone", "externalId", "attributes", "notes", "segments", "location"]))

@@ -821,7 +821,12 @@ export function startWorkers(deps: WorkerDeps) {
   });
 
   if (deps.connectors) {
-    const support = { ...deps.connectors, pubsub: deps.pubsub };
+    const support = { ...deps.connectors, pubsub: deps.pubsub, gateway: deps.context?.gateway };
+    if (support.gateway)
+      every("support-drafts", 10000, async () => {
+        const { supportDesk } = await import("@agenteschat/engine");
+        await supportDesk.runSupportDraft(support);
+      });
     every("support-reconcile", 5000, async () => {
       const { supportDesk } = await import("@agenteschat/engine");
       await supportDesk.runSupportSync(support);

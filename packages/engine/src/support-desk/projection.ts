@@ -109,6 +109,61 @@ export async function project(
     live,
     account.replySlaMinutes,
   );
+  if (policy.autoDraftFor && policy.assistantId && account.complete) {
+    const userId = policy.autoDraftFor;
+    const mapping = policy.mappings.find((m) => m.userId === userId);
+    const customer = (role: string) => ["user", "contact", "lead"].includes(role);
+    const last = item.ticket?.parts
+      .filter((p) => !p.redacted && p.body && ["comment", "reply", "message"].includes(p.type))
+      .at(-1);
+    const inbound = item.ticket
+      ? item.ticket.category === "Customer" &&
+        item.ticket.shared &&
+        last &&
+        customer(last.role) &&
+        !["resolved", "closed"].includes(item.state)
+        ? last.at
+        : null
+      : item.state === "open"
+        ? (item.lastContact ?? (item.initial && customer(item.initial.role) ? item.created : null))
+        : null;
+    // A changed tag, a repeated webhook or a manual refresh must never pay for the same message twice.
+    if (
+      inbound &&
+      inbound * 1000 > entry.updatedAt.getTime() &&
+      inbound * 1000 > Date.now() - 86400000 &&
+      inbound * 1000 <= Date.now() + 60_000 &&
+      (!item.lastAdmin || item.lastAdmin < inbound) &&
+      mapping?.grants.includes("assist") &&
+      mapping.queueIds.includes(item.queueId) &&
+      (!item.ticket || mapping.grants.includes("tickets"))
+    ) {
+      const [row] = await tx
+        .select({ version: cases.version })
+        .from(cases)
+        .where(
+          and(
+            scoped(cases, key),
+            eq(cases.externalId, id),
+            eq(cases.updatedAt, updatedAt),
+            eq(cases.queueId, item.queueId),
+          ),
+        );
+      if (row)
+        await tx
+          .insert(work)
+          .values({
+            ...key,
+            externalId: id,
+            userId,
+            kind: "suggestion",
+            key: String(inbound),
+            data: { state: "queued", revision: entry.revision, version: row.version, inbound },
+            expiresAt: new Date(inbound * 1000 + 86400000),
+          })
+          .onConflictDoNothing();
+    }
+  }
   await reflectResolution(
     tx,
     entry,

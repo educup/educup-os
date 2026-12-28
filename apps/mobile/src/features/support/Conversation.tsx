@@ -54,7 +54,14 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
   const { draft, mode } = c;
   const { busy, run, error } = useAction();
   const [tab, show] = useState<Tab>("conversation");
-  const [suggestion, suggest] = useState("");
+  const [manual, offer] = useState("");
+  const [automatic, inspect] = useState(false);
+  const prepared = !outdated && account.assistant ? item.latest?.suggestion : null;
+  const suggestion = automatic ? prepared?.text : manual;
+  const suggest = (text: string) => {
+    inspect(false);
+    offer(text);
+  };
   const [selecting, choose] = useState(false);
   const [attachments, files] = useState(false);
   const { colors } = useTheme();
@@ -121,10 +128,12 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
       return (
         <Stack>
           <Heading word="preview" />
+          {automatic ? <Notice>{l("draftReview")}</Notice> : null}
           <Body>{suggestion}</Body>
           <Button
             variant="primary"
             label={l("replaceReply")}
+            disabled={outdated || !gate("reply")}
             onPress={() => {
               c.copyToReply(suggestion);
               suggest("");
@@ -297,6 +306,9 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
   const dock =
     active && available ? (
       <View style={{ gap: 4 }}>
+        {prepared && mode === "reply" ? (
+          <Button size="sm" label={l("draftReady")} variant="text" onPress={() => inspect(true)} />
+        ) : null}
         {gate(mode) && (
           <>
             <View

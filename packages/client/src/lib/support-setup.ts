@@ -52,6 +52,9 @@ export function useSettings(desk: Desk, account: Account) {
     set((s) => ({ ...s, settings: { ...s.settings, ...values } }));
   };
   const settings = setup.settings;
+  const canDraft =
+    !!settings.assistantId && settings.mappings.some((m) => m.userId === userId && m.grants.includes("assist"));
+  const drafts = (enable: boolean) => change({ autoDraftFor: enable && canDraft ? userId : null });
   const mapped = settings.mappings.find((m) => m.userId === current);
   const mapping: Mapping = mapped ?? {
     userId: current,
@@ -120,6 +123,8 @@ export function useSettings(desk: Desk, account: Account) {
   return {
     api,
     account,
+    drafts,
+    canDraft,
     orgId,
     setup,
     settings,
@@ -188,4 +193,16 @@ export function canSave(panel: Interface, list: ConnectorTool[]) {
       target.required.every((k) => !!Object.hasOwn(t.input, k))
     );
   });
+}
+
+export function draftSummary(d: NonNullable<Health["drafts"]>, l: import("./support-words").TextFor) {
+  return [
+    l("draftStatus"),
+    d.warning ? l(d.limited ? "draftLimited" : "draftWarning") : null,
+    `${l("draftDay")} ${d.today}/${d.daily}`,
+    `${l("draftMonth")} ${(d.spentCents / 100).toFixed(2)}/${d.monthlyCents / 100} USD`,
+    d.failed ? `${l("draftErrors")} ${d.failed}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }

@@ -35,7 +35,7 @@ const instruction = {
   suggest: "Suggest concrete next steps with their intended audience. Identify steps needing operator review.",
   mention: "Answer the private operator question. Keep your answer internal to the support team.",
 };
-async function assistantFor(deps: SupportDeps, s: Target) {
+export async function assistantFor(deps: SupportDeps, s: Target) {
   const { settings, installation } = await authorizeCase(deps.db, s, "assist");
   const id = settings.assistantId;
   if (
@@ -64,7 +64,7 @@ async function assistantFor(deps: SupportDeps, s: Target) {
       ),
     );
   if (!agent) throw missing();
-  return { ...agent, revision: installation.revision };
+  return { ...agent, revision: installation.revision, autoDraftFor: settings.autoDraftFor };
 }
 
 // Only the requesting person sees an answer. Do not copy local drafts, names, notes,
@@ -72,6 +72,7 @@ async function assistantFor(deps: SupportDeps, s: Target) {
 async function customerContext(deps: SupportDeps, s: Target, signal?: AbortSignal) {
   const events: { number: number; role: string; text: string }[] = [];
   let clipped = false;
+  let lastAt: number | null = null;
   let left = 36000;
   let n = 0;
   const include = (p: Part) => {
@@ -82,6 +83,7 @@ async function customerContext(deps: SupportDeps, s: Target, signal?: AbortSigna
       !["user", "lead", "contact", "admin", "bot"].includes(p.role)
     )
       return;
+    lastAt = p.at;
     const text = p.body.slice(0, Math.min(6000, left));
     if (text.length !== p.body.length) clipped = true;
     if (text.length) events.push({ number: ++n, role: p.role, text });
@@ -97,16 +99,41 @@ async function customerContext(deps: SupportDeps, s: Target, signal?: AbortSigna
     for (const p of entry.pageInfo.parts) include(p);
     page = entry.pageInfo.next;
   }
-  return { events, clipped: clipped || !!page };
+  return { events, lastAt, clipped: clipped || !!page };
 }
 
-export async function assist(deps: SupportDeps, s: Target, raw: unknown, signal?: AbortSignal) {
+type BackgroundDraft = {
+  revision: number;
+  inbound: number;
+  nanoUsd: number;
+  reserve: () => Promise<void>;
+  settle: (nanoUsd: number) => Promise<void>;
+};
+export async function assist(
+  deps: SupportDeps,
+  s: Target,
+  raw: unknown,
+  signal?: AbortSignal,
+  automatic?: BackgroundDraft,
+) {
   const input = parse(job, raw);
   if (!deps.gateway) throw missing();
   if ((["improve", "translate", "mention"].includes(input.task) && !input.text) || (!input.shareContext && !input.text))
     throw new ValidationError("Select the active case or enter text to share.");
   const agent = await assistantFor(deps, s);
-  const context = input.shareContext ? await customerContext(deps, s, signal) : { events: [], clipped: false };
+  if (automatic && (automatic.revision !== agent.revision || agent.autoDraftFor !== s.userId || input.task !== "draft"))
+    throw missing();
+  const context = input.shareContext
+    ? await customerContext(deps, s, signal)
+    : { events: [], lastAt: null, clipped: false };
+  if (
+    automatic &&
+    (context.clipped ||
+      !["user", "lead", "contact"].includes(context.events.at(-1)?.role ?? "") ||
+      !context.lastAt ||
+      context.lastAt < automatic.inbound)
+  )
+    throw stale();
   const permitted = async () => {
     const current = await assistantFor(deps, s);
     if (agent.id !== current.id || agent.model !== current.model || agent.revision !== current.revision) throw stale();
@@ -124,7 +151,10 @@ export async function assist(deps: SupportDeps, s: Target, raw: unknown, signal?
   }
   await permitted();
   signal?.throwIfAborted();
+  await automatic?.reserve();
+  if (automatic) await permitted();
   const result = await deps.gateway.stream({
+    ...(automatic ? { ownKeyOnly: true, spendingLimit: { model: agent.model, nanoUsd: automatic.nanoUsd } } : {}),
     orgId: s.orgId,
     agentId: agent.id,
     personId: s.userId,
@@ -150,9 +180,10 @@ export async function assist(deps: SupportDeps, s: Target, raw: unknown, signal?
         }),
       },
     ],
-    maxTokens: 1600,
+    maxTokens: automatic ? 650 : 1600,
     onDelta: () => {},
   });
+  await automatic?.settle(result.costNanoUsd);
   signal?.throwIfAborted();
   await permitted();
   const text = result.text.trim().slice(0, 25000);
@@ -163,7 +194,7 @@ export async function assist(deps: SupportDeps, s: Target, raw: unknown, signal?
     actor: { type: "person", id: s.userId },
     action: "support.assist",
     target: { type: "agent", id: agent.id },
-    details: { task: input.task, events: context.events.length, proposed: recommend },
+    details: { task: input.task, events: context.events.length, proposed: recommend, automatic: !!automatic },
   });
   return {
     agentId: agent.id,

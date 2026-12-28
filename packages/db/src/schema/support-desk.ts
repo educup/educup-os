@@ -1,6 +1,9 @@
+import { sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
+  bigint,
   boolean,
+  date,
   foreignKey,
   index,
   integer,
@@ -173,6 +176,9 @@ export const supportWork = pgTable(
     owner(t),
     index("support_by_case").on(t.orgId, t.connectionId, t.externalId, t.kind, t.createdAt),
     index("support_work_expiry").on(t.expiresAt),
+    index("support_pending_suggestions")
+      .on(t.createdAt)
+      .where(sql`${t.kind}='suggestion' and ${t.data}->>'state'='queued'`),
   ],
 );
 
@@ -220,4 +226,18 @@ export const supportPanels = pgTable(
     parent(t),
     uniqueIndex("support_placement").on(t.orgId, t.connectionId, t.name),
   ],
+);
+
+/** Daily totals survive disconnects and contain no messages or provider identifiers. */
+export const supportDraftUsage = pgTable(
+  "support_draft_usage",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    day: date().notNull(),
+    calls: integer().notNull(),
+    nanoUsd: bigint({ mode: "number" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.day] })],
 );

@@ -198,3 +198,25 @@ test("without a reply grant, returning from team chat shows the conversation wit
   expect(desk.queryByText("Question for team")).toBeNull();
   expect(fake.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
 });
+
+test("a suggested answer stays separate until the operator explicitly uses it, then still requires review", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.work.suggestion = {
+    name: "Support assistant",
+    at: new Date().toISOString(),
+    text: "Your receipt is in your account.",
+  };
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId + "&case=" + caseId, { api });
+  await showIn(app.services, "en");
+  const desk = screen();
+  const draft = (await desk.findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+  await edit(draft, "Existing operator draft");
+  await button("Review AI draft");
+  const preview = within(await desk.findByRole("dialog"));
+  expect(preview.getByText("Your receipt is in your account.")).toBeTruthy();
+  expect(draft.value).toBe("Existing operator draft");
+  await button("Replace the reply draft", preview);
+  expect(draft.value).toBe("Your receipt is in your account.");
+  expect(fake.calls.some((c) => ["review", "execute"].includes(c.path))).toBe(false);
+});

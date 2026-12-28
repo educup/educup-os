@@ -67,3 +67,22 @@ test("a newer case cancels a phone review without sending or losing the pending 
   expect(on().getByDisplayValue("Save this until I review the latest note.")).toBeTruthy();
   expect(server.calls.some((v) => v.path === "execute")).toBe(false);
 });
+
+test("a phone operator without reply access can inspect a suggestion but cannot move it into a reply", async () => {
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      const f = sampleSupport(api);
+      f.work.suggestion = { name: "Assistant", at: new Date().toISOString(), text: "Check your receipt." };
+      const account = f.account;
+      if (!account?.policy) throw Error("Missing policy");
+      account.canWrite = false;
+      account.policy.grants = ["read", "assist", "chat"];
+    },
+  });
+  await press("Review AI draft");
+  expect(on().getByText("Check your receipt.")).toBeTruthy();
+  expect(pressable("Replace the reply draft")).toBeFalsy();
+  await press("Cancel");
+  await press("Team chat");
+  expect(on().queryByDisplayValue("Check your receipt.")).toBeNull();
+});

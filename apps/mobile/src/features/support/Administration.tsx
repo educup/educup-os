@@ -1,6 +1,6 @@
 import { useAgents, useChannels, useRoles, useTeam } from "@agenteschat/client";
 import type { Desk } from "@agenteschat/client/lib/support-desk";
-import { type Admin, useSettings } from "@agenteschat/client/lib/support-setup";
+import { type Admin, draftSummary, useSettings } from "@agenteschat/client/lib/support-setup";
 import { type Account, dataFields, grants, type Region } from "@agenteschat/client/lib/support-types";
 import { useState } from "react";
 import { Button, GroupedList, GroupedRow } from "@/ui";
@@ -199,6 +199,7 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
               ) : health.data ? (
                 <>
                   <Notice>{join(l("pending"), health.data.pending, health.data.code)}</Notice>
+                  {health.data.drafts && <Notice>{draftSummary(health.data.drafts, l)}</Notice>}
                   {health.data.failed.map((evt) => (
                     <Button
                       key={evt.id}
@@ -308,6 +309,13 @@ function Access({ a }: { a: Admin }) {
         none={l("none")}
         change={(id) => change({ assistantId: id || null })}
       />
+      <Check
+        title={l("draftOptIn")}
+        value={!!settings.autoDraftFor}
+        disabled={!a.canDraft && !settings.autoDraftFor}
+        change={a.drafts}
+      />
+      <Notice>{l(a.canDraft ? "draftTerms" : "draftPermission")}</Notice>
       <Heading word="escalate" />
       <GroupedList>
         {channels.map((c) => (
