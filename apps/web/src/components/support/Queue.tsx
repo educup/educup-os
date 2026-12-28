@@ -530,7 +530,7 @@ export function Cases({
         )}
       </section>
       {q.asOf && (
-        <div className="sd-sync">
+        <div className="sd-sync ac-iconline">
           <Icon name="refresh" size={14} />
           <span title={time(q.asOf)}>
             {l("latest")} · {shortTime(Date.parse(q.asOf) / 1000)}
