@@ -295,9 +295,16 @@ function MePage() {
         />
       </AppRows>
     ),
-    support: can(org.org, "read") ? (
-      <GroupedRow key="support" icon="inbox" label={t("supportInbox.title")} chevron onPress={() => open("/support")} />
-    ) : null,
+    support:
+      overview?.support || can(org.org, "manage_connectors") ? (
+        <GroupedRow
+          key="support"
+          icon="headphones"
+          label={t("supportInbox.title")}
+          chevron
+          onPress={() => open("/support")}
+        />
+      ) : null,
     skills: can(org.org, "read") ? (
       <GroupedRow
         key="skills"

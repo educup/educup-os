@@ -3835,6 +3835,8 @@ export interface OrgOverview {
   proposalsWaitingForMe?: number;
   /** The viewer can reach a coding agent on a computer or participates in an open Code session. */
   code?: boolean;
+  /** The viewer can use a mapped inbox or manage an installation. */
+  support?: boolean;
 }
 
 export interface Person {
@@ -10120,6 +10122,8 @@ export interface NoticePrefs {
 export type SidebarItem =
   | "home"
   | "waiting"
+  | "support"
+  | "apps"
   | "agents"
   | "threads"
   | "issues"

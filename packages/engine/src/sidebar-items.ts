@@ -18,6 +18,8 @@ export const SIDEBAR_ITEMS = [
   // Início (`/home`, ADR 0108): first, where its fixed row sat before it became a tool.
   "home",
   "waiting",
+  "support",
+  "apps",
   "threads",
   "agents",
   "issues",
@@ -45,6 +47,8 @@ export type SidebarItem = (typeof SIDEBAR_ITEMS)[number];
 export const PERSONAL_SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "home",
   "waiting",
+  "support",
+  "apps",
   "agents",
   "routines",
   "drive",

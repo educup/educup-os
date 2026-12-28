@@ -84,6 +84,11 @@ test("Intercom OAuth is bound to the browser and workspace, webhooks require a s
     expect((await other(path + "/apply", { method: "POST", json: { token } })).status).toBe(403);
     expect((await post("/apply", { token })).status).toBe(200);
     expect((await post("/apply", { token })).status).toBe(409);
+    const overview = "/api/app/organizations/" + orgId + "/overview";
+    expect(await (await b(overview)).json()).toMatchObject({ support: true });
+    const hidden = await other(overview);
+    expect(hidden.status).toBe(200);
+    expect(((await hidden.json()) as { support?: boolean }).support).toBeFalsy();
     const key = "/" + connectionId;
     expect((await other(path + key + "/queue", { method: "POST", json: {} })).status).toBe(404);
     expect((await other(path + key + "/health")).status).toBe(403);

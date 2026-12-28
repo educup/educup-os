@@ -1,5 +1,6 @@
-import type { SidebarBlock, SidebarItem, SidebarPlace, SidebarToolsMode } from "@agenteschat/client";
+import type { SidebarBlock, SidebarItem, SidebarItems, SidebarPlace, SidebarToolsMode } from "@agenteschat/client";
 import {
+  useAuthConfig,
   useOverview,
   useSetSidebarItem,
   useSetSidebarToolOrder,
@@ -26,6 +27,7 @@ import {
   SIDEBAR_TOOLS_MODES,
   toolsModeOf,
 } from "@agenteschat/client/lib/sidebar-view";
+import { appsTitle } from "@agenteschat/client/lib/studio-link";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import {
   Button,
@@ -61,6 +63,17 @@ import { AppStoreLink } from "./app-store-context";
 import { useOrg } from "./org-context";
 import { sectionName, useSectionOrder } from "./SidebarOrder";
 
+export const toolName = (t: TFunction, id: SidebarItem) =>
+  id === "apps" ? appsTitle : id === "support" ? t("supportInbox.title") : t(`shell.${id}`);
+
+export function useOfferedTools(orgId: string, order: readonly SidebarItem[], items?: SidebarItems) {
+  const overview = useOverview(orgId).data;
+  const apps = useAuthConfig().data?.workspaceApps;
+  return offeredTools(order, overview?.code, items).filter((id) =>
+    id === "support" ? overview?.support : id === "apps" ? apps : true,
+  );
+}
+
 /**
  * The tools at the top of the sidebar: the page each opens and its icon. The app store has no page: it opens over the
  * page it is on (`ToolLink`).
@@ -70,6 +83,8 @@ export const SIDEBAR_TOOLS = {
   home: { to: "/org/$orgId/home", icon: "home" },
   // The inbox: what waits on me, what is new and what I decided, in one place.
   waiting: { to: "/org/$orgId/notifications", icon: "inbox" },
+  support: { to: "/org/$orgId/support", icon: "headphones" },
+  apps: { to: "/org/$orgId/apps", icon: "grid" },
   // The agents' directory: every agent, and the way to make one.
   agents: { to: "/org/$orgId/agents", icon: "agent" },
   threads: { to: "/org/$orgId/threads", icon: "thread" },
@@ -147,7 +162,7 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
     dragging.current = null;
     setMark(null);
   };
-  const primary = new Set<SidebarItem>(["home", "waiting", "agents"]);
+  const primary = new Set<SidebarItem>(["home", "waiting", "support", "apps", "agents"]);
   const firstSecondary = shown.findIndex((id) => !primary.has(id));
   return shown.map((id, index) => {
     const link = row(id) as ReactElement<{ children?: ReactNode }>;
@@ -158,7 +173,7 @@ export function ToolList({ items, row }: { items: SidebarItem[]; row: (id: Sideb
           <span
             className="sidebar__tool-grip"
             aria-hidden="true"
-            title={t("shell.sidebarSetup.moveTool", { name: t(`shell.${id}`) })}
+            title={t("shell.sidebarSetup.moveTool", { name: toolName(t, id) })}
             onClick={(e) => e.preventDefault()}
           >
             <Icon name="grip" size={14} />
@@ -237,7 +252,7 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
   const putBlocks = (next: SidebarBlock[] | null) => setView((now) => ({ ...now, blocks: next }));
   // Code only where it has anything for me (ADR 0215 §12); the arrows move a tool past its shown neighbour. The inbox
   // is one of them, first by default (ADR 0310).
-  const shown = offeredTools(tools.order, useOverview(org.id).data?.code, items);
+  const shown = useOfferedTools(org.id, tools.order, items);
   const { hidden, show } = useSidebarFavorites();
   const hiddenAgents = [...useDirectory(org.id).agentById.values()].filter((a) => hidden.has(a.id));
   // What another device changed since this one loaded shows as the dialog opens.
@@ -283,11 +298,11 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
               <span className="sidebar-setup__icon" aria-hidden="true">
                 <Icon name={SIDEBAR_TOOLS[id].icon} size={16} />
               </span>
-              <span className="sidebar-setup__name">{t(`shell.${id}`)}</span>
+              <span className="sidebar-setup__name">{toolName(t, id)}</span>
               <Segmented
                 block
                 size="sm"
-                label={t(`shell.${id}`)}
+                label={toolName(t, id)}
                 value={sidebarPlace(items, id, personal)}
                 onValueChange={(place) => save.mutate({ item: id, place })}
                 options={options(id)}
@@ -298,7 +313,7 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
                   variant="ghost"
                   iconOnly
                   icon="chevronUp"
-                  aria-label={`${t("contextMenu.moveUp")}: ${t(`shell.${id}`)}`}
+                  aria-label={`${t("contextMenu.moveUp")}: ${toolName(t, id)}`}
                   data-move
                   disabled={i === 0}
                   onClick={(e) => tools.put(moveShownTool(tools.order, shown, id, -1), e.currentTarget)}
@@ -308,7 +323,7 @@ export function SidebarSetupDialog({ open, onClose }: { open: boolean; onClose: 
                   variant="ghost"
                   iconOnly
                   icon="chevronDown"
-                  aria-label={`${t("contextMenu.moveDown")}: ${t(`shell.${id}`)}`}
+                  aria-label={`${t("contextMenu.moveDown")}: ${toolName(t, id)}`}
                   data-move
                   disabled={i === shown.length - 1}
                   onClick={(e) => tools.put(moveShownTool(tools.order, shown, id, 1), e.currentTarget)}

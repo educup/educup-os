@@ -77,6 +77,42 @@ const noneWaiting = (over: Parameters<typeof seedState>[0] = {}) => {
 };
 
 describe("the tools on top", () => {
+  test("an existing custom order gets Support and Apps next to Inbox, each with its own place", async () => {
+    const state = seedState({
+      authConfig: { workspaceApps: true },
+      sidebarToolOrder: ["drive", "waiting", "issues", "agents"],
+    });
+    const api = createFakeApi(state);
+    const original = api.orgs.overview;
+    api.orgs.overview = async (...args) => ({ ...(await original(...args)), support: true });
+    const rendered = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(8);
+    const links = () => toolLinks().map((el) => el.getAttribute("href")?.split("/").pop());
+    const start = links().indexOf("notifications");
+    expect(start).toBeGreaterThan(links().indexOf("drive"));
+    expect(links().slice(start, start + 3)).toEqual(["notifications", "support", "apps"]);
+    expect(nav().querySelectorAll('a[href$="/apps"]')).toHaveLength(1);
+    const support = toolLinks()[start + 1];
+    if (!support) throw new Error("Expected Support beside Inbox");
+    await act(async () => {
+      fireEvent.keyDown(support, { altKey: true, shiftKey: true, key: "ArrowDown" });
+    });
+    await settle(5);
+    expect(links().slice(start, start + 3)).toEqual(["notifications", "apps", "support"]);
+    expect(state.sidebarToolOrder?.indexOf("support")).toBe((state.sidebarToolOrder?.indexOf("apps") ?? 0) + 1);
+    state.sidebarItems = { apps: "more" };
+    await act(async () => {
+      await rendered.services.queryClient.invalidateQueries();
+    });
+    await settle(5);
+    expect(links()).toContain("support");
+    expect(links()).not.toContain("apps");
+  });
+  test("unavailable workspace tools stay out of the tool list even after a saved choice", async () => {
+    await go(seedState({ authConfig: { workspaceApps: false }, sidebarItems: { apps: "always", support: "always" } }));
+    expect(toolLinks().some((a) => /\/(apps|support)$/.test(a.getAttribute("href") ?? ""))).toBe(false);
+  });
+
   test("the tools are rows of the panel, icon and name, the first block: each drags (its grip opens nothing), Início first", async () => {
     const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
@@ -452,6 +488,8 @@ describe("the tools on top", () => {
         [
           "home",
           "waiting",
+          "support",
+          "apps",
           "threads",
           "agents",
           "issues",
@@ -498,6 +536,8 @@ describe("the tools on top", () => {
       expect(toolOrder(state).at(-1)).toEqual([
         "home",
         "waiting",
+        "support",
+        "apps",
         "threads",
         "agents",
         "issues",
