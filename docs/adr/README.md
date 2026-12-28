@@ -320,3 +320,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0360](0360-support-suggestions.md) | Keep automatic suggestions separate from operator drafts |
 | [0361](0361-internal-app-delivery.md) | Deliver reviewed internal apps independently of public hosting |
 | [0362](0362-support-suggestion-revalidation.md) | Recheck a suggestion after a support case changes |
+| [0363](0363-support-opening-workflows.md) | Wait for opening workflows before drafting a support reply |

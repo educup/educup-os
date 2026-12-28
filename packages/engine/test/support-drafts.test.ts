@@ -60,8 +60,112 @@ async function installed() {
     await deliver();
     return { ...actor, ...(await currentCase(deps, actor, "101")) };
   }
-  return { ...x, inbound, refresh, deliver };
+  async function opening() {
+    const c = remote.conversations[0];
+    if (!c) throw Error();
+    at += 2;
+    Object.assign(c, {
+      created_at: at,
+      updated_at: at,
+      waiting_since: at + 1,
+      admin_assignee_id: 0,
+      ai_agent_participated: false,
+      ai_agent: null,
+      statistics: { count_conversation_parts: 0 },
+    });
+    await deliver();
+    return { c, tick: (seconds: number) => runSupportDraft(deps, new Date((c.created_at + seconds) * 1000)) };
+  }
+  return { ...x, inbound, refresh, deliver, opening };
 }
+
+function notice(at: number) {
+  return {
+    id: String(at + 200),
+    created_at: at + 1,
+    part_type: "comment",
+    body: "Our team will be with you shortly.",
+    author: { type: "bot", id: "17" },
+  };
+}
+
+test("a new conversation waits for routing and keeps its workflow notice in the draft context", async () => {
+  const { opening, refresh, f, remote, deps, close } = await installed();
+  try {
+    const { c, tick } = await opening();
+    expect(await tick(0)).toBe(false);
+    remote.parts.push(notice(c.created_at));
+    await refresh();
+    c.admin_assignee_id = 5;
+    const latest = await refresh();
+    expect(await tick(179)).toBe(false);
+    expect(f.provider.calls).toHaveLength(0);
+    expect((await Promise.all([tick(180), tick(180)])).filter(Boolean)).toHaveLength(1);
+    const messages = JSON.stringify(f.provider.calls[0]?.request.messages);
+    expect(messages).toContain("Help with my order");
+    expect(messages).toContain("Our team will be with you shortly.");
+    expect((await localWork(deps, latest)).suggestion?.text).toBe(reply);
+    const tagged = await refresh();
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await localWork(deps, tagged)).suggestion?.text).toBe(reply);
+    Object.assign(c, { waiting_since: null });
+    const answered = await refresh();
+    expect(await tick(190)).toBe(true);
+    expect((await localWork(deps, answered)).suggestion).toBeNull();
+    expect(f.provider.calls).toHaveLength(1);
+    expect(remote.writes).toHaveLength(0);
+  } finally {
+    await close();
+  }
+});
+
+test("staff, AI answers and ambiguous waiting states cannot masquerade as a workflow notice", async () => {
+  const { inbound, refresh, f, remote, deps, close } = await installed();
+  try {
+    const c = remote.conversations[0];
+    if (!c) throw Error();
+    for (const kind of ["staff", "fin", "unknown", "resolved", "flagged", "not waiting", "redacted", "unattributed"]) {
+      remote.parts.length = 0;
+      Object.assign(c, { ai_agent_participated: false, ai_agent: null });
+      await inbound();
+      const bot = notice(c.updated_at);
+      if (kind === "staff") remote.parts.push({ ...bot, id: "22", author: { type: "admin", id: "5" } });
+      if (kind === "fin") c.ai_agent_participated = true;
+      if (kind === "unknown") Object.assign(c, { ai_agent_participated: undefined });
+      if (kind === "resolved") c.ai_agent = { resolution_state: "resolved" };
+      if (kind === "flagged") Object.assign(bot.author, { from_ai_agent: true });
+      if (kind === "not waiting") Object.assign(c, { waiting_since: null });
+      if (kind === "redacted") Object.assign(bot, { redacted: true });
+      if (kind === "unattributed") Object.assign(bot.author, { id: undefined });
+      remote.parts.push(bot);
+      const changed = await refresh();
+      expect(await runSupportDraft(deps)).toBe(true);
+      expect((await localWork(deps, changed)).suggestion).toBeNull();
+      expect(f.provider.calls).toHaveLength(0);
+    }
+    expect(remote.writes).toHaveLength(0);
+  } finally {
+    await close();
+  }
+});
+
+test("a newer customer message during the opening delay supersedes the unpaid job", async () => {
+  const { opening, inbound, f, remote, deps, close } = await installed();
+  try {
+    const { c, tick } = await opening();
+    remote.parts.push(notice(c.created_at));
+    const next = await inbound();
+    expect(await tick(60)).toBe(false);
+    expect(await tick(180)).toBe(true);
+    expect(await tick(181)).toBe(true);
+    expect(await tick(182)).toBe(false);
+    expect((await localWork(deps, next)).suggestion?.text).toBe(reply);
+    expect(f.provider.calls).toHaveLength(1);
+    expect(remote.writes).toHaveLength(0);
+  } finally {
+    await close();
+  }
+});
 
 test("one live inbound event yields one reviewable suggestion, independent of operator drafts, without a provider action", async () => {
   const { inbound, remote, f, actor, second, outsider, deps, close, deliver, activate, policy } = await installed();

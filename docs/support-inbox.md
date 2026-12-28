@@ -67,6 +67,8 @@ Run each test file from its package with Bun. The engine suite includes `test/su
 
 ## Automatic reply suggestions
 
+The first three minutes of a new conversation allow time for greetings and assignment. The automatic worker checks the latest customer message after that window. A workflow notice can follow the customer while the provider still reports them waiting for staff. The assistant sees that public notice as context. Human replies, ambiguous bot authorship or an AI agent answering instead can suppress the suggestion. Established conversations, shared tickets and manual drafting have no opening delay.
+
 After a case changes, the inbox hides the suggestion while the worker checks the current messages and permissions. A tag change can keep the same suggestion without another model call. A changed message, participant, assignment or policy can invalidate it. The ready count includes only suggestions for current case and policy versions. If verification fails, draft manually.
 
 In the support access settings, choose an internal workspace assistant, give yourself assistant access for the relevant queues and turn on suggestions for new messages. Preview the policy before applying. Each change renews consent under the current manager's own support identity. Disable the option to stop dispatch and clear the existing suggestions. For operators, grant assistant access only to people allowed to see those queues and use that agent. They can inspect suggestions while provider writes are off.

@@ -13,7 +13,7 @@ const target = z.strictObject({
   revision: z.number().int(),
   version: z.number().int(),
 });
-const queued = target.extend({ inbound: z.number().int() });
+const queued = target.extend({ inbound: z.number().int(), notBefore: z.number().int().optional() });
 const reply = z.strictObject({
   inbound: z.number().int(),
   agentId: z.uuid(),
@@ -70,7 +70,7 @@ async function reserve(db: Database, orgId: string) {
   });
 }
 
-export async function runSupportDraft(deps: SupportDeps) {
+export async function runSupportDraft(deps: SupportDeps, now = new Date()) {
   if (!deps.gateway) return false;
   const match = (w: typeof work.$inferSelect) =>
     and(
@@ -84,7 +84,14 @@ export async function runSupportDraft(deps: SupportDeps) {
     const [row] = await tx
       .select()
       .from(work)
-      .where(and(eq(work.kind, "suggestion"), sql`${work.data}->>'state'='queued'`, gt(work.expiresAt, new Date())))
+      .where(
+        and(
+          eq(work.kind, "suggestion"),
+          sql`${work.data}->>'state'='queued'`,
+          gt(work.expiresAt, now),
+          sql`coalesce(${work.data}->'notBefore','0'::jsonb) <= to_jsonb(${Math.floor(now.getTime() / 1000)}::bigint)`,
+        ),
+      )
       .orderBy(asc(work.createdAt))
       .limit(1)
       .for("update", { skipLocked: true });
