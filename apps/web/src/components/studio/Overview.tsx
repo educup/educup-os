@@ -1,12 +1,13 @@
 import { useTeam } from "@agenteschat/client";
 import {
   allowed,
+  budgetWarnings,
   type Draft,
   key,
   refOf,
+  type Usage,
   useJob,
   useStudioQuery,
-  type Values,
 } from "@agenteschat/client/lib/studio-data";
 import type { Detail } from "@agenteschat/client/lib/studio-source";
 import { Button } from "@agenteschat/ui";
@@ -39,15 +40,6 @@ type Remote = {
   pulls: { number: number; link: string; draft: boolean; head: string; sha: string }[];
   next: number | null;
 };
-type Usage = {
-  app: number;
-  appCap: number;
-  reserved: number;
-  workspace: number;
-  workspaceCap: number;
-  items: Values[];
-};
-
 export default function Overview(props: PageProps) {
   const { app, c, drafts, select } = props;
   const { l, date } = useLabels();
@@ -321,10 +313,11 @@ function Audience({ draft: d, c, close }: PageProps & { draft: Detail; close: ()
     </Modal>
   );
 }
-function UsageView({ app, c, select }: PageProps) {
+function UsageView({ app, c, select, catalog }: PageProps) {
   const { l, money } = useLabels();
-  const query = useStudioQuery<Usage>(c, "usage", { appId: app.appId });
+  const query = useStudioQuery<Usage>(c, "usage", { appId: app.appId }, { poll: 60000 });
   const data = query.data;
+  const paid = Object.values(catalog.providers.rates).some((rate) => rate > 0);
   return (
     <Card
       title={l("usage")}
@@ -338,6 +331,22 @@ function UsageView({ app, c, select }: PageProps) {
         <State query={query} />
       ) : (
         <>
+          {budgetWarnings(data).map((key) => (
+            <Alert key={key} value={l(key)} />
+          ))}
+          {paid &&
+            (data.workspaceAlert === "disabled" ? (
+              <p>{l("workspaceNoBudget")}</p>
+            ) : data.appAlert === "disabled" ? (
+              <>
+                <p>{l("appNoBudget")}</p>
+                {allowed(app, "access") && (
+                  <Button size="sm" variant="ghost" onClick={() => select("access")}>
+                    {l("access")}
+                  </Button>
+                )}
+              </>
+            ) : null)}
           <meter
             min="0"
             max={Math.max(1, data.appCap)}
@@ -352,6 +361,7 @@ function UsageView({ app, c, select }: PageProps) {
               [l("workspace"), money(data.workspace) + " / " + money(data.workspaceCap)],
             ]}
           />
+          {paid && <p>{l("usageHint")}</p>}
         </>
       )}
     </Card>

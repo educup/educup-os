@@ -27,6 +27,7 @@ import {
   policies,
   policy,
   preferences,
+  releases,
   rightsFor,
   scoped,
   secrets,
@@ -34,8 +35,10 @@ import {
   uuid,
   validateGrants,
   version,
+  versions,
 } from "./access";
 import { inspectRepository } from "./manifest";
+import type { HostLimits } from "./providers";
 import { fingerprint, studioCheckpoint } from "./source";
 import { starter, template, templates } from "./starters";
 
@@ -75,11 +78,21 @@ export const appSettings = z
   })
   .strict();
 export type Project = z.infer<typeof project>;
+
+function checkDelivery(limits: HostLimits, target: { audience: string; backend?: string }) {
+  if (limits.internalOnly && (["public", "hybrid"].includes(target.audience) || target.backend === "managed"))
+    throw new ForbiddenError("Only internal apps with an existing or static backend are enabled");
+}
 export async function lockBudget(db: Executor, orgId: string) {
   await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`studio-budget:${orgId}`}))`);
 }
 
-export async function savePolicy(db: Database, actor: Caller, input: z.infer<typeof catalogPolicy>) {
+export async function savePolicy(
+  db: Database,
+  actor: Caller,
+  input: z.infer<typeof catalogPolicy>,
+  limits: HostLimits = {},
+) {
   sessionOnly(actor);
   const { expected, ...change } = catalogPolicy.parse(input);
   if (Boolean(change.installationId) !== Boolean(change.repositoryOwner))
@@ -89,6 +102,8 @@ export async function savePolicy(db: Database, actor: Caller, input: z.infer<typ
     await lockBudget(tx, orgId);
     const m = await membership(tx, actor);
     if (m.role !== "owner") throw new ForbiddenError();
+    if (limits.monthlyLimitCents !== undefined && change.budgetCents > limits.monthlyLimitCents)
+      throw new ValidationError("Workspace budget exceeds the host limit");
     const current = await policy(tx, orgId);
     checkRevision(current.revision, expected);
     const update = { ...change, revision: expected + 1, updatedAt: new Date() };
@@ -101,8 +116,9 @@ export async function savePolicy(db: Database, actor: Caller, input: z.infer<typ
   });
 }
 
-export async function proposal(db: Database, actor: Caller, input: Project) {
+export async function proposal(db: Database, actor: Caller, input: Project, limits: HostLimits = {}) {
   const p = project.parse(input);
+  checkDelivery(limits, p);
   const m = await membership(db, actor);
   const rules = await policy(db, actor.orgId);
   if (!canCreate(actor, m, rules)) throw new ForbiddenError();
@@ -267,8 +283,15 @@ export type Imported = {
   protected: boolean;
   actions: boolean | null;
 };
-export async function createProject(db: Database, actor: Caller, input: Project, imported?: Imported) {
+export async function createProject(
+  db: Database,
+  actor: Caller,
+  input: Project,
+  imported?: Imported,
+  limits: HostLimits = {},
+) {
   const p = project.parse(input);
+  checkDelivery(limits, p);
   const { orgId, userId } = actor;
   const { appId } = p;
   const signature = fingerprint({
@@ -379,6 +402,24 @@ export async function context(db: Database, actor: Caller, appId: string) {
   const { app, rights } = a;
   const rules = await policy(db, app.orgId);
   const c = summary(app, rights);
+  // An initial checkpoint is editable, but only an integrated revision is a release candidate.
+  const [candidate] = rights.has("source")
+    ? await db
+        .select({ active: releases.id })
+        .from(versions)
+        .leftJoin(
+          releases,
+          scoped(
+            releases,
+            app,
+            eq(releases.sha, versions.sha),
+            eq(releases.environment, "production"),
+            app.releaseId ? eq(releases.id, app.releaseId) : sql`false`,
+          ),
+        )
+        .where(scoped(versions, app, eq(versions.sha, app.head)))
+        .limit(1)
+    : [];
   const [links] = await db
     .select({ state: jobs.state })
     .from(jobs)
@@ -390,6 +431,7 @@ export async function context(db: Database, actor: Caller, appId: string) {
     ...(rights.has("source")
       ? {
           source: app.source,
+          releaseStage: candidate ? (candidate.active ? "live" : "accepted") : "draft",
           repositoryStatus: links?.state ?? app.source.setup,
           automatic: app.automatic,
           review: app.review,
@@ -429,7 +471,12 @@ async function disconnect(tx: Database, app: App) {
     .set({ state: "cancelled", lease: null, updatedAt: now })
     .where(scoped(delivery, app, inArray(delivery.state, ["queued", "working"])));
 }
-export async function updateSettings(db: Database, actor: Caller, input: z.infer<typeof appSettings>) {
+export async function updateSettings(
+  db: Database,
+  actor: Caller,
+  input: z.infer<typeof appSettings>,
+  limits: HostLimits = {},
+) {
   sessionOnly(actor);
   const change = appSettings.parse(input);
   return db.transaction(async (tx) => {
@@ -438,12 +485,14 @@ export async function updateSettings(db: Database, actor: Caller, input: z.infer
     need(a, "access");
     const { app, rights } = a;
     checkRevision(app.revision, change.expected);
+    checkDelivery(limits, change);
     const rules = await policy(tx, app.orgId);
     if (app.audience === "personal" && change.audience !== "personal")
       throw new ConflictError("Review ownership and credentials before sharing", "transfer_required");
     if (app.audience !== "personal" && change.audience === "personal") throw new ForbiddenError();
     if (change.budgetCents !== app.budgetCents) need(a, "spend");
-    if (change.budgetCents > rules.budgetCents) throw new ValidationError("App budget exceeds workspace limit");
+    if (change.budgetCents > Math.min(rules.budgetCents, limits.monthlyLimitCents ?? Infinity))
+      throw new ValidationError("App budget exceeds workspace limit");
     if (change.review !== app.review || change.automatic !== app.automatic || change.audience !== app.audience)
       need(a, "publish");
     if ((change.automatic && !rules.automatic) || (!change.review && rules.review))

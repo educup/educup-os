@@ -29,15 +29,18 @@ import { lockBudget } from "./catalog";
 import { releaseEvents } from "./events";
 import { liveDeveloper } from "./identity";
 import { compatibleHistory } from "./manifest";
-import { fingerprint } from "./source";
+import type { HostLimits } from "./providers";
+import { fingerprint, snapshot } from "./source";
 import { checkSpend } from "./usage";
 
 export const publication = z
   .object({ appId: uuid, expected: uuid.nullable(), version: sha, target: uuid.optional(), key: nonce })
   .strict();
 export type Publication = z.infer<typeof publication>;
-export const localOnly = (app: App) =>
-  app.backend !== "managed" && !app.source.repository && !["public", "hybrid"].includes(app.audience);
+export const localOnly = (app: App, limits: HostLimits = {}) =>
+  app.backend !== "managed" &&
+  (!app.source.repository || limits.internalOnly === true) &&
+  !["public", "hybrid"].includes(app.audience);
 
 export async function versionFor(db: Executor, s: Scope, hash: string) {
   const [v] = await db
@@ -62,7 +65,7 @@ export async function active(db: Executor, app: App) {
   return { release, version: await versionFor(db, app, release.sha) };
 }
 
-export async function publicationPlan(db: Database, a: Access, p: Publication) {
+export async function publicationPlan(db: Database, a: Access, p: Publication, limits: HostLimits = {}) {
   const { app } = a;
   checkRevision(app.releaseId, p.expected);
   const version = await versionFor(db, app, p.version);
@@ -95,9 +98,22 @@ export async function publicationPlan(db: Database, a: Access, p: Publication) {
   const additions = Object.keys(version.migrationHashes).filter((k) => !Object.hasOwn(previous, k));
   if (p.target && additions.length)
     throw new ConflictError("Verify database compatibility before restoring this version");
-  const settings = { head: app.head, revision: app.revision, policy: rules.revision };
+  const settings = {
+    head: app.head,
+    revision: app.revision,
+    policy: rules.revision,
+    ...(limits.internalOnly ? { internalOnly: true } : {}),
+  };
   const external =
-    !localOnly(app) || Object.keys(version.migrationHashes).length > 0 || Object.keys(previous).length > 0;
+    !localOnly(app, limits) || Object.keys(version.migrationHashes).length > 0 || Object.keys(previous).length > 0;
+  if (limits.internalOnly) {
+    if (external || version.manifest.functions || current?.release.providerId)
+      throw new ForbiddenError("This workspace only allows internal releases without hosted resources");
+    // The checked artifact is served by the workspace. It must still come from a
+    // reviewed GitHub merge, even though no hosted build or deployment is needed.
+    if (app.source.repository && !(await snapshot(db, app, version.sha)).gitSha)
+      throw new ConflictError("Publish a revision integrated with this repository first", "source_merge_required");
+  }
   return {
     version: p.version,
     previous: p.expected,
@@ -139,7 +155,13 @@ export async function findRetry(tx: Executor, a: Access, requestKey: string, has
   return old;
 }
 
-export async function requestPublication(db: Database, actor: Caller, input: Publication, estimate = 0) {
+export async function requestPublication(
+  db: Database,
+  actor: Caller,
+  input: Publication,
+  estimate = 0,
+  limits: HostLimits = {},
+) {
   const p = publication.parse(input);
   return db.transaction(async (tx) => {
     const a = await access(tx, actor, p.appId, true);
@@ -148,7 +170,7 @@ export async function requestPublication(db: Database, actor: Caller, input: Pub
     const hash = fingerprint({ kind: "release", p });
     const previous = await findRetry(tx, a, p.key, hash);
     if (previous) return jobSummary(previous);
-    const plan = await publicationPlan(tx, a, p);
+    const plan = await publicationPlan(tx, a, p, limits);
     const [j] = await tx
       .insert(jobs)
       .values({
@@ -234,7 +256,7 @@ export const approvalOf = (job: Job) =>
     request: job.request,
   });
 
-export async function validateActivation(tx: Database, a: Access, job: Job) {
+export async function validateActivation(tx: Database, a: Access, job: Job, limits: HostLimits = {}) {
   const { app } = a;
   need(a, "publish");
   if (job.kind !== "publish" && job.kind !== "rollback") throw new NotFoundError();
@@ -245,7 +267,7 @@ export async function validateActivation(tx: Database, a: Access, job: Job) {
     target: job.request.restored ?? undefined,
     key: job.requestKey,
   });
-  const plan = await publicationPlan(tx, a, p);
+  const plan = await publicationPlan(tx, a, p, limits);
   if (fingerprint({ ...plan, client: job.request.client }) !== fingerprint(job.request))
     throw new ConflictError("Release inputs changed", "review_required");
   const caller = await access(tx, { orgId: app.orgId, userId: job.actorId }, app.appId);
@@ -275,9 +297,10 @@ export async function activate(
     schemaRevision?: string;
     functions?: import("./expressions").EdgeReceipt;
   },
+  limits: HostLimits = {},
 ) {
   const { app, actor } = a;
-  const plan = await validateActivation(tx, a, job);
+  const plan = await validateActivation(tx, a, job, limits);
   if (
     plan.external &&
     (!receipt?.verified || !receipt.compatible || receipt.digest !== plan.digest || !receipt.deployment)
@@ -340,6 +363,7 @@ export async function decidePublication(
   approval: string,
   approve: boolean,
   automatic = false,
+  limits: HostLimits = {},
 ) {
   if (!automatic) sessionOnly(actor);
   return db.transaction(async (tx) => {
@@ -355,13 +379,13 @@ export async function decidePublication(
     checkRevision(approvalOf(job), approval);
     if (job.state !== "approval") return jobSummary(job);
     if (approve) {
-      const plan = await validateActivation(tx, a, job);
+      const plan = await validateActivation(tx, a, job, limits);
       if (job.estimatedCents) {
         if (automatic) throw new ForbiddenError();
-        await checkSpend(tx, a, job);
+        await checkSpend(tx, a, job, limits);
       }
       if (automatic && (!plan.automatic || actor.principal || job.actorId !== actor.userId)) throw new ForbiddenError();
-      if (!plan.external) return activate(tx, a, job);
+      if (!plan.external) return activate(tx, a, job, undefined, limits);
     }
     const [saved] = await tx
       .update(jobs)
@@ -379,7 +403,14 @@ export async function decidePublication(
 }
 /** Only a human publisher's acceptance may exercise the two opt-ins. Paid deployments
  * still get a separate, digest-bound spending decision. */
-export async function publishAccepted(db: Database, actor: Caller, appId: string, version: string, estimate: number) {
+export async function publishAccepted(
+  db: Database,
+  actor: Caller,
+  appId: string,
+  version: string,
+  estimate: number,
+  limits: HostLimits = {},
+) {
   if (actor.principal) return;
   const a = await access(db, actor, appId);
   if (
@@ -390,14 +421,14 @@ export async function publishAccepted(db: Database, actor: Caller, appId: string
   )
     return;
   const p = { appId, expected: a.app.releaseId, version, key: "automatic-" + version };
-  const summary = await requestPublication(db, actor, p, estimate);
+  const summary = await requestPublication(db, actor, p, estimate, limits);
   if (estimate || summary.state !== "approval") return summary;
   const [job] = await db
     .select()
     .from(jobs)
     .where(scoped(jobs, a.app, eq(jobs.id, summary.jobId)));
   if (!job) throw new NotFoundError();
-  return decidePublication(db, actor, appId, job.id, approvalOf(job), true, true);
+  return decidePublication(db, actor, appId, job.id, approvalOf(job), true, true, limits);
 }
 
 /** Never include environment values, arbitrary manifest fields or the release bundle. */

@@ -88,6 +88,24 @@
   overflow: auto;
   flex: none;
 }
+.wsapp-progress,
+.wsapp-progress li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  padding: 0;
+  margin: 0;
+}
+.wsapp-progress li[data-past="true"] {
+  color: var(--ink2);
+}
+.wsapp-progress li[aria-current] {
+  color: var(--info);
+  font-weight: 600;
+}
 .wsapp-header h1 {
   font-size: var(--text-h2);
 }
@@ -433,6 +451,11 @@ html .wsapp-editor .cm-scroller:focus-visible:not([data-pointed]) {
   position: fixed;
   inset: var(--window-top) 0 0;
   z-index: 20;
+}
+.wsapp-host[data-phone="true"] .wsapp-sandbox {
+  max-width: 390px;
+  align-self: center;
+  box-shadow: 0 0 0 1px var(--line);
 }
 .wsapp-sandbox {
   display: block;

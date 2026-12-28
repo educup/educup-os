@@ -4,7 +4,7 @@
 
 1. Back up the database and the deployment's key-wrapping material. Apply the normal server migrations. Run server and workers at the same revision. Configure the canonical HTTPS `PUBLIC_URL`. Keep Apps off to check the previous installation flow. A signed-out request for the auth configuration should advertise no enabled Apps feature. There should be no Apps menu entry and a direct development request should be unavailable.
 2. Set `WORKSPACE_APPS=true`. Restart all roles. Begin without a provider profile. Verify the [static exercise](quickstart.md) with two accounts. A built-in app with no managed database, external repository, public audience or external build can be developed and released here. Owners can also add HTTPS links to existing tools. A link does not proxy an external sign-in.
-3. Use a workspace manager with `manage_connectors` to choose the creator policy, number of apps, region, spending limit, GitHub installation, review and automatic publication settings. Add people and roles separately. Verify a run-only member cannot open a private draft, mint a development key, change policy, read source or publish via a direct request.
+3. Use the workspace owner to choose the creator policy, number of apps, region, spending limit, GitHub installation, review and automatic publication settings. Add people and roles separately. Verify a run-only member cannot open a private draft, mint a development key, change policy, read source or publish via a direct request.
 4. Add one optional capability at a time in a disposable organization. Test a denied request and credential rotation before sharing it. Only then configure the intended organization with its own secrets and limits. To suspend new use, disable Apps on every role. Revoke outstanding provider access and withdraw hosted versions separately when necessary.
 
 Keep `WORKSPACE_APPS_PROVIDERS` in the server's secret store. It is a JSON object indexed by OS organization UUID. A missing organization cannot use someone else's profile. This is a syntactically valid example with synthetic IDs and placeholders. The prices are illustrative integer cents. They are not provider rates. Remove unused sections, replace every placeholder and serialize to one line for environment-file loaders. Do not commit or send the filled object to a client.
@@ -33,7 +33,30 @@ Keep `WORKSPACE_APPS_PROVIDERS` in the server's secret store. It is a JSON objec
 }
 ```
 
-The canonical workspace, managed app domain, command gateway and untrusted preview domain should use distinct sites, with no shared authentication cookies. Use genuine separately registered sites for the installation. The example domains above only illustrate syntax. The profile parser rejects unknown fields. Invalid provider settings raise a configuration error when the profiles load. Inspect server logs and verify an authenticated catalog request before initiating any work.
+Isolate the untrusted preview site from the workspace and the controller. Use host-only cookies. The preview can use per-draft Workers on the provider domain described below. A public app domain is optional. Example domains illustrate the configuration syntax. The profile parser rejects unknown fields. Invalid provider settings raise a configuration error when the profiles load. Inspect server logs and verify an authenticated catalog request before initiating any work.
+
+### Internal publication with a private repository
+
+To start with previews and internal publication, use a profile like this one. Supply the existing installation credentials through the deployment secret store.
+
+```json
+{
+  "00000000-0000-4000-8000-000000000001": {
+    "internalOnly": true,
+    "monthlyLimitCents": 1000,
+    "rates": {"backend": 0, "sandbox": 5, "build": 2, "deploy": 0, "domain": 0},
+    "sandbox": {
+      "controlOrigin": "https://control.example.net",
+      "previewOrigin": "https://example.workers.dev",
+      "token": "replace-with-an-independent-control-secret"
+    }
+  }
+}
+```
+
+Replace every example value. Use rates that cover the configured instance type, execution limits and provider charges. `monthlyLimitCents` caps workspace estimates. It grants no spending authority. The workspace owner can open `/org/<organization-id>/apps?settings=workspace` and review the monthly limit and GitHub installation. When there is one installation and an initial positive ceiling, the setup shortcut fills in both fields locally and keeps a second review required. Only Save applies the policy. Set a separate budget on each app in Access. The built-in static template works without purchasing a container session.
+
+`internalOnly` restricts new projects, changes to their audience and publication to internal use. Omit `cloudflare` and `supabase` from that profile. A GitHub-backed project still requires a private repository, a checked candidate, the expected merge and the workspace review policy. The workspace serves the immutable verified artifact. This route cannot publish a public or hybrid app, run a managed migration or replace a hosted release. Withdraw hosted releases and reconcile the provider before changing modes. A changed delivery policy invalidates pending publication approvals.
 
 ## Source control and publication
 
@@ -60,7 +83,15 @@ bun run test
 bun run build
 ```
 
-Inspect the generated plan. Configure the Worker with `CONTROL_TOKEN`, `CONTROL_ORIGIN`, `PREVIEW_ORIGIN` and `WORKSPACE_ORIGIN` through the provider's secret manager, then deploy the reviewed Worker, Durable Object and container configuration. Use a 40–128 character random base64url control value shared only with the server's sandbox profile. Route the exact control hostname and a wildcard for session hosts under the preview origin to that deployment. No other origin should expose the command interface.
+Inspect the generated plan. Configure the Worker with `CONTROL_TOKEN`, `CONTROL_ORIGIN`, `PREVIEW_ORIGIN` and `WORKSPACE_ORIGIN` through the provider's secret manager, then deploy the reviewed Worker, Durable Object and container configuration. Use a 40–128 character random base64url control value shared only with the server's sandbox profile. Route the exact control hostname to that deployment. No other origin should expose the command interface. Use either dedicated wildcard routing or the per-draft relay configuration below.
+
+### Per-draft Workers on the provider domain
+
+1. Reserve a control hostname under an existing zone. Set `PREVIEW_CONTROL_HOSTNAME` to the bare hostname and `PREVIEW_WORKERS_ACCOUNT` to the Cloudflare account ID when building. Set `CONTROL_ORIGIN` to the HTTPS controller origin, `WORKSPACE_ORIGIN` to the workspace origin and `PREVIEW_ORIGIN` to `https://<account-subdomain>.workers.dev`. The built-in provider URL and version URLs for the controller stay disabled.
+2. Store a separate account-scoped Workers Scripts Edit token as the controller's `RELAY_TOKEN` secret. Restrict its scope to the intended account. This permission covers other scripts in that account. Use a dedicated account if that reach is inappropriate. The deployment credential, relay token and workspace control token have separate lifecycles. Only the controller receives the relay token. The sandbox and generated scripts receive neither token.
+3. Run `bun run typecheck`, `bun run test` and `bun run build`. Review `cf deploy --prebuilt --dry-run` with the intended secret bindings and deploy that build. Verify both the authenticated control request from the workspace and a denial without credentials. If an edge browser challenge applies to machine requests, coordinate a narrow rule for the controller hostname, fixed server addresses, HTTPS POST method and operation paths. Keep authentication, rate limits and the other security products in place.
+4. On the first open, the project records an ownership tag and creates an inert script for exactly one draft hostname. Its only binding forwards to the gateway. It receives no application source. The gateway exchanges one single-use launch code for a short-lived host-only cookie and rechecks the workspace ACL for each read. Check that another origin cannot use that session, then suspend the preview and verify both the script and container disappear. A refresh of a paid session may reuse its original lease and expiry. A stopped session or dependency change needs a new opening decision.
+5. To withdraw the deployment, stop new preview work, suspend active drafts and reconcile outstanding leases before disabling the relay token or deleting the controller. Inspect the stored ownership tag before retiring an interrupted relay. A missing or different tag must leave an unrelated script intact. Restore the previous deployment and profile together when rolling back. A server predating these optional profile fields requires its previous configuration.
 
 For dedicated gateway domains use the [Terraform module](../../deploy/studio-sandbox/domains/README.md) with protected remote state. It owns only two fixed gateway records and routes. The Worker deployment owns code and runtime bindings. Per-app workers, uploads, application hostnames and preview sessions remain with the corresponding provider adapters. Do not put the same resource under two owners.
 
@@ -87,7 +118,7 @@ The second line with a previous keyring is the rotation example. The new ring pr
 
 ## Budgets, logs and recovery
 
-Workspace and app spending limits apply together in integer cents. The period starts at midnight UTC on the first day of each month. Queued, running and uncertain work reserves its estimate across period boundaries. A provisioned recurring backend continues to count. Approvals are tied to the requested meaning, price and actor. A separate optional `summaryModel` uses the configured model provider and the workspace approval surface. Verify its price and budget before allowing summaries. Compare Activity with provider invoices and set independent provider-side limits and alerts. In-app estimates cannot stop external or continuing charges.
+The server ceiling and the workspace and app spending limits apply together in integer cents. Users with spending access see alerts at 80% and at the limit in the web overview and mobile activity view. Usage includes reservations. Provider invoices can differ from these estimates. The period starts at midnight UTC on the first day of each month. Queued, running and uncertain work reserves its estimate across period boundaries. A provisioned recurring backend continues to count. Approvals are tied to the requested meaning, price and actor. A separate optional `summaryModel` uses the configured model provider and the workspace approval surface. Verify its price and budget before allowing summaries. Compare Activity with provider invoices and set independent provider-side limits and alerts. In-app estimates cannot stop external or continuing charges.
 
 | Symptom | First action |
 | --- | --- |

@@ -7,7 +7,9 @@ import {
   type Draft,
   type Filter,
   filters,
+  milestones,
   panelsFor,
+  publicationProgress,
   type RecordApp,
   useJob,
   useStudio,
@@ -119,7 +121,7 @@ function Library({ c, search, go }: LocationProps & { c: Client }) {
   const { l } = useLabels();
   const [term, setTerm] = useState(""),
     [offset, setOffset] = useState(0),
-    [modal, setModal] = useState<"new" | "policy">();
+    [modal, setModal] = useState<"new">();
   const query = useDeferredValue(term.trim());
   const filter = search.filter ?? "all";
   const list = useStudioQuery<Catalog>(c, "catalog", { filter, offset, query, limit: 24 });
@@ -141,7 +143,7 @@ function Library({ c, search, go }: LocationProps & { c: Client }) {
           </Bar>
           <Bar>
             {data && (data.policy || data.manageLinks) && (
-              <Button variant="ghost" onClick={() => setModal("policy")}>
+              <Button variant="ghost" onClick={() => go({ ...search, settings: "workspace" })}>
                 {l("policy")}
               </Button>
             )}
@@ -201,7 +203,9 @@ function Library({ c, search, go }: LocationProps & { c: Client }) {
         </div>
       </div>
       {data && modal === "new" && <NewApp {...{ c, search, go, catalog: data }} close={() => setModal(undefined)} />}
-      {data && modal === "policy" && <Policy {...{ c, search, go, catalog: data }} close={() => setModal(undefined)} />}
+      {data && (data.policy || data.manageLinks) && search.settings === "workspace" && (
+        <Policy {...{ c, search, go, catalog: data }} close={() => go({ ...search, settings: undefined }, true)} />
+      )}
     </>
   );
 }
@@ -428,6 +432,7 @@ function Manage(home: Home & { entry: RecordApp; back: () => void }) {
   };
   const Panel = renderer[view];
   const revision = draft?.head ?? app.head;
+  const step = !search.draft || draft ? publicationProgress(app, c.userId, draft) : undefined;
   const display = !!search.draft && !draft && ["preview", "code", "changes"].includes(view);
   return (
     <>
@@ -440,7 +445,7 @@ function Manage(home: Home & { entry: RecordApp; back: () => void }) {
             <span aria-hidden="true">/</span>
             <Mark app={app} />
             <h1>{app.name}</h1>
-            <Status value={draft ? "draft" : app.releaseId ? "production" : "unready"} />
+            {!step && <Status value={draft ? "draft" : app.releaseId ? "production" : "unready"} />}
             {revision && <Sha value={revision} />}
           </Bar>
           <Bar>
@@ -452,6 +457,32 @@ function Manage(home: Home & { entry: RecordApp; back: () => void }) {
             )}
           </Bar>
         </div>
+        {step && (
+          <div className="wsapp-between">
+            <ol className="wsapp-progress" aria-label={l("publishSteps")}>
+              {milestones.map((key, i) => (
+                <li
+                  key={key}
+                  aria-current={key === step.stage ? "step" : undefined}
+                  data-past={i < milestones.indexOf(step.stage)}
+                >
+                  {i > 0 && <span aria-hidden="true">›</span>}
+                  {l(key)}
+                </li>
+              ))}
+            </ol>
+            {"target" in step && (
+              <Bar>
+                {step.hint && <small>{l(step.hint)}</small>}
+                {step.target !== view && (
+                  <Button size="sm" variant="default" onClick={() => props.select(step.target)}>
+                    {l(step.label)}
+                  </Button>
+                )}
+              </Bar>
+            )}
+          </div>
+        )}
         <Tabs label={l("manageApp")} current={view} items={tabs} change={props.select} />
       </header>
       <div className={"wsapp-scroll" + (view === "preview" ? " wsapp-fill" : "")} key={view + ":" + search.draft}>

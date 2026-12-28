@@ -75,7 +75,15 @@ export const workPage = z
   })
   .strict();
 export const retryRequest = z.object({ appId: uuid, id: uuid, expected: sha }).strict();
-export const scheduleRates = (profiles: Providers, kind: string) => {
+export const scheduleRates = (profiles: Providers, kind: string, warm?: unknown) => {
+  // The gateway must reject a missing or expired generation without starting a container.
+  if (
+    kind === "open" &&
+    profiles.sandbox?.refreshWithinLease &&
+    typeof warm === "string" &&
+    uuid.safeParse(warm).success
+  )
+    return 0;
   const r = profiles.rates;
   switch (kind) {
     case "checks":
@@ -140,7 +148,15 @@ export async function submission(db: Database, a: Access, p: WorkRequest) {
   }
   const d = await draftFor(db, a, p.draftId, true);
   checkRevision(d.head, p.expected);
-  if ("warm" in p && p.warm && (p.kind !== "open" || p.warm !== d.runtime.generation))
+  if (
+    "warm" in p &&
+    p.warm &&
+    (p.kind !== "open" ||
+      p.warm !== d.runtime.generation ||
+      d.runtime.live !== true ||
+      typeof d.runtime.expiresAt !== "string" ||
+      !(Date.parse(d.runtime.expiresAt) > Date.now()))
+  )
     throw new ConflictError("Preview changed");
   if (p.kind !== "suspend" && !draftRunning(d)) throw new ConflictError("Resume this draft before running code");
   if (p.kind === "command" && (!p.argv[0]?.trim() || p.argv.join(" ").length > 8192))
@@ -150,7 +166,7 @@ export async function submission(db: Database, a: Access, p: WorkRequest) {
 export async function requestWork(db: Database, actor: Caller, profiles: Providers, input: WorkRequest) {
   const p = workRequest.parse(input);
   const { kind, appId, key } = p;
-  const estimatedCents = scheduleRates(profiles, kind);
+  const estimatedCents = scheduleRates(profiles, kind, "warm" in p ? p.warm : undefined);
   const hash = fingerprint({ kind, p });
   return db.transaction(async (tx) => {
     const a = await access(tx, actor, appId, true);
@@ -355,7 +371,7 @@ export async function retryWork(db: Database, actor: Caller, profiles: Providers
     if (!["blocked", "failed", "unknown"].includes(j.state)) return jobSummary(j);
     if (j.kind === "command" && j.state === "unknown")
       throw new ConflictError("Check the terminal result first. This command will not be repeated.");
-    const cost = scheduleRates(profiles, j.kind);
+    const cost = scheduleRates(profiles, j.kind, j.request.warm);
     if (j.state === "unknown" && cost !== j.estimatedCents)
       throw new ConflictError("Reconcile the original estimate first");
     const needsHuman =

@@ -213,3 +213,95 @@ test("Apps off leaves existing installations without a console, runtime or issue
     await t.close();
   }
 }, 60000);
+
+test("an internal profile sets ceilings without granting a budget, a repository or public delivery", async () => {
+  const t = await createTestServer({ env: { WORKSPACE_APPS: "true" } });
+  try {
+    const owner = browser(t);
+    await signUp(owner, "owner@internal.example");
+    const { orgId } = await seedOrg(owner);
+    const member = await joinByInvitation(t, owner, orgId, "member@internal.example");
+    const sandbox = {
+      token: "x".repeat(46),
+      controlOrigin: "https://control.example.net",
+      previewOrigin: "https://acme.workers.dev",
+    };
+    const rates = { domain: 0, build: 2, sandbox: 5, deploy: 0, backend: 0 };
+    t.config.WORKSPACE_APPS_PROVIDERS = JSON.stringify({
+      [orgId]: { internalOnly: true, monthlyLimitCents: 4500, rates, sandbox },
+    });
+    const call = async (b: Browser, action: string, input: object = {}) =>
+      b("/api/app/organizations/" + orgId + "/studio", { json: { action, input } });
+    const read = async (b: Browser) => {
+      const r = await call(b, "catalog");
+      expect(r.status).toBe(200);
+      const { result } = (await r.json()) as { result: Record<string, unknown> };
+      expect(JSON.stringify(result)).not.toContain(sandbox.token);
+      expect(result.providers).toMatchObject({
+        internalOnly: true,
+        isolatedDevelopment: true,
+        deployments: false,
+        managedData: false,
+        defaultFramework: "static",
+        rates,
+      });
+      return result;
+    };
+    const initial = await read(owner);
+    expect(initial).toMatchObject({
+      hostLimitCents: 4500,
+      policy: { budgetCents: 0, installationId: null, automatic: false },
+    });
+    const guest = await read(member);
+    expect(guest.policy).toBeUndefined();
+    expect(guest.hostLimitCents).toBeUndefined();
+    const policy = {
+      expected: 0,
+      membersCreate: false,
+      appLimit: 10,
+      budgetCents: 4500,
+      review: true,
+      automatic: false,
+      installationId: null,
+      repositoryOwner: null,
+      region: "auto",
+    };
+    expect((await call(member, "policy", policy)).status).toBe(403);
+    expect((await call(owner, "policy", { ...policy, budgetCents: 4501 })).status).toBe(400);
+    expect((await call(owner, "policy", policy)).status).toBe(200);
+    const input = {
+      appId: randomUUID(),
+      name: "Internal",
+      category: "Test",
+      description: "Example",
+      backend: "static",
+      template: "blank",
+      audience: "workspace",
+    };
+    for (const action of ["plan", "create"]) {
+      for (const change of [{ audience: "public" }, { audience: "hybrid" }, { backend: "managed" }]) {
+        expect((await call(owner, action, { ...input, ...change })).status).toBe(403);
+      }
+    }
+    expect((await call(owner, "create", input)).status).toBe(200);
+    expect(
+      (
+        await call(owner, "settings", {
+          ...input,
+          template: undefined,
+          backend: undefined,
+          expected: 1,
+          budgetCents: 10,
+          grants: [],
+          automatic: false,
+          review: true,
+          audience: "public",
+        })
+      ).status,
+    ).toBe(403);
+    const seen = (await read(owner)).items;
+    expect(seen).toMatchObject([{ appId: input.appId, audience: "workspace" }]);
+  } finally {
+    await t.close();
+  }
+}, 20000);

@@ -47,6 +47,9 @@ export default function Policy(home: Home & { close: () => void }) {
       close();
     });
   const current = [...(sources.data ?? [])];
+  const sole = sources.isSuccess && current.length === 1 ? current[0] : undefined;
+  const maximum = catalog.hostLimitCents;
+  const over = maximum !== undefined && !!rules && rules.budgetCents > maximum;
   if (rules?.installationId && rules.repositoryOwner && !current.some((i) => i.id === rules.installationId))
     current.push({ id: rules.installationId, owner: rules.repositoryOwner });
   return (
@@ -56,15 +59,45 @@ export default function Policy(home: Home & { close: () => void }) {
       busy={job.busy}
       actions={
         rules && (
-          <Button disabled={job.busy} onClick={save}>
+          <Button disabled={job.busy || over} onClick={save}>
             {l("save")}
           </Button>
         )
       }
     >
       <Configured catalog={catalog} />
+      {catalog.providers.internalOnly && <p>{l("internalScope")}</p>}
+      {!rules && <p>{l("ownerSetup")}</p>}
       {rules && (
         <>
+          {maximum !== undefined && (
+            <Card title={l("hostLimit")}>
+              <strong>{money(maximum)}</strong>
+              {sole && rules.revision === 0 && maximum > 0 && !rules.installationId && rules.budgetCents === 0 && (
+                <>
+                  <p>{l("setupHint")}</p>
+                  <Button
+                    variant="default"
+                    size="sm"
+                    disabled={job.busy}
+                    onClick={() =>
+                      set({
+                        ...rules,
+                        budgetCents: maximum,
+                        review: true,
+                        automatic: false,
+                        installationId: sole.id,
+                        repositoryOwner: sole.owner,
+                      })
+                    }
+                  >
+                    {l("reviewDefaults")} · {sole.owner}
+                  </Button>
+                </>
+              )}
+              {over && <Alert value={l("hostLimit") + " · " + money(maximum)} />}
+            </Card>
+          )}
           <Toggle
             label={l("membersCreate")}
             value={rules.membersCreate}

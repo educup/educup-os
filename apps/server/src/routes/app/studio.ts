@@ -66,14 +66,22 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
   const runtime = (h: z.infer<typeof handle>) =>
     s.runtimeActor(db, env, { orgId: actor.orgId, appId: h.appId }, h.token, new URL(env.publicUrl).origin, actor);
   switch (action) {
-    case "catalog":
-      return { ...(await s.catalog(db, actor, s.catalogQuery.parse(p))), providers: availability };
+    case "catalog": {
+      const catalog = await s.catalog(db, actor, s.catalogQuery.parse(p));
+      return {
+        ...catalog,
+        providers: availability,
+        ...(catalog.policy && profiles.monthlyLimitCents !== undefined
+          ? { hostLimitCents: profiles.monthlyLimitCents }
+          : {}),
+      };
+    }
     case "policy":
-      return s.savePolicy(db, actor, s.catalogPolicy.parse(p));
+      return s.savePolicy(db, actor, s.catalogPolicy.parse(p), profiles);
     case "plan":
-      return { ...(await s.proposal(db, actor, planned())), providers: availability };
+      return { ...(await s.proposal(db, actor, planned(), profiles)), providers: availability };
     case "create":
-      return s.createProject(db, actor, planned());
+      return s.createProject(db, actor, planned(), undefined, profiles);
     case "repository-options":
       return s.repositoryOptions(db, actor, profiles);
     case "repository-inspect":
@@ -99,9 +107,9 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
     case "retry":
       return s.retryWork(db, actor, profiles, s.retryRequest.parse(p));
     case "usage":
-      return s.usage(db, actor, select.parse(p).appId);
+      return s.usage(db, actor, select.parse(p).appId, profiles);
     case "spend":
-      return s.authorizeSpend(db, actor, s.spendDecision.parse(p));
+      return s.authorizeSpend(db, actor, s.spendDecision.parse(p), profiles);
     case "domains":
       return s.listDomains(db, actor, profiles, select.parse(p).appId);
     case "domain":
@@ -141,7 +149,7 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
       return s.prefer(db, actor, appId, v);
     }
     case "settings":
-      return s.updateSettings(db, actor, s.appSettings.parse(p));
+      return s.updateSettings(db, actor, s.appSettings.parse(p), profiles);
     case "archive": {
       const a = archive.parse(p);
       return s.archiveProject(db, actor, a.appId, a.expected);
@@ -202,7 +210,7 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
       if (accepted.state !== "accepted" || !accepted.automatic) return accepted;
       return {
         ...accepted,
-        publication: await s.publishAccepted(db, actor, ref.appId, accepted.version, profiles.rates.deploy),
+        publication: await s.publishAccepted(db, actor, ref.appId, accepted.version, profiles.rates.deploy, profiles),
       };
     }
     case "releases": {
@@ -210,14 +218,14 @@ export async function consoleAction(d: AppDeps, actor: s.Caller, message: unknow
       return s.releaseQueue(db, actor, h.appId, h.offset);
     }
     case "publish":
-      return s.requestPublication(db, actor, s.publication.parse(p), profiles.rates.deploy);
+      return s.requestPublication(db, actor, s.publication.parse(p), profiles.rates.deploy, profiles);
     case "unpublish": {
       const h = select.extend({ expected: s.uuid }).parse(p);
       return s.unpublish(db, actor, h.appId, h.expected);
     }
     case "publication": {
       const r = publishDecision.parse(p);
-      return s.decidePublication(db, actor, r.appId, r.id, r.approval, r.approve);
+      return s.decidePublication(db, actor, r.appId, r.id, r.approval, r.approve, false, profiles);
     }
     case "logs":
       return s.activity(db, actor, s.logQuery.parse(p));

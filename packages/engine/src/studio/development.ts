@@ -279,8 +279,8 @@ export function developerTools(actor: Caller, services: Providers = noProviders)
       async (db, { confirm, ...p }) => {
         const selection = { ...p, framework: p.framework ?? features.defaultFramework };
         return confirm
-          ? createProject(db, actor, selection)
-          : { ...(await proposal(db, actor, selection)), providers: features };
+          ? createProject(db, actor, selection, undefined, services)
+          : { ...(await proposal(db, actor, selection, services)), providers: features };
       },
       true,
     );
@@ -406,7 +406,7 @@ export function developerTools(actor: Caller, services: Providers = noProviders)
       "releases_publish",
       "Request promotion of a prepared version with the expected current release.",
       publication.omit({ target: true }),
-      (db, p) => requestPublication(db, actor, p, services.rates.deploy),
+      (db, p) => requestPublication(db, actor, p, services.rates.deploy, services),
       true,
     );
   if (allowed("publish"))
@@ -414,7 +414,7 @@ export function developerTools(actor: Caller, services: Providers = noProviders)
       "releases_rollback",
       "Request a guarded restore without erasing data.",
       publication.required({ target: true }),
-      (db, p) => requestPublication(db, actor, p, services.rates.deploy),
+      (db, p) => requestPublication(db, actor, p, services.rates.deploy, services),
       true,
     );
   return tools;

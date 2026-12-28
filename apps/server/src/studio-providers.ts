@@ -12,6 +12,8 @@ const rates = z
 const entry = z
   .object({
     rates,
+    internalOnly: z.boolean().optional(),
+    monthlyLimitCents: s.amount.optional(),
     summaryModel: z.string().trim().min(1).max(128).optional(),
     sandbox: s.sandboxConfig.optional(),
     cloudflare: s.cloudflareConfig.optional(),
@@ -47,6 +49,8 @@ export function resolveStudioProfiles(config: Settings, options: Context) {
     const profiles = organizations.parse(raw ? JSON.parse(raw) : {});
     for (const [orgId, profile] of Object.entries(profiles)) {
       const { cloudflare, sandbox, supabase, rates } = profile;
+      if (profile.internalOnly && (cloudflare || supabase))
+        throw Error("Internal apps cannot provision hosted resources");
       if (cloudflare && !serviceOrigin) throw Error("missing origin");
       if (supabase && !env.signingKeys) throw Error("missing issuer");
       if (supabase) s.publicSigningKeys(env);
@@ -56,6 +60,8 @@ export function resolveStudioProfiles(config: Settings, options: Context) {
         serviceOrigin,
         rates,
         summaryModel: profile.summaryModel,
+        monthlyLimitCents: profile.monthlyLimitCents,
+        internalOnly: profile.internalOnly,
         regions: supabase?.regions,
         previewConfig: sandbox,
         sandbox: sandbox ? s.sandboxProvider(sandbox, publicUrl) : undefined,

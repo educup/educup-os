@@ -10,14 +10,15 @@ export const main = "a".repeat(64),
 export function sampleStudio(api: ApiClient, canManage = true) {
   const calls: { action: string; input: object }[] = [];
   const providers = {
-    github: false,
+    github: true,
+    internalOnly: true,
     deployments: false,
     isolatedDevelopment: false,
     managedData: false,
     preview: "static",
     defaultFramework: "static",
     serviceOrigin: null,
-    rates: { backend: 0, domain: 0, deploy: 0, sandbox: 0, build: 0 },
+    rates: { backend: 0, domain: 0, deploy: 0, sandbox: 5, build: 2 },
     regions: ["auto"],
   };
   const app: RecordApp = {
@@ -60,7 +61,26 @@ export function sampleStudio(api: ApiClient, canManage = true) {
     hostingEstimateRequired: false,
     warnings: [],
   };
-  const session = { access: true, revision: digest, approved: false, active: null as string | null };
+  const previewJob = {
+    jobId: "preview-open",
+    kind: "open",
+    state: "",
+    draftId,
+    revision: head,
+    estimatedCents: 5,
+    estimate: "initial",
+  };
+  const session = {
+    providers,
+    previewJob,
+    workspaceAlert: "near_limit",
+    appAlert: "ok",
+    installations: [{ id: "17", owner: "example" }],
+    access: true,
+    revision: digest,
+    approved: false,
+    active: null as string | null,
+  };
   const request = {
     jobId: "sample",
     state: "approval",
@@ -84,6 +104,22 @@ export function sampleStudio(api: ApiClient, canManage = true) {
         total: items.length,
         next: null,
         manageLinks: false,
+        ...(canManage
+          ? {
+              policy: {
+                revision: 0,
+                appLimit: 10,
+                membersCreate: false,
+                review: true,
+                budgetCents: 0,
+                automatic: false,
+                region: "auto",
+                installationId: null,
+                repositoryOwner: null,
+              },
+              hostLimitCents: 4500,
+            }
+          : {}),
         region: "auto",
         review: true,
         providers,
@@ -92,6 +128,34 @@ export function sampleStudio(api: ApiClient, canManage = true) {
     }
     if (!session.access) throw new Error("revoked");
     switch (action) {
+      case "preview":
+        return { bundle: { entry: "index.html", files: { "index.html": "<p>Demo</p>" }, digest } } as T;
+      case "work":
+        previewJob.state = "approval";
+        return { ...previewJob } as T;
+      case "spend":
+        if (args.approval !== previewJob.estimate) throw Error("stale estimate");
+        previewJob.state = args.approve ? "queued" : "rejected";
+        return { ...previewJob } as T;
+      case "jobs":
+        return { items: previewJob.state ? [{ ...previewJob }] : [], next: null } as T;
+      case "usage":
+        return {
+          app: 0,
+          appCap: 100,
+          workspace: 3660,
+          workspaceCap: 4500,
+          appAlert: session.appAlert,
+          workspaceAlert: session.workspaceAlert,
+          reserved: 0,
+          items: [],
+        } as T;
+      case "repository-options":
+        return structuredClone(session.installations) as T;
+      case "transfers":
+        return [] as T;
+      case "policy":
+        return { revision: 1 } as T;
       case "plan":
         return setup as T;
       case "context":

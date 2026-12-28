@@ -1,5 +1,7 @@
+import { useTeam } from "@agenteschat/client";
 import {
   allowed,
+  changedDecision,
   type Job,
   key,
   type Ledger,
@@ -28,9 +30,11 @@ import {
 } from "./common";
 
 type Request = { version: string; target?: string; expected: string | null; key: string };
-export default function Versions({ app, c, select }: PageProps) {
+export default function Versions({ app, c, select, catalog }: PageProps) {
   const { l, date, money, word } = useLabels();
   const { appId } = app;
+  const team = useTeam(c.orgId);
+  const actor = (id: string) => team.data?.people.find((p) => p.id === id)?.name ?? id;
   const [offset, set] = useState(0);
   const list = useStudioQuery<Ledger>(c, "releases", { appId, offset }, { poll: 12000 });
   const data = list.data;
@@ -42,6 +46,15 @@ export default function Versions({ app, c, select }: PageProps) {
   if (!data || list.isError) return <State query={list} />;
   const may = allowed(app, "publish"),
     source = allowed(app, "source");
+  const changed = !!decision && changedDecision(data, decision);
+  const requestChanged =
+    !!request && (request.expected !== data.active || (!request.target && request.version !== app.head));
+  const active = data.releases.find((r) => r.id === data.active);
+  const version = request?.version ?? decision?.version;
+  const changes =
+    source && active && version && active.sha !== version ? (
+      <ReleaseChanges c={c} appId={appId} before={active.sha} after={version} />
+    ) : null;
   const close = () => {
     expose(undefined);
     stage(undefined);
@@ -50,28 +63,31 @@ export default function Versions({ app, c, select }: PageProps) {
   };
   const send = () =>
     void act.run(async () => {
-      if (!request) return;
+      if (!request || requestChanged) return;
       await c.call("publish", { ...request, appId });
       close();
       set(0);
     });
   const approve = (approve: boolean) =>
     void act.run(async () => {
-      if (!decision) return;
+      if (!decision || changed) return;
       await c.call("publication", { appId, id: decision.jobId, approval: decision.approval, approve });
       close();
       set(0);
     });
   const info = (r: Version) => (
     <>
-      <Bar>
-        <Sha value={r.sha} />
-        <small>{date(r.createdAt)}</small>
-      </Bar>
-      <small>{r.actorId}</small>
       <small>
-        {l("digest")} · <Sha value={r.digest} />
+        {actor(r.actorId)} · {date(r.createdAt)}
       </small>
+      <Disclosure summary={l("technicalDetails")}>
+        <ValueList
+          items={[
+            [l("version"), r.sha],
+            [l("digest"), r.digest],
+          ]}
+        />
+      </Disclosure>
     </>
   );
   const actions = (r: Version, target?: string) => (
@@ -224,7 +240,7 @@ export default function Versions({ app, c, select }: PageProps) {
           busy={act.busy}
           close={close}
           actions={
-            <Button onClick={send} disabled={act.busy || request.expected !== data.active}>
+            <Button onClick={send} disabled={act.busy || requestChanged}>
               {l("request")}
             </Button>
           }
@@ -232,12 +248,17 @@ export default function Versions({ app, c, select }: PageProps) {
           <p>{l(request.target ? "rollbackHint" : "publishHint")}</p>
           <ValueList
             items={[
-              [l("version"), request.version],
-              [l("prior"), request.expected],
+              [l("audience"), word(app.audience)],
+              [l("prior"), request.expected ?? l("notPublished")],
               [l("production"), request.target ?? app.name],
+              ...(catalog.providers.internalOnly ? [[l("estimate"), money(0)] as [string, string]] : []),
             ]}
           />
-          <Alert value={request.expected !== data.active ? l("reviewChanged") : act.error} />
+          {changes}
+          <Disclosure summary={l("technicalDetails")}>
+            <ValueList items={[[l("version"), request.version]]} />
+          </Disclosure>
+          <Alert value={requestChanged ? l("reviewChanged") : act.error} />
         </Modal>
       )}
       {decision && (
@@ -247,13 +268,11 @@ export default function Versions({ app, c, select }: PageProps) {
           busy={act.busy}
           actions={
             <>
-              <Button variant="ghost" disabled={act.busy} onClick={() => approve(false)}>
+              <Button variant="ghost" disabled={act.busy || changed} onClick={() => approve(false)}>
                 {l("reject")}
               </Button>
               <Button
-                disabled={
-                  act.busy || (!!decision.estimatedCents && !allowed(app, "spend")) || data.active !== decision.previous
-                }
+                disabled={act.busy || (!!decision.estimatedCents && !allowed(app, "spend")) || changed}
                 onClick={() => approve(true)}
               >
                 {l(decision.restored ? "rollback" : "publishNow")}
@@ -264,14 +283,22 @@ export default function Versions({ app, c, select }: PageProps) {
           <p>{l(decision.restored ? "rollbackHint" : "productionHint")}</p>
           <ValueList
             items={[
-              [l("version"), decision.version],
-              [l("digest"), decision.digest],
-              [l("prior"), decision.previous],
+              [l("audience"), word(app.audience)],
+              [l("prior"), decision.previous ?? l("notPublished")],
               [l("estimate"), money(decision.estimatedCents)],
               [l("migrations"), decision.additions?.join(", ") || l("none")],
             ]}
           />
-          <Alert value={data.active !== decision.previous ? l("reviewChanged") : act.error} />
+          {changes}
+          <Disclosure summary={l("technicalDetails")}>
+            <ValueList
+              items={[
+                [l("version"), decision.version],
+                [l("digest"), decision.digest],
+              ]}
+            />
+          </Disclosure>
+          <Alert value={changed ? l("reviewChanged") : act.error} />
         </Modal>
       )}
       {compare && (
@@ -280,5 +307,20 @@ export default function Versions({ app, c, select }: PageProps) {
         </Modal>
       )}
     </Stack>
+  );
+}
+
+function ReleaseChanges({
+  c,
+  appId,
+  before,
+  after,
+}: Pick<PageProps, "c"> & { appId: string; before: string; after: string }) {
+  const { l } = useLabels();
+  const [open, change] = useState(false);
+  return (
+    <Disclosure summary={l("reviewChanges")} open={open} onOpenChange={change}>
+      {open && <ComparisonView c={c} appId={appId} before={before} after={after} />}
+    </Disclosure>
   );
 }

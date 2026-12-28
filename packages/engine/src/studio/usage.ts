@@ -18,13 +18,14 @@ import {
   uuid,
 } from "./access";
 import { lockBudget } from "./catalog";
+import type { HostLimits } from "./providers";
 import { fingerprint } from "./source";
 
 const periodStart = () => {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 };
-export async function totals(db: Executor, app: App, skip?: string) {
+export async function totals(db: Executor, app: App, skip?: string, limits: HostLimits = {}) {
   const cutoff = periodStart();
   // An uncertain or running operation reserves its full amount, even across billing periods.
   // A recurring managed project remains reserved until a confirmed deprovisioning.
@@ -50,22 +51,22 @@ export async function totals(db: Executor, app: App, skip?: string) {
     workspace: subtotal?.all ?? 0,
     app: subtotal?.project ?? 0,
     reserved: subtotal?.reserved ?? 0,
-    workspaceCap: rules.budgetCents,
+    workspaceCap: Math.min(rules.budgetCents, limits.monthlyLimitCents ?? Infinity),
     appCap: app.budgetCents,
   };
 }
 
-export async function checkSpend(db: Database, a: Access, job: Job) {
+export async function checkSpend(db: Database, a: Access, job: Job, limits: HostLimits = {}) {
   if (job.estimatedCents === 0) return;
   need(a, "spend");
-  const t = await totals(db, a.app, job.id);
+  const t = await totals(db, a.app, job.id, limits);
   if (t.workspace + job.estimatedCents > t.workspaceCap || t.app + job.estimatedCents > t.appCap)
     throw new ConflictError("This request exceeds the app or workspace budget", "app_budget");
 }
-export async function usage(db: Database, actor: Caller, appId: string) {
+export async function usage(db: Database, actor: Caller, appId: string, limits: HostLimits = {}) {
   const a = await access(db, actor, appId);
   need(a, "spend");
-  const t = await totals(db, a.app);
+  const t = await totals(db, a.app, undefined, limits);
   const alert = (n: number, cap: number) =>
     cap === 0 ? "disabled" : n >= cap ? "limit" : n >= cap * 0.8 ? "near_limit" : "ok";
   const items = await db
@@ -108,7 +109,12 @@ export const estimateDigest = (j: Job) =>
     estimatedCents: j.estimatedCents,
     request: j.request,
   });
-export async function authorizeSpend(db: Database, actor: Caller, input: z.infer<typeof spendDecision>) {
+export async function authorizeSpend(
+  db: Database,
+  actor: Caller,
+  input: z.infer<typeof spendDecision>,
+  limits: HostLimits = {},
+) {
   sessionOnly(actor);
   const { appId, jobId, approval, approve } = spendDecision.parse(input);
   return db.transaction(async (tx) => {
@@ -125,7 +131,7 @@ export async function authorizeSpend(db: Database, actor: Caller, input: z.infer
     if (j.state !== "approval") return { state: j.state, jobId };
     if (approve) {
       checkRevision(j.request.revision as number, a.app.revision);
-      await checkSpend(tx, a, j);
+      await checkSpend(tx, a, j, limits);
     }
     const state = approve ? "queued" : "cancelled";
     await tx

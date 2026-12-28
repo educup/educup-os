@@ -3,11 +3,10 @@ import {
   type Draft,
   externalOrigin,
   getLaunchUrl,
-  key,
   type RecordApp,
-  refOf,
   type Session,
   useJob,
+  useLivePreview,
   type Values,
 } from "@agenteschat/client/lib/studio-data";
 import { useApplication, useFrameControls } from "@agenteschat/client/lib/studio-session";
@@ -24,6 +23,7 @@ import {
   external,
   type Home,
   Mark,
+  Modal,
   Nothing,
   type PageProps,
   Pick,
@@ -38,22 +38,10 @@ type Running = Home & { app: RecordApp; back: () => void; actions: ReactNode };
 type View = PageProps | Running;
 function Preview(props: PageProps) {
   const { draft, drafts, c, catalog, select, app } = props;
-  const { l } = useLabels();
-  const job = useJob(c);
-  const [nonce, replace] = useState(key);
+  const { l, money } = useLabels();
   const options = drafts.filter((v) => v.state !== "accepted");
-  const start = () =>
-    void job.run(async () => {
-      if (!draft) return;
-      if (draft.runtime === "ready") {
-        const result = await c.call<{ url: string }>("live-preview", refOf(draft));
-        external(result.url);
-      } else {
-        await c.call("work", { ...refOf(draft), key: nonce, kind: "open" });
-        replace(key());
-        select("logs");
-      }
-    });
+  const live = useLivePreview(c, draft, catalog.providers.isolatedDevelopment, external);
+  const rate = catalog.providers.rates.sandbox;
   if (!options.length)
     return (
       <Nothing title={l("newDraft")} hint={l("newDraftHint")}>
@@ -71,9 +59,10 @@ function Preview(props: PageProps) {
         />
         <Bar>
           {draft && <ShareLink orgId={c.orgId} to={{ app: app.appId, view: "preview", draft: draft.draftId }} />}
-          {draft && catalog.providers.isolatedDevelopment && (draft.editable || draft.runtime === "ready") && (
-            <Button variant="default" disabled={job.busy} onClick={start}>
-              {l("livePreview")} · {l(draft.runtime)}
+          {live.visible && !live.reviewing && (
+            <Button variant="default" disabled={live.disabled} onClick={live.start}>
+              {l("livePreview")} · {l(live.label)}
+              {live.label === "stopped" && rate > 0 ? " · " + money(rate) : ""}
             </Button>
           )}
           <Button size="sm" onClick={() => select("code")}>
@@ -81,7 +70,44 @@ function Preview(props: PageProps) {
           </Button>
         </Bar>
       </div>
-      <Alert value={job.error} />
+      {live.visible && (live.waiting || live.failed || live.blocked) && (
+        <div className="wsapp-between" role="status">
+          <span>
+            {l(live.failed ? "failed" : live.label)}
+            {live.code ? " · " + live.code : ""}
+          </span>
+          <Button variant="ghost" size="sm" onClick={() => select("logs")}>
+            {l("logs")}
+          </Button>
+        </div>
+      )}
+      {live.reviewing && (
+        <Modal
+          title={l("previewReview")}
+          close={live.dismiss}
+          busy={live.busy}
+          actions={
+            <>
+              <Button disabled={live.busy} variant="ghost" onClick={() => live.decide(false)}>
+                {l("reject")}
+              </Button>
+              <Button disabled={live.busy} onClick={() => live.decide(true)}>
+                {l("approve")} · {money(live.reviewing.estimatedCents)}
+              </Button>
+            </>
+          }
+        >
+          <strong>
+            {app.name} · {draft?.title}
+          </strong>
+          <p>
+            {l("estimate")} · {money(live.reviewing.estimatedCents)}
+          </p>
+          <p>{l("externalCosts")}</p>
+          <Alert value={live.error} />
+        </Modal>
+      )}
+      {!live.reviewing && <Alert value={live.error} />}
       {draft && draft.state !== "accepted" ? (
         <SessionView view={props} draft={draft} key={draft.draftId + draft.head} />
       ) : (
@@ -163,6 +189,7 @@ function Frame({
   session?: Session;
   refresh: () => void;
 }) {
+  const [phone, narrow] = useState(false);
   const { c, catalog, app } = view;
   const { l, locale } = useLabels();
   const theme = useTheme().resolved;
@@ -181,7 +208,7 @@ function Frame({
     return () => window.removeEventListener("keydown", exitFullScreen);
   }, [full, screen]);
   return (
-    <section className="wsapp-host" data-full={full}>
+    <section className="wsapp-host" data-full={full} data-phone={phone}>
       <header className="wsapp-between wsapp-runbar">
         {draft ? (
           <Bar>
@@ -214,6 +241,11 @@ function Frame({
               }
             >
               {l("standalone")}
+            </Button>
+          )}
+          {draft && (
+            <Button size="sm" variant="ghost" aria-pressed={phone} onClick={() => narrow(!phone)}>
+              {l(phone ? "fitWidth" : "phoneWidth")}
             </Button>
           )}
           <Button size="sm" variant="ghost" onClick={refresh}>

@@ -81,7 +81,7 @@ export async function importProject(db: Database, actor: Caller, profiles: Provi
   if (mode === "link") sessionOnly(actor);
   const repo = await readRepo(db, actor, profiles, target);
   checkRevision(report(repo).confirmation, confirmation);
-  return createProject(db, actor, project, { ...repo, mode });
+  return createProject(db, actor, project, { ...repo, mode }, profiles);
 }
 /** Explicit reconnection is a new baseline. Never modify the remote ref or the active release. */
 export async function linkSource(db: Database, actor: Caller, profiles: Providers, input: z.infer<typeof repoLink>) {

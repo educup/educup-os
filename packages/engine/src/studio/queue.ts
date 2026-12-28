@@ -136,12 +136,13 @@ async function verifyStudioJob(db: Database, j: Job, profiles: Providers, write 
   const a = await access(db, subject(j), j.appId, write);
   const [job] = await db.select({ id: jobs.id }).from(jobs).where(activeLease(j));
   if (!job) throw new ConflictError("The job is no longer leased");
-  if (scheduleRates(profiles, j.kind) !== j.estimatedCents) throw new ProviderFailure("refused", "estimate_changed");
+  if (scheduleRates(profiles, j.kind, j.request.warm) !== j.estimatedCents)
+    throw new ProviderFailure("refused", "estimate_changed");
   if (j.estimatedCents || j.kind === "provision_backend") {
     if (!j.approvedBy) throw new ForbiddenError();
     const authority = await access(db, subject(j, j.approvedBy), j.appId);
     need(authority, "spend");
-    await checkSpend(db, authority, j);
+    await checkSpend(db, authority, j, profiles);
   }
   if (j.kind === "provision_repository") {
     need(a, "edit");
@@ -164,7 +165,7 @@ async function verifyStudioJob(db: Database, j: Job, profiles: Providers, write 
   } else if (releaseJobs.includes(j.kind)) {
     if (!j.approvedBy) throw new ForbiddenError();
     const approver = await access(db, subject(j, j.approvedBy), j.appId);
-    await validateActivation(db, approver, j);
+    await validateActivation(db, approver, j, profiles);
     return approver;
   } else if (domainJobs.includes(j.kind)) {
     await checkedDomain(db, a, j);
@@ -193,7 +194,7 @@ async function deployStudioJob(
   guard: Recheck,
 ): Promise<Progress> {
   const hosting = checkProvider(profiles.hosting, "hosting");
-  const plan = await validateActivation(db, a, j);
+  const plan = await validateActivation(db, a, j, profiles);
   const source = await snapshot(db, a.app, plan.version);
   const version = await versionFor(db, a.app, plan.version);
   const previous = a.app.releaseId ? await active(db, a.app) : undefined;
@@ -380,6 +381,15 @@ async function executeStudioJob(
       Date.parse(result.expiresAt) > Date.now() + 60 * 60 * seconds
     )
       throw invalid("preview_unavailable");
+    if (
+      p.warm &&
+      sandbox.refreshWithinLease &&
+      (result.generation !== p.warm ||
+        result.preview !== draft.runtime.preview ||
+        result.expiresAt !== draft.runtime.expiresAt ||
+        (result.spentCents ?? 0) !== 0)
+    )
+      throw invalid("preview_restart");
     const url = new URL(result.preview);
     if (url.protocol !== "https:" || url.username || url.password || url.origin === new URL(profiles.publicUrl).origin)
       throw invalid("preview_unavailable");
@@ -397,17 +407,23 @@ async function completeStudioJob(db: Database, profiles: Providers, j: Job, resu
     const updatedAt = new Date();
     if (releaseJobs.includes(j.kind)) {
       if (data.verified !== true || data.compatible !== true || !providerId) throw invalid("deployment_unverified");
-      return activate(tx, a, j, {
-        deployment: providerId,
-        buildId: typeof data.buildId === "string" ? data.buildId : undefined,
-        schemaRevision: typeof data.schemaRevision === "string" ? data.schemaRevision : undefined,
-        functions: data.functions ? edgeReceipt.parse(data.functions) : undefined,
-        digest: String(data.digest),
-        verified: true,
-        compatible: true,
-        spentCents,
-        origin: String(data.origin),
-      });
+      return activate(
+        tx,
+        a,
+        j,
+        {
+          deployment: providerId,
+          buildId: typeof data.buildId === "string" ? data.buildId : undefined,
+          schemaRevision: typeof data.schemaRevision === "string" ? data.schemaRevision : undefined,
+          functions: data.functions ? edgeReceipt.parse(data.functions) : undefined,
+          digest: String(data.digest),
+          verified: true,
+          compatible: true,
+          spentCents,
+          origin: String(data.origin),
+        },
+        profiles,
+      );
     }
     if (j.kind === "provision_repository") {
       const target = sourceRef(data);
@@ -437,7 +453,7 @@ async function completeStudioJob(db: Database, profiles: Providers, j: Job, resu
           ? {}
           : {
               providerId,
-              live: j.estimatedCents === 0,
+              live: j.estimatedCents === 0 || profiles.sandbox?.refreshWithinLease === true,
               generation: data.generation,
               expiresAt: data.expiresAt,
               preview: data.preview,
@@ -485,7 +501,7 @@ async function completeStudioJob(db: Database, profiles: Providers, j: Job, resu
       if (accepted.state !== "accepted") throw new ConflictError("The accepted revision changed");
       const promoted =
         accepted.automatic && !j.request.client
-          ? await publishAccepted(tx, actor, j.appId, accepted.version, profiles.rates.deploy)
+          ? await publishAccepted(tx, actor, j.appId, accepted.version, profiles.rates.deploy, profiles)
           : undefined;
       const record = { ...saved.result, version: accepted.version, publicationJob: promoted?.jobId };
       await tx.update(jobs).set({ result: record }).where(sameJob(j));

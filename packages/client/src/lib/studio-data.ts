@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
@@ -31,6 +31,10 @@ export const templates = ["dashboard", "crud", "utility", "website", "portal", "
 export type Template = (typeof templates)[number];
 export const backends = ["static", "managed", "external"] as const;
 export type Backend = (typeof backends)[number];
+export const projectAudiences = (internalOnly?: boolean) =>
+  internalOnly ? audiences.filter((value) => value !== "public" && value !== "hybrid") : audiences;
+export const projectBackends = (internalOnly?: boolean) =>
+  internalOnly ? backends.filter((value) => value !== "managed") : backends;
 export type Project = {
   appId: string;
   name: string;
@@ -78,7 +82,28 @@ export type RecordApp = {
   effectiveAutomatic?: boolean;
   transfer?: Values;
   repositoryStatus?: string;
+  releaseStage?: "draft" | "accepted" | "live";
 };
+type BudgetAlert = "ok" | "disabled" | "near_limit" | "limit";
+export type Usage = {
+  appAlert?: BudgetAlert;
+  workspaceAlert?: BudgetAlert;
+  app: number;
+  appCap: number;
+  reserved: number;
+  workspace: number;
+  workspaceCap: number;
+};
+
+export function budgetWarnings({ workspaceAlert, appAlert }: Usage) {
+  const keys: ("workspaceNear" | "workspaceFull" | "appNear" | "appFull")[] = [];
+  if (workspaceAlert === "limit") keys.push("workspaceFull");
+  if (workspaceAlert === "near_limit") keys.push("workspaceNear");
+  if (appAlert === "limit") keys.push("appFull");
+  if (appAlert === "near_limit") keys.push("appNear");
+  return keys;
+}
+
 export type Policy = {
   revision: number;
   appLimit: number;
@@ -91,6 +116,7 @@ export type Policy = {
   repositoryOwner: string | null;
 };
 export type Features = {
+  internalOnly?: boolean;
   github: boolean;
   deployments: boolean;
   managedData: boolean;
@@ -112,6 +138,7 @@ export type Catalog = {
   review: boolean;
   region: string;
   policy?: Policy;
+  hostLimitCents?: number;
   providers: Features;
 };
 export type Setup = {
@@ -219,6 +246,18 @@ export type Ledger = {
   releases: Release[];
   next: number | null;
 };
+export function changedDecision(data: Ledger, reviewed: Job) {
+  const latest = data.jobs.find((j) => j.jobId === reviewed.jobId);
+  return (
+    data.active !== reviewed.previous ||
+    latest?.state !== "approval" ||
+    !reviewed.approval ||
+    latest.approval !== reviewed.approval ||
+    latest.estimatedCents !== reviewed.estimatedCents ||
+    latest.version !== reviewed.version ||
+    latest.digest !== reviewed.digest
+  );
+}
 export type Token = {
   id: string;
   name: string;
@@ -232,6 +271,29 @@ export const allowed = (app: RecordApp, ...oneOf: Right[]) => oneOf.some((r) => 
 export const canManage = (app: RecordApp) =>
   app.kind === "managed" &&
   allowed(app, "edit", "source", "review", "publish", "archive", "configure", "spend", "access", "tokens", "domains");
+export const milestones = ["draft", "submitted", "accepted", "live"] as const;
+export function publicationProgress(app: RecordApp, userId: string, draft?: Draft) {
+  if (!allowed(app, "source")) return;
+  const stage =
+    draft && draft.state !== "accepted" ? (draft.state === "submitted" ? "submitted" : "draft") : app.releaseStage;
+  if (!stage) return;
+  if (stage === "accepted")
+    return {
+      stage,
+      target: "versions",
+      label: "viewReleases",
+      hint: allowed(app, "publish", "edit") ? undefined : "needsPublisher",
+    } as const;
+  if (!draft || stage === "live") return { stage } as const;
+  if (draft.state === "sleeping") return { stage, target: "overview", label: "drafts", hint: "resume" } as const;
+  return {
+    stage,
+    target: "changes",
+    label: "reviewChanges",
+    hint: stage === "submitted" && app.effectiveReview && draft.ownerId === userId ? "reviewByAnother" : undefined,
+  } as const;
+}
+
 export function panelsFor(app: RecordApp) {
   return panels.filter((p) => {
     switch (p) {
@@ -323,6 +385,110 @@ export function useJob(c: Client) {
   );
   return { busy, error, run, reset: () => setError(undefined) };
 }
+// Follow the current revision so returning from a provider prompt never starts a second session.
+export function useLivePreview(c: Client, draft: Draft | undefined, available: boolean, open: (url: string) => void) {
+  const job = useJob(c);
+  const cache = useQueryClient();
+  const [confirmed, review] = useState<string>();
+  const nonce = useRef<{ ref: string; key: string } | undefined>(undefined);
+  const ready = draft?.runtime === "ready";
+  const visible = !!draft && available && draft.state !== "accepted" && !!(ready || draft.editable);
+  const enabled = visible && !ready;
+  const input = { appId: draft?.appId, draftId: draft?.draftId, filter: draft?.head, environment: "draft" };
+  const current = (page?: Page<Job>) =>
+    page?.items.find((row) => row.kind === "open" && row.draftId === draft?.draftId && row.revision === draft?.head);
+  const query = useQuery({
+    queryKey: ["studio", c.orgId, c.userId, "jobs", input],
+    enabled,
+    gcTime: 0,
+    retry: false,
+    queryFn: ({ signal }) => c.call<Page<Job>>("jobs", input, signal),
+    refetchInterval: (q) => {
+      const state = current(q.state.data)?.state;
+      if (q.state.status === "error") return false;
+      return state === "approval" ? 8000 : state === "queued" || state === "working" ? 2400 : false;
+    },
+  });
+  const last = enabled ? current(query.data) : undefined;
+  const complete = last?.state === "ready" ? last.jobId : undefined;
+  useEffect(() => {
+    if (complete) void cache.invalidateQueries({ queryKey: ["studio", c.orgId, c.userId, "drafts"] });
+  }, [complete, cache, c.orgId, c.userId]);
+  const waiting = last?.state === "queued" || last?.state === "working";
+  const approval = last?.state === "approval";
+  const failed = last?.state === "failed" || last?.state === "blocked";
+  const stamp = approval && last.estimate ? last.jobId + ":" + last.estimate : undefined;
+  const reviewing = !!stamp && confirmed === stamp && !query.isError;
+  const blocked = (approval && !stamp) || last?.state === "unknown" || (failed && !last.retry);
+  const disabled = job.busy || waiting || blocked || (enabled && query.isPending);
+  const start = () => {
+    if (!draft || !visible || disabled) return;
+    if (enabled && query.isError) {
+      void query.refetch();
+      return;
+    }
+    if (stamp) {
+      review(stamp);
+      return;
+    }
+    void job.run(async () => {
+      if (ready) {
+        const result = await c.call<{ url: string }>("live-preview", refOf(draft));
+        open(result.url);
+        return;
+      }
+      if (failed && last.retry) {
+        await c.call("retry", { appId: draft.appId, id: last.jobId, expected: last.retry });
+        return;
+      }
+      const ref = JSON.stringify(refOf(draft));
+      if (nonce.current?.ref !== ref) nonce.current = { ref, key: key() };
+      await c.call("work", { ...refOf(draft), kind: "open", key: nonce.current.key });
+      nonce.current = undefined;
+    });
+  };
+  const decide = (approve: boolean) => {
+    if (!draft || !reviewing || !last?.estimate || job.busy) return;
+    void job.run(async () => {
+      await c.call("spend", { appId: draft.appId, jobId: last.jobId, approval: last.estimate, approve });
+      review(undefined);
+    });
+  };
+  const label: "retry" | "ready" | "preparingPreview" | "previewReview" | "approval" | "unknown" | "stopped" =
+    enabled && query.isError
+      ? "retry"
+      : ready
+        ? "ready"
+        : waiting
+          ? "preparingPreview"
+          : stamp
+            ? "previewReview"
+            : approval
+              ? "approval"
+              : last?.state === "unknown"
+                ? "unknown"
+                : failed
+                  ? "retry"
+                  : "stopped";
+  return {
+    visible,
+    disabled,
+    start,
+    decide,
+    dismiss: () => review(undefined),
+    busy: job.busy,
+    error: job.error ?? (enabled ? query.error : undefined),
+    reviewing: reviewing ? last : undefined,
+    label,
+    approval,
+    failed,
+    code: last?.code,
+    waiting,
+    blocked,
+    ready,
+  };
+}
+
 export async function openEmbedded(c: Client, app: RecordApp, origin: string, signal?: AbortSignal) {
   const { appId, releaseId } = app;
   const pass = await c.call<{ code: string }>(
