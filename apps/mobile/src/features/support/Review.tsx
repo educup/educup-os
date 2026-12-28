@@ -21,12 +21,17 @@ export function Review({
         <>
           <Heading word="reviewChanges" />
           {reviews.map((r) => {
-            const { kind, body, attachments, until, ...attrs } = r.action;
+            const { kind, body, attachments, until, options, ...attrs } = r.action;
             return (
               <Fragment key={r.id}>
                 <Body>{join(label(kind), r.externalId, r.title, r.workspace, r.channel)}</Body>
                 <Body>{join(l("actualSender"), r.sender, r.senderId, r.shared && l("shared"))}</Body>
-                <Body>{join(l("recipients"), label(r.audience), r.contacts.join(", "), r.destination)}</Body>
+                {r.audience === "customer" ? (
+                  <Body>{join(l("recipients"), l("customer"), r.contacts.join(", "))}</Body>
+                ) : r.audience === "intercom" ? (
+                  <Body>{l("noteInfo")}</Body>
+                ) : null}
+                {r.destination ? <Body>{join(l("destination"), r.destination)}</Body> : null}
                 {typeof body === "string" ? <Body>{body}</Body> : null}
                 {Array.isArray(attachments)
                   ? (attachments as FileToSend[]).map((f) => (
@@ -36,6 +41,7 @@ export function Review({
                     ))
                   : null}
                 {typeof until === "number" ? <Body>{join(l("until"), time(until))}</Body> : null}
+                {Array.isArray(options) && options.length ? <Body>{join(l("quick"), options.join(" · "))}</Body> : null}
                 <Facts values={attrs} />
               </Fragment>
             );

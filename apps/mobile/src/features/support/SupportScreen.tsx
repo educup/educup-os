@@ -3,7 +3,22 @@ import { DraftShelf } from "@agenteschat/client/lib/support-composer";
 import { type Desk, keyOf, type Queue, useDesk, useQueue, useReview } from "@agenteschat/client/lib/support-desk";
 import { type Account, type Filters, sorts, states, type Target, views } from "@agenteschat/client/lib/support-types";
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
-import { Button, EmptyState, GroupedList, GroupedRow, SearchField, SkeletonList } from "@/ui";
+import { View } from "react-native";
+import {
+  Button,
+  EmptyState,
+  Filters as FilterBar,
+  GroupedList,
+  GroupedRow,
+  Icon,
+  ListRow,
+  PersonAvatar,
+  SearchField,
+  SkeletonList,
+  Text,
+  useRowSize,
+} from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { SettingsPage } from "../settings/parts";
 import { useMeId, useNow, useOrgId } from "../shared/hooks";
 import { Administration } from "./Administration";
@@ -32,7 +47,6 @@ function Workspace({ account: initial, externalId, orgId, userId }: Link & { org
   const settings = setup || (!account && !!list?.manage);
   const header = list ? (
     <>
-      {" "}
       {list.items.length > 1 || (!account && list.items.length) ? (
         <Named
           title={l("account")}
@@ -105,7 +119,8 @@ function Inbox({
   closeLink: () => void;
 }) {
   const q = useQueue(desk, account);
-  const { l, message, time, label } = useLabels();
+  const { l, message, time, shortTime, label } = useLabels();
+  const { avatar } = useRowSize();
   const now = useNow(60_000);
   const [current, select] = useState<Target>();
   const [failure, failed] = useState("");
@@ -169,6 +184,9 @@ function Inbox({
   const { filters: f, update, selection } = q;
   const grants = account.policy?.grants ?? [];
   const bulk = account.canWrite && grants.includes("bulk") && grants.includes("triage");
+  const availableViews = views.filter((v) =>
+    v === "tickets" ? grants.includes("tickets") : v !== "mine" || !!account.policy?.providerAdminId,
+  );
   const selected = (s: Target) => selection.some((i) => i.externalId === s.externalId);
   return (
     <SettingsPage title={l("title")} subtitle={account.label} keyboard onRefresh={desk.refresh}>
@@ -181,20 +199,42 @@ function Inbox({
           maxLength={220}
           onSubmitEditing={() => update({ query: query.trim() || undefined })}
         />
-        <Pick
-          title={l("inboxes")}
-          values={views.filter((v) =>
-            v === "tickets" ? grants.includes("tickets") : v !== "mine" || !!account.policy?.providerAdminId,
-          )}
+        <FilterBar
+          items={availableViews.map((key) => ({ key, label: l(key), count: q.counts?.[key] }))}
           value={f.view}
-          display={(v) => join(l(v), q.counts?.[v])}
-          change={(view) => update({ view })}
+          onChange={(key) => {
+            const view = availableViews.find((item) => item === key);
+            if (view && view !== f.view) {
+              review.cancel();
+              multi(false);
+              update({ view });
+            }
+          }}
         />
-        <Button
-          label={join(l("filters"), f.view !== "tickets" && label(f.state), label(f.sort))}
-          variant="secondary"
-          onPress={() => expand(!filter)}
-        />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE[1] }}>
+          <View style={{ flex: 1 }}>
+            <Button
+              size="sm"
+              icon="filter"
+              expanded={filter}
+              label={join(l("filters"), f.view !== "tickets" && label(f.state), label(f.sort))}
+              variant={filter ? "secondary" : "text"}
+              onPress={() => expand(!filter)}
+            />
+          </View>
+          {bulk && f.view !== "tickets" ? (
+            <Button
+              size="sm"
+              label={batch ? l("cancel") : l("select")}
+              variant={batch ? "secondary" : "text"}
+              onPress={() => {
+                multi(!batch);
+                q.clear();
+                review.cancel();
+              }}
+            />
+          ) : null}
+        </View>
         {filter ? (
           <FiltersPanel
             queue={q}
@@ -206,17 +246,6 @@ function Inbox({
           />
         ) : null}
         {q.stale ? <Notice>{l("stale")}</Notice> : null}
-        {bulk ? (
-          <Check
-            title={l("bulk")}
-            value={batch}
-            change={(v) => {
-              multi(v);
-              q.clear();
-              review.cancel();
-            }}
-          />
-        ) : null}
         {batch && selection.length > 0 ? (
           <Stack>
             {(["close", "reopen"] as const).map((kind) => (
@@ -241,26 +270,71 @@ function Inbox({
           <SkeletonList />
         ) : q.rows.length ? (
           <GroupedList>
-            {q.rows.map((r) => (
-              <GroupedRow
-                key={r.externalId}
-                label={join(r.favorite && l("favorite"), r.customer, r.title || r.externalId)}
-                labelLines={2}
-                subLines={2}
-                sub={join(
-                  r.unread && l("unread"),
-                  r.preview || r.ticket?.state,
-                  label(r.state),
-                  time(r.updated),
-                  r.attachments && l("attachment"),
-                  r.slaDueAt && (Date.parse(r.slaDueAt) < now ? l("overdue") : l("sla") + " · " + time(r.slaDueAt)),
-                  r.ai && l("ai"),
-                )}
-                {...(batch
-                  ? { toggle: selected(r), onPress: () => q.toggle(r) }
-                  : { chevron: true, onPress: () => select(keyOf(r)) })}
-              />
-            ))}
+            {q.rows.map((r) => {
+              const name = r.customer || r.ticket?.category || r.title || r.channel || r.externalId;
+              const title = r.title && r.title !== name && r.title !== r.preview ? r.title : "";
+              const who = account.admins.find((a) => a.id === r.admin)?.name ?? l("unassigned");
+              const urgent = r.priority === "urgent" || r.priority === "high";
+              const overdue = r.slaDueAt && Date.parse(r.slaDueAt) < now;
+              const deadline = r.slaDueAt && (overdue ? l("overdue") : shortTime(r.slaDueAt, now));
+              const picking = batch && bulk && r.kind === "conversation";
+              return (
+                <ListRow
+                  key={r.externalId}
+                  leading={
+                    picking ? (
+                      <Icon name={selected(r) ? "checkc" : "issue"} />
+                    ) : (
+                      <PersonAvatar name={name} size={avatar} />
+                    )
+                  }
+                  title={name}
+                  titleAside={r.favorite ? <Icon name="star" filled /> : undefined}
+                  time={shortTime(r.updated, now)}
+                  dot={r.unread}
+                  unread={r.unread}
+                  over={
+                    <Text variant="small" tone={r.unread ? "ink" : "ink2"} numberOfLines={1}>
+                      {join(title, r.preview || r.ticket?.state || r.channel)}
+                    </Text>
+                  }
+                  sub={
+                    <Text variant="caption" tone="muted" numberOfLines={1}>
+                      {deadline ? (
+                        <Text variant="caption" tone={overdue ? "danger" : "ink2"}>
+                          {deadline} ·{" "}
+                        </Text>
+                      ) : null}
+                      {join(
+                        urgent && l("priority"),
+                        r.ticket?.state || label(r.state),
+                        who,
+                        r.ai && l("ai"),
+                        r.attachments && l("attachment"),
+                      )}
+                    </Text>
+                  }
+                  accessibilityLabel={join(
+                    r.unread && l("unread"),
+                    r.favorite && l("favorite"),
+                    name,
+                    title,
+                    r.preview,
+                    r.ticket?.state || label(r.state),
+                    who,
+                    urgent && l("priority"),
+                    time(r.updated),
+                    r.attachments && l("attachment"),
+                    overdue && l("overdue"),
+                    r.slaDueAt && join(l("sla"), time(r.slaDueAt)),
+                    r.ai && l("ai"),
+                  )}
+                  accessibilityRole={picking ? "checkbox" : "button"}
+                  accessibilityState={picking ? { checked: selected(r) } : undefined}
+                  onPress={() => (picking ? q.toggle(r) : select(keyOf(r)))}
+                />
+              );
+            })}
             {q.query.hasNextPage ? (
               <GroupedRow
                 label={l("more")}

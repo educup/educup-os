@@ -180,6 +180,8 @@ test("note audience follows the case through refresh and keyboard navigation, wi
   await key(back, "Enter", true);
   const review = within(await desk.findByRole("dialog"));
   expect(review.getByText("Private follow-up")).toBeTruthy();
+  expect(review.getByText("Internal to Intercom teammates")).toBeTruthy();
+  expect(review.queryByText(/Recipients|Jas/)).toBeNull();
   expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
 });
 test("without a reply grant, returning from team chat shows the conversation without a customer input", async () => {

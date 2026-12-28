@@ -265,17 +265,22 @@ export function sampleSupport(api: ApiClient) {
         });
       case "review": {
         const value = json as Intent;
-        if (value.externalId === "300") throw Error("Changed");
+        const current = data.find((i) => i.externalId === value.externalId);
+        const inbox = accounts.find((a) => a.connectionId === connection);
+        if (!current || !inbox || value.externalId === "300") throw Error("Changed");
+        const kind = value.action.kind;
+        const audience =
+          kind === "reply" || kind === "outbound" ? "customer" : kind === "note" ? "intercom" : "workflow";
         return as({
           ...value,
-          workspace: "School",
-          sender: "Mira",
-          senderId: "6",
-          shared: false,
-          contacts: ["Jas"],
-          title: shipment,
-          channel: "chat",
-          audience: value.action.kind === "reply" ? "customer" : value.action.kind === "note" ? "intercom" : "workflow",
+          workspace: inbox.label,
+          sender: inbox.sender,
+          senderId: operator.id,
+          shared: inbox.shared,
+          contacts: audience === "customer" && current.customer ? [current.customer] : [],
+          title: current.title,
+          channel: current.channel,
+          audience,
           confirmation: "approval",
         });
       }

@@ -13,9 +13,30 @@ export function useLabels() {
   const language = i18n.resolvedLanguage ?? i18n.language;
   const l = useMemo(() => supportText(language), [language]);
   const time = (date?: string | number | null) =>
-    date ? new Date(typeof date === "number" ? date * 1000 : date).toLocaleString(language) : l("noTime");
+    date
+      ? new Date(typeof date === "number" ? date * 1000 : date).toLocaleString(language, {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : l("noTime");
+  const shortTime = (date: string | number | null, now: number) => {
+    if (!date) return l("noTime");
+    const at = new Date(typeof date === "number" ? date * 1000 : date);
+    const current = new Date(now);
+    if (Number.isNaN(at.getTime())) return l("noTime");
+    return at.toDateString() === current.toDateString()
+      ? at.toLocaleTimeString(language, { hour: "numeric", minute: "2-digit" })
+      : at.toLocaleDateString(language, {
+          month: "short",
+          day: "numeric",
+          year: at.getFullYear() !== current.getFullYear() ? "numeric" : undefined,
+        });
+  };
   const message = useCallback((e: unknown) => errorText(t, e), [t]);
-  return { l, language, time, message, label: (s: string) => human(l, s) };
+  return { l, language, time, shortTime, message, label: (s: string) => human(l, s) };
 }
 export function useAction() {
   const { message } = useLabels();

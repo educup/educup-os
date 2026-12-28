@@ -14,9 +14,11 @@ import {
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Fragment, useState } from "react";
 import { View } from "react-native";
-import { Button, GroupedList, GroupedRow, SkeletonList, Text, useTheme } from "@/ui";
+import { Button, Filters, GroupedList, GroupedRow, SkeletonList, Text, useTheme } from "@/ui";
 import { LabeledInput } from "@/ui/LabeledInput";
+import { SPACE } from "@/ui/rhythm";
 import { SettingsPage } from "../settings/parts";
+import { useNow } from "../shared/hooks";
 import { Actions } from "./Actions";
 import { Context } from "./Context";
 import {
@@ -47,7 +49,8 @@ const tabs = ["conversation", "details", "assistant", "actions", "macros", "arti
 type Tab = (typeof tabs)[number];
 
 export function Conversation({ queue: q, target, shelf, outdated, close, follow }: Props) {
-  const { l, time, label, message } = useLabels();
+  const { l, time, shortTime, label, message } = useLabels();
+  const now = useNow(60_000);
   const item = useCase(q, target);
   const c = useComposer(item, shelf);
   const { account } = q;
@@ -70,6 +73,7 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
   const team = useTeam(q.orgId).data?.people ?? [];
   const who = (id: string) => team.find((p) => p.id === id)?.name || l("operator");
   const gate = (grant: Grant) => account.policy?.grants.includes(grant) ?? false;
+  const availableTabs = tabs.filter((v) => v !== "assistant" || (account.assistant && gate("assist")));
   const favorite = !!item.latest?.own.some((a) => a.kind === "favorite");
   const canSend =
     !!d &&
@@ -144,23 +148,36 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
           <Button variant="text" label={l("cancel")} onPress={() => suggest("")} />
         </Stack>
       );
+    const overdue = !!d.slaDueAt && Date.parse(d.slaDueAt) < now;
     return (
       <Stack>
-        <Body>{join(label(d.state), d.ticket?.category, d.ticket?.number, d.ticket?.state)}</Body>
-        <Notice>
-          {join(
-            d.channel,
-            account.admins.find((a) => a.id === d.admin)?.name ?? l("unassigned"),
-            d.priority && d.priority !== "none" && label(d.priority),
-            d.sla && l("slaState") + " · " + slaStatus(l, d.sla),
-            d.slaDueAt && l("sla") + " · " + time(d.slaDueAt),
-          )}
-        </Notice>
-        <Pick
-          title={l("tools")}
+        <View style={{ gap: SPACE[1] }}>
+          <Text variant="small">
+            {join(
+              label(d.state),
+              d.ticket?.category,
+              d.ticket?.number,
+              d.ticket?.state,
+              d.channel,
+              account.admins.find((a) => a.id === d.admin)?.name ?? l("unassigned"),
+              d.priority && d.priority !== "none" && label(d.priority),
+            )}
+          </Text>
+          {d.sla || d.slaDueAt ? (
+            <Text variant="caption" tone={overdue ? "danger" : "muted"}>
+              {d.slaDueAt
+                ? join(l(overdue ? "overdue" : "sla"), time(d.slaDueAt))
+                : join(l("slaState"), d.sla && slaStatus(l, d.sla))}
+            </Text>
+          ) : null}
+        </View>
+        <Filters
+          items={availableTabs.map((key) => ({ key, label: l(key) }))}
           value={tab}
-          values={tabs.filter((v) => v !== "assistant" || (account.assistant && gate("assist")))}
-          change={show}
+          onChange={(key) => {
+            const next = availableTabs.find((v) => v === key);
+            if (next) show(next);
+          }}
         />
         {tab === "details" ? (
           <Context item={item} open={get} />
@@ -172,18 +189,6 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
           <Library key={tab} item={item} source={tab} offer={suggest} />
         ) : (
           <>
-            <Check
-              title={l("favorite")}
-              value={favorite}
-              disabled={busy || !item.latest}
-              change={(active) =>
-                void run(async () => {
-                  await item.record({ kind: "favorite", active });
-                  await item.work.refetch();
-                  await q.query.refetch();
-                })
-              }
-            />
             {history.hasNextPage ? (
               <Button
                 label={l("older")}
@@ -212,7 +217,7 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
                       p.redacted ? null : p.author || l("system"),
                       note ? l("note") : p.type !== "comment" && label(p.type),
                       p.ai && l("ai"),
-                      time(p.at),
+                      shortTime(p.at, now),
                     )}
                   </Text>
                   <Text selectable>{p.redacted ? l("redacted") : p.body}</Text>
@@ -279,9 +284,9 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
                   </>
                 ) : draft.dirty || draft.failed ? (
                   <Button label={l(draft.failed ? "retry" : "save")} variant="text" onPress={() => void run(c.save)} />
-                ) : (
+                ) : draft.text || draft.attachments.length || draft.options.length ? (
                   <Notice>{l("saved")}</Notice>
-                )}
+                ) : null}
               </>
             ) : (
               <Notice>{l("readOnly")}</Notice>
@@ -308,7 +313,7 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
     active && available ? (
       <View style={{ gap: 4 }}>
         {prepared && mode === "reply" ? (
-          <Button size="sm" label={l("draftReady")} variant="text" onPress={() => inspect(true)} />
+          <Button size="sm" icon="sparkle" label={l("draftReady")} variant="text" onPress={() => inspect(true)} />
         ) : null}
         {gate(mode) && (
           <>
@@ -369,7 +374,30 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
       onRefresh={() => Promise.all([q.refresh(), item.history.refetch()]).then(() => {})}
     >
       <Stack>
-        <Button label={l("inbox")} variant="text" onPress={close} />
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: SPACE[1] }}>
+          <View style={{ flex: 1 }}>
+            <Button size="sm" icon="left" label={l("inbox")} variant="text" onPress={close} />
+          </View>
+          {active ? (
+            <View style={{ flex: 1 }}>
+              <Button
+                size="sm"
+                icon="star"
+                label={l("favorite")}
+                hint={l(favorite ? "yes" : "no")}
+                variant={favorite ? "secondary" : "text"}
+                disabled={busy || !item.latest}
+                onPress={() =>
+                  void run(async () => {
+                    await item.record({ kind: "favorite", active: !favorite });
+                    await item.work.refetch();
+                    await q.query.refetch();
+                  })
+                }
+              />
+            </View>
+          ) : null}
+        </View>
         {outdated ? <Notice>{l("newer")}</Notice> : null}
         {outdated || !d ? (
           <Button variant="secondary" disabled={busy} label={l("refreshCase")} onPress={() => get(target.externalId)} />

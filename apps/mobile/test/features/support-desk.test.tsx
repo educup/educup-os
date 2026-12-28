@@ -22,6 +22,47 @@ test("a phone reply is reviewed against the exact account before reaching the cu
   await press(/^Send to customer/);
   expect(calls.filter((v) => v.path === "execute").map((v) => v.connection)).toEqual([inboxId]);
 });
+test("the phone review identifies the selected customer and keeps the draft on cancel", async () => {
+  let server!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      server = sampleSupport(api);
+      const row = server.rows[0];
+      if (!row) throw Error("Missing support case");
+      server.rows.push({
+        ...row,
+        externalId: "455",
+        title: "Download a certificate",
+        customer: "Lea Santos",
+        unread: true,
+      });
+    },
+  });
+  await press(/Lea Santos/);
+  await type("Reply", "Here is how to download a certificate.");
+  await press("Review · Reply");
+  expect(on().getByText(/Recipients · Customer · Lea Santos/)).toBeTruthy();
+  expect(on().getByText(/455 · Download a certificate · School/)).toBeTruthy();
+  expect(on().queryByText(/options · \[\]/)).toBeNull();
+  expect(on().queryByText(/Recipients · Customer · Jas/)).toBeNull();
+  await press("Cancel");
+  expect(on().getByDisplayValue("Here is how to download a certificate.")).toBeTruthy();
+  expect(server.calls.some((v) => v.path === "execute")).toBe(false);
+});
+test("a phone note names its internal audience and excludes the customer from its review", async () => {
+  const calls = await start();
+  await type("Reply", "Not part of this note");
+  await press("Destination");
+  await press("Internal note");
+  expect(on().queryByDisplayValue("Not part of this note")).toBeNull();
+  await type("Internal note", "Check in the billing panel.");
+  await press("Review · Internal note");
+  expect(on().getByText("Internal to Intercom teammates")).toBeTruthy();
+  expect(on().queryByText(/Recipients|Jas|Not part of this note/)).toBeNull();
+  expect(pressable(/^Add internal note/)).toBeTruthy();
+  expect(pressable(/^Send to customer/)).toBeFalsy();
+  expect(calls.some((v) => v.path === "execute")).toBe(false);
+});
 test("phone navigation keeps a pending reply away from team chat and other cases", async () => {
   const calls = await start(false);
   await press(/Missing course receipt/);

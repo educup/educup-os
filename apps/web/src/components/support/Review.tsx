@@ -22,7 +22,7 @@ function Change({ entry: r }: { entry: Review }) {
       <div>
         {l("actualSender")} · {r.sender} ({r.senderId}) {r.shared && l("shared")}
       </div>
-      {!!r.contacts.length && (
+      {r.audience === "customer" && !!r.contacts.length && (
         <div>
           {l("recipients")} · {r.contacts.join(", ")}
         </div>
