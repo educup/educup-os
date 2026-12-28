@@ -6,13 +6,14 @@ import {
   sorts,
   states,
   type Target,
-  views,
   type Workload,
 } from "@agenteschat/client/lib/support-types";
-import { Button, Checkbox, Input } from "@agenteschat/ui";
+import { slaStatus } from "@agenteschat/client/lib/support-words";
+import { Avatar, Button, Checkbox, Icon, type IconName, Input, Select } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
+import { useNow } from "@/hooks/useNow";
 import {
   Alert,
   Bar,
@@ -28,6 +29,27 @@ import {
   useLabels,
 } from "./common";
 
+const viewIcons = {
+  mine: "person",
+  mentions: "at",
+  created: "edit",
+  all: "inbox",
+  unassigned: "audiencePeople",
+  favorites: "star",
+  tickets: "issues",
+  ai: "sparkle",
+  human: "hand",
+  escalated: "arrowUp",
+  waiting: "clock",
+  unanswered: "reply",
+  priority: "flag",
+} as const satisfies Record<Filters["view"], IconName>;
+const groups = [
+  ["inboxes", ["all", "mine", "unassigned", "mentions", "favorites", "tickets"]],
+  ["viewGroup", ["unanswered", "waiting", "priority", "created"]],
+  ["automation", ["ai", "human", "escalated"]],
+] as const;
+
 export function Navigation({ queue: q, report, done }: { queue: Queue; report: () => void; done?: () => void }) {
   const { l } = useLabels();
   const { filters: f, account } = q;
@@ -36,33 +58,39 @@ export function Navigation({ queue: q, report, done }: { queue: Queue; report: (
     q.update({ team: undefined, admin: undefined, ...v });
     done?.();
   };
-  const list = views.filter((k) => k !== "tickets" || account.policy?.grants.includes("tickets"));
+  const available = (v: Filters["view"]) =>
+    v === "tickets" ? account.policy?.grants.includes("tickets") : v !== "mine" || !!account.policy?.providerAdminId;
   return (
     <div className="sd-nav-scroll">
-      <h2>{l("inboxes")}</h2>
-      {list.map((v) => (
-        <Button
-          key={v}
-          block
-          variant={v === f.view && !f.team && !f.admin ? "well" : "ghost"}
-          size="sm"
-          aria-pressed={f.view === v && !f.team && !f.admin}
-          onClick={() => pick({ view: v })}
-        >
-          {l(v)}
-        </Button>
+      {groups.map(([label, items]) => (
+        <div className="sd-nav-group" key={label}>
+          <h2>{l(label)}</h2>
+          {items.filter(available).map((v) => (
+            <Button
+              key={v}
+              variant="bare"
+              className="sd-nav-link"
+              aria-pressed={f.view === v && !f.team && !f.admin}
+              onClick={() => pick({ view: v })}
+            >
+              <Icon name={viewIcons[v]} size={16} />
+              <span>{l(v)}</span>
+              {q.counts?.[v] != null && <span className="sd-total">{q.counts[v]}</span>}
+            </Button>
+          ))}
+        </div>
       ))}
       {account.teams.length > 0 && <h2>{l("teams")}</h2>}
       {account.teams.map((t) => (
         <Button
           key={t.id}
-          block
-          size="sm"
-          variant="ghost"
+          variant="bare"
+          className="sd-nav-link"
           aria-pressed={f.team === "team:" + t.id}
           onClick={() => pick({ team: "team:" + t.id, view: "all" })}
         >
-          {t.name || t.id}
+          <Icon name="members" size={16} />
+          <span>{t.name || t.id}</span>
         </Button>
       ))}
       {!!account.admins.length && (
@@ -97,10 +125,10 @@ export function Navigation({ queue: q, report, done }: { queue: Queue; report: (
             )}
           </Bar>
         ))}
-      <Button size="sm" variant="quiet" onClick={() => choose(null)}>
+      <Button size="sm" variant="quiet" icon="plus" onClick={() => choose(null)}>
         {l("saveView")}
       </Button>
-      <Button size="sm" variant="ghost" onClick={report}>
+      <Button size="sm" variant="ghost" icon="chart" onClick={report}>
         {l("workload")}
       </Button>
       {edit !== undefined && <ViewEditor queue={q} value={edit} close={() => choose(undefined)} />}
@@ -214,20 +242,17 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
         <Line key={key} label={l(key)} value={f[key] ?? ""} change={(v) => field(key, v)} />
       ))}
       <Choice
-        label={l("priority")}
+        label={l("importance")}
         value={f.priority ?? ""}
-        items={[
-          choiceOf(l("all")),
-          ...["urgent", "high", "medium", "low", "none"].map((value) => ({ value, label: value })),
-        ]}
+        items={[choiceOf(l("all")), ...options(["urgent", "high", "medium", "low", "none"], l)]}
         change={(v) => field("priority", v)}
       />
       <Choice
-        label={l("sla")}
+        label={l("slaState")}
         value={f.sla ?? ""}
         items={[
           choiceOf(l("all")),
-          ...["hit", "missed", "active", "overdue", "canceled"].map((value) => ({ value, label: value })),
+          ...["hit", "missed", "active", "overdue", "canceled"].map((value) => ({ value, label: slaStatus(l, value) })),
         ]}
         change={(v) => field("sla", v)}
       />
@@ -270,9 +295,15 @@ export function Cases({
   searchFocus: number;
   bulk: ReviewControl;
 }) {
-  const { l, time, show, message } = useLabels();
+  const { l, time, shortTime, show, message } = useLabels();
+  const now = useNow(60_000);
   const { filters: f, query, account } = q;
   const input = useRef<HTMLInputElement>(null);
+  const current = useRef<HTMLButtonElement>(null);
+  const listed = q.rows.some((r) => r.externalId === selected);
+  useEffect(() => {
+    if (selected && listed) current.current?.scrollIntoView?.({ block: "nearest" });
+  }, [selected, listed]);
   const [term, search] = useState(f.query ?? "");
   const [filters, display] = useState(false);
   const { error, run } = useAction();
@@ -291,24 +322,46 @@ export function Cases({
     if (searchFocus) input.current?.focus();
   }, [searchFocus]);
   const fail = query.isError ? message(query.error) : error;
+  const active = Object.entries(f).filter(
+    ([k, v]) => !["state", "view", "sort", "ascending", "query"].includes(k) && !!v,
+  ).length;
+  const queueName =
+    account.teams.find((t) => "team:" + t.id === f.team)?.name ||
+    account.admins.find((a) => a.id === f.admin)?.name ||
+    l(f.view);
+  const count = !active && !term ? q.counts?.[f.view] : undefined;
   return (
     <>
-      <div className="sd-tools">
-        <Bar>
-          <Button size="sm" icon="inbox" onClick={menu}>
-            {l(f.view)}
-          </Button>
-          <Button size="sm" variant="ghost" icon="sliders" onClick={() => display(true)}>
-            {l("filters")}
+      <div className="sd-tools sd-queue-head">
+        <div className="sd-queue-line">
+          <Button
+            className="sd-nav-toggle"
+            size="sm"
+            variant="ghost"
+            icon="sidebar"
+            iconOnly
+            title={l(q.layout.nav ? "collapse" : "expand")}
+            aria-label={l(q.layout.nav ? "collapse" : "expand")}
+            onClick={() => void run(() => q.changeLayout({ ...q.layout, nav: !q.layout.nav }))}
+          />
+          <Button className="sd-queue-title" variant="bare" onClick={menu}>
+            <Icon name={viewIcons[f.view]} size={16} />
+            <strong>{queueName}</strong>
+            {count != null && <span className="sd-total">{count}</span>}
+            <Icon name="chevronDown" size={14} />
           </Button>
           <Button
             size="sm"
-            variant="ghost"
-            onClick={() => void run(() => q.changeLayout({ ...q.layout, nav: !q.layout.nav }))}
+            variant={active ? "well" : "ghost"}
+            icon="filter"
+            iconOnly={!active}
+            aria-label={l("filters")}
+            title={l("filters")}
+            onClick={() => display(true)}
           >
-            {l(q.layout.nav ? "collapse" : "expand")}
+            {active || null}
           </Button>
-        </Bar>
+        </div>
         <Input
           ref={input}
           aria-label={l("search")}
@@ -319,16 +372,20 @@ export function Cases({
           onChange={(e) => search(e.target.value)}
         />
         <div className="sd-sort">
-          <Choice
-            label={l("state")}
-            value={f.state}
-            items={options(states, l)}
-            change={(v) => q.update({ state: v as Filters["state"] })}
-          />
-          <Choice
-            label={l("order")}
+          {f.view !== "tickets" && (
+            <Select
+              size="sm"
+              aria-label={l("state")}
+              value={f.state}
+              options={options(states, l)}
+              onValueChange={(v) => q.update({ state: v as Filters["state"] })}
+            />
+          )}
+          <Select
+            size="sm"
+            aria-label={l("order")}
             value={f.sort}
-            items={sorts.map((value) => ({
+            options={sorts.map((value) => ({
               value,
               label: l(
                 value === "reply"
@@ -340,24 +397,20 @@ export function Cases({
                       : value,
               ),
             }))}
-            change={(v) => q.update({ sort: v as Filters["sort"] })}
+            onValueChange={(v) => q.update({ sort: v as Filters["sort"] })}
           />
           <Button
             size="sm"
             variant="ghost"
+            iconOnly
+            icon={f.ascending ? "sortAsc" : "sortDesc"}
             aria-label={l(f.ascending ? "desc" : "asc")}
+            title={l(f.ascending ? "desc" : "asc")}
             onClick={() => q.update({ ascending: !f.ascending })}
-          >
-            {f.ascending ? "↑" : "↓"}
-          </Button>
+          />
         </div>
         {q.stale && !query.isPending && <span className="sd-warning">{l("stale")}</span>}
         {!account.complete && <small>{l("incomplete")}</small>}
-        {q.asOf && (
-          <small>
-            {l("latest")} · {time(q.asOf)}
-          </small>
-        )}
         {q.selection.length > 0 && (
           <Bar>
             <strong>
@@ -388,40 +441,83 @@ export function Cases({
         )}
         <Alert value={fail} />
       </div>
-      <section className="sd-cases" aria-label={l("queue")}>
+      <section className="sd-cases" data-selecting={q.selection.length > 0} aria-label={l("queue")}>
         {query.isPending && <LoadingList />}
         {!query.isPending && q.rows.length === 0 && <p>{l("noResults")}</p>}
         {q.rows.map((row) => {
           const key = row.externalId;
           const admin = account.admins.find((a) => a.id === row.admin);
+          const name = row.customer || row.ticket?.category || row.title || row.channel || key;
+          const priority = row.priority === "urgent" || row.priority === "high";
+          const summary = row.title && row.title !== name && row.title !== row.preview ? row.title : row.preview;
           return (
             <div className="sd-case" key={key} data-current={selected === key} data-unread={row.unread}>
               {multi && row.kind === "conversation" && (
-                <Checkbox
-                  aria-label={l("select") + " " + row.title}
-                  checked={q.selection.some((i) => i.externalId === key)}
-                  onCheckedChange={() => q.toggle(row)}
-                />
+                <span className="sd-pick-check">
+                  <Checkbox
+                    aria-label={l("select") + " " + row.title}
+                    checked={q.selection.some((i) => i.externalId === key)}
+                    onCheckedChange={() => q.toggle(row)}
+                  />
+                </span>
               )}
               <Button
                 variant="bare"
+                ref={selected === key ? current : undefined}
                 className="sd-case-pick"
                 aria-current={selected === key ? "true" : undefined}
                 onClick={() => open(row)}
               >
-                <span className="sd-case-meta">
-                  {row.favorite ? "★ " : ""}
-                  {row.unread ? "● " : ""}
-                  {row.customer || row.ticket?.category || row.channel} · {time(row.updated)}
+                <span className="sd-face" aria-hidden="true">
+                  <Avatar name={name} size="md" />
+                  <span className="sd-channel">
+                    <Icon
+                      name={row.kind === "ticket" ? "issues" : row.channel === "email" ? "mail" : "message"}
+                      size={14}
+                    />
+                  </span>
                 </span>
-                <strong>{row.title || key}</strong>
-                <span className="sd-preview">{row.preview}</span>
-                <span className="sd-case-meta">
-                  {admin?.name || l("unassigned")} · {show(row.state)}
-                  {row.priority === "urgent" ? " · " + l("priority") : ""}
-                  {row.ai ? " · AI" : ""}
-                  {row.slaDueAt ? " · " + time(row.slaDueAt) : row.sla ? " · " + row.sla : ""}
-                  {row.attachments ? " · " + l("files") : ""}
+                <span className="sd-case-copy">
+                  <span className="sd-case-line">
+                    <strong className="sd-clamp">{name}</strong>
+                    {row.favorite && <Icon name="star" size={14} />}
+                    <time title={time(row.updated)} dateTime={new Date(row.updated * 1000).toISOString()}>
+                      {shortTime(row.updated)}
+                    </time>
+                    {row.unread && <span className="sd-dot" aria-label={l("unread")} role="img" />}
+                  </span>
+                  {(summary || row.preview) && (
+                    <span className="sd-preview sd-clamp" title={row.preview}>
+                      {summary}
+                      {row.preview && row.preview !== summary ? " · " + row.preview : ""}
+                    </span>
+                  )}
+                  <span className="sd-case-meta">
+                    {priority && (
+                      <span className="sd-warning" title={l("priority")}>
+                        <Icon name="flag" size={14} />
+                      </span>
+                    )}
+                    {row.ai && (
+                      <span title={l("ai")}>
+                        <Icon name="sparkle" size={14} />
+                      </span>
+                    )}
+                    {row.attachments && (
+                      <span title={l("files")}>
+                        <Icon name="attach" size={14} />
+                      </span>
+                    )}
+                    <span className="sd-clamp">
+                      {admin?.name || l("unassigned")}
+                      {row.ticket ? " · " + row.ticket.state : f.state === "all" ? " · " + show(row.state) : ""}
+                    </span>
+                    {row.slaDueAt && (
+                      <span className="sd-clamp sd-warning" title={l("sla") + " · " + time(row.slaDueAt)}>
+                        {Date.parse(row.slaDueAt) < now ? l("overdue") : shortTime(Date.parse(row.slaDueAt) / 1000)}
+                      </span>
+                    )}
+                  </span>
                 </span>
               </Button>
             </div>
@@ -433,6 +529,14 @@ export function Cases({
           </Button>
         )}
       </section>
+      {q.asOf && (
+        <div className="sd-sync ac-iconline">
+          <Icon name="refresh" size={14} />
+          <span title={time(q.asOf)}>
+            {l("latest")} · {shortTime(Date.parse(q.asOf) / 1000)}
+          </span>
+        </div>
+      )}
       {filters && <FilterPanel queue={q} close={() => display(false)} />}
     </>
   );

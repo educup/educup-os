@@ -1,12 +1,12 @@
 import {
   type Audience,
-  audiences,
   type Backend,
-  backends,
   type Catalog,
   type Draft,
   key,
   type Project,
+  projectAudiences,
+  projectBackends,
   type RecordApp,
   type Setup,
   type Template,
@@ -27,11 +27,12 @@ export function Build(p: Base & { catalog: Catalog; close: () => void }) {
     name: "",
     description: "",
     category: l("general"),
-    template: "dashboard",
+    template: "utility",
     audience: "personal",
     framework: catalog.providers.defaultFramework,
     backend: "static",
   }));
+  const [advanced, expand] = useState(false);
   const [draftId] = useState(key);
   const [setup, plan] = useState<Setup>(),
     [created, record] = useState<RecordApp>();
@@ -85,6 +86,17 @@ export function Build(p: Base & { catalog: Catalog; close: () => void }) {
               l(setup.requiresReview ? "yes" : "no"),
             )}
           </Hint>
+          {setup.providers.isolatedDevelopment && (
+            <Hint>
+              {join(
+                l("livePreview"),
+                money(setup.providers.rates.sandbox),
+                l("build"),
+                money(setup.providers.rates.build),
+              )}
+            </Hint>
+          )}
+          {setup.providers.internalOnly && <Hint>{join(l("internalScope"), money(0))}</Hint>}
           {setup.requiresSpendApproval && (
             <Hint>
               {join(
@@ -120,7 +132,7 @@ export function Build(p: Base & { catalog: Catalog; close: () => void }) {
           <Choice<Audience>
             title={l("audience")}
             value={project.audience}
-            items={link ? ["personal", "workspace"] : audiences}
+            items={link ? ["personal", "workspace"] : projectAudiences(catalog.providers.internalOnly)}
             change={(audience) => set({ ...project, audience })}
           />
           {link ? (
@@ -137,25 +149,30 @@ export function Build(p: Base & { catalog: Catalog; close: () => void }) {
                 multi
                 limit={1000}
               />
-              <Choice<Backend>
-                title={l("backend")}
-                items={backends}
-                value={project.backend}
-                change={(backend) => set({ ...project, backend })}
-              />
-              <Choice<Template>
-                title={l("template")}
-                value={project.template}
-                items={templates}
-                change={(template) => set({ ...project, template })}
-              />
-              <Choice<Project["framework"]>
-                title={l("framework")}
-                items={["static", "vite"]}
-                value={project.framework}
-                display={(f) => l(f === "static" ? "html" : "vite")}
-                change={(framework) => set({ ...project, framework })}
-              />
+              <Button variant="text" label={l("advanced")} onPress={() => expand(!advanced)} />
+              {advanced && (
+                <>
+                  <Choice<Backend>
+                    title={l("backend")}
+                    items={projectBackends(catalog.providers.internalOnly)}
+                    value={project.backend}
+                    change={(backend) => set({ ...project, backend })}
+                  />
+                  <Choice<Template>
+                    title={l("template")}
+                    value={project.template}
+                    items={templates}
+                    change={(template) => set({ ...project, template })}
+                  />
+                  <Choice<Project["framework"]>
+                    title={l("framework")}
+                    items={["static", "vite"]}
+                    value={project.framework}
+                    display={(f) => l(f === "static" ? "html" : "vite")}
+                    change={(framework) => set({ ...project, framework })}
+                  />
+                </>
+              )}
             </>
           )}
         </>

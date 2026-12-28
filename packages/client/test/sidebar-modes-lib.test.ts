@@ -25,6 +25,8 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
     expect(inSight(false)).toEqual([
       "home",
       "waiting",
+      "support",
+      "apps",
       "threads",
       "agents",
       "issues",
@@ -36,9 +38,9 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
     expect(sidebarPlace(undefined, "issues")).toBe("always");
   });
 
-  test("personal: every tool in More but the inbox, the agents and the app store, in sight with or without something waiting (ADR 0218)", () => {
+  test("personal: inbox, available workspace tools, agents and the store stay visible", () => {
     // The app store's row stays under the tools in sight; Início stays in More, which it headed.
-    expect(inSight(true)).toEqual(["waiting", "agents", "appStore"]);
+    expect(inSight(true)).toEqual(["waiting", "support", "apps", "agents", "appStore"]);
     expect(sidebarPlace({}, "home", true)).toBe("more");
     expect(sidebarItemOrder(true)[0]).toBe("home");
     expect(sidebarItemOrder(true).at(-1)).toBe("appStore");
@@ -91,7 +93,14 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
     expect(knownToolOrder([], true)).toEqual([...PERSONAL_SIDEBAR_ITEMS]);
     expect(knownToolOrder([])).toEqual([...SIDEBAR_ITEMS]);
     // A tool the saved order lacks goes back in its default place: right after the one it follows in the mode's order.
-    expect(knownToolOrder(["wiki"], true).slice(0, 4)).toEqual(["home", "waiting", "agents", "routines"]);
+    expect(knownToolOrder(["wiki"], true).slice(0, 6)).toEqual([
+      "home",
+      "waiting",
+      "support",
+      "apps",
+      "agents",
+      "routines",
+    ]);
     expect(knownToolOrder(["wiki"], true).indexOf("wiki")).toBe(PERSONAL_SIDEBAR_ITEMS.indexOf("wiki"));
   });
 
@@ -100,8 +109,10 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
     // manager, the tool it follows by default, so after every tool in sight.
     const before = ["drive", "waiting", "threads", "agents", "issues", "wiki", "routines", "calendar", "team"] as const;
     const saved = [...before, "skills", "dashboards", "code", "taskManager"] as const;
-    // Missions, a tool since, after the tasks.
-    const now = saved.flatMap((id) => (id === "issues" ? [id, "missions" as const] : [id]));
+    // Newly available tools follow Inbox and Missions follows Tasks.
+    const now = saved.flatMap<(typeof SIDEBAR_ITEMS)[number]>((id) =>
+      id === "waiting" ? [id, "support", "apps"] : id === "issues" ? [id, "missions"] : [id],
+    );
     expect(knownToolOrder([...saved])).toEqual(["home", ...now, "appStore"]);
     // A personal one: the same, in its own order.
     const personal = PERSONAL_SIDEBAR_ITEMS.filter((id) => id !== "home" && id !== "appStore");

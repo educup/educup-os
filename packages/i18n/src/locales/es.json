@@ -2717,11 +2717,9 @@
     "scan": "Escanea para abrir la guía en tu teléfono",
     "notes": "Notas de la versión",
     "highlights": {
-      "apps": "Crea una app para tu espacio, prueba un borrador y solicita autorización para publicarla.",
-      "support": "Con Intercom conectado, revisa las conversaciones de soporte y comenta los casos en privado con tu equipo.",
-      "projects": "Compara los cambios en la descripción de una tarea en GitHub y EducUp OS antes de elegir qué conservar.",
-      "sources": "Elige qué habilidades, instrucciones y servidores MCP sincronizados puede usar cada agente.",
-      "computer": "Ejecuta agentes locales desde la terminal y deja que sigan trabajando al cerrar la app de escritorio.",
+      "apps": "Prueba una app, revisa el coste y sigue los pasos para publicarla en tu espacio.",
+      "support": "Filtra conversaciones de Intercom, consulta tickets y edita las respuestas sugeridas.",
+      "navigation": "Soporte y Apps aparecen junto a la bandeja de entrada. Puedes moverlos u ocultarlos en la barra lateral.",
       "serverVersion": "Versión del servidor",
       "desktopNotes": "Notas de escritorio · {{version}}"
     }

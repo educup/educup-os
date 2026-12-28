@@ -2630,6 +2630,14 @@
     "howTo": "Come installarla",
     "phone": "Telefono",
     "phoneText": "Le notifiche in tasca, per rispondere da ovunque.",
+    "notes": "Note di rilascio",
+    "highlights": {
+      "apps": "Apri l’anteprima di un’app, controlla i costi e segui la pubblicazione interna.",
+      "support": "Filtra le conversazioni di Intercom, consulta i ticket e modifica le risposte suggerite.",
+      "navigation": "Supporto e App sono accanto alla posta in arrivo. Puoi spostarli o nasconderli nella barra laterale.",
+      "serverVersion": "Versione del server",
+      "desktopNotes": "Note di rilascio per desktop · {{version}}"
+    },
     "testFlight": "TestFlight",
     "googlePlay": "Google Play"
   },

@@ -179,6 +179,18 @@ describe("finding the settings", () => {
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go("issues", state);
     const menu = await openMenu(screen().getByRole("button", { name: "Menu do workspace Acme" }));
+    expect(options(menu)).toEqual(["Membros", "Aplicativos", "Skills", "Configurações do workspace"]);
+  });
+
+  test("a member with an assigned support queue can open Support from the workspace menu", async () => {
+    const state = seedState();
+    if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
+    const api = createFakeApi(state);
+    const overview = api.orgs.overview;
+    api.orgs.overview = async (...args) => ({ ...(await overview(...args)), support: true });
+    await renderApp(`/org/${ORG_ID}/issues`, { api });
+    await settle(6);
+    const menu = await openMenu(screen().getByRole("button", { name: "Menu do workspace Acme" }));
     expect(options(menu)).toEqual(["Membros", "Suporte", "Aplicativos", "Skills", "Configurações do workspace"]);
   });
 

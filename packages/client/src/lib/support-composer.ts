@@ -33,6 +33,13 @@ type Changed = () => void;
 // One shelf per signed-in workspace/account view. Never serialize messages or
 // attachments to localStorage. A late save can update only its own subject and mode.
 export class DraftShelf {
+  private audiences = new Map<string, Mode>();
+  audience(id: string) {
+    return this.audiences.get(id) ?? "reply";
+  }
+  selectAudience(id: string, next: Mode) {
+    this.audiences.set(id, next);
+  }
   private records = new Map<string, Entry>();
   private watchers = new Set<Changed>();
   constructor(private api: DeskApi) {}
@@ -148,7 +155,7 @@ export class DraftShelf {
 }
 export function useComposer(item: OpenCase, shelf: DraftShelf) {
   const { query, record, latest } = item;
-  const [mode, setMode] = useState<Mode>("reply");
+  const [mode, setMode] = useState<Mode>(() => shelf.audience(query.externalId));
   const [mentions, mention] = useState<string[]>([]);
   const [parent, replyTo] = useState<string>();
   const [, changed] = useState(0);
@@ -184,11 +191,12 @@ export function useComposer(item: OpenCase, shelf: DraftShelf) {
   const edit = (text: string) => shelf.edit(query, mode, { text });
   const switchTo = (next: Mode) => {
     void shelf.flush(query, mode);
+    shelf.selectAudience(query.externalId, next);
     setMode(next);
     presence("view");
   };
   const copyToReply = (text: string) => {
-    shelf.edit(query, "reply", { text, attachments: [], options: [] });
+    shelf.edit(query, "reply", { text });
     switchTo("reply");
   };
   const sendChat = async () => {

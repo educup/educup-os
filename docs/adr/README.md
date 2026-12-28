@@ -317,3 +317,5 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0357](0357-support-desk.md) | Separate provider state, local collaboration and customer delivery |
 | [0358](0358-workspace-apps.md) | Separate installation identity from workspace app execution |
 | [0359](0359-workspace-app-runtime.md) | Isolate edit, review, execution and publication of workspace apps |
+| [0360](0360-support-suggestions.md) | Keep automatic suggestions separate from operator drafts |
+| [0361](0361-internal-app-delivery.md) | Deliver reviewed internal apps independently of public hosting |

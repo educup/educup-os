@@ -38,8 +38,7 @@ export function AboutPage() {
       <GroupedList>
         <GroupedRow label={t("appsDownload.highlights.apps")} labelLines={0} />
         <GroupedRow label={t("appsDownload.highlights.support")} labelLines={0} />
-        <GroupedRow label={t("appsDownload.highlights.projects")} labelLines={0} />
-        <GroupedRow label={t("appsDownload.highlights.sources")} labelLines={0} />
+        <GroupedRow label={t("appsDownload.highlights.navigation")} labelLines={0} />
       </GroupedList>
       <View style={styles.gap} />
       <GroupedList>

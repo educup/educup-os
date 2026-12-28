@@ -245,13 +245,15 @@ export function UpcomingEvents({ now }: { now: number }) {
                 params={params}
                 search={{ open: e.id, day: toYmd(new Date(e.start)) }}
               >
-                <span className="ac-ellipsis">{e.title}</span>
-                <time dateTime={e.start}>
-                  {new Date(e.start).toLocaleString(i18n.language, {
-                    dateStyle: "medium",
-                    timeStyle: e.allDay ? undefined : "short",
-                  })}
-                </time>
+                <span className="ac-mediarow__body home-row__body">
+                  <span className="ac-ellipsis">{e.title}</span>
+                  <time className="home-row__meta" dateTime={e.start}>
+                    {new Date(e.start).toLocaleString(i18n.language, {
+                      dateStyle: "medium",
+                      timeStyle: e.allDay ? undefined : "short",
+                    })}
+                  </time>
+                </span>
               </Link>
             </li>
           ))}

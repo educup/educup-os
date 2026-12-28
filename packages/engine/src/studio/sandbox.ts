@@ -123,6 +123,7 @@ export function sandboxProvider(
     return { session, ...value };
   }
   return {
+    refreshWithinLease: true,
     async run(p, guard) {
       const { session, code, output, expiresAt, generation } = await execute(p, guard);
       if (p.kind !== "open") return { session, code, output };

@@ -14,14 +14,16 @@ const order: SidebarItem[] = [...SIDEBAR_ITEMS];
 
 describe("the tools' order", () => {
   test("a tool dropped before or after another takes that place; on itself or an unknown one, nothing moves", () => {
-    expect(placeTool(order, "drive", "threads", "before").slice(0, 5)).toEqual([
+    expect(placeTool(order, "drive", "threads", "before").slice(0, 7)).toEqual([
       "home",
       "waiting",
+      "support",
+      "apps",
       "drive",
       "threads",
       "agents",
     ]);
-    expect(placeTool(order, "drive", "issues", "after").slice(3, 6)).toEqual(["agents", "issues", "drive"]);
+    expect(placeTool(order, "drive", "issues", "after").slice(5, 8)).toEqual(["agents", "issues", "drive"]);
     expect(placeTool(order, "drive", "drive", "after")).toEqual(order);
     expect(placeTool(order, "drive", "nope" as SidebarItem, "after")).toEqual(order);
     expect(new Set(placeTool(order, "calendar", "threads", "before")).size).toBe(order.length);
@@ -43,13 +45,21 @@ describe("the tools' order", () => {
     const saved = ["drive", "from_a_newer_server", "approvals", "proposals", "threads"] as SidebarItem[];
     const known = knownToolOrder(saved);
     expect(known.indexOf("drive")).toBeLessThan(known.indexOf("threads"));
-    expect(known.slice(0, 4)).toEqual(["home", "waiting", "drive", "routines"]);
+    expect(known.slice(0, 6)).toEqual(["home", "waiting", "support", "apps", "drive", "routines"]);
     expect([...known].sort()).toEqual([...SIDEBAR_ITEMS].sort());
     expect(knownToolOrder([])).toEqual(order);
   });
 
   test("the setup dialog moves a tool one place in the whole order", () => {
-    expect(moveSection(order, "issues", -1).slice(0, 5)).toEqual(["home", "waiting", "threads", "issues", "agents"]);
+    expect(moveSection(order, "issues", -1).slice(0, 7)).toEqual([
+      "home",
+      "waiting",
+      "support",
+      "apps",
+      "threads",
+      "issues",
+      "agents",
+    ]);
     expect(moveSection(order, "appStore", 1)).toEqual(order);
     expect(moveSection(order, "home", -1)).toEqual(order);
   });

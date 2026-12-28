@@ -117,6 +117,7 @@ export const RESET_KEEPS = [
   "blob_parts",
   "usage_records",
   "connector_usage_days",
+  "support_draft_usage",
   "composio_usage",
   "composio_usage_days",
   "audit_log",

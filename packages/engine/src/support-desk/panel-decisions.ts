@@ -127,6 +127,7 @@ export async function reviewPanel(deps: SupportDeps, s: Target, raw: unknown, si
   return {
     token,
     panel: ctx.row.name,
+    label: ctx.tool.label,
     tool: action.tool,
     destination: action.destination,
     arguments: action.arguments,
@@ -183,6 +184,7 @@ export async function panelActivity(deps: SupportDeps, s: Target) {
     visible.push({
       id: row.id,
       name: ctx.row.name,
+      label: ctx.tool.label,
       userId: row.userId,
       assistantId: row.assistantId,
       expiresAt: row.expiresAt,
@@ -214,9 +216,10 @@ async function current(deps: SupportDeps, s: Target, id: string, signal?: AbortS
   return { ...request, row, mine };
 }
 export async function inspectDecision(deps: SupportDeps, s: Target, id: string, signal?: AbortSignal) {
-  const { action, mine, row } = await current(deps, s, id, signal);
+  const { action, mine, row, ctx } = await current(deps, s, id, signal);
   return {
     id,
+    label: ctx.tool.label,
     tool: action.tool,
     destination: action.destination,
     arguments: action.arguments,
@@ -318,7 +321,7 @@ export async function decidePanel(deps: SupportDeps, s: Target, raw: unknown, si
       const result = await session.callTool(
         claimed.action.tool,
         claimed.action.arguments,
-        panelMeta(deps, s, ctx, { ...claimed, id }),
+        panelMeta(deps, s, ctx, claimed.action.arguments, { ...claimed, id }),
       );
       state = result.isError ? "failed" : "done";
       await revalidate(deps.db, s, ctx, action.assistantId);

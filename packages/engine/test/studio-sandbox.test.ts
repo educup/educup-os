@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { updateSettings } from "../src/studio/catalog";
+import { savePolicy, updateSettings } from "../src/studio/catalog";
 import { zeroRates } from "../src/studio/providers";
 import { workOnce } from "../src/studio/queue";
-import { requestWork } from "../src/studio/requests";
+import { listWork, requestWork } from "../src/studio/requests";
 import { openPreview, previewSession, sandboxProvider } from "../src/studio/sandbox";
 import { starter } from "../src/studio/starters";
+import { authorizeSpend, usage } from "../src/studio/usage";
 import { projectFixture } from "./studio-fixture";
 
 const config = {
@@ -15,6 +16,7 @@ const config = {
 };
 const publicUrl = "https://chat.acme.test";
 function fixture() {
+  const expiresAt = new Date(Date.now() + 900000).toISOString();
   const generation = randomUUID(),
     bodies: string[] = [];
   const network = (async (url: string, init: RequestInit) => {
@@ -25,8 +27,7 @@ function fixture() {
     const { kind, revision } = JSON.parse(text);
     expect(text).not.toContain(config.token);
     bodies.push(text);
-    if (kind === "open")
-      return Response.json({ output: "", code: 0, generation, expiresAt: new Date(Date.now() + 900000).toISOString() });
+    if (kind === "open") return Response.json({ output: "", code: 0, generation, expiresAt });
     if (kind === "build")
       return Response.json({ output: "", code: 0, files: { "index.html": "<!doctype html><p>" + revision } });
     return Response.json({ code: 0, output: "" });
@@ -83,6 +84,55 @@ test("live preview is draft-scoped, single-use, rechecks access, pins the genera
     if (!("accessToken" in next) || typeof next.accessToken !== "string") throw Error("session expected");
     await updateSettings(db, admin, { ...f.settings, expected: 2, grants: [] });
     await expect(session(url2.origin, next.accessToken)).rejects.toThrow();
+  } finally {
+    await f.close();
+  }
+});
+test("a paid preview refreshes only the original authorized generation and deadline", async () => {
+  const f = await projectFixture();
+  try {
+    const { admin, editor, orgId, db, appId } = f;
+    const { profiles, bodies } = fixture();
+    const paid = { ...profiles, rates: { ...zeroRates, sandbox: 5 } };
+    await savePolicy(db, admin, {
+      expected: 0,
+      appLimit: 10,
+      review: true,
+      membersCreate: false,
+      automatic: false,
+      budgetCents: 5,
+      region: "auto",
+      installationId: null,
+      repositoryOwner: null,
+    });
+    await updateSettings(db, admin, { ...f.settings, expected: 2, budgetCents: 5 });
+    const d = await f.open();
+    const open = { ...d.ref, kind: "open" as const, key: randomUUID() };
+    await expect(requestWork(db, editor, paid, { ...open, warm: randomUUID() })).rejects.toThrow("Preview changed");
+    const job = await requestWork(db, editor, paid, open);
+    expect(job).toMatchObject({ state: "approval", estimatedCents: 5 });
+    expect(await workOnce(db, paid, { appId, orgId })).toBeUndefined();
+    const work = await listWork(db, admin, { appId, offset: 0 });
+    const grant = { appId, jobId: job.jobId, approval: work.items[0]?.estimate ?? "", approve: true };
+    await authorizeSpend(db, admin, grant);
+    expect(await workOnce(db, paid, { appId, orgId })).toMatchObject({ state: "ready", spentCents: 5 });
+    const edit = await f.edit(d, "web/styles.css", "body{color:teal}");
+    expect(await workOnce(db, paid, { appId, orgId })).toMatchObject({ state: "ready", spentCents: 0 });
+    expect(JSON.parse(bodies[1] ?? "{}").warmGeneration).toBeTruthy();
+    expect(await usage(db, admin, appId)).toMatchObject({ workspace: 5, workspaceAlert: "limit" });
+    const unsafe = {
+      ...paid,
+      sandbox: {
+        ...paid.sandbox,
+        async run(...args: Parameters<typeof paid.sandbox.run>) {
+          const r = await paid.sandbox.run(...args);
+          return { ...r, expiresAt: new Date(Date.now() + 1800000).toISOString() };
+        },
+      },
+    };
+    await f.edit(edit, "web/styles.css", "body{color:blue}");
+    expect(await workOnce(db, unsafe, { appId, orgId })).toMatchObject({ state: "failed", code: "preview_restart" });
+    expect((await usage(db, admin, appId)).workspace).toBe(5);
   } finally {
     await f.close();
   }

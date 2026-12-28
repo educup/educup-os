@@ -4,6 +4,8 @@ import type { SidebarItem, SidebarItems, SidebarPlace, SidebarSection } from "..
 export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "home",
   "waiting",
+  "support",
+  "apps",
   "threads",
   "agents",
   "issues",
@@ -26,6 +28,8 @@ export const SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
   home: "always",
   // The inbox is always in sight: the one place for what waits on the person and what is new.
   waiting: "always",
+  support: "always",
+  apps: "always",
   // The agents' directory (`/agents`): in sight alongside conversations.
   agents: "always",
   threads: "always",
@@ -58,6 +62,8 @@ export const PERSONAL_SIDEBAR_DEFAULTS = {
   // directory right after it, as in a team's, and the app store's row under them, where it sat before it was a tool.
   // Início stays in More, which it headed.
   waiting: "always",
+  support: "always",
+  apps: "always",
   agents: "always",
   appStore: "always",
 } satisfies Record<SidebarItem, SidebarPlace> as Record<SidebarItem, SidebarPlace>;
@@ -73,6 +79,8 @@ export const sidebarDefaults = (personal = false) => (personal ? PERSONAL_SIDEBA
 export const PERSONAL_SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "home",
   "waiting",
+  "support",
+  "apps",
   "agents",
   "routines",
   "drive",

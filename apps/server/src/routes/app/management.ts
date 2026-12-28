@@ -948,6 +948,7 @@ export function managementRoutes(deps: AppDeps) {
             proposalsWaitingForMe: z.number().openapi({
               description: "Open proposals the viewer can see and decide (`GET …/proposals`, `canDecide`).",
             }),
+            support: z.boolean().optional(),
             code: z.boolean().openapi({
               description: "Whether the viewer takes part in an open legacy code session (ADR 0342).",
             }),

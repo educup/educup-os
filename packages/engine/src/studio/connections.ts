@@ -192,7 +192,7 @@ async function summarize(
       })
       .returning();
     if (!job) throw new ConflictError("Missing request");
-    await checkSpend(tx, a, job);
+    await checkSpend(tx, a, job, p);
     await event(tx, user, appId, "model_summary", { jobId: job.id, releaseId: scope.release });
     return { job, dispatch: true };
   });

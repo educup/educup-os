@@ -2,6 +2,7 @@ import { and, desc, eq, gt, inArray, or, sql } from "@agenteschat/db";
 import { z } from "zod";
 import { ConflictError } from "../errors";
 import { notify } from "../notifications";
+import { suggestionFor } from "./drafts";
 import {
   type Actor,
   accountKey,
@@ -145,10 +146,15 @@ export async function localWork(deps: SupportDeps, s: Target, before?: string) {
         .orderBy(desc(work.createdAt), desc(work.key))
         .limit(101)
     : [];
+  const suggestion =
+    !before && current.policy.grants.includes("assist") && current.settings.autoDraftFor
+      ? await suggestionFor(deps, s, current.settings.autoDraftFor)
+      : null;
   const permission = await authorizeCase(deps.db, s);
   if (permission.installation.revision !== current.installation.revision) throw missing();
   return {
     own,
+    suggestion,
     chat: messages.slice(0, 100).reverse(),
     before: messages.length > 100 ? (messages[99]?.at ?? null) : null,
   };

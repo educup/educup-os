@@ -62,7 +62,7 @@ export default function Infrastructure(p: PageProps) {
       <Stack>
         {allowed(app, "configure", "source") && <Resources {...p} />}
         {allowed(app, "configure") && <Bindings {...p} />}
-        {allowed(app, "domains") && <Domains {...p} />}
+        {!catalog.providers.internalOnly && allowed(app, "domains") && <Domains {...p} />}
         {allowed(app, "spend") && (
           <Card title={l("spend")}>
             <Bar>
@@ -98,9 +98,16 @@ function Costs({ catalog: { providers: p } }: PageProps) {
       items={[
         [l("livePreview"), p.isolatedDevelopment ? money(p.rates.sandbox) : l("unconfigured")],
         [l("build"), p.isolatedDevelopment ? money(p.rates.build) : l("unconfigured")],
-        [l("managed"), p.managedData ? money(p.rates.backend) : l("unconfigured")],
-        [l("domain"), p.deployments ? money(p.rates.domain) : l("unconfigured")],
-        [l("publish"), p.deployments ? money(p.rates.deploy) : l("staticPreview")],
+        !p.internalOnly && [l("managed"), p.managedData ? money(p.rates.backend) : l("unconfigured")],
+        !p.internalOnly && [l("domain"), p.deployments ? money(p.rates.domain) : l("unconfigured")],
+        [
+          l("publish"),
+          p.internalOnly
+            ? l("internalScope") + " · " + money(0)
+            : p.deployments
+              ? money(p.rates.deploy)
+              : l("staticPreview"),
+        ],
       ]}
     />
   );

@@ -91,3 +91,57 @@ test("a stale restore refreshes immediately without repeating the write", async 
     { appId: foo, draftId, expected: original, target: draft.base },
   ]);
 });
+
+test("the activity view shows both budget alerts only with spending access", async () => {
+  const { session, calls } = await start({ app: foo, view: "logs" });
+  expect(on().getByText(l("workspaceNear"))).toBeTruthy();
+  expect(calls.some((c) => c.action === "usage")).toBeTrue();
+  session.workspaceAlert = "ok";
+  session.appAlert = "limit";
+  await pull();
+  expect(on().getByText(l("appFull"))).toBeTruthy();
+  expect(on().queryByText(l("workspaceNear"))).toBeNull();
+});
+test("a run-only account cannot load estimates from an activity link", async () => {
+  const { calls } = await start({ app: foo, view: "logs" }, false);
+  expect(calls.some((c) => c.action === "usage" || c.action === "jobs")).toBeFalse();
+});
+
+test("a phone can return to a pending preview, review its cost and wait without creating another session", async () => {
+  const { session, calls, draft } = await start({ app: foo, view: "preview", draft: draftId });
+  draft.state = "active";
+  session.providers.isolatedDevelopment = true;
+  session.previewJob.state = "approval";
+  await pull();
+  await press(l("previewReview"));
+  expect(calls.some((c) => c.action === "spend")).toBeFalse();
+  await press(l("approve") + " · $0.05");
+  expect(calls.filter((c) => c.action === "spend").map((c) => c.input)).toEqual([
+    { appId: foo, jobId: "preview-open", approval: "initial", approve: true },
+  ]);
+  expect(on().getByText(l("preparingPreview"))).toBeTruthy();
+  session.previewJob.state = "ready";
+  draft.runtime = "ready";
+  await pull();
+  expect(pressable(l("openPreview"))).toBeTruthy();
+  expect(calls.some((c) => c.action === "work" || c.action === "live-preview")).toBeFalse();
+});
+
+test("the More tab limits support to operators and workspace managers", async () => {
+  const state = seedState();
+  if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
+  await show(<MoreScreen />, { state });
+  expect(pressable(/Support/)).toBeFalsy();
+});
+test("a mapped member can find Support on the More tab", async () => {
+  const state = seedState();
+  if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
+  await show(<MoreScreen />, {
+    state,
+    server(api) {
+      const overview = api.orgs.overview;
+      api.orgs.overview = async (...a) => ({ ...(await overview(...a)), support: true });
+    },
+  });
+  expect(pressable(/Support/)).toBeTruthy();
+});

@@ -1,19 +1,19 @@
 import {
   type Audience,
-  audiences,
   type Backend,
-  backends,
   type Catalog,
   type Draft,
   key,
   type Project,
+  projectAudiences,
+  projectBackends,
   type RecordApp,
   type Setup,
   type Template,
   templates,
   useJob,
 } from "@agenteschat/client/lib/studio-data";
-import { Button } from "@agenteschat/ui";
+import { Button, Disclosure } from "@agenteschat/ui";
 import { useState } from "react";
 import { Alert, Bar, Card, type Home, Line, Modal, Pick, Raw, useLabels, ValueList } from "./common";
 
@@ -34,10 +34,12 @@ type Inspection = {
 export function ProjectFields({
   value,
   update,
+  internalOnly,
   link = false,
 }: {
   value: Pick<Project, "name" | "description" | "category" | "audience">;
   update: (changes: Partial<Pick<Project, "name" | "description" | "category" | "audience">>) => void;
+  internalOnly?: boolean;
   link?: boolean;
 }) {
   const { l } = useLabels();
@@ -63,7 +65,7 @@ export function ProjectFields({
       <Pick<Audience>
         label={l("audience")}
         value={value.audience}
-        items={link ? ["personal", "workspace"] : audiences}
+        items={link ? ["personal", "workspace"] : projectAudiences(internalOnly)}
         change={(audience) => update({ audience })}
       />
     </>
@@ -77,8 +79,8 @@ export function Configured({ catalog }: { catalog: Catalog }) {
       items={[
         [l("repository"), catalog.repository?.owner ?? l("localSource")],
         [l("livePreview"), l(p.isolatedDevelopment ? "available" : "unconfigured")],
-        [l("managed"), l(p.managedData ? "available" : "unconfigured")],
-        [l("domains"), l(p.deployments ? "available" : "unconfigured")],
+        !p.internalOnly && [l("managed"), l(p.managedData ? "available" : "unconfigured")],
+        !p.internalOnly && [l("domains"), l(p.deployments ? "available" : "unconfigured")],
       ]}
     />
   );
@@ -163,11 +165,12 @@ export default function NewApp(home: Home & { close: () => void }) {
     description: "",
     category: l("general"),
     appId: id.appId,
-    template: "dashboard",
+    template: "utility",
     audience: "personal",
     framework: catalog.providers.defaultFramework,
     backend: "static",
   }));
+  const [advanced, expand] = useState(false);
   const [overrideTemplate, override] = useState(false);
   const update = (patch: Partial<Project>) =>
     set((old) => {
@@ -279,7 +282,7 @@ export default function NewApp(home: Home & { close: () => void }) {
                   l("livePreview"),
                   setup.providers.isolatedDevelopment ? money(setup.providers.rates.sandbox) : l("unconfigured"),
                 ],
-                [l("publish"), money(setup.providers.rates.deploy)],
+                [l("publish"), money(setup.providers.internalOnly ? 0 : setup.providers.rates.deploy)],
                 setup.requiresSpendApproval && [
                   l("managed"),
                   setup.providers.managedData ? money(setup.providers.rates.backend) : l("unconfigured"),
@@ -338,17 +341,17 @@ export default function NewApp(home: Home & { close: () => void }) {
               />
             </>
           )}
-          <ProjectFields value={project} update={update} link={link} />
+          <ProjectFields value={project} update={update} link={link} internalOnly={catalog.providers.internalOnly} />
           {link ? (
             <>
               <Line label="URL" type="url" value={url} change={newUrl} limit={2048} placeholder="https://" />
               <p>{l("urlHelp")}</p>
             </>
           ) : (
-            <>
+            <Disclosure summary={l("advanced")} open={advanced} onOpenChange={expand}>
               <Pick<Backend>
                 label={l("backend")}
-                items={backends}
+                items={projectBackends(catalog.providers.internalOnly)}
                 value={project.backend}
                 change={(backend) => update({ backend })}
               />
@@ -376,7 +379,7 @@ export default function NewApp(home: Home & { close: () => void }) {
                   {l("livePreview")} · {l("unconfigured")}
                 </div>
               )}
-            </>
+            </Disclosure>
           )}
         </>
       )}

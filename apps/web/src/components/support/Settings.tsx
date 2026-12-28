@@ -1,6 +1,6 @@
 import { useAgents, useChannels, useRoles, useTeam } from "@agenteschat/client";
 import type { Desk } from "@agenteschat/client/lib/support-desk";
-import { type Admin, useSettings } from "@agenteschat/client/lib/support-setup";
+import { type Admin, draftSummary, useSettings } from "@agenteschat/client/lib/support-setup";
 import {
   type Account,
   type DataField,
@@ -267,6 +267,7 @@ function Manage({ account, desk, select }: { account: Account } & Props) {
                   operator: settings.mappings.length,
                   enabled: l(setup.enabled ? "yes" : "no"),
                   writes: l(settings.writes ? "yes" : "no"),
+                  draftStatus: l(settings.autoDraftFor ? "yes" : "no"),
                   includeContacts: l(settings.includeContacts ? "yes" : "no"),
                   includeTickets: l(settings.includeTickets ? "yes" : "no"),
                   retention: setup.retentionDays,
@@ -278,6 +279,8 @@ function Manage({ account, desk, select }: { account: Account } & Props) {
                 <div className="sd-card" key={m.userId}>
                   <strong>
                     {m.userId} · {m.useSharedSender ? preview.sender : m.providerAdminId}
+                    {m.grants.includes("panels") &&
+                      " · " + l("panelActions") + " · " + l((m.panelActions ?? settings.writes) ? "yes" : "no")}
                   </strong>
                   <span>{m.queueIds.join(", ")}</span>
                   <span>{m.grants.map((k) => l(k)).join(" · ")}</span>
@@ -379,6 +382,14 @@ function Access({ admin: a }: { admin: Admin }) {
             value={m.grants.filter((g) => g !== "read")}
             change={(v) => map({ grants: ["read", ...(v as Grant[])] })}
           />
+          {m.grants.includes("panels") && (
+            <Check
+              title={l("panelActions")}
+              hint={l("panelActionHint")}
+              checked={m.panelActions ?? settings.writes}
+              change={(panelActions) => map({ panelActions })}
+            />
+          )}
           {mapped && (
             <Button size="sm" onClick={forget}>
               {l("remove")} · {l("operator")}
@@ -391,6 +402,13 @@ function Access({ admin: a }: { admin: Admin }) {
         value={settings.assistantId ?? ""}
         change={(assistantId) => change({ assistantId: assistantId || null })}
         items={[choiceOf(l("none")), ...named(agents)]}
+      />
+      <Check
+        title={l("draftOptIn")}
+        disabled={!a.canDraft && !settings.autoDraftFor}
+        checked={!!settings.autoDraftFor}
+        change={a.drafts}
+        hint={l(a.canDraft ? "draftTerms" : "draftPermission")}
       />
       <Options
         label={l("escalate")}
@@ -424,6 +442,7 @@ function Health({ admin: a }: { admin: Admin }) {
           failed: info.code && show(info.code),
         }}
       />
+      {info.drafts && <p className={info.drafts.warning ? "sd-warning" : undefined}>{draftSummary(info.drafts, l)}</p>}
       <small>{l("retryHint")}</small>
       <Bar>
         <Button size="sm" disabled={busy} onClick={() => void run(() => recover())}>

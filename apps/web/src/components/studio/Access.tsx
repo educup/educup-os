@@ -2,8 +2,8 @@ import { useRoles, useTeam } from "@agenteschat/client";
 import {
   type Audience,
   allowed,
-  audiences,
   type Grant,
+  projectAudiences,
   type Right,
   rights,
   useJob,
@@ -120,7 +120,11 @@ function Settings({ app, c, catalog, select }: PageProps) {
         <Pick<Audience>
           label={l("audience")}
           value={value.audience}
-          items={app.audience === "personal" ? ["personal"] : audiences.filter((v) => v !== "personal")}
+          items={
+            app.audience === "personal"
+              ? ["personal"]
+              : projectAudiences(catalog.providers.internalOnly).filter((v) => v !== "personal")
+          }
           disabled={app.audience === "personal" || !allowed(app, "publish")}
           change={(audience) => update({ ...value, audience })}
         />

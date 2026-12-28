@@ -68,7 +68,7 @@ import { AVAILABILITIES, agentFaceWord, isOutOfOffice, presenceOfAvailability } 
 import type { DmListed } from "@agenteschat/client/lib/recent";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { SERVER_PLACE_ICON } from "@agenteschat/client/lib/server";
-import { inSidebarList, offeredTools, sidebarItemOrder, sidebarPlace } from "@agenteschat/client/lib/sidebar-items";
+import { inSidebarList, sidebarItemOrder, sidebarPlace } from "@agenteschat/client/lib/sidebar-items";
 import {
   addSection,
   blocksOf,
@@ -216,7 +216,7 @@ import { openPalette } from "./palette";
 import { SidebarGrip } from "./SidebarGrip";
 import { ListLines, RowLabel, RowName } from "./SidebarLines";
 import { sectionName, useSectionOrder } from "./SidebarOrder";
-import { SIDEBAR_TOOLS, SidebarSetupDialog, ToolLink, ToolList } from "./SidebarSetup";
+import { SIDEBAR_TOOLS, SidebarSetupDialog, ToolLink, ToolList, toolName, useOfferedTools } from "./SidebarSetup";
 import { SidebarUnreadHint } from "./SidebarUnreadHint";
 import { MenuSky, SidebarHorizon, WorkspaceSky } from "./Sky";
 import { SetStatusDialog, useSaveStatus } from "./StatusDialog";
@@ -378,7 +378,6 @@ export const Sidebar = memo(function Sidebar() {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
-  const appsEnabled = useAuthConfig().data?.workspaceApps;
   const [reach] = useState(createReach);
   const api = useApi();
   const personal = isPersonal(org);
@@ -916,7 +915,6 @@ export const Sidebar = memo(function Sidebar() {
     tools: !rail && (
       <div className="sidebar__block" data-section="tools" data-tools={toolsMode}>
         <SidebarTools place="block" toolsMode={toolsMode} sections={sections} onCustomize={customize} />
-        {appsEnabled && <StudioLinks orgId={orgId} userId={me.user.id} />}
       </div>
     ),
     favorites: favoriteRows.length > 0 && (
@@ -1217,10 +1215,9 @@ const SidebarTools = memo(function SidebarTools({
   onCustomize: () => void;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const orgId = org.id;
   const personal = isPersonal(org);
-  const overview = useOverview(orgId);
   // The inbox: bold while something in it is unread (live through `notification.counts`).
   const notificationCount = useNotificationCount(orgId).data;
   const unreadNotifications = notificationCount?.unread ?? 0;
@@ -1236,7 +1233,7 @@ const SidebarTools = memo(function SidebarTools({
   };
   // The mode's defaults and order (ADR 0159). Code only where it has anything for me (ADR 0215 §12). The inbox is one
   // of the tools, first by default (ADR 0310).
-  const toolOrder = offeredTools(sidebarItemOrder(personal), overview.data?.code, sidebarItems);
+  const toolOrder = useOfferedTools(orgId, sidebarItemOrder(personal), sidebarItems);
   const listed = toolOrder.filter((id) => inSidebarList(sidebarPlace(sidebarItems, id, personal), counts[id] ?? 0));
   const inMore = toolOrder.filter((id) => !listed.includes(id));
   const countOf = (id: SidebarItem) =>
@@ -1256,7 +1253,7 @@ const SidebarTools = memo(function SidebarTools({
       data-unread={(id === "waiting" && unreadNotifications > 0) || (id === "issues" && unreadTasks > 0)}
     >
       <Icon name={SIDEBAR_TOOLS[id].icon} />
-      <RowLabel>{t(`shell.${id}`)}</RowLabel>
+      <RowLabel>{toolName(t, id)}</RowLabel>
       {countOf(id)}
     </ToolLink>
   );
@@ -1271,7 +1268,7 @@ const SidebarTools = memo(function SidebarTools({
   };
   const toolTile = (id: SidebarItem) => {
     const mark = markOf(id);
-    const name = t(`shell.${id}`);
+    const name = toolName(t, id);
     const label = mark
       ? t(`sidebarColumn.${mark.kind === "dot" ? "unread" : mark.kind}Count`, { name, count: mark.count })
       : name;
@@ -1308,6 +1305,7 @@ const SidebarTools = memo(function SidebarTools({
   const toolRows = (
     <>
       {listed.length > 0 && <ToolList items={listed} row={toolRow} />}
+      {listed.includes("apps") && <StudioPins orgId={orgId} userId={me.user.id} />}
       {!personal && <MoreTools items={inMore} row={toolRow} countOf={countOf} onCustomize={onCustomize} />}
     </>
   );
@@ -2488,7 +2486,7 @@ function MoreTools({
   const line = (id: SidebarItem) => (
     <ToolLink key={id} id={id} className="ac-menu__item sidebar__more-item" onClick={() => setOpen(false)}>
       <Icon name={SIDEBAR_TOOLS[id].icon} />
-      <span className="ac-menu__label">{t(`shell.${id}`)}</span>
+      <span className="ac-menu__label">{toolName(t, id)}</span>
       {countOf(id)}
     </ToolLink>
   );
@@ -3759,6 +3757,7 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
   const { org } = useOrg();
   const place = useServerPlace();
   const appsEnabled = useAuthConfig().data?.workspaceApps;
+  const support = useOverview(org.id).data?.support || can(org, "manage_connectors");
   const navigate = useNavigate();
   const invite = useInviteDialog();
   const afterMenu = useRef<(() => void) | null>(null);
@@ -3826,13 +3825,18 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
         {t("shell.members")}
       </MenuItem>
       {appsEnabled && (
-        <MenuItem icon="apps" onSelect={() => void navigate({ to: "/org/$orgId/apps", params: { orgId: org.id } })}>
+        <MenuItem icon="grid" onSelect={() => void navigate({ to: "/org/$orgId/apps", params: { orgId: org.id } })}>
           {appsTitle}
         </MenuItem>
       )}
-      <MenuItem icon="inbox" onSelect={() => void navigate({ to: "/org/$orgId/support", params: { orgId: org.id } })}>
-        {t("supportInbox.title")}
-      </MenuItem>
+      {support && (
+        <MenuItem
+          icon="headphones"
+          onSelect={() => void navigate({ to: "/org/$orgId/support", params: { orgId: org.id } })}
+        >
+          {t("supportInbox.title")}
+        </MenuItem>
+      )}
       <MenuItem icon="apps" onSelect={settings("connectors")}>
         {t("settings.section.connectors")}
       </MenuItem>
@@ -3966,15 +3970,11 @@ function SidebarFind() {
   );
 }
 
-function StudioLinks({ orgId, userId }: { orgId: string; userId: string }) {
+function StudioPins({ orgId, userId }: { orgId: string; userId: string }) {
   const c = useStudio(orgId, userId);
   const list = useStudioQuery<Catalog>(c, "catalog", { filter: "pinned", limit: 10 }, { staleTime: 30000 });
   return (
     <>
-      <Link to="/org/$orgId/apps" params={{ orgId }} className="sidebar__item">
-        <Icon name="apps" />
-        <RowLabel>{appsTitle}</RowLabel>
-      </Link>
       {!list.isError &&
         list.data?.items.map((item) => (
           <Link

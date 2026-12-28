@@ -1,3 +1,4 @@
+import type { ApiClient } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { caseId, inboxId, sampleSupport } from "../../test/fakes/support";
@@ -9,9 +10,81 @@ const meta = {
 } satisfies Meta;
 export default meta;
 const desk = "/org/" + ORG_ID + "/support";
-export const Inbox: StoryObj = screen(desk, { prepare: sampleSupport });
-export const Conversation: StoryObj = screen(desk + "?account=" + inboxId + "&case=" + caseId, {
-  prepare: sampleSupport,
+function teamInbox(api: ApiClient) {
+  const overview = api.orgs.overview;
+  api.orgs.overview = async (...args) => ({ ...(await overview(...args)), support: true });
+  const fake = sampleSupport(api);
+  const reference = fake.rows[0];
+  if (!reference) throw Error("Missing conversation");
+  const now = Math.floor(Date.now() / 1000) - 60;
+  fake.account.lastSuccess = new Date(now * 1000).toISOString();
+  Object.assign(fake.contact, { name: "Lea Santos", email: "lea@example.org", external: "student-312" });
+  const cases = [
+    ["Lea Santos", "Certificate after my final exam", "Thanks, I found it. Can I download a PDF too?"],
+    ["Kai Martin", "Missing course receipt", "I checked my email, including spam."],
+    ["Elena Cruz", "Audio in lesson 3", "I can hear the examples now, thanks!"],
+    ["Maya Roy", "Changing my study plan", "Is there a way to practice in the evening?"],
+    ["Noah Greene", "Reset my progress", "I would like to try the first unit again."],
+    ["Jamie Flores", "Password reset", "I still haven't received the link."],
+    ["Maria Evans", "Access on another device", "Do I need a new account for my tablet?"],
+    ["Iris Lee", "New vocabulary", "How can I save my favorite words?"],
+  ] as const;
+  fake.rows.splice(
+    0,
+    fake.rows.length,
+    ...cases.map(([customer, title, preview], index) => ({
+      ...reference,
+      externalId: index ? String(330 + index) : caseId,
+      customer,
+      title,
+      preview,
+      created: now - 4200 - index * 462,
+      updated: now - index * 462,
+      unread: index === 1 || index === 3 || index === 6,
+      admin: index % 2 ? null : "6",
+      favorite: index === 3,
+      attachments: index === 2,
+      priority: index === 1 ? "urgent" : "none",
+      waiting: index === 2 ? null : now - 150,
+      channel: index % 3 === 1 ? "email" : "chat",
+    })),
+  );
+  const messages = [
+    ["user", "Hi! I passed my final exam this morning. Where can I find my certificate?"],
+    ["admin", "Congratulations, Lea! Open your profile and choose Certificates under Achievements."],
+    ["note", "The course is complete. Confirm the certificate number before requesting a new copy."],
+    ["user", cases[0][2]],
+  ] as const;
+  fake.parts.push(
+    ...messages.map(([role, body], index) => ({
+      id: "p" + index,
+      at: now - (3 - index) * 240,
+      changed: null,
+      redacted: false,
+      type: role === "note" ? "note" : "comment",
+      role: role === "user" ? "user" : "admin",
+      authorId: role === "user" ? "99" : "6",
+      author: role === "user" ? "Lea Santos" : "Mira",
+      body,
+      ai: false,
+      translations: {},
+      attachments: [],
+    })),
+  );
+  return fake;
+}
+const state = { authConfig: { workspaceApps: true } };
+export const Inbox: StoryObj = screen(desk, { state, prepare: teamInbox });
+const selected = desk + "?account=" + inboxId + "&case=" + caseId;
+export const Conversation: StoryObj = screen(selected, { state, prepare: teamInbox });
+export const ReadOnly: StoryObj = screen(selected, {
+  state,
+  prepare(api) {
+    const { account } = teamInbox(api);
+    account.canWrite = false;
+    account.shared = true;
+    if (account.policy) account.policy.grants = ["read", "chat", "contacts"];
+  },
 });
 export const Access: StoryObj = screen(desk + "?settings=1", { prepare: sampleSupport });
 
@@ -25,3 +98,34 @@ export const ReviewAccess: StoryObj = {
     await page.findByRole("dialog", {}, { timeout: 5000 });
   },
 };
+
+export const MissedDeadline: StoryObj = screen(selected, {
+  state,
+  prepare(api) {
+    const f = teamInbox(api);
+    const current = f.rows[0];
+    if (!current) throw Error("Missing case");
+    current.sla = "missed";
+    current.slaDueAt = new Date(Date.now() - 7 * 60000).toISOString();
+    current.waiting = Math.floor(Date.now() / 1000) - 27 * 60;
+    for (let n = 1; n <= 25; n++) {
+      const msg = f.parts[n % 4];
+      if (msg)
+        f.parts.unshift({
+          ...msg,
+          id: "earlier" + n,
+          at: current.created - 300 * n,
+          body: "Could you check the certificate for this course? I finished both parts of the exam.",
+        });
+    }
+  },
+});
+export const PanelUnavailable: StoryObj = screen(selected, {
+  state,
+  prepare(api) {
+    const f = teamInbox(api);
+    f.panel(async () => {
+      throw Error("Unavailable");
+    });
+  },
+});

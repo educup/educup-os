@@ -8,12 +8,14 @@ export function LabeledInput({
   onChangeText,
   multiline,
   maxLength,
+  compact = false,
 }: {
   label: string;
   value: string;
   onChangeText: (v: string) => void;
   multiline: boolean;
   maxLength?: number;
+  compact?: boolean;
 }) {
   const { colors } = useTheme();
   const font = useFieldText("body");
@@ -29,7 +31,10 @@ export function LabeledInput({
           value={value}
           onChangeText={onChangeText}
           multiline={multiline}
-          style={[font, { color: colors.ink, minHeight: multiline ? 96 : 44 }]}
+          style={[
+            font,
+            { color: colors.ink, minHeight: multiline && !compact ? 96 : 44, ...(compact ? { maxHeight: 96 } : {}) },
+          ]}
         />
       </GroupedField>
     </GroupedList>

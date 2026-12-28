@@ -13,6 +13,26 @@ const {
   notifications: n,
 } = schema;
 
+// Discovery only. Opening the desk and every subsequent read still check live access.
+export function supportLauncher(orgId: string, userId: string, manage: boolean) {
+  return sql<boolean>`exists (
+    select 1 from ${schema.supportInstallations} i
+    join ${a} account on account.org_id=i.org_id and account.connection_id=i.connection_id
+    where i.org_id=${orgId} and account.provider='intercom' and
+    (${manage}::boolean or (account.enabled and exists (
+      select 1 from ${o} op, jsonb_array_elements(i.settings->'mappings') p
+      where op.org_id=i.org_id and op.connection_id=i.connection_id and op.user_id=${userId}
+      and p->>'userId'=op.user_id and p->'grants' ? 'read'
+      and (p->>'providerAdminId') is not distinct from op.provider_admin_id
+      and jsonb_array_length(p->'queueIds')>0 and to_jsonb(op.queue_ids) @> (p->'queueIds')
+      and (jsonb_array_length(p->'roleIds')=0 or exists(
+        select 1 from ${schema.organizationMemberRoles} mr
+        where mr.org_id=i.org_id and mr.user_id=op.user_id and p->'roleIds' ? mr.role_id::text
+      ))
+    )))
+  )`;
+}
+
 // A linked REST grant expires on disconnect or reconnect, even if the support projection is still enabled.
 export const supportConnectionActive = sql`(${a.restGrantAt} is null or exists(select 1 from ${k} where ${k.orgId}=${a.orgId} and ${k.id}=${a.connectionId}
  and ${k.status}='active' and ${k.ownerUserId} is null and ${k.revokedAt} is null and ${k.authType}='api_key'

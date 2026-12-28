@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, or, schema, sql } from "@agenteschat/db";
 import { z } from "zod";
 import { openOrg } from "../standing";
+import { draftBudget } from "./drafts";
 import {
   type Actor,
   accountKey,
@@ -331,7 +332,16 @@ export async function health(deps: SupportDeps, s: Actor) {
     .select({ count: sql<number>`count(*)::int` })
     .from(receipts)
     .where(and(scoped(receipts, s), eq(receipts.state, "queued")));
+  const budget = await draftBudget(deps.db, s.orgId);
+  const [drafts] = await deps.db
+    .select({
+      ready: sql<number>`count(*) filter (where ${work.data}->>'state'='ready')::int`,
+      failed: sql<number>`count(*) filter (where ${work.data}->>'state'='failed')::int`,
+    })
+    .from(work)
+    .where(and(scoped(work, s), eq(work.kind, "suggestion"), sql`${work.expiresAt}>now()`));
   return {
+    drafts: { ...budget, ready: drafts?.ready ?? 0, failed: drafts?.failed ?? 0 },
     failed,
     pending: pending?.count ?? 0,
     lastSuccess: entry.lastSuccess,

@@ -2548,6 +2548,14 @@
     "howTo": "So installierst du sie",
     "phone": "Handy",
     "phoneText": "Benachrichtigungen in der Tasche, um von überall zu antworten.",
+    "notes": "Versionshinweise",
+    "highlights": {
+      "apps": "Prüfe die Vorschau und die Kosten der App und verfolge die interne Veröffentlichung.",
+      "support": "Filtere Intercom-Gespräche, sieh dir Tickets an und bearbeite Antwortvorschläge.",
+      "navigation": "Support und Apps stehen neben dem Posteingang. Du kannst sie in der Seitenleiste verschieben oder ausblenden.",
+      "serverVersion": "Serverversion",
+      "desktopNotes": "Versionshinweise für die Desktop-App · {{version}}"
+    },
     "testFlight": "TestFlight",
     "googlePlay": "Google Play"
   },

@@ -54,6 +54,7 @@ import { isRightHand, rightHandPermanent } from "./right-hand";
 import { checkedEndpointModel } from "./router";
 import { pausedByAdminSql } from "./runs";
 import type { AccountSwitch } from "./spill";
+import { supportLauncher } from "./support-visibility";
 import { type ApprovalsLevel, DEFAULT_APPROVALS_LEVEL } from "./tools/run-policy";
 import {
   agentBudgetState,
@@ -397,7 +398,13 @@ export async function orgOverview(db: Database, actorId: string, orgId: string, 
   const membership = await requirePermission(db, actorId, orgId, "read");
   // None waits for another: one after the other, they were the last thing a first screen waited for.
   const [[people], [agentCount], [pending], budgetUsedPercent, proposalsWaitingForMe, code] = await Promise.all([
-    db.select({ n: sql<number>`count(*)::int` }).from(organizationMembers).where(eq(organizationMembers.orgId, orgId)),
+    db
+      .select({
+        n: sql<number>`count(*)::int`,
+        support: supportLauncher(orgId, actorId, membership.permissions.has("manage_connectors")),
+      })
+      .from(organizationMembers)
+      .where(eq(organizationMembers.orgId, orgId)),
     db
       .select({ n: sql<number>`count(*)::int` })
       .from(agents)
@@ -422,6 +429,7 @@ export async function orgOverview(db: Database, actorId: string, orgId: string, 
     name: membership.orgName,
     role: membership.role,
     people: people?.n ?? 0,
+    ...(people?.support ? { support: true } : {}),
     agents: agentCount?.n ?? 0,
     /** This month's spend of the workspace's agents over the sum of their budgets (no money). */
     budgetUsedPercent,

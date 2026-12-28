@@ -93,6 +93,8 @@ export interface SandboxResult {
   expiresAt?: string;
 }
 export interface SandboxProvider {
+  /** The adapter refuses a cold start or lease extension when a generation is supplied. */
+  refreshWithinLease?: boolean;
   run(
     input: SandboxInput & {
       key: string;
@@ -183,7 +185,12 @@ export interface HostingProvider {
   }>;
 }
 export type Rates = { backend: number; sandbox: number; domain: number; build: number; deploy: number };
-export interface Providers {
+/** Host ceilings only restrict workspace policy. A profile cannot grant a budget or choose a repository. */
+export interface HostLimits {
+  monthlyLimitCents?: number;
+  internalOnly?: boolean;
+}
+export interface Providers extends HostLimits {
   summaryModel?: string;
   regions?: string[];
   previewConfig?: import("./sandbox").SandboxConfig;
@@ -202,11 +209,12 @@ export const noProviders: Providers = { publicUrl: "", rates: zeroRates };
 export function availability(p: Providers) {
   return {
     github: !!p.source,
+    ...(p.internalOnly ? { internalOnly: true } : {}),
     deployments: !!p.hosting,
     isolatedDevelopment: !!p.sandbox,
     managedData: !!p.database,
     preview: p.sandbox ? "live" : "static",
-    defaultFramework: p.sandbox ? ("vite" as const) : ("static" as const),
+    defaultFramework: p.sandbox && !p.rates.build ? ("vite" as const) : ("static" as const),
     serviceOrigin: p.serviceOrigin ?? null,
     rates: p.rates,
     regions: p.regions ?? [],

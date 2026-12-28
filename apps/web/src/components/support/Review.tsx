@@ -22,7 +22,7 @@ function Change({ entry: r }: { entry: Review }) {
       <div>
         {l("actualSender")} · {r.sender} ({r.senderId}) {r.shared && l("shared")}
       </div>
-      {!!r.contacts.length && (
+      {r.audience === "customer" && !!r.contacts.length && (
         <div>
           {l("recipients")} · {r.contacts.join(", ")}
         </div>
@@ -111,6 +111,7 @@ export function OperationReview({
         ))}
       </Modal>
     );
+  if (c.results.length === 1 && c.results[0]?.state === "done") return null;
   if (c.results.length && c.results !== hidden)
     return (
       <Modal title={l("history")} small close={() => hide(c.results)}>

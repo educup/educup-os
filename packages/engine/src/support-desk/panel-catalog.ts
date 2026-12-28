@@ -33,6 +33,7 @@ const column = z
 const bindingField = z.enum(["conversation", "ticket", "contact", "external", "email"]);
 const toolGrant = z.strictObject({
   name,
+  label: short.optional(),
   mode: z.enum(["read", "review"]),
   input: z.record(column, bindingField).refine((v) => Object.keys(v).length > 0 && Object.keys(v).length <= 6),
   roles: z.array(id).max(100).default([]),
@@ -57,6 +58,7 @@ export const config = options.extend({
     .regex(/^ui:\/\/[^\s]+$/),
   server: z.string().min(1),
   spec: z.record(name, z.string().length(64)),
+  appOnly: z.array(name).default([]),
 });
 export type Placement = z.infer<typeof config>;
 export type ToolGrant = Placement["tools"][number];
@@ -222,6 +224,7 @@ export async function configurePanels(deps: SupportDeps, s: Actor, raw: unknown,
       if (!uri || entry?.mode !== "read" || new Set(opts.tools.map((t) => t.name)).size !== opts.tools.length)
         throw new ValidationError("Select one read-only entry and unique authorized tools.");
       const spec: Record<string, string> = {};
+      const appOnly: string[] = [];
       for (const tool of opts.tools) {
         await ruleAllows(tx, c, tool);
         if (tool.mode === "review" && !tool.reviewers.length) throw new ValidationError("Select reviewer roles.");
@@ -229,8 +232,9 @@ export async function configurePanels(deps: SupportDeps, s: Actor, raw: unknown,
         if (!name.safeParse(tool.name).success || ["__proto__", "constructor", "prototype"].includes(tool.name))
           throw missing();
         spec[tool.name] = signature(live);
+        if (live.ui && !live.ui.model) appOnly.push(tool.name);
       }
-      const configuration = parse(config, { ...opts, resourceUri: uri, server: catalog.server, spec });
+      const configuration = parse(config, { ...opts, resourceUri: uri, server: catalog.server, spec, appOnly });
       const fields = { name: patch.name, enabled: patch.enabled, connectorId: c.id, configuration };
       if (Boolean(patch.id) !== Boolean(patch.revision)) throw stale();
       const [row] = patch.id

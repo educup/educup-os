@@ -64,3 +64,11 @@ Workload groups retained visible conversations by queue and provider assignee. A
 ## Reproduce without a live account
 
 Run each test file from its package with Bun. The engine suite includes `test/support-desk.test.ts`, `test/support-inbox.test.ts`, `test/support-alerts.test.ts`, `test/support-panels.test.ts` and `test/support-escalations.test.ts`. Run `test/support-desk.test.ts` in the server, `test/support-desk.test.tsx` in web and `test/features/support-desk.test.tsx` in mobile. The fixtures use local data, a simulated provider, isolated databases and controlled effects. They do not certify any live account's entitlements or approve a customer rollout.
+
+## Automatic reply suggestions
+
+In the support access settings, choose an internal workspace assistant, give yourself assistant access for the relevant queues and turn on suggestions for new messages. Preview the policy before applying. Each change renews consent under the current manager's own support identity. Disable the option to stop dispatch and clear the existing suggestions. For operators, grant assistant access only to people allowed to see those queues and use that agent. They can inspect suggestions while provider writes are off.
+
+Only new customer-visible messages in open conversations or shared customer tickets qualify after the initial import. The model sees public messages, including prior public replies. The job skips private notes, team chat, attachments, local drafts, contact properties, panels and tools. Only enable it if that processing is permitted for the workspace. The proposed reply expires within a day. An operator must check the text and select **Replace the reply draft** before using it. Sending still requires review and explicit confirmation.
+
+**Sync status** shows the workspace's UTC daily count and estimated monthly spend. The worker reserves up to USD 0.025 per attempt from USD 5 per calendar month with a 60-attempt daily limit. Warnings start at 80%. These estimates apply to automatic support drafts only. The provider's billing records are authoritative. A timeout does not trigger automatic resubmission. Changing the connection does not reset the counters.

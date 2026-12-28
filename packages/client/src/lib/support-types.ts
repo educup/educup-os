@@ -25,12 +25,14 @@ export type Mapping = {
   queueIds: string[];
   roleIds: string[];
   grants: Grant[];
+  panelActions?: boolean;
   useSharedSender: boolean;
 };
 export type Settings = {
   mappings: Mapping[];
   writes: boolean;
   assistantId?: string | null;
+  autoDraftFor?: string | null;
   escalationChannels: string[];
   fields: DataField[];
   panels: string[];
@@ -82,6 +84,16 @@ export type Account = {
 };
 export type Accounts = { manage: boolean; oauth: boolean; privateInstall: boolean; items: Account[] };
 export type Health = {
+  drafts?: {
+    spentCents: number;
+    monthlyCents: number;
+    today: number;
+    daily: number;
+    ready: number;
+    failed: number;
+    warning: boolean;
+    limited: boolean;
+  };
   pending: number;
   watermark: string | null;
   retry: string | null;
@@ -129,8 +141,8 @@ export type Layout = { nav: boolean; details: boolean; columns: number[]; sectio
 export const defaultLayout: Layout = {
   nav: true,
   details: true,
-  columns: [190, 320, 320],
-  sections: ["contact", "details", "related", "links", "panels", "history"],
+  columns: [188, 308, 292],
+  sections: ["contact", "panels", "details", "related", "links", "history"],
   hidden: [],
 };
 export type Preference = { key: string; owner: string; shared: boolean } & (
@@ -177,7 +189,13 @@ export type Row = Summary & {
   closeSeconds: number | null;
 };
 export type Cursor = { key: number | null; id: string };
-export type Page = { items: Row[]; next: Cursor | null; asOf: string | null; stale: boolean };
+export type Page = {
+  counts?: Partial<Record<Filters["view"], number>>;
+  items: Row[];
+  next: Cursor | null;
+  asOf: string | null;
+  stale: boolean;
+};
 export type Workload = {
   asOf: string | null;
   rows: {
@@ -217,6 +235,7 @@ export type Conversation = { details: Details | null; parts: Part[]; next: numbe
 export const modes = ["reply", "note", "chat"] as const;
 export type Mode = (typeof modes)[number];
 export type Work = {
+  suggestion?: { name: string; text: string; at: string } | null;
   own: {
     kind: "favorite" | "draft" | "pin" | "presence";
     key: string;
@@ -295,6 +314,7 @@ export type Reference = { type: string; id: string; name: string; number?: numbe
 export type Links = { links: Reference[]; destinations: (Entity & { layout: string; visibility: string })[] };
 export type Escalation = { target: Reference & { visibility?: string }; intent: Action; token: string };
 export type ToolSpec = {
+  label?: string;
   name: string;
   mode: "read" | "review";
   input: Record<string, string>;
@@ -336,7 +356,7 @@ export type Placement = Entity & {
   height: number;
   collapsed: boolean;
   load: "manual" | "onOpen";
-  tools: { name: string; mode: "read" | "review"; fields: string[] }[];
+  tools: { name: string; label?: string; appOnly?: boolean; mode: "read" | "review"; fields: string[] }[];
 };
 export type Frame = {
   html?: string;
@@ -345,6 +365,7 @@ export type Frame = {
   entry: string;
 };
 export type PanelRequest = {
+  label?: string;
   id: string;
   name: string;
   userId: string;
@@ -356,6 +377,7 @@ export type PanelRequest = {
   canCancel: boolean;
 };
 export type Decision = {
+  label?: string;
   id?: string;
   token?: string;
   tool: string;

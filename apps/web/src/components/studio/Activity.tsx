@@ -1,3 +1,4 @@
+import { useTeam } from "@agenteschat/client";
 import {
   allowed,
   type Draft,
@@ -35,6 +36,8 @@ type Log = Job & { actorId: string; diagnostic?: string; region?: string; expire
 export default function Activity(props: PageProps) {
   const { app, c, draft, catalog, select } = props;
   const { l, word, date, money } = useLabels();
+  const team = useTeam(c.orgId);
+  const actor = (id: string) => team.data?.people.find((p) => p.id === id)?.name ?? id;
   const [environment, filter] = useState(""),
     [offset, page] = useState(0),
     [release, setRelease] = useState("");
@@ -190,7 +193,7 @@ export default function Activity(props: PageProps) {
               [l("estimate"), money(open.estimatedCents)],
               [l("job"), open.jobId],
               [l("environment"), word(open.environment)],
-              [l("userAction"), open.actorId],
+              [l("userAction"), actor(open.actorId)],
               [l("region"), open.region],
             ]}
           />

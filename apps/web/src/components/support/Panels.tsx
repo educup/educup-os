@@ -35,7 +35,7 @@ export function Panels({ item }: { item: OpenCase }) {
       </Bar>
       {pending.data?.map((r) => (
         <Button key={r.id} disabled={busy} onClick={() => void run(() => decisions.open(r))}>
-          {r.name} · {r.tool} · {who(r.userId)} · {show(r.state)}
+          {r.name} · {r.label ?? r.tool} · {who(r.userId)} · {show(r.state)}
         </Button>
       ))}
       {current && (
@@ -58,7 +58,8 @@ export function Panels({ item }: { item: OpenCase }) {
           }
         >
           <strong>
-            {current.name} · {current.value.tool}
+            {current.name} · {current.value.label && <> {current.value.label} · </>}
+            {current.value.tool}
           </strong>
           <span>
             {l("destination")} · {current.value.destination}
@@ -167,29 +168,31 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
               .map((t) => (
                 <Bar key={t.name}>
                   <Button size="sm" disabled={busy} onClick={() => review(t.name)}>
-                    {l("review")} · {t.name}
+                    {t.label ?? l("review") + " · " + t.name}
                   </Button>
-                  {item.queue.account.assistant && (
-                    <Button
-                      variant="link"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => {
-                        select(t.name);
-                        void run(() =>
-                          agent.ask({
-                            task: "suggest",
-                            text: "",
-                            language: locale,
-                            shareContext: true,
-                            panel: { id: p.id, tool: t.name },
-                          }),
-                        );
-                      }}
-                    >
-                      {l("assistant")} · {l("suggest")}
-                    </Button>
-                  )}
+                  {!t.appOnly &&
+                    item.queue.account.assistant &&
+                    item.queue.account.policy?.grants.includes("assist") && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                          select(t.name);
+                          void run(() =>
+                            agent.ask({
+                              task: "suggest",
+                              text: "",
+                              language: locale,
+                              shareContext: true,
+                              panel: { id: p.id, tool: t.name },
+                            }),
+                          );
+                        }}
+                      >
+                        {l("assistant")} · {l("suggest")}
+                      </Button>
+                    )}
                 </Bar>
               ))}
             {agent.busy && <Button onClick={agent.cancel}>{l("cancel")}</Button>}

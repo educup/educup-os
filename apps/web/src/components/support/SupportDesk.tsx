@@ -1,12 +1,12 @@
 import { DraftShelf } from "@agenteschat/client/lib/support-composer";
 import { type Desk, useDesk, useQueue, useReview } from "@agenteschat/client/lib/support-desk";
 import type { Account, Target } from "@agenteschat/client/lib/support-types";
-import { Button } from "@agenteschat/ui";
+import { Button, Icon, Select } from "@agenteschat/ui";
 import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { usePageTitle } from "@/lib/page-title";
-import { Alert, Bar, Choice, Modal, named, Stack, useAction, useLabels } from "./common";
+import { Alert, Bar, Modal, named, Stack, useAction, useLabels } from "./common";
 import { Cases, Navigation, Performance } from "./Queue";
 import { OperationReview } from "./Review";
 import { CaseRoom } from "./Room";
@@ -36,27 +36,50 @@ function AccountDesk({ search, go, orgId, userId }: RouteProps & { orgId: string
   return (
     <div className="sd-page">
       <header className="sd-heading">
-        <h1>{l("title")}</h1>
+        <h1>
+          <Icon name="headphones" size={18} />
+          {l("title")}
+        </h1>
         {list.items.length > 1 ? (
-          <Choice
-            label={l("account")}
-            items={named(list.items.map((a) => ({ id: a.connectionId, name: a.label })))}
-            value={account?.connectionId ?? ""}
-            change={(id) => go({ account: id, settings: search.settings })}
-          />
+          <div className="sd-accounts">
+            <Select
+              size="sm"
+              aria-label={l("account")}
+              placeholder={l("account")}
+              options={named(list.items.map((a) => ({ id: a.connectionId, name: a.label })))}
+              value={account?.connectionId ?? ""}
+              onValueChange={(id) => go({ account: id, settings: search.settings })}
+            />
+          </div>
         ) : (
-          <strong>{account?.label}</strong>
+          <span className="sd-account">{account?.label}</span>
         )}
         <Bar>
+          {account?.policy && !account.canWrite && !settings && (
+            <span className="sd-readonly">
+              <Icon name="eye" size={14} />
+              {l("readOnly")}
+            </span>
+          )}
           {account && (
-            <Button size="sm" variant="ghost" onClick={() => void desk.refresh()}>
-              {l("refresh")}
-            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              icon="refresh"
+              aria-label={l("refresh")}
+              title={l("refresh")}
+              onClick={() => void desk.refresh()}
+            />
           )}
           {(list.manage || account) && (
             <Button
               size="sm"
-              icon={settings ? "inbox" : "sliders"}
+              icon={settings ? "inbox" : "settings"}
+              variant="ghost"
+              iconOnly={!settings}
+              title={l(settings ? "inbox" : "configuration")}
+              aria-label={l(settings ? "inbox" : "configuration")}
               disabled={settings && !account}
               onClick={() => go({ ...search, settings: settings ? undefined : 1 })}
             >
@@ -114,15 +137,27 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
     [account.connectionId, go],
   );
   const { run, error } = useAction();
+  const reload = useRef<AbortController | null>(null);
+  useEffect(() => {
+    if (!search.case) return;
+    return () => {
+      reload.current?.abort();
+      reload.current = null;
+    };
+  }, [search.case]);
   const refresh = async () => {
     if (!search.case) return;
+    reload.current?.abort();
+    const controller = new AbortController();
+    reload.current = controller;
     try {
-      const next = await q.api.get<Target>("current", { externalId: search.case });
+      const next = await q.api.get<Target>("current", { externalId: search.case }, controller.signal);
+      if (controller.signal.aborted) return;
       select(next);
       warn("");
       void q.query.refetch();
     } catch (e) {
-      warn(message(e));
+      if (!controller.signal.aborted) warn(message(e));
     }
   };
   useEffect(() => {
@@ -156,6 +191,46 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
     find((v) => v + 1);
   };
   const destination = shown || !search.case ? "list" : focus;
+  const first = q.rows[0];
+  useEffect(() => {
+    const navigate = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.repeat ||
+        e.altKey ||
+        e.shiftKey ||
+        dialog ||
+        bulk.busy ||
+        bulk.batch ||
+        document.querySelector('.ac-dialog__scrim, [aria-modal="true"],[role=menu],[role=listbox]')
+      )
+        return;
+      if (
+        e.target instanceof HTMLElement &&
+        (e.target.closest("input,textarea,select,[role=textbox],[role=combobox],[contenteditable=true]") ||
+          e.target.isContentEditable)
+      )
+        return;
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        if (key === "p") {
+          e.preventDefault();
+          searchInput();
+        }
+        return;
+      }
+      if (key !== "j" && key !== "k") return;
+      const i = q.rows.findIndex((v) => v.externalId === search.case);
+      const next = q.rows[i === -1 ? (key === "j" ? 0 : q.rows.length - 1) : i + (key === "j" ? 1 : -1)];
+      if (!next) return;
+      e.preventDefault();
+      display(false);
+      open(next);
+    };
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  });
   return (
     <>
       <div className="sd-desk" data-focus={destination} data-nav={layout.nav} data-side={layout.details} style={style}>
@@ -215,7 +290,22 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
                 <Button onClick={() => void refresh()}>{l("retry")}</Button>
               </Stack>
             ) : (
-              <p>{l("noCase")}</p>
+              <div className="sd-welcome">
+                <Icon name="inbox" />
+                <strong>{l("noCase")}</strong>
+                {first && (
+                  <Button
+                    size="sm"
+                    icon="arrowRight"
+                    onClick={() => {
+                      display(false);
+                      open(first);
+                    }}
+                  >
+                    {l("firstCase")}
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -269,7 +359,7 @@ function Resize({ width, onChange, end = false }: { width: number; onChange: (v:
           }
         }}
       >
-        ⋮
+        <Icon name="grip" size={14} />
       </Button>
     </div>
   );

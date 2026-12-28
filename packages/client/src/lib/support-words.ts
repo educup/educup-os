@@ -1,5 +1,9 @@
 // Loaded with Support on web, desktop and phones.
 const words = {
+  firstCase: ["Open first conversation", "Abrir primera conversación", "Abrir primeira conversa"],
+  viewGroup: ["Queues", "Colas", "Filas"],
+  automation: ["Automation", "Automatización", "Automação"],
+  resolve: ["Close case", "Cerrar caso", "Fechar caso"],
   title: ["Support", "Soporte", "Suporte"],
   loading: ["Loading", "Cargando", "Carregando"],
   empty: ["Nothing here yet", "Sin resultados", "Nenhum resultado"],
@@ -106,6 +110,16 @@ const words = {
   edit: ["Edit details", "Editar detalles", "Editar detalhes"],
   outbound: ["New conversation", "Nueva conversación", "Nova conversa"],
   bulk: ["Bulk actions", "Acciones en grupo", "Ações em lote"],
+  panelActions: [
+    "Request and review panel actions",
+    "Solicitar y revisar acciones de paneles",
+    "Solicitar e revisar ações de painéis",
+  ],
+  panelActionHint: [
+    "A second authorized person must approve each request. Independent of Intercom writes.",
+    "Otra persona autorizada debe aprobar cada solicitud. Es independiente de la escritura en Intercom.",
+    "Outra pessoa autorizada deve aprovar cada solicitação. Independe da escrita no Intercom.",
+  ],
   panels: ["Panels", "Paneles", "Painéis"],
   share: ["Share and escalate", "Compartir y escalar", "Compartilhar e encaminhar"],
   email: ["Email", "Correo", "E-mail"],
@@ -151,6 +165,13 @@ const words = {
   escalated: ["Escalated", "Escaladas", "Encaminhadas"],
   waiting: ["Waiting for customer", "Esperando al cliente", "Aguardando cliente"],
   unanswered: ["Unanswered", "Sin respuesta", "Sem resposta"],
+  importance: ["Priority", "Prioridad", "Prioridade"],
+  messenger: ["Chat", "Chat", "Chat"],
+  updatedAt: ["Last activity", "Última actividad", "Última atividade"],
+  urgent: ["Urgent", "Urgente", "Urgente"],
+  high: ["High", "Alta", "Alta"],
+  medium: ["Medium", "Media", "Média"],
+  low: ["Low", "Baja", "Baixa"],
   priority: ["High priority", "Prioridad alta", "Prioridade alta"],
   views: ["Saved views", "Vistas guardadas", "Visualizações salvas"],
   saveView: ["Save view", "Guardar vista", "Salvar visualização"],
@@ -168,7 +189,13 @@ const words = {
   activity: ["Last activity", "Última actividad", "Última atividade"],
   start: ["Date started", "Fecha de inicio", "Data de início"],
   waitTime: ["Waiting since", "En espera desde", "Aguardando desde"],
-  sla: ["Next SLA", "Próximo SLA", "Próximo SLA"],
+  sla: ["Reply deadline", "Plazo de respuesta", "Prazo de resposta"],
+  slaPolicy: ["SLA policy", "Política de SLA", "Política de SLA"],
+  slaState: ["SLA status", "Estado del SLA", "Status do SLA"],
+  slaActive: ["Active", "Activo", "Ativo"],
+  slaHit: ["Met", "Cumplido", "Cumprido"],
+  slaMissed: ["Missed", "Incumplido", "Descumprido"],
+  slaCanceled: ["Canceled", "Cancelado", "Cancelado"],
   replyTime: ["Reply time", "Tiempo de respuesta", "Tempo de resposta"],
   snoozeTime: ["Snoozed until", "Pospuesta hasta", "Adiada até"],
   filters: ["Filters", "Filtros", "Filtros"],
@@ -283,6 +310,33 @@ const words = {
   absent: ["I verified it was not delivered", "Verifiqué que no se entregó", "Confirmei que não foi entregue"],
   help: ["Shortcuts", "Atajos", "Atalhos"],
   commands: ["Commands", "Comandos", "Comandos"],
+  draftStatus: ["Automatic drafts", "Borradores automáticos", "Rascunhos automáticos"],
+  draftReady: ["Review AI draft", "Revisar borrador de IA", "Revisar rascunho de IA"],
+  draftOptIn: [
+    "Suggest a reply on new messages",
+    "Sugerir una respuesta al recibir mensajes",
+    "Sugerir uma resposta ao receber mensagens",
+  ],
+  draftTerms: [
+    "Use my support access to share customer-visible text with this assistant. The workspace allows up to 60 drafts a day and an estimated USD 5 per month. An operator reviews every reply.",
+    "Usar mi acceso de soporte para compartir con este asistente solo el texto visible para el cliente. El espacio admite hasta 60 borradores al día y un gasto estimado de 5 USD al mes. Un operador revisa cada respuesta.",
+    "Usar meu acesso de suporte para compartilhar com este assistente apenas o texto visível ao cliente. O espaço admite até 60 rascunhos por dia e um gasto estimado de US$ 5 por mês. Um operador revisa cada resposta.",
+  ],
+  draftPermission: [
+    "Choose an assistant and allow yourself to use it first.",
+    "Elige un asistente y concédete acceso primero.",
+    "Escolha um assistente e conceda acesso a você primeiro.",
+  ],
+  draftLimited: ["Draft limit reached", "Se alcanzó el límite de borradores", "Limite de rascunhos atingido"],
+  draftWarning: ["Approaching the draft limit", "Cerca del límite de borradores", "Perto do limite de rascunhos"],
+  draftReview: [
+    "This is a suggestion. Check the facts and edit before sending.",
+    "Es una sugerencia. Comprueba los datos y edítala antes de enviar.",
+    "É uma sugestão. Confira os dados e edite antes de enviar.",
+  ],
+  draftDay: ["Today", "Hoy", "Hoje"],
+  draftMonth: ["This month (estimated)", "Este mes (estimado)", "Este mês (estimado)"],
+  draftErrors: ["Failed drafts", "Borradores con error", "Falhas nos rascunhos"],
   assistant: ["Assistant", "Asistente", "Assistente"],
   summarize: ["Summarize", "Resumir", "Resumir"],
   investigate: ["Investigate", "Investigar", "Investigar"],
@@ -325,6 +379,7 @@ const words = {
   ],
   reference: ["ID or wiki slug", "ID o ruta de la wiki", "ID ou caminho da wiki"],
   thread: ["Thread ID, optional", "ID del hilo, opcional", "ID do tópico, opcional"],
+  actionLabel: ["Button label", "Texto del botón", "Texto do botão"],
   entry: ["Entry tool", "Herramienta inicial", "Ferramenta inicial"],
   server: ["MCP server", "Servidor MCP", "Servidor MCP"],
   readTool: ["Read only", "Solo lectura", "Somente leitura"],
@@ -429,4 +484,21 @@ export function supportText(locale: string) {
 export type TextFor = ReturnType<typeof supportText>;
 export function human(l: TextFor, s: string) {
   return Object.hasOwn(words, s) ? l(s as Word) : s.replaceAll("_", " ");
+}
+
+export function slaStatus(l: TextFor, state?: string | null) {
+  switch (state) {
+    case "hit":
+      return l("slaHit");
+    case "active":
+      return l("slaActive");
+    case "missed":
+      return l("slaMissed");
+    case "canceled":
+      return l("slaCanceled");
+    case "overdue":
+      return l("overdue");
+    default:
+      return state ? human(l, state) : "";
+  }
 }

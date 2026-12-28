@@ -44,7 +44,7 @@ const intersects = (list: string[], roles: string[]) => list.some((v) => roles.i
 function mayUse(access: Access, roles: string[], tool: ToolGrant, review = false) {
   if (review ? !intersects(tool.reviewers, roles) : tool.roles.length > 0 && !intersects(tool.roles, roles))
     return false;
-  if (tool.mode === "review" && !access.settings.writes) return false;
+  if (tool.mode === "review" && !(access.policy.panelActions ?? access.settings.writes)) return false;
   for (const key of Object.values(tool.input)) {
     if (key === "conversation" || key === "ticket") {
       if ((key === "ticket") !== access.item.externalId.startsWith("ticket:")) return false;
@@ -78,7 +78,13 @@ export async function casePanels(deps: SupportDeps, s: Target) {
       load: o.load,
       height: o.height,
       collapsed: o.collapsed,
-      tools: tools.map((t) => ({ name: t.name, mode: t.mode, fields: Object.values(t.input) })),
+      tools: tools.map((t) => ({
+        name: t.name,
+        label: t.label,
+        mode: t.mode,
+        fields: Object.values(t.input),
+        appOnly: o.appOnly.includes(t.name),
+      })),
     });
   }
   return result.sort((a, b) => a.order - b.order);
@@ -198,6 +204,7 @@ export function panelMeta(
   deps: SupportDeps,
   s: Target,
   ctx: Frame,
+  input: unknown,
   decision?: { id: string; reviewerId: string; action: PanelAction },
 ) {
   const url = new URL(ctx.c.serverUrl);
@@ -219,12 +226,12 @@ export function panelMeta(
         case: ctx.binding.resource,
         revision: ctx.binding.revision,
         tool: ctx.tool.name,
+        request: hash(canonicalJson(input)),
         ...(decision
           ? {
               approval: decision.id,
               reviewer: decision.reviewerId,
               agent: decision.action.assistantId,
-              request: hash(canonicalJson(decision.action.arguments)),
             }
           : {}),
         iat,
@@ -274,7 +281,7 @@ export async function readPanel(
     }
     signal?.throwIfAborted();
     await revalidate(deps.db, s, ctx);
-    const response = await session.callTool(ctx.tool.name, input, panelMeta(deps, s, ctx));
+    const response = await session.callTool(ctx.tool.name, input, panelMeta(deps, s, ctx, input));
     signal?.throwIfAborted();
     await revalidate(deps.db, s, ctx);
     const result = projectPanel(display(ctx), response);

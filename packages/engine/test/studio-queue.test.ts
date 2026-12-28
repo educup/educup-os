@@ -126,7 +126,24 @@ test("two requests compete for one budget, with idempotent approval, bounded log
   try {
     const { admin, editor, db, appId, orgId } = f;
     const { profiles, ran } = pilot();
+    const constrained = { monthlyLimitCents: 59, internalOnly: true };
+    await expect(savePolicy(db, admin, config, constrained)).rejects.toThrow("host limit");
+    await expect(savePolicy(db, editor, { ...config, budgetCents: 0 }, constrained)).rejects.toThrow();
     await savePolicy(db, admin, config);
+    for (const audience of ["public", "hybrid"] as const) {
+      await expect(
+        createProject(db, admin, { ...f.project, appId: randomUUID(), audience }, undefined, constrained),
+      ).rejects.toThrow("internal");
+      await expect(updateSettings(db, admin, { ...f.settings, expected: 2, audience }, constrained)).rejects.toThrow(
+        "internal",
+      );
+    }
+    await expect(
+      createProject(db, admin, { ...f.project, appId: randomUUID(), backend: "managed" }, undefined, constrained),
+    ).rejects.toThrow("internal");
+    await expect(
+      updateSettings(db, admin, { ...f.settings, expected: 2, budgetCents: 60 }, constrained),
+    ).rejects.toThrow("workspace limit");
     await updateSettings(db, admin, { ...f.settings, expected: 2, budgetCents: 100 });
     const { ref } = await f.open();
     const p = { ...ref, kind: "command" as const, argv: ["bun", "test"], key: randomUUID(), seconds: 20 };
@@ -154,9 +171,19 @@ test("two requests compete for one budget, with idempotent approval, bounded log
     if (!first) throw new Error("missing");
     await expect(authorizeSpend(db, editor, first)).rejects.toThrow();
     await expect(authorizeSpend(db, admin, { ...first, approval: "b".repeat(64) })).rejects.toThrow();
+    await expect(authorizeSpend(db, admin, first, constrained)).rejects.toThrow("budget");
     const approved = await Promise.allSettled(decisions.map((d) => authorizeSpend(db, admin, d)));
     expect(approved.filter((a) => a.status === "fulfilled")).toHaveLength(1);
     expect((await usage(db, admin, appId)).reserved).toBe(60);
+    expect(await usage(db, admin, appId, { monthlyLimitCents: 75 })).toMatchObject({
+      workspaceCap: 75,
+      workspaceAlert: "near_limit",
+      appAlert: "ok",
+    });
+    expect(await usage(db, admin, appId, { monthlyLimitCents: 60 })).toMatchObject({
+      workspaceCap: 60,
+      workspaceAlert: "limit",
+    });
     const worked = await Promise.all([
       workOnce(db, profiles, { appId, orgId }),
       workOnce(db, profiles, { appId, orgId }),
@@ -189,81 +216,108 @@ test("two requests compete for one budget, with idempotent approval, bounded log
   }
 }, 20000);
 
-test("member provisioning reconciles the same remote identity, pins review to main, and gates publication with a separate receipt", async () => {
-  const f = await projectFixture();
-  try {
-    const { admin, editor, db, orgId } = f;
-    const { profiles, lose, provisioned, ledger, fail } = pilot();
-    await savePolicy(db, admin, { ...config, installationId: "3", repositoryOwner: "company" });
-    const appId = randomUUID(),
-      scope = { appId, orgId };
-    const input = { ...f.project, appId };
-    await createProject(db, editor, input);
-    await createProject(db, editor, input);
-    const ref = { appId, draftId: randomUUID(), title: "Feature" };
-    const started = await openDraft(db, editor, ref);
-    lose();
-    expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "unknown" });
-    const [job] = (await listWork(db, editor, { appId, offset: 0 })).items;
-    if (!job?.retry) throw new Error("missing retry");
-    await retryWork(db, editor, profiles, { appId, id: job.jobId, expected: job.retry });
-    expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "ready" });
-    expect(provisioned.size).toBe(1);
-    expect((await context(db, editor, appId)).source).toMatchObject({
-      owned: true,
-      setup: "connected",
-      actions: false,
-    });
-    const draft = { draftId: ref.draftId, appId };
-    const save = await editFiles(db, editor, {
-      ...draft,
-      expected: started.head,
-      message: "New text",
-      changes: [{ path: "web/title.txt", content: "V2" }],
-    });
-    const p = { ...draft, expected: save.head };
-    await lifecycle(db, editor, { ...p, state: "submit" });
-    expect((await reviewDraft(db, admin, p)).status).toBe("external");
-    await requestWork(db, editor, profiles, { ...p, kind: "checks", key: randomUUID() });
-    expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "ready" });
-    const report = await reviewDraft(db, admin, p);
-    if (!("digest" in report) || !report.digest) throw new Error("missing digest");
-    const decision = { ...p, main: report.currentMain, digest: report.digest };
-    const merge = { ...decision, kind: "integrate" as const, key: randomUUID() };
-    await expect(requestWork(db, editor, profiles, merge)).rejects.toThrow();
-    await approveDraft(db, admin, decision);
-    await requestWork(db, editor, profiles, merge);
-    expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "ready" });
-    const { app } = await access(db, admin, appId);
-    expect(app.source.gitSha).toBe("3".repeat(40));
-    expect(app.head).not.toBe(started.head);
-    expect(app.releaseId).toBeNull();
-    const jobP = await requestPublication(db, editor, { appId, key: randomUUID(), version: app.head, expected: null });
-    expect(await workOnce(db, profiles, scope)).toBeUndefined();
-    expect(ledger).toHaveLength(0);
-    const queue = await releaseQueue(db, admin, appId);
-    const digest = queue.jobs.find((j) => j.jobId === jobP.jobId)?.approval ?? "";
-    await decidePublication(db, admin, appId, jobP.jobId, digest, true);
-    const published = await workOnce(db, profiles, scope);
-    expect(published?.state).toBe("ready");
-    const releaseId = published?.releaseId ?? null;
-    expect(releaseId).toBeTruthy();
-    expect(ledger).toHaveLength(1);
-    fail();
-    const again = await requestPublication(db, admin, {
-      appId,
-      key: randomUUID(),
-      version: app.head,
-      expected: releaseId,
-    });
-    const confirm = (await releaseQueue(db, admin, appId)).jobs.find((j) => j.jobId === again.jobId)?.approval ?? "";
-    await decidePublication(db, admin, appId, again.jobId, confirm, true);
-    expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "failed", code: "deployment_failed" });
-    expect((await access(db, admin, appId)).app.releaseId).toBe(releaseId);
-  } finally {
-    await f.close();
-  }
-}, 20000);
+for (const internalOnly of [false, true]) {
+  test(`private repository provisioning reconciles retries and gates ${internalOnly ? "internal" : "hosted"} publication on a reviewed merge`, async () => {
+    const f = await projectFixture();
+    try {
+      const { admin, editor, db, orgId } = f;
+      const { profiles, lose, provisioned, ledger, fail } = pilot();
+      await savePolicy(db, admin, { ...config, installationId: "3", repositoryOwner: "company" });
+      const appId = randomUUID(),
+        scope = { appId, orgId };
+      const input = { ...f.project, appId };
+      await createProject(db, editor, input);
+      await createProject(db, editor, input);
+      const ref = { appId, draftId: randomUUID(), title: "Feature" };
+      const started = await openDraft(db, editor, ref);
+      lose();
+      expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "unknown" });
+      const [job] = (await listWork(db, editor, { appId, offset: 0 })).items;
+      if (!job?.retry) throw new Error("missing retry");
+      await retryWork(db, editor, profiles, { appId, id: job.jobId, expected: job.retry });
+      expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "ready" });
+      expect(provisioned.size).toBe(1);
+      expect((await context(db, editor, appId)).source).toMatchObject({
+        owned: true,
+        setup: "connected",
+        actions: false,
+      });
+      const draft = { draftId: ref.draftId, appId };
+      const save = await editFiles(db, editor, {
+        ...draft,
+        expected: started.head,
+        message: "New text",
+        changes: [{ path: "web/title.txt", content: "V2" }],
+      });
+      const p = { ...draft, expected: save.head };
+      await lifecycle(db, editor, { ...p, state: "submit" });
+      expect((await reviewDraft(db, admin, p)).status).toBe("external");
+      await requestWork(db, editor, profiles, { ...p, kind: "checks", key: randomUUID() });
+      expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "ready" });
+      const report = await reviewDraft(db, admin, p);
+      if (!("digest" in report) || !report.digest) throw new Error("missing digest");
+      const decision = { ...p, main: report.currentMain, digest: report.digest };
+      const merge = { ...decision, kind: "integrate" as const, key: randomUUID() };
+      await expect(requestWork(db, editor, profiles, merge)).rejects.toThrow();
+      await approveDraft(db, admin, decision);
+      await requestWork(db, editor, profiles, merge);
+      expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "ready" });
+      const { app } = await access(db, admin, appId);
+      expect(app.source.gitSha).toBe("3".repeat(40));
+      expect(app.head).not.toBe(started.head);
+      expect(app.releaseId).toBeNull();
+      expect(await context(db, editor, appId)).toMatchObject({ releaseStage: "accepted" });
+      const limits = internalOnly ? { internalOnly: true } : {};
+      const jobP = await requestPublication(
+        db,
+        editor,
+        { appId, key: randomUUID(), version: app.head, expected: null },
+        0,
+        limits,
+      );
+      expect(await workOnce(db, profiles, scope)).toBeUndefined();
+      expect(ledger).toHaveLength(0);
+      const queue = await releaseQueue(db, admin, appId);
+      const digest = queue.jobs.find((j) => j.jobId === jobP.jobId)?.approval ?? "";
+      if (internalOnly) {
+        await expect(decidePublication(db, admin, appId, jobP.jobId, digest, true)).rejects.toThrow(
+          "Release inputs changed",
+        );
+        await expect(
+          decidePublication(db, admin, appId, jobP.jobId, "a".repeat(64), true, false, limits),
+        ).rejects.toThrow();
+        expect((await access(db, admin, appId)).app.releaseId).toBeNull();
+        const result = await decidePublication(db, admin, appId, jobP.jobId, digest, true, false, limits);
+        expect(result.state).toBe("ready");
+        if (!result.releaseId) throw new Error("Missing internal release receipt");
+        expect((await access(db, admin, appId)).app.releaseId).toBe(result.releaseId);
+        expect(await context(db, editor, appId)).toMatchObject({ releaseStage: "live" });
+        expect(await workOnce(db, profiles, scope)).toBeUndefined();
+        expect(ledger).toHaveLength(0);
+        return;
+      }
+      await decidePublication(db, admin, appId, jobP.jobId, digest, true);
+      const published = await workOnce(db, profiles, scope);
+      expect(published?.state).toBe("ready");
+      const releaseId = published?.releaseId ?? null;
+      expect(releaseId).toBeTruthy();
+      expect(ledger).toHaveLength(1);
+      fail();
+      const again = await requestPublication(db, admin, {
+        appId,
+        key: randomUUID(),
+        version: app.head,
+        expected: releaseId,
+      });
+      const confirm = (await releaseQueue(db, admin, appId)).jobs.find((j) => j.jobId === again.jobId)?.approval ?? "";
+      await decidePublication(db, admin, appId, again.jobId, confirm, true);
+      expect(await workOnce(db, profiles, scope)).toMatchObject({ state: "failed", code: "deployment_failed" });
+      expect((await access(db, admin, appId)).app.releaseId).toBe(releaseId);
+    } finally {
+      await f.close();
+    }
+  }, 20000);
+}
 
 test("domain verification requests both DNS proofs and detaching invalidates a launched session immediately", async () => {
   const f = await projectFixture();

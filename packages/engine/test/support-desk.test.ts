@@ -29,6 +29,9 @@ test("a disabled installation imports only after review, checkpoints both kinds 
     await sync();
     expect((await listAccounts(deps, me)).items[0]?.complete).toBe(true);
     const first = await searchQueue(deps, actor, { state: "all", limit: 2 });
+    expect(first.counts).toMatchObject({ all: 3, tickets: 3 });
+    expect((await searchQueue(deps, actor, { state: "all", query: "no match anywhere" })).counts).toEqual(first.counts);
+    expect((await searchQueue(deps, actor, { state: "all", cursor: first.next })).counts).toBeUndefined();
     expect(first.items.map((i) => i.externalId)).toEqual(["104", "103"]);
     expect(
       (await searchQueue(deps, actor, { state: "all", cursor: first.next })).items.map((i) => i.externalId),

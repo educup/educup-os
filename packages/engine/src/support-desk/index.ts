@@ -2,6 +2,7 @@ export { selection } from "./actions";
 export { assist } from "./assistant";
 export { localWork, preferenceList, savePreference, updateWork } from "./collaboration";
 export { contactDetails, readDetail, resources } from "./detail";
+export { runSupportDraft } from "./drafts";
 export { escalate, reviewEscalation, workLinks } from "./escalation";
 export {
   applyPolicy,

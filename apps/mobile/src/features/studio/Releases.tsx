@@ -1,9 +1,13 @@
+import { useTeam } from "@agenteschat/client";
 import {
   allowed,
+  budgetWarnings,
+  changedDecision,
   type Job,
   key,
   type Ledger,
   type Page,
+  type Usage,
   useJob,
   useStudioQuery,
 } from "@agenteschat/client/lib/studio-data";
@@ -39,6 +43,8 @@ export function Releases(p: AppPage) {
   const { c, app, select } = p;
   const { appId } = app;
   const { l, time, money, word } = useLabels();
+  const team = useTeam(c.orgId);
+  const actor = (id: string) => team.data?.people.find((p) => p.id === id)?.name ?? id;
   const [offset, page] = useState(0),
     [action, stage] = useState<Action>(),
     [compare, view] = useState<string>();
@@ -54,7 +60,7 @@ export function Releases(p: AppPage) {
   };
   const send = (approve: boolean) =>
     void job.run(async () => {
-      if (!action) return;
+      if (!action || stale) return;
       if (action.kind === "publish") await c.call("publish", { appId, ...action.request });
       else if (action.kind === "unpublish") await c.call("unpublish", { appId, expected: action.expected });
       else await c.call("publication", { appId, id: action.job.jobId, approval: action.job.approval, approve });
@@ -85,8 +91,12 @@ export function Releases(p: AppPage) {
       : action?.kind === "unpublish"
         ? action.expected
         : action?.job.previous;
-  const stale = data.active !== expected;
   const decision = action?.kind === "approve" ? action.job : undefined;
+  const stale =
+    data.active !== expected ||
+    (decision
+      ? changedDecision(data, decision)
+      : action?.kind === "publish" && !action.request.target && action.request.version !== app.head);
   const target = action?.kind === "publish" ? action.request.target : decision?.restored;
   return (
     <Stack>
@@ -115,7 +125,7 @@ export function Releases(p: AppPage) {
       {data.releases.map((r) => (
         <Stack key={r.id}>
           <Body>{join(short(r.id), short(r.sha), r.id === data.active && l("production"))}</Body>
-          <Hint>{join(time(r.createdAt), r.actorId, r.origin, r.deployment, r.build)}</Hint>
+          <Hint>{join(time(r.createdAt), actor(r.actorId), r.origin, r.deployment, r.build)}</Hint>
           <Hint>{join(l("digest"), r.digest)}</Hint>
           {actions(r.sha, r.id)}
         </Stack>
@@ -124,7 +134,7 @@ export function Releases(p: AppPage) {
       {data.versions.map((v) => (
         <Stack key={v.sha}>
           <Body>{join(short(v.sha), time(v.createdAt))}</Body>
-          <Hint>{join(v.actorId, l("digest"), v.digest)}</Hint>
+          <Hint>{join(actor(v.actorId), l("digest"), v.digest)}</Hint>
           {actions(v.sha)}
         </Stack>
       ))}
@@ -155,7 +165,11 @@ export function Releases(p: AppPage) {
                     : "publishHint",
             )}
           </Hint>
-          <Body>{join(l("prior"), expected ?? "—")}</Body>
+          <Body>{join(l("audience"), word(app.audience))}</Body>
+          <Body>{join(l("prior"), expected ?? l("notPublished"))}</Body>
+          {action.kind === "publish" && p.catalog.providers.internalOnly && (
+            <Hint>{join(l("estimate"), money(0))}</Hint>
+          )}
           {action.kind === "publish" && <Body>{join(l("version"), action.request.version)}</Body>}
           {target && <Body>{join(l("rollback"), target)}</Body>}
           {decision && (
@@ -164,7 +178,7 @@ export function Releases(p: AppPage) {
               <Body>{join(l("digest"), decision.digest)}</Body>
               <Body>{join(l("migrations"), decision.additions?.join(", ") || l("none"))}</Body>
               <Heading>{join(l("estimate"), money(decision.estimatedCents))}</Heading>
-              <Button label={l("reject")} variant="text" disabled={job.busy} onPress={() => send(false)} />
+              <Button label={l("reject")} variant="text" disabled={job.busy || stale} onPress={() => send(false)} />
             </>
           )}
           {stale ? <Hint>{l("reviewChanged")}</Hint> : <Notice reason={job.error} />}
@@ -182,10 +196,42 @@ export function Releases(p: AppPage) {
   );
 }
 type Log = Job & { region?: string; actorId: string; diagnostic?: string; expiresAt?: string };
+function Budget({ app, c, catalog }: AppPage) {
+  const { l, money } = useLabels();
+  const query = useStudioQuery<Usage>(c, "usage", { appId: app.appId }, { poll: 60000 });
+  const data = query.data;
+  if (query.isError) return <Notice reason={query.error} />;
+  if (!data) return null;
+  const paid = Object.values(catalog.providers.rates).some((rate) => rate > 0);
+  return (
+    <>
+      <Hint>
+        {join(
+          l("usage"),
+          money(data.app) + " / " + money(data.appCap),
+          l("workspace"),
+          money(data.workspace) + " / " + money(data.workspaceCap),
+        )}
+      </Hint>
+      {data.reserved > 0 && <Hint>{join(l("reserved"), money(data.reserved))}</Hint>}
+      {budgetWarnings(data).map((key) => (
+        <Hint key={key}>{l(key)}</Hint>
+      ))}
+      {paid && data.workspaceAlert === "disabled" ? (
+        <Hint>{l("workspaceNoBudget")}</Hint>
+      ) : paid && data.appAlert === "disabled" ? (
+        <Hint>{l("appNoBudget")}</Hint>
+      ) : null}
+    </>
+  );
+}
+
 export function Activity(p: AppPage) {
   const { app, c, draft } = p;
   const { appId } = app;
   const { l, time, money, word } = useLabels();
+  const team = useTeam(c.orgId);
+  const actor = (id: string) => team.data?.people.find((p) => p.id === id)?.name ?? id;
   const [environment, choose] = useState(""),
     [offset, page] = useState(0),
     [q, search] = useState(""),
@@ -211,6 +257,7 @@ export function Activity(p: AppPage) {
     });
   return (
     <Stack>
+      {allowed(app, "spend") && <Budget {...p} />}
       {allowed(app, "source") && <DraftChoice p={p} view="logs" />}
       <Choice
         title={l("environment")}
@@ -257,7 +304,7 @@ export function Activity(p: AppPage) {
       {active && (
         <Form title={word(active.kind)} close={close}>
           <Hint>{join(word(active.state), word(active.environment), active.region, time(active.updatedAt))}</Hint>
-          <Body>{join(active.jobId, active.actorId)}</Body>
+          <Body>{join(active.jobId, actor(active.actorId))}</Body>
           <Body>{join(l("attempts"), active.attempts, active.version, active.revision, active.releaseId)}</Body>
           <Hint>{join(l("estimate"), money(active.estimatedCents), l("spent"), money(active.spentCents))}</Hint>
           {active.code && <Body>{active.code}</Body>}

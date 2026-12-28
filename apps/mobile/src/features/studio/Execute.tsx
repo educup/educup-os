@@ -4,11 +4,10 @@ import {
   type Draft,
   externalOrigin,
   getLaunchUrl,
-  key,
   type RecordApp,
-  refOf,
   type Session,
   useJob,
+  useLivePreview,
   type Values,
 } from "@agenteschat/client/lib/studio-data";
 import { useApplication, useFrameControls } from "@agenteschat/client/lib/studio-session";
@@ -24,9 +23,13 @@ import { phoneShell } from "./phone-shell";
 type Props = Base & { app: RecordApp; draft?: Draft; catalog: Catalog };
 export function Execute(p: Props) {
   const { app, c, draft, address, catalog } = p;
-  const { l } = useLabels();
+  const { l, money } = useLabels();
   const job = useJob(c);
-  const [request, renew] = useState(key);
+  const live = useLivePreview(c, draft, catalog.providers.isolatedDevelopment, (url) => {
+    if (!externalOrigin(new URL(url).origin)) throw Error("url");
+    openOwnPage(url);
+  });
+  const rate = catalog.providers.rates.sandbox;
   const standalone = externalOrigin(address.standalone);
   if (standalone && !draft)
     return (
@@ -44,32 +47,44 @@ export function Execute(p: Props) {
         <Notice reason={job.error} />
       </Stack>
     );
-  const live = () =>
-    void job.run(async () => {
-      if (!draft) return;
-      if (draft.runtime === "ready") {
-        const r = await c.call<{ url: string }>("live-preview", refOf(draft));
-        if (externalOrigin(new URL(r.url).origin)) openOwnPage(r.url);
-      } else {
-        await c.call("work", { kind: "open", key: request, ...refOf(draft) });
-        renew(key());
-        navigate({ ...address, view: "logs" });
-      }
-    });
   const service = externalOrigin(catalog.providers.serviceOrigin ?? "");
   return (
     <Stack>
       <Heading>{app.name}</Heading>
       {draft && <Hint>{join(l("previewOnly"), short(draft.head))}</Hint>}
       <Runtime key={draft ? draft.draftId + draft.head : app.releaseId} {...p} />
-      {draft && catalog.providers.isolatedDevelopment && (draft.runtime === "ready" || draft.editable) && (
+      {live.visible && !live.reviewing && (
         <Button
           variant="secondary"
-          disabled={job.busy}
-          label={join(l("livePreview"), l(draft.runtime))}
-          onPress={live}
+          disabled={live.disabled}
+          label={join(
+            l(live.label === "stopped" ? "startPreview" : live.label === "ready" ? "openPreview" : live.label),
+            live.label === "stopped" && rate > 0 ? money(rate) : undefined,
+          )}
+          onPress={live.start}
         />
       )}
+      {live.visible && (live.failed || live.blocked) && (
+        <>
+          <Hint>{join(l(live.failed ? "failed" : live.label), live.code)}</Hint>
+          <Button variant="text" label={l("logs")} onPress={() => navigate({ ...address, view: "logs" })} />
+        </>
+      )}
+      {live.reviewing && (
+        <>
+          <Body>{join(l("previewReview"), draft?.title, money(live.reviewing.estimatedCents))}</Body>
+          <Hint>{l("externalCosts")}</Hint>
+          <Button
+            variant="primary"
+            disabled={live.busy}
+            label={join(l("approve"), money(live.reviewing.estimatedCents))}
+            onPress={() => live.decide(true)}
+          />
+          <Button variant="secondary" disabled={live.busy} label={l("reject")} onPress={() => live.decide(false)} />
+          <Button variant="text" disabled={live.busy} label={l("cancel")} onPress={live.dismiss} />
+        </>
+      )}
+      <Notice reason={live.error} />
       {!draft && service && (
         <Button
           variant="secondary"

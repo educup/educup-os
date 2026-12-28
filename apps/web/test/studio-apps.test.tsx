@@ -53,6 +53,7 @@ test("a run-only member cannot request source from a deep link", async () => {
 test("reviewing the project estimate does not create a project, repository or invoice", async () => {
   const { calls } = await open();
   await submit(l("newApp"));
+  expect(screen().getByText(l("advanced")).closest("details")?.open).toBeFalse();
   await edit(l("name"), "Example project");
   await submit(l("plan"));
   expect(await screen().findByRole("button", { name: l("create") })).toBeTruthy();
@@ -84,6 +85,7 @@ test("publication requires the displayed release and a separate decision", async
   const { session, refresh, calls } = await open(view("versions"));
   await submit(l("review"));
   const dialog = within(await screen().findByRole("dialog"));
+  expect(dialog.getByText(l("workspace"))).toBeTruthy();
   expect(dialog.getByText(digest)).toBeTruthy();
   expect(calls.some((x) => x.action === "publication")).toBeFalse();
   session.active = "another";
@@ -103,4 +105,107 @@ test("restoring a checkpoint stays bound to the head shown when the dialog opene
   expect(await dialog.findByText(l("reviewChanged"))).toBeTruthy();
   expect((dialog.getByRole("button", { name: l("confirm") }) as HTMLButtonElement).disabled).toBeTrue();
   expect(calls.some((x) => x.action === "restore")).toBeFalse();
+});
+
+test("a workspace owner reviews the single installation and monthly limit before opt-in", async () => {
+  const { calls } = await open("?settings=workspace");
+  const dialog = within(await screen().findByRole("dialog"));
+  expect(await dialog.findByText(l("internalScope"))).toBeTruthy();
+  expect(dialog.queryByText(l("managed"))).toBeNull();
+  expect(dialog.queryByText(l("domains"))).toBeNull();
+  const budget = (await dialog.findByRole("spinbutton", { name: l("budget") })) as HTMLInputElement;
+  expect(budget.value).toBe("0");
+  await submit(l("reviewDefaults") + " · example", dialog);
+  expect(budget.value).toBe("4500");
+  expect(calls.some((x) => x.action === "policy")).toBeFalse();
+  await act(async () => {
+    fireEvent.change(budget, { target: { value: "4501" } });
+  });
+  expect((dialog.getByRole("button", { name: l("save") }) as HTMLButtonElement).disabled).toBeTrue();
+  await act(async () => {
+    fireEvent.change(budget, { target: { value: "4400" } });
+  });
+  await submit(l("save"), dialog);
+  expect(calls.filter((x) => x.action === "policy").map((x) => x.input)).toEqual([
+    {
+      expected: 0,
+      appLimit: 10,
+      budgetCents: 4400,
+      installationId: "17",
+      repositoryOwner: "example",
+      membersCreate: false,
+      automatic: false,
+      review: true,
+      region: "auto",
+    },
+  ]);
+});
+test("workspace settings never auto-select one of several installations or appear to regular members", async () => {
+  const { session, refresh, calls } = await open("?settings=workspace");
+  const dialog = within(await screen().findByRole("dialog"));
+  session.installations.push({ id: "18", owner: "another" });
+  await refresh();
+  expect(dialog.queryByText(new RegExp(l("reviewDefaults")))).toBeNull();
+  expect(calls.some((x) => x.action === "policy")).toBeFalse();
+  cleanup();
+  const member = await open("?settings=workspace", true, false);
+  expect(screen().queryByRole("dialog")).toBeNull();
+  expect(member.calls.some((x) => x.action === "repository-options")).toBeFalse();
+});
+test("usage changes update the two budget warnings without a reload", async () => {
+  const { session, refresh } = await open(view("overview"));
+  expect(await screen().findByText(l("workspaceNear"))).toBeTruthy();
+  session.workspaceAlert = "limit";
+  session.appAlert = "near_limit";
+  await refresh();
+  expect(screen().queryByText(l("workspaceNear"))).toBeNull();
+  expect(await screen().findByText(l("workspaceFull"))).toBeTruthy();
+  expect(await screen().findByText(l("appNear"))).toBeTruthy();
+  session.workspaceAlert = "disabled";
+  session.appAlert = "disabled";
+  await refresh();
+  expect(await screen().findByText(l("workspaceNoBudget"))).toBeTruthy();
+  expect(screen().queryByText(l("appNoBudget"))).toBeNull();
+});
+
+test("a stopped preview asks for its exact cost, follows a single job and stays on the draft", async () => {
+  const { session, calls, refresh, draft } = await open(view("preview") + "&draft=" + draftId);
+  draft.state = "active";
+  session.providers.isolatedDevelopment = true;
+  await refresh();
+  await submit(l("phoneWidth"));
+  expect(await screen().findByRole("button", { name: l("fitWidth") })).toBeTruthy();
+  await submit(l("startPreview") + " · $0.05");
+  const review = l("previewReview");
+  await submit(review);
+  expect(await screen().findByRole("dialog")).toBeTruthy();
+  session.previewJob.estimate = "revised";
+  session.previewJob.estimatedCents = 6;
+  await refresh();
+  expect(screen().queryByRole("dialog")).toBeNull();
+  expect(calls.some((c) => c.action === "spend")).toBeFalse();
+  await submit(review);
+  await submit(l("approve") + " · $0.06", within(await screen().findByRole("dialog")));
+  expect(calls.filter((c) => c.action === "spend").map((c) => c.input)).toEqual([
+    { appId: foo, jobId: "preview-open", approval: "revised", approve: true },
+  ]);
+  expect((await screen().findByRole("button", { name: l("preparingPreview") })).hasAttribute("disabled")).toBeTrue();
+  session.previewJob.state = "ready";
+  draft.runtime = "ready";
+  await refresh();
+  expect(await screen().findByRole("button", { name: l("openPreview") })).toBeTruthy();
+  expect(calls.filter((c) => c.action === "work")).toHaveLength(1);
+  expect(calls.some((c) => c.action === "live-preview")).toBeFalse();
+});
+
+test("a reviewer can open a submitted draft from its preview and find releases after integration", async () => {
+  const { app, draft, refresh, calls } = await open(view("preview") + "&draft=" + draftId);
+  await submit(l("reviewChanges"));
+  expect(calls.some((c) => c.action === "review")).toBeTrue();
+  draft.state = "accepted";
+  app.releaseStage = "accepted";
+  await refresh();
+  await submit(l("viewReleases"));
+  expect(calls.some((c) => c.action === "releases")).toBeTrue();
+  expect(calls.some((c) => c.action === "publication" || c.action === "publish")).toBeFalse();
 });

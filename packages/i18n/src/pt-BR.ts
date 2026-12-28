@@ -3242,14 +3242,10 @@ export const ptBR = {
     scan: "Leia para abrir o guia no celular",
     notes: "Notas da versão",
     highlights: {
-      apps: "Crie um app para o espaço, teste um rascunho e peça aprovação para publicá-lo.",
-      support:
-        "Com o Intercom conectado, revise as conversas de suporte e discuta os casos em particular com a equipe.",
-      projects:
-        "Compare as alterações na descrição de uma tarefa no GitHub e no EducUp OS antes de escolher o que manter.",
-      sources: "Escolha quais habilidades, instruções e servidores MCP sincronizados cada agente pode usar.",
-      computer:
-        "Execute agentes locais pelo terminal e deixe que continuem trabalhando ao fechar o app para computador.",
+      apps: "Confira a prévia e o custo do app e acompanhe a publicação interna.",
+      support: "Filtre conversas do Intercom, consulte tickets e edite respostas sugeridas.",
+      navigation:
+        "Suporte e Apps ficam ao lado da Caixa de entrada. Você pode mover ou ocultar os dois na barra lateral.",
       serverVersion: "Versão do servidor",
       desktopNotes: "Notas do aplicativo para computador · {{version}}",
     },

@@ -10,7 +10,8 @@ import {
   type Task,
   tasks,
 } from "@agenteschat/client/lib/support-types";
-import { Button, Disclosure } from "@agenteschat/ui";
+import { slaStatus } from "@agenteschat/client/lib/support-words";
+import { Avatar, Button, Disclosure } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import {
@@ -55,7 +56,7 @@ export function CaseDetails(props: Props) {
   );
   const enabled = (key: Section) =>
     key === "panels"
-      ? account.policy?.grants.includes("panels")
+      ? account.policy?.grants.includes("panels") && account.panels.length > 0
       : key !== "contact" || account.policy?.grants.includes("contacts");
   const move = (row: Section, by: number) => {
     const pos = order.indexOf(row);
@@ -66,16 +67,29 @@ export function CaseDetails(props: Props) {
   };
   if (task) return <Assistant key={task + ":" + props.translated} {...props} task={task} />;
   return (
-    <Stack>
-      <Bar>
+    <div className="sd-inspector">
+      <div className="sd-panel-links">
         <External url={d.url}>{l("openExternal")}</External>
-        <Button size="sm" variant="link" onClick={() => configure(!edit)}>
-          {l("layout")}
-        </Button>
-        <Button size="sm" variant="link" onClick={articles}>
-          {l("articles")}
-        </Button>
-      </Bar>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="sliders"
+          aria-pressed={edit}
+          iconOnly
+          title={l("layout")}
+          aria-label={l("layout")}
+          onClick={() => configure(!edit)}
+        />
+        <Button
+          size="sm"
+          variant="ghost"
+          icon="book"
+          iconOnly
+          title={l("articles")}
+          aria-label={l("articles")}
+          onClick={articles}
+        />
+      </div>
       {edit &&
         order.map((k, i) =>
           enabled(k) ? (
@@ -108,52 +122,56 @@ export function CaseDetails(props: Props) {
       {order
         .filter((k) => enabled(k) && !layout.hidden.includes(k))
         .map((k) => (
-          <section className="sd-group" key={k}>
-            <h2>{l(k)}</h2>
-            {k === "details" && (
-              <>
-                <Values
-                  values={{
-                    state: show(d.state),
-                    priority: d.priority,
-                    sla: d.slaName || d.sla,
-                    until: d.slaDueAt ? time(d.slaDueAt) : undefined,
-                    start: time(d.created),
-                    latest: time(d.updated),
-                    snoozeTime: d.snooze ? time(d.snooze) : undefined,
-                    waitTime: d.waiting ? time(d.waiting) : undefined,
-                    channel: d.channel,
-                    ai: d.aiOutcome,
-                  }}
-                />
-                {d.ticket && <Values values={d.ticket} />}
-                <p>{d.tags.map((t) => t.name).join(" · ")}</p>
-                <Values values={d.attributes} />
-              </>
-            )}
-            {k === "contact" &&
-              (d.contacts.length ? (
-                d.contacts.map((id) => <Customer key={id} item={item} id={id} />)
-              ) : (
-                <small>{l("empty")}</small>
-              ))}
-            {k === "related" &&
-              (d.related.length ? (
-                d.related.map((r) => (
-                  <Button variant="ghost" key={r.externalId} onClick={() => open(r)}>
-                    {r.linked ? "↗ " : ""}
-                    {r.title} · {show(r.state)}
-                  </Button>
-                ))
-              ) : (
-                <small>{l("empty")}</small>
-              ))}
-            {k === "history" && <History item={item} url={d.url} />}
-            {k === "panels" && <Panels item={item} />}
-            {k === "links" && <References item={item} escalate={escalate} />}
+          <section className="sd-block" key={k}>
+            <Disclosure summary={l(k)} defaultOpen={k === "details" || k === "contact" || k === "panels"}>
+              <div className="sd-inspect-detail">
+                {k === "details" && (
+                  <>
+                    <Values
+                      values={{
+                        state: show(d.state),
+                        importance: d.priority && d.priority !== "none" ? show(d.priority) : undefined,
+                        slaPolicy: d.slaName,
+                        slaState: slaStatus(l, d.sla),
+                        sla: d.slaDueAt ? time(d.slaDueAt) : undefined,
+                        start: time(d.created),
+                        updatedAt: time(d.updated),
+                        snoozeTime: d.snooze ? time(d.snooze) : undefined,
+                        waitTime: d.waiting ? time(d.waiting) : undefined,
+                        channel: d.channel === "chat" ? l("messenger") : show(d.channel),
+                        ai: d.aiOutcome,
+                      }}
+                    />
+                    {d.ticket && <Values values={d.ticket} />}
+                    <p>{d.tags.map((t) => t.name).join(" · ")}</p>
+                    <Values values={d.attributes} />
+                  </>
+                )}
+                {k === "contact" &&
+                  (d.contacts.length ? (
+                    d.contacts.map((id) => <Customer key={id} item={item} id={id} />)
+                  ) : (
+                    <small>{l("empty")}</small>
+                  ))}
+                {k === "related" &&
+                  (d.related.length ? (
+                    d.related.map((r) => (
+                      <Button variant="ghost" key={r.externalId} onClick={() => open(r)}>
+                        {r.linked ? "↗ " : ""}
+                        {r.title} · {show(r.state)}
+                      </Button>
+                    ))
+                  ) : (
+                    <small>{l("empty")}</small>
+                  ))}
+                {k === "history" && <History item={item} url={d.url} />}
+                {k === "panels" && <Panels item={item} />}
+                {k === "links" && <References item={item} escalate={escalate} />}
+              </div>
+            </Disclosure>
           </section>
         ))}
-    </Stack>
+    </div>
   );
 }
 function Customer({ item, id }: { item: OpenCase; id: string }) {
@@ -166,11 +184,14 @@ function Customer({ item, id }: { item: OpenCase; id: string }) {
   const { value } = card;
   return (
     <Stack>
-      <strong>{value.name || value.externalId}</strong>
+      <div className="sd-contact">
+        <Avatar aria-hidden="true" name={value.name || value.externalId} />
+        <strong>{value.name || value.externalId}</strong>
+      </div>
       <Values values={{ email: value.email, phone: value.phone, externalId: value.external }} />
       {value.location && <Values values={value.location} />}
       {value.attributes && <Values values={value.attributes} />}
-      <small>{value.tags.map((t) => t.name).join(" · ")}</small>
+      {!!value.tags.length && <small>{value.tags.map((t) => t.name).join(" · ")}</small>}
       {segments && (
         <p>
           {l("segments")} ·{" "}

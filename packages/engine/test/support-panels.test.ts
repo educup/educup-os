@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { eq, schema } from "@agenteschat/db";
 import { createRole, setMemberRoles } from "../src";
 import { CALLER_META_KEY, type McpConnect, type McpTool } from "../src/connectors/mcp";
@@ -62,6 +63,13 @@ async function installed(ai = false) {
         stats.called.push(name);
         expect(args).toEqual({ external_id: "person-42" });
         expect(typeof meta?.[CALLER_META_KEY]).toBe("string");
+        const claim = JSON.parse(
+          Buffer.from(String(meta?.[CALLER_META_KEY]).split(".")[1] ?? "", "base64url").toString(),
+        );
+        expect(claim.request).toBe(createHash("sha256").update(JSON.stringify(args)).digest("hex"));
+        expect(claim.tool).toBe(name);
+        if (name === "resend") expect(claim.reviewer).not.toBe(claim.sub);
+        else expect(claim.approval).toBeUndefined();
         if (name === "resend") {
           stats.writes++;
           if (stats.fail) throw new Error("Acknowledgement lost");
@@ -86,6 +94,7 @@ async function installed(ai = false) {
       name,
       mode: name === "resend" ? "review" : "read",
       input: { external_id: "external" },
+      label: name === "resend" ? "Request resend" : undefined,
       reviewers: name === "resend" ? [role.id] : [],
     })),
     fields: ["plan", "detail"],
@@ -109,7 +118,10 @@ test("only mapped fields cross the MCP boundary, resources and callbacks respect
     expect((await panelCatalog(deps, actor, connectorId)).tools?.length).toBe(4);
     await expect(panelCatalog(deps, second)).rejects.toThrow();
     await expect(casePanels(deps, { ...subject, userId: outsider.userId })).rejects.toThrow();
-    expect((await casePanels(deps, subject))[0]?.tools.length).toBe(3);
+    const visible = (await casePanels(deps, subject))[0]?.tools;
+    expect(visible).toHaveLength(3);
+    expect(visible?.find((t) => t.name === "view")?.appOnly).toBeTrue();
+    expect(visible?.find((t) => t.name === "resend")).toMatchObject({ label: "Request resend", appOnly: false });
     const open = await readPanel(deps, subject, p.id, 1);
     expect(open.html).toContain("Profile");
     expect(open.input).toEqual({ external_id: "person-42" });
@@ -148,12 +160,17 @@ test("a proposed effect requires an independent reviewer and a single claim, eve
   const { f, role, subject, reviewer, request, review, deps, stats, close } = await installed();
   try {
     const preview = await review();
+    expect(preview.label).toBe("Request resend");
     expect(preview.arguments).toEqual({ external_id: "person-42" });
     const first = await decidePanel(deps, subject, { step: "request", token: preview.token });
     await expect(decidePanel(deps, subject, { step: "request", token: preview.token })).rejects.toThrow();
     await expect(request()).rejects.toThrow();
     expect((await panelActivity(deps, reviewer))[0]?.mine).toBe(false);
-    expect((await inspectDecision(deps, reviewer, first.id)).arguments).toEqual(preview.arguments);
+    expect(await inspectDecision(deps, reviewer, first.id)).toMatchObject({
+      tool: "resend",
+      label: "Request resend",
+      arguments: preview.arguments,
+    });
     await expect(decidePanel(deps, subject, { step: "approve", id: first.id })).rejects.toThrow();
     await expect(decidePanel(deps, subject, { step: "execute", id: first.id })).rejects.toThrow();
     await decidePanel(deps, reviewer, { step: "approve", id: first.id });
@@ -232,6 +249,31 @@ test("assistant proposals require scope and model visibility, omit internal note
     await f.db.update(schema.agents).set({ operatorHoldAt: new Date() }).where(eq(schema.agents.id, f.agent.id));
     await expect(ask()).rejects.toThrow();
     expect((await readPanel(deps, subject, p.id, 1)).result.data).toEqual({ plan: "Pro" });
+  } finally {
+    await close();
+  }
+});
+
+test("independent panel grants allow reviewed requests while Intercom stays read-only", async () => {
+  const { deps, subject, reviewer, request, stats, close, policy, activate } = await installed();
+  try {
+    policy.settings.writes = false;
+    for (const m of policy.settings.mappings) Object.assign(m, { panelActions: m.userId === subject.userId });
+    await activate();
+    const { id } = await request();
+    await expect(decidePanel(deps, reviewer, { step: "approve", id })).rejects.toThrow();
+    expect(stats.writes).toBe(0);
+    await decidePanel(deps, subject, { step: "cancel", id });
+    for (const m of policy.settings.mappings) Object.assign(m, { panelActions: true });
+    await activate();
+    const next = await request();
+    await decidePanel(deps, reviewer, { step: "approve", id: next.id });
+    await decidePanel(deps, subject, { step: "execute", id: next.id });
+    expect(stats.writes).toBe(1);
+    policy.settings.writes = true;
+    for (const m of policy.settings.mappings) Object.assign(m, { panelActions: false });
+    await activate();
+    await expect(request()).rejects.toThrow();
   } finally {
     await close();
   }

@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { gateway, type Operation, reject } from "./gateway";
+import { createRelay, deleteRelay, type RelayLease, relayLease } from "./relay";
 
 const idle = 5 * 60000,
   lifetime = 15 * 60000;
@@ -61,9 +62,29 @@ export class Project extends DurableObject<Env> {
     await this.ctx.storage.delete("snapshot");
     const container = this.ctx.container;
     if (container?.running) await container.destroy();
+    const lease = await this.ctx.storage.get<RelayLease>("relay");
+    if (lease) {
+      // Keep the lease across a failed API call. A later alarm can reconcile it
+      // even if the initial upload succeeded but its response was lost.
+      await this.ctx.storage.setAlarm(Date.now() + 60000);
+      await deleteRelay(this.env, lease);
+      await this.ctx.storage.delete("relay");
+    }
     await this.ctx.storage.deleteAlarm();
   }
   async alarm() {
+    if (this.executing) {
+      await this.ctx.storage.setAlarm(Date.now() + 15000);
+      return;
+    }
+    this.executing = true;
+    try {
+      await this.expire();
+    } finally {
+      this.executing = false;
+    }
+  }
+  private async expire() {
     const snapshot = await this.ctx.storage.get<Snapshot>("snapshot");
     if (snapshot && Date.now() < snapshot.idleUntil) {
       await this.ctx.storage.setAlarm(snapshot.idleUntil);
@@ -72,6 +93,7 @@ export class Project extends DurableObject<Env> {
     await this.stop();
   }
   async forward(request: Request, generation: string, revision: string) {
+    if (this.executing) return reject(409);
     const state = await this.ctx.storage.get<Snapshot>("snapshot");
     const box = this.ctx.container;
     if (
@@ -82,6 +104,7 @@ export class Project extends DurableObject<Env> {
       state.idleUntil <= Date.now()
     )
       return reject(410);
+    if (this.executing) return reject(409);
     if (state.idleUntil < Date.now() + idle - 15000 && state.idleUntil < state.expires) {
       state.idleUntil = Math.min(Date.now() + idle, state.expires);
       await this.ctx.storage.put("snapshot", state);
@@ -89,7 +112,7 @@ export class Project extends DurableObject<Env> {
     }
     return box.getTcpPort(5173).fetch(request);
   }
-  async run(p: Operation): Promise<Response> {
+  async run(p: Operation, id: string): Promise<Response> {
     if (this.executing) return reject(429);
     this.executing = true;
     let preserve = false;
@@ -138,6 +161,13 @@ export class Project extends DurableObject<Env> {
         await box.exec(argv, { ...common, stdout: "ignore" });
       }
       if (!(await ready(box, signal))) return Response.json({ code: 1, step: "dev", output: "" });
+      if (!warm) {
+        const lease = relayLease(this.env, id);
+        if (lease) {
+          await this.ctx.storage.put("relay", lease);
+          await createRelay(this.env, lease);
+        }
+      }
       const expires = warm?.expires ?? Date.now() + lifetime;
       const generation = warm?.generation ?? crypto.randomUUID();
       const next: Snapshot = {

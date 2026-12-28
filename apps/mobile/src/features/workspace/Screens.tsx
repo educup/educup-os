@@ -6,6 +6,7 @@ import {
   useIssues,
   useNotificationCount,
   useNotifications,
+  useOverview,
   useRecents,
   useRoutines,
   useWorkingRuns,
@@ -35,7 +36,8 @@ const go = (d: Destination) => router.navigate(destinations[d]);
 const pages: Destination[] = ["tasks", "missions", "calendar", "drive", "wiki", "dashboards"];
 export function MoreScreen() {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, orgId } = useOrg();
+  const support = useOverview(orgId).data?.support || can(org, "manage_connectors");
   const apps = useAuthConfig().data?.workspaceApps;
   return (
     <LargeTitleScreen grouped title={t("mobile.workspace.more")} {...useTabHeader()}>
@@ -44,9 +46,7 @@ export function MoreScreen() {
           <GroupedRow key={k} label={t(`mobile.workspace.${k}`)} chevron onPress={() => go(k)} />
         ))}
         {apps && <GroupedRow label={appsTitle} chevron onPress={() => router.navigate("/apps")} />}
-        {can(org, "read") && (
-          <GroupedRow label={t("supportInbox.title")} chevron onPress={() => router.navigate("/support")} />
-        )}
+        {support && <GroupedRow label={t("supportInbox.title")} chevron onPress={() => router.navigate("/support")} />}
         <GroupedRow label={t("mobile.workspace.store")} chevron onPress={() => go("store")} />
         <GroupedRow label={t("mobile.workspace.settings")} chevron onPress={() => go("settings")} />
       </WorkspaceGroup>

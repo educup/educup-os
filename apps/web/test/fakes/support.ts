@@ -5,6 +5,7 @@ import {
   type Frame,
   grants,
   type Intent,
+  type Part,
   type Placement,
   type Row,
   type Setup,
@@ -100,6 +101,14 @@ function row(id: string, title: string): Row {
 export function sampleSupport(api: ApiClient) {
   const rows = [row(caseId, shipment), row("300", "Reset my progress")];
   const account = sampleAccount();
+  const parts: Part[] = [];
+  const contact = {
+    name: "Jas Student",
+    externalId: "99",
+    tags: [],
+    email: undefined as string | undefined,
+    external: undefined as string | undefined,
+  };
   const accounts = [account, sampleAccount(inbox2)];
   const work: Work = { own: [], chat: [], before: null };
   const calls: { connection: string; path: string; json: unknown }[] = [];
@@ -153,7 +162,19 @@ export function sampleSupport(api: ApiClient) {
       case "history":
         return as([]);
       case "queue":
-        return as({ items: structuredClone(data), next: null, asOf: account.lastSuccess, stale: false });
+        return as({
+          items: structuredClone(data),
+          counts: {
+            all: data.length,
+            unassigned: data.filter((x) => !x.admin).length,
+            mine: data.filter((x) => x.admin === "6").length,
+            unanswered: data.filter((x) => x.waiting).length,
+            tickets: 0,
+          },
+          next: null,
+          asOf: account.lastSuccess,
+          stale: false,
+        });
       case "current":
         return as({ externalId: r.externalId, version: r.version });
       case "detail": {
@@ -168,24 +189,27 @@ export function sampleSupport(api: ApiClient) {
         };
         return as({
           details,
-          count: 1,
+          count: id === caseId && parts.length ? parts.length : 1,
           next: null,
-          parts: [
-            {
-              id: "p1",
-              at: now,
-              changed: now,
-              redacted: false,
-              type: "comment",
-              role: "user",
-              authorId: "99",
-              author: r.customer,
-              body: connection === inbox2 ? "Play the next song" : r.preview,
-              ai: false,
-              translations: {},
-              attachments: [],
-            },
-          ],
+          parts:
+            id === caseId && parts.length
+              ? parts
+              : [
+                  {
+                    id: "p1",
+                    at: now,
+                    changed: now,
+                    redacted: false,
+                    type: "comment",
+                    role: "user",
+                    authorId: "99",
+                    author: r.customer,
+                    body: connection === inbox2 ? "Play the next song" : r.preview,
+                    ai: false,
+                    translations: {},
+                    attachments: [],
+                  },
+                ],
         });
       }
       case "work": {
@@ -223,7 +247,7 @@ export function sampleSupport(api: ApiClient) {
         return as({ state: "ready", value: [{ id: "4", name: "Greeting", body: "Thank you for asking!" }] });
       case "contact":
         return as({
-          card: { state: "ready", value: { name: "Jas Student", externalId: "99", tags: [] } },
+          card: { state: "ready", value: contact },
           segments: null,
           notes: null,
         });
@@ -241,17 +265,22 @@ export function sampleSupport(api: ApiClient) {
         });
       case "review": {
         const value = json as Intent;
-        if (value.externalId === "300") throw Error("Changed");
+        const current = data.find((i) => i.externalId === value.externalId);
+        const inbox = accounts.find((a) => a.connectionId === connection);
+        if (!current || !inbox || value.externalId === "300") throw Error("Changed");
+        const kind = value.action.kind;
+        const audience =
+          kind === "reply" || kind === "outbound" ? "customer" : kind === "note" ? "intercom" : "workflow";
         return as({
           ...value,
-          workspace: "School",
-          sender: "Mira",
-          senderId: "6",
-          shared: false,
-          contacts: ["Jas"],
-          title: shipment,
-          channel: "chat",
-          audience: value.action.kind === "reply" ? "customer" : value.action.kind === "note" ? "intercom" : "workflow",
+          workspace: inbox.label,
+          sender: inbox.sender,
+          senderId: operator.id,
+          shared: inbox.shared,
+          contacts: audience === "customer" && current.customer ? [current.customer] : [],
+          title: current.title,
+          channel: current.channel,
+          audience,
           confirmation: "approval",
         });
       }
@@ -281,7 +310,10 @@ export function sampleSupport(api: ApiClient) {
   return {
     calls,
     rows,
+    parts,
+    contact,
     panel(load: NonNullable<typeof renderPanel>) {
+      for (const inbox of accounts) inbox.panels.push("sample");
       panels.push({
         id: "sample",
         name: "Receipts",

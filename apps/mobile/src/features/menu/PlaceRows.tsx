@@ -1,9 +1,16 @@
-import { useArchivedChannels, useAuthConfig, useIssues, useOverview } from "@agenteschat/client";
+import {
+  useArchivedChannels,
+  useAuthConfig,
+  useIssues,
+  useOverview,
+  useSidebarItems,
+  useSidebarToolOrder,
+} from "@agenteschat/client";
 import { can } from "@agenteschat/client/lib/permissions";
 import { appsTitle } from "@agenteschat/client/lib/studio-link";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { Href } from "expo-router";
-import { type ReactNode, useEffect, useMemo } from "react";
+import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, View } from "react-native";
 import Animated, { Keyframe, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -15,7 +22,7 @@ import { openIssuesWithMe } from "../me/logic";
 import { useMeId } from "../shared/hooks";
 import { UnreadDot } from "../shared/parts";
 import { useTasksUnreadMarks, useThreadMarks } from "../shared/queries";
-import { type MenuPlace, menuPlaces, PLACES } from "./logic";
+import { type DrawerPlace, drawerPlaces, type MenuPlace, PLACES } from "./logic";
 import { END_ICON, EndWords, Lagged, MenuRow, PlaceIcon, type Way } from "./rows";
 
 /** "More" unfolded, folded, or on its way back: its rows fade while the list comes up, then leave. */
@@ -29,9 +36,6 @@ const UNFOLDS = new Keyframe({
   0: { opacity: 0, transform: [{ translateY: -10 }] },
   100: { opacity: 1, transform: [{ translateY: 0 }], easing: motion.easeOut },
 });
-
-/** Nothing left out: the places in sight are always there, whatever the workspace holds. */
-const NONE: ReadonlySet<MenuPlace> = new Set();
 
 /**
  * The places of the workspace you are in, the most opened first, with what each holds now in quiet words; the rest unfold
@@ -57,39 +61,31 @@ export function PlaceRows({
   onMoreLayout: (e: LayoutChangeEvent) => void;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const apps = useAuthConfig().data?.workspaceApps;
-  const { first } = menuPlaces({ personal: isPersonal(org), gone: NONE });
-  const row = (place: MenuPlace) => (
+  const { org, orgId } = useOrg();
+  const personal = isPersonal(org);
+  const overview = useOverview(orgId).data;
+  const { first, more } = drawerPlaces({
+    personal,
+    support: !!overview?.support || can(org, "manage_connectors"),
+    apps: !!useAuthConfig().data?.workspaceApps,
+    items: useSidebarItems(orgId).data,
+    order: useSidebarToolOrder(orgId, personal),
+  });
+  const row = (place: DrawerPlace) => (
     <MenuRow
       look="place"
-      lead={<PlaceIcon name={PLACES[place].icon} />}
-      label={t(PLACES[place].label)}
-      end={live ? <PlaceEnd place={place} /> : null}
+      lead={<PlaceIcon name={place === "apps" ? "apps" : PLACES[place].icon} />}
+      label={place === "apps" ? appsTitle : t(PLACES[place].label)}
+      end={live && place !== "apps" ? <PlaceEnd place={place} /> : null}
       onPress={() => {
         haptics.light();
         close();
-        router.push(PLACES[place].href as Href);
+        router.push((place === "apps" ? "/apps" : PLACES[place].href) as Href);
       }}
     />
   );
   return (
     <View>
-      {apps && (
-        <Lagged key="studio" x={x} width={width} lag={lag}>
-          <MenuRow
-            look="place"
-            lead={<PlaceIcon name="apps" />}
-            label={appsTitle}
-            end={null}
-            onPress={() => {
-              haptics.light();
-              close();
-              router.push("/apps" as Href);
-            }}
-          />
-        </Lagged>
-      )}
       {first.map((place, i) => (
         <Lagged key={place} x={x} width={width} lag={lag + i}>
           {row(place)}
@@ -107,7 +103,13 @@ export function PlaceRows({
       </Lagged>
       {unfold === "closed" ? null : (
         <Lagged x={x} width={width} lag={lag + first.length + 1}>
-          <MoreRows leaving={unfold === "closing"} onLayout={onMoreLayout} row={row} />
+          <MoreRows
+            code={!!overview?.code}
+            places={more}
+            leaving={unfold === "closing"}
+            onLayout={onMoreLayout}
+            row={row}
+          />
         </Lagged>
       )}
       {live ? <MoreAhead /> : null}
@@ -117,29 +119,25 @@ export function PlaceRows({
 
 /** The places under "More", without the ones there is nothing in for this person (no archived channel, no code). */
 function MoreRows({
+  code,
+  places,
   leaving,
   onLayout,
   row,
 }: {
   leaving: boolean;
   onLayout: (e: LayoutChangeEvent) => void;
-  row: (place: MenuPlace) => ReactNode;
+  code: boolean;
+  places: readonly DrawerPlace[];
+  row: (place: DrawerPlace) => ReactNode;
 }) {
   const { reducedMotion } = useTheme();
   const { org, orgId } = useOrg();
   const reads = can(org, "read");
-  const code = Boolean(useOverview(orgId).data?.code);
   const archived = (useArchivedChannels(orgId).data?.length ?? 0) > 0;
-  const more = useMemo(() => {
-    const gone = new Set<MenuPlace>();
-    if (!reads) {
-      gone.add("skills");
-      gone.add("support");
-    }
-    if (!code) gone.add("code");
-    if (!archived) gone.add("archived");
-    return menuPlaces({ personal: isPersonal(org), gone }).more;
-  }, [org, reads, code, archived]);
+  const more = places.filter(
+    (place) => (place !== "skills" || reads) && (place !== "code" || code) && (place !== "archived" || archived),
+  );
   const shown = useSharedValue(1);
   useEffect(() => {
     shown.set(withTiming(leaving ? 0 : 1, { duration: FADE_MS }));
@@ -162,7 +160,6 @@ function MoreRows({
 /** What decides which places "More" has, read ahead in a leaf that draws nothing: unfolded, it has them at once. */
 function MoreAhead() {
   const { orgId } = useOrg();
-  useOverview(orgId);
   useArchivedChannels(orgId);
   return null;
 }

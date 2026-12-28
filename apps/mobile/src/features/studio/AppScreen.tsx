@@ -8,6 +8,7 @@ import {
   type Filter,
   filters,
   panelsFor,
+  publicationProgress,
   type RecordApp,
   useJob,
   useStudio,
@@ -230,6 +231,7 @@ function Manage(base: Base & { catalog: Catalog; item: RecordApp }) {
     select: (view, options) => navigate({ app: appId, draft: address.draft, view, ...options }),
   };
   const { select } = props;
+  const step = !address.draft || draft ? publicationProgress(app, c.userId, draft) : undefined;
   const missing = !!address.draft && !draft && ["preview", "code", "changes"].includes(view);
   return (
     <Stack>
@@ -237,10 +239,17 @@ function Manage(base: Base & { catalog: Catalog; item: RecordApp }) {
       <Hint>
         {join(
           l(app.audience),
-          draft ? draft.title : l(app.releaseId ? "production" : "notPublished"),
+          draft?.title,
+          step ? l(step.stage) : l(app.releaseId ? "production" : "notPublished"),
           short(draft?.head ?? app.head),
         )}
       </Hint>
+      {step && "target" in step && (
+        <>
+          {step.hint && <Hint>{l(step.hint)}</Hint>}
+          {view !== step.target && <Button variant="text" label={l(step.label)} onPress={() => select(step.target)} />}
+        </>
+      )}
       <Choice title={l("manageApp")} items={available} value={view} change={(v) => select(v)} />
       {missing ? (
         rows.isPending ? (

@@ -261,7 +261,7 @@ export async function updateDraft(
     .returning();
   if (!saved) throw new ConflictError("Draft changed", "draft_conflict");
   if (!live) await invalidatePreview(tx, d);
-  // Only update an already-running, zero-cost preview. A cold start or a changed dependency recipe
+  // Refresh only inside an existing lease. A cold start or a changed dependency recipe
   // requires an explicit open. Superseded checkpoints must never restore older files over newer work.
   else if (d.runtime.live === true) {
     const warm = d.runtime.generation;

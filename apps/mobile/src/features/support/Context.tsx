@@ -2,6 +2,7 @@ import { type Destination, destinations, escalation, refs } from "@agenteschat/c
 import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk";
 import { type Decisions, useDecisions, useFrame, useSupportAnswer } from "@agenteschat/client/lib/support-panels";
 import type { Contact, Escalation, Links, Placement, Receipt } from "@agenteschat/client/lib/support-types";
+import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Fragment, useState } from "react";
 import { Button, SkeletonList } from "@/ui";
 import {
@@ -32,8 +33,9 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
         {join(
           account.admins.find((a) => a.id === data.admin)?.name ?? l("unassigned"),
           account.teams.find((t) => "team:" + t.id === data.team)?.name,
-          data.slaName,
-          data.slaDueAt && time(data.slaDueAt),
+          data.slaName && l("slaPolicy") + " · " + data.slaName,
+          data.sla && l("slaState") + " · " + slaStatus(l, data.sla),
+          data.slaDueAt && l("sla") + " · " + time(data.slaDueAt),
         )}
       </Body>
       <Body>{data.tags.map((t) => t.name).join(", ")}</Body>
@@ -228,7 +230,7 @@ function Panels({ item }: { item: OpenCase }) {
           key={r.id}
           disabled={busy}
           variant="secondary"
-          label={join(r.name, r.tool, label(r.state), time(r.expiresAt))}
+          label={join(r.name, r.label ?? r.tool, label(r.state), time(r.expiresAt))}
           onPress={() => void run(() => control.open(r))}
         />
       ))}
@@ -239,6 +241,7 @@ function Panels({ item }: { item: OpenCase }) {
             {join(
               current.name,
               current.value.destination,
+              current.value.label ?? "",
               current.value.tool,
               current.value.operatorId ?? item.queue.userId,
               current.value.assistantId,
@@ -296,13 +299,15 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
                     <Button
                       variant="secondary"
                       disabled={host.busy}
-                      label={join(l("review"), t.name)}
+                      label={t.label ?? join(l("review"), t.name)}
                       onPress={() => void host.run(() => control.review(p, t.name))}
                     />
-                    {item.queue.account.assistant && item.queue.account.policy?.grants.includes("assist") ? (
+                    {!t.appOnly &&
+                    item.queue.account.assistant &&
+                    item.queue.account.policy?.grants.includes("assist") ? (
                       <Button
                         variant="text"
-                        label={join(l("suggest"), t.name)}
+                        label={join(l("suggest"), t.label ?? t.name)}
                         onPress={() => {
                           agent.cancel();
                           choose(t.name);

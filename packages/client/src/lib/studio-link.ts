@@ -22,6 +22,7 @@ export type Address = {
   path?: string;
   filter?: Filter;
   standalone?: string;
+  settings?: "workspace";
 };
 const uuid = (v: unknown) =>
   typeof v === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v) ? v : undefined;
@@ -30,6 +31,7 @@ export function parseAppAddress(input: Values): Address {
   const { app, draft, path, filter, view, standalone } = input;
   return {
     app: uuid(app),
+    ...(input.settings === "workspace" && !uuid(app) ? { settings: "workspace" as const } : {}),
     draft: uuid(draft),
     filter: choice(filter, [...filters, "pinned"] as const),
     view: choice(view, [...panels, "run"] as const),

@@ -2545,6 +2545,14 @@
     "howTo": "Zo installeer je hem",
     "phone": "Telefoon",
     "phoneText": "Meldingen op zak, om overal te antwoorden.",
+    "notes": "Versie-informatie",
+    "highlights": {
+      "apps": "Bekijk een voorbeeld van een app, controleer de kosten en volg de interne publicatie.",
+      "support": "Filter Intercom-gesprekken, bekijk tickets en bewerk voorgestelde antwoorden.",
+      "navigation": "Ondersteuning en Apps staan naast je inbox. Je kunt ze in de zijbalk verplaatsen of verbergen.",
+      "serverVersion": "Serverversie",
+      "desktopNotes": "Versie-informatie voor de desktopapp · {{version}}"
+    },
     "testFlight": "TestFlight",
     "googlePlay": "Google Play"
   },
