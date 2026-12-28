@@ -44,9 +44,7 @@ export function AboutSection() {
           <ul className="about-highlights">
             <li>{t("appsDownload.highlights.apps")}</li>
             <li>{t("appsDownload.highlights.support")}</li>
-            <li>{t("appsDownload.highlights.projects")}</li>
-            <li>{t("appsDownload.highlights.sources")}</li>
-            <li>{t("appsDownload.highlights.computer")}</li>
+            <li>{t("appsDownload.highlights.navigation")}</li>
           </ul>
         </Disclosure>
       </Card>
