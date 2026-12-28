@@ -1,6 +1,6 @@
 import { and, asc, type Database, desc, eq, gt, gte, schema, sql } from "@agenteschat/db";
 import { z } from "zod";
-import { assist, assistantFor } from "./assistant";
+import { assist, assistantFor, verifyDraft } from "./assistant";
 import { missing, parse, type SupportDeps, scoped, type Target, work } from "./policy";
 import { committed } from "./projection";
 
@@ -8,8 +8,26 @@ const usage = schema.supportDraftUsage;
 const monthly = 5_000_000_000;
 const daily = 60;
 const reservation = 25_000_000;
-const queued = z.object({ revision: z.number().int(), version: z.number().int(), inbound: z.number().int() });
-const ready = queued.extend({ state: z.literal("ready"), agentId: z.uuid(), text: z.string().min(1).max(25000) });
+const target = z.strictObject({
+  state: z.literal("queued"),
+  revision: z.number().int(),
+  version: z.number().int(),
+});
+const queued = target.extend({ inbound: z.number().int() });
+const reply = z.strictObject({
+  inbound: z.number().int(),
+  agentId: z.uuid(),
+  text: z.string().min(1).max(25000),
+});
+// Keep inbound inside the paid answer. Even a worker from before revalidation
+// cannot treat it as a fresh generation request during a rollback.
+const check = target.extend({ candidate: reply.extend({ fingerprint: z.hash("sha256") }) });
+const pending = z.union([queued, check]);
+const ready = check.extend({ state: z.literal("ready") });
+const legacy = target.extend({ state: z.literal("ready"), ...reply.shape });
+const visible = z
+  .union([ready, legacy])
+  .transform((r) => ("candidate" in r ? { ...r.candidate, revision: r.revision } : r));
 
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
@@ -71,62 +89,100 @@ export async function runSupportDraft(deps: SupportDeps) {
       .limit(1)
       .for("update", { skipLocked: true });
     if (!row) return null;
+    const context = pending.safeParse(row.data);
+    if (
+      !context.success ||
+      row.key !== String("candidate" in context.data ? context.data.candidate.inbound : context.data.inbound)
+    ) {
+      await tx
+        .update(work)
+        .set({ data: { state: "skipped" }, updatedAt: new Date() })
+        .where(match(row));
+      return null;
+    }
     // The row lock protects the claim. A timestamp round trip through Date loses PostgreSQL
     // microseconds, and a later installation can reuse this message's key while the model runs.
     const claim = crypto.randomUUID();
+    const { revision, version } = context.data;
     const [started] = await tx
       .update(work)
-      .set({ data: { state: "started", claim }, updatedAt: new Date() })
+      .set({ data: { state: "started", claim, revision, version }, updatedAt: new Date() })
       .where(match(row))
       .returning({ key: work.key });
-    return started ? { ...row, claim } : null;
+    return started ? { ...row, claim, context: context.data } : null;
   });
   if (!job) return false;
-  const { orgId, connectionId, userId, externalId } = job;
+  const { orgId, connectionId, userId, externalId, context } = job;
+  const s = { orgId, connectionId, userId, externalId, version: context.version };
+  const claimed = and(
+    match(job),
+    sql`${work.data}->>'state'='started'`,
+    sql`${work.data}->>'claim'=${job.claim}`,
+    sql`${work.expiresAt}>now()`,
+  );
+  const version = sql<number>`(${work.data}->>'version')::int`;
   let day: string | null | undefined;
-  const finish = async (data: unknown) =>
-    deps.db
-      .update(work)
-      .set({ data, updatedAt: new Date() })
-      .where(
-        and(
-          match(job),
-          sql`${work.data}->>'state'='started'`,
-          sql`${work.data}->>'claim'=${job.claim}`,
-          gt(work.expiresAt, new Date()),
-        ),
-      )
-      .returning({ key: work.key });
+  const finish = (answer?: z.infer<typeof ready>) =>
+    deps.db.transaction(async (tx) => {
+      const [current] = await tx.select({ version }).from(work).where(claimed).for("update");
+      if (!current) return false;
+      // A projection can advance this exact message while the provider or model is in flight.
+      // Only retry an unpaid read or recheck a completed answer. Never replay an uncertain charge.
+      const changed = current.version !== context.version;
+      const data =
+        changed && (answer || day === undefined)
+          ? { ...(answer ?? context), state: "queued", version: current.version }
+          : (answer ?? { state: day === null ? "limit" : day ? "failed" : "skipped" });
+      await tx.update(work).set({ data, updatedAt: new Date() }).where(claimed);
+      return data.state === "ready";
+    });
+  const signal = AbortSignal.timeout(60_000);
   try {
-    const context = parse(queued, job.data);
-    const s = { orgId, connectionId, userId, externalId, version: context.version };
-    const answer = await assist(
-      deps,
-      s,
-      { task: "draft", language: "Match the language of the latest customer message", shareContext: true },
-      AbortSignal.timeout(60_000),
-      {
-        ...context,
-        nanoUsd: reservation,
-        reserve: async () => {
-          day = await reserve(deps.db, orgId);
-          if (!day) throw missing();
+    let output: z.infer<typeof ready>;
+    if ("candidate" in context) {
+      await verifyDraft(deps, s, { ...context.candidate, revision: context.revision }, signal);
+      output = { ...context, state: "ready" };
+    } else {
+      const { revision, version: originalVersion, inbound } = context;
+      let fingerprint: string | undefined;
+      const answer = await assist(
+        deps,
+        s,
+        { task: "draft", language: "Match the language of the latest customer message", shareContext: true },
+        signal,
+        {
+          ...context,
+          nanoUsd: reservation,
+          reserve: async (digest) => {
+            fingerprint = digest;
+            day = await reserve(deps.db, orgId);
+            if (!day) throw missing();
+          },
+          currentVersion: async () => {
+            const [current] = await deps.db.select({ version }).from(work).where(claimed);
+            if (!current) throw missing();
+            return current.version;
+          },
+          settle: async (cost) => {
+            if (!day || !Number.isSafeInteger(cost) || cost < 0) return;
+            await deps.db
+              .update(usage)
+              .set({ nanoUsd: sql`${usage.nanoUsd}-${reservation}+${cost}` })
+              .where(and(eq(usage.orgId, orgId), eq(usage.day, day)));
+          },
         },
-        settle: async (cost) => {
-          if (!day || !Number.isSafeInteger(cost) || cost < 0) return;
-          await deps.db
-            .update(usage)
-            .set({ nanoUsd: sql`${usage.nanoUsd}-${reservation}+${cost}` })
-            .where(and(eq(usage.orgId, orgId), eq(usage.day, day)));
-        },
-      },
-    );
-    const data = parse(ready, { ...context, state: "ready", agentId: answer.agentId, text: answer.text });
-    const [saved] = await finish(data);
-    if (saved) await committed(deps, s, [], "support.work.changed");
+      );
+      output = parse(ready, {
+        state: "ready",
+        revision,
+        version: originalVersion,
+        candidate: { inbound, agentId: answer.agentId, text: answer.text, fingerprint },
+      });
+    }
+    if (await finish(output)) await committed(deps, s, [], "support.work.changed");
   } catch {
     // Do not store connector errors, partial responses or customer content in failure records.
-    await finish({ state: day === null ? "limit" : day ? "failed" : "skipped" });
+    await finish();
   }
   return true;
 }
@@ -148,7 +204,7 @@ export async function suggestionFor(deps: SupportDeps, s: Target, owner: string)
     .orderBy(desc(work.updatedAt))
     .limit(1);
   if (!row) return null;
-  const output = ready.safeParse(row.data);
+  const output = visible.safeParse(row.data);
   if (!output.success) return null;
   const agent = await assistantFor(deps, s).catch(() => null);
   if (

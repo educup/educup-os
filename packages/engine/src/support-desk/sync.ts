@@ -335,10 +335,13 @@ export async function health(deps: SupportDeps, s: Actor) {
   const budget = await draftBudget(deps.db, s.orgId);
   const [drafts] = await deps.db
     .select({
-      ready: sql<number>`count(*) filter (where ${work.data}->>'state'='ready')::int`,
+      ready: sql<number>`count(*) filter (where ${work.data}->>'state'='ready'
+        and ${work.data}->>'revision'=${String(entry.revision)}
+        and ${work.data}->>'version'=${cases.version}::text)::int`,
       failed: sql<number>`count(*) filter (where ${work.data}->>'state'='failed')::int`,
     })
     .from(work)
+    .leftJoin(cases, and(scoped(cases, s), eq(cases.externalId, work.externalId)))
     .where(and(scoped(work, s), eq(work.kind, "suggestion"), sql`${work.expiresAt}>now()`));
   return {
     drafts: { ...budget, ready: drafts?.ready ?? 0, failed: drafts?.failed ?? 0 },

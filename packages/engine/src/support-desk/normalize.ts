@@ -142,6 +142,20 @@ export function subject(kind: Exclude<Kind, "contact">, value: unknown) {
   return record;
 }
 export type Subject = ReturnType<typeof subject>;
+export function draftInbound(item: Subject) {
+  const customer = (role: string) => ["user", "contact", "lead"].includes(role);
+  if (item.ticket) {
+    if (item.ticket.category !== "Customer" || !item.ticket.shared || ["resolved", "closed"].includes(item.state))
+      return null;
+    const last = item.ticket.parts
+      .filter((p) => !p.redacted && p.body && ["comment", "reply", "message"].includes(p.type))
+      .at(-1);
+    return last?.at && customer(last.role) && (!item.lastAdmin || item.lastAdmin < last.at) ? last.at : null;
+  }
+  if (item.state !== "open") return null;
+  const inbound = item.lastContact ?? (item.initial && customer(item.initial.role) ? item.created : null);
+  return inbound && (!item.lastAdmin || item.lastAdmin < inbound) ? inbound : null;
+}
 export function contact(raw: unknown, settings: Settings) {
   const v = object(raw);
   const see = (field: Settings["fields"][number]) => settings.fields.includes(field);

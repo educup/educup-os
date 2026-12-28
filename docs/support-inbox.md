@@ -67,6 +67,8 @@ Run each test file from its package with Bun. The engine suite includes `test/su
 
 ## Automatic reply suggestions
 
+After a case changes, the inbox hides the suggestion while the worker checks the current messages and permissions. A tag change can keep the same suggestion without another model call. A changed message, participant, assignment or policy can invalidate it. The ready count includes only suggestions for current case and policy versions. If verification fails, draft manually.
+
 In the support access settings, choose an internal workspace assistant, give yourself assistant access for the relevant queues and turn on suggestions for new messages. Preview the policy before applying. Each change renews consent under the current manager's own support identity. Disable the option to stop dispatch and clear the existing suggestions. For operators, grant assistant access only to people allowed to see those queues and use that agent. They can inspect suggestions while provider writes are off.
 
 Only new customer-visible messages in open conversations or shared customer tickets qualify after the initial import. The model sees public messages, including prior public replies. The job skips private notes, team chat, attachments, local drafts, contact properties, panels and tools. Only enable it if that processing is permitted for the workspace. The proposed reply expires within a day. An operator must check the text and select **Replace the reply draft** before using it. Sending still requires review and explicit confirmation.
