@@ -5,7 +5,7 @@ import { loadI18n } from "@/i18n";
 import { PublicDriveListing } from "@/public-drive/PublicDrive";
 import { PublicHome, ReportForm, ReportSent } from "@/public-drive/PublicPages";
 
-const file = { key: "example", name: "Schedule.txt", preview: false, media: null };
+const file = { key: "example", size: 1200, path: [], name: "Schedule.txt", preview: false, media: null };
 const meta = {
   title: "Web/Files/Public Drive",
   parameters: {
@@ -31,17 +31,25 @@ const files = ["Summer reel.mp4", "Production calendar.xlsx", "Color palette.png
 }));
 const story = (available: boolean, expiresAt: string | null = "2030-04-05T15:00:00.000Z") =>
   page(
-    <PublicDriveListing code="example" data={available ? { single: false, files, expiresAt } : null} server={server} />,
+    <PublicDriveListing
+      api="/api/public-drive/example"
+      code="example"
+      data={available ? { single: false, files, expiresAt } : null}
+      server={server}
+    />,
   );
 
 export const SharedFiles = story(true);
 export const UntilRevoked = story(true, null);
-export const Loading = page(<PublicDriveListing code="example" data={undefined} server={server} />);
+export const Loading = page(
+  <PublicDriveListing api="/api/public-drive/example" code="example" data={undefined} server={server} />,
+);
 export const Unavailable = story(false);
 /** On a server where nobody reads reports, under a registered host's own long name. */
 export const WithoutReport = {
   ...page(
     <PublicDriveListing
+      api="/api/public-drive/example"
       code="example"
       data={{ single: true, files: [{ ...file, title: "Production schedule" }], expiresAt: null }}
       server={{ product: "Northwind International Logistics Workspace", report: false }}

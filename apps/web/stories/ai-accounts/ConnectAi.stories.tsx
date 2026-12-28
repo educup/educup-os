@@ -1,6 +1,6 @@
 import type { AgentProposalCard, ApiClient, Message } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 import { type FakeState, fakeMachinesOf, LODI_ID, meWithRole, withRightHand } from "../../test/fake-api";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
 import { onPage, press } from "../plays";
