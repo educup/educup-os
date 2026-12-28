@@ -61,7 +61,6 @@ export async function runSupportDraft(deps: SupportDeps) {
       eq(work.externalId, w.externalId),
       eq(work.kind, "suggestion"),
       eq(work.key, w.key),
-      eq(work.createdAt, w.createdAt),
     );
   const job = await deps.db.transaction(async (tx) => {
     const [row] = await tx
@@ -72,11 +71,15 @@ export async function runSupportDraft(deps: SupportDeps) {
       .limit(1)
       .for("update", { skipLocked: true });
     if (!row) return null;
-    await tx
+    // The row lock protects the claim. A timestamp round trip through Date loses PostgreSQL
+    // microseconds, and a later installation can reuse this message's key while the model runs.
+    const claim = crypto.randomUUID();
+    const [started] = await tx
       .update(work)
-      .set({ data: { state: "started" }, updatedAt: new Date() })
-      .where(match(row));
-    return row;
+      .set({ data: { state: "started", claim }, updatedAt: new Date() })
+      .where(match(row))
+      .returning({ key: work.key });
+    return started ? { ...row, claim } : null;
   });
   if (!job) return false;
   const { orgId, connectionId, userId, externalId } = job;
@@ -85,7 +88,15 @@ export async function runSupportDraft(deps: SupportDeps) {
     deps.db
       .update(work)
       .set({ data, updatedAt: new Date() })
-      .where(and(match(job), sql`${work.data}->>'state'='started'`, gt(work.expiresAt, new Date())));
+      .where(
+        and(
+          match(job),
+          sql`${work.data}->>'state'='started'`,
+          sql`${work.data}->>'claim'=${job.claim}`,
+          gt(work.expiresAt, new Date()),
+        ),
+      )
+      .returning({ key: work.key });
   try {
     const context = parse(queued, job.data);
     const s = { orgId, connectionId, userId, externalId, version: context.version };
@@ -111,8 +122,8 @@ export async function runSupportDraft(deps: SupportDeps) {
       },
     );
     const data = parse(ready, { ...context, state: "ready", agentId: answer.agentId, text: answer.text });
-    await finish(data);
-    await committed(deps, s, [], "support.work.changed");
+    const [saved] = await finish(data);
+    if (saved) await committed(deps, s, [], "support.work.changed");
   } catch {
     // Do not store connector errors, partial responses or customer content in failure records.
     await finish({ state: day === null ? "limit" : day ? "failed" : "skipped" });
