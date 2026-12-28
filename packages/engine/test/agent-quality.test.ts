@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { and, eq, schema } from "@agenteschat/db";
+import { and, eq, schema, sql, tracingLogger } from "@agenteschat/db";
+import type { PGlite } from "@electric-sql/pglite";
 import {
   AGENT_QUALITY_JOB,
   actOnTeamWeek,
@@ -189,5 +190,70 @@ describe("the weekly pass", () => {
     expect(perf.week).toMatchObject({ runs: 5, redoAsks: 4 });
     expect(perf.usual.redo).toBe(1);
     expect(perf.flag?.measure).toBe("redo");
+  });
+
+  test("only a person's words right after the agent's, in the same thread, are read as an ask to redo", async () => {
+    f = await setup();
+    const fx = f;
+    const end = new Date();
+    const at = new Date(end.getTime() - DAY);
+    await exchange(fx, at, "Try again, please");
+    let minute = 2;
+    const say = (body: string, who: "agent" | "person", threadId: string | null = null) =>
+      insertMessage(fx.db, {
+        orgId: fx.org.id,
+        channelId: fx.general.id,
+        threadId,
+        author:
+          who === "agent"
+            ? { type: "agent", agentId: fx.agent.id, runId: null, hop: 1, stretchId: null }
+            : { type: "person", userId: fx.owner.id },
+        body,
+        createdAt: new Date(at.getTime() + minute++ * 60_000),
+      });
+    // After a person's own words, not the agent's.
+    const root = await say("Try again tomorrow, I mean the shop", "person");
+    // In a thread the one before is the thread's: the agent's in the channel meanwhile doesn't count.
+    await say("On it", "person", root.id);
+    await say("Here is another post.", "agent");
+    await say("Start over", "person", root.id);
+    // The thread's own does, whatever was said in the channel since.
+    await say("Here is the thread's post.", "agent", root.id);
+    await say("Thanks", "person");
+    await say("Redo it", "person", root.id);
+    // One deleted since is nobody's last word.
+    const gone = await say("Never mind", "person", root.id);
+    await fx.db.update(schema.messages).set({ deletedAt: end }).where(eq(schema.messages.id, gone.id));
+    expect((await agentPerformance(fx.db, fx.org.id, fx.agent.id, end)).week.redoAsks).toBe(2);
+  });
+
+  test("the words of messages that don't follow the agent's are never searched", async () => {
+    f = await setup();
+    const at = new Date(Date.now() - DAY);
+    await exchange(f, at, "Try again, please");
+    const db = f.db;
+    await db.execute(sql`insert into messages (id, org_id, channel_id, author_type, author_user_id, body, created_at)
+      select gen_random_uuid(), ${f.org.id}, ${f.general.id}, 'person', ${f.owner.id}, 'nothing of the kind ' || n,
+        ${at.toISOString()}::timestamptz + interval '1 hour' + n * interval '1 second' from generate_series(1, 300) n`);
+    await db.execute(sql`analyze messages`);
+    const seen: { query: string; params: unknown[] }[] = [];
+    const logger = tracingLogger as unknown as { logQuery: (query: string, params: unknown[]) => void };
+    const log = logger.logQuery;
+    logger.logQuery = (query, params) => void seen.push({ query, params });
+    try {
+      await agentPerformance(db, f.org.id, f.agent.id);
+    } finally {
+      logger.logQuery = log;
+    }
+    const redo = seen.find((s) => s.query.includes("~*"));
+    const { rows } = await (db as unknown as { $client: PGlite }).$client.query<{ "QUERY PLAN": string }>(
+      `explain (analyze, costs off, timing off) ${redo?.query}`,
+      redo?.params as unknown[],
+    );
+    const plan = rows.map((r) => r["QUERY PLAN"]);
+    // Rows the expression turned down: none, as only the one message after the agent's gets to it.
+    const read = plan.findIndex((l) => l.includes("~*"));
+    expect(read).toBeGreaterThan(-1);
+    expect(plan.slice(read + 1, read + 2).join()).not.toMatch(/Rows Removed by Filter: \d{2,}/);
   });
 });

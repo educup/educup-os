@@ -179,17 +179,19 @@ export async function qualityWeeks(
         order by e.created_at desc limit 1) e
       where i.org_id = ${orgId} and i.status = 'done' and i.updated_at >= ${from}
       group by 1`),
-    // A person's message whose message before it, in the same conversation and thread, is this agent's.
-    db.execute(sql`select ${week(sql`m.created_at`)} as w, count(*) as n from messages m
-      cross join lateral (select p.author_agent_id from messages p
-        where p.org_id = m.org_id and p.channel_id = m.channel_id and p.thread_id is not distinct from m.thread_id
-          and p.deleted_at is null and p.created_at < m.created_at and p.created_at >= ${from}
-        order by p.created_at desc limit 1) prev
-      where m.org_id = ${orgId} and m.author_type = 'person' and m.deleted_at is null
-        and m.created_at >= ${from} and m.created_at < ${to}
-        and m.channel_id in (select r.channel_id from agent_runs r where r.org_id = ${orgId} and r.agent_id = ${agentId}
-          and r.created_at >= ${from} and r.created_at < ${to})
-        and m.body ~* ${REDO} and prev.author_agent_id = ${agentId}
+    // A person's message whose message before it, in the same conversation and thread, is this agent's. Who wrote the
+    // one before is worked out in one pass, and only the few that follow the agent are read for `REDO`, which costs more
+    // than all the rest: a busy channel's every message went through it.
+    db.execute(sql`select ${week(sql`m.created_at`)} as w, count(*) as n from (
+        select p.id, p.created_at, p.author_type, last_value(p.author_agent_id) over (
+            partition by p.channel_id, p.thread_id order by p.created_at
+            groups between unbounded preceding and 1 preceding) as before
+        from messages p
+        where p.org_id = ${orgId} and p.deleted_at is null and p.created_at >= ${from} and p.created_at < ${to}
+          and p.channel_id in (select r.channel_id from agent_runs r where r.org_id = ${orgId}
+            and r.agent_id = ${agentId} and r.created_at >= ${from} and r.created_at < ${to})) said
+      join messages m on m.id = said.id and m.created_at = said.created_at
+      where said.author_type = 'person' and said.before = ${agentId} and m.body ~* ${REDO}
       group by 1`),
   ]);
   const out: QualityNumbers[] = Array.from({ length: weeks }, () => ({
