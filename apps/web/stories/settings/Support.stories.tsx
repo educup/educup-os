@@ -98,3 +98,34 @@ export const ReviewAccess: StoryObj = {
     await page.findByRole("dialog", {}, { timeout: 5000 });
   },
 };
+
+export const MissedDeadline: StoryObj = screen(selected, {
+  state,
+  prepare(api) {
+    const f = teamInbox(api);
+    const current = f.rows[0];
+    if (!current) throw Error("Missing case");
+    current.sla = "missed";
+    current.slaDueAt = new Date(Date.now() - 7 * 60000).toISOString();
+    current.waiting = Math.floor(Date.now() / 1000) - 27 * 60;
+    for (let n = 1; n <= 25; n++) {
+      const msg = f.parts[n % 4];
+      if (msg)
+        f.parts.unshift({
+          ...msg,
+          id: "earlier" + n,
+          at: current.created - 300 * n,
+          body: "Could you check the certificate for this course? I finished both parts of the exam.",
+        });
+    }
+  },
+});
+export const PanelUnavailable: StoryObj = screen(selected, {
+  state,
+  prepare(api) {
+    const f = teamInbox(api);
+    f.panel(async () => {
+      throw Error("Unavailable");
+    });
+  },
+});

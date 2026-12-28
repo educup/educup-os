@@ -252,7 +252,8 @@ function Inbox({
                   label(r.state),
                   time(r.updated),
                   r.attachments && l("attachment"),
-                  r.slaDueAt && time(r.slaDueAt),
+                  r.slaDueAt &&
+                    (Date.parse(r.slaDueAt) < Date.now() ? l("overdue") : l("sla") + " · " + time(r.slaDueAt)),
                   r.ai && l("ai"),
                 )}
                 {...(batch

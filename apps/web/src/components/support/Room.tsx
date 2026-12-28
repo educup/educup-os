@@ -49,7 +49,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const item = useCase(q, target);
   const toast = useToast();
   const composer = useComposer(item, shelf);
-  const { l, time, show, message } = useLabels();
+  const { l, time, shortTime, show, message } = useLabels();
   const [dialog, display] = useState<DialogName>();
   const [manual, setText] = useState("");
   const [automatic, inspect] = useState(false);
@@ -294,8 +294,9 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               {account.teams.find((t) => "team:" + t.id === d.team)?.name ?? (d.team === "unassigned" ? "" : d.team)}
             </span>
             {d.slaDueAt && (
-              <span className="sd-clamp sd-warning">
-                {l("sla")} · {time(d.slaDueAt)}
+              <span className="sd-clamp sd-warning sd-due" title={l("sla") + " · " + time(d.slaDueAt)}>
+                {Date.parse(d.slaDueAt) < Date.now() ? l("overdue") : l("sla")} ·{" "}
+                {shortTime(Date.parse(d.slaDueAt) / 1000)}
               </span>
             )}
             <span className="sd-tools-right">

@@ -220,3 +220,12 @@ test("a suggested answer stays separate until the operator explicitly uses it, t
   expect(draft.value).toBe("Your receipt is in your account.");
   expect(fake.calls.some((c) => ["review", "execute"].includes(c.path))).toBe(false);
 });
+
+test("the name of a service policy is separate from its status and a missing local deadline", async () => {
+  await start(target, "es");
+  const view = screen();
+  const policy = await view.findByText("Política de SLA");
+  expect(policy.nextElementSibling?.textContent).toBe("Classroom");
+  expect(view.getByText("Estado del SLA").nextElementSibling?.textContent).toBe("Activo");
+  expect(view.queryByText("Plazo de respuesta")).toBeNull();
+});

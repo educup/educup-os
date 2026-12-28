@@ -2,6 +2,7 @@ import { type Destination, destinations, escalation, refs } from "@agenteschat/c
 import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk";
 import { type Decisions, useDecisions, useFrame, useSupportAnswer } from "@agenteschat/client/lib/support-panels";
 import type { Contact, Escalation, Links, Placement, Receipt } from "@agenteschat/client/lib/support-types";
+import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Fragment, useState } from "react";
 import { Button, SkeletonList } from "@/ui";
 import {
@@ -32,8 +33,9 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
         {join(
           account.admins.find((a) => a.id === data.admin)?.name ?? l("unassigned"),
           account.teams.find((t) => "team:" + t.id === data.team)?.name,
-          data.slaName,
-          data.slaDueAt && time(data.slaDueAt),
+          data.slaName && l("slaPolicy") + " · " + data.slaName,
+          data.sla && l("slaState") + " · " + slaStatus(l, data.sla),
+          data.slaDueAt && l("sla") + " · " + time(data.slaDueAt),
         )}
       </Body>
       <Body>{data.tags.map((t) => t.name).join(", ")}</Body>

@@ -8,6 +8,7 @@ import {
   type Target,
   type Workload,
 } from "@agenteschat/client/lib/support-types";
+import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Avatar, Button, Checkbox, Icon, type IconName, Input, Select } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -246,11 +247,11 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
         change={(v) => field("priority", v)}
       />
       <Choice
-        label={l("sla")}
+        label={l("slaState")}
         value={f.sla ?? ""}
         items={[
           choiceOf(l("all")),
-          ...["hit", "missed", "active", "overdue", "canceled"].map((value) => ({ value, label: value })),
+          ...["hit", "missed", "active", "overdue", "canceled"].map((value) => ({ value, label: slaStatus(l, value) })),
         ]}
         change={(v) => field("sla", v)}
       />
@@ -510,8 +511,10 @@ export function Cases({
                       {row.ticket ? " · " + row.ticket.state : f.state === "all" ? " · " + show(row.state) : ""}
                     </span>
                     {row.slaDueAt && (
-                      <span className="sd-clamp" title={l("sla")}>
-                        {time(row.slaDueAt)}
+                      <span className="sd-clamp sd-warning" title={l("sla") + " · " + time(row.slaDueAt)}>
+                        {Date.parse(row.slaDueAt) < Date.now()
+                          ? l("overdue")
+                          : shortTime(Date.parse(row.slaDueAt) / 1000)}
                       </span>
                     )}
                   </span>

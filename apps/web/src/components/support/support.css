@@ -878,6 +878,14 @@
   .sd-case-facts {
     gap: var(--space-2);
   }
+  .sd-case-facts:has(.sd-due) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .sd-due {
+    order: 1;
+    flex-basis: 100%;
+  }
   .sd-message {
     max-width: calc(100% - var(--space-8) - var(--space-2));
   }

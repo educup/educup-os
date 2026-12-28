@@ -11,6 +11,7 @@ import {
   type Task,
   tasks,
 } from "@agenteschat/client/lib/support-types";
+import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Fragment, useState } from "react";
 import { View } from "react-native";
 import { Button, GroupedList, GroupedRow, SkeletonList, Text, useTheme } from "@/ui";
@@ -151,8 +152,8 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
             d.channel,
             account.admins.find((a) => a.id === d.admin)?.name ?? l("unassigned"),
             d.priority && d.priority !== "none" && label(d.priority),
-            d.sla,
-            d.slaDueAt && time(d.slaDueAt),
+            d.sla && l("slaState") + " · " + slaStatus(l, d.sla),
+            d.slaDueAt && l("sla") + " · " + time(d.slaDueAt),
           )}
         </Notice>
         <Pick

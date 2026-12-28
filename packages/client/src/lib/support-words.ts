@@ -189,7 +189,13 @@ const words = {
   activity: ["Last activity", "Última actividad", "Última atividade"],
   start: ["Date started", "Fecha de inicio", "Data de início"],
   waitTime: ["Waiting since", "En espera desde", "Aguardando desde"],
-  sla: ["Next SLA", "Próximo SLA", "Próximo SLA"],
+  sla: ["Reply deadline", "Plazo de respuesta", "Prazo de resposta"],
+  slaPolicy: ["SLA policy", "Política de SLA", "Política de SLA"],
+  slaState: ["SLA status", "Estado del SLA", "Status do SLA"],
+  slaActive: ["Active", "Activo", "Ativo"],
+  slaHit: ["Met", "Cumplido", "Cumprido"],
+  slaMissed: ["Missed", "Incumplido", "Descumprido"],
+  slaCanceled: ["Canceled", "Cancelado", "Cancelado"],
   replyTime: ["Reply time", "Tiempo de respuesta", "Tempo de resposta"],
   snoozeTime: ["Snoozed until", "Pospuesta hasta", "Adiada até"],
   filters: ["Filters", "Filtros", "Filtros"],
@@ -478,4 +484,21 @@ export function supportText(locale: string) {
 export type TextFor = ReturnType<typeof supportText>;
 export function human(l: TextFor, s: string) {
   return Object.hasOwn(words, s) ? l(s as Word) : s.replaceAll("_", " ");
+}
+
+export function slaStatus(l: TextFor, state?: string | null) {
+  switch (state) {
+    case "hit":
+      return l("slaHit");
+    case "active":
+      return l("slaActive");
+    case "missed":
+      return l("slaMissed");
+    case "canceled":
+      return l("slaCanceled");
+    case "overdue":
+      return l("overdue");
+    default:
+      return state ? human(l, state) : "";
+  }
 }

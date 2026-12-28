@@ -10,6 +10,7 @@ import {
   type Task,
   tasks,
 } from "@agenteschat/client/lib/support-types";
+import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Avatar, Button, Disclosure } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -130,8 +131,9 @@ export function CaseDetails(props: Props) {
                       values={{
                         state: show(d.state),
                         importance: d.priority && d.priority !== "none" ? show(d.priority) : undefined,
-                        sla: d.slaName || d.sla,
-                        until: d.slaDueAt ? time(d.slaDueAt) : undefined,
+                        slaPolicy: d.slaName,
+                        slaState: slaStatus(l, d.sla),
+                        sla: d.slaDueAt ? time(d.slaDueAt) : undefined,
                         start: time(d.created),
                         updatedAt: time(d.updated),
                         snoozeTime: d.snooze ? time(d.snooze) : undefined,
