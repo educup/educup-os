@@ -110,6 +110,16 @@ const words = {
   edit: ["Edit details", "Editar detalles", "Editar detalhes"],
   outbound: ["New conversation", "Nueva conversación", "Nova conversa"],
   bulk: ["Bulk actions", "Acciones en grupo", "Ações em lote"],
+  panelActions: [
+    "Request and review panel actions",
+    "Solicitar y revisar acciones de paneles",
+    "Solicitar e revisar ações de painéis",
+  ],
+  panelActionHint: [
+    "A second authorized person must approve each request. Independent of Intercom writes.",
+    "Otra persona autorizada debe aprobar cada solicitud. Es independiente de la escritura en Intercom.",
+    "Outra pessoa autorizada deve aprovar cada solicitação. Independe da escrita no Intercom.",
+  ],
   panels: ["Panels", "Paneles", "Painéis"],
   share: ["Share and escalate", "Compartir y escalar", "Compartilhar e encaminhar"],
   email: ["Email", "Correo", "E-mail"],

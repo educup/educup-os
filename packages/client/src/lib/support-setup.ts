@@ -59,6 +59,7 @@ export function useSettings(desk: Desk, account: Account) {
   const mapping: Mapping = mapped ?? {
     userId: current,
     grants: ["read"],
+    panelActions: false,
     providerAdminId: null,
     queueIds: [],
     roleIds: [],

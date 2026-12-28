@@ -64,6 +64,7 @@ export const mapping = z
     queueIds: z.array(queue).max(500),
     grants: z.array(grant).max(24),
     roleIds: z.array(z.string().min(1).max(128)).max(100).default([]),
+    panelActions: z.boolean().optional(),
     useSharedSender: z.boolean().default(false),
   })
   .strict();

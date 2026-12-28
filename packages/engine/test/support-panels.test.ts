@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { eq, schema } from "@agenteschat/db";
 import { createRole, setMemberRoles } from "../src";
 import { CALLER_META_KEY, type McpConnect, type McpTool } from "../src/connectors/mcp";
@@ -62,6 +63,13 @@ async function installed(ai = false) {
         stats.called.push(name);
         expect(args).toEqual({ external_id: "person-42" });
         expect(typeof meta?.[CALLER_META_KEY]).toBe("string");
+        const claim = JSON.parse(
+          Buffer.from(String(meta?.[CALLER_META_KEY]).split(".")[1] ?? "", "base64url").toString(),
+        );
+        expect(claim.request).toBe(createHash("sha256").update(JSON.stringify(args)).digest("hex"));
+        expect(claim.tool).toBe(name);
+        if (name === "resend") expect(claim.reviewer).not.toBe(claim.sub);
+        else expect(claim.approval).toBeUndefined();
         if (name === "resend") {
           stats.writes++;
           if (stats.fail) throw new Error("Acknowledgement lost");
@@ -232,6 +240,31 @@ test("assistant proposals require scope and model visibility, omit internal note
     await f.db.update(schema.agents).set({ operatorHoldAt: new Date() }).where(eq(schema.agents.id, f.agent.id));
     await expect(ask()).rejects.toThrow();
     expect((await readPanel(deps, subject, p.id, 1)).result.data).toEqual({ plan: "Pro" });
+  } finally {
+    await close();
+  }
+});
+
+test("independent panel grants allow reviewed requests while Intercom stays read-only", async () => {
+  const { deps, subject, reviewer, request, stats, close, policy, activate } = await installed();
+  try {
+    policy.settings.writes = false;
+    for (const m of policy.settings.mappings) Object.assign(m, { panelActions: m.userId === subject.userId });
+    await activate();
+    const { id } = await request();
+    await expect(decidePanel(deps, reviewer, { step: "approve", id })).rejects.toThrow();
+    expect(stats.writes).toBe(0);
+    await decidePanel(deps, subject, { step: "cancel", id });
+    for (const m of policy.settings.mappings) Object.assign(m, { panelActions: true });
+    await activate();
+    const next = await request();
+    await decidePanel(deps, reviewer, { step: "approve", id: next.id });
+    await decidePanel(deps, subject, { step: "execute", id: next.id });
+    expect(stats.writes).toBe(1);
+    policy.settings.writes = true;
+    for (const m of policy.settings.mappings) Object.assign(m, { panelActions: false });
+    await activate();
+    await expect(request()).rejects.toThrow();
   } finally {
     await close();
   }

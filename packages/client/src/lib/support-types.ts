@@ -25,6 +25,7 @@ export type Mapping = {
   queueIds: string[];
   roleIds: string[];
   grants: Grant[];
+  panelActions?: boolean;
   useSharedSender: boolean;
 };
 export type Settings = {

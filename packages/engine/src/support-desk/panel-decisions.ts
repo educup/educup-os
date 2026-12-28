@@ -318,7 +318,7 @@ export async function decidePanel(deps: SupportDeps, s: Target, raw: unknown, si
       const result = await session.callTool(
         claimed.action.tool,
         claimed.action.arguments,
-        panelMeta(deps, s, ctx, { ...claimed, id }),
+        panelMeta(deps, s, ctx, claimed.action.arguments, { ...claimed, id }),
       );
       state = result.isError ? "failed" : "done";
       await revalidate(deps.db, s, ctx, action.assistantId);

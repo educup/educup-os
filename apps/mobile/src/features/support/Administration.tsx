@@ -299,6 +299,14 @@ function Access({ a }: { a: Admin }) {
                 />
               ))}
           </GroupedList>
+          {m.grants.includes("panels") && (
+            <Check
+              title={l("panelActions")}
+              hint={l("panelActionHint")}
+              value={m.panelActions ?? settings.writes}
+              change={(panelActions) => map({ panelActions })}
+            />
+          )}
           {a.mapped ? <Button label={join(l("remove"), l("operator"))} variant="text" onPress={a.forget} /> : null}
         </>
       ) : null}

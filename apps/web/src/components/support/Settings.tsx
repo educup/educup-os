@@ -279,6 +279,8 @@ function Manage({ account, desk, select }: { account: Account } & Props) {
                 <div className="sd-card" key={m.userId}>
                   <strong>
                     {m.userId} · {m.useSharedSender ? preview.sender : m.providerAdminId}
+                    {m.grants.includes("panels") &&
+                      " · " + l("panelActions") + " · " + l((m.panelActions ?? settings.writes) ? "yes" : "no")}
                   </strong>
                   <span>{m.queueIds.join(", ")}</span>
                   <span>{m.grants.map((k) => l(k)).join(" · ")}</span>
@@ -380,6 +382,14 @@ function Access({ admin: a }: { admin: Admin }) {
             value={m.grants.filter((g) => g !== "read")}
             change={(v) => map({ grants: ["read", ...(v as Grant[])] })}
           />
+          {m.grants.includes("panels") && (
+            <Check
+              title={l("panelActions")}
+              hint={l("panelActionHint")}
+              checked={m.panelActions ?? settings.writes}
+              change={(panelActions) => map({ panelActions })}
+            />
+          )}
           {mapped && (
             <Button size="sm" onClick={forget}>
               {l("remove")} · {l("operator")}
