@@ -111,6 +111,8 @@ test("a workspace owner reviews the single installation and monthly limit before
   const { calls } = await open("?settings=workspace");
   const dialog = within(await screen().findByRole("dialog"));
   expect(await dialog.findByText(l("internalScope"))).toBeTruthy();
+  expect(dialog.queryByText(l("managed"))).toBeNull();
+  expect(dialog.queryByText(l("domains"))).toBeNull();
   const budget = (await dialog.findByRole("spinbutton", { name: l("budget") })) as HTMLInputElement;
   expect(budget.value).toBe("0");
   await submit(l("reviewDefaults") + " · example", dialog);
@@ -173,8 +175,8 @@ test("a stopped preview asks for its exact cost, follows a single job and stays 
   await refresh();
   await submit(l("phoneWidth"));
   expect(await screen().findByRole("button", { name: l("fitWidth") })).toBeTruthy();
-  await submit(l("livePreview") + " · " + l("stopped") + " · $0.05");
-  const review = l("livePreview") + " · " + l("previewReview");
+  await submit(l("startPreview") + " · $0.05");
+  const review = l("previewReview");
   await submit(review);
   expect(await screen().findByRole("dialog")).toBeTruthy();
   session.previewJob.estimate = "revised";
@@ -187,15 +189,11 @@ test("a stopped preview asks for its exact cost, follows a single job and stays 
   expect(calls.filter((c) => c.action === "spend").map((c) => c.input)).toEqual([
     { appId: foo, jobId: "preview-open", approval: "revised", approve: true },
   ]);
-  expect(
-    (await screen().findByRole("button", { name: l("livePreview") + " · " + l("preparingPreview") })).hasAttribute(
-      "disabled",
-    ),
-  ).toBeTrue();
+  expect((await screen().findByRole("button", { name: l("preparingPreview") })).hasAttribute("disabled")).toBeTrue();
   session.previewJob.state = "ready";
   draft.runtime = "ready";
   await refresh();
-  expect(await screen().findByRole("button", { name: l("livePreview") + " · " + l("ready") })).toBeTruthy();
+  expect(await screen().findByRole("button", { name: l("openPreview") })).toBeTruthy();
   expect(calls.filter((c) => c.action === "work")).toHaveLength(1);
   expect(calls.some((c) => c.action === "live-preview")).toBeFalse();
 });

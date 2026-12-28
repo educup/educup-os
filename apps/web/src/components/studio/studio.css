@@ -482,6 +482,9 @@ html .wsapp-editor .cm-scroller:focus-visible:not([data-pointed]) {
   }
 }
 @container workspace-apps (max-width: 640px) {
+  .wsapp-runbar .wsapp-mobile-width[aria-pressed="false"] {
+    display: none;
+  }
   .wsapp-grid {
     grid-template-columns: minmax(0, 1fr);
   }

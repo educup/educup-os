@@ -73,6 +73,7 @@ export function sampleStudio(api: ApiClient, canManage = true) {
   const session = {
     providers,
     previewJob,
+    previewHtml: "<p>Demo</p>",
     workspaceAlert: "near_limit",
     appAlert: "ok",
     installations: [{ id: "17", owner: "example" }],
@@ -129,7 +130,7 @@ export function sampleStudio(api: ApiClient, canManage = true) {
     if (!session.access) throw new Error("revoked");
     switch (action) {
       case "preview":
-        return { bundle: { entry: "index.html", files: { "index.html": "<p>Demo</p>" }, digest } } as T;
+        return { bundle: { entry: "index.html", files: { "index.html": session.previewHtml }, digest } } as T;
       case "work":
         previewJob.state = "approval";
         return { ...previewJob } as T;

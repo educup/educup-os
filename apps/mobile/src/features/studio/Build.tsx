@@ -86,6 +86,17 @@ export function Build(p: Base & { catalog: Catalog; close: () => void }) {
               l(setup.requiresReview ? "yes" : "no"),
             )}
           </Hint>
+          {setup.providers.isolatedDevelopment && (
+            <Hint>
+              {join(
+                l("livePreview"),
+                money(setup.providers.rates.sandbox),
+                l("build"),
+                money(setup.providers.rates.build),
+              )}
+            </Hint>
+          )}
+          {setup.providers.internalOnly && <Hint>{join(l("internalScope"), money(0))}</Hint>}
           {setup.requiresSpendApproval && (
             <Hint>
               {join(

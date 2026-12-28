@@ -57,7 +57,10 @@ export function Execute(p: Props) {
         <Button
           variant="secondary"
           disabled={live.disabled}
-          label={join(l("livePreview"), l(live.label), live.label === "stopped" && rate > 0 ? money(rate) : undefined)}
+          label={join(
+            l(live.label === "stopped" ? "startPreview" : live.label === "ready" ? "openPreview" : live.label),
+            live.label === "stopped" && rate > 0 ? money(rate) : undefined,
+          )}
           onPress={live.start}
         />
       )}

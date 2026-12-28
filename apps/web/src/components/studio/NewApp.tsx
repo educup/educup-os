@@ -79,8 +79,8 @@ export function Configured({ catalog }: { catalog: Catalog }) {
       items={[
         [l("repository"), catalog.repository?.owner ?? l("localSource")],
         [l("livePreview"), l(p.isolatedDevelopment ? "available" : "unconfigured")],
-        [l("managed"), l(p.managedData ? "available" : "unconfigured")],
-        [l("domains"), l(p.deployments ? "available" : "unconfigured")],
+        !p.internalOnly && [l("managed"), l(p.managedData ? "available" : "unconfigured")],
+        !p.internalOnly && [l("domains"), l(p.deployments ? "available" : "unconfigured")],
       ]}
     />
   );
@@ -282,7 +282,7 @@ export default function NewApp(home: Home & { close: () => void }) {
                   l("livePreview"),
                   setup.providers.isolatedDevelopment ? money(setup.providers.rates.sandbox) : l("unconfigured"),
                 ],
-                [l("publish"), money(setup.providers.rates.deploy)],
+                [l("publish"), money(setup.providers.internalOnly ? 0 : setup.providers.rates.deploy)],
                 setup.requiresSpendApproval && [
                   l("managed"),
                   setup.providers.managedData ? money(setup.providers.rates.backend) : l("unconfigured"),

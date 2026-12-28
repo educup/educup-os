@@ -272,7 +272,15 @@ export const canManage = (app: RecordApp) =>
   app.kind === "managed" &&
   allowed(app, "edit", "source", "review", "publish", "archive", "configure", "spend", "access", "tokens", "domains");
 export const milestones = ["draft", "submitted", "accepted", "live"] as const;
-export function publicationProgress(app: RecordApp, userId: string, draft?: Draft) {
+type PublicationProgress = { stage: (typeof milestones)[number] } & (
+  | {
+      target: "changes" | "versions" | "overview";
+      label: "reviewChanges" | "viewReleases" | "drafts";
+      hint?: "reviewByAnother" | "needsPublisher" | "resume";
+    }
+  | { stage: "draft" | "submitted" | "live" }
+);
+export function publicationProgress(app: RecordApp, userId: string, draft?: Draft): PublicationProgress | undefined {
   if (!allowed(app, "source")) return;
   const stage =
     draft && draft.state !== "accepted" ? (draft.state === "submitted" ? "submitted" : "draft") : app.releaseStage;

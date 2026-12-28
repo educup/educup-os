@@ -28,7 +28,6 @@ import {
   type PageProps,
   Pick,
   Sha,
-  ShareLink,
   Status,
   useLabels,
 } from "./common";
@@ -58,16 +57,12 @@ function Preview(props: PageProps) {
           change={(draft) => select("preview", { draft })}
         />
         <Bar>
-          {draft && <ShareLink orgId={c.orgId} to={{ app: app.appId, view: "preview", draft: draft.draftId }} />}
           {live.visible && !live.reviewing && (
-            <Button variant="default" disabled={live.disabled} onClick={live.start}>
-              {l("livePreview")} · {l(live.label)}
+            <Button size="sm" variant="default" disabled={live.disabled} onClick={live.start}>
+              {l(live.label === "stopped" ? "startPreview" : live.label === "ready" ? "openPreview" : live.label)}
               {live.label === "stopped" && rate > 0 ? " · " + money(rate) : ""}
             </Button>
           )}
-          <Button size="sm" onClick={() => select("code")}>
-            {l("code")}
-          </Button>
         </Bar>
       </div>
       {live.visible && (live.waiting || live.failed || live.blocked) && (
@@ -214,7 +209,7 @@ function Frame({
           <Bar>
             <Status value="draft" />
             <small>{l("previewOnly")}</small>
-            <Sha value={draft.head} />
+            {full && <Sha value={draft.head} />}
           </Bar>
         ) : "back" in view ? (
           <Bar>
@@ -244,7 +239,13 @@ function Frame({
             </Button>
           )}
           {draft && (
-            <Button size="sm" variant="ghost" aria-pressed={phone} onClick={() => narrow(!phone)}>
+            <Button
+              className="wsapp-mobile-width"
+              size="sm"
+              variant="ghost"
+              aria-pressed={phone}
+              onClick={() => narrow(!phone)}
+            >
               {l(phone ? "fitWidth" : "phoneWidth")}
             </Button>
           )}

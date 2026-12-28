@@ -446,7 +446,7 @@ function Manage(home: Home & { entry: RecordApp; back: () => void }) {
             <Mark app={app} />
             <h1>{app.name}</h1>
             {!step && <Status value={draft ? "draft" : app.releaseId ? "production" : "unready"} />}
-            {revision && <Sha value={revision} />}
+            {revision && view !== "preview" && <Sha value={revision} />}
           </Bar>
           <Bar>
             <ShareLink orgId={c.orgId} to={search} />

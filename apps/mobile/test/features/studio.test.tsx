@@ -113,16 +113,16 @@ test("a phone can return to a pending preview, review its cost and wait without 
   session.providers.isolatedDevelopment = true;
   session.previewJob.state = "approval";
   await pull();
-  await press(l("livePreview") + " · " + l("previewReview"));
+  await press(l("previewReview"));
   expect(calls.some((c) => c.action === "spend")).toBeFalse();
   await press(l("approve") + " · $0.05");
   expect(calls.filter((c) => c.action === "spend").map((c) => c.input)).toEqual([
     { appId: foo, jobId: "preview-open", approval: "initial", approve: true },
   ]);
-  expect(on().getByText(l("livePreview") + " · " + l("preparingPreview"))).toBeTruthy();
+  expect(on().getByText(l("preparingPreview"))).toBeTruthy();
   session.previewJob.state = "ready";
   draft.runtime = "ready";
   await pull();
-  expect(pressable(l("livePreview") + " · " + l("ready"))).toBeTruthy();
+  expect(pressable(l("openPreview"))).toBeTruthy();
   expect(calls.some((c) => c.action === "work" || c.action === "live-preview")).toBeFalse();
 });

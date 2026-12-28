@@ -345,6 +345,8 @@ const words = {
   phoneWidth: ["Phone width", "Ancho de móvil", "Largura de celular"],
   previewReview: ["Review preview cost", "Revisar coste de la vista previa", "Revisar custo da prévia"],
   preparingPreview: ["Starting preview…", "Preparando vista previa…", "Preparando prévia…"],
+  startPreview: ["Start live preview", "Iniciar vista en vivo", "Iniciar prévia ao vivo"],
+  openPreview: ["Open live preview", "Abrir vista en vivo", "Abrir prévia ao vivo"],
   livePreview: ["Live preview", "Vista en vivo", "Prévia ao vivo"],
   connected: ["Connected", "Conectado", "Conectado"],
   unready: ["Waiting for setup", "Pendiente de configuración", "Aguardando configuração"],
