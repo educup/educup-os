@@ -3,7 +3,7 @@ import { publishUserEvent } from "../events";
 import type { NotificationDeps } from "../notifications";
 import { projectSupportCase, type SupportAccount } from "../support-inbox";
 import { reflectResolution } from "./forum-links";
-import { caseId, contact, type Kind, searchText, stamp, subject } from "./normalize";
+import { caseId, contact, draftInbound, type Kind, searchText, stamp, subject } from "./normalize";
 import {
   accountKey,
   accounts,
@@ -112,28 +112,13 @@ export async function project(
   if (policy.autoDraftFor && policy.assistantId && account.complete) {
     const userId = policy.autoDraftFor;
     const mapping = policy.mappings.find((m) => m.userId === userId);
-    const customer = (role: string) => ["user", "contact", "lead"].includes(role);
-    const last = item.ticket?.parts
-      .filter((p) => !p.redacted && p.body && ["comment", "reply", "message"].includes(p.type))
-      .at(-1);
-    const inbound = item.ticket
-      ? item.ticket.category === "Customer" &&
-        item.ticket.shared &&
-        last &&
-        customer(last.role) &&
-        !["resolved", "closed"].includes(item.state)
-        ? last.at
-        : null
-      : item.state === "open"
-        ? (item.lastContact ?? (item.initial && customer(item.initial.role) ? item.created : null))
-        : null;
+    const inbound = draftInbound(item);
     // A changed tag, a repeated webhook or a manual refresh must never pay for the same message twice.
     if (
       inbound &&
       inbound * 1000 > entry.updatedAt.getTime() &&
       inbound * 1000 > Date.now() - 86400000 &&
       inbound * 1000 <= Date.now() + 60_000 &&
-      (!item.lastAdmin || item.lastAdmin < inbound) &&
       mapping?.grants.includes("assist") &&
       mapping.queueIds.includes(item.queueId) &&
       (!item.ticket || mapping.grants.includes("tickets"))
@@ -161,7 +146,19 @@ export async function project(
             data: { state: "queued", revision: entry.revision, version: row.version, inbound },
             expiresAt: new Date(inbound * 1000 + 86400000),
           })
-          .onConflictDoNothing();
+          .onConflictDoUpdate({
+            target: [work.orgId, work.connectionId, work.userId, work.externalId, work.kind, work.key],
+            // Keep the original expiry and any paid answer. Only its worker can finish a claim.
+            // A queued answer must pass a fresh context check before it is visible again.
+            set: {
+              data: sql`${work.data} || jsonb_build_object('version', ${row.version}::int, 'state',
+                case when ${work.data}->>'state'='started' then 'started' else 'queued' end)`,
+            },
+            setWhere: sql`${work.data}->>'revision'=${String(entry.revision)}
+              and ${work.data}->>'version'=${String(row.version - 1)}
+              and (${work.data}->>'state' in ('queued','started')
+                or (${work.data}->>'state'='ready' and ${work.data}->'candidate'->>'fingerprint' is not null))`,
+          });
     }
   }
   await reflectResolution(

@@ -5,12 +5,13 @@ import { recordAudit } from "../audit";
 import { ValidationError } from "../errors";
 import { can } from "../organizations";
 import { activeSubject } from "./detail";
-import type { Part } from "./normalize";
+import { draftInbound, type Part } from "./normalize";
 import { checked, withPanel } from "./panel-catalog";
 import { resolvePanel } from "./panel-runtime";
 import {
   authorizeCase,
   challenge,
+  hash,
   missing,
   parse,
   type SupportDeps,
@@ -67,10 +68,15 @@ export async function assistantFor(deps: SupportDeps, s: Target) {
   return { ...agent, revision: installation.revision, autoDraftFor: settings.autoDraftFor };
 }
 
-// Only the requesting person sees an answer. Do not copy local drafts, names, notes,
-// private threads, files, a different contact's history or any connector credentials.
-async function customerContext(deps: SupportDeps, s: Target, signal?: AbortSignal) {
+type DraftSource = { inbound: number; agent: Awaited<ReturnType<typeof assistantFor>> };
+const messageSource = (p: Part) => [p.id, p.type, p.at, p.changed, p.authorId, p.ai] as const;
+
+// Do not copy local drafts, names, notes, private threads, files, a different
+// contact's history or any connector credentials into the prompt.
+async function customerContext(deps: SupportDeps, s: Target, signal?: AbortSignal, draft?: DraftSource) {
   const events: { number: number; role: string; text: string }[] = [];
+  const sources: ReturnType<typeof messageSource>[] = [];
+  let binding: string | undefined;
   let clipped = false;
   let lastAt: number | null = null;
   let left = 36000;
@@ -84,6 +90,7 @@ async function customerContext(deps: SupportDeps, s: Target, signal?: AbortSigna
     )
       return;
     lastAt = p.at;
+    if (draft) sources.push(messageSource(p));
     const text = p.body.slice(0, Math.min(6000, left));
     if (text.length !== p.body.length) clipped = true;
     if (text.length) events.push({ number: ++n, role: p.role, text });
@@ -95,18 +102,63 @@ async function customerContext(deps: SupportDeps, s: Target, signal?: AbortSigna
     if (seen.has(page)) throw stale();
     seen.add(page);
     const entry: Awaited<ReturnType<typeof activeSubject>> = await activeSubject(deps, s, page, signal);
+    if (draft) {
+      const r = entry.result;
+      if (draftInbound(r) !== draft.inbound) throw stale();
+      const identity = JSON.stringify([
+        r.kind,
+        r.externalId,
+        r.created,
+        r.contacts,
+        r.queueId,
+        r.admin,
+        r.state,
+        r.ticket?.typeId,
+        r.ticket?.stateId,
+      ]);
+      if (binding && identity !== binding) throw stale();
+      binding = identity;
+    }
     if (page === 1 && entry.result.initial) include(entry.result.initial);
     for (const p of entry.pageInfo.parts) include(p);
     page = entry.pageInfo.next;
   }
-  return { events, lastAt, clipped: clipped || !!page };
+  if (!draft) return { events, clipped: clipped || !!page };
+  if (
+    clipped ||
+    page !== null ||
+    lastAt !== draft.inbound ||
+    !["user", "lead", "contact"].includes(events.at(-1)?.role ?? "")
+  )
+    throw stale();
+  // Bind the exact ordered model input to its authors, messages and authorized case.
+  // Neither the identity fields nor the digest are included in the model request.
+  const fingerprint = hash(JSON.stringify([draft.agent.id, draft.agent.model, binding, sources, events]));
+  return { events, clipped: false, fingerprint };
+}
+
+export async function verifyDraft(
+  deps: SupportDeps,
+  s: Target,
+  candidate: { agentId: string; revision: number; inbound: number; fingerprint: string },
+  signal: AbortSignal,
+) {
+  const agent = await assistantFor(deps, s);
+  if (agent.id !== candidate.agentId || agent.revision !== candidate.revision || agent.autoDraftFor !== s.userId)
+    throw stale();
+  const context = await customerContext(deps, s, signal, { inbound: candidate.inbound, agent });
+  if (context.fingerprint !== candidate.fingerprint) throw stale();
+  const current = await assistantFor(deps, s);
+  if (current.id !== agent.id || current.model !== agent.model || current.revision !== agent.revision) throw stale();
+  signal.throwIfAborted();
 }
 
 type BackgroundDraft = {
   revision: number;
   inbound: number;
   nanoUsd: number;
-  reserve: () => Promise<void>;
+  reserve: (fingerprint: string) => Promise<void>;
+  currentVersion: () => Promise<number>;
   settle: (nanoUsd: number) => Promise<void>;
 };
 export async function assist(
@@ -124,18 +176,10 @@ export async function assist(
   if (automatic && (automatic.revision !== agent.revision || agent.autoDraftFor !== s.userId || input.task !== "draft"))
     throw missing();
   const context = input.shareContext
-    ? await customerContext(deps, s, signal)
-    : { events: [], lastAt: null, clipped: false };
-  if (
-    automatic &&
-    (context.clipped ||
-      !["user", "lead", "contact"].includes(context.events.at(-1)?.role ?? "") ||
-      !context.lastAt ||
-      context.lastAt < automatic.inbound)
-  )
-    throw stale();
-  const permitted = async () => {
-    const current = await assistantFor(deps, s);
+    ? await customerContext(deps, s, signal, automatic && { inbound: automatic.inbound, agent })
+    : { events: [], clipped: false };
+  const permitted = async (target = s) => {
+    const current = await assistantFor(deps, target);
     if (agent.id !== current.id || agent.model !== current.model || agent.revision !== current.revision) throw stale();
   };
   let proposal: { panelId: string; tool: string; assistantId: string; resource: string } | null = null;
@@ -151,8 +195,11 @@ export async function assist(
   }
   await permitted();
   signal?.throwIfAborted();
-  await automatic?.reserve();
-  if (automatic) await permitted();
+  if (automatic) {
+    if (!context.fingerprint) throw stale();
+    await automatic.reserve(context.fingerprint);
+    await permitted();
+  }
   const result = await deps.gateway.stream({
     ...(automatic ? { ownKeyOnly: true, spendingLimit: { model: agent.model, nanoUsd: automatic.nanoUsd } } : {}),
     orgId: s.orgId,
@@ -185,7 +232,8 @@ export async function assist(
   });
   await automatic?.settle(result.costNanoUsd);
   signal?.throwIfAborted();
-  await permitted();
+  // The worker quarantines a result that crossed a version change until it verifies the live transcript.
+  await permitted(automatic ? { ...s, version: await automatic.currentVersion() } : s);
   const text = result.text.trim().slice(0, 25000);
   const recommend = !!proposal && text.endsWith("[REQUEST REVIEW]");
   const token = recommend ? await challenge(deps.db, s, "panel_proposal", proposal) : undefined;
