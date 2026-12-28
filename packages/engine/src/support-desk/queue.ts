@@ -232,6 +232,24 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
         : or(isNull(selected), cmp(selected, cursor.key), and(eq(selected, cursor.key), idAfter)),
     );
   }
+  // Scope the inbox totals to the operator's queues and selected state, before search and pagination.
+  // Ticket workflows use their own states and require a separate grant.
+  const canSeeTickets = settings.includeTickets && policy.grants.includes("tickets");
+  const conversation = and(eq(records.kind, "conversation"), f.state === "all" ? undefined : eq(cases.state, f.state));
+  const count = (test?: SQL) => sql<number>`count(*) filter(where ${and(conversation, test)})::int`;
+  const [counts] = cursor
+    ? []
+    : await deps.db
+        .select({
+          all: count(),
+          unassigned: count(isNull(cases.assigneeId)),
+          unanswered: count(isNotNull(cases.waitingSince)),
+          ...(policy.providerAdminId ? { mine: count(eq(cases.assigneeId, policy.providerAdminId)) } : {}),
+          ...(canSeeTickets ? { tickets: sql<number>`count(*) filter(where ${records.kind}='ticket')::int` } : {}),
+        })
+        .from(cases)
+        .innerJoin(records, caseJoin)
+        .where(and(visible(s, policy.queueIds), canSeeTickets ? undefined : eq(records.kind, "conversation")));
   const rows = await deps.db
     .select({
       data,
@@ -251,6 +269,7 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
   if ((await authorizeSupport(deps.db, s)).installation.revision !== access.installation.revision) throw missing();
   const last = rows[f.limit - 1];
   return {
+    ...(counts ? { counts } : {}),
     items: rows.slice(0, f.limit).map((r) => rowOf(r, contacts)),
     next: last && rows.length > f.limit ? { key: last.key, id: last.externalId } : null,
     asOf: access.installation.lastSuccess,

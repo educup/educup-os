@@ -45,6 +45,7 @@ test("direct case opens the correct inbox and keeps the three drafts separate un
   expect(fake.calls.filter((c) => c.path === "execute")).toHaveLength(0);
   await button(/Send to customer/, review);
   expect(fake.calls.filter((c) => c.path === "execute")).toHaveLength(1);
+  expect(desk.queryByRole("dialog")).toBeNull();
   expect(JSON.stringify(fake.calls.filter((c) => c.path === "execute"))).not.toContain("Check locally");
 });
 
@@ -146,4 +147,54 @@ test("desktop uses approved data and drops late responses from another account e
   } finally {
     delete win.__agentesDesktop;
   }
+});
+
+test("note audience follows the case through refresh and keyboard navigation, with a separate review", async () => {
+  const { app, fake } = await start(target);
+  const desk = screen();
+  await desk.findByRole("textbox", { name: "Reply" });
+  await button("Internal note");
+  const note = await desk.findByRole("textbox", { name: "Internal note" });
+  await edit(note, "Private follow-up");
+  const source = fake.rows.find((r) => r.externalId === caseId);
+  if (!source) throw Error("Missing source");
+  source.version++;
+  await act(async () => {
+    await app.services.queryClient.invalidateQueries({ queryKey: ["support-desk"] });
+  });
+  await settle(6);
+  await button("Refresh conversation");
+  const restored = (await desk.findByRole("textbox", { name: "Internal note" })) as HTMLTextAreaElement;
+  expect(restored.value).toBe("Private follow-up");
+  const key = async (element: Element, k: string, ctrlKey = false) => {
+    await act(async () => fireEvent.keyDown(element, { key: k, ctrlKey }));
+    await settle(6);
+  };
+  await key(restored, "j");
+  expect(desk.getByRole("textbox", { name: "Internal note" })).toBe(restored);
+  await key(document.body, "j");
+  expect(((await desk.findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement).value).toBe("");
+  await key(document.body, "k");
+  const back = (await desk.findByRole("textbox", { name: "Internal note" })) as HTMLTextAreaElement;
+  expect(back.value).toBe("Private follow-up");
+  await key(back, "Enter", true);
+  const review = within(await desk.findByRole("dialog"));
+  expect(review.getByText("Private follow-up")).toBeTruthy();
+  expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
+});
+test("without a reply grant, returning from team chat shows the conversation without a customer input", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error("Missing policy");
+  fake.account.policy.grants = ["read", "chat"];
+  fake.account.canWrite = false;
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const desk = screen();
+  await button("Team chat");
+  await edit(await desk.findByRole("textbox", { name: "Team chat" }), "Question for team");
+  await button("Conversation");
+  expect(desk.queryByRole("textbox", { name: "Reply" })).toBeNull();
+  expect(desk.queryByText("Question for team")).toBeNull();
+  expect(fake.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
 });

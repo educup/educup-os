@@ -9,9 +9,10 @@ import {
   type Target,
   type Task,
 } from "@agenteschat/client/lib/support-types";
-import { Button, Field, Input, Textarea } from "@agenteschat/ui";
+import { Avatar, Button, CloseButton, Field, Icon, Input, Textarea } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
+import { useToast } from "@/lib/toast";
 import { ActionDialog, Library, LinkDialog } from "./Actions";
 import { Alert, Bar, External, identified, Line, Modal, Options, Stack, useAction, useLabels } from "./common";
 import { CaseDetails } from "./Details";
@@ -26,7 +27,7 @@ const shortcuts = [
   ["search", "Ctrl P"],
   ["close", "Ctrl Shift Y"],
   ["snooze", "Z"],
-  ["commands", "Ctrl K"],
+  ["commands", "Ctrl Shift K"],
   ["help", "?"],
 ] as const;
 type Command = (typeof shortcuts)[number][0];
@@ -46,6 +47,7 @@ type Props = {
 };
 export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, details, focus, jump, resize }: Props) {
   const item = useCase(q, target);
+  const toast = useToast();
   const composer = useComposer(item, shelf);
   const { l, time, show, message } = useLabels();
   const [dialog, display] = useState<DialogName>();
@@ -61,18 +63,34 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const review = useReview(q.api, JSON.stringify([target.externalId, target.version, account.revision, mode]));
   const entry = useRef<HTMLTextAreaElement>(null);
   const [expanded, expand] = useState(false);
+  const timeline = useRef<HTMLElement>(null);
+  const readyView = d ? (mode === "chat" ? "chat" : "history") : undefined;
+  useEffect(() => {
+    if (!readyView) return;
+    const node = timeline.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [readyView]);
+  const jumpToEnd = () => {
+    const node = timeline.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  };
   const permitted = (grant: "triage" | "chat" | "reply" | "note" | "share") => account.policy?.grants.includes(grant);
   const canTriage = !!d && d.kind === "conversation" && account.canWrite && permitted("triage") && !newer;
   const chooseAudience = (value: Mode) => {
+    if (!permitted(value) && value !== "reply") return;
     review.cancel();
     composer.switchTo(value);
     entry.current?.focus();
+  };
+  const showDetails = () => {
+    if (!details) void run(() => q.changeLayout({ ...q.layout, details: true }));
+    jump("details");
   };
   const assistant = (next: Task) => {
     if (!account.assistant) return;
     choose("assistant");
     setTask(next);
-    jump("details");
+    showDetails();
   };
   const suggest = (value: string) => {
     if (value.trim()) setText(value);
@@ -123,8 +141,16 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
         document.querySelector('.ac-dialog__scrim, [aria-modal="true"]')
       )
         return;
+      const shortcut = e.metaKey || e.ctrlKey;
+      if (e.target === entry.current && shortcut && e.key === "Enter" && !e.shiftKey && mode !== "chat") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (canSend && draft.text.trim()) void run(play);
+        return;
+      }
       if (
         e.target instanceof HTMLElement &&
+        !(shortcut && e.target === entry.current) &&
         (e.target.closest("input, textarea, select, [role=textbox], [role=combobox]") || e.target.isContentEditable)
       )
         return;
@@ -134,8 +160,10 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           ? e.shiftKey
             ? key === "y"
               ? "close"
-              : undefined
-            : ({ "/": "assistant", j: "draft", p: "search", k: "commands" } as const)[key as "j"]
+              : key === "k"
+                ? "commands"
+                : undefined
+            : ({ "/": "assistant", j: "draft", p: "search" } as const)[key as "j"]
           : ({ r: "reply", n: "note", "#": "macros", z: "snooze", "?": "help" } as const)[key as "r"];
       if (!action) return;
       e.preventDefault();
@@ -148,12 +176,16 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const play = async () => {
     if (mode === "chat") {
       await composer.sendChat();
+      requestAnimationFrame(jumpToEnd);
       return;
     }
     const action = await composer.review();
     if (action) await review.prepare([target], action);
   };
   const favorite = item.latest?.own.some((v) => v.kind === "favorite") ?? false;
+  const customer =
+    q.rows.find((row) => row.externalId === target.externalId)?.customer ||
+    item.parts.find((p) => !p.redacted && (p.role === "user" || p.role === "lead"))?.author;
   const friendlyName = account.admins.find((a) => a.id === d?.admin)?.name ?? l("unassigned");
   const canSend =
     !!d &&
@@ -184,72 +216,131 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   return (
     <>
       <section className="sd-room" aria-label={l("conversation")}>
-        <header className="sd-tools">
-          <Bar>
-            <Button size="sm" variant="ghost" icon="chevronLeft" onClick={() => open()}>
-              {l("back")}
-            </Button>
-            <strong>{d.title}</strong>
+        <header className="sd-tools sd-room-head">
+          <div className="sd-room-title">
             <Button
               size="sm"
               variant="ghost"
-              aria-pressed={favorite}
-              disabled={!item.latest}
-              onClick={() =>
-                void run(async () => {
-                  await item.record({ kind: "favorite", active: !favorite });
-                  await item.work.refetch();
-                  await q.query.refetch();
-                })
-              }
-            >
-              {favorite ? "★ " : "☆ "}
-              {l("favorite")}
-            </Button>
-          </Bar>
-          <small>
-            {d.externalId} · {d.channel} · {show(d.state)} · {friendlyName} ·{" "}
-            {account.teams.find((t) => "team:" + t.id === d.team)?.name ?? d.team}
-            {d.slaDueAt && " · " + l("sla") + " " + time(d.slaDueAt)}
-          </small>
-          <Bar>
+              iconOnly
+              title={l("back")}
+              aria-label={l("back")}
+              icon="chevronLeft"
+              onClick={() => open()}
+            />
+            <div className="sd-identity">
+              <strong className="sd-clamp" title={d.title}>
+                {customer || d.title || d.externalId}
+              </strong>
+              <small className="sd-clamp" title={d.title}>
+                {customer && d.title && d.title !== customer ? d.title : d.channel} · {d.externalId}
+              </small>
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="sliders"
+              iconOnly
+              title={l("actions")}
+              aria-label={l("actions")}
+              onClick={() => display("actions")}
+            />
             {canTriage && (
               <Button
                 size="sm"
+                variant="default"
+                icon={d.state === "closed" ? "unarchive" : "check"}
+                aria-label={l(d.state === "closed" ? "reopen" : "close")}
+                title={l(d.state === "closed" ? "reopen" : "close")}
                 onClick={() =>
                   void run(() => review.prepare([target], { kind: d.state === "closed" ? "open" : "close" }))
                 }
               >
-                {l(d.state === "closed" ? "reopen" : "close")}
+                <span className="sd-resolve-label">{l(d.state === "closed" ? "reopen" : "resolve")}</span>
               </Button>
             )}
-            {canTriage && d.state === "open" && (
-              <Button size="sm" onClick={() => display("snooze")}>
-                {l("snooze")}
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={() => display("actions")}>
-              {l("actions")}
-            </Button>
             <Button
               size="sm"
               variant="ghost"
+              iconOnly
+              icon="sidebar"
+              title={l("details")}
+              aria-label={l("details")}
               onClick={() => {
                 choose("details");
-                jump("details");
+                showDetails();
               }}
-            >
-              {l("details")}
-            </Button>
-            {account.assistant && (
-              <Button size="sm" variant="ghost" onClick={() => assistant("summarize")}>
-                {l("assistant")}
-              </Button>
+            />
+          </div>
+          <div className="sd-case-facts">
+            <span className="sd-state" data-open={d.state === "open"}>
+              <span className="sd-dot" />
+              {show(d.state)}
+            </span>
+            <span className="sd-assignee">
+              <Icon name="person" size={14} />
+              <span className="sd-clamp">{friendlyName}</span>
+            </span>
+            <span className="sd-clamp sd-team">
+              {account.teams.find((t) => "team:" + t.id === d.team)?.name ?? (d.team === "unassigned" ? "" : d.team)}
+            </span>
+            {d.slaDueAt && (
+              <span className="sd-clamp sd-warning">
+                {l("sla")} · {time(d.slaDueAt)}
+              </span>
             )}
-            <Button size="sm" variant="ghost" onClick={() => display("help")}>
-              {l("commands")}
-            </Button>
-          </Bar>
+            <span className="sd-tools-right">
+              {" "}
+              <Button
+                size="sm"
+                icon="star"
+                iconOnly
+                title={l("favorite")}
+                aria-label={l("favorite")}
+                variant={favorite ? "well" : "ghost"}
+                aria-pressed={favorite}
+                disabled={!item.latest}
+                onClick={() =>
+                  void run(async () => {
+                    await item.record({ kind: "favorite", active: !favorite });
+                    await item.work.refetch();
+                    await q.query.refetch();
+                  })
+                }
+              />
+              {canTriage && d.state === "open" && (
+                <Button
+                  size="sm"
+                  icon="clock"
+                  iconOnly
+                  title={l("snooze")}
+                  aria-label={l("snooze")}
+                  variant="ghost"
+                  onClick={() => display("snooze")}
+                />
+              )}
+              {account.assistant && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="sparkle"
+                  iconOnly
+                  className="sd-open-assistant"
+                  title={l("assistant")}
+                  aria-label={l("assistant")}
+                  onClick={() => assistant("summarize")}
+                />
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                icon="keyboard"
+                iconOnly
+                title={l("commands")}
+                aria-label={l("commands")}
+                onClick={() => display("help")}
+              />
+            </span>
+          </div>
         </header>
         {newer && (
           <Bar>
@@ -259,7 +350,12 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             </Button>
           </Bar>
         )}
-        <div className="sd-history">
+        <section
+          className="sd-history"
+          ref={timeline}
+          aria-label={l(mode === "chat" ? "chat" : "history")}
+          data-chat={mode === "chat"}
+        >
           {mode !== "chat" && d.ticket && (
             <div className="sd-card">
               <strong>
@@ -283,7 +379,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                       ? () => {
                           setTask("translate");
                           choose("assistant");
-                          jump("details");
+                          showDetails();
                           setTranslated(p.body);
                         }
                       : undefined
@@ -298,29 +394,48 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               {!item.parts.length && <p>{l("empty")}</p>}
             </>
           )}
-        </div>
+        </section>
         <div data-audience={mode} className="sd-composer">
-          <Bar>
-            {modes.map((m) => (
+          <div className="sd-modes">
+            {modes
+              .filter((m) => m === "reply" || permitted(m))
+              .map((m) => (
+                <Button
+                  size="sm"
+                  variant={mode === m ? "well" : "ghost"}
+                  aria-pressed={mode === m}
+                  key={m}
+                  disabled={m !== "reply" && !permitted(m)}
+                  onClick={() => chooseAudience(m)}
+                >
+                  {m === "reply" && !permitted(m) ? l("conversation") : l(m)}
+                </Button>
+              ))}
+            {permitted(mode) && (
               <Button
                 size="sm"
-                variant={mode === m ? "well" : "ghost"}
-                aria-pressed={mode === m}
-                key={m}
-                disabled={!permitted(m)}
-                onClick={() => chooseAudience(m)}
-              >
-                {l(m)}
-              </Button>
-            ))}
-            <Button size="sm" variant="ghost" onClick={() => expand(!expanded)}>
-              {l(expanded ? "collapse" : "expand")}
-            </Button>
-          </Bar>
+                variant="ghost"
+                iconOnly
+                icon={expanded ? "shrink" : "expand"}
+                title={l(expanded ? "collapse" : "expand")}
+                aria-label={l(expanded ? "collapse" : "expand")}
+                onClick={() => expand(!expanded)}
+              />
+            )}
+          </div>
           <div className="sd-audience">
-            {l(mode === "reply" ? "replyInfo" : mode === "note" ? "noteInfo" : "chatInfo")}
-            {mode !== "chat" && account.sender && " · " + account.sender}{" "}
-            {mode !== "chat" && !account.canWrite && l("readOnly")}
+            <Icon size={14} name={mode === "reply" ? "reply" : mode === "note" ? "note" : "lock"} />
+            {l(
+              mode === "reply" && !permitted("reply")
+                ? "conversation"
+                : mode === "reply"
+                  ? "replyInfo"
+                  : mode === "note"
+                    ? "noteInfo"
+                    : "chatInfo",
+            )}
+            {mode !== "chat" && permitted(mode) && account.sender && " · " + account.sender}
+            {mode !== "chat" && (!account.canWrite || !permitted(mode)) && " · " + l("readOnly")}
           </div>
           <Presence item={item} />
           {draft.conflict && (
@@ -338,74 +453,103 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               <Button onClick={() => void composer.save()}>{l("retry")}</Button>
             </Bar>
           )}
-          <Textarea
-            ref={entry}
-            aria-label={l(mode)}
-            placeholder={l("compose")}
-            value={draft.text}
-            maxLength={25000}
-            disabled={!composer.enabled || !permitted(mode)}
-            rows={expanded ? 9 : 3}
-            onChange={(e) => composer.edit(e.target.value)}
-            onFocus={() => composer.presence(mode)}
-            onBlur={() => composer.presence("view")}
-          />
-          {mode === "chat" && <TeamMentions item={item} composer={composer} />}
-          {mode !== "chat" && <Attachments composer={composer} />}
-          <div className="sd-bar sd-send">
-            {mode !== "chat" && (
-              <Button size="sm" variant="ghost" onClick={() => display("macros")}>
-                {l("macros")}
-              </Button>
-            )}
-            {mode !== "reply" && draft.text.trim() && permitted("reply") && (
-              <Button size="sm" variant="ghost" onClick={() => suggest(draft.text)}>
-                {l("copyReply")}
-              </Button>
-            )}
-            {draft.dirty && !draft.failed && <small>{l("saving")}</small>}
-            <Button
-              size="sm"
-              variant="primary"
-              loading={busy || composer.busy}
-              disabled={!canSend || !draft.text.trim()}
-              onClick={() => void run(play)}
-            >
-              {mode === "chat" ? l("sendChat") : l("review") + " · " + l(mode)}
-            </Button>
-          </div>
+          {permitted(mode) && (
+            <>
+              <Textarea
+                ref={entry}
+                aria-label={l(mode)}
+                placeholder={l("compose")}
+                value={draft.text}
+                maxLength={25000}
+                disabled={!composer.enabled || !permitted(mode)}
+                rows={expanded ? 8 : 2}
+                onChange={(e) => composer.edit(e.target.value)}
+                onFocus={() => composer.presence(mode)}
+                onBlur={() => composer.presence("view")}
+              />
+              {mode === "chat" && <TeamMentions item={item} composer={composer} />}
+              <div className="sd-bar sd-send">
+                {mode !== "chat" && <Attachments composer={composer} />}
+                {mode !== "chat" && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    icon="bolt"
+                    title={l("macros")}
+                    aria-label={l("macros")}
+                    onClick={() => display("macros")}
+                  />
+                )}
+                {mode !== "reply" && draft.text.trim() && permitted("reply") && (
+                  <Button size="sm" variant="ghost" onClick={() => suggest(draft.text)}>
+                    {l("copyReply")}
+                  </Button>
+                )}
+                {mode === "reply" && account.assistant && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    icon="sparkle"
+                    aria-label={l("draft")}
+                    title={l("draft")}
+                    onClick={() => assistant("draft")}
+                  />
+                )}
+                {draft.dirty && !draft.failed && <small>{l("saving")}</small>}
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={mode === "chat" ? "send" : "arrowRight"}
+                  className="sd-submit"
+                  title={mode === "chat" ? l("sendChat") : l("review") + " · Ctrl + Enter"}
+                  loading={busy || composer.busy}
+                  disabled={!canSend || !draft.text.trim()}
+                  onClick={() => void run(play)}
+                >
+                  {mode === "chat" ? l("sendChat") : l("review") + " · " + l(mode)}
+                </Button>
+              </div>
+            </>
+          )}
           <Alert value={error || (item.work.isError ? message(item.work.error) : "")} />
         </div>
       </section>
       {(details || focus === "details") && (
         <aside className="sd-side" aria-label={l("details")}>
           {resize}
-          <div className="sd-side-scroll">
-            <Bar>
+          <div className="sd-tabs">
+            <Button
+              size="sm"
+              variant={tab === "details" ? "well" : "ghost"}
+              aria-pressed={tab === "details"}
+              onClick={() => choose("details")}
+            >
+              {l("details")}
+            </Button>
+            {account.assistant && (
               <Button
                 size="sm"
-                onClick={() => {
-                  jump("case");
-                  if (details && window.innerWidth > 1199)
-                    void run(() => q.changeLayout({ ...q.layout, details: false }));
-                }}
+                variant={tab === "assistant" ? "well" : "ghost"}
+                icon="sparkle"
+                aria-pressed={tab === "assistant"}
+                onClick={() => choose("assistant")}
               >
-                {l("back")}
+                {l("assistant")}
               </Button>
-              <Button size="sm" variant="ghost" aria-pressed={tab === "details"} onClick={() => choose("details")}>
-                {l("details")}
-              </Button>
-              {account.assistant && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-pressed={tab === "assistant"}
-                  onClick={() => choose("assistant")}
-                >
-                  {l("assistant")}
-                </Button>
-              )}
-            </Bar>
+            )}
+            <CloseButton
+              label={l("back")}
+              onClick={(event) => {
+                const room = event.currentTarget.closest(".sd-desk")?.querySelector(".sd-room");
+                jump("case");
+                if (details && room?.getClientRects().length)
+                  void run(() => q.changeLayout({ ...q.layout, details: false }));
+              }}
+            />
+          </div>
+          <div className="sd-side-scroll">
             <CaseDetails
               item={item}
               details={d}
@@ -491,7 +635,10 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               outcomes.some((o) => o.receipt?.id === r.id && o.state === "done")
             )
               shelf.delivered(target, r.action.kind, r.action.body);
-          void q.query.refetch();
+          if (outcomes.length === 1 && outcomes[0]?.state === "done") {
+            toast.show(l("done"));
+            void refresh();
+          } else void q.query.refetch();
         }}
       />
     </>
@@ -513,10 +660,19 @@ function Message({ part: p, translate }: { part: Part; translate?: () => void })
               : "event"
       }
     >
-      <small>
-        {p.redacted ? l("redacted") : p.author || p.role || l("system")} ·{" "}
-        {p.type === "note" ? l("note") : show(p.type)} · {time(p.at)}
-      </small>
+      <div className="sd-message-author">
+        {!p.redacted && p.author && <Avatar aria-hidden="true" name={p.author} size="sm" />}
+        <strong>{p.redacted ? l("redacted") : p.author || p.role || l("system")}</strong>
+        {p.type === "note" ? (
+          <span>
+            <Icon name="lock" size={14} />
+            {l("note")}
+          </span>
+        ) : (
+          p.type !== "comment" && <span>{show(p.type)}</span>
+        )}
+        <time title={time(p.at)}>{time(p.at)}</time>
+      </div>
       {!p.redacted && (
         <>
           <div className="sd-copy">{p.body}</div>
@@ -537,9 +693,16 @@ function Message({ part: p, translate }: { part: Part; translate?: () => void })
             </p>
           ))}
           {translate && p.body && (
-            <Button size="sm" variant="link" onClick={translate}>
-              {l("translate")}
-            </Button>
+            <Button
+              className="sd-translate"
+              size="sm"
+              variant="ghost"
+              iconOnly
+              icon="globe"
+              title={l("translate")}
+              aria-label={l("translate")}
+              onClick={translate}
+            />
           )}
         </>
       )}
@@ -665,10 +828,16 @@ function Attachments({ composer: c }: { composer: Composer }) {
   return (
     <>
       <Bar>
-        <Button size="sm" variant="link" onClick={() => toggle(!show)}>
-          {l("attach")}
-          {c.mode === "reply" ? " · " + l("quick") : ""}
-        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          icon="attach"
+          title={l("attach")}
+          aria-label={l("attach")}
+          aria-expanded={show}
+          onClick={() => toggle(!show)}
+        />
         {identified(draft.attachments).map(({ file: f, key }) => (
           <Button
             key={key}

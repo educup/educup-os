@@ -111,6 +111,7 @@ export function OperationReview({
         ))}
       </Modal>
     );
+  if (c.results.length === 1 && c.results[0]?.state === "done") return null;
   if (c.results.length && c.results !== hidden)
     return (
       <Modal title={l("history")} small close={() => hide(c.results)}>

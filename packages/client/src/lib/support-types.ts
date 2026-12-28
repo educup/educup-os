@@ -129,8 +129,8 @@ export type Layout = { nav: boolean; details: boolean; columns: number[]; sectio
 export const defaultLayout: Layout = {
   nav: true,
   details: true,
-  columns: [190, 320, 320],
-  sections: ["contact", "details", "related", "links", "panels", "history"],
+  columns: [188, 308, 292],
+  sections: ["contact", "panels", "details", "related", "links", "history"],
   hidden: [],
 };
 export type Preference = { key: string; owner: string; shared: boolean } & (
@@ -177,7 +177,13 @@ export type Row = Summary & {
   closeSeconds: number | null;
 };
 export type Cursor = { key: number | null; id: string };
-export type Page = { items: Row[]; next: Cursor | null; asOf: string | null; stale: boolean };
+export type Page = {
+  counts?: Partial<Record<Filters["view"], number>>;
+  items: Row[];
+  next: Cursor | null;
+  asOf: string | null;
+  stale: boolean;
+};
 export type Workload = {
   asOf: string | null;
   rows: {

@@ -27,7 +27,22 @@ export function useLabels() {
           timeStyle: "short",
         })
       : l("noTime");
-  return { l, locale, message, time, show: (key: string) => human(l, key) };
+  const shortTime = (seconds: number | null) => {
+    if (!seconds) return l("noTime");
+    const date = new Date(seconds * 1000);
+    const now = new Date();
+    return date.toLocaleString(
+      locale,
+      date.toDateString() === now.toDateString()
+        ? { hour: "numeric", minute: "2-digit" }
+        : {
+            day: "numeric",
+            month: "short",
+            ...(now.getFullYear() !== date.getFullYear() ? { year: "numeric" as const } : {}),
+          },
+    );
+  };
+  return { l, locale, message, time, shortTime, show: (key: string) => human(l, key) };
 }
 export function useAction() {
   const [error, update] = useState("");

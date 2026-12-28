@@ -35,6 +35,15 @@ test("phone navigation keeps a pending reply away from team chat and other cases
   await press(/Reset my progress/);
   expect(on().queryByDisplayValue("First case only")).toBeNull();
   expect(pressable("Post in team chat")).toBeFalsy();
+  await press("Inbox");
+  await press(/Missing course receipt/);
+  await type("Team chat", "Internal note after reopening");
+  expect(pressable("Post in team chat")).toBeTruthy();
+  expect(on().queryByDisplayValue("First case only")).toBeNull();
+  await press("Destination");
+  await press("Reply");
+  expect(on().getByDisplayValue("First case only")).toBeTruthy();
+  expect(calls.some((v) => v.path === "execute")).toBe(false);
 });
 
 test("a newer case cancels a phone review without sending or losing the pending reply", async () => {

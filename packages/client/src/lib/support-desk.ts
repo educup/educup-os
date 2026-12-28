@@ -94,10 +94,10 @@ export function useQueue(desk: Desk, account: Account) {
     await api.post("preferences", value);
     await preferences.refetch();
   };
-  const update = (next: Partial<Filters>, replace = false) => {
+  const update = useCallback((next: Partial<Filters>, replace = false) => {
     select([]);
     setFilters((prev) => ({ ...(replace ? defaultFilters : prev), ...next }));
-  };
+  }, []);
   const changeLayout = async (value: Layout) => {
     override(value);
     try {
@@ -124,6 +124,7 @@ export function useQueue(desk: Desk, account: Account) {
     filters,
     update,
     rows,
+    counts: first?.counts,
     stale: first?.stale ?? true,
     asOf: first?.asOf,
     enabled,

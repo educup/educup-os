@@ -12,7 +12,10 @@ import {
   tasks,
 } from "@agenteschat/client/lib/support-types";
 import { Fragment, useState } from "react";
-import { Button, GroupedList, GroupedRow, SkeletonList } from "@/ui";
+import { View } from "react-native";
+import { Button, GroupedList, GroupedRow, SkeletonList, Text, useTheme } from "@/ui";
+import { LabeledInput } from "@/ui/LabeledInput";
+import { SettingsPage } from "../settings/parts";
 import { Actions } from "./Actions";
 import { Context } from "./Context";
 import {
@@ -52,6 +55,9 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
   const { busy, run, error } = useAction();
   const [tab, show] = useState<Tab>("conversation");
   const [suggestion, suggest] = useState("");
+  const [selecting, choose] = useState(false);
+  const [attachments, files] = useState(false);
+  const { colors } = useTheme();
   const review = useReview(q.api, JSON.stringify([target, mode, account.revision, outdated]));
   const team = useTeam(q.orgId).data?.people ?? [];
   const who = (id: string) => team.find((p) => p.id === id)?.name || l("operator");
@@ -89,6 +95,28 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
         <Notice>{history.error ? message(history.error) : l("noAccess")}</Notice>
       );
     if (review.batch || review.busy) return null;
+    if (selecting)
+      return (
+        <Stack>
+          <Heading word="destination" />
+          {modes
+            .filter((m) => gate(m))
+            .map((m) => (
+              <Button
+                key={m}
+                label={l(m)}
+                variant={m === mode ? "secondary" : "text"}
+                onPress={() => {
+                  review.cancel();
+                  c.switchTo(m);
+                  files(false);
+                  choose(false);
+                }}
+              />
+            ))}
+          <Button label={l("cancel")} variant="text" onPress={() => choose(false)} />
+        </Stack>
+      );
     if (suggestion)
       return (
         <Stack>
@@ -108,14 +136,12 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
       );
     return (
       <Stack>
-        <Body>
-          {join(d.title || d.externalId, label(d.state), d.ticket?.category, d.ticket?.number, d.ticket?.state)}
-        </Body>
+        <Body>{join(label(d.state), d.ticket?.category, d.ticket?.number, d.ticket?.state)}</Body>
         <Notice>
           {join(
             d.channel,
             account.admins.find((a) => a.id === d.admin)?.name ?? l("unassigned"),
-            d.priority,
+            d.priority && d.priority !== "none" && label(d.priority),
             d.sla,
             d.slaDueAt && time(d.slaDueAt),
           )}
@@ -156,35 +182,46 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
                 onPress={() => void history.fetchNextPage()}
               />
             ) : null}
-            {item.parts.map((p) => (
-              <Fragment key={p.id}>
-                <Notice>{join(p.author || l("system"), label(p.type), p.ai && l("ai"), time(p.at))}</Notice>
-                <Body>{p.redacted ? l("redacted") : p.body}</Body>
-                {!p.redacted ? (
-                  <>
-                    <Facts values={p.translations} />
-                    {p.attachments.map((a) => (
-                      <External key={a.url} name={join(a.name, a.mime)} url={a.url} />
-                    ))}
-                  </>
-                ) : null}
-              </Fragment>
-            ))}
+            {item.parts.map((p) => {
+              const note = p.type === "note",
+                staff = p.role === "admin";
+              return (
+                <View
+                  key={p.id}
+                  style={{
+                    alignSelf: note ? "stretch" : staff ? "flex-end" : "flex-start",
+                    maxWidth: note ? "100%" : "92%",
+                    borderRadius: 16,
+                    padding: 12,
+                    gap: 4,
+                    backgroundColor: note ? colors.warnSoft : staff ? colors.bubble : colors.raised,
+                  }}
+                >
+                  <Text variant="caption" tone="muted">
+                    {join(
+                      p.redacted ? null : p.author || l("system"),
+                      note ? l("note") : p.type !== "comment" && label(p.type),
+                      p.ai && l("ai"),
+                      time(p.at),
+                    )}
+                  </Text>
+                  <Text selectable>{p.redacted ? l("redacted") : p.body}</Text>
+                  {!p.redacted && (
+                    <>
+                      <Facts values={p.translations} />
+                      {p.attachments.map((a) => (
+                        <External key={a.url} name={join(a.name, a.mime)} url={a.url} />
+                      ))}
+                    </>
+                  )}
+                </View>
+              );
+            })}
             {item.latest?.own
               .filter((v) => v.kind === "presence" && v.actor !== q.userId)
               .map((v) => (
                 <Notice key={v.actor}>{join(l("presence"), who(v.actor), label(v.data.mode ?? "view"))}</Notice>
               ))}
-            <Heading word="compose" />
-            <Pick
-              title={l("destination")}
-              values={modes}
-              value={mode}
-              change={(v) => {
-                review.cancel();
-                c.switchTo(v);
-              }}
-            />
             {mode === "chat" && gate("chat") ? (
               <Stack>
                 {item.work.hasNextPage ? (
@@ -204,28 +241,26 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
                 <MentionList item={item} composer={c} />
               </Stack>
             ) : null}
-            <Notice>{l(mode === "reply" ? "replyInfo" : mode === "note" ? "noteInfo" : "chatInfo")}</Notice>
             {gate(mode) ? (
               <>
-                <Field
-                  title={l(mode)}
-                  value={draft.text}
-                  change={(v) => {
-                    c.edit(v);
-                    if (!draft.text) c.presence(mode);
-                  }}
-                  multi
-                  limit={16000}
-                />
-                {mode !== "chat" ? <Files c={c} /> : null}
-                {mode === "reply" ? (
+                {mode !== "chat" && (
+                  <Button
+                    size="sm"
+                    variant="text"
+                    icon="file"
+                    label={join(l("attach"), draft.attachments.length || null, mode === "reply" && l("quick"))}
+                    onPress={() => files(!attachments)}
+                  />
+                )}
+                {attachments && mode !== "chat" && <Files c={c} />}
+                {attachments && mode === "reply" && (
                   <Field
                     title={l("quick")}
                     value={draft.options.join("\n")}
                     change={(v) => c.quick(v.split("\n").slice(0, 10))}
                     multi
                   />
-                ) : null}
+                )}
                 {draft.conflict ? (
                   <>
                     <Notice>{l("conflict")}</Notice>
@@ -237,12 +272,6 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
                 ) : (
                   <Notice>{l("saved")}</Notice>
                 )}
-                <Button
-                  label={mode === "chat" ? l("sendChat") : join(l("review"), l(mode))}
-                  disabled={!canSend}
-                  variant="primary"
-                  onPress={submit}
-                />
               </>
             ) : (
               <Notice>{l("readOnly")}</Notice>
@@ -263,34 +292,97 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
       </Stack>
     );
   };
+  const active = d && !selecting && !review.busy && !review.batch && !suggestion && tab === "conversation";
+  const available = modes.find(gate);
+  const dock =
+    active && available ? (
+      <View style={{ gap: 4 }}>
+        {gate(mode) && (
+          <>
+            <View
+              style={{
+                padding: 4,
+                borderRadius: 12,
+                backgroundColor: mode === "note" ? colors.warnSoft : mode === "chat" ? colors.bubble : colors.raised,
+              }}
+            >
+              <Text variant="caption" tone="muted">
+                {join(
+                  mode !== "chat" && !account.canWrite && l("readOnly"),
+                  l(mode === "reply" ? "replyInfo" : mode === "note" ? "noteInfo" : "chatInfo"),
+                  mode !== "chat" && account.sender,
+                )}
+              </Text>
+              <LabeledInput
+                compact
+                label={l(mode)}
+                value={draft.text}
+                onChangeText={(value) => {
+                  c.edit(value);
+                  if (!draft.text) c.presence(mode);
+                }}
+                multiline
+                maxLength={16000}
+              />
+            </View>
+          </>
+        )}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Button size="sm" variant="text" label={l("destination")} onPress={() => choose(true)} />
+          </View>
+          <View style={{ flex: 2 }}>
+            {gate(mode) ? (
+              <Button
+                size="sm"
+                label={mode === "chat" ? l("sendChat") : join(l("review"), l(mode))}
+                disabled={!canSend}
+                loading={busy || c.busy}
+                variant="primary"
+                onPress={submit}
+              />
+            ) : (
+              <Button variant="secondary" size="sm" label={l(available)} onPress={() => c.switchTo(available)} />
+            )}
+          </View>
+        </View>
+      </View>
+    ) : undefined;
   return (
-    <Stack>
-      <Button label={l("inbox")} variant="text" onPress={close} />
-      {outdated ? <Notice>{l("newer")}</Notice> : null}
-      {outdated || !d ? (
-        <Button variant="secondary" disabled={busy} label={l("refreshCase")} onPress={() => get(target.externalId)} />
-      ) : null}
-      {main()}
-      {d && !outdated ? (
-        <Review
-          control={review}
-          finished={(results, reviews) => {
-            const result = results[0];
-            const action = reviews[0]?.action;
-            if (
-              result?.state === "done" &&
-              action &&
-              (action.kind === "reply" || action.kind === "note") &&
-              typeof action.body === "string"
-            )
-              shelf.delivered(target, action.kind, action.body);
-            if (result?.state === "done") get(target.externalId);
-            else void item.work.refetch();
-          }}
-        />
-      ) : null}
-      <Notice>{error}</Notice>
-    </Stack>
+    <SettingsPage
+      title={d?.title || l("conversation")}
+      keyboard
+      bottom={dock}
+      onRefresh={() => Promise.all([q.refresh(), item.history.refetch()]).then(() => {})}
+    >
+      <Stack>
+        <Button label={l("inbox")} variant="text" onPress={close} />
+        {outdated ? <Notice>{l("newer")}</Notice> : null}
+        {outdated || !d ? (
+          <Button variant="secondary" disabled={busy} label={l("refreshCase")} onPress={() => get(target.externalId)} />
+        ) : null}
+        {main()}
+        {d && !outdated ? (
+          <Review
+            control={review}
+            finished={(results, reviews) => {
+              const result = results[0];
+              const action = reviews[0]?.action;
+              if (
+                result?.state === "done" &&
+                action &&
+                (action.kind === "reply" || action.kind === "note") &&
+                typeof action.body === "string"
+              )
+                shelf.delivered(target, action.kind, action.body);
+              if (result?.state === "done") get(target.externalId);
+              else void item.work.refetch();
+            }}
+          />
+        ) : null}
+        <Notice>{error}</Notice>
+      </Stack>
+    </SettingsPage>
   );
 }
 

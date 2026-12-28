@@ -2,8 +2,8 @@ import { newClientId } from "@agenteschat/client";
 import { DraftShelf } from "@agenteschat/client/lib/support-composer";
 import { type Desk, keyOf, type Queue, useDesk, useQueue, useReview } from "@agenteschat/client/lib/support-desk";
 import { type Account, type Filters, sorts, states, type Target, views } from "@agenteschat/client/lib/support-types";
-import { Fragment, useEffect, useMemo, useState } from "react";
-import { Button, EmptyState, GroupedList, GroupedRow, SkeletonList } from "@/ui";
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Button, EmptyState, GroupedList, GroupedRow, SearchField, SkeletonList } from "@/ui";
 import { SettingsPage } from "../settings/parts";
 import { useMeId, useOrgId } from "../shared/hooks";
 import { Administration } from "./Administration";
@@ -30,6 +30,40 @@ function Workspace({ account: initial, externalId, orgId, userId }: Link & { org
     edit(false);
   };
   const settings = setup || (!account && !!list?.manage);
+  const header = list ? (
+    <>
+      {" "}
+      {list.items.length > 1 || (!account && list.items.length) ? (
+        <Named
+          title={l("account")}
+          items={list.items.map((a) => ({ id: a.connectionId, name: a.label }))}
+          value={account?.connectionId ?? ""}
+          change={choose}
+        />
+      ) : null}
+      {account || list.manage ? (
+        <Button
+          label={l(settings ? "home" : "configuration")}
+          variant="text"
+          onPress={() => {
+            if (!account) pick(undefined);
+            edit(!settings);
+          }}
+        />
+      ) : null}
+    </>
+  ) : null;
+  if (!settings && list && !desk.query.isError && account?.policy && account.enabled)
+    return (
+      <Inbox
+        key={JSON.stringify([account.connectionId, account.revision, account.policy])}
+        header={header}
+        desk={desk}
+        account={account}
+        externalId={link}
+        closeLink={() => open(undefined)}
+      />
+    );
   return (
     <SettingsPage title={l("title")} subtitle={account?.label} keyboard onRefresh={desk.refresh}>
       {desk.query.isError ? (
@@ -41,37 +75,12 @@ function Workspace({ account: initial, externalId, orgId, userId }: Link & { org
         <SkeletonList />
       ) : (
         <Stack>
-          {list.items.length > 1 || (!account && list.items.length) ? (
-            <Named
-              title={l("account")}
-              items={list.items.map((a) => ({ id: a.connectionId, name: a.label }))}
-              value={account?.connectionId ?? ""}
-              change={choose}
-            />
-          ) : null}
-          {account || list.manage ? (
-            <Button
-              label={l(settings ? "home" : "configuration")}
-              variant="text"
-              onPress={() => {
-                if (!account) pick(undefined);
-                edit(!settings);
-              }}
-            />
-          ) : null}
+          {header}
           {settings ? (
             <Administration
               desk={desk}
               key={JSON.stringify([account?.connectionId, account?.revision])}
               select={choose}
-            />
-          ) : account?.policy && account.enabled ? (
-            <Inbox
-              key={JSON.stringify([account.connectionId, account.revision, account.policy])}
-              desk={desk}
-              account={account}
-              externalId={link}
-              closeLink={() => open(undefined)}
             />
           ) : (
             <Notice>{l(account ? "notReady" : "noAccess")}</Notice>
@@ -83,12 +92,14 @@ function Workspace({ account: initial, externalId, orgId, userId }: Link & { org
 }
 
 function Inbox({
+  header,
   desk,
   account,
   externalId,
   closeLink,
 }: {
   desk: Desk;
+  header: ReactNode;
   account: Account;
   externalId?: string;
   closeLink: () => void;
@@ -103,6 +114,13 @@ function Inbox({
   const shelf = useMemo(() => new DraftShelf(q.api), [q.api]);
   const review = useReview(q.api, JSON.stringify(q.selection));
   const { run, busy, error } = useAction();
+  const change = q.update;
+  const searched = q.filters.query ?? "";
+  useEffect(() => {
+    if (query.trim() === searched) return;
+    const timer = setTimeout(() => change({ query: query.trim() || undefined }), 300);
+    return () => clearTimeout(timer);
+  }, [change, query, searched]);
   const back = () => {
     select(undefined);
     closeLink();
@@ -142,106 +160,121 @@ function Inbox({
     );
   if (externalId)
     return (
-      <>
+      <SettingsPage title={l("title")} onRefresh={desk.refresh}>
         <Button variant="text" label={l("inbox")} onPress={back} />
         {failure ? <Notice>{failure}</Notice> : <SkeletonList />}
-      </>
+      </SettingsPage>
     );
   const { filters: f, update, selection } = q;
   const grants = account.policy?.grants ?? [];
   const bulk = account.canWrite && grants.includes("bulk") && grants.includes("triage");
   const selected = (s: Target) => selection.some((i) => i.externalId === s.externalId);
   return (
-    <Stack>
-      <Pick title={l("inboxes")} values={views} value={f.view} change={(view) => update({ view })} />
-      <Field title={l("search")} value={query} change={type} limit={220} />
-      <Button variant="secondary" label={l("search")} onPress={() => update({ query: query.trim() || undefined })} />
-      <Button
-        label={join(l("filters"), label(f.state), label(f.sort))}
-        variant="secondary"
-        onPress={() => expand(!filter)}
-      />
-      {filter ? (
-        <FiltersPanel
-          queue={q}
-          changed={(v) => {
-            type(v.query ?? "");
-            update(v, true);
-            expand(false);
-          }}
+    <SettingsPage title={l("title")} subtitle={account.label} keyboard onRefresh={desk.refresh}>
+      <Stack>
+        <SearchField
+          placeholder={l("search")}
+          accessibilityLabel={l("search")}
+          value={query}
+          onChangeText={type}
+          maxLength={220}
+          onSubmitEditing={() => update({ query: query.trim() || undefined })}
         />
-      ) : null}
-      <Notice>{join(q.stale && l("stale"), l("latest"), time(q.asOf))}</Notice>
-      {bulk ? (
-        <Check
-          title={l("bulk")}
-          value={batch}
-          change={(v) => {
-            multi(v);
-            q.clear();
-            review.cancel();
-          }}
+        <Pick
+          title={l("inboxes")}
+          values={views.filter((v) =>
+            v === "tickets" ? grants.includes("tickets") : v !== "mine" || !!account.policy?.providerAdminId,
+          )}
+          value={f.view}
+          display={(v) => join(l(v), q.counts?.[v])}
+          change={(view) => update({ view })}
         />
-      ) : null}
-      {batch && selection.length > 0 ? (
-        <Stack>
-          {(["close", "reopen"] as const).map((kind) => (
-            <Button
-              key={kind}
-              disabled={busy || review.busy}
-              variant="secondary"
-              label={join(l("review"), l(kind), selection.length)}
-              onPress={() => void run(() => review.prepare(selection, { kind: kind === "reopen" ? "open" : kind }))}
-            />
-          ))}
-          <Review control={review} finished={() => void q.query.refetch()} />
-          <Notice>{error}</Notice>
-        </Stack>
-      ) : null}
-      {q.query.isError ? (
-        <>
-          <Notice>{message(q.query.error)}</Notice>
-          <Button variant="secondary" label={l("retry")} onPress={() => void q.query.refetch()} />
-        </>
-      ) : !q.query.data ? (
-        <SkeletonList />
-      ) : q.rows.length ? (
-        <GroupedList>
-          {q.rows.map((r) => (
-            <GroupedRow
-              key={r.externalId}
-              label={join(r.favorite && l("favorite"), r.customer, r.title || r.externalId)}
-              labelLines={3}
-              sub={join(
-                label(r.kind),
-                r.channel,
-                r.preview,
-                label(r.state),
-                time(r.updated),
-                r.unread && l("unread"),
-                r.attachments && l("attachment"),
-                r.sla,
-                r.slaDueAt && time(r.slaDueAt),
-                r.ai && l("ai"),
-                account.admins.find((a) => a.id === r.admin)?.name,
-              )}
-              {...(batch
-                ? { toggle: selected(r), onPress: () => q.toggle(r) }
-                : { chevron: true, onPress: () => select(keyOf(r)) })}
-            />
-          ))}
-          {q.query.hasNextPage ? (
-            <GroupedRow
-              label={l("more")}
-              disabled={q.query.isFetchingNextPage}
-              onPress={() => void q.query.fetchNextPage()}
-            />
-          ) : null}
-        </GroupedList>
-      ) : (
-        <EmptyState size="inline" title={l("noResults")} />
-      )}
-    </Stack>
+        <Button
+          label={join(l("filters"), f.view !== "tickets" && label(f.state), label(f.sort))}
+          variant="secondary"
+          onPress={() => expand(!filter)}
+        />
+        {filter ? (
+          <FiltersPanel
+            queue={q}
+            changed={(v) => {
+              type(v.query ?? "");
+              update(v, true);
+              expand(false);
+            }}
+          />
+        ) : null}
+        {q.stale ? <Notice>{l("stale")}</Notice> : null}
+        {bulk ? (
+          <Check
+            title={l("bulk")}
+            value={batch}
+            change={(v) => {
+              multi(v);
+              q.clear();
+              review.cancel();
+            }}
+          />
+        ) : null}
+        {batch && selection.length > 0 ? (
+          <Stack>
+            {(["close", "reopen"] as const).map((kind) => (
+              <Button
+                key={kind}
+                disabled={busy || review.busy}
+                variant="secondary"
+                label={join(l("review"), l(kind), selection.length)}
+                onPress={() => void run(() => review.prepare(selection, { kind: kind === "reopen" ? "open" : kind }))}
+              />
+            ))}
+            <Review control={review} finished={() => void q.query.refetch()} />
+            <Notice>{error}</Notice>
+          </Stack>
+        ) : null}
+        {q.query.isError ? (
+          <>
+            <Notice>{message(q.query.error)}</Notice>
+            <Button variant="secondary" label={l("retry")} onPress={() => void q.query.refetch()} />
+          </>
+        ) : !q.query.data ? (
+          <SkeletonList />
+        ) : q.rows.length ? (
+          <GroupedList>
+            {q.rows.map((r) => (
+              <GroupedRow
+                key={r.externalId}
+                label={join(r.favorite && l("favorite"), r.customer, r.title || r.externalId)}
+                labelLines={2}
+                subLines={2}
+                sub={join(
+                  r.unread && l("unread"),
+                  r.preview || r.ticket?.state,
+                  label(r.state),
+                  time(r.updated),
+                  r.attachments && l("attachment"),
+                  r.slaDueAt && time(r.slaDueAt),
+                  r.ai && l("ai"),
+                )}
+                {...(batch
+                  ? { toggle: selected(r), onPress: () => q.toggle(r) }
+                  : { chevron: true, onPress: () => select(keyOf(r)) })}
+              />
+            ))}
+            {q.query.hasNextPage ? (
+              <GroupedRow
+                label={l("more")}
+                disabled={q.query.isFetchingNextPage}
+                onPress={() => void q.query.fetchNextPage()}
+              />
+            ) : null}
+          </GroupedList>
+        ) : (
+          <EmptyState size="inline" title={l("noResults")} />
+        )}
+        <Notice>{join(l("latest"), time(q.asOf))}</Notice>
+        {header}
+      </Stack>
+    </SettingsPage>
   );
 }
 function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partial<Filters>) => void }) {
@@ -251,7 +284,9 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
   const { busy, error, run } = useAction();
   return (
     <Stack>
-      <Pick title={l("state")} values={states} value={f.state} change={(state) => update({ state })} />
+      {f.view !== "tickets" && (
+        <Pick title={l("state")} values={states} value={f.state} change={(state) => update({ state })} />
+      )}
       <Pick title={l("order")} values={sorts} value={f.sort} change={(sort) => update({ sort })} />
       <Check title={l("asc")} value={f.ascending} change={(ascending) => update({ ascending })} />
       <Check title={l("unread")} value={!!f.unread} change={(v) => update({ unread: v || undefined })} />

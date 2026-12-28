@@ -1,5 +1,9 @@
 // Loaded with Support on web, desktop and phones.
 const words = {
+  firstCase: ["Open first conversation", "Abrir primera conversación", "Abrir primeira conversa"],
+  viewGroup: ["Queues", "Colas", "Filas"],
+  automation: ["Automation", "Automatización", "Automação"],
+  resolve: ["Close case", "Cerrar caso", "Fechar caso"],
   title: ["Support", "Soporte", "Suporte"],
   loading: ["Loading", "Cargando", "Carregando"],
   empty: ["Nothing here yet", "Sin resultados", "Nenhum resultado"],
@@ -151,6 +155,13 @@ const words = {
   escalated: ["Escalated", "Escaladas", "Encaminhadas"],
   waiting: ["Waiting for customer", "Esperando al cliente", "Aguardando cliente"],
   unanswered: ["Unanswered", "Sin respuesta", "Sem resposta"],
+  importance: ["Priority", "Prioridad", "Prioridade"],
+  messenger: ["Chat", "Chat", "Chat"],
+  updatedAt: ["Last activity", "Última actividad", "Última atividade"],
+  urgent: ["Urgent", "Urgente", "Urgente"],
+  high: ["High", "Alta", "Alta"],
+  medium: ["Medium", "Media", "Média"],
+  low: ["Low", "Baja", "Baixa"],
   priority: ["High priority", "Prioridad alta", "Prioridade alta"],
   views: ["Saved views", "Vistas guardadas", "Visualizações salvas"],
   saveView: ["Save view", "Guardar vista", "Salvar visualização"],
