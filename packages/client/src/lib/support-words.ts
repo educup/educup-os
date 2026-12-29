@@ -398,6 +398,7 @@ const words = {
   ],
   reference: ["ID or wiki slug", "ID o ruta de la wiki", "ID ou caminho da wiki"],
   thread: ["Thread ID, optional", "ID del hilo, opcional", "ID do tópico, opcional"],
+  replyInThread: ["Reply in thread", "Responder en el hilo", "Responder no tópico"],
   actionLabel: ["Button label", "Texto del botón", "Texto do botão"],
   entry: ["Entry tool", "Herramienta inicial", "Ferramenta inicial"],
   server: ["MCP server", "Servidor MCP", "Servidor MCP"],

@@ -299,7 +299,7 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
             resize={<Resize width={layout.columns[2] ?? 320} end onChange={(v) => adjust(2, v)} />}
           />
         ) : search.case && !warning ? (
-          <LoadingRoom details={layout.details} back={() => open()} />
+          <LoadingRoom details={layout.details} back={() => open()} row={row} />
         ) : (
           <div className="sd-empty sd-room">
             <Alert value={warning} />

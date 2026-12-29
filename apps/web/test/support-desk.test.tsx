@@ -327,6 +327,10 @@ test("a slow queue and timeline have separate loading states and recent cases re
   await act(async () => queue.resolve());
   await button(/Missing course receipt/);
   expect(await s.findByRole("status", { name: "Loading messages" })).toBeTruthy();
+  const opening = within(s.getByRole("region", { name: "Conversation" }));
+  expect(opening.getByRole("button", { name: "Back" })).toBeTruthy();
+  expect(opening.getByText(/Missing course receipt/)).toBeTruthy();
+  expect(opening.queryByText("Receipt question for the first case")).toBeNull();
   expect(s.queryByRole("textbox", { name: "Reply" })).toBeNull();
   expect(fake.calls.some((c) => c.path === "work" && !c.json)).toBe(true);
   await act(async () => history.resolve());
@@ -423,4 +427,44 @@ test("a hidden inspector does not request contact data until it can be shown", a
   } finally {
     style.remove();
   }
+});
+
+test("an internal thread stays linked while editing and a slow draft lookup never enables an early send", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const when = { at: new Date().toISOString(), actor: "operator" };
+  fake.work.chat.push(
+    { ...when, id: "one", text: { text: "First internal message", mentions: [] } },
+    { ...when, id: "two", text: { text: "Reply in that thread", parent: "one", mentions: [] } },
+  );
+  fake.work.own.push({ ...when, kind: "pin", key: "two", data: {} });
+  const ready = Promise.withResolvers<void>();
+  const request = api.supportDesk;
+  api.supportDesk = async (...args) => {
+    if (args[1][1] === "work" && !args[2]?.json) await ready.promise;
+    return request(...args);
+  };
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const room = within(await s.findByRole("region", { name: "Conversation" }));
+  const reply = await room.findByRole("textbox", { name: "Reply" });
+  expect(reply.hasAttribute("disabled")).toBe(true);
+  expect(await room.findByText("Loading")).toBeTruthy();
+  await act(async () => ready.resolve());
+  await button("Team chat");
+  const article = (await s.findByText("Reply in that thread")).closest("article");
+  if (!article) throw Error("Missing thread");
+  const thread = within(article);
+  expect(thread.getByText("First internal message")).toBeTruthy();
+  expect(thread.getByRole("button", { name: "Favorite" }).getAttribute("aria-pressed")).toBe("true");
+  await button("Reply", thread);
+  await edit(s.getByRole("textbox", { name: "Team chat" }), "Reply for teammates");
+  expect(s.getByText("Reply in that thread").closest("article")).toBe(article);
+  await button("Post in team chat");
+  expect(fake.calls.find((call) => (call.json as { kind?: string })?.kind === "chat")?.json).toMatchObject({
+    text: "Reply for teammates",
+    parent: "two",
+  });
+  expect(fake.calls.some((call) => call.path === "review" || call.path === "execute")).toBe(false);
 });

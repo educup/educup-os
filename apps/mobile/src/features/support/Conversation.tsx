@@ -12,9 +12,9 @@ import {
   tasks,
 } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
-import { Fragment, memo, useState } from "react";
+import { Fragment, memo, useMemo, useState } from "react";
 import { View } from "react-native";
-import { Button, Filters, GroupedList, GroupedRow, SkeletonList, Text, useTheme } from "@/ui";
+import { Button, Filters, GroupedList, GroupedRow, Locked, SkeletonList, Text, useTheme } from "@/ui";
 import { LabeledInput } from "@/ui/LabeledInput";
 import { SPACE } from "@/ui/rhythm";
 import { SettingsPage } from "../settings/parts";
@@ -90,6 +90,26 @@ const HistoryParts = memo(function HistoryParts({ parts, now }: { parts: Part[];
   });
 });
 
+const ChatParts = memo(function ChatParts({
+  chat,
+  names,
+  parent,
+  replyTo,
+}: Pick<OpenCase, "chat"> & Pick<Composer, "parent" | "replyTo"> & { names: ReadonlyMap<string, string> }) {
+  const { l, time } = useLabels();
+  return chat.map((v) => (
+    <Fragment key={v.id}>
+      <Notice>{join(names.get(v.actor) || l("operator"), time(v.at), v.text.parent && l("reply"))}</Notice>
+      <Body>{v.text.text}</Body>
+      <Button
+        variant="text"
+        label={l(parent === v.id ? "cancel" : "replyInThread")}
+        onPress={() => replyTo(parent === v.id ? undefined : v.id)}
+      />
+    </Fragment>
+  ));
+});
+
 export function Conversation({ queue: q, target, shelf, outdated: changed, close, follow }: Props) {
   const { l, time, label, message } = useLabels();
   const now = useNow(60_000);
@@ -114,8 +134,8 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const [attachments, files] = useState(false);
   const { colors } = useTheme();
   const review = useReview(q.api, JSON.stringify([target, mode, account.revision, outdated]));
-  const team = useTeam(q.orgId).data?.people ?? [];
-  const who = (id: string) => team.find((p) => p.id === id)?.name || l("operator");
+  const people = useTeam(q.orgId).data?.people;
+  const names = useMemo(() => new Map(people?.map((p) => [p.id, p.name])), [people]);
   const gate = item.permitted;
   const availableTabs = tabs.filter((v) => v !== "assistant" || (account.assistant && gate("assist")));
   const favorite = !!item.latest?.own.some((a) => a.kind === "favorite");
@@ -245,24 +265,16 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
             {item.latest?.own
               .filter((v) => v.kind === "presence" && v.actor !== q.userId)
               .map((v) => (
-                <Notice key={v.actor}>{join(l("presence"), who(v.actor), label(v.data.mode ?? "view"))}</Notice>
+                <Notice key={v.actor}>
+                  {join(l("presence"), names.get(v.actor) || l("operator"), label(v.data.mode ?? "view"))}
+                </Notice>
               ))}
             {mode === "chat" && gate("chat") ? (
               <Stack>
                 {item.work.hasNextPage ? (
                   <Button variant="text" label={l("older")} onPress={() => void item.work.fetchNextPage()} />
                 ) : null}
-                {item.chat.map((v) => (
-                  <Fragment key={v.id}>
-                    <Notice>{join(who(v.actor), time(v.at), v.text.parent && l("thread"))}</Notice>
-                    <Body>{v.text.text}</Body>
-                    <Button
-                      variant="text"
-                      label={l(c.parent === v.id ? "cancel" : "thread")}
-                      onPress={() => c.replyTo(c.parent === v.id ? undefined : v.id)}
-                    />
-                  </Fragment>
-                ))}
+                <ChatParts chat={item.chat} names={names} parent={c.parent} replyTo={c.replyTo} />
                 <MentionList item={item} composer={c} />
               </Stack>
             ) : null}
@@ -326,7 +338,8 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           <Button size="sm" icon="sparkle" label={l("draftReady")} variant="text" onPress={() => inspect(true)} />
         ) : null}
         {gate(mode) && (
-          <View
+          <Locked
+            when={!c.enabled}
             style={{
               padding: 4,
               borderRadius: 12,
@@ -351,7 +364,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
               multiline
               maxLength={16000}
             />
-          </View>
+          </Locked>
         )}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <View style={{ flex: 1 }}>
@@ -365,7 +378,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
                 wrap
                 label={mode === "chat" ? l("sendChat") : join(l("review"), l(mode))}
                 disabled={!canSend}
-                loading={busy || c.busy}
+                loading={busy || c.busy || item.work.isPending}
                 variant="primary"
                 onPress={submit}
               />

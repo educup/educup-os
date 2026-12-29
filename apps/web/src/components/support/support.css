@@ -563,6 +563,7 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   margin-inline-end: var(--space-1);
 }
 .sd-case-facts {
+  min-height: var(--control-h-sm);
   color: var(--ink-muted);
   font-size: var(--text-xs);
   gap: var(--space-3);
@@ -916,6 +917,10 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   }
   .sd-queue-head {
     gap: var(--space-2);
+  }
+  /* The subject can wrap once as the case actions arrive. Keep Back on the same axis. */
+  .sd-room-title {
+    min-height: max(var(--control-h-md), calc((var(--text-base) + 2 * var(--text-xs)) * 1.4));
   }
   .sd-identity small {
     -webkit-line-clamp: 2;

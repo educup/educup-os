@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { caseId, inboxId, sampleSupport } from "../../../web/test/fakes/support";
-import { on, press, pressable, pull, show, type } from "../render";
+import { on, press, pressable, pull, show, tell, type } from "../render";
 
 const { SupportScreen } = await import("../../src/features/support/SupportScreen");
 async function start(direct = true) {
@@ -71,6 +71,16 @@ test("phone navigation keeps a pending reply away from team chat and other cases
   await press("Team chat");
   await type("Team chat", "Check the purchase first");
   await press("Post in team chat");
+  await press("Reply in thread");
+  await type("Team chat", "I checked the receipt");
+  expect(pressable("Cancel")).toBeTruthy();
+  await press("Post in team chat");
+  const posts = calls
+    .map((v) => v.json as { kind?: string; id?: string; parent?: string })
+    .filter((v) => v?.kind === "chat");
+  expect(posts).toHaveLength(2);
+  expect(posts[0]?.id).toBeTruthy();
+  expect(posts[1]?.parent).toBe(posts[0]?.id);
   expect(calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
   await press("Inbox");
   await press(/Reset my progress/);
@@ -190,4 +200,34 @@ test("the phone reuses recent histories, keeps the cases separate and reloads co
   expect(calls.filter((c) => c.path === "queue")).toHaveLength(1);
   expect(calls.filter((c) => c.path === "work" && !c.json)).toHaveLength(3);
   expect(calls.some((c) => ["current", "read", "execute"].includes(c.path))).toBe(false);
+});
+
+test("a phone opens the history immediately and lets the operator type only after the saved draft arrives", async () => {
+  const pending = Promise.withResolvers<void>();
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      f.work.own.push({
+        kind: "draft",
+        actor: "operator",
+        at: new Date().toISOString(),
+        key: "reply",
+        data: { text: "Saved on another device", revision: "rev" },
+      });
+      const request = api.supportDesk;
+      api.supportDesk = async (...args) => {
+        if (args[1][1] === "work" && !args[2]?.json) await pending.promise;
+        return request(...args);
+      };
+    },
+  });
+  expect(on().getAllByText(/Missing course receipt/).length).toBeGreaterThan(0);
+  expect(pressable("Review · Reply")).toBeFalsy();
+  await expect(type("Reply", "Premature edit")).rejects.toThrow("the field named Reply is off");
+  await tell(() => pending.resolve());
+  expect(on().getByDisplayValue("Saved on another device")).toBeTruthy();
+  await type("Reply", "Updated after opening");
+  expect(pressable("Review · Reply")).toBeTruthy();
+  expect(f.calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
 });
