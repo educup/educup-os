@@ -25,6 +25,7 @@ export function part(row: Record<string, unknown>, root = false) {
     type: root ? "source" : word(row.part_type) || "event",
     at: epoch(row.created_at),
     changed: epoch(row.updated_at),
+    tags: redacted ? [] : names(row.tags),
     redacted,
     authorId: redacted ? null : keyOf(author.id),
     author: redacted ? "" : word(author.name),
@@ -47,6 +48,8 @@ export function part(row: Record<string, unknown>, root = false) {
     translations: redacted ? {} : flat(row.translations),
   };
 }
+export const isInternalPart = (p: Part) =>
+  p.type === "note" || p.type.endsWith("_note") || p.type.startsWith("internal_");
 export type Part = ReturnType<typeof part>;
 export function conversationPage(data: unknown, requested: number) {
   const body = object(data);
@@ -91,6 +94,13 @@ export function subject(kind: Exclude<Kind, "contact">, value: unknown) {
       ? [{ kind: x.type as "ticket" | "conversation", id, category: word(x.category) }]
       : [];
   });
+  if (
+    !ticket &&
+    keyOf(object(r.ticket).id) === externalId &&
+    !linked.some((v) => v.kind === "ticket" && v.id === externalId)
+  ) {
+    linked.push({ kind: "ticket", id: externalId, category: "" });
+  }
   const tags = names(object(r.tags).tags);
   const contacts = ids(object(r.contacts).contacts);
   const title =

@@ -2,7 +2,16 @@ import { and, desc, eq, inArray, isNull, ne, or, sql } from "@agenteschat/db";
 import { z } from "zod";
 import { conversationFields, ticketType } from "./catalog";
 import { expandMacro, macroPage } from "./macros";
-import { type Contact, caseParts, contact, conversationPage, itemPath, type Subject, subject } from "./normalize";
+import {
+  type Contact,
+  caseParts,
+  contact,
+  conversationPage,
+  isInternalPart,
+  itemPath,
+  type Subject,
+  subject,
+} from "./normalize";
 import { operationHistory } from "./operations";
 import { sourceRecipients } from "./people";
 import {
@@ -137,6 +146,7 @@ export async function readDetail(deps: SupportDeps, s: Target, page: number, sig
           const p = data as Contact;
           return {
             id: p.externalId,
+            tags: p.tags,
             name: p.name || p.externalId,
             email: settings.fields.includes("email") ? p.email : undefined,
           };
@@ -190,9 +200,7 @@ export async function readDetail(deps: SupportDeps, s: Target, page: number, sig
   if ((await authorizeCase(deps.db, s)).installation.revision !== entry.revision) throw missing();
   return {
     details,
-    parts: policy.grants.includes("note")
-      ? history
-      : history.filter((p) => p.type !== "note" && !p.type.endsWith("_note")),
+    parts: policy.grants.includes("note") ? history : history.filter((p) => !isInternalPart(p)),
     next: pageInfo.next,
     count: pageInfo.count,
   };
@@ -230,23 +238,34 @@ export async function contactDetails(deps: SupportDeps, s: Target, id: string, s
     const raw = object(await api(path, { signal }));
     return list(raw.data ?? raw.segments ?? raw.notes);
   };
-  const segments = settings.fields.includes("segments")
-    ? await optional(async () =>
-        (await extras(path + "/segments")).map((v) => ({ id: keyOf(v.id), name: word(v.name) })),
-      )
-    : null;
-  const notes = settings.fields.includes("notes")
-    ? await optional(async () =>
-        (await extras(path + "/notes")).slice(0, 50).map((v) => ({
-          id: keyOf(v.id),
-          at: epoch(v.created_at),
-          author: word(object(v.author).name),
-          body: word(v.body, 8000),
-        })),
-      )
-    : null;
+  const options = (kind: "segments" | "companies") =>
+    settings.fields.includes(kind) && card.state === "ready"
+      ? optional(async () =>
+          (await extras(path + "/" + kind)).slice(0, 50).flatMap((v) => {
+            const id = keyOf(v.id);
+            const name = word(v.name);
+            return id && name ? [{ id, name }] : [];
+          }),
+        )
+      : null;
+  // Contact annotations have their own permission. Only look up the associated
+  // organizations on an authorized contact read and keep only their names.
+  const [segments, companies, notes] = await Promise.all([
+    options("segments"),
+    options("companies"),
+    settings.fields.includes("notes") && card.state === "ready"
+      ? optional(async () =>
+          (await extras(path + "/notes")).slice(0, 50).map((v) => ({
+            id: keyOf(v.id),
+            at: epoch(v.created_at),
+            author: word(object(v.author).name),
+            body: word(v.body, 8000),
+          })),
+        )
+      : null,
+  ]);
   if ((await authorizeCase(deps.db, s, "contacts")).installation.revision !== entry.revision) throw missing();
-  return { card, segments, notes };
+  return { card, segments, companies, notes };
 }
 export async function resources(
   deps: SupportDeps,
@@ -265,7 +284,7 @@ export async function resources(
   const api = await workspaceApi(deps, s, entry.region);
   const dir = parse((await import("./provider")).directorySchema, entry.directory);
   const admin = dir.admins.find((a) => a.id === (policy.useSharedSender ? dir.me.id : policy.providerAdminId));
-  const teams = admin?.team_ids ?? [];
+  const teams = (admin?.team_ids ?? []).filter((id) => policy.queueIds.includes("team:" + id));
   let next: string | null = null;
   const output = await optional(async () => {
     if (source === "attributes")

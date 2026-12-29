@@ -60,6 +60,10 @@ export const filters = z
     in: z.enum(["messages", "notes", "contacts", "metadata"]).optional(),
     dateField: z.enum(["activity", "start", "lastReply", "lastCustomer"]).optional(),
     orderByField: attribute.optional(),
+    conditions: z
+      .array(z.strictObject({ field: attribute, equals: z.string().max(2000).optional() }))
+      .max(7)
+      .optional(),
     field: attribute.optional(),
     equals: z.string().max(2000).optional(),
     columns: z.array(attribute).max(12).optional(),
@@ -72,8 +76,9 @@ export const filters = z
     sla: z.enum(["hit", "missed", "active", "canceled", "overdue"]).optional(),
     unread: z.boolean().optional(),
   })
-  .strict();
-const request = filters.extend({
+  .strict()
+  .refine(({ after, before }) => !after || !before || Date.parse(after) <= Date.parse(before));
+const request = filters.safeExtend({
   cursor: z
     .object({
       key: z.union([z.number().finite(), z.string().max(2000), z.boolean()]).nullable(),
@@ -229,11 +234,12 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
           : order.activity;
   if (f.after) checks.push(sql`${date} >= ${Date.parse(f.after) / 1000}`);
   if (f.before) checks.push(sql`${date} <= ${Date.parse(f.before) / 1000}`);
-  if (f.field)
+  const conditions = [...(f.conditions ?? []), ...(f.field ? [{ field: f.field, equals: f.equals }] : [])];
+  for (const { field, equals } of conditions)
     checks.push(
-      f.equals === undefined
-        ? sql`${data}->'attributes' ? ${f.field}`
-        : sql`${data}->'attributes'->>${f.field}::text = ${f.equals}`,
+      equals === undefined
+        ? sql`${data}->'attributes' ? ${field}`
+        : sql`${data}->'attributes'->>${field}::text = ${equals}`,
     );
   if (f.tag)
     checks.push(

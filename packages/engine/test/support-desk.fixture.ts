@@ -71,9 +71,11 @@ export function intercomFixture() {
   ];
   const writes: { path: string; body: Record<string, unknown> }[] = [];
   const parts: Record<string, unknown>[] = [];
+  const linkedTags: { id: string; name: string }[] = [];
   const customer = {
     id: "42",
     name: "Customer",
+    tags: { data: linkedTags },
     email: "case@example.com",
     phone: "hidden",
     external_id: "person-42",
@@ -87,6 +89,7 @@ export function intercomFixture() {
     details: false,
     unknown: false,
     extraPage: false,
+    linkMessage: false,
     emptyReply: false,
     contact404: false,
     failNext: false,
@@ -134,6 +137,16 @@ export function intercomFixture() {
     if (path === "/tickets/search") return Response.json({ tickets, pages: {} });
     const candidate = extra.find((p) => path === "/contacts/" + p.id);
     if (candidate) return Response.json(candidate);
+    if (path === "/contacts/42/tags" && init.method === "GET") return Response.json({ data: linkedTags });
+    if (path === "/contacts/42/tags" && init.method === "POST" && body.id === "green") {
+      writes.push({ path, body });
+      linkedTags.push({ id: "green", name: "Green" });
+      return Response.json(linkedTags[0]);
+    }
+    if (path === "/contacts/42/tags/green" && init.method === "DELETE") {
+      writes.push({ path, body });
+      return Response.json(linkedTags.pop());
+    }
     if (path === "/contacts/42" && options.contact404) return new Response(null, { status: 404 });
     if (path === "/contacts/42") {
       if (init.method === "PUT") {
@@ -145,6 +158,23 @@ export function intercomFixture() {
     }
     if (path === "/messages" && init.method === "POST") {
       writes.push({ path, body });
+      if (options.linkMessage) {
+        const created = Math.floor(Date.now() / 1000);
+        conversations.push({
+          ...base,
+          created_at: created,
+          updated_at: created,
+          id: "901",
+          source: {
+            ...source,
+            type: "email",
+            id: "900",
+            body: body.body,
+            author: { id: body.from.id, type: "admin", name: "Support" },
+          },
+        });
+        return Response.json({ id: "900", conversation_id: "901" });
+      }
       return Response.json({ id: "900" });
     }
     if ((path === "/tickets" || path === "/conversations/101/convert") && init.method === "POST") {
@@ -167,6 +197,10 @@ export function intercomFixture() {
       base.updated_at++;
       return Response.json({ id: "101" });
     }
+    if (path === "/contacts/42/companies")
+      return Response.json({
+        data: [{ id: "org", name: "Sample school", monthly_spend: 7654321, custom_attributes: { secret: "private" } }],
+      });
     if (path === "/contacts/42/segments") return Response.json({ data: [{ id: "seg", name: "Trial" }] });
     if (path === "/contacts/42/notes") return new Response(null, { status: 403 });
     if (path === "/macros")
@@ -202,7 +236,13 @@ export function intercomFixture() {
         path === "/ticket_types" ? { data: types } : (types.find((v) => v.id === path.split("/")[2]) ?? {}),
       );
     }
-    if (path === "/tags") return Response.json({ data: [{ id: "blue", name: "Blue" }] });
+    if (path === "/tags")
+      return Response.json({
+        data: [
+          { id: "blue", name: "Blue" },
+          { id: "green", name: "Green" },
+        ],
+      });
     if (path === "/articles/search")
       return Response.json({
         data: [{ id: "1", title: "Workbook", state: "published", url: "https://example.com/a" }],

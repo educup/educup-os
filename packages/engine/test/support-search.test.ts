@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
 import { readDetail, resources } from "../src/support-desk/detail";
 import { reviewOperation } from "../src/support-desk/operations";
-import { facets, searchQueue } from "../src/support-desk/queue";
+import { currentCase, facets, searchQueue } from "../src/support-desk/queue";
 import { supportFixture } from "./support-desk.fixture";
 
 test("current channel, tag names, typed attribute sorting, customer and private text stay scoped across page refreshes", async () => {
@@ -12,7 +12,7 @@ test("current channel, tag names, typed attribute sorting, customer and private 
     if (!first || !third || !hidden || !last) throw Error("fixture");
     Object.assign(first, {
       channel: { initial: "messenger", current: "email" },
-      custom_attributes: { rank: 23 },
+      custom_attributes: { rank: 23, active: false },
       tags: {
         tags: [
           { id: "t1", name: "Needs assistance" },
@@ -39,7 +39,13 @@ test("current channel, tag names, typed attribute sorting, customer and private 
     expect((await rows({ tags: ["t1", "t2"], matchTags: "all" })).items).toHaveLength(1);
     const options = await facets(deps, actor, false);
     expect(options.tags.map(({ name }) => name)).toEqual(["Billing", "Blue", "Needs assistance"]);
-    expect(options.attributes).toEqual(["rank"]);
+    expect(options.attributes).toEqual(["active", "rank"]);
+    await expect(rows({ after: "2026-09-11T00:00:00Z", before: "2026-09-10T23:59:59Z" })).rejects.toThrow();
+    const compound = { conditions: [{ field: "active", equals: "false" }], field: "rank", equals: "23", limit: 1 };
+    expect((await rows(compound)).items.map((v) => v.externalId)).toEqual(["101"]);
+    expect((await rows({ ...compound, equals: "3" })).items).toHaveLength(0);
+    await expect(rows({ ...compound, conditions: [{ field: "__proto__" }] })).rejects.toThrow();
+
     const ordered = { orderByField: "rank", ascending: true, limit: 1, columns: ["rank"] };
     const low = await rows(ordered);
     expect(low.items[0]).toMatchObject({ externalId: "103", fields: { rank: 3 } });
@@ -61,16 +67,26 @@ test("current channel, tag names, typed attribute sorting, customer and private 
     for (const query of ["ticket confirmation", "ACME-241", "long receipt"])
       expect((await rows({ view: "tickets", query })).items).toHaveLength(1);
     remote.parts.push(
-      { id: "1", part_type: "comment", body: "Unique later message" },
+      { id: "1", part_type: "comment", body: "Unique later message", tags: [{ id: "m1", name: "Message label" }] },
       { id: "2", part_type: "note", body: "Internal note only" },
+      { id: "6", part_type: "internal_comment", body: "Only for staff" },
+      { id: "7", part_type: "ticket_note", body: "Silent staff note" },
       { id: "3", part_type: "comment", body: "Former text", redacted: true },
     );
     await webhook("101");
     await sync();
+    expect((await rows({ query: "Message label", in: "messages" })).items).toHaveLength(1);
     expect((await rows({ query: "unique later", in: "messages" })).items).toHaveLength(1);
     expect((await rows({ query: "internal note", in: "notes" })).items).toHaveLength(1);
     expect((await searchQueue(deps, second, { query: "internal note" })).items).toHaveLength(0);
     expect((await searchQueue(deps, second, { query: "internal note", in: "notes" })).items).toHaveLength(0);
+    for (const query of ["Only for staff", "Silent staff note"]) {
+      expect((await rows({ query, in: "messages" })).items).toHaveLength(0);
+      expect((await rows({ query, in: "notes" })).items).toHaveLength(1);
+      expect((await searchQueue(deps, second, { query })).items).toHaveLength(0);
+    }
+    const lower = await readDetail(deps, { ...second, ...(await currentCase(deps, second, "101")) }, 1);
+    expect(lower.parts.some((p) => p.body.includes("staff"))).toBe(false);
     expect((await rows({ query: "Former text" })).items).toHaveLength(0);
     if (!remote.parts[0]) throw Error("fixture");
     remote.parts[0].redacted = true;

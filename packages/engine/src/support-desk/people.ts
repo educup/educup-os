@@ -18,7 +18,7 @@ import {
   scoped,
   stale,
 } from "./policy";
-import { type intercom, list, object, word } from "./provider";
+import { type intercom, list, object } from "./provider";
 
 type Api = ReturnType<typeof intercom>;
 type Access = Awaited<ReturnType<typeof authorizeSupport>>;
@@ -66,7 +66,11 @@ export async function findPeople(deps: SupportDeps, s: Actor, input: unknown) {
   if (!q.id && q.text.length < 2) return [];
   const match = q.text.toLowerCase();
   const result = await deps.db
-    .select({ data: records.data, externalId: cases.externalId, version: cases.version })
+    .selectDistinctOn([records.externalId], {
+      data: records.data,
+      externalId: cases.externalId,
+      version: cases.version,
+    })
     .from(cases)
     .innerJoin(links, and(scoped(links, s), eq(links.externalId, cases.externalId), eq(links.kind, "contact")))
     .innerJoin(
@@ -89,27 +93,26 @@ export async function findPeople(deps: SupportDeps, s: Actor, input: unknown) {
           : sql`(position(${match} in lower(${records.data}->>'name'))>0 or ${settings.fields.includes("email") ? sql`position(${match} in lower(${records.data}->>'email'))>0` : sql`false`})`,
       ),
     )
-    .orderBy(asc(records.externalId), sql`${cases.updatedAt} desc`)
-    .limit(120);
-  const people = new Map<string, ReturnType<typeof label> & { externalId: string; version: number }>();
-  for (const row of result) {
+    .orderBy(asc(records.externalId), sql`${cases.updatedAt} desc`, asc(cases.externalId))
+    .limit(20);
+  const people = result.map((row) => {
     const c = row.data as Contact;
-    if (!people.has(c.externalId))
-      people.set(c.externalId, {
-        ...label({ ...c, email: settings.fields.includes("email") ? c.email : undefined }),
-        externalId: row.externalId,
-        version: row.version,
-      });
-    if (people.size === 20) break;
-  }
+    return {
+      ...label({ ...c, email: settings.fields.includes("email") ? c.email : undefined }),
+      externalId: row.externalId,
+      version: row.version,
+    };
+  });
   if ((await authorizeSupport(deps.db, s, "contacts")).installation.revision !== installation.revision) throw stale();
-  return Array.from(people.values());
+  return people;
 }
 
 async function live(api: Api, id: string, settings: Settings, requireEmail: boolean): Promise<Recipient> {
   const raw = object(await api("/contacts/" + id));
   const person = contact(raw, settings);
   if (person.externalId !== id || (requireEmail && !email.safeParse(person.email).success)) throw missing();
+  if (requireEmail && raw.unsubscribed_from_emails === true)
+    throw new ValidationError("A recipient has opted out of email.", "invalid_request", { issue: "recipientOptOut" });
   if (raw.role && raw.role !== "user" && raw.role !== "lead") throw missing();
   return { ...label(person), type: raw.role === "lead" ? "lead" : "user" };
 }
@@ -124,7 +127,7 @@ export async function resolveAudience(
   const { settings, policy } = current;
   const readable = settings.includeContacts && policy.grants.includes("contacts");
   const direct =
-    a.kind === "outbound"
+    a.kind === "outbound" || a.kind === "contactTag"
       ? [a.contact]
       : a.kind === "participant" || a.kind === "contact"
         ? [a.id]
@@ -154,9 +157,7 @@ export async function resolveAudience(
         throw stale();
     }
     if (!readable && a.kind !== "reply") throw new ForbiddenError();
-    const person: Recipient = readable
-      ? await live(api, id, settings, sending || adding)
-      : { id, type: "user", name: id };
+    const person: Recipient = readable ? await live(api, id, settings, sending) : { id, type: "user", name: id };
     if (person.email) {
       const address = person.email.toLowerCase();
       if (sending && addresses.has(address)) throw new ValidationError("Duplicate recipient.");

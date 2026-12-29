@@ -1,10 +1,11 @@
 import { newClientId } from "@agenteschat/client";
-import { composeNew } from "@agenteschat/client/lib/support-actions";
+import { composeNew, dayBound, localDate, snoozeChoices } from "@agenteschat/client/lib/support-actions";
 import { DraftShelf } from "@agenteschat/client/lib/support-composer";
 import {
   type Desk,
   keyOf,
   type Queue,
+  useBulkTags,
   useDesk,
   useFilterChoices,
   useQueue,
@@ -13,6 +14,7 @@ import {
 import { canLookBack } from "@agenteschat/client/lib/support-history";
 import { useRoster } from "@agenteschat/client/lib/support-service";
 import { type Account, type Filters, sorts, states, type Target, views } from "@agenteschat/client/lib/support-types";
+import { localZone, slaStatus } from "@agenteschat/client/lib/support-words";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -134,7 +136,7 @@ function Inbox({
   closeLink: () => void;
 }) {
   const q = useQueue(desk, account);
-  const { roster } = useRoster(q);
+  const { roster } = useRoster(q, true);
   const { l, message, time, label } = useLabels();
   const [current, select] = useState<Target>();
   const [failure, failed] = useState("");
@@ -178,6 +180,8 @@ function Inbox({
     void q.query.refetch();
     return updated;
   };
+  const bulkTags = useBulkTags(q, batch);
+  const now = useNow(60_000);
   const row = q.rows.find((r) => r.externalId === current?.externalId);
   if (current)
     return (
@@ -220,6 +224,7 @@ function Inbox({
           <Button
             variant="text"
             size="sm"
+            disabled={review.writing}
             label={compose ? l("dismiss") : l("newConversation")}
             onPress={() => {
               review.cancel();
@@ -229,11 +234,11 @@ function Inbox({
         ) : null}
         {compose && !q.selection.length && composeNew(account) ? (
           <>
-            {!review.batch ? <NewMessage queue={q} review={review} /> : null}
+            <NewMessage queue={q} review={review} />
             <Review
               control={review}
-              finished={() => {
-                start(false);
+              finished={(results) => {
+                if (results.length === 1 && results[0]?.state === "done") start(false);
                 void q.query.refetch();
               }}
             />
@@ -265,7 +270,8 @@ function Inbox({
             if (view && view !== f.view) {
               review.cancel();
               multi(false);
-              update({ view });
+              expand(false);
+              update({ view, owner: undefined });
             }
           }}
         />
@@ -283,6 +289,7 @@ function Inbox({
           {bulk && f.view !== "tickets" ? (
             <Button
               size="sm"
+              disabled={review.writing}
               label={batch ? l("cancel") : l("select")}
               variant={batch ? "secondary" : "text"}
               onPress={() => {
@@ -295,6 +302,7 @@ function Inbox({
         </View>
         {filter ? (
           <FiltersPanel
+            query={query.trim() || undefined}
             queue={q}
             changed={(v) => {
               type(v.query ?? "");
@@ -309,12 +317,45 @@ function Inbox({
             {(["close", "reopen"] as const).map((kind) => (
               <Button
                 key={kind}
-                disabled={busy || review.busy}
+                disabled={busy || review.busy || !!review.batch}
                 variant="secondary"
                 label={join(l("review"), l(kind), selection.length)}
                 onPress={() => void run(() => review.prepare(selection, { kind: kind === "reopen" ? "open" : kind }))}
               />
             ))}
+            {!review.busy && !review.batch ? (
+              <Stack>
+                <Named
+                  title={join(l("snoozeFor"), localZone)}
+                  value=""
+                  none={l("select")}
+                  items={snoozeChoices(now).map((ms) => ({ id: String(ms / 1000), name: time(ms / 1000) }))}
+                  change={(v) => {
+                    if (v) void run(() => review.prepare(selection, { kind: "snooze", until: Number(v) }));
+                  }}
+                />
+                <Named
+                  title={l("assign")}
+                  value=""
+                  none={l("select")}
+                  items={[{ id: "0", name: l("unassigned") }, ...account.admins]}
+                  change={(id) => {
+                    if (id) void run(() => review.prepare(selection, { kind: "assign", type: "admin", id }));
+                  }}
+                />
+                {bulkTags.length > 0 ? (
+                  <Named
+                    title={l("bulkTag")}
+                    items={bulkTags}
+                    value=""
+                    none={l("select")}
+                    change={(id) => {
+                      if (id) void run(() => review.prepare(selection, { kind: "tag", id }));
+                    }}
+                  />
+                ) : null}
+              </Stack>
+            ) : null}
             <Review control={review} finished={() => void q.query.refetch()} />
             <Notice>{error}</Notice>
           </Stack>
@@ -444,9 +485,24 @@ const CaseList = memo(function CaseList({
     </GroupedList>
   );
 });
-function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partial<Filters>) => void }) {
-  const { l } = useLabels();
-  const { filters: f, update, account: a } = q;
+function FiltersPanel({
+  queue: q,
+  query,
+  changed,
+}: {
+  queue: Queue;
+  query?: string;
+  changed: (v: Partial<Filters>) => void;
+}) {
+  const { l, label } = useLabels();
+  const a = q.account;
+  const [editing, setFilters] = useState(q.filters);
+  const update = (patch: Partial<Filters>) => setFilters((prev) => ({ ...prev, ...patch }));
+  const [from, fromDay] = useState(q.filters.after ? localDate(Date.parse(q.filters.after)).slice(0, 10) : "");
+  const [to, toDay] = useState(q.filters.before ? localDate(Date.parse(q.filters.before)).slice(0, 10) : "");
+  const f = { ...editing, query, after: dayBound(from, false), before: dayBound(to, true) };
+  const invalid = !!((from && !f.after) || (to && !f.before) || (f.after && f.before && f.after > f.before));
+
   const c = useFilterChoices(q, f);
   const [shared, share] = useState(false);
   const [audience, restrict] = useState("");
@@ -495,15 +551,60 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
         items={c.channels}
         change={(v) => update({ channel: v || undefined })}
       />
+      {f.view === "tickets" ? (
+        <Field
+          title={l("ticketState")}
+          value={f.ticketState ?? ""}
+          change={(v) => update({ ticketState: v || undefined })}
+          limit={100}
+        />
+      ) : null}
+      <Pick
+        title={l("importance")}
+        values={["", "urgent", "high", "medium", "low", "none"]}
+        value={f.priority ?? ""}
+        display={(v) => (v ? label(v) : l("all"))}
+        change={(v) => update({ priority: v || undefined })}
+      />
+      <Pick
+        title={l("slaState")}
+        values={["", "hit", "missed", "active", "overdue", "canceled"]}
+        value={f.sla ?? ""}
+        display={(v) => (v ? slaStatus(l, v) : l("all"))}
+        change={(v) => update({ sla: v || undefined })}
+      />
+      <Pick
+        title={l("filterDate")}
+        values={["activity", "start", "lastReply", "lastCustomer"] as const}
+        value={f.dateField ?? "activity"}
+        display={(v) => label(v)}
+        change={(v) => update({ dateField: v === "activity" ? undefined : v })}
+      />
+      <Notice>{join(l("formatLocal"), localZone)}</Notice>
+      <Field title={join(l("from"), "YYYY-MM-DD")} value={from} change={fromDay} limit={10} />
+      <Field title={join(l("until"), "YYYY-MM-DD")} value={to} change={toDay} limit={10} />
+      {invalid ? <Notice>{l("invalidDateRange")}</Notice> : null}
+      {c.conditions.map(({ field, equals }) => (
+        <Button
+          variant="text"
+          size="sm"
+          key={field}
+          label={join(l("remove"), field, equals)}
+          onPress={() => update(c.dropField(field))}
+        />
+      ))}
       <Named
         title={l("filterField")}
         value={f.field ?? ""}
         none={l("all")}
-        items={c.attributes}
+        items={c.fields}
         change={(v) => update({ field: v || undefined, equals: undefined })}
       />
       {f.field ? (
         <Field title={l("exactValue")} value={f.equals ?? ""} change={(v) => update({ equals: v || undefined })} />
+      ) : null}
+      {f.field && c.conditions.length < 7 && c.fields.length > 1 ? (
+        <Button variant="text" label={l("anotherField")} onPress={() => update(c.holdField())} />
       ) : null}
       <Field title={l("filterTag")} value={c.term} change={c.search} />
       {c.selected.length < 20 ? (
@@ -535,7 +636,9 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
       <Check title={l("asc")} value={f.ascending} change={(ascending) => update({ ascending })} />
       <Check title={l("unread")} value={!!f.unread} change={(v) => update({ unread: v || undefined })} />
       <Check title={l("attachment")} value={!!f.attachments} change={(v) => update({ attachments: v || undefined })} />
-      {a.service && <OwnerFilter q={q} />}
+      {a.service && (
+        <OwnerFilter q={q} value={f.owner ?? ""} pick={(id) => update({ owner: id || undefined, view: "all" })} />
+      )}
       <Named
         title={l("teams")}
         none={l("all")}
@@ -550,6 +653,7 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
         value={f.admin ?? ""}
         change={(v) => update({ admin: v || undefined })}
       />
+      <Button label={l("apply")} variant="primary" disabled={invalid} onPress={() => changed(f)} />
       <Button label={l("reset")} variant="text" onPress={() => changed({})} />
       <Heading word="views" />
       {q.views.map((v) => (
@@ -591,7 +695,7 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
       <Button
         variant="secondary"
         label={l("saveView")}
-        disabled={!name.trim() || busy}
+        disabled={!name.trim() || busy || invalid}
         onPress={() =>
           void run(async () => {
             await q.save({

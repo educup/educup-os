@@ -3,6 +3,7 @@ import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client
 import {
   type OpenCase,
   type Queue,
+  successor,
   unresolvedFields,
   useCase,
   useLibrary,
@@ -80,6 +81,11 @@ const HistoryParts = memo(function HistoryParts({ parts, now }: { parts: Part[];
         <Text selectable>{p.redacted ? l("redacted") : p.body}</Text>
         {!p.redacted && (
           <>
+            {p.tags?.length ? (
+              <Text variant="caption" tone="muted">
+                {join(l("tagPart"), p.tags.map((t) => t.name).join(" · "))}
+              </Text>
+            ) : null}
             <Facts values={p.translations} />
             {p.attachments.map((a) => (
               <External key={a.url} name={join(a.name, a.mime)} url={a.url} />
@@ -120,6 +126,12 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const c = useComposer(item, shelf);
   const { account } = q;
   const { details: d, history } = item;
+  const after = successor(q.rows, target);
+  const justReplied =
+    q.replied?.externalId === target.externalId &&
+    target.version > q.replied.version &&
+    d?.state === "open" &&
+    !d.waiting;
   const { draft, mode } = c;
   const { busy, run, error } = useAction();
   const [tab, show] = useState<Tab>("conversation");
@@ -444,11 +456,15 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
         {outdated || !d ? (
           <Button variant="secondary" disabled={busy} label={l("refreshCase")} onPress={() => get(target.externalId)} />
         ) : null}
+        {justReplied && !outdated && gate("triage") && account.canWrite && d?.kind === "conversation" ? (
+          <Notice>{join(l("replyRecorded"), l("noDeliveryClaim"))}</Notice>
+        ) : null}
         {main()}
         {d && !outdated ? (
           <Review
             control={review}
-            finished={(results, reviews) => {
+            allowNext={!!after}
+            finished={(results, reviews, advance) => {
               const result = results[0];
               const action = reviews[0]?.action;
               if (
@@ -458,8 +474,10 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
                 typeof action.body === "string"
               )
                 shelf.delivered(target, action.kind, action.body);
-              if (result?.state === "done") get(target.externalId);
-              else void item.work.refetch();
+              if (result?.state === "done") {
+                q.setReplied(action?.kind === "reply" ? target : undefined);
+                get(advance && after ? after.externalId : target.externalId);
+              } else void item.work.refetch();
             }}
           />
         ) : null}

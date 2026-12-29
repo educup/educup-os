@@ -1,11 +1,13 @@
 /** The client can hide unavailable controls. The engine independently applies
  * these decisions to the current installation on both review and execution. */
 export const operatorRights = [
+  "tagContacts",
   "tagCases",
   "setPriority",
   "changeDetails",
   "changeContact",
   "startConversation",
+  "startEmail",
   "participants",
   "copies",
   "createTicket",
@@ -25,6 +27,7 @@ export type DeskRight = (typeof deskRights)[number];
 export type SupportProfile = { deskRole?: "operator" | "supervisor"; rights?: readonly DeskRight[] };
 
 const additions = new Set<DeskRight>([
+  "tagContacts",
   "mergeCases",
   "downloadCases",
   "manageMacros",
@@ -47,6 +50,8 @@ export function hasRight(policy: SupportProfile | undefined, right: DeskRight) {
 
 export function mayOperate(policy: SupportProfile | undefined, action: string, ticket: boolean) {
   switch (action) {
+    case "contactTag":
+      return hasRight(policy, "tagContacts");
     case "tag":
       return hasRight(policy, "tagCases");
     case "priority":

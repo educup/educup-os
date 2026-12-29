@@ -580,3 +580,51 @@ test("holds, redactions and a model over the call limit never expose an automati
     await close();
   }
 });
+
+test("progressive adoption of profiles, office hours and escalation channels retains reviewed content without spending again", async () => {
+  const { actor, f, deps, close, inbound, activate, policy } = await installed();
+  try {
+    const s = await inbound();
+    await runSupportDraft(deps);
+    expect((await localWork(deps, s)).suggestion?.text).toBe(reply);
+    const [one, two] = policy.settings.mappings;
+    if (!one || !two) throw Error();
+    Object.assign(one, { deskRole: "supervisor", rights: deskRights });
+    Object.assign(two, { deskRole: "operator", rights: [], grants: two.grants.filter((g) => g !== "bulk") });
+    Object.assign(policy.settings, {
+      writes: true,
+      escalationChannels: [f.general.id],
+      fields: [...policy.settings.fields, "companies"],
+      service: {
+        automatic: false,
+        first: 15,
+        next: 30,
+        resolution: 1440,
+        capacity: 10,
+        hours: { days: [1, 2, 3, 4, 5], start: 540, end: 1020, zone: "America/New_York" },
+      },
+    });
+    await activate();
+    expect((await localWork(deps, s)).suggestion).toBeNull();
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await localWork(deps, s)).suggestion?.text).toBe(reply);
+    Object.assign(two, { rights: operatorRights });
+    Object.assign(policy.settings, {
+      service: {
+        automatic: true,
+        first: 15,
+        next: 30,
+        resolution: 1440,
+        capacity: 10,
+        hours: { days: [1, 2, 3, 4, 5], start: 540, end: 1020, zone: "America/New_York" },
+      },
+    });
+    await activate();
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await localWork(deps, s)).suggestion?.text).toBe(reply);
+    expect(f.provider.calls).toHaveLength(1);
+    expect((await health(deps, actor)).drafts).toMatchObject({ today: 1, ready: 1 });
+  } finally {
+    await close();
+  }
+});

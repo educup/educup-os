@@ -14,6 +14,7 @@ import type {
 export const actions = [
   "assign",
   "snooze",
+  "contactTag",
   "tag",
   "priority",
   "participant",
@@ -31,6 +32,7 @@ export type Kind = (typeof actions)[number];
 const grant: Record<Kind, Grant> = {
   assign: "triage",
   snooze: "triage",
+  contactTag: "triage",
   tag: "triage",
   priority: "triage",
   participant: "triage",
@@ -53,8 +55,11 @@ export function allowedActions(account: Account, details: Details) {
       (!account.conversationActionsOnly || (!ticket && (kind === "assign" || kind === "snooze"))) &&
       mayOperate(account.policy, kind, ticket) &&
       account.policy?.grants.includes(grant[kind]) &&
-      (kind === "tag" || kind === "contact" || ticket === (kind === "ticket" || kind === "changeType")) &&
-      (!["contact", "outbound", "merge", "participant"].includes(kind) ||
+      (kind === "tag" ||
+        kind === "contactTag" ||
+        kind === "contact" ||
+        ticket === (kind === "ticket" || kind === "changeType")) &&
+      (!["contact", "contactTag", "outbound", "merge", "participant"].includes(kind) ||
         (details.contacts.length > 0 && account.policy.grants.includes("contacts"))) &&
       (kind !== "merge" ||
         (details.contacts.length === 1 && details.state !== "closed" && mergeChoices(details).length > 0)) &&
@@ -103,6 +108,8 @@ export function operation(kind: Kind, a: ActionForm): Action {
       return { kind, id: a.id, type: a.type };
     case "snooze":
       return { kind, until: Math.floor(Date.parse(a.date) / 1000) };
+    case "contactTag":
+      return { kind, contact: a.contact, id: a.id, remove: a.remove };
     case "tag":
     case "link":
       return { kind, id: a.id, remove: a.remove };
@@ -139,6 +146,8 @@ export function canReview(kind: Kind, a: ActionForm, now: number, type?: Resourc
       return !!a.priority;
     case "merge":
       return !!a.id && !!a.version;
+    case "contactTag":
+      return !!a.contact && !!a.id;
     case "participant":
     case "assign":
     case "tag":
@@ -190,6 +199,7 @@ export function recipientChoices(a: ActionForm, people: Person[]) {
   return people.filter((p) => !!p.email && p.id !== a.contact && ![...a.cc, ...a.bcc].some((x) => x.id === p.id));
 }
 export function editCatalog(d: Details, a: ActionForm, kind: Kind | undefined, list: Resource[]) {
+  const active = kind === "contactTag" ? (d.people?.find((p) => p.id === a.contact)?.tags ?? []) : d.tags;
   const type = list.find((x) => x.id === a.ticketId);
   const fields = (kind === "attributes" ? list : (type?.fields ?? [])).filter((x) => !x.name.startsWith("_default_"));
   const pick = kind === "attributes" || kind === "ticket";
@@ -200,7 +210,9 @@ export function editCatalog(d: Details, a: ActionForm, kind: Kind | undefined, l
     definitions: pick ? fields.filter((f) => f.name === a.key) : fields,
     pick,
     duplicates: mergeChoices(d),
-    tags: (a.remove ? d.tags : list).filter((v) => v.name.toLowerCase().includes(a.term.trim().toLowerCase())),
+    tags: (a.remove ? active : list.filter((t) => !active.some((x) => x.id === t.id))).filter((v) =>
+      v.name.toLowerCase().includes(a.term.trim().toLowerCase()),
+    ),
   };
 }
 const filled = (a: ActionForm) => Object.values(a.attributes).some((v) => v !== "");
@@ -224,6 +236,12 @@ export function editField(f: AttributeField, value: string) {
 export function localDate(ms: number) {
   const d = new Date(ms);
   return new Date(ms - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+/** Round-trip a typed local date so an invalid day cannot roll into the next month. */
+export function dayBound(date: string, end: boolean) {
+  if (!date) return undefined;
+  const d = new Date(date + (end ? "T23:59:59.999" : "T00:00:00"));
+  return Number.isFinite(d.getTime()) && localDate(d.getTime()).slice(0, 10) === date ? d.toISOString() : undefined;
 }
 export function fieldValue(f: AttributeField, value: string | number | boolean | undefined) {
   return f.type === "datetime" && typeof value === "number" && Number.isFinite(value)

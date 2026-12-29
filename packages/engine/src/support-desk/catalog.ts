@@ -24,7 +24,13 @@ function fields(raw: unknown, teams?: string[]) {
       return [];
     const options = object(v.input_options);
     const values = choices(
-      v.options ?? options.list_items ?? options.options ?? options.items ?? v.list_items ?? v.input_options,
+      v.options ??
+        options.list_options ??
+        options.list_items ??
+        options.options ??
+        options.items ??
+        v.list_items ??
+        v.input_options,
     );
     const supported =
       ["string", "boolean", "integer", "decimal", "number", "datetime"].includes(type) ||

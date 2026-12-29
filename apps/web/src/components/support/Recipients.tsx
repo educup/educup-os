@@ -14,6 +14,7 @@ import {
 import type { Target } from "@agenteschat/client/lib/support-types";
 import { Button } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
+import { useEffect, useRef } from "react";
 import { Alert, Bar, Choice, Line, Modal, useAction, useLabels } from "./common";
 
 export function PersonPicker({
@@ -50,7 +51,7 @@ export function AddressEditor({ queue, a, change }: { queue: Queue; a: ActionFor
   const copies = a.channel === "email" && hasRight(queue.account.policy, "copies");
   const people = usePeople(queue, copies);
   const options = recipientChoices(a, people.items);
-  const email = queue.account.dataFields?.includes("email") ?? true;
+  const email = hasRight(queue.account.policy, "startEmail") && (queue.account.dataFields?.includes("email") ?? true);
   return (
     <>
       <Choice
@@ -111,6 +112,12 @@ export function NewConversation({ queue, review, close }: { queue: Queue; review
   const { l } = useLabels();
   const { contact, choose, people, a, change, enabled, intent } = useNewMessage(queue);
   const { error, busy, run } = useAction();
+  const reviewing = useRef(false);
+  const sent = reviewing.current && review.results.some((r) => r.state === "done" && r.receipt?.action === "outbound");
+  useEffect(() => {
+    if (sent) close();
+  }, [sent, close]);
+  if (review.batch || review.busy || sent) return null;
   return (
     <Modal
       title={l("newConversation")}
@@ -119,12 +126,18 @@ export function NewConversation({ queue, review, close }: { queue: Queue; review
         <Button
           variant="primary"
           loading={busy}
-          disabled={!enabled || queue.failed || review.busy || !contact}
+          disabled={
+            !enabled ||
+            queue.failed ||
+            review.busy ||
+            !contact ||
+            (reviewing.current && review.results.some((v) => v.state === "uncertain"))
+          }
           onClick={() =>
             void run(async () => {
               if (contact) {
+                reviewing.current = true;
                 await review.prepare([contact], intent());
-                close();
               }
             })
           }
@@ -150,7 +163,8 @@ export function NewConversation({ queue, review, close }: { queue: Queue; review
         <PersonPicker select={choose} people={people} />
       )}
       <Line label={l("subject")} value={a.subject} change={(subject) => change({ subject })} limit={180} />
-      <Line label={l("message")} value={a.body} change={(body) => change({ body })} limit={25000} lines={7} />
+      <Line label={l("messageBody")} value={a.body} change={(body) => change({ body })} limit={25000} lines={7} />
+      {reviewing.current && review.results.some((v) => v.state === "uncertain") && <Alert value={l("uncertain")} />}
       <Alert value={error} />
     </Modal>
   );

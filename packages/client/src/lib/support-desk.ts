@@ -2,6 +2,7 @@ import { hasRight, mayOperate } from "@agenteschat/ui/support-access";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../api/context";
+import { ApiError } from "../api/http";
 import { newClientId } from "../api/queries";
 import { errorCode, sendRetries, sendWaits } from "./errors";
 import { actionForm, canReview, type FormChange, operation } from "./support-actions";
@@ -94,6 +95,7 @@ export function useQueue(desk: Desk, account: Account) {
   const api = useMemo(() => deskApi(request, orgId, connectionId), [request, orgId, connectionId]);
   const [filters, setFilters] = useState<Filters>(defaultFilters);
   const [activeView, activate] = useState<{ key: string; owner: string }>();
+  const [replied, setReplied] = useState<Target>();
   const [selected, select] = useState<Target[]>([]);
   const [layout, override] = useState<Partial<Layout> | null>(null);
   const layouts = useRef<{ pending?: Partial<Layout>; saving?: Promise<void> }>({}).current;
@@ -219,11 +221,20 @@ export function useQueue(desk: Desk, account: Account) {
     save,
     layout: layout ? { ...original, ...layout } : original,
     changeLayout,
+    replied,
+    setReplied,
     selection: selected,
     toggle,
     clear: () => select([]),
     refresh: desk.refresh,
   };
+}
+// Capture the immediate successor from this queue, never from a freshly
+// sorted page: only switch on a confirmed close or snooze.
+export function successor(rows: Target[], s: Target) {
+  const i = rows.findIndex((r) => r.externalId === s.externalId);
+  const next = i >= 0 ? rows[i + 1] : undefined;
+  return next ? keyOf(next) : undefined;
 }
 export type Queue = ReturnType<typeof useQueue>;
 export function useCase(queue: Queue, target: Target) {
@@ -332,7 +343,7 @@ export function useNewMessage(queue: Queue) {
   const change: FormChange = (patch) => set((prev) => ({ ...prev, ...patch }));
   const choose = (v?: Candidate) => {
     pick(v);
-    change({ contact: v?.id ?? "", cc: [], bcc: [] });
+    change({ contact: v?.id ?? "", cc: [], bcc: [], ...(!v?.email ? { channel: "in_app" as const } : {}) });
   };
   return {
     contact,
@@ -366,14 +377,19 @@ export function usePeople(queue: Queue, enabled = true) {
     error: active ? data.error : null,
   };
 }
-export function useFacets(queue: Queue) {
+export function useFacets(queue: Queue, enabled = true) {
   const kind = queue.filters.view === "tickets" ? "ticket" : "conversation";
   return useQuery({
     ...recentView,
-    enabled: queue.enabled && !queue.denied,
+    enabled: enabled && queue.enabled && !queue.denied,
     queryKey: [...queue.identity, "facets", kind],
     queryFn: ({ signal }) => queue.api.get<Facets>("facets", { kind }, signal),
   });
+}
+export function useBulkTags(queue: Queue, enabled: boolean) {
+  const allowed = enabled && !!queue.selection.length && hasRight(queue.account.policy, "tagCases");
+  const query = useFacets(queue, allowed);
+  return allowed && !query.isError ? (query.data?.tags ?? []) : [];
 }
 export function useFilterChoices(queue: Queue, filters: Filters) {
   const [term, search] = useState("");
@@ -391,6 +407,19 @@ export function useFilterChoices(queue: Queue, filters: Filters) {
     ...(queue.account.policy?.grants.includes("contacts") ? ["contacts"] : []),
     "metadata",
   ];
+  const conditions = filters.conditions ?? [];
+  const fields = names(data?.attributes).filter((t) => !conditions.some((v) => v.field === t.id));
+  const holdField = () =>
+    filters.field && conditions.length < 7
+      ? {
+          conditions: [...conditions, { field: filters.field, equals: filters.equals }],
+          field: undefined,
+          equals: undefined,
+        }
+      : {};
+  const dropField = (field: string) => ({
+    conditions: conditions.length > 1 ? conditions.filter((v) => v.field !== field) : undefined,
+  });
   const addTag = (id: string) => {
     search("");
     return { tags: [...selected, id].slice(0, 20) };
@@ -409,6 +438,10 @@ export function useFilterChoices(queue: Queue, filters: Filters) {
     addTag,
     removeTag,
     scopes,
+    conditions,
+    fields,
+    holdField,
+    dropField,
     channels: names(data?.channels),
     attributes: names(data?.attributes),
   };
@@ -486,19 +519,36 @@ export async function reviewBatch(
   const result: Batch = { reviews: [], errors: [] };
   if (!targets.length || targets.length > 50 || new Set(targets.map((t) => t.externalId)).size !== targets.length)
     throw new Error("Invalid selection");
-  for (const target of targets) {
-    signal?.throwIfAborted();
-    const intent: Intent = { ...keyOf(target), action, id: newClientId(), bulk: targets.length > 1 };
-    try {
-      const review = await api.post<Review>("review", intent, undefined, signal);
-      if (review.id !== intent.id || review.externalId !== target.externalId || review.version !== target.version)
-        throw new Error("Review changed");
-      result.reviews.push({ intent, review });
-    } catch (e) {
+  // Only read-only previews overlap. Preserve the operator's selection order even
+  // when requests finish out of order. Confirmed writes below remain sequential.
+  let cursor = 0;
+  const slots: (Batch["reviews"][number] | Outcome)[] = [];
+  const worker = async () => {
+    for (;;) {
       signal?.throwIfAborted();
-      result.errors.push({ externalId: target.externalId, state: "blocked", code: errorCode(e) ?? undefined });
+      const index = cursor++;
+      const target = targets[index];
+      if (!target) return;
+      const intent: Intent = { ...keyOf(target), action, id: newClientId(), bulk: targets.length > 1 };
+      try {
+        const review = await api.post<Review>("review", intent, undefined, signal);
+        if (review.id !== intent.id || review.externalId !== target.externalId || review.version !== target.version)
+          throw new Error("Review changed");
+        slots[index] = { intent, review };
+      } catch (e) {
+        signal?.throwIfAborted();
+        const code =
+          e instanceof ApiError && e.code === "invalid_request" && e.params?.issue === "recipientOptOut"
+            ? "recipientOptOut"
+            : errorCode(e);
+        slots[index] = { externalId: target.externalId, state: "blocked", code };
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, targets.length) }, worker));
+  for (const v of slots)
+    if ("review" in v) result.reviews.push(v);
+    else result.errors.push(v);
   return result;
 }
 export async function executeBatch(api: DeskApi, batch: Batch, signal?: AbortSignal) {
@@ -529,21 +579,26 @@ export function useReview(api: DeskApi, scope: string) {
   const [results, report] = useState<Outcome[]>([]);
   const [busy, wait] = useState(false);
   const running = useRef<AbortController | null>(null);
-  const cancel = useCallback(() => {
+  const [writing, commit] = useState(false);
+  const reset = useCallback(() => {
     running.current?.abort();
     running.current = null;
     show(null);
     wait(false);
+    commit(false);
   }, []);
+  const cancel = useCallback(() => {
+    if (!writing) reset();
+  }, [reset, writing]);
   const previousScope = useRef(scope);
   useEffect(() => {
     if (previousScope.current !== scope) {
       previousScope.current = scope;
-      cancel();
+      reset();
       report([]);
     }
     return () => running.current?.abort();
-  }, [scope, cancel]);
+  }, [scope, reset]);
   const prepare = async (targets: Target[], action: Action) => {
     if (running.current) return;
     const lock = new AbortController();
@@ -567,6 +622,7 @@ export function useReview(api: DeskApi, scope: string) {
     running.current = lock;
     wait(true);
     show(null);
+    commit(true);
     try {
       const done = await executeBatch(api, batch, lock.signal);
       if (!lock.signal.aborted) {
@@ -577,10 +633,11 @@ export function useReview(api: DeskApi, scope: string) {
       if (running.current === lock) {
         running.current = null;
         wait(false);
+        commit(false);
       }
     }
   };
-  return { batch, results, prepare, confirm, cancel, busy };
+  return { batch, results, prepare, confirm, cancel, busy, writing };
 }
 export type ReviewControl = ReturnType<typeof useReview>;
 export type AuthorMode = Mode | "view";

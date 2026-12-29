@@ -17,7 +17,16 @@ export const grants = [
   "share",
 ] as const;
 export type Grant = (typeof grants)[number];
-export const dataFields = ["email", "phone", "externalId", "attributes", "notes", "segments", "location"] as const;
+export const dataFields = [
+  "email",
+  "phone",
+  "externalId",
+  "attributes",
+  "notes",
+  "segments",
+  "location",
+  "companies",
+] as const;
 export type DataField = (typeof dataFields)[number];
 export type Region = "eu" | "us" | "au";
 export type Mapping = SupportProfile & {
@@ -178,6 +187,7 @@ export type Filters = {
   in?: "messages" | "notes" | "contacts" | "metadata";
   dateField?: "activity" | "start" | "lastReply" | "lastCustomer";
   orderByField?: string;
+  conditions?: { field: string; equals?: string }[];
   field?: string;
   equals?: string;
   columns?: string[];
@@ -295,6 +305,7 @@ export type Workload = {
   }[];
 };
 export type Part = {
+  tags?: Entity[];
   id: string;
   type: string;
   at: number | null;
@@ -309,7 +320,7 @@ export type Part = {
   attachments: { url: string; name: string; mime: string; bytes: number | null }[];
   translations: Fields;
 };
-export type Person = Entity & { email?: string };
+export type Person = Entity & { email?: string; tags?: Entity[] };
 export type Candidate = Person & Target;
 export type Headers = { type: string; email: string }[];
 export type Details = Summary & {
@@ -390,6 +401,7 @@ export type Contact = {
     location?: Fields;
     attributes?: Fields;
   }>;
+  companies?: Lookup<Entity[]> | null;
   segments: Lookup<Entity[]> | null;
   notes: Lookup<{ id: string; body: string; at: number }[]> | null;
 };
@@ -429,7 +441,14 @@ export type Answer = {
 };
 export type Reference = { type: string; id: string; name: string; number?: number; url?: string; channelId?: string };
 export type Links = { links: Reference[]; destinations: (Entity & { layout: string; visibility: string })[] };
-export type Escalation = { target: Reference & { visibility?: string }; intent: Action; token: string };
+export type Escalation = {
+  target: Reference & {
+    visibility?: string;
+    audience?: { directMembers: number; channelAgents: number; eligibleRoles: number };
+  };
+  intent: Action;
+  token: string;
+};
 export type ToolSpec = {
   label?: string;
   name: string;

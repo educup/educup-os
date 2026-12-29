@@ -99,7 +99,7 @@ function epoch(v: string) {
   const time = Date.parse(date);
   return Number.isFinite(time) && dateText(time) === date ? time : 0;
 }
-export function useRoster(q: Queue) {
+export function useRoster(q: Queue, live = false) {
   const key = [...q.identity, "service"];
   const qc = useQueryClient();
   const people = useQuery({
@@ -107,7 +107,7 @@ export function useRoster(q: Queue) {
     enabled: q.enabled && !q.denied && !!q.account.service,
     queryKey: key,
     queryFn: ({ signal }) => q.api.get<Roster>("service", undefined, signal),
-    refetchInterval: 60_000,
+    refetchInterval: live ? 60_000 : false,
     refetchIntervalInBackground: false,
   });
   const roster = people.isError ? undefined : people.data;

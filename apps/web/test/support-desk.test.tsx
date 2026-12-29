@@ -530,6 +530,37 @@ test("drag uses the visible split and keeps a second resize while the first save
   expect(fake.calls.filter((call) => call.path === "detail")).toHaveLength(1);
 });
 
+test("filters apply several attributes together and stop an inverted local date range", async () => {
+  const { fake } = await start();
+  const requests = () => fake.calls.filter((call) => call.path === "queue");
+  const s = screen();
+  await s.findByRole("button", { name: /Missing course receipt/ });
+  const initial = requests().length;
+  await button("Filters");
+  const dialog = within(await s.findByRole("dialog", { name: "Filters" }));
+  await edit(dialog.getByLabelText("From"), "2026-12-10");
+  await edit(dialog.getByLabelText("Until"), "2026-12-09");
+  expect((dialog.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(true);
+  await edit(dialog.getByLabelText("Until"), "2026-12-11");
+  const setField = async (name: string, value: string) => {
+    await click(dialog.getByRole("combobox", { name: "Filter by attribute" }));
+    await click(await s.findByRole("option", { name }));
+    await edit(dialog.getByLabelText("Exact value"), value);
+  };
+  await setField("Subject", "Receipt");
+  await button("Add another attribute", dialog);
+  await setField("Language", "es");
+  expect(requests()).toHaveLength(initial);
+  await button("Apply", dialog);
+  expect(requests()).toHaveLength(initial + 1);
+  expect(requests().at(-1)?.json).toMatchObject({
+    conditions: [{ field: "Subject", equals: "Receipt" }],
+    field: "Language",
+    equals: "es",
+    after: new Date("2026-12-10T00:00:00").toISOString(),
+    before: new Date("2026-12-11T23:59:59.999").toISOString(),
+  });
+});
 test("search and the table use the same queue and returning from a row restores the table", async () => {
   const { fake } = await start();
   const s = screen();
@@ -999,4 +1030,79 @@ test("shared sender operators can set their availability and read only their own
   expect(await screen().findByText("My activity")).toBeTruthy();
   expect(screen().queryByText("Team activity")).toBeNull();
   expect(fake.calls.some((v) => v.path === "workload" || v.path === "execute")).toBe(false);
+});
+
+test("new message reviews preserve the contact and text on cancel and send only on explicit confirmation", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.enableRouting();
+  Object.assign(fake.account.policy ?? {}, { rights: ["startConversation"] });
+  fake.account.dataFields = ["email"];
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  await button("New conversation");
+  const editor = within(await s.findByRole("dialog"));
+  await edit(editor.getByLabelText("Find by name or email"), "Jas");
+  await button(/Jas Student/, editor);
+  await edit(editor.getByLabelText("Subject"), "Your materials");
+  await edit(editor.getByLabelText("Message"), "A fresh copy");
+  await button("Review", editor);
+  const review = within(await s.findByRole("dialog"));
+  expect(review.getByText(/A fresh copy/)).toBeTruthy();
+  await button("Cancel", review);
+  const back = within(await s.findByRole("dialog"));
+  expect(back.getByDisplayValue("Your materials")).toBeTruthy();
+  expect(back.getByDisplayValue("A fresh copy")).toBeTruthy();
+  expect(fake.calls.filter((c) => c.path === "execute")).toHaveLength(0);
+  await button("Review", back);
+  await button(/Send to customer/, within(await s.findByRole("dialog")));
+  await waitFor(() => expect(s.queryByRole("dialog")).toBeNull());
+  const confirms = fake.calls.filter((c) => c.path === "execute");
+  expect(confirms).toHaveLength(1);
+  expect(confirms[0]?.json).toMatchObject({
+    request: {
+      externalId: caseId,
+      action: { body: "A fresh copy", channel: "in_app", contact: "p1", kind: "outbound", subject: "Your materials" },
+    },
+  });
+});
+test("closing a case opens the displayed successor only after explicit opt-in and a successful review", async () => {
+  const { fake } = await start(target);
+  const s = screen();
+  await s.findByRole("textbox", { name: "Reply" });
+  await button("Close conversation");
+  const d = within(await s.findByRole("dialog"));
+  await click(d.getByText("Open the next case after confirmation"));
+  expect(fake.calls.filter((c) => c.path === "execute")).toHaveLength(0);
+  await button(/Confirm/, d);
+  await waitFor(() => expect(fake.calls.filter((c) => c.path === "execute")).toHaveLength(1));
+  await waitFor(() => expect(fake.calls.filter((c) => c.path === "detail")).toHaveLength(2));
+  expect(
+    screen()
+      .getByRole("button", { name: /Reset my progress/ })
+      .closest("[aria-current]"),
+  ).toBeTruthy();
+});
+
+test("a supervisor can pick service time and reconsider without exporting a conversation", async () => {
+  const api = createFakeApi();
+  const f = sampleSupport(api);
+  f.enableRouting();
+  if (!f.account.service || !f.account.policy) throw Error("missing policy");
+  const zone =
+    Intl.DateTimeFormat().resolvedOptions().timeZone === "Europe/Paris" ? "America/Mexico_City" : "Europe/Paris";
+  f.account.service.hours = { zone, days: [1, 2, 3, 4, 5], start: 540, end: 1020 };
+  f.account.policy.deskRole = "supervisor";
+  f.account.policy.rights = ["downloadCases"];
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId + "&case=" + caseId, { api });
+  await showIn(app.services, "en");
+  await button("Export conversations");
+  const dialog = within(await screen().findByRole("dialog", { name: "Export conversations" }));
+  await click(dialog.getByRole("combobox", { name: "Time zone" }));
+  await click(await screen().findByRole("option", { name: zone }));
+  expect(dialog.getByRole("combobox", { name: "Time zone" }).textContent).toContain(zone);
+  expect(dialog.getByRole("button", { name: "PDF" })).toBeTruthy();
+  expect(dialog.getByRole("button", { name: "TXT" })).toBeTruthy();
+  expect(f.calls.filter((c) => c.path === "export")).toHaveLength(0);
 });

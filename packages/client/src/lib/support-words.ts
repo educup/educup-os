@@ -289,6 +289,34 @@ const words = {
     "Permitir apenas respostas, notas, atribuição, adiamento, reabertura e encerramento. Os tickets ficam em modo de leitura.",
   ],
   read: ["Read inbox", "Leer bandeja", "Ler caixa de entrada"],
+  companies: ["Companies", "Empresas", "Empresas"],
+  seenAt: ["Last seen", "Última actividad", "Última atividade"],
+  nextAfterChange: [
+    "Open the next case after confirmation",
+    "Abrir el siguiente caso tras confirmar",
+    "Abrir o próximo caso após confirmar",
+  ],
+  replyRecorded: ["Reply recorded in Intercom", "Respuesta registrada en Intercom", "Resposta registrada no Intercom"],
+  snoozeFor: ["Snooze until", "Posponer hasta", "Adiar até"],
+  statusAfterReply: ["What next?", "Siguiente acción", "Próxima ação"],
+  bulkTag: ["Add tag to selection", "Etiquetar selección", "Adicionar etiqueta à seleção"],
+  reviewContext: [
+    "Review each change separately",
+    "Revisar cada cambio por separado",
+    "Revisar cada alteração separadamente",
+  ],
+  noDeliveryClaim: [
+    "Intercom confirms the operation. Delivery and read status are tracked separately.",
+    "Intercom confirma la operación. La entrega y la lectura se verifican por separado.",
+    "O Intercom confirma a operação. A entrega e a leitura são verificadas separadamente.",
+  ],
+  tagContact: ["Contact tags", "Etiquetas del contacto", "Etiquetas do contato"],
+  tagThread: ["Conversation tags", "Etiquetas de la conversación", "Etiquetas da conversa"],
+  missingPriority: [
+    "Manage priority in Intercom",
+    "Gestionar prioridad en Intercom",
+    "Gerenciar prioridade no Intercom",
+  ],
   contacts: ["Contacts", "Contactos", "Contatos"],
   fields: ["Available contact fields", "Campos de contacto disponibles", "Campos de contato disponíveis"],
   includeContacts: ["Index linked contacts", "Indexar contactos vinculados", "Indexar contatos vinculados"],
@@ -311,10 +339,14 @@ const words = {
     "Defina um perfil para cada operador e mantenha o seu como supervisor. Confira as mudanças antes de salvar.",
   ],
   supervisor: ["Supervisor", "Supervisor", "Supervisor"],
+  tagContacts: ["Manage contact tags", "Gestionar etiquetas de contactos", "Gerenciar etiquetas de contatos"],
+  contactTag: ["Tag a contact", "Etiquetar un contacto", "Etiquetar contato"],
+  tagPart: ["Message tags", "Etiquetas del mensaje", "Etiquetas da mensagem"],
   tagCases: ["Add and remove tags", "Añadir y quitar etiquetas", "Adicionar e remover etiquetas"],
   setPriority: ["Change priority", "Cambiar prioridad", "Mudar prioridade"],
   changeDetails: ["Edit conversation fields", "Editar datos de la conversación", "Editar dados da conversa"],
   changeContact: ["Edit contact details", "Editar datos del contacto", "Editar dados de contato"],
+  startEmail: ["Start conversations by email", "Iniciar conversaciones por correo", "Iniciar conversas por e-mail"],
   startConversation: ["Start conversations", "Iniciar conversaciones", "Iniciar conversas"],
   participants: ["Manage participants", "Gestionar participantes", "Gerenciar participantes"],
   copies: ["Copy email recipients", "Enviar copias por correo", "Enviar cópias por email"],
@@ -525,6 +557,12 @@ const words = {
   matchAllTags: ["Require all selected tags", "Exigir todas las etiquetas", "Exigir todas as etiquetas"],
   filterDate: ["Filter dates by", "Filtrar fechas por", "Filtrar datas por"],
   sortAttribute: ["Sort by attribute", "Ordenar por atributo", "Ordenar por atributo"],
+  anotherField: ["Add another attribute", "Añadir otro atributo", "Adicionar outro atributo"],
+  invalidDateRange: [
+    "Check the dates and use YYYY-MM-DD.",
+    "Revisa las fechas y usa AAAA-MM-DD.",
+    "Confira as datas no formato AAAA-MM-DD.",
+  ],
   filterField: ["Filter by attribute", "Filtrar por atributo", "Filtrar por atributo"],
   exactValue: ["Exact value", "Valor exacto", "Valor exato"],
   anyValue: ["Any value", "Cualquier valor", "Qualquer valor"],
@@ -570,6 +608,11 @@ const words = {
   confirm: ["Confirm", "Confirmar", "Confirmar"],
   destination: ["Destination", "Destino", "Destino"],
   recipients: ["Recipients", "Destinatarios", "Destinatários"],
+  recipientOptOut: [
+    "A recipient opted out of email. Check the recipients or choose another channel.",
+    "Un destinatario se dio de baja del correo. Revisa los destinatarios o usa otro canal.",
+    "Um destinatário cancelou o recebimento de e-mails. Confira os destinatários ou escolha outro canal.",
+  ],
   blocked: ["Review unavailable", "No se pudo revisar", "Revisão indisponível"],
   sending: ["Sending", "Enviando", "Enviando"],
   done: ["Confirmed", "Confirmado", "Confirmado"],
@@ -653,11 +696,20 @@ const words = {
   associate: ["Link existing work", "Vincular trabajo existente", "Vincular trabalho existente"],
   task: ["Private task", "Tarea privada", "Tarefa privada"],
   forum: ["Private forum", "Foro privado", "Fórum privado"],
+  messageBody: ["Message", "Mensaje", "Mensagem"],
   message: ["Message or thread", "Mensaje o hilo", "Mensagem ou tópico"],
   mission: ["Mission", "Misión", "Missão"],
   file: ["Drive file", "Archivo de Drive", "Arquivo do Drive"],
   github: ["Task linked to GitHub", "Tarea vinculada a GitHub", "Tarefa vinculada ao GitHub"],
   wiki: ["Wiki page", "Página de wiki", "Página da wiki"],
+  directMembers: ["People in the channel", "Personas en el canal", "Pessoas no canal"],
+  channelAgents: ["Agents in the channel", "Agentes en el canal", "Agentes no canal"],
+  eligibleRoles: ["Roles that can join", "Roles que pueden unirse", "Funções que podem participar"],
+  externalAudience: [
+    "Channel access can differ from Support access. Share only the details needed here.",
+    "Pueden verlo personas sin acceso a Soporte. Comparte solo los datos necesarios.",
+    "Pessoas sem acesso ao Suporte podem ver a mensagem. Compartilhe apenas os dados necessários.",
+  ],
   linkNote: [
     "Share only the text you enter. Members and automations at the destination may see it.",
     "Solo se comparte el texto que escribas. Pueden verlo miembros y automatizaciones del destino.",
@@ -771,6 +823,7 @@ export function supportText(locale: string) {
 export type TextFor = ReturnType<typeof supportText>;
 // Reuse the client's formatters across all rows, rather than building an Intl formatter
 // for every message and every copy of its tooltip. Provider numbers are epoch seconds.
+export const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function supportDates(locale: string, l: TextFor) {
   function stamp(value?: number | string | null) {
     if (!value) return;

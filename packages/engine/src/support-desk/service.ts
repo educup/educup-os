@@ -249,7 +249,7 @@ export async function assignOwner(deps: SupportDeps, s: Target, raw: unknown, no
     if (item.ownerId === userId) return { version: item.version, externalId: item.externalId };
     const team = await roster(tx, s, config, now);
     const owner = team.find((t) => t.id === userId);
-    if (userId && (!owner || !owner.queues.includes(item.queueId))) throw missing();
+    if (userId && !owner?.queues.includes(item.queueId)) throw missing();
     if (owner && owner.load >= c.capacity) throw new ConflictError("This operator is at capacity.");
     const [source] = await tx
       .select({ data: records.data })

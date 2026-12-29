@@ -77,6 +77,12 @@ function Customer({ item, id }: { item: OpenCase; id: string }) {
     <Stack>
       <Heading word="contact" />
       {data.card.state === "ready" ? <Facts values={data.card.value} /> : <Notice>{label(data.card.state)}</Notice>}
+      {data.card.state === "ready" && (
+        <Facts values={{ tagContact: data.card.value.tags?.map((t) => t.name).join(" · ") }} />
+      )}
+      {data.companies?.state === "ready" && (
+        <Facts values={{ companies: data.companies.value.map((v) => v.name).join(" · ") }} />
+      )}
       {data.segments?.state === "ready" ? <Body>{data.segments.value.map((v) => v.name).join(", ")}</Body> : null}
       {data.notes?.state === "ready"
         ? data.notes.value.map((v) => <Body key={v.id}>{join(time(v.at), v.body)}</Body>)
@@ -181,6 +187,12 @@ function References({ item, canShare }: { item: OpenCase; canShare: boolean }) {
           {plan ? (
             <>
               <Body>{join(plan.target.name, plan.target.visibility, plan.target.type, plan.target.id)}</Body>
+              {plan.target.audience ? (
+                <>
+                  <Facts values={plan.target.audience} />
+                  <Notice>{l("externalAudience")}</Notice>
+                </>
+              ) : null}
               <Facts values={plan.intent} />
             </>
           ) : (

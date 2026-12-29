@@ -153,6 +153,25 @@ export function sampleSupport(api: ApiClient) {
     const r = data.find((i) => i.externalId === id) ?? data[0];
     if (!r) throw Error("No conversation");
     switch (path) {
+      case "facets":
+        return as({
+          tags: [{ id: "1", name: "Class" }],
+          channels: ["chat", "email"],
+          attributes: ["Subject", "Language"],
+        });
+      case "people": {
+        const term = (json as { text: string }).text.toLowerCase();
+        return as(
+          [
+            { name: "Jas Student", email: "jas@example.org", version: 1, id: "p1", externalId: caseId },
+            { name: "Pat Example", email: "pat@example.org", version: 1, id: "p2", externalId: "300" },
+          ].filter((v) => v.name.toLowerCase().includes(term)),
+        );
+      }
+      case "archive":
+        return as({ state: "ready", value: [] });
+      case "side-threads":
+        return as({ state: "ready", value: [] });
       case "preferences": {
         if (connection !== inboxId) return as([]);
         if (!json) return as(structuredClone(preferences));
@@ -302,7 +321,7 @@ export function sampleSupport(api: ApiClient) {
           shared: inbox.shared,
           contacts: audience === "customer" && current.customer ? [current.customer] : [],
           title: current.title,
-          channel: current.channel,
+          channel: kind === "outbound" ? value.action.channel : current.channel,
           audience,
           confirmation: "approval",
         });

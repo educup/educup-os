@@ -83,8 +83,8 @@ export const settingsSchema = z
     draftDailyLimit: z.union([z.literal(60), z.literal(300)]).optional(),
     escalationChannels: z.array(z.uuid()).max(50).default([]),
     fields: z
-      .array(z.enum(["email", "phone", "externalId", "attributes", "notes", "segments", "location"]))
-      .max(7)
+      .array(z.enum(["email", "phone", "externalId", "attributes", "notes", "segments", "location", "companies"]))
+      .max(8)
       .default([]),
     panels: z.array(z.uuid()).max(20).default([]),
     includeTickets: z.boolean().default(false),
@@ -164,8 +164,7 @@ export async function authorizeSupport(db: Executor, s: Actor, permission: Grant
   const settings = parse(settingsSchema, r.installation.settings);
   const policy = settings.mappings.find((p) => p.userId === s.userId);
   if (
-    !policy ||
-    !policy.grants.includes("read") ||
+    !policy?.grants.includes("read") ||
     !policy.grants.includes(permission) ||
     (policy.roleIds.length && !policy.roleIds.some((id) => m.roleIds.includes(id))) ||
     policy.providerAdminId !== r.operator.providerAdminId ||

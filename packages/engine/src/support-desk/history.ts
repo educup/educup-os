@@ -5,7 +5,7 @@ import { ForbiddenError, ValidationError } from "../errors";
 import { markdownToPdf } from "../pdf";
 import { caseKey } from "./actions";
 import { activeSubject, workspaceApi } from "./detail";
-import { caseId, caseParts, conversationPage, itemPath, type Part, part, subject } from "./normalize";
+import { caseId, caseParts, conversationPage, isInternalPart, itemPath, type Part, part, subject } from "./normalize";
 import {
   type Actor,
   authorizeCase,
@@ -40,7 +40,6 @@ const archiveRequest = z.discriminatedUnion("operation", [
     })
     .strict(),
 ]);
-const internal = (p: Part) => p.type === "note" || p.type.endsWith("_note") || p.type.startsWith("internal_");
 // Remote history is never projected, added to local search, or marked read.
 // The provider only searches the source, not the complete transcript.
 export async function archive(deps: SupportDeps, s: Actor, input: unknown, signal?: AbortSignal) {
@@ -66,7 +65,7 @@ export async function archive(deps: SupportDeps, s: Actor, input: unknown, signa
     const page = item.ticket ? { parts: item.ticket.parts, next: null } : conversationPage(raw, request.page);
     const all = request.page === 1 && item.initial ? [item.initial, ...page.parts] : page.parts;
     await validate();
-    return { parts: all.filter((v) => !internal(v) || policy.grants.includes("note")), next: page.next };
+    return { parts: all.filter((v) => !isInternalPart(v) || policy.grants.includes("note")), next: page.next };
   }
   const root = kind + "s";
   const { term, after } = request;
@@ -145,7 +144,8 @@ export async function sideThreads(deps: SupportDeps, s: Target, page: number, si
 }
 
 const printable = (p: Part) =>
-  !internal(p) && ["source", "comment", "quick_reply", "quick_reply_received", "message", "email"].includes(p.type);
+  !isInternalPart(p) &&
+  ["source", "comment", "quick_reply", "quick_reply_received", "message", "email"].includes(p.type);
 async function readExportPage(deps: SupportDeps, s: Target, input: unknown, signal?: AbortSignal) {
   const page = parse(pageNumber, input);
   const { policy, installation: entry } = await authorizeCase(deps.db, s);

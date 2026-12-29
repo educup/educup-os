@@ -1,9 +1,9 @@
-import { composeNew } from "@agenteschat/client/lib/support-actions";
-import { type Queue, type ReviewControl, useFilterChoices } from "@agenteschat/client/lib/support-desk";
+import { composeNew, dayBound, localDate, snoozeChoices } from "@agenteschat/client/lib/support-actions";
+import { type Queue, type ReviewControl, useBulkTags, useFilterChoices } from "@agenteschat/client/lib/support-desk";
 import { canLookBack } from "@agenteschat/client/lib/support-history";
 import { useRoster } from "@agenteschat/client/lib/support-service";
 import { type Filters, states, type Target, type Workload } from "@agenteschat/client/lib/support-types";
-import { slaStatus } from "@agenteschat/client/lib/support-words";
+import { localZone, slaStatus } from "@agenteschat/client/lib/support-words";
 import {
   Avatar,
   Button,
@@ -48,6 +48,7 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
   const { l, message } = useLabels();
   const [f, apply] = useState(q.filters);
   const c = useFilterChoices(q, f);
+  const invalid = !!(f.after && f.before && Date.parse(f.after) > Date.parse(f.before));
   const columns = f.columns ?? [];
   const next = (patch: Partial<Filters>) => apply((old) => ({ ...old, ...patch }));
   const columnsOf = (keys: string[]) => next({ columns: keys.length ? keys : undefined });
@@ -60,6 +61,7 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
       actions={
         <Button
           variant="primary"
+          disabled={invalid}
           onClick={() => {
             q.update(f, true);
             close();
@@ -143,14 +145,25 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
           change={(v) => field("matchTags", v ? "all" : undefined)}
         />
       )}
+      {c.conditions.map(({ field, equals }) => (
+        <Button variant="ghost" size="sm" icon="close" key={field} onClick={() => next(c.dropField(field))}>
+          {field}
+          {equals !== undefined ? " = " + equals : ""}
+        </Button>
+      ))}
       <Choice
         label={l("filterField")}
         value={f.field ?? ""}
-        items={[choiceOf(l("all")), ...named(c.attributes)]}
+        items={[choiceOf(l("all")), ...named(c.fields)]}
         change={(v) => next({ field: v || undefined, equals: undefined })}
       />
       {f.field && (
         <Line label={l("exactValue")} value={f.equals ?? ""} change={(v) => field("equals", v)} limit={2000} />
+      )}
+      {f.field && c.conditions.length < 7 && c.fields.length > 1 && (
+        <Button size="sm" variant="ghost" onClick={() => next(c.holdField())}>
+          {l("anotherField")}
+        </Button>
       )}
       <Choice
         label={l("sortAttribute")}
@@ -203,16 +216,11 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
           key={key}
           label={l(key === "after" ? "from" : "until")}
           type="date"
-          value={
-            f[key]
-              ? new Date(Date.parse(f[key]) - new Date(f[key]).getTimezoneOffset() * 60000).toISOString().slice(0, 10)
-              : ""
-          }
-          change={(v) =>
-            field(key, v ? new Date(v + (key === "after" ? "T00:00:00" : "T23:59:59.999")).toISOString() : undefined)
-          }
+          value={f[key] ? localDate(Date.parse(f[key])).slice(0, 10) : ""}
+          change={(v) => field(key, dayBound(v, key === "before"))}
         />
       ))}
+      {invalid && <Alert value={l("invalidDateRange")} />}
       <Check title={l("unread")} checked={!!f.unread} change={(v) => field("unread", v)} />
       <Check title={l("attachment")} checked={!!f.attachments} change={(v) => field("attachments", v)} />
       <Button
@@ -495,7 +503,8 @@ export function Cases({
     hasRight(account.policy, "bulkEdit") &&
     !!account.policy?.grants.includes("bulk") &&
     !!account.policy?.grants.includes("triage");
-  const { roster } = useRoster(q);
+  const bulkTags = useBulkTags(q, multi);
+  const { roster } = useRoster(q, true);
   const update = q.update;
   useEffect(() => {
     search(f.query ?? "");
@@ -677,12 +686,12 @@ export function Cases({
         </div>
         {q.stale && !query.isPending && <span className="sd-warning">{l("stale")}</span>}
         {!account.complete && <small>{l("incomplete")}</small>}
-        {!q.failed && q.selection.length > 0 && (
+        {multi && q.selection.length > 0 && (
           <Bar>
             <strong>
               {q.selection.length} {l("chose")}
             </strong>
-            <Button size="sm" onClick={q.clear}>
+            <Button size="sm" disabled={bulk.writing} onClick={q.clear}>
               {l("clear")}
             </Button>
             {(["close", "open"] as const).map((kind) => (
@@ -696,7 +705,31 @@ export function Cases({
               </Button>
             ))}
             <Choice
+              label={l("snoozeFor") + " · " + localZone}
+              value=""
+              disabled={bulk.busy}
+              items={[
+                choiceOf(l("select")),
+                ...snoozeChoices(now).map((ms) => ({ value: String(ms / 1000), label: time(ms / 1000) })),
+              ]}
+              change={(v) => {
+                if (v) void run(() => bulk.prepare(q.selection, { kind: "snooze", until: Number(v) }));
+              }}
+            />
+            {bulkTags.length > 0 && (
+              <Choice
+                label={l("bulkTag")}
+                value=""
+                disabled={bulk.busy}
+                items={[choiceOf(l("select")), ...named(bulkTags)]}
+                change={(id) => {
+                  if (id) void run(() => bulk.prepare(q.selection, { kind: "tag", id }));
+                }}
+              />
+            )}
+            <Choice
               label={l("assign")}
+              disabled={bulk.busy}
               items={[choiceOf(l("select")), { value: "0", label: l("unassigned") }, ...named(account.admins)]}
               value=""
               change={(id) => {

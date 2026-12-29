@@ -4,13 +4,14 @@ import {
   canReadSide,
   historyFile,
   useArchive,
+  useExportZone,
   useSideThreads,
 } from "@agenteschat/client/lib/support-history";
 import type { Part } from "@agenteschat/client/lib/support-types";
 import { Button } from "@agenteschat/ui";
 import { useState } from "react";
 import { saveBlob } from "@/components/artifacts/fileSaver";
-import { Alert, Bar, External, Line, Modal, useAction, useLabels } from "./common";
+import { Alert, Bar, Choice, External, Line, Modal, useAction, useLabels } from "./common";
 
 function Parts({ parts }: { parts: Part[] }) {
   const { l, time } = useLabels();
@@ -73,9 +74,10 @@ export function HistoryTools({ item }: { item: OpenCase }) {
   const [open, set] = useState<"side" | "export">();
   const q = useSideThreads(item, open === "side");
   const { run, error, busy } = useAction();
+  const { zone, zones, select } = useExportZone(item);
   const [partial, warn] = useState(false);
   const download = async (format: "text" | "pdf") => {
-    const doc = await historyFile(item, format, locale);
+    const doc = await historyFile(item, format, locale, zone);
     warn(doc.partial);
     saveBlob(new Blob([doc.bytes], { type: doc.type }), doc.name);
   };
@@ -122,9 +124,14 @@ export function HistoryTools({ item }: { item: OpenCase }) {
       {open === "export" && (
         <Modal title={l("downloadCases")} close={() => set(undefined)} small>
           <strong>{item.details?.title}</strong>
-          <small>
-            {l("exportInfo")} · {Intl.DateTimeFormat().resolvedOptions().timeZone}
-          </small>
+          <small>{l("exportInfo")}</small>
+          <Choice
+            label={l("timeZone")}
+            value={zone}
+            items={zones.map((v) => ({ label: v, value: v }))}
+            change={select}
+            disabled={busy}
+          />
           <Bar>
             <Button disabled={busy} onClick={() => void run(() => download("pdf"))}>
               PDF

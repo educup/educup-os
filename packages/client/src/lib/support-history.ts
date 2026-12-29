@@ -3,6 +3,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import type { OpenCase, Queue } from "./support-desk";
 import type { Part } from "./support-types";
+import { localZone } from "./support-words";
 
 export type PastCase = {
   externalId: string;
@@ -100,14 +101,16 @@ export const canExport = (item: OpenCase) =>
   !!item.details &&
   (!item.details.ticket || item.details.ticket.category === "Customer") &&
   hasRight(item.queue.account.policy, "downloadCases");
-export async function historyFile(item: OpenCase, format: "pdf" | "text", lang: string) {
+export function useExportZone(item: OpenCase) {
+  const [zone, select] = useState(localZone || "UTC");
+  const office = item.queue.account.service?.hours?.zone;
+  const zones = [...new Set([localZone || "UTC", ...(office ? [office] : []), "UTC"])];
+  return { zone: zones.includes(zone) ? zone : (zones[0] ?? "UTC"), zones, select };
+}
+export async function historyFile(item: OpenCase, format: "pdf" | "text", lang: string, zone: string) {
   const language = lang.split("-")[0];
   const locale = language === "pt" || language === "es" ? language : "en";
-  const result = await item.api.post<Document>(
-    "export",
-    { format, locale, zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
-    item.query,
-  );
+  const result = await item.api.post<Document>("export", { format, locale, zone }, item.query);
   const bytes = Uint8Array.from(atob(result.data), (ch) => ch.charCodeAt(0));
   return { bytes, name: result.name, type: result.type, partial: result.partial };
 }

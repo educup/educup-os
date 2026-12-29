@@ -215,9 +215,16 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
   const create = kind === "create" || kind === "convert";
   const list = useResources(
     item,
-    kind === "tag" ? "tags" : kind === "attributes" ? "attributes" : "types",
+    kind === "tag" || kind === "contactTag" ? "tags" : kind === "attributes" ? "attributes" : "types",
     "",
-    !!(create || kind === "changeType" || kind === "attributes" || kind === "ticket" || kind === "tag"),
+    !!(
+      create ||
+      kind === "changeType" ||
+      kind === "attributes" ||
+      kind === "ticket" ||
+      kind === "tag" ||
+      kind === "contactTag"
+    ),
   );
   const { type, types, definitions, pick, fields, tags, duplicates } = editCatalog(data, a, kind, list.items);
   const people = usePeople(item.queue, kind === "participant" && !a.remove);
@@ -385,7 +392,7 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
           />
         </>
       )}
-      {kind === "tag" && (
+      {(kind === "tag" || kind === "contactTag") && (
         <>
           <Line type="search" label={l("filterTag")} value={a.term} change={(term) => change({ term, id: "" })} />
           <Choice
@@ -397,19 +404,19 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
         </>
       )}
       {kind === "link" && <Line label={l("ticket")} value={a.id} change={(id) => change({ id })} />}
-      {(kind === "tag" || kind === "link") && (
+      {(kind === "tag" || kind === "contactTag" || kind === "link") && (
         <Check
           title={l(kind === "link" ? "unlink" : "remove")}
           checked={a.remove}
           change={(remove) => change({ remove, id: "" })}
         />
       )}
-      {(kind === "outbound" || kind === "contact") && (
+      {(kind === "outbound" || kind === "contact" || kind === "contactTag") && (
         <Choice
           label={l("contact")}
           value={a.contact}
           items={named(contacts)}
-          change={(contact) => change({ contact, cc: [], bcc: [], name: "", phone: "", email: "" })}
+          change={(contact) => change({ contact, id: "", cc: [], bcc: [], name: "", phone: "", email: "" })}
         />
       )}
       {kind === "contact" && (
@@ -558,6 +565,12 @@ export function LinkDialog({ item, close }: { item: OpenCase; close: () => void 
           <strong>
             {plan.target.name} · {plan.target.visibility || plan.target.type}
           </strong>
+          {plan.target.audience && (
+            <>
+              <Values values={plan.target.audience} />
+              <p className="sd-warning">{l("externalAudience")}</p>
+            </>
+          )}
           <Values values={plan.intent} />
         </>
       ) : (

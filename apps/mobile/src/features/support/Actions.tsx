@@ -73,11 +73,20 @@ function Edit({
   const change = (patch: Partial<typeof a>) => set((v) => ({ ...v, ...patch }));
   const account = item.queue.account;
   const create = kind === "create" || kind === "convert";
-  const load = kind === "tag" || kind === "ticket" || kind === "attributes" || kind === "changeType" || create;
+  const load =
+    kind === "tag" ||
+    kind === "contactTag" ||
+    kind === "ticket" ||
+    kind === "attributes" ||
+    kind === "changeType" ||
+    create;
   const r = useCaseRead<Lookup<Resource[]>>(
     item,
     "resources",
-    { source: kind === "tag" ? "tags" : kind === "attributes" ? "attributes" : "types", query: "" },
+    {
+      source: kind === "tag" || kind === "contactTag" ? "tags" : kind === "attributes" ? "attributes" : "types",
+      query: "",
+    },
     load,
   );
   const list = !r.isError && r.data?.state === "ready" ? r.data.value : [];
@@ -205,22 +214,22 @@ function Edit({
           />
         </>
       ) : null}
-      {kind === "tag" ? (
+      {kind === "tag" || kind === "contactTag" ? (
         <>
           <Field title={l("filterTag")} value={a.term} change={(term) => change({ term, id: "" })} />
           <Named title={l("tag")} value={a.id} items={tags} none={l("select")} change={(id) => change({ id })} />
         </>
       ) : null}
       {kind === "link" ? <Field title={l("ticket")} value={a.id} change={(id) => change({ id })} /> : null}
-      {kind === "link" || kind === "tag" ? (
-        <Check title={l("remove")} value={a.remove} change={(remove) => change({ remove })} />
+      {kind === "link" || kind === "tag" || kind === "contactTag" ? (
+        <Check title={l("remove")} value={a.remove} change={(remove) => change({ remove, id: "" })} />
       ) : null}
-      {kind === "outbound" || kind === "contact" ? (
+      {kind === "outbound" || kind === "contact" || kind === "contactTag" ? (
         <Named
           title={l("contact")}
           items={contacts}
           value={a.contact}
-          change={(contact) => change({ contact, name: "", phone: "", email: "", cc: [], bcc: [] })}
+          change={(contact) => change({ contact, id: "", name: "", phone: "", email: "", cc: [], bcc: [] })}
         />
       ) : null}
       {kind === "contact" ? (
@@ -366,7 +375,7 @@ function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: 
   const copies = a.channel === "email" && hasRight(queue.account.policy, "copies");
   const people = usePeople(queue, copies);
   const [mode, choose] = useState<"cc" | "bcc">("cc");
-  const email = queue.account.dataFields?.includes("email") ?? true;
+  const email = hasRight(queue.account.policy, "startEmail") && (queue.account.dataFields?.includes("email") ?? true);
   const list = recipientChoices(a, people.items);
   return (
     <>
@@ -427,6 +436,7 @@ export function NewMessage({ queue, review }: { queue: Queue; review: ReviewCont
   const { l } = useLabels();
   const { contact, choose, people, a, change, enabled, intent } = useNewMessage(queue);
   const { error, busy, run } = useAction();
+  if (review.batch || review.busy) return null;
   return (
     <Stack>
       <Body>{join(l("actualSender"), queue.account.sender)}</Body>
@@ -439,12 +449,14 @@ export function NewMessage({ queue, review }: { queue: Queue; review: ReviewCont
         <People people={people} pick={choose} />
       )}
       <Field title={l("subject")} value={a.subject} change={(subject) => change({ subject })} limit={180} />
-      <Field title={l("message")} value={a.body} change={(body) => change({ body })} multi limit={25000} />
+      <Field title={l("messageBody")} value={a.body} change={(body) => change({ body })} multi limit={25000} />
       <Button
         variant="primary"
         label={l("review")}
         loading={busy}
-        disabled={!enabled || queue.failed || review.busy || !contact}
+        disabled={
+          !enabled || queue.failed || review.busy || !contact || review.results.some((r) => r.state === "uncertain")
+        }
         onPress={() =>
           void run(async () => {
             if (contact) await review.prepare([contact], intent());

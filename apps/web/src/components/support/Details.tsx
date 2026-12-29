@@ -221,7 +221,7 @@ export function CaseDetails(props: Props) {
                       }}
                     />
                     {d.ticket && <Values values={d.ticket} />}
-                    <p>{d.tags.map((t) => t.name).join(" · ")}</p>
+                    {d.tags.length > 0 && <Values values={{ tagThread: d.tags.map((t) => t.name).join(" · ") }} />}
                     <Values values={d.attributes} />
                   </>
                 )}
@@ -269,7 +269,15 @@ function Customer({ item, id }: { item: OpenCase; id: string }) {
       <Values values={{ email: value.email, phone: value.phone, externalId: value.external }} />
       {value.location && <Values values={value.location} />}
       {value.attributes && <Values values={value.attributes} />}
-      {!!value.tags.length && <small>{value.tags.map((t) => t.name).join(" · ")}</small>}
+      {!!value.tags.length && <Values values={{ tagContact: value.tags.map((t) => t.name).join(" · ") }} />}
+      {data.companies?.state === "ready" && (
+        <Values values={{ companies: data.companies.value.map((v) => v.name).join(" · ") }} />
+      )}
+      {data.companies && data.companies.state !== "ready" && (
+        <small>
+          {l("companies")} · {show(data.companies.state)}
+        </small>
+      )}
       {segments && (
         <p>
           {l("segments")} ·{" "}

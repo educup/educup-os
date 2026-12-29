@@ -55,7 +55,11 @@ const receipt = (r: Receipt) => ({
 });
 const op = (s: Actor, id: string) => and(scoped(operations, s), eq(operations.id, id));
 const contactGrant = (a: Action) =>
-  a.kind === "contact" || a.kind === "outbound" || a.kind === "participant" || a.kind === "merge";
+  a.kind === "contact" ||
+  a.kind === "contactTag" ||
+  a.kind === "outbound" ||
+  a.kind === "participant" ||
+  a.kind === "merge";
 const seen = (s: Actor, input: Intent) => ({ ...s, externalId: input.externalId, version: input.version });
 const digest = (s: Actor, input: Intent, identity: string) =>
   hash(JSON.stringify([s.orgId, s.connectionId, input.externalId, input.version, input.action, input.bulk, identity]));
@@ -84,6 +88,19 @@ async function lastWrite(db: SupportDeps["db"] | Transaction, s: Target) {
     .limit(1);
   return r?.id ?? null;
 }
+// The contact embedded in a conversation can omit tags. Read the dedicated
+// collection for both the confirmation and the postcondition.
+async function tagsOf(api: ReturnType<typeof intercom>, id: string) {
+  const raw = object(await api("/contacts/" + id + "/tags"));
+  if (
+    !Array.isArray(raw.data) ||
+    object(raw.pages).next ||
+    raw.has_more === true ||
+    (typeof raw.total_count === "number" && raw.total_count > raw.data.length)
+  )
+    throw missing();
+  return list(raw.data).map((t) => ({ id: keyOf(t.id), name: word(t.name) }));
+}
 async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
   const a = input.action;
   const target = seen(s, input);
@@ -100,6 +117,7 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
   if (
     !mayOperate(policy, a.kind, input.externalId.startsWith("ticket:")) ||
     (input.bulk && !hasRight(policy, "bulkEdit")) ||
+    (a.kind === "outbound" && a.channel === "email" && !hasRight(policy, "startEmail")) ||
     (a.kind === "outbound" && (a.cc.length || a.bcc.length) && !hasRight(policy, "copies")) ||
     (a.kind === "contact" && policy.deskRole === "operator" && a.fields) ||
     (input.externalId.startsWith("ticket:") && !policy.grants.includes("tickets"))
@@ -141,8 +159,29 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
     await refreshRecord(deps, entry, item.kind, raw, true);
     throw stale();
   }
+  const recipients = await resolveAudience(deps, s, api, current, item, a);
   let related: unknown = null;
   let destination: string | null = null;
+  if (a.kind === "tag" || a.kind === "contactTag") {
+    const tags = a.kind === "contactTag" ? await tagsOf(api, a.contact) : item.tags;
+    const tag = tags.find((v) => v.id === a.id);
+    if (a.kind === "contactTag" && !!tag !== a.remove) throw stale();
+    if (a.remove) {
+      if (!tag) throw stale();
+      destination = tag.name;
+    } else {
+      const all = object(await api("/tags"));
+      const def = list(all.data ?? all.tags).find((v) => keyOf(v.id) === a.id && v.archived !== true);
+      if (!def || !word(def.name)) throw missing();
+      destination = word(def.name);
+    }
+    if (a.kind === "contactTag") {
+      const name = recipients.to[0]?.name;
+      if (!name) throw missing();
+      destination = name + " · " + destination;
+    }
+    related = [destination, !!tag];
+  }
   if (a.kind === "link") {
     const [other] = await deps.db
       .select()
@@ -156,9 +195,10 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
     related = stamp(tracker);
     destination = tracker.title;
   }
-  const recipients = await resolveAudience(deps, s, api, current, item, a);
   const headers = sourceRecipients(raw, current);
-  const teams = dir.admins.find((v) => v.id === me.id)?.team_ids ?? [];
+  const teams = (dir.admins.find((v) => v.id === me.id)?.team_ids ?? []).filter((id) =>
+    policy.queueIds.includes("team:" + id),
+  );
   const schema = await validateCatalog(api, teams, a, item);
   const other = a.kind === "merge" ? { ...s, externalId: a.id, version: a.version } : null;
   let priorTarget: string | null = null;
@@ -272,7 +312,7 @@ export async function reviewOperation(deps: SupportDeps, s: Actor, input: unknow
   const confirmation = await challenge(deps.db, s, "operation", { binding: prepared.binding });
   return { ...prepared.view, confirmation };
 }
-function partAck(result: unknown, me: string, a: Action) {
+export function partAck(result: unknown, me: string, a: Action) {
   if (a.kind !== "note" && a.kind !== "reply") return null;
   const r = object(result);
   const candidates = [
@@ -296,7 +336,9 @@ function partAck(result: unknown, me: string, a: Action) {
       item.redacted !== true &&
       (a.kind === "note"
         ? item.part_type === "note"
-        : item.part_type === "comment" || item.part_type === "quick_reply") &&
+        : item.part_type === "comment" ||
+          item.part_type === "quick_reply" ||
+          (item.part_type === "assignment" && (item.type === "ticket_part" || item.type === "conversation_part"))) &&
       plain(word(item.body, 100000)) === a.body &&
       list(item.attachments).length === a.attachments.length
     );
@@ -341,9 +383,31 @@ function matches(a: Action, item: Subject) {
   }
 }
 /** An accepted transport response alone never marks a delivery as confirmed. */
+// A conversion reuses the conversation ID. Unlike creating a linked ticket,
+// this does not add a linked_objects entry. Check both records and the people.
+export function sameConversion(original: Subject, ticket: Subject, updated: unknown) {
+  const source = object(updated);
+  const summary = object(source.ticket);
+  return (
+    ticket.externalId === original.externalId &&
+    keyOf(source.id) === ticket.externalId &&
+    summary.type === "ticket" &&
+    keyOf(summary.id) === ticket.externalId &&
+    ticket.contacts.length > 0 &&
+    ticket.contacts.length === original.contacts.length &&
+    ticket.contacts.every((id) => original.contacts.includes(id))
+  );
+}
 async function observe(deps: SupportDeps, p: Awaited<ReturnType<typeof prepare>>, input: Intent, result: unknown) {
   const a = input.action;
   const id = keyOf(object(result).id);
+  if (a.kind === "contactTag") {
+    const tags = await tagsOf(p.api, a.contact);
+    const value = object(await p.api("/contacts/" + a.contact));
+    if (keyOf(value.id) !== a.contact) throw stale();
+    await refreshRecord(deps, p.entry, "contact", { ...value, tags: { data: tags } }, false);
+    return { providerId: a.contact, verified: tags.some((v) => v.id === a.id) !== a.remove };
+  }
   if (a.kind === "contact") {
     const value = await p.api("/contacts/" + a.id);
     const data = object(value);
@@ -364,12 +428,13 @@ async function observe(deps: SupportDeps, p: Awaited<ReturnType<typeof prepare>>
     const created = subject("ticket", value);
     if (id !== created.externalId) throw stale();
     await refreshRecord(deps, p.entry, "ticket", value, false);
-    return {
-      providerId: id,
-      verified:
-        created.ticket?.typeId === a.typeId &&
-        created.linked.some((x) => x.kind === "conversation" && x.id === p.item.externalId),
-    };
+    let linked = created.linked.some((x) => x.kind === "conversation" && x.id === p.item.externalId);
+    if (a.kind === "convert" && id === p.item.externalId) {
+      const raw = await p.api(itemPath(input.externalId));
+      linked = sameConversion(p.item, created, raw);
+      if (linked) await refreshRecord(deps, p.entry, "conversation", raw, false);
+    }
+    return { providerId: id, verified: created.ticket?.typeId === a.typeId && linked };
   }
   if (a.kind === "outbound") {
     const key = keyOf(object(result).conversation_id);

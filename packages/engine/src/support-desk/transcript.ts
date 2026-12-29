@@ -1,6 +1,6 @@
 import { and, eq, gt, schema, type Transaction } from "@agenteschat/db";
 import type { SupportAccount } from "../support-inbox";
-import { conversationPage, type Part, type Subject } from "./normalize";
+import { conversationPage, isInternalPart, type Part, type Subject } from "./normalize";
 import { accountKey, scoped } from "./policy";
 import { object } from "./provider";
 
@@ -19,8 +19,9 @@ export function transcriptPage(item: Subject, raw: unknown, page: number) {
   const notes: string[] = [];
   const append = (p: Part) => {
     if (p.redacted) return;
-    const target = p.type === "note" || p.type === "internal_note" ? notes : messages;
+    const target = isInternalPart(p) ? notes : messages;
     if (p.body) target.push(p.body);
+    for (const t of p.tags ?? []) if (t.name) target.push(t.name);
     for (const a of p.attachments) target.push(a.name);
   };
   if (page === 1 && item.initial) append(item.initial);

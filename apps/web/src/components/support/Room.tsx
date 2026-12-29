@@ -1,6 +1,13 @@
 import { useTeam } from "@agenteschat/client";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
-import { type OpenCase, type Queue, unresolvedFields, useCase, useReview } from "@agenteschat/client/lib/support-desk";
+import {
+  type OpenCase,
+  type Queue,
+  successor,
+  unresolvedFields,
+  useCase,
+  useReview,
+} from "@agenteschat/client/lib/support-desk";
 import {
   type FileToSend,
   type Mode,
@@ -11,6 +18,7 @@ import {
   type Target,
   type Task,
 } from "@agenteschat/client/lib/support-types";
+import { localZone } from "@agenteschat/client/lib/support-words";
 import {
   Avatar,
   Button,
@@ -258,6 +266,12 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     const node = timeline.current;
     if (node) node.scrollTop = node.scrollHeight;
   };
+  const after = successor(q.rows, target);
+  const justReplied =
+    q.replied?.externalId === target.externalId &&
+    target.version > q.replied.version &&
+    d?.state === "open" &&
+    !d.waiting;
   const { permitted } = item;
   const canTriage = !failed && !!d && d.kind === "conversation" && account.canWrite && permitted("triage") && !newer;
   const chooseAudience = (value: Mode) => {
@@ -733,6 +747,20 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               </div>
             </>
           )}
+          {justReplied && canTriage && (
+            <Bar>
+              <small title={l("noDeliveryClaim")}>{l("replyRecorded")}</small>
+              <Button variant="ghost" size="sm" onClick={() => resolve("close")}>
+                {l("resolve")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => resolve("snooze")}>
+                {l("snooze")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => q.setReplied(undefined)}>
+                {l("dismiss")}
+              </Button>
+            </Bar>
+          )}
           <Alert value={error || (item.work.isError ? message(item.work.error) : "")} />
         </div>
       </section>
@@ -861,7 +889,8 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
       )}
       <OperationReview
         control={review}
-        finished={(outcomes, choices) => {
+        allowNext={!!after}
+        finished={(outcomes, choices, advance) => {
           for (const r of choices)
             if (
               (r.action.kind === "note" || r.action.kind === "reply") &&
@@ -870,8 +899,12 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             )
               shelf.delivered(target, r.action.kind, r.action.body);
           if (outcomes.length === 1 && outcomes[0]?.state === "done") {
-            toast.show(l("done"));
-            void refresh();
+            toast.show(l(choices[0]?.action.kind === "reply" ? "replyRecorded" : "done"));
+            q.setReplied(choices[0]?.action.kind === "reply" ? target : undefined);
+            if (advance && after) {
+              open(after);
+              void q.query.refetch();
+            } else void refresh();
           } else void q.query.refetch();
         }}
       />
@@ -915,15 +948,18 @@ const Message = memo(function Message({
           p.type !== "comment" && <span>{show(p.type)}</span>
         )}
         {p.delivery && <small>{show(p.delivery)}</small>}
-        <time title={timestamp + " · " + Intl.DateTimeFormat().resolvedOptions().timeZone + " · " + p.id}>
-          {timestamp}
-        </time>
+        <time title={timestamp + " · " + localZone + " · " + p.id}>{timestamp}</time>
       </div>
       {!p.redacted && (
         <>
           <div className="sd-copy">
             <Highlight text={p.body} term={term} />
           </div>
+          {!!p.tags?.length && (
+            <small className="sd-copy">
+              {l("tagPart")} · {p.tags.map((t) => t.name).join(" · ")}
+            </small>
+          )}
           {p.attachments.map((a) => (
             <div key={a.url} className="sd-attachment">
               <External url={a.url}>{a.name}</External>

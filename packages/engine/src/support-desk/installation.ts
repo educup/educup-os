@@ -285,11 +285,14 @@ export async function previewPolicy(deps: SupportDeps, s: Member, input: unknown
   const token = await challenge(deps.db, s, "apply", { data, dir, since: since.toISOString() });
   return { token, since, estimated, workspace: dir.me.app.name, sender: dir.me.name ?? dir.me.id, policy: data };
 }
-// Spending thresholds and send permissions do not change what the assistant can read.
-// Include every other field, including new settings, in the consent comparison.
+// Routing and escalation destinations affect the human workflow, never the
+// assistant input. Company names are fetched on demand only, not projected into it.
+// Keep new settings in the consent comparison unless that is established explicitly.
 function draftScope(settings: Settings) {
   return JSON.stringify({
     ...settings,
+    fields: settings.fields.filter((k) => k !== "companies"),
+    escalationChannels: undefined,
     service: undefined,
     writes: undefined,
     conversationActionsOnly: undefined,
@@ -332,8 +335,12 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
         .set({
           ownerId: null,
           ownerSince: null,
+          // Switching the clock does not add a message. The policy revision
+          // invalidates cached reads and confirmations without making existing
+          // cases unread or detaching a paid suggestion. Removing a real owner
+          // does invalidate the ownership version.
           serviceClock: null,
-          version: sql`${cases.version}+1`,
+          version: sql`case when ${cases.ownerId} is null then ${cases.version} else ${cases.version}+1 end`,
           slaDueAt: null,
           slaSentAt: null,
           resolutionDueAt: null,

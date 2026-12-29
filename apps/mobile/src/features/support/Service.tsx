@@ -144,17 +144,11 @@ export function ServiceMenu({ q }: { q: Queue }) {
     </Stack>
   );
 }
-export function OwnerFilter({ q }: { q: Queue }) {
+export function OwnerFilter({ q, value, pick }: { q: Queue; value: string; pick: (value: string) => void }) {
   const { l } = useLabels();
   const { roster } = useRoster(q);
   return (
-    <Named
-      title={l("localOwner")}
-      items={roster?.people ?? []}
-      value={q.filters.owner ?? ""}
-      change={(id) => q.update({ owner: id || undefined, view: "all" })}
-      none={l("allOwners")}
-    />
+    <Named title={l("localOwner")} items={roster?.people ?? []} value={value} change={pick} none={l("allOwners")} />
   );
 }
 export function Ownership({ item, open }: { item: OpenCase; open: (id: string) => void }) {

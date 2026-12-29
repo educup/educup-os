@@ -1,6 +1,7 @@
 import type { ApiClient } from "@agenteschat/client";
 import { supportText } from "@agenteschat/client/lib/support-words";
 import { resolveLocale } from "@agenteschat/i18n/locale";
+import { operatorRights } from "@agenteschat/ui/support-access";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, waitFor, within } from "storybook/test";
 import { caseId, inboxId, sampleSupport } from "../../test/fakes/support";
@@ -17,6 +18,10 @@ const meta = {
         "components/support/Room.tsx",
         "components/support/Details.tsx",
         "components/support/ShortcutSettings.tsx",
+        "components/support/Service.tsx",
+        "components/support/Recipients.tsx",
+        "components/support/Review.tsx",
+        "components/support/HistoryTools.tsx",
         "components/support/Queue.tsx",
       ],
     },
@@ -296,5 +301,56 @@ export const PanelUnavailable: StoryObj = screen(selected, {
     f.panel(async () => {
       throw Error("Unavailable");
     });
+  },
+});
+
+function routedInbox(api: ApiClient) {
+  const f = teamInbox(api);
+  f.enableRouting();
+  if (!f.account.policy) throw Error("No policy");
+  f.account.policy.rights = [...operatorRights];
+  f.account.dataFields = ["email"];
+  f.account.historyDays = 90;
+  const item = f.rows[0];
+  if (item) item.ownerId = "u-walter";
+}
+export const Owned: StoryObj = screen(selected, { state, prepare: routedInbox });
+export const Availability: StoryObj = screen(desk, {
+  state,
+  prepare: routedInbox,
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const page = within(document.body);
+    const trigger = await waitFor(() => {
+      const t = canvasElement.querySelector<HTMLButtonElement>(".sd-queue-title");
+      if (!t) throw Error("Missing inbox switcher");
+      return t;
+    });
+    if (!canvasElement.querySelector(".sd-nav")?.getClientRects().length) await userEvent.click(trigger);
+    const link = await page.findByRole("button", { name: (s) => s.startsWith(l("myAvailability") + " · ") });
+    await userEvent.click(link);
+    await page.findByRole("dialog", { name: l("myAvailability") });
+  },
+});
+export const NewConversation: StoryObj = screen(desk, {
+  state,
+  prepare: routedInbox,
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: l("newConversation") }));
+    const d = within(await within(document.body).findByRole("dialog", { name: l("newConversation") }));
+    await userEvent.type(d.getByLabelText(l("findContact")), "Jas");
+    await userEvent.click(await d.findByRole("button", { name: /Jas Student/ }));
+    await userEvent.type(d.getByLabelText(l("subject")), "Your study plan");
+    await userEvent.type(d.getByLabelText(l("messageBody")), "Does the evening session work for you?");
+  },
+});
+export const CloseReview: StoryObj = screen(selected, {
+  state,
+  prepare: routedInbox,
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: l("close") }));
+    await within(document.body).findByText(l("nextAfterChange"));
   },
 });

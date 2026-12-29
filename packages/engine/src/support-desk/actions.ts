@@ -80,6 +80,7 @@ export const command = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("open") }).strict(),
   z.object({ kind: z.literal("snooze"), until: z.number().int().positive() }).strict(),
   z.object({ kind: z.literal("assign"), type: z.enum(["admin", "team"]), id: id }).strict(),
+  z.object({ kind: z.literal("contactTag"), contact: id, id, remove: z.boolean().default(false) }).strict(),
   z.object({ kind: z.literal("tag"), id, remove: z.boolean().default(false) }).strict(),
   z.object({ kind: z.literal("attributes"), title: short.optional(), fields }).strict(),
   z
@@ -154,7 +155,7 @@ export function providerAction(
   const path = "/" + kind + "s/" + id;
   if (kind !== item.kind || item.externalId !== id || (ticket && !settings.includeTickets)) invalid();
   if (input.bulk && !["close", "open", "snooze", "assign", "tag"].includes(a.kind)) invalid();
-  if (ticket && !["note", "reply", "ticket", "tag", "contact", "changeType"].includes(a.kind)) invalid();
+  if (ticket && !["note", "reply", "ticket", "tag", "contactTag", "contact", "changeType"].includes(a.kind)) invalid();
   const admin = { admin_id: sender };
   switch (a.kind) {
     case "reply":
@@ -241,6 +242,11 @@ export function providerAction(
           : a.id === "0" || directory.admins.some((t) => t.id === a.id && t.has_inbox_seat === true);
       if (!known) invalid();
       return { path: path + "/parts", body: { ...admin, message_type: "assignment", type: a.type, assignee_id: a.id } };
+    }
+    case "contactTag": {
+      if (!settings.includeContacts || !item.contacts.includes(a.contact)) invalid();
+      const tags = "/contacts/" + a.contact + "/tags";
+      return a.remove ? { path: tags + "/" + a.id, method: "DELETE" } : { path: tags, body: { id: a.id } };
     }
     case "tag":
       return a.remove

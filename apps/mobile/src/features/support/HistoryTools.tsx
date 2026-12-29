@@ -4,12 +4,13 @@ import {
   canReadSide,
   historyFile,
   useArchive,
+  useExportZone,
   useSideThreads,
 } from "@agenteschat/client/lib/support-history";
 import type { Part } from "@agenteschat/client/lib/support-types";
 import { Fragment, useState } from "react";
 import { Button } from "@/ui";
-import { Body, External, Field, join, Notice, Stack, useAction, useLabels } from "./common";
+import { Body, External, Field, join, Notice, Pick, Stack, useAction, useLabels } from "./common";
 
 function Parts({ parts }: { parts: Part[] }) {
   const { l, time } = useLabels();
@@ -68,9 +69,10 @@ export function HistoryTools({ item }: { item: OpenCase }) {
   const [show, set] = useState<"side" | "export">();
   const q = useSideThreads(item, show === "side");
   const { run, error, busy } = useAction();
+  const { zone, zones, select } = useExportZone(item);
   const [partial, warn] = useState(false);
   const save = async (format: "text" | "pdf") => {
-    const doc = await historyFile(item, format, language);
+    const doc = await historyFile(item, format, language, zone);
     warn(doc.partial);
     const { shareMade } = await import("../files/source");
     await shareMade(doc.name, doc.bytes, doc.type);
@@ -119,7 +121,8 @@ export function HistoryTools({ item }: { item: OpenCase }) {
       ) : null}
       {show === "export" ? (
         <>
-          <Body>{join(l("exportInfo"), Intl.DateTimeFormat().resolvedOptions().timeZone)}</Body>
+          <Body>{l("exportInfo")}</Body>
+          <Pick title={l("timeZone")} value={zone} values={zones} display={(v) => v} change={select} disabled={busy} />
           <Button variant="secondary" label="PDF" disabled={busy} onPress={() => void run(() => save("pdf"))} />
           <Button variant="secondary" label="TXT" disabled={busy} onPress={() => void run(() => save("text"))} />
           <Notice>{busy ? l("loading") : partial ? l("partialExport") : error}</Notice>
