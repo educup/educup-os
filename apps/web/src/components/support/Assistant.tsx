@@ -15,7 +15,7 @@ import { useLayoutEffect, useRef } from "react";
 import { Bar, Check, Choice, Line, Stack, useLabels } from "./common";
 
 function Start({ help: h }: { help: Assistance }) {
-  const { l, time } = useLabels();
+  const { l } = useLabels();
   const draft = h.reply.text;
   const ask = () => void h.run(h.askQuestion);
   return (
@@ -30,11 +30,8 @@ function Start({ help: h }: { help: Assistance }) {
         <div className="sd-ai-block">
           <h3>{l("aiWrite")}</h3>
           {h.prepared ? (
-            <Button className="sd-ai-choice" block wrap variant="well" icon="sparkle" onClick={h.preview}>
-              <span className="sd-ai-ready">
-                <span>{l("draftReady")}</span>
-                <small>{time(h.prepared.at)}</small>
-              </span>
+            <Button block wrap variant="well" icon="sparkle" onClick={h.preview}>
+              {l("draftReady")}
             </Button>
           ) : null}
           {h.canReply && (
