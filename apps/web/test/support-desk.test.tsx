@@ -4,7 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID } from "./fake-api";
 import { caseId, inbox2, inboxId, sampleSupport } from "./fakes/support";
 import { renderApp, screen, settle, showIn } from "./render";
@@ -337,6 +337,12 @@ test("a slow queue and timeline have separate loading states and recent cases re
   expect(fake.calls.some((c) => c.path === "work" && !c.json)).toBe(true);
   await act(async () => history.resolve());
   const reply = await s.findByRole("textbox", { name: "Reply" });
+  // Both panes mounted after a loading state. Their offscreen rows must also
+  // finish drawing so a screen reader can reach them without scrolling.
+  await waitFor(() => {
+    expect(document.querySelectorAll(".sd-case[data-drawn]")).toHaveLength(fake.rows.length);
+    expect(document.querySelectorAll(".sd-stream[data-drawn] .sd-message-row")).toHaveLength(1);
+  });
   await edit(reply, "Draft stays here");
   await button(/Reset my progress/);
   await s.findByRole("textbox", { name: "Reply" });
@@ -706,26 +712,85 @@ test("the sidebar editor reorders and hides entries, groups a saved view and kee
   expect(fake.calls.filter((c) => c.path === "queue").at(-1)?.json).not.toHaveProperty("channel");
 });
 
+const incoming = {
+  role: "user",
+  type: "comment",
+  at: 1710286200,
+  changed: null,
+  redacted: false,
+  authorId: "99",
+  author: "Visitor",
+  ai: false,
+  attachments: [],
+  translations: {},
+};
+
+test("resizing follows the end or retains the message being read when earlier messages rewrap", async () => {
+  const native = globalThis.ResizeObserver;
+  let resize = () => {};
+  globalThis.ResizeObserver = class {
+    constructor(private callback: ResizeObserverCallback) {}
+    observe(element: Element) {
+      if (element.classList.contains("sd-history")) resize = () => this.callback([], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+  try {
+    const api = createFakeApi();
+    const fake = sampleSupport(api);
+    const heights = [100, 100, 100, 100];
+    for (const i of heights.keys()) fake.parts.push({ ...incoming, id: String(i), body: `Question ${i}` });
+    const app = await renderApp(`/org/${ORG_ID}/support${target}`, { api });
+    await showIn(app.services, "en");
+    const room = within(await screen().findByRole("region", { name: "Conversation" }));
+    await room.findByRole("textbox", { name: "Reply" });
+    const view = room.getByRole("region", { name: "Activity log" });
+    let height = 180;
+    let top = 0;
+    const before = (index: number) => heights.slice(0, index).reduce((a, b) => a + b, 0);
+    Object.defineProperties(view, {
+      clientHeight: { get: () => height },
+      scrollHeight: { get: () => before(heights.length) },
+      scrollTop: {
+        get: () => top,
+        set: (value: number) => {
+          top = Math.min(value, view.scrollHeight - height);
+        },
+      },
+    });
+    const rows = view.querySelectorAll(".sd-message-row");
+    rows.forEach((row, i) => {
+      row.getBoundingClientRect = () => new DOMRect(0, before(i) - top, 300, heights[i]);
+    });
+    resize();
+    expect(top).toBe(220);
+    // A scroll from the browser can precede the resize callback.
+    height = 155;
+    fireEvent.scroll(view);
+    resize();
+    expect(top).toBe(245);
+    view.scrollTop = 130;
+    fireEvent.scroll(view);
+    heights[0] = 160;
+    resize();
+    expect(top).toBe(190);
+    heights[0] = 60;
+    resize();
+    expect(top).toBe(90);
+  } finally {
+    globalThis.ResizeObserver = native;
+  }
+});
+
 test("conversation display options hide system events and fold bots without hiding notes or customer messages", async () => {
   const api = createFakeApi();
   const fake = sampleSupport(api);
-  const part = {
-    role: "user",
-    type: "comment",
-    at: 1710286200,
-    changed: null,
-    redacted: false,
-    authorId: "99",
-    author: "Visitor",
-    ai: false,
-    attachments: [],
-    translations: {},
-  };
   fake.parts.push(
-    { ...part, id: "q", body: "Please help me" },
-    { ...part, id: "a", body: "", role: "admin", type: "assignment", author: "Routing event" },
-    { ...part, id: "b", body: "Automatic answer", role: "bot", ai: true },
-    { ...part, id: "n", body: "Keep this note visible", role: "admin", type: "note" },
+    { ...incoming, id: "q", body: "Please help me" },
+    { ...incoming, id: "a", body: "", role: "admin", type: "assignment", author: "Routing event" },
+    { ...incoming, id: "b", body: "Automatic answer", role: "bot", ai: true },
+    { ...incoming, id: "n", body: "Keep this note visible", role: "admin", type: "note" },
   );
   const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
   await showIn(app.services, "en");

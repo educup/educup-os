@@ -17,6 +17,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { memo, type Ref, useEffect, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
+import { useDrawnInTurn } from "@/hooks/useDrawnInTurn";
 import { useNow } from "@/hooks/useNow";
 import {
   Alert,
@@ -294,7 +295,12 @@ function QueueMenu<V extends string>({
       label={label}
       align="start"
       trigger={
-        <Button variant="bare" className="sd-queue-choice" aria-label={title} title={title}>
+        <Button
+          variant="bare"
+          className={compact ? "sd-queue-choice sd-sort-key" : "sd-queue-choice"}
+          aria-label={title}
+          title={title}
+        >
           {compact ? (
             <>
               <span className="sd-sort-full">{selected}</span>
@@ -336,6 +342,8 @@ export function Cases({
   const now = useNow(60_000);
   const { filters: f, query, account } = q;
   const refreshing = useDelayed(query.isRefetching && !query.isFetchingNextPage);
+  const cases = useRef<HTMLElement>(null);
+  useDrawnInTurn(cases, ".sd-case");
   const input = useRef<HTMLInputElement>(null);
   const current = useRef<HTMLButtonElement>(null);
   const listed = q.rows.some((r) => r.externalId === selected);
@@ -544,6 +552,7 @@ export function Cases({
       </div>
       <section
         className="sd-cases"
+        ref={cases}
         aria-busy={query.isFetching}
         data-selecting={q.selection.length > 0}
         aria-label={l("queue")}

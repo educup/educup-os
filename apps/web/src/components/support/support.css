@@ -154,7 +154,7 @@
 .sd-queue-choice:is(:hover, [aria-expanded="true"]) {
   background: var(--side-hover);
 }
-.sd-sort > :nth-last-child(2) {
+.sd-sort-key {
   margin-inline-start: auto;
 }
 .sd-sort > :last-child {
@@ -470,11 +470,13 @@
 .sd-history {
   contain: layout paint style;
 }
-/* Keep the full row, including controls outside the bubble, in the paint
-   boundary. Remember measured heights as rows move out of view. */
-.sd-case,
-.sd-message-row {
+/* Defer offscreen rows during load and resize. Once idle, draw the full
+   list and conversation so their text and controls reach screen readers. */
+.sd-case:not([data-drawn]),
+.sd-stream:not([data-drawn]) .sd-message-row {
   content-visibility: auto;
+}
+.sd-case {
   contain-intrinsic-block-size: auto 60px;
 }
 .sd-message-row {
@@ -772,6 +774,8 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   margin-inline-start: auto;
 }
 .sd-history {
+  /* History holds the visible row across changes to both the pane and its content. */
+  overflow-anchor: none;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);

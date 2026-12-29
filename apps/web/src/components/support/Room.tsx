@@ -25,8 +25,19 @@ import {
   Textarea,
   useDelayed,
 } from "@agenteschat/ui";
-import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { LoadingConversation, LoadingLine, LoadingList } from "@/components/Loading";
+import { useDrawnInTurn } from "@/hooks/useDrawnInTurn";
 import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ActionDialog, Library, LinkDialog } from "./Actions";
@@ -109,6 +120,90 @@ export function LoadingRoom({ details, back, row }: { details: boolean; back: ()
     </>
   );
 }
+
+function History({
+  timeline,
+  chat,
+  busy,
+  children,
+}: {
+  timeline: RefObject<HTMLElement | null>;
+  chat: boolean;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  const { l } = useLabels();
+  const stream = useRef<HTMLDivElement>(null);
+  // Draw the variable-height messages together when idle. Drawing them
+  // individually moves the end after each batch and restarts the idle timer.
+  useDrawnInTurn(timeline, ".sd-stream");
+  useLayoutEffect(() => {
+    const viewport = timeline.current;
+    const messages = stream.current;
+    if (!viewport || !messages) return;
+    // Keep the first visible message in place as text wraps and deferred rows
+    // above it reach their full height. Measure the row boxes, never their text.
+    let reading: { row: Element; offset: number } | undefined;
+    let height = viewport.clientHeight;
+    const track = () => {
+      if (!viewport.clientHeight) return;
+      const bottom = viewport.scrollHeight - viewport.scrollTop;
+      // A resize can send a scroll event before the observer measures the new height.
+      if (bottom <= viewport.clientHeight + 2 || (!reading && Math.abs(bottom - height) <= 2)) {
+        reading = undefined;
+        return;
+      }
+      const top = viewport.getBoundingClientRect().top;
+      const rows = messages.children;
+      let lo = 0;
+      let hi = rows.length;
+      while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        const row = rows[mid];
+        if (row && row.getBoundingClientRect().bottom <= top) lo = mid + 1;
+        else hi = mid;
+      }
+      const row = rows[lo];
+      reading = row ? { row, offset: row.getBoundingClientRect().top - top } : undefined;
+    };
+    const follow = () => {
+      height = viewport.clientHeight;
+      if (!height) return;
+      if (!reading) {
+        viewport.scrollTop = viewport.scrollHeight;
+        return;
+      }
+      if (!messages.contains(reading.row)) return track();
+      const row = reading.row.getBoundingClientRect();
+      const shift = row.top - viewport.getBoundingClientRect().top - Math.max(reading.offset, 1 - row.height);
+      if (Math.abs(shift) >= 1) viewport.scrollTop += shift;
+    };
+    follow();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(follow);
+    observer.observe(viewport);
+    observer.observe(messages);
+    viewport.addEventListener("scroll", track, { passive: true });
+    return () => {
+      viewport.removeEventListener("scroll", track);
+      observer.disconnect();
+    };
+  }, [timeline]);
+  return (
+    <section
+      className="sd-history"
+      ref={timeline}
+      aria-label={l(chat ? "chat" : "history")}
+      aria-busy={busy}
+      data-chat={chat}
+    >
+      <div className="sd-stream" ref={stream}>
+        {children}
+      </div>
+    </section>
+  );
+}
+
 export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, details, focus, jump, resize }: Props) {
   const item = useCase(q, target);
   const toast = useToast();
@@ -146,32 +241,6 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const entry = useRef<HTMLTextAreaElement>(null);
   const [expanded, expand] = useState(false);
   const timeline = useRef<HTMLElement>(null);
-  const stream = useRef<HTMLDivElement>(null);
-  const readyView = d ? (mode === "chat" ? "chat" : "history") : undefined;
-  useLayoutEffect(() => {
-    const viewport = timeline.current;
-    const messages = stream.current;
-    if (!readyView || !viewport || !messages) return;
-    // Rewrapping messages and measuring newly visible rows change the end of
-    // the scroll range. Follow it only if the operator was already there.
-    let atEnd = true;
-    const track = () => {
-      atEnd = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 2;
-    };
-    const follow = () => {
-      if (atEnd) viewport.scrollTop = viewport.scrollHeight;
-    };
-    follow();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(follow);
-    observer.observe(viewport);
-    observer.observe(messages);
-    viewport.addEventListener("scroll", track, { passive: true });
-    return () => {
-      viewport.removeEventListener("scroll", track);
-      observer.disconnect();
-    };
-  }, [readyView]);
   const jumpToEnd = () => {
     const node = timeline.current;
     if (node) node.scrollTop = node.scrollHeight;
@@ -457,61 +526,58 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             </Button>
           </div>
         )}
-        <section
-          className="sd-history"
-          ref={timeline}
-          aria-label={l(mode === "chat" ? "chat" : "history")}
-          aria-busy={mode === "chat" ? item.work.isFetching : history.isFetching}
-          data-chat={mode === "chat"}
+        <History
+          key={mode === "chat" ? "chat" : "history"}
+          timeline={timeline}
+          chat={mode === "chat"}
+          busy={mode === "chat" ? item.work.isFetching : history.isFetching}
         >
-          <div className="sd-stream" ref={stream}>
-            {mode !== "chat" && d.ticket && (
-              <div className="sd-card">
-                <strong>
-                  {d.ticket.category} · {d.ticket.number}
-                </strong>
-                <span>
-                  {d.ticket.type} · {d.ticket.state}
-                </span>
-              </div>
-            )}
-            {mode === "chat" ? (
-              <Discussion item={item} composer={composer} />
-            ) : (
-              <>
-                {item.parts.map((p) => {
-                  // Never hide customer content, authored replies, notes or redactions with an event.
-                  if (
-                    q.layout.events === false &&
-                    !p.redacted &&
-                    !p.body &&
-                    !p.attachments.length &&
-                    !["note", "comment", "source", "reply", "message"].includes(p.type)
-                  )
-                    return null;
-                  const message = (
-                    <div key={p.id} className="sd-message-row">
-                      <Message part={p} translate={account.assistant ? translatePart : undefined} />
-                    </div>
-                  );
-                  return q.layout.collapseBots && p.role === "bot" && !p.redacted && p.type !== "note" ? (
-                    <Disclosure key={p.id} summary={l("botMessage") + " · " + time(p.at)}>
-                      {message}
-                    </Disclosure>
-                  ) : (
-                    message
-                  );
-                })}
-                {history.hasNextPage && (
-                  <Button onClick={() => void history.fetchNextPage()} loading={history.isFetchingNextPage}>
-                    {l("more")}
-                  </Button>
-                )}
-                {!item.parts.length && <p>{l("empty")}</p>}
-              </>
-            )}
-          </div>
-        </section>
+          {mode !== "chat" && d.ticket && (
+            <div className="sd-card">
+              <strong>
+                {d.ticket.category} · {d.ticket.number}
+              </strong>
+              <span>
+                {d.ticket.type} · {d.ticket.state}
+              </span>
+            </div>
+          )}
+          {mode === "chat" ? (
+            <Discussion item={item} composer={composer} />
+          ) : (
+            <>
+              {item.parts.map((p) => {
+                // Never hide customer content, authored replies, notes or redactions with an event.
+                if (
+                  q.layout.events === false &&
+                  !p.redacted &&
+                  !p.body &&
+                  !p.attachments.length &&
+                  !["note", "comment", "source", "reply", "message"].includes(p.type)
+                )
+                  return null;
+                const message = (
+                  <div key={p.id} className="sd-message-row">
+                    <Message part={p} translate={account.assistant ? translatePart : undefined} />
+                  </div>
+                );
+                return q.layout.collapseBots && p.role === "bot" && !p.redacted && p.type !== "note" ? (
+                  <Disclosure key={p.id} summary={l("botMessage") + " · " + time(p.at)}>
+                    {message}
+                  </Disclosure>
+                ) : (
+                  message
+                );
+              })}
+              {history.hasNextPage && (
+                <Button onClick={() => void history.fetchNextPage()} loading={history.isFetchingNextPage}>
+                  {l("more")}
+                </Button>
+              )}
+              {!item.parts.length && <p>{l("empty")}</p>}
+            </>
+          )}
+        </History>
         <div data-audience={mode} className="sd-composer">
           <div className="sd-modes">
             {modes
