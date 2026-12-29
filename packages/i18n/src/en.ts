@@ -3426,7 +3426,7 @@ export const en = {
     notes: "Release notes",
     highlights: {
       apps: "Preview an app, review its cost and follow it through internal publication.",
-      support: "See bot replies, linked cases and each contact’s Intercom history in Support.",
+      support: "Use AI in Support to understand a case, translate a message or polish a draft before sending.",
       navigation: "Find Support and Apps next to Inbox. Move or hide them in the sidebar.",
       serverVersion: "Server version",
       desktopNotes: "Desktop release notes · {{version}}",

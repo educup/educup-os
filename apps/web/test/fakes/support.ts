@@ -1,4 +1,5 @@
 import type { ApiClient } from "@agenteschat/client";
+import type { Question } from "@agenteschat/client/lib/support-panels";
 import {
   type Account,
   type Details,
@@ -118,6 +119,16 @@ export function sampleSupport(api: ApiClient) {
   const calls: { connection: string; path: string; json: unknown }[] = [];
   const panels: Placement[] = [];
   let renderPanel: ((connection: string, id: string) => Promise<Frame>) | undefined;
+  let answer: (request: Question) => Promise<string> = async ({ task, rewrite }) => {
+    if (task === "summarize") return "The customer needs a copy of their receipt. We still need the purchase date.";
+    if (task === "suggest") return "Check the purchase date before sending another receipt.";
+    if (task === "investigate") return "The receipt may be in the spam folder. Check the address first.";
+    if (task === "mention") return "Ask for the date, not the card number.";
+    if (task === "translate") return "¿Dónde puedo encontrar el recibo?";
+    if (task === "improve")
+      return rewrite === "shorter" ? "Check your inbox." : "You can find your receipt in your inbox.";
+    return "Here is how to find your receipt.";
+  };
   let allow = true;
   let policy: Setup | undefined;
   const workById = new Map([[caseId, work]]);
@@ -299,14 +310,16 @@ export function sampleSupport(api: ApiClient) {
         if (read) r.unread = false;
         return as({ read });
       }
-      case "assistant":
+      case "assistant": {
+        const q = json as Question;
         return as({
           name: "Guide",
-          task: "draft",
-          text: "Here is how to find your receipt.",
-          events: 1,
+          task: q.task,
+          text: await answer(q),
+          events: q.shareContext ? 1 : 0,
           clipped: false,
         });
+      }
       case "review": {
         const value = json as Intent;
         const current = data.find((i) => i.externalId === value.externalId);
@@ -379,6 +392,9 @@ export function sampleSupport(api: ApiClient) {
   api.supportDesk = call;
   return {
     calls,
+    assistant(respond: typeof answer) {
+      answer = respond;
+    },
     preferences,
     rows,
     parts,

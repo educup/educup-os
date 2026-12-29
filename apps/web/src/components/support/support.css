@@ -423,6 +423,7 @@
   padding: var(--space-4);
 }
 .sd-queue-head {
+  container: sd-queue-head / inline-size;
   padding: var(--space-2) var(--space-3);
 }
 /* The first line of each pane shares a center, even with a two-line identity. */
@@ -465,6 +466,15 @@
 }
 .sd-queue-title strong {
   overflow-wrap: anywhere;
+}
+@container sd-queue-head (max-width: 265px) {
+  .sd-queue-line,
+  .sd-queue-title {
+    gap: var(--space-1);
+  }
+  .sd-queue-title > svg:first-child {
+    display: none;
+  }
 }
 .sd-queue-title .sd-total {
   font-size: var(--text-sm);
@@ -966,9 +976,62 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 }
 .sd-send > .sd-submit {
   flex: 0 0 auto;
+  margin-inline-start: auto;
 }
 .sd-side-scroll {
   padding: var(--space-1) var(--space-3) var(--space-4);
+}
+.sd-ai,
+.sd-ai-block,
+.sd-ai-result,
+.sd-ai-question {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-2);
+}
+.sd-ai {
+  padding-block: var(--space-2);
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.sd-ai-block {
+  gap: var(--space-1);
+}
+.sd-ai .sd-ai-choice {
+  justify-content: flex-start;
+  min-height: var(--control-h-sm);
+  text-align: start;
+  padding-inline: var(--space-2);
+}
+.sd-ai-hint {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+.sd-ai-hint svg {
+  flex: none;
+}
+.sd-ai-result,
+.sd-ai-quoted,
+.sd-ai-question {
+  border-radius: var(--radius-lg);
+  padding: var(--space-3);
+  background: var(--sunken);
+}
+.sd-ai-quoted {
+  background: var(--plate-soft);
+  color: var(--ink-muted);
+  white-space: pre-wrap;
+}
+.sd-ai-question > :last-child {
+  align-self: flex-end;
+}
+.sd-ai-added > small {
+  flex: 1 1 9rem;
 }
 .sd-tabs {
   container: sd-tabs / inline-size;
@@ -979,9 +1042,15 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   flex-wrap: nowrap;
   box-shadow: inset 0 -1px var(--line);
 }
+.sd-assistant-short {
+  display: none;
+}
 @container sd-tabs (max-width: 256px) {
   .sd-assistant-label {
     display: none;
+  }
+  .sd-assistant-short {
+    display: inline;
   }
 }
 .sd-open-external {
@@ -1311,6 +1380,12 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   }
 }
 @container sd-thread (max-width: 460px) {
+  .sd-send:has(.sd-ai-write) .sd-review-mode {
+    display: none;
+  }
+  .sd-send-tools {
+    gap: var(--space-1);
+  }
   .sd-resolve-label {
     display: none;
   }

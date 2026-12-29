@@ -1,14 +1,15 @@
 import { newClientId, useTeam } from "@agenteschat/client";
+import { usePanelAdvice } from "@agenteschat/client/lib/support-assistance";
 import type { OpenCase } from "@agenteschat/client/lib/support-desk";
-import { type Decisions, useDecisions, useFrame, useSupportAnswer } from "@agenteschat/client/lib/support-panels";
+import { type Decisions, useDecisions, useFrame } from "@agenteschat/client/lib/support-panels";
 import { panelFields } from "@agenteschat/client/lib/support-presentation";
 import type { Frame, Placement } from "@agenteschat/client/lib/support-types";
 import { Button, Disclosure } from "@agenteschat/ui";
-import { lazy, Suspense, useId, useMemo, useState } from "react";
+import { lazy, Suspense, useId, useMemo } from "react";
 import { LoadingLine } from "@/components/Loading";
 import { inDesktopApp } from "@/lib/desktop";
 import { useTheme } from "@/lib/theme";
-import { Alert, Bar, Modal, Stack, useAction, useLabels, Values } from "./common";
+import { Alert, Bar, Check, Line, Modal, Stack, useAction, useLabels, Values } from "./common";
 
 const App = lazy(() => import("../SupportPanel").then((m) => ({ default: m.SupportPanel })));
 export function Panels({ item }: { item: OpenCase }) {
@@ -80,8 +81,7 @@ export function Panels({ item }: { item: OpenCase }) {
           }
         >
           <strong>
-            {current.name} · {current.value.label && <> {current.value.label} · </>}
-            {current.value.tool}
+            {current.name} · {current.value.label || show(current.value.tool)}
           </strong>
           <span>
             {l("destination")} · {current.value.destination}
@@ -89,11 +89,7 @@ export function Panels({ item }: { item: OpenCase }) {
           <span>
             {l("operator")} · {who(current.value.operatorId ?? item.queue.userId)}
           </span>
-          {current.value.assistantId && (
-            <span>
-              {l("assistant")} · {current.value.assistantId}
-            </span>
-          )}
+          {current.value.assistantId && <span>{l("aiRecommended")}</span>}
           <time>
             {l("until")} · {new Date(current.value.expiresAt).toLocaleString()}
           </time>
@@ -129,7 +125,7 @@ function PanelData({ result }: { result: Frame["result"] }) {
 }
 
 function Panel({ placement: p, item, decisions }: { placement: Placement; item: OpenCase; decisions: Decisions }) {
-  const { l, locale } = useLabels();
+  const { l, locale, show } = useLabels();
   const view = useFrame(item, p);
   const { frame } = view;
   // A native webview can expose privileged bindings. Use the same approved values and
@@ -137,8 +133,7 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
   const html = !inDesktopApp() && !("__TAURI_INTERNALS__" in window) ? frame?.html : undefined;
   const { busy, error, run, clear } = useAction();
   const { resolved } = useTheme();
-  const [propose, select] = useState("");
-  const agent = useSupportAnswer(item);
+  const advice = usePanelAdvice(item, p.id, locale);
   const initial = useMemo(
     () => frame && { input: frame.input, text: frame.result.content, data: frame.result.data },
     [frame],
@@ -149,8 +144,7 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
   const actions = p.tools.filter((t) => t.mode === "review");
   const review = (name: string, proposal?: string) => void run(() => decisions.review(p, name, proposal));
   const reset = () => {
-    agent.cancel();
-    select("");
+    advice.reset();
     clear();
   };
   const refresh = () => {
@@ -223,50 +217,82 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
                 <PanelData result={frame.result} />
               )}
               {!!actions.length && <small className="sd-panel-review">{l("approvalRequired")}</small>}
-              {actions.map((t) => (
-                <Bar key={t.name}>
-                  <Button size="sm" disabled={busy} onClick={() => review(t.name)}>
-                    {t.label ?? l("review") + " · " + t.name}
-                  </Button>
-                  {!t.appOnly &&
-                    item.queue.account.assistant &&
-                    item.queue.account.policy?.grants.includes("assist") && (
-                      <Button
-                        variant="link"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => {
-                          select(t.name);
-                          void run(() =>
-                            agent.ask({
-                              task: "suggest",
-                              text: "",
-                              language: locale,
-                              shareContext: true,
-                              panel: { id: p.id, tool: t.name },
-                            }),
-                          );
-                        }}
-                      >
-                        {l("assistant")} · {l("suggest")}
+              {actions.map((t) => {
+                const name = t.label || show(t.name);
+                return (
+                  <Stack key={t.name}>
+                    <Bar>
+                      <Button size="sm" wrap disabled={busy || advice.busy} onClick={() => review(t.name)}>
+                        {name}
                       </Button>
+                      {!t.appOnly && advice.enabled && advice.tool !== t.name && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          wrap
+                          icon="sparkle"
+                          aria-label={`${l("aiReviewAction")} · ${name}`}
+                          disabled={busy}
+                          onClick={() => advice.reset(t.name)}
+                        >
+                          {l("aiReviewAction")}
+                        </Button>
+                      )}
+                    </Bar>
+                    {advice.enabled && advice.tool === t.name && (
+                      <div className="sd-ai-result">
+                        <small>{l("aiNoAction")}</small>
+                        {advice.busy ? (
+                          <p role="status">{l("aiThinking")}</p>
+                        ) : advice.answer && !advice.failed ? (
+                          <>
+                            <strong>
+                              {l("aiPrivateResult")} · {advice.answer.name}
+                            </strong>
+                            <p className="sd-copy" dir="auto">
+                              {advice.answer.text}
+                            </p>
+                            {advice.answer.clipped && <small>{l("clipped")}</small>}
+                            {advice.answer.proposal && (
+                              <Button disabled={busy} wrap onClick={() => review(t.name, advice.answer?.proposal)}>
+                                {l("aiReviewRequest")} · {name}
+                              </Button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <Line
+                              label={l("aiExtra")}
+                              value={advice.text}
+                              change={advice.write}
+                              lines={2}
+                              limit={1000}
+                            />
+                            <Check
+                              title={l("aiContext")}
+                              hint={l(advice.include ? "panelContext" : "panelQuestionOnly")}
+                              checked={advice.include}
+                              change={advice.share}
+                            />
+                            {advice.failed && <small role="alert">{l("aiFailed")}</small>}
+                            <Button
+                              variant="primary"
+                              icon="sparkle"
+                              disabled={busy || !advice.ready}
+                              onClick={() => void advice.ask()}
+                            >
+                              {l(advice.failed ? "retry" : "aiAsk")}
+                            </Button>
+                          </>
+                        )}
+                        <Button size="sm" variant="ghost" onClick={() => advice.reset()}>
+                          {l(advice.answer ? "dismiss" : "cancel")}
+                        </Button>
+                      </div>
                     )}
-                </Bar>
-              ))}
-              {agent.busy && <Button onClick={agent.cancel}>{l("cancel")}</Button>}
-              {agent.answer && (
-                <Stack>
-                  <small>
-                    {agent.answer.name} · {l("chatInfo")}
-                  </small>
-                  <p className="sd-copy">{agent.answer.text}</p>
-                  {agent.answer.proposal && (
-                    <Button disabled={busy} onClick={() => review(propose, agent.answer?.proposal)}>
-                      {l("review")} · {propose}
-                    </Button>
-                  )}
-                </Stack>
-              )}
+                  </Stack>
+                );
+              })}
             </div>
           ) : (
             <div role="status" className="sd-panel-content" aria-label={l("loading") + " · " + p.name}>

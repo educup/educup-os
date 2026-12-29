@@ -240,7 +240,8 @@ test("a phone operator without reply access can inspect a suggestion but cannot 
   await press("Review AI draft");
   expect(on().getByText("Check your receipt.")).toBeTruthy();
   expect(pressable("Replace the reply draft")).toBeFalsy();
-  await press("Cancel");
+  expect(pressable("Use in my reply")).toBeFalsy();
+  await press("Close");
   await press("Team chat");
   expect(on().queryByDisplayValue("Check your receipt.")).toBeNull();
 });
@@ -361,5 +362,183 @@ test("mobile filters validate calendar dates locally and apply one queue request
   expect(pages()[1]?.json).toMatchObject({
     after: new Date("2026-02-28T00:00:00").toISOString(),
     before: new Date("2026-03-01T23:59:59.999").toISOString(),
+  });
+});
+
+test("a case opened on a phone without AI permission keeps the reply available and every AI entry hidden", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      const policy = f.account.policy;
+      if (!policy) throw Error("Missing policy");
+      policy.grants = policy.grants.filter((g) => g !== "assist");
+      f.work.suggestion = { name: "Guide", text: "Suggested answer", at: new Date().toISOString() };
+    },
+  });
+  await type("Reply", "Manual reply");
+  expect(pressable("Review · Reply")).toBeTruthy();
+  for (const name of ["AI help", "Write with AI", "Review AI draft", "Translate"]) {
+    expect(pressable(name)).toBeFalsy();
+  }
+  expect(f.calls.some((c) => c.path === "assistant")).toBe(false);
+});
+
+test("after a phone AI error the operator can retry the same task without losing the reply or sending it", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      f.assistant(async () => {
+        throw Error("Private failure detail");
+      });
+    },
+  });
+  await type("Reply", "Work in progress");
+  await press("Write with AI");
+  await press("Suggest a reply");
+  expect(on().getByText(/Your draft is safe/)).toBeTruthy();
+  expect(on().queryByText(/Private failure detail/)).toBeNull();
+  f.assistant(async () => "A second attempt");
+  await press("Try again");
+  expect(on().getByText("A second attempt")).toBeTruthy();
+  await press("Close");
+  expect(on().getByDisplayValue("Work in progress")).toBeTruthy();
+  const questions = f.calls.filter((c) => c.path === "assistant").map((c) => c.json);
+  expect(questions).toHaveLength(2);
+  expect(questions[1]).toEqual(questions[0]);
+  expect(f.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
+});
+
+test("phone users can choose a tone before spending the first request on a reply", async () => {
+  const calls = await start();
+  await type("Reply", "Look in your email.");
+  await press("Write with AI");
+  await press("Improve my draft");
+  await press("How should it sound?");
+  await press("Warmer");
+  expect(calls.some((c) => c.path === "assistant")).toBe(false);
+  await press("Improve writing");
+  expect(on().getByText("You can find your receipt in your inbox.")).toBeTruthy();
+  expect(calls.filter((c) => c.path === "assistant").map((c) => c.json)).toEqual([
+    {
+      task: "improve",
+      text: "Look in your email.",
+      language: "Keep the language of the supplied text",
+      shareContext: false,
+      rewrite: "warmer",
+    },
+  ]);
+  expect(calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
+});
+
+test("phone AI helps with a reply without sending, and lets the operator undo the replacement", async () => {
+  const calls = await start();
+  await type("Reply", "Existing draft");
+  await press("Write with AI");
+  await press("Suggest a reply");
+  expect(on().getByText("Here is how to find your receipt.")).toBeTruthy();
+  expect(on(on().getByRole("dialog")).getByText("Existing draft")).toBeTruthy();
+  await press("Replace the reply draft");
+  expect(on().getByDisplayValue("Here is how to find your receipt.")).toBeTruthy();
+  await press("Undo");
+  expect(on().getByDisplayValue("Existing draft")).toBeTruthy();
+  expect(calls.filter((v) => v.path === "assistant").map((v) => v.json)).toEqual([
+    { task: "draft", text: "", language: "Match the language of the latest customer message", shareContext: true },
+  ]);
+  expect(calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
+});
+
+test("phone AI offers examples in the editable fields and keeps long pasted questions intact", async () => {
+  const calls = await start();
+  await press("Write with AI");
+  const question = on().getByRole("textbox", { name: "Ask a private question" });
+  expect(question.getAttribute("placeholder")).toBe("What have we already tried?");
+  expect(question.hasAttribute("maxlength")).toBe(false);
+  const text = "x".repeat(25001);
+  await type("Ask a private question", text);
+  expect(on().getByDisplayValue(text)).toBeTruthy();
+  expect(on().getByRole("button", { name: "Ask AI" }).getAttribute("aria-disabled")).toBe("true");
+  await type("Ask a private question", "What information is missing?");
+  expect(on().getByRole("button", { name: "Ask AI" }).getAttribute("aria-disabled")).not.toBe("true");
+  await press("Add instructions");
+  const guide = on().getByRole("textbox", { name: "What should the reply cover?" });
+  expect(guide.getAttribute("placeholder")).toContain("ask for the purchase date");
+  expect(on().queryByDisplayValue("What information is missing?")).toBeNull();
+  expect(calls.some((v) => v.path === "assistant")).toBe(false);
+  await press("Include this conversation");
+  await type("What should the reply cover?", "Please ask for the purchase date.");
+  await press("Suggest a reply");
+  expect(calls.filter((v) => v.path === "assistant").map((v) => v.json)).toEqual([
+    {
+      task: "draft",
+      text: "Please ask for the purchase date.",
+      shareContext: false,
+      language: "Keep the language of the supplied text",
+    },
+  ]);
+});
+
+test("phone AI keeps internal notes and private questions out of the public reply", async () => {
+  const calls = await start();
+  await press("Destination");
+  await press("Internal note");
+  await type("Internal note", "Private work");
+  await press("AI help");
+  await press("Summarize the case");
+  expect(on().getByText(/For you only/)).toBeTruthy();
+  expect(pressable("Use in my reply")).toBeFalsy();
+  await press("More ways to help");
+  await type("Ask a private question", "What else should I check?");
+  await press("Ask AI");
+  expect(on().getByText(/Ask for the date/)).toBeTruthy();
+  await press("Close");
+  expect(on().getByDisplayValue("Private work")).toBeTruthy();
+  expect(calls.filter((v) => v.path === "assistant").map((v) => v.json)).toEqual([
+    { task: "summarize", language: "en", text: "", shareContext: true },
+    { task: "mention", language: "en", text: "What else should I check?", shareContext: true },
+  ]);
+});
+
+test("mobile panel advice has a language and a clear audience before requesting any operation", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      f.panel(async () => ({ entry: "receipt_summary", input: {}, result: { content: "", data: { plan: "Free" } } }));
+      f.panels[0]?.tools.push({ name: "resend", label: "Request a copy", fields: [], mode: "review" });
+    },
+  });
+  await press("Details");
+  await on().findByText("Free");
+  await press(/Ask AI if this would help/);
+  expect(f.calls.some((c) => c.path === "assistant")).toBe(false);
+  await press("Ask AI");
+  expect(on().getByText(/Check the purchase date/)).toBeTruthy();
+  expect(f.calls.find((c) => c.path === "assistant")?.json).toEqual({
+    task: "suggest",
+    text: "",
+    shareContext: true,
+    language: "en",
+    panel: { id: "sample", tool: "resend" },
+  });
+  expect(f.calls.some((c) => ["panels/review", "panels/decision", "review", "execute"].includes(c.path))).toBe(false);
+});
+
+test("translating a customer message on the phone shares only that message and keeps the result private", async () => {
+  const calls = await start();
+  await press("Translate");
+  expect(on().getByDisplayValue("Where can I find a copy?")).toBeTruthy();
+  expect(on().getByText("English")).toBeTruthy();
+  await press("Translate into");
+  await press("Español");
+  await press("Translate");
+  expect(on().getByText("¿Dónde puedo encontrar el recibo?")).toBeTruthy();
+  expect(pressable("Use in my reply")).toBeFalsy();
+  expect(calls.find((c) => c.path === "assistant")?.json).toEqual({
+    task: "translate",
+    text: "Where can I find a copy?",
+    language: "es",
+    shareContext: false,
   });
 });

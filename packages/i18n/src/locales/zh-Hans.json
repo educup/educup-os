@@ -2463,7 +2463,7 @@
     "notes": "更新说明",
     "highlights": {
       "apps": "预览应用，查看费用，跟踪内部发布进度。",
-      "support": "在支持页面查看机器人的回复、已关联的工单和每位联系人的 Intercom 历史记录。",
+      "support": "在支持收件箱中使用 AI 了解问题、翻译消息，或在发送前润色回复草稿。",
       "navigation": "支持和应用位于收件箱旁。你可以在侧边栏中移动或隐藏它们。",
       "serverVersion": "服务器版本",
       "desktopNotes": "桌面版更新说明 · {{version}}"

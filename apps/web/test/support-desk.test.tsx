@@ -358,12 +358,14 @@ test("a suggested answer stays separate until the operator explicitly uses it, t
   const draft = (await desk.findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
   await edit(draft, "Existing operator draft");
   await button("Review AI draft");
-  const preview = within(await desk.findByRole("dialog"));
+  const preview = within(await desk.findByRole("region", { name: "AI help" }));
   expect(preview.getByText("Your receipt is in your account.")).toBeTruthy();
   expect(draft.value).toBe("Existing operator draft");
   await button("Replace the reply draft", preview);
   expect(draft.value).toBe("Your receipt is in your account.");
-  expect(fake.calls.some((c) => ["review", "execute"].includes(c.path))).toBe(false);
+  await button("Undo");
+  expect(draft.value).toBe("Existing operator draft");
+  expect(fake.calls.some((c) => ["assistant", "review", "execute"].includes(c.path))).toBe(false);
 });
 
 test("the name of a service policy is separate from its status and a missing local deadline", async () => {
@@ -1239,4 +1241,326 @@ test("a supervisor can pick service time and reconsider without exporting a conv
   expect(dialog.getByRole("button", { name: "Save PDF" })).toBeTruthy();
   expect(dialog.getByRole("button", { name: "Save TXT" })).toBeTruthy();
   expect(f.calls.filter((c) => c.path === "export")).toHaveLength(0);
+});
+
+test("private AI help stays out of the reply, explains what it reads and survives a visit to Details", async () => {
+  const { fake } = await start(target, "es");
+  const desk = screen();
+  const draft = (await desk.findByRole("textbox", { name: "Responder" })) as HTMLTextAreaElement;
+  await edit(draft, "Solo para el editor");
+  await button("Escribir con IA");
+  const help = () => within(desk.getByRole("region", { name: "Ayuda de IA" }));
+  expect(fake.calls.filter((v) => v.path === "assistant")).toHaveLength(0);
+  await button("Resumir el caso", help());
+  expect(await help().findByText("Solo para ti")).toBeTruthy();
+  expect(help().queryByRole("button", { name: /Usar en mi respuesta|Reemplazar el borrador/ })).toBeNull();
+  await button("Más opciones de ayuda", help());
+  await edit(help().getByRole("textbox", { name: "Preguntar en privado" }), "¿Qué falta?");
+  await click(help().getByRole("checkbox", { name: "Incluir esta conversación" }));
+  await button("Preguntar a la IA", help());
+  expect(await help().findByText(/Ask for the date/)).toBeTruthy();
+  await button("Detalles", within(desk.getByRole("complementary", { name: "Detalles" })));
+  await button("Escribir con IA");
+  expect(help().getByText(/Ask for the date/)).toBeTruthy();
+  expect(draft.value).toBe("Solo para el editor");
+  expect(fake.calls.filter((v) => v.path === "assistant").map((v) => v.json)).toEqual([
+    { task: "summarize", text: "", language: "es", shareContext: true },
+    { task: "mention", text: "¿Qué falta?", language: "es", shareContext: false },
+  ]);
+  expect(fake.calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
+});
+
+test("instructions without the conversation can supply a reply language without sharing the customer's text", async () => {
+  const { fake } = await start(target, "es");
+  await screen().findByRole("textbox", { name: "Responder" });
+  await button("Escribir con IA");
+  const panel = within(screen().getByRole("region", { name: "Ayuda de IA" }));
+  await button("Dar indicaciones", panel);
+  await click(panel.getByRole("checkbox", { name: "Incluir esta conversación" }));
+  expect(panel.getByRole("combobox", { name: "Idioma de la respuesta" }).textContent).toContain(
+    "El de mis indicaciones",
+  );
+  expect(panel.getByRole("button", { name: "Sugerir una respuesta" }).hasAttribute("disabled")).toBe(true);
+  await edit(panel.getByRole("textbox", { name: "¿Qué debe incluir la respuesta?" }), "Agradece la información.");
+  await button("Sugerir una respuesta", panel);
+  expect(fake.calls.filter((c) => c.path === "assistant").map((c) => c.json)).toEqual([
+    {
+      task: "draft",
+      text: "Agradece la información.",
+      language: "Keep the language of the supplied text",
+      shareContext: false,
+    },
+  ]);
+  expect(fake.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
+});
+
+test("keyboard access moves focus into help and a private shortcut cannot review the customer reply", async () => {
+  const { fake } = await start(target);
+  const draft = (await screen().findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+  await edit(draft, "Still editing.");
+  draft.focus();
+  await act(async () => fireEvent.keyDown(draft, { key: "j", ctrlKey: true }));
+  const panel = within(await screen().findByRole("region", { name: "AI help" }));
+  expect(document.activeElement).toBe(panel.getByRole("textbox", { name: "What should the reply cover?" }));
+  await button("More ways to help", panel);
+  const question = panel.getByRole("textbox", { name: "Ask a private question" });
+  question.focus();
+  await edit(question, "What else do we need?");
+  await act(async () => fireEvent.keyDown(question, { key: "Enter", ctrlKey: true }));
+  expect(await panel.findByText(/Ask for the date/)).toBeTruthy();
+  expect(draft.value).toBe("Still editing.");
+  expect(fake.calls.filter((c) => c.path === "assistant")).toHaveLength(1);
+  expect(fake.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
+});
+
+test("a draft started from the private summary uses the case and keeps the summary out of the reply", async () => {
+  const { fake } = await start(target);
+  const draft = (await screen().findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+  await button("Write with AI");
+  const panel = within(screen().getByRole("region", { name: "AI help" }));
+  await button("Summarize the case", panel);
+  expect(panel.getByText("Case summary")).toBeTruthy();
+  expect(fake.calls.filter((v) => v.path === "assistant")).toHaveLength(1);
+  expect(panel.queryByRole("button", { name: "Use in my reply" })).toBeNull();
+  await button("Suggest a reply", panel);
+  expect(await panel.findByText("Here is how to find your receipt.")).toBeTruthy();
+  expect(panel.queryByRole("button", { name: "Previous version" })).toBeNull();
+  expect(draft.value).toBe("");
+  expect(fake.calls.filter((v) => v.path === "assistant").at(-1)?.json).toEqual({
+    task: "draft",
+    text: "",
+    shareContext: true,
+    language: "Match the language of the latest customer message",
+  });
+  expect(fake.calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
+});
+
+test("a rewrite has a previous version, with a separate undo for putting it in the editor", async () => {
+  const { fake } = await start(target);
+  const draft = (await screen().findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+  await edit(draft, "Look for a receipt.");
+  await button("Write with AI");
+  await button("Improve my draft");
+  await button("Improve writing");
+  await button("Shorter");
+  expect(screen().getByText("Check your inbox.")).toBeTruthy();
+  await button("Previous version");
+  await button("Replace the reply draft");
+  expect(draft.value).toBe("You can find your receipt in your inbox.");
+  await button("Undo");
+  expect(draft.value).toBe("Look for a receipt.");
+  expect(fake.calls.filter((v) => v.path === "assistant").map((v) => v.json)).toEqual([
+    {
+      task: "improve",
+      text: "Look for a receipt.",
+      language: "Keep the language of the supplied text",
+      shareContext: false,
+    },
+    {
+      task: "improve",
+      text: "You can find your receipt in your inbox.",
+      language: "Keep the language of the supplied text",
+      shareContext: false,
+      rewrite: "shorter",
+    },
+  ]);
+  expect(fake.calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
+});
+
+test("a slow answer can be cancelled, retried on error and never overwrites a newer draft", async () => {
+  const { fake } = await start(target);
+  const draft = (await screen().findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+  let release: ((s: string) => void) | undefined;
+  fake.assistant(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  await button("Write with AI");
+  await button("Suggest a reply");
+  const waiting = within(screen().getByRole("region", { name: "AI help" }));
+  expect(waiting.getByRole("status").getAttribute("aria-label")).toBe("Preparing a suggestion");
+  await button("Cancel");
+  fake.assistant(async () => {
+    throw Error("private failure detail");
+  });
+  await button("Suggest a reply");
+  expect(screen().getByRole("alert").textContent).toContain("Your draft is safe");
+  fake.assistant(async () => "A new answer");
+  await button("Try again");
+  await act(async () => {
+    release?.("Out of date");
+  });
+  await button("Use in my reply");
+  expect(draft.value).toBe("A new answer");
+  await edit(draft, "Newer local edit");
+  expect(screen().queryByRole("button", { name: "Undo" })).toBeNull();
+  expect(fake.calls.filter((v) => v.path === "assistant").length).toBe(3);
+  expect(fake.calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
+});
+
+test("a reply edited after opening the writing form is compared with the original, even before the AI starts", async () => {
+  const { fake } = await start(target);
+  const draft = (await screen().findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+  fake.assistant(async () => "Rewritten first version.");
+  await edit(draft, "First version.");
+  await button("Write with AI");
+  const panel = within(screen().getByRole("region", { name: "AI help" }));
+  await button("Improve my draft", panel);
+  await edit(draft, "I checked again.");
+  await button("Improve writing", panel);
+  expect(await panel.findByText(/You edited your reply/)).toBeTruthy();
+  expect(draft.value).toBe("I checked again.");
+  await button("Replace the reply draft", panel);
+  await button("Undo");
+  expect(draft.value).toBe("I checked again.");
+});
+
+test("typing while AI prepares a suggestion keeps focus and undo restores the most recent draft", async () => {
+  const { fake } = await start(target);
+  const draft = (await screen().findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+  let finish!: (text: string) => void;
+  fake.assistant(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await button("Write with AI");
+  await button("Suggest a reply");
+  draft.focus();
+  await edit(draft, "I just checked our records.");
+  await act(async () => finish("Please check your inbox."));
+  const panel = within(screen().getByRole("region", { name: "AI help" }));
+  expect(await panel.findByText(/You edited your reply/)).toBeTruthy();
+  expect(document.activeElement).toBe(draft);
+  await button("Translate", panel);
+  await button("Previous version", panel);
+  expect(panel.getByText("Please check your inbox.")).toBeTruthy();
+  await button("Replace the reply draft", panel);
+  await button("Undo");
+  expect(draft.value).toBe("I just checked our records.");
+  expect(fake.calls.filter((c) => c.path === "assistant")).toHaveLength(1);
+  expect(fake.calls.some((c) => ["review", "execute"].includes(c.path))).toBe(false);
+});
+
+test("a withdrawn automatic suggestion and an answer arriving after a case change cannot be applied", async () => {
+  const { app, fake } = await start(target);
+  const desk = screen();
+  await desk.findByRole("textbox", { name: "Reply" });
+  const sync = async () => {
+    await act(async () => {
+      await app.services.queryClient.invalidateQueries({ queryKey: ["support-desk"] });
+    });
+    await settle(5);
+  };
+  fake.work.suggestion = { name: "Support assistant", text: "Preview this suggestion", at: new Date().toISOString() };
+  await sync();
+  await button("Review AI draft");
+  expect(desk.getByText("Preview this suggestion")).toBeTruthy();
+  fake.work.suggestion = null;
+  await sync();
+  expect(desk.queryByText("Preview this suggestion")).toBeNull();
+  let finish!: (text: string) => void;
+  fake.assistant(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  await button("Suggest a reply");
+  const row = fake.rows.find((v) => v.externalId === caseId);
+  if (!row) throw Error("No case");
+  row.version++;
+  await sync();
+  await act(async () => finish("Old response"));
+  expect(desk.queryByText("Old response")).toBeNull();
+  expect(desk.queryByRole("button", { name: "Use in my reply" })).toBeNull();
+  expect(fake.calls.some((c) => ["review", "execute"].includes(c.path))).toBe(false);
+});
+
+test("an AI usage limit gives a clear explanation rather than inviting rapid retries", async () => {
+  const { fake } = await start(target);
+  await screen().findByRole("textbox", { name: "Reply" });
+  fake.assistant(async () => {
+    throw new ApiError(429, "limited", "provider detail");
+  });
+  await button("Write with AI");
+  await button("Summarize the case");
+  const panel = within(screen().getByRole("region", { name: "AI help" }));
+  expect(panel.getByRole("alert").textContent).toContain("Try again later");
+  expect(panel.queryByRole("button", { name: "Try again" })).toBeNull();
+  expect(panel.queryByText("provider detail")).toBeNull();
+  await button("Back", panel);
+  expect(panel.getByRole("button", { name: "Summarize the case" })).toBeTruthy();
+});
+
+test("no AI shortcut or pending draft is offered without the case assistance grant", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const policy = fake.account.policy;
+  if (!policy) throw Error("No policy");
+  policy.grants = policy.grants.filter((g) => g !== "assist");
+  fake.work.suggestion = { name: "Guide", text: "Another operator's draft", at: new Date().toISOString() };
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const desk = screen();
+  const draft = await desk.findByRole("textbox", { name: "Reply" });
+  await act(async () => fireEvent.keyDown(draft, { key: "j", ctrlKey: true }));
+  await settle(3);
+  expect(desk.queryByRole("button", { name: /AI help|Write with AI|Review AI draft|^Translate$/ })).toBeNull();
+  expect(desk.queryByRole("region", { name: "AI help" })).toBeNull();
+  expect(fake.calls.some((c) => c.path === "assistant")).toBe(false);
+});
+
+test("the translation preview separates the selected message from the operator's unsent draft", async () => {
+  const { fake } = await start(target, "es");
+  const desk = screen();
+  const draft = (await desk.findByRole("textbox", { name: "Responder" })) as HTMLTextAreaElement;
+  await edit(draft, "Sigo trabajando");
+  await button("Traducir");
+  const help = within(await desk.findByRole("region", { name: "Ayuda de IA" }));
+  expect((help.getByRole("textbox", { name: "Texto que quieres traducir" }) as HTMLTextAreaElement).value).toBe(
+    "Where can I find a copy?",
+  );
+  expect(help.getByText("Español")).toBeTruthy();
+  expect(fake.calls.some((c) => c.path === "assistant")).toBe(false);
+  await button("Traducir", help);
+  expect(await help.findByText("¿Dónde puedo encontrar el recibo?")).toBeTruthy();
+  expect(fake.calls.find((c) => c.path === "assistant")?.json).toEqual({
+    task: "translate",
+    text: "Where can I find a copy?",
+    language: "es",
+    shareContext: false,
+  });
+  expect(help.queryByRole("button", { name: "Reemplazar el borrador de respuesta" })).toBeNull();
+  expect(draft.value).toBe("Sigo trabajando");
+});
+
+test("the operator can choose a panel action to ask about before a separate human review", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.panel(async () => ({ entry: "receipt_summary", input: {}, result: { content: "", data: { plan: "Free" } } }));
+  fake.panels[0]?.tools.push(
+    { name: "resend", mode: "review", label: "Request a copy", fields: [] },
+    { name: "restore", mode: "review", appOnly: true, label: "Restore", fields: [] },
+  );
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  await button("Ask AI if this would help · Request a copy");
+  expect(screen().queryByRole("button", { name: "Ask AI if this would help · Restore" })).toBeNull();
+  expect(fake.calls.some((c) => c.path === "assistant")).toBe(false);
+  await button("Ask AI");
+  expect(screen().getByText(/Check the purchase date/)).toBeTruthy();
+  expect(fake.calls.find((c) => c.path === "assistant")?.json).toEqual({
+    task: "suggest",
+    text: "",
+    language: "en",
+    shareContext: true,
+    panel: { id: "sample", tool: "resend" },
+  });
+  expect(fake.calls.some((c) => ["panels/review", "panels/decision", "review", "execute"].includes(c.path))).toBe(
+    false,
+  );
 });

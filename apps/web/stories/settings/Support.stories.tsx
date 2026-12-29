@@ -17,6 +17,7 @@ const meta = {
         "components/support/common.tsx",
         "components/support/Navigation.tsx",
         "components/support/Room.tsx",
+        "components/support/Assistant.tsx",
         "components/support/Details.tsx",
         "components/support/Panels.tsx",
         "components/support/ShortcutSettings.tsx",
@@ -460,3 +461,69 @@ export const CloseReview: StoryObj = screen(selected, {
     await within(document.body).findByText(l("nextAfterChange"));
   },
 });
+
+function helpStory(
+  view: "start" | "answer" | "summary" | "waiting" | "failed" | "translate" | "improve" | "ready",
+): StoryObj {
+  return screen(selected, {
+    state,
+    prepare(api) {
+      const f = teamInbox(api);
+      if (view === "ready")
+        f.work.suggestion = {
+          name: "Guide",
+          at: new Date().toISOString(),
+          text: "Hi Lea, you can look for a download button next to your certificate. Please tell us if you don’t see it.",
+        };
+      f.assistant(async ({ task, language }) => {
+        if (view === "failed") throw Error("No answer");
+        if (view === "waiting") return new Promise<string>(() => {});
+        if (task === "summarize" && language === "es")
+          return "Lea encontró su certificado después del examen final. Quiere descargarlo en PDF. Falta confirmar si el curso permite la descarga.";
+        if (task === "summarize" && language.startsWith("pt"))
+          return "Lea encontrou o certificado após a prova final. Ela quer baixar um PDF. Falta confirmar se o curso oferece essa opção.";
+        if (task === "summarize")
+          return "Lea found her certificate after the final exam. She wants to download a PDF. Confirm whether the course offers a download.";
+        return "Hi Lea, I’m glad you found your certificate! Can you see a download button next to it? If it’s missing, let us know what device you’re using.";
+      });
+    },
+    async play({ canvasElement, globals }) {
+      const l = supportText(resolveLocale(globals.locale ?? "en"));
+      const page = within(canvasElement);
+      const draft = await page.findByRole("textbox", { name: l("reply") });
+      if (view === "answer" || view === "improve" || view === "ready")
+        await userEvent.type(draft, "Hi Lea, let’s check your certificate.");
+      await userEvent.click(await page.findByRole("button", { name: l("aiCompose") }));
+      const help = within(await page.findByRole("region", { name: l("aiHelp") }));
+      if (view === "start" || view === "ready") {
+        if (view === "ready") await help.findByRole("button", { name: new RegExp(l("draftReady")) });
+        await help.findByRole("button", { name: l("aiSummarize") });
+        return;
+      }
+      if (view === "improve") {
+        await userEvent.click(await help.findByRole("button", { name: l("aiImprove") }));
+        await help.findByRole("combobox", { name: l("aiHow") });
+        return;
+      }
+      if (view === "translate") {
+        await userEvent.click(await help.findByRole("button", { name: l("aiTranslate") }));
+        await help.findByRole("textbox", { name: l("aiTranslationText") });
+        return;
+      }
+      await userEvent.click(
+        await help.findByRole("button", { name: l(view === "summary" ? "aiSummarize" : "aiDraft") }),
+      );
+      if (view === "waiting") await help.findByRole("status");
+      else if (view === "failed") await help.findByRole("alert");
+      else await help.findByText(l(view === "summary" ? "aiPrivateResult" : "aiProposed"));
+    },
+  });
+}
+export const AiHelp = helpStory("start");
+export const AiHelpWithDraft = helpStory("ready");
+export const ImproveDraft = helpStory("improve");
+export const AiDraft = helpStory("answer");
+export const PrivateSummary = helpStory("summary");
+export const TranslateMessage = helpStory("translate");
+export const WaitingForHelp = helpStory("waiting");
+export const HelpUnavailable = helpStory("failed");
