@@ -663,9 +663,22 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   inset-inline-start: auto;
   inset-inline-end: calc(100% + var(--space-1));
 }
+/* Full-width notes and centered events have no side gutter for the translation action. */
+.sd-message:is([data-kind="note"], [data-kind="event"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-1);
+}
+.sd-message:is([data-kind="note"], [data-kind="event"]) > * {
+  grid-column: 1 / -1;
+}
+.sd-message:is([data-kind="note"], [data-kind="event"]) .sd-message-author {
+  grid-column: 1;
+}
 .sd-message:is([data-kind="note"], [data-kind="event"]) .sd-translate {
+  grid-area: 1 / 2;
   position: static;
-  align-self: flex-end;
+  align-self: center;
 }
 @media (hover: hover) {
   .sd-message:not(:hover, :focus-within) .sd-translate {

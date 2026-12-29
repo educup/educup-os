@@ -104,7 +104,18 @@ export const Conversation: StoryObj = screen(selected, {
       const initials = avatar?.firstElementChild?.getBoundingClientRect();
       if (!face?.width || !initials || Math.abs(face.left + face.right - initials.left - initials.right) > 2)
         throw Error("The author's initials must be centered in the avatar");
-      const note = canvasElement.querySelector('.sd-message[data-kind="note"]')?.getBoundingClientRect();
+      const message = canvasElement.querySelector('.sd-message[data-kind="note"]');
+      const note = message?.getBoundingClientRect();
+      const translation = message?.querySelector(".sd-translate")?.getBoundingClientRect();
+      const author = message?.querySelector(".sd-message-author")?.getBoundingClientRect();
+      if (
+        !translation ||
+        !author ||
+        translation.left < author.right ||
+        translation.top >= author.bottom ||
+        translation.bottom <= author.top
+      )
+        throw Error("The translation action must sit beside the note author without covering the timestamp");
       const composer = canvasElement.querySelector(".sd-composer")?.getBoundingClientRect();
       if (!note || !composer || Math.abs(note.left - composer.left) > 1)
         throw Error("The internal note and composer must share a gutter");
