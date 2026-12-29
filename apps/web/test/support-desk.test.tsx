@@ -137,6 +137,8 @@ test("a conversation-only operator can read customer tickets and discuss them wi
   await showIn(app.services, "en");
   const desk = screen();
   expect(await desk.findByText(/Read only/)).toBeTruthy();
+  expect(desk.queryByRole("combobox", { name: "Change assignee" })).toBeNull();
+  expect(desk.queryByRole("combobox", { name: "Change team" })).toBeNull();
   expect(desk.queryByRole("textbox", { name: "Reply" })).toBeNull();
   expect(desk.queryByRole("button", { name: "Internal note" })).toBeNull();
   await button("Team chat");
@@ -467,4 +469,432 @@ test("an internal thread stays linked while editing and a slow draft lookup neve
     parent: "two",
   });
   expect(fake.calls.some((call) => call.path === "review" || call.path === "execute")).toBe(false);
+});
+
+test("drag uses the visible split and keeps a second resize while the first save is in flight", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const gate = Promise.withResolvers<void>();
+  const sent: number[][] = [];
+  const request = api.supportDesk;
+  api.supportDesk = async (...args) => {
+    if (args[1][1] === "preferences" && args[2]?.json) {
+      sent.push((args[2].json as { data: { columns: number[] } }).data.columns);
+      await gate.promise;
+    }
+    return request(...args);
+  };
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const getGrip = (pane: string) => s.findByRole("separator", { name: "Resize panel · " + pane });
+  const nav = await getGrip("Inboxes");
+  const list = await getGrip("Conversations");
+  const side = await getGrip("Details");
+  const mouse = { pointerType: "mouse", pointerId: 9, button: 0 };
+  // A narrow window can make the visible width different from the stored one.
+  Object.defineProperty(nav.parentElement, "offsetWidth", { configurable: true, value: 230 });
+  const drag = async (el: HTMLElement, dx: number, cancel = false) => {
+    await act(async () => {
+      fireEvent.pointerDown(el, { ...mouse, clientX: 300 });
+      fireEvent.pointerMove(el, { ...mouse, clientX: 300 + dx });
+      await new Promise(requestAnimationFrame);
+    });
+    const value = Number(el.getAttribute("aria-valuenow"));
+    await act(async () =>
+      (cancel ? fireEvent.pointerCancel : fireEvent.pointerUp)(el, { ...mouse, clientX: 300 + dx }),
+    );
+    return value;
+  };
+  expect(await drag(nav, -21, true)).toBe(209);
+  expect(sent).toHaveLength(0);
+  expect(await drag(nav, -18)).toBe(212);
+  Object.defineProperty(nav.parentElement, "offsetWidth", { configurable: true, value: 0 });
+  expect(sent[0]?.[0]).toBe(212);
+  const listSize = Number(list.getAttribute("aria-valuenow"));
+  const sideSize = Number(side.getAttribute("aria-valuenow"));
+  expect(await drag(list, 25)).toBe(listSize + 25);
+  expect(await drag(side, 22)).toBe(sideSize - 22);
+  expect(sent).toHaveLength(1);
+  await act(async () => gate.resolve());
+  await settle(3);
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual([212, listSize + 25, sideSize - 22]);
+  expect(fake.calls.filter((call) => call.path === "preferences" && !call.json)).toHaveLength(1);
+  expect(fake.calls.filter((call) => call.path === "detail")).toHaveLength(1);
+});
+
+test("search and the table use the same queue and returning from a row restores the table", async () => {
+  const { fake } = await start();
+  const s = screen();
+  await s.findByRole("button", { name: /Missing course receipt/ });
+  const fetched = () => fake.calls.filter((item) => item.path === "queue").length;
+  const requests = fetched();
+  await click(s.getByRole("button", { name: "Search conversations and contacts", expanded: false }));
+  const input = await s.findByRole("searchbox");
+  expect(document.activeElement).toBe(input);
+  await edit(input, "unfinished");
+  await act(async () => fireEvent.keyDown(input, { key: "Escape" }));
+  expect(s.queryByRole("searchbox")).toBeNull();
+  await click(s.getByRole("radio", { name: "Table view" }));
+  const table = within(await s.findByRole("table", { name: "Conversations" }));
+  expect(table.getByRole("columnheader", { name: "Assignee" })).toBeTruthy();
+  expect(table.getAllByRole("row")).toHaveLength(fake.rows.length + 1);
+  await click(table.getByRole("button", { name: /Missing course receipt/ }));
+  const conversation = within(await s.findByRole("region", { name: "Conversation" }));
+  await conversation.findByRole("textbox", { name: "Reply" });
+  await button("Back", conversation);
+  expect(await s.findByRole("table", { name: "Conversations" })).toBeTruthy();
+  expect(fetched()).toBe(requests);
+  await click(s.getByRole("radio", { name: "List view" }));
+  expect(s.queryByRole("table", { name: "Conversations" })).toBeNull();
+});
+
+test("the details assignee picker only prepares a review and cancel keeps the original assignee", async () => {
+  const { fake } = await start(target);
+  const s = screen();
+  const picker = await s.findByRole("combobox", { name: "Change assignee" });
+  expect(picker.textContent).toContain("Mira");
+  await act(async () => fireEvent.keyDown(picker, { key: "ArrowDown" }));
+  await click(await s.findByRole("option", { name: "Unassigned" }));
+  const dialog = within(await s.findByRole("dialog"));
+  expect(fake.calls.find((c) => c.path === "review")?.json).toMatchObject({
+    externalId: caseId,
+    action: { kind: "assign", type: "admin", id: "0" },
+  });
+  await button("Cancel", dialog);
+  expect(s.getByRole("combobox", { name: "Change assignee" }).textContent).toContain("Mira");
+  expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
+});
+
+test("keyboard resizes preserve the list width in table mode, roll back failed saves and recover on reset", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const request = api.supportDesk;
+  let fail = false;
+  api.supportDesk = async (...args) => {
+    if (args[1][1] === "preferences" && args[2]?.json && fail)
+      throw new ApiError(503, "unavailable", "Preferences unavailable");
+    return request(...args);
+  };
+  const app = await renderApp("/org/" + ORG_ID + "/support", { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const grip = await s.findByRole("separator", { name: "Resize panel · Inboxes" });
+  const value = () => Number(grip.getAttribute("aria-valuenow"));
+  const initial = value();
+  await click(s.getByRole("radio", { name: "Table view" }));
+  const table = await s.findByRole("table", { name: "Conversations" });
+  const queue = table.closest(".sd-inbox");
+  if (!queue) throw Error("Missing queue");
+  Object.defineProperty(queue, "offsetWidth", { configurable: true, value: 1040 });
+  await act(async () => fireEvent.keyDown(grip, { key: "ArrowRight" }));
+  await settle(4);
+  const moved = value();
+  expect(moved).toBeGreaterThan(initial);
+  expect(fake.calls.filter((c) => c.path === "preferences" && c.json).at(-1)?.json).toMatchObject({
+    data: { columns: [moved, 308, 292], table: true },
+  });
+  fail = true;
+  await act(async () => fireEvent.keyDown(grip, { key: "ArrowRight" }));
+  await settle(4);
+  expect(value()).toBe(moved);
+  fail = false;
+  await act(async () => fireEvent.doubleClick(grip));
+  await settle(4);
+  expect(value()).toBe(initial);
+  expect(fake.calls.filter((c) => c.path === "preferences" && c.json)).toHaveLength(3);
+});
+
+test("a team change from the details panel uses the active case and still needs human review", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.account.teams = [...fake.account.teams, { id: "13", name: "School" }];
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const picker = await s.findByRole("combobox", { name: "Change team" });
+  expect(picker.textContent).toContain("Help");
+  await act(async () => fireEvent.keyDown(picker, { key: "ArrowDown" }));
+  await click(await s.findByRole("option", { name: "School" }));
+  const dialog = within(await s.findByRole("dialog"));
+  expect(fake.calls.find((c) => c.path === "review")?.json).toMatchObject({
+    externalId: caseId,
+    action: { kind: "assign", type: "team", id: "13" },
+  });
+  await button("Cancel", dialog);
+  expect(s.getByRole("combobox", { name: "Change team" }).textContent).toContain("Help");
+  expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
+});
+
+test("shared support uses the sender's exact id, differentiates teammates and shows the provider's main order", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error("Missing policy");
+  fake.account.policy.providerAdminId = null;
+  fake.account.shared = true;
+  fake.account.sharedAdminId = "6";
+  fake.account.admins = [
+    { id: "4", name: "Mira" },
+    { id: "6", name: "Mira" },
+  ];
+  const app = await renderApp("/org/" + ORG_ID + "/support", { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const nav = within(await s.findByRole("navigation", { name: "Inboxes" }));
+  await nav.findByRole("button", { name: /Shared inbox.*2/ });
+  expect(nav.queryByRole("button", { name: /Your inbox/ })).toBeNull();
+  expect(nav.getByRole("button", { name: /Mentions.*0/ })).toBeTruthy();
+  expect(nav.getByRole("button", { name: /Created by you.*0/ })).toBeTruthy();
+  expect(
+    nav
+      .getAllByRole("button")
+      .slice(0, 7)
+      .map((item) => item.textContent?.trim().replace(/\d+$/, "").trim()),
+  ).toEqual(["Search", "Shared inbox", "Mentions", "Created by you", "All", "Unassigned", "Dashboard"]);
+  await button(/Shared inbox/, nav);
+  expect(fake.calls.filter((c) => c.path === "queue").at(-1)?.json).toMatchObject({ admin: "6", view: "all" });
+  expect(nav.getByRole("button", { name: /Shared inbox/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(s.getByRole("button", { name: /^State ·/ }).textContent).toContain("2 Open");
+  await button(/All/, nav);
+  expect(nav.getByRole("button", { name: /All/ }).getAttribute("aria-pressed")).toBe("true");
+  expect(fake.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
+});
+
+test("the sidebar editor reorders and hides entries, groups a saved view and keeps it selected without sharing the folder", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.preferences.push({
+    kind: "view",
+    owner: "teammate",
+    key: "shared-view",
+    shared: true,
+    data: {
+      name: "Payment questions",
+      favorite: true,
+      filters: { view: "all", state: "open", ascending: false, sort: "start", channel: "email" },
+    },
+  });
+  const app = await renderApp("/org/" + ORG_ID + "/support", { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const nav = within(await s.findByRole("navigation", { name: "Inboxes" }));
+  await nav.findByRole("button", { name: "Payment questions" });
+  await act(async () => fireEvent.keyDown(nav.getByRole("button", { name: "Manage" }), { key: "ArrowDown" }));
+  await click(await s.findByRole("menuitem", { name: "Edit sidebar" }));
+  const dialog = within(await s.findByRole("dialog"));
+  await button("Move up · Mentions", dialog);
+  await click(dialog.getByRole("checkbox", { name: "Created by you" }));
+  await edit(dialog.getByRole("textbox", { name: "Folder name" }), "Billing");
+  await button("Create custom folder", dialog);
+  await click(dialog.getByRole("checkbox", { name: "Payment questions" }));
+  await button("Save", dialog);
+  expect(nav.queryByRole("button", { name: /^Created by you/ })).toBeNull();
+  expect(nav.getAllByRole("button")[1]?.textContent).toContain("Mentions");
+  expect(await nav.findByText("Billing")).toBeTruthy();
+  const pref = fake.preferences.find((v) => v.kind === "preferences");
+  expect(pref).toMatchObject({
+    shared: false,
+    data: { sidebar: { hidden: ["created"], folders: [{ name: "Billing", views: ["teammate:shared-view"] }] } },
+  });
+  expect(nav.queryByRole("button", { name: "Edit · Payment questions" })).toBeNull();
+  await button("Payment questions", nav);
+  expect(nav.getByRole("button", { name: "Payment questions" }).getAttribute("aria-pressed")).toBe("true");
+  expect(nav.getByRole("button", { name: /All/ }).getAttribute("aria-pressed")).toBe("false");
+  expect(fake.calls.filter((c) => c.path === "queue").at(-1)?.json).toMatchObject({ sort: "start", channel: "email" });
+  await button(/Unassigned/, nav);
+  expect(fake.calls.filter((c) => c.path === "queue").at(-1)?.json).not.toHaveProperty("channel");
+});
+
+test("conversation display options hide system events and fold bots without hiding notes or customer messages", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const part = {
+    role: "user",
+    type: "comment",
+    at: 1710286200,
+    changed: null,
+    redacted: false,
+    authorId: "99",
+    author: "Visitor",
+    ai: false,
+    attachments: [],
+    translations: {},
+  };
+  fake.parts.push(
+    { ...part, id: "q", body: "Please help me" },
+    { ...part, id: "a", body: "", role: "admin", type: "assignment", author: "Routing event" },
+    { ...part, id: "b", body: "Automatic answer", role: "bot", ai: true },
+    { ...part, id: "n", body: "Keep this note visible", role: "admin", type: "note" },
+  );
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const room = within(await s.findByRole("region", { name: "Conversation" }));
+  expect(await room.findByText("Routing event")).toBeTruthy();
+  const toggle = async (name: string) => {
+    if (!s.queryByRole("menuitemcheckbox", { name }))
+      await act(async () => fireEvent.keyDown(room.getByRole("button", { name: "Actions" }), { key: "ArrowDown" }));
+    await click(await s.findByRole("menuitemcheckbox", { name }));
+  };
+  await toggle("Show conversation events");
+  await toggle("Collapse bot messages");
+  expect(room.queryByText("Routing event")).toBeNull();
+  expect(room.getByText("Please help me")).toBeTruthy();
+  expect(room.getByText("Keep this note visible")).toBeTruthy();
+  expect(room.getByText("Automatic answer").closest("details")?.open).toBe(false);
+  expect(fake.preferences.find((v) => v.kind === "preferences")).toMatchObject({
+    data: { events: false, collapseBots: true },
+  });
+  expect(fake.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
+});
+
+test("queue sorting follows the provider order and preserves the selected direction across table and list", async () => {
+  const { fake } = await start();
+  const s = screen();
+  const select = await s.findByRole("button", { name: /^Order ·/ });
+  await act(async () => fireEvent.keyDown(select, { key: "ArrowDown" }));
+  const order = await s.findByRole("menu", { name: /^Order/ });
+  expect(
+    within(order)
+      .getAllByRole("menuitemradio")
+      .map((option) => option.textContent),
+  ).toEqual(["Date started", "Last activity", "Waiting since", "Next SLA", "Reply time", "Priority", "Snoozed until"]);
+  await click(within(order).getByRole("menuitemradio", { name: "Waiting since" }));
+  await click(s.getByRole("radio", { name: "Table view" }));
+  const sort = async () => (await s.findByRole("columnheader", { name: "Last activity" })).getAttribute("aria-sort");
+  expect(await sort()).toBe("none");
+  await button("Last activity");
+  expect(await sort()).toBe("descending");
+  await button("Last activity");
+  expect(await sort()).toBe("ascending");
+  await click(s.getByRole("radio", { name: "List view" }));
+  expect(s.getByRole("button", { name: /^Order ·/ }).textContent).toContain("Last activity");
+  expect(fake.calls.filter((c) => c.path === "queue").at(-1)?.json).toMatchObject({
+    sort: "activity",
+    ascending: true,
+  });
+});
+
+test("switching the view before personal preferences load never replaces a saved layout with defaults", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const saved = {
+    nav: true,
+    details: false,
+    columns: [212, 350, 266],
+    hidden: ["links"],
+    sections: ["contact"],
+    sidebar: { hidden: ["created"], order: ["mentions", "all"], folders: [] },
+  };
+  fake.preferences.push({ kind: "preferences", owner: "operator", key: "ui", shared: false, data: saved });
+  const first = Promise.withResolvers<void>();
+  const request = api.supportDesk;
+  api.supportDesk = async (...args) => {
+    if (args[1][1] === "preferences" && !args[2]?.json) await first.promise;
+    return request(...args);
+  };
+  const app = await renderApp("/org/" + ORG_ID + "/support", { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  await click(await s.findByRole("radio", { name: "Table view" }));
+  expect(await s.findByRole("table", { name: "Conversations" })).toBeTruthy();
+  expect(fake.calls.filter((c) => c.path === "preferences" && c.json)).toHaveLength(0);
+  await act(async () => first.resolve());
+  await settle(4);
+  expect(fake.calls.filter((c) => c.path === "preferences" && !c.json)).toHaveLength(1);
+  expect(fake.calls.find((c) => c.path === "preferences" && c.json)?.json).toEqual({
+    kind: "preferences",
+    data: { ...saved, table: true },
+  });
+  expect(s.getByRole("radio", { name: "Table view" }).getAttribute("aria-checked")).toBe("true");
+  expect(s.queryByRole("button", { name: "Created by you" })).toBeNull();
+});
+test("an operator can reassign and disable shortcuts without bypassing the review or capturing text or open menus", async () => {
+  const { fake } = await start(target);
+  const s = screen();
+  await s.findByRole("textbox", { name: "Reply" });
+  const key = async (where: Element, key: string, ctrlKey = false, shiftKey = false) => {
+    await act(async () => fireEvent.keyDown(where, { key, ctrlKey, shiftKey }));
+  };
+  const nav = within(await s.findByRole("navigation", { name: "Inboxes" }));
+  await key(nav.getByRole("button", { name: "Manage" }), "ArrowDown");
+  await key(document.body, "n");
+  expect(s.queryByRole("textbox", { name: "Internal note", hidden: true })).toBeNull();
+  await click(await s.findByRole("menuitem", { name: "Change shortcuts" }));
+  const modal = within(await s.findByRole("dialog", { name: "Change shortcuts" }));
+  const bind = async (name: string, choice: string) => {
+    await key(modal.getByRole("combobox", { name }), "ArrowDown");
+    const list = within(await s.findByRole("listbox", { name }));
+    expect(list.queryByRole("option", { name: "R" })).toBeNull();
+    await click(list.getByRole("option", { name: choice }));
+  };
+  await bind("Internal note", "Disabled");
+  await bind("Close conversation", "N");
+  await button("Save", modal);
+  expect(fake.preferences.find((p) => p.kind === "preferences")).toMatchObject({
+    shared: false,
+    data: { shortcuts: { note: "", close: "N" } },
+  });
+  await key(await s.findByRole("textbox", { name: "Reply" }), "n");
+  await key(document.body, "y", true, true);
+  expect(fake.calls.some((c) => c.path === "review")).toBe(false);
+  await key(document.body, "n");
+  expect((await s.findByRole("dialog")).textContent).toContain("Close conversation");
+  expect(fake.calls.filter((c) => c.path === "review")).toHaveLength(1);
+  expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
+});
+test("old width saves inherit the updated details order but keep hidden fields and skip unavailable panels when moving", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const old = {
+    nav: true,
+    details: true,
+    columns: [234, 335, 318],
+    sections: ["contact", "panels", "details", "related", "links", "history"],
+    hidden: ["related"],
+  };
+  fake.preferences.push({ kind: "preferences", owner: "operator", key: "ui", shared: false, data: old });
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  await s.findByRole("button", { name: "Layout" });
+  const order = () =>
+    Array.from(document.querySelectorAll(".sd-inspector > section > details > summary")).map((el) => el.textContent);
+  expect(order()).toEqual(["Work links", "Conversation attributes", "Contact", "Activity log"]);
+  await button("Layout");
+  await button("Move up · Activity log");
+  expect(order()).toEqual(["Work links", "Conversation attributes", "Activity log", "Contact"]);
+  expect(fake.calls.filter((c) => c.path === "preferences" && c.json).at(-1)?.json).toMatchObject({
+    kind: "preferences",
+    data: {
+      columns: old.columns,
+      hidden: old.hidden,
+      sectionsEdited: true,
+      sections: ["links", "related", "details", "history", "panels", "contact"],
+    },
+  });
+});
+
+test("an operator who explicitly selects the former section order retains it", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.preferences.push({
+    kind: "preferences",
+    owner: "operator",
+    key: "ui",
+    shared: false,
+    data: {
+      nav: true,
+      details: true,
+      columns: [212, 330, 288],
+      sectionsEdited: true,
+      sections: ["contact", "panels", "details", "related", "links", "history"],
+      hidden: [],
+    },
+  });
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  await screen().findByRole("button", { name: "Layout" });
+  expect(document.querySelector(".sd-inspector > section > details > summary")?.textContent).toBe("Contact");
 });

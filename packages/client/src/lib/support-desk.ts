@@ -67,14 +67,30 @@ export function useDesk(orgId: string, userId: string, preferred?: string) {
   return { root, query, list, account, orgId, userId, refresh };
 }
 export type Desk = ReturnType<typeof useDesk>;
+// Older clients saved the default section order on every unrelated width
+// change. Keep custom orders, including an explicit return to the old order.
+const legacySections = ["contact", "panels", "details", "related", "links", "history"];
+function savedLayout(rows?: Preference[]) {
+  const data = rows?.find((p) => p.kind === "preferences")?.data ?? defaultLayout;
+  if (
+    data.sectionsEdited ||
+    data.sections.length !== legacySections.length ||
+    !data.sections.every((key, index) => key === legacySections[index])
+  )
+    return data;
+  return { ...data, sections: defaultLayout.sections };
+}
+
 export function useQueue(desk: Desk, account: Account) {
   const { orgId, userId } = desk;
   const { connectionId } = account;
   const request = useApi().supportDesk;
   const api = useMemo(() => deskApi(request, orgId, connectionId), [request, orgId, connectionId]);
   const [filters, setFilters] = useState<Filters>(defaultFilters);
+  const [activeView, activate] = useState<{ key: string; owner: string }>();
   const [selected, select] = useState<Target[]>([]);
-  const [layout, override] = useState<Layout | null>(null);
+  const [layout, override] = useState<Partial<Layout> | null>(null);
+  const layouts = useRef<{ pending?: Partial<Layout>; saving?: Promise<void> }>({}).current;
   const qc = useQueryClient();
   const scope = useMemo(() => accessKey(account), [account]);
   const identity = useMemo(() => [...deskKeys(orgId, userId), "view", scope], [orgId, userId, scope]);
@@ -109,23 +125,60 @@ export function useQueue(desk: Desk, account: Account) {
     return Array.from(new Map(data.pages.flatMap((p) => p.items).map((r) => [r.externalId, r])).values());
   }, [data]);
   const first = data?.pages[0];
-  const saved = preferences.data?.find((p) => p.kind === "preferences");
+  const original = savedLayout(preferences.data);
   const views = useMemo(() => preferences.data?.filter((p) => p.kind === "view") ?? [], [preferences.data]);
   const save = async (value: unknown) => {
     await api.post("preferences", value);
     await preferences.refetch();
   };
-  const update = useCallback((next: Partial<Filters>, replace = false) => {
+  const update = useCallback((next: Partial<Filters>, replace = false, source?: Pick<Preference, "key" | "owner">) => {
     select([]);
+    if (replace || next.view) activate(source ? { key: source.key, owner: source.owner } : undefined);
     setFilters((prev) => ({ ...(replace ? defaultFilters : prev), ...next }));
   }, []);
-  const changeLayout = async (value: Layout) => {
-    override(value);
+  // Paint each local edit immediately. Serialize writes and coalesce later
+  // changes, including independent edits to the sidebar while saving widths.
+  const flushLayout = async () => {
     try {
-      await save({ kind: "preferences", data: value });
+      // Keep the existing preferences even if the first drag beats the first read.
+      const rows = preferences.data ?? (await preferences.refetch({ cancelRefetch: false, throwOnError: true })).data;
+      const base = savedLayout(rows);
+      const key = [...identity, "preferences"];
+      while (layouts.pending) {
+        const patch = layouts.pending;
+        const data = { ...base, ...patch };
+        try {
+          await api.post("preferences", { kind: "preferences", data });
+          const state = qc.getQueryState(key);
+          if (state?.fetchStatus === "idle") {
+            qc.setQueryData<Preference[]>(
+              key,
+              (list) =>
+                list && [
+                  { kind: "preferences", data, owner: userId, key: "ui", shared: false },
+                  ...list.filter((row) => row.kind !== "preferences"),
+                ],
+            );
+          } else if (state && layouts.pending === patch) {
+            await preferences.refetch({ throwOnError: true });
+          }
+        } catch (error) {
+          // A newer patch includes all previous unsaved edits. Let it retry.
+          if (layouts.pending === patch) throw error;
+        }
+        if (layouts.pending === patch) break;
+      }
     } finally {
+      layouts.pending = undefined;
+      layouts.saving = undefined;
       override(null);
     }
+  };
+  const changeLayout = (changes: Partial<Layout>) => {
+    layouts.pending = { ...layouts.pending, ...changes };
+    override(layouts.pending);
+    layouts.saving ??= flushLayout();
+    return layouts.saving;
   };
   const toggle = useCallback(
     (row: Target) =>
@@ -156,8 +209,9 @@ export function useQueue(desk: Desk, account: Account) {
     enabled,
     preferences,
     views,
+    activeView: activeView && views.find((v) => v.key === activeView.key && v.owner === activeView.owner),
     save,
-    layout: layout ?? (saved?.kind === "preferences" ? saved.data : defaultLayout),
+    layout: layout ? { ...original, ...layout } : original,
     changeLayout,
     selection: selected,
     toggle,

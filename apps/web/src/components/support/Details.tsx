@@ -1,4 +1,4 @@
-import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk";
+import { type OpenCase, type ReviewControl, useCaseRead } from "@agenteschat/client/lib/support-desk";
 import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
 import {
   type Contact,
@@ -11,7 +11,7 @@ import {
   tasks,
 } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
-import { Avatar, Button, Disclosure } from "@agenteschat/ui";
+import { Avatar, Button, Disclosure, Select } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -22,6 +22,8 @@ import {
   External,
   Line,
   Modal,
+  named,
+  OrderRow,
   options,
   Stack,
   useAction,
@@ -61,6 +63,7 @@ type Section = (typeof parts)[number];
 type Props = {
   item: OpenCase;
   details: Details;
+  triage?: ReviewControl;
   open: (v: Target) => void;
   task?: Task;
   changeTask: (t: Task) => void;
@@ -70,6 +73,50 @@ type Props = {
   escalate: () => void;
   articles: () => void;
 };
+
+/** Only selecting a different destination opens the existing review. Until
+ * confirmation the two fields keep showing the provider's actual values. */
+function Assignment({ item, details: d, triage }: Pick<Props, "item" | "details" | "triage">) {
+  const { l } = useLabels();
+  const { account } = item.queue;
+  const { run, busy, error } = useAction();
+  const field = (type: "admin" | "team") => {
+    const person = type === "admin";
+    const choices = named(person ? account.admins : account.teams);
+    const current = person ? d.admin : d.team.startsWith("team:") ? d.team.slice(5) : null;
+    const label =
+      current && current !== "0" ? (choices.find((o) => o.value === current)?.label ?? l("unknown")) : l("unassigned");
+    if (person) choices.unshift({ value: "0", label: l("unassigned") });
+    return (
+      <div className="sd-assignment-line">
+        <span>{l(person ? "assignee" : "teamInbox")}</span>
+        {triage && choices.length ? (
+          <Select
+            size="sm"
+            aria-label={l(person ? "changeAssignee" : "changeTeam")}
+            disabled={busy || triage.busy}
+            options={choices}
+            placeholder={label}
+            value={current || (person ? "0" : "")}
+            onValueChange={(id) => {
+              if (id && id !== current) void run(() => triage.prepare([item.query], { kind: "assign", type, id }));
+            }}
+          />
+        ) : (
+          <strong>{label}</strong>
+        )}
+      </div>
+    );
+  };
+  return (
+    <div className="sd-assignment">
+      {field("admin")}
+      {field("team")}
+      <Alert value={error} />
+    </div>
+  );
+}
+
 export function CaseDetails(props: Props) {
   const { item, details: d, task, open, escalate, articles } = props;
   const { l, show, time } = useLabels();
@@ -84,18 +131,20 @@ export function CaseDetails(props: Props) {
     key === "panels"
       ? account.policy?.grants.includes("panels") && account.panels.length > 0
       : key !== "contact" || account.policy?.grants.includes("contacts");
-  const move = (row: Section, by: number) => {
-    const pos = order.indexOf(row);
-    const sections = order.slice();
-    sections.splice(pos, 1);
-    sections.splice(pos + by, 0, row);
-    void run(() => q.changeLayout({ ...layout, sections }));
+  const available = order.filter(enabled);
+  const label = (key: Section) => l(key === "details" ? "conversationAttributes" : key);
+  const move = (index: number, by: number) => {
+    const row = available[index],
+      neighbour = available[index + by];
+    if (!row || !neighbour) return;
+    const sections = order.map((key) => (key === row ? neighbour : key === neighbour ? row : key));
+    void run(() => q.changeLayout({ sections, sectionsEdited: true }));
   };
   if (task) return <Assistant key={task + ":" + props.translated} {...props} task={task} />;
   return (
     <div className="sd-inspector">
+      {d.kind === "conversation" && <Assignment item={item} details={d} triage={props.triage} />}
       <div className="sd-panel-links">
-        <External url={d.url}>{l("openExternal")}</External>
         <Button
           size="sm"
           variant="ghost"
@@ -117,39 +166,30 @@ export function CaseDetails(props: Props) {
         />
       </div>
       {edit &&
-        order.map((k, i) =>
-          enabled(k) ? (
-            <div key={k}>
-              <Check
-                title={l(k)}
-                checked={!layout.hidden.includes(k)}
-                disabled={busy}
-                change={(on) =>
-                  void run(() =>
-                    q.changeLayout({
-                      ...layout,
-                      hidden: on ? layout.hidden.filter((v) => v !== k) : [...layout.hidden, k],
-                    }),
-                  )
-                }
-              />
-              <Bar>
-                <Button disabled={busy || !i} onClick={() => move(k, -1)} size="sm">
-                  {l("moveUp")}
-                </Button>
-                <Button disabled={busy || i === order.length - 1} onClick={() => move(k, 1)} size="sm">
-                  {l("moveDown")}
-                </Button>
-              </Bar>
-            </div>
-          ) : null,
-        )}
+        available.map((k, i) => (
+          <OrderRow
+            key={k}
+            index={i}
+            count={available.length}
+            move={(step) => move(i, step)}
+            title={label(k)}
+            checked={!layout.hidden.includes(k)}
+            disabled={busy}
+            change={(on) =>
+              void run(() =>
+                q.changeLayout({
+                  hidden: on ? layout.hidden.filter((v) => v !== k) : [...layout.hidden, k],
+                }),
+              )
+            }
+          />
+        ))}
       <Alert value={error} />
-      {order
-        .filter((k) => enabled(k) && !layout.hidden.includes(k))
+      {available
+        .filter((k) => !layout.hidden.includes(k))
         .map((k) => (
           <section className="sd-block" key={k}>
-            <Disclosure summary={l(k)} defaultOpen={k === "details" || k === "contact" || k === "panels"}>
+            <Disclosure summary={label(k)} defaultOpen={k === "details" || k === "contact" || k === "panels"}>
               <div className="sd-inspect-detail">
                 {k === "details" && (
                   <>

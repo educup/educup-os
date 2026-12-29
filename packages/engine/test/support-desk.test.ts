@@ -27,9 +27,14 @@ test("a disabled installation imports only after review, checkpoints both kinds 
     expect((await searchQueue(deps, actor, {})).items.map((i) => i.externalId)).toEqual(["101"]);
     await sync();
     await sync();
-    expect((await listAccounts(deps, me)).items[0]?.complete).toBe(true);
+    expect((await listAccounts(deps, me)).items[0]).toMatchObject({ complete: true, sharedAdminId: "5" });
+    expect((await listAccounts(deps, second)).items[0]).not.toHaveProperty("sharedAdminId");
     const first = await searchQueue(deps, actor, { state: "all", limit: 2 });
     expect(first.counts).toMatchObject({ all: 3, tickets: 3 });
+    const bySender = await searchQueue(deps, actor, { state: "all", admin: "5" });
+    expect(bySender.items.length).toBeGreaterThan(0);
+    expect(first.counts?.sharedInbox).toBe(bySender.items.length);
+    expect((await searchQueue(deps, second, { state: "all" })).counts).not.toHaveProperty("sharedInbox");
     expect((await searchQueue(deps, actor, { state: "all", query: "no match anywhere" })).counts).toEqual(first.counts);
     expect((await searchQueue(deps, actor, { state: "all", cursor: first.next })).counts).toBeUndefined();
     expect(first.items.map((i) => i.externalId)).toEqual(["104", "103"]);
@@ -133,13 +138,56 @@ test("three audiences never share drafts, history, receipts or outgoing content"
       updateWork(deps, t, { ...chat, id: crypto.randomUUID(), mentions: [outsider.userId] }),
     ).rejects.toThrow();
     expect((await localWork(deps, other)).chat).toHaveLength(1);
-    expect((await searchQueue(deps, second, { view: "mentions" })).items).toHaveLength(1);
+    await updateWork(deps, t, { ...chat, id: crypto.randomUUID() });
+    await updateWork(deps, t, { kind: "favorite", active: true });
+    const mentions = await searchQueue(deps, second, { view: "mentions" });
+    expect(mentions.items).toHaveLength(1);
+    expect(mentions.counts).toMatchObject({ mentions: 1, favorites: 0, created: 0 });
+    const favorites = await searchQueue(deps, actor, { view: "favorites" });
+    expect(favorites.items).toHaveLength(1);
+    expect(favorites.counts).toMatchObject({ mentions: 0, favorites: 1, created: 0 });
     await savePreference(deps, actor, {
       kind: "view",
       key: crypto.randomUUID(),
       shared: true,
       data: { name: "Team", filters: { view: "priority" }, favorite: true },
     });
+    const layout = {
+      nav: true,
+      details: true,
+      columns: [248, 330, 320],
+      hidden: [],
+      sections: ["links", "details"],
+      sectionsEdited: true,
+      table: true,
+      shortcuts: { nextConversation: "G", snooze: "" },
+      sidebar: { order: ["mentions", "all"], hidden: ["viewGroup"], folders: [{ name: "Personal", views: [] }] },
+    };
+    await savePreference(deps, actor, { kind: "preferences", data: layout });
+    expect((await preferenceList(deps, actor)).find((r) => r.kind === "preferences")).toMatchObject({
+      data: layout,
+      shared: false,
+    });
+    for (const shortcuts of [{ note: "Enter" }, { note: "Q", reply: "Q" }, { send: "S" }]) {
+      await expect(
+        savePreference(deps, actor, { kind: "preferences", data: { ...layout, shortcuts } }),
+      ).rejects.toThrow();
+    }
+    await expect(
+      savePreference(deps, actor, {
+        kind: "preferences",
+        data: { ...layout, sidebar: { ...layout.sidebar, hidden: ["unknown"] } },
+      }),
+    ).rejects.toThrow();
+    await expect(
+      savePreference(deps, actor, {
+        kind: "preferences",
+        data: {
+          ...layout,
+          sidebar: { ...layout.sidebar, folders: Array(13).fill({ name: "Out of range", views: [] }) },
+        },
+      }),
+    ).rejects.toThrow();
     expect(await preferenceList(deps, second)).toHaveLength(1);
     expect(remote.writes).toHaveLength(0);
     const input = {

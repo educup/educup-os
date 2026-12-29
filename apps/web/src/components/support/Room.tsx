@@ -11,8 +11,21 @@ import {
   type Target,
   type Task,
 } from "@agenteschat/client/lib/support-types";
-import { Avatar, Button, CloseButton, Field, Icon, Input, Textarea, useDelayed } from "@agenteschat/ui";
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Avatar,
+  Button,
+  CloseButton,
+  Disclosure,
+  Field,
+  Icon,
+  Input,
+  MenuCheckboxItem,
+  MenuItem,
+  MoreMenu,
+  Textarea,
+  useDelayed,
+} from "@agenteschat/ui";
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LoadingConversation, LoadingLine, LoadingList } from "@/components/Loading";
 import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
@@ -21,18 +34,8 @@ import { Alert, Bar, External, identified, Line, Modal, Options, Stack, useActio
 import { CaseDetails, Inspector } from "./Details";
 import { OperationReview } from "./Review";
 
-const shortcuts = [
-  ["reply", "R"],
-  ["note", "N"],
-  ["macros", "#"],
-  ["assistant", "Ctrl /"],
-  ["draft", "Ctrl J"],
-  ["search", "Ctrl P"],
-  ["close", "Ctrl Shift Y"],
-  ["snooze", "Z"],
-  ["commands", "Ctrl Shift K"],
-  ["help", "?"],
-] as const;
+import { binding, commandFor, shortcuts } from "./shortcuts";
+
 type Command = (typeof shortcuts)[number][0];
 type DialogName = "actions" | "snooze" | "macros" | "articles" | "help" | "links";
 type Props = {
@@ -143,11 +146,31 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const entry = useRef<HTMLTextAreaElement>(null);
   const [expanded, expand] = useState(false);
   const timeline = useRef<HTMLElement>(null);
+  const stream = useRef<HTMLDivElement>(null);
   const readyView = d ? (mode === "chat" ? "chat" : "history") : undefined;
-  useEffect(() => {
-    if (!readyView) return;
-    const node = timeline.current;
-    if (node) node.scrollTop = node.scrollHeight;
+  useLayoutEffect(() => {
+    const viewport = timeline.current;
+    const messages = stream.current;
+    if (!readyView || !viewport || !messages) return;
+    // Rewrapping messages and measuring newly visible rows change the end of
+    // the scroll range. Follow it only if the operator was already there.
+    let atEnd = true;
+    const track = () => {
+      atEnd = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= 2;
+    };
+    const follow = () => {
+      if (atEnd) viewport.scrollTop = viewport.scrollHeight;
+    };
+    follow();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(follow);
+    observer.observe(viewport);
+    observer.observe(messages);
+    viewport.addEventListener("scroll", track, { passive: true });
+    return () => {
+      viewport.removeEventListener("scroll", track);
+      observer.disconnect();
+    };
   }, [readyView]);
   const jumpToEnd = () => {
     const node = timeline.current;
@@ -162,7 +185,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     entry.current?.focus();
   };
   const showDetails = useCallback(() => {
-    if (!details) void run(() => q.changeLayout({ ...q.layout, details: true }));
+    if (!details) void run(() => q.changeLayout({ details: true }));
     jump("details");
   }, [details, jump, q, run]);
   const translatePart = useCallback(
@@ -229,7 +252,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
         text ||
         review.batch ||
         review.busy ||
-        document.querySelector('.ac-dialog__scrim, [aria-modal="true"]')
+        document.querySelector('.ac-dialog__scrim, [aria-modal="true"], [role=menu], [role=listbox]')
       )
         return;
       const shortcut = e.metaKey || e.ctrlKey;
@@ -245,18 +268,8 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
         (e.target.closest("input, textarea, select, [role=textbox], [role=combobox]") || e.target.isContentEditable)
       )
         return;
-      const key = e.key.toLowerCase();
-      const action: Command | undefined =
-        e.metaKey || e.ctrlKey
-          ? e.shiftKey
-            ? key === "y"
-              ? "close"
-              : key === "k"
-                ? "commands"
-                : undefined
-            : ({ "/": "assistant", j: "draft", p: "search" } as const)[key as "j"]
-          : ({ r: "reply", n: "note", "#": "macros", z: "snooze", "?": "help" } as const)[key as "r"];
-      if (!action) return;
+      const action = commandFor(e, q.layout.shortcuts);
+      if (!action || action === "previousConversation" || action === "nextConversation") return;
       e.preventDefault();
       e.stopPropagation();
       resolve(action);
@@ -309,15 +322,45 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
         <header className="sd-tools sd-room-head">
           <div className="sd-room-title">
             <RoomIdentity data={d} customer={customer} back={() => open()} />
-            <Button
-              size="sm"
-              variant="ghost"
-              icon="sliders"
-              iconOnly
-              title={l("actions")}
-              aria-label={l("actions")}
-              onClick={() => display("actions")}
-            />
+            <MoreMenu label={l("actions")}>
+              <MenuItem icon="sliders" onSelect={() => display("actions")}>
+                {l("actions")}
+              </MenuItem>
+              {account.policy?.grants.includes("share") && (
+                <MenuItem icon="link" onSelect={() => display("links")}>
+                  {l("escalate")}
+                </MenuItem>
+              )}
+              <MenuItem icon="book" onSelect={() => display("articles")}>
+                {l("articles")}
+              </MenuItem>
+              <MenuCheckboxItem
+                checked={q.layout.events !== false}
+                disabled={busy}
+                onCheckedChange={(events) => void run(() => q.changeLayout({ events }))}
+              >
+                {l("showEvents")}
+              </MenuCheckboxItem>
+              <MenuCheckboxItem
+                checked={!!q.layout.collapseBots}
+                disabled={busy}
+                onCheckedChange={(collapseBots) => void run(() => q.changeLayout({ collapseBots }))}
+              >
+                {l("collapseBots")}
+              </MenuCheckboxItem>
+              <MenuItem onSelect={() => display("help")}>{l("help")}</MenuItem>
+            </MoreMenu>
+            {canTriage && d.state === "open" && (
+              <Button
+                size="sm"
+                icon="clock"
+                iconOnly
+                title={l("snooze")}
+                aria-label={l("snooze")}
+                variant="ghost"
+                onClick={() => display("snooze")}
+              />
+            )}
             {canTriage && (
               <Button
                 size="sm"
@@ -337,6 +380,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               variant="ghost"
               iconOnly
               icon="sidebar"
+              className="sd-open-details"
               title={l("details")}
               aria-label={l("details")}
               onClick={() => {
@@ -381,17 +425,6 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                   })
                 }
               />
-              {canTriage && d.state === "open" && (
-                <Button
-                  size="sm"
-                  icon="clock"
-                  iconOnly
-                  title={l("snooze")}
-                  aria-label={l("snooze")}
-                  variant="ghost"
-                  onClick={() => display("snooze")}
-                />
-              )}
               {account.assistant && (
                 <Button
                   size="sm"
@@ -431,31 +464,53 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           aria-busy={mode === "chat" ? item.work.isFetching : history.isFetching}
           data-chat={mode === "chat"}
         >
-          {mode !== "chat" && d.ticket && (
-            <div className="sd-card">
-              <strong>
-                {d.ticket.category} · {d.ticket.number}
-              </strong>
-              <span>
-                {d.ticket.type} · {d.ticket.state}
-              </span>
-            </div>
-          )}
-          {mode === "chat" ? (
-            <Discussion item={item} composer={composer} />
-          ) : (
-            <>
-              {item.parts.map((p) => (
-                <Message key={p.id} part={p} translate={account.assistant ? translatePart : undefined} />
-              ))}
-              {history.hasNextPage && (
-                <Button onClick={() => void history.fetchNextPage()} loading={history.isFetchingNextPage}>
-                  {l("more")}
-                </Button>
-              )}
-              {!item.parts.length && <p>{l("empty")}</p>}
-            </>
-          )}
+          <div className="sd-stream" ref={stream}>
+            {mode !== "chat" && d.ticket && (
+              <div className="sd-card">
+                <strong>
+                  {d.ticket.category} · {d.ticket.number}
+                </strong>
+                <span>
+                  {d.ticket.type} · {d.ticket.state}
+                </span>
+              </div>
+            )}
+            {mode === "chat" ? (
+              <Discussion item={item} composer={composer} />
+            ) : (
+              <>
+                {item.parts.map((p) => {
+                  // Never hide customer content, authored replies, notes or redactions with an event.
+                  if (
+                    q.layout.events === false &&
+                    !p.redacted &&
+                    !p.body &&
+                    !p.attachments.length &&
+                    !["note", "comment", "source", "reply", "message"].includes(p.type)
+                  )
+                    return null;
+                  const message = (
+                    <div key={p.id} className="sd-message-row">
+                      <Message part={p} translate={account.assistant ? translatePart : undefined} />
+                    </div>
+                  );
+                  return q.layout.collapseBots && p.role === "bot" && !p.redacted && p.type !== "note" ? (
+                    <Disclosure key={p.id} summary={l("botMessage") + " · " + time(p.at)}>
+                      {message}
+                    </Disclosure>
+                  ) : (
+                    message
+                  );
+                })}
+                {history.hasNextPage && (
+                  <Button onClick={() => void history.fetchNextPage()} loading={history.isFetchingNextPage}>
+                    {l("more")}
+                  </Button>
+                )}
+                {!item.parts.length && <p>{l("empty")}</p>}
+              </>
+            )}
+          </div>
         </section>
         <div data-audience={mode} className="sd-composer">
           <div className="sd-modes">
@@ -613,18 +668,25 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                 variant={tab === "assistant" ? "well" : "ghost"}
                 icon="sparkle"
                 aria-pressed={tab === "assistant"}
+                aria-label={l("assistant")}
+                title={l("assistant")}
                 onClick={() => choose("assistant")}
               >
-                {l("assistant")}
+                <span className="sd-assistant-label">{l("assistant")}</span>
               </Button>
             )}
+            <span className="sd-open-external">
+              <External url={d.url}>
+                <Icon name="external" size={16} />
+                <span className="ac-visually-hidden">{l("openExternal")}</span>
+              </External>
+            </span>
             <CloseButton
               label={l("back")}
               onClick={(event) => {
                 const room = event.currentTarget.closest(".sd-desk")?.querySelector(".sd-room");
                 jump("case");
-                if (details && room?.getClientRects().length)
-                  void run(() => q.changeLayout({ ...q.layout, details: false }));
+                if (details && room?.getClientRects().length) void run(() => q.changeLayout({ details: false }));
               }}
             />
           </div>
@@ -632,6 +694,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             <CaseDetails
               item={item}
               details={d}
+              triage={canTriage ? review : undefined}
               open={open}
               task={tab === "assistant" ? task : undefined}
               changeTask={setTask}
@@ -649,11 +712,16 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           <Line label={l("commands")} value={command} change={filter} type="search" />
           {shortcuts
             .filter(([k]) => l(k).toLowerCase().includes(command.trim().toLowerCase()))
-            .map(([k, key]) => (
-              <Button variant="ghost" key={k} onClick={() => resolve(k)}>
-                {l(k)} · {key}
-              </Button>
-            ))}
+            .map((entry) => {
+              const [k] = entry;
+              const key = binding(entry, q.layout.shortcuts);
+              return (
+                <Button variant="ghost" key={k} onClick={() => resolve(k)}>
+                  {l(k)}
+                  {key && <kbd>{key}</kbd>}
+                </Button>
+              );
+            })}
         </Modal>
       )}
       {(dialog === "actions" || dialog === "snooze") && (

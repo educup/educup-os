@@ -16,10 +16,13 @@ import {
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { usePageTitle } from "@/lib/page-title";
-import { Alert, Bar, Modal, named, Stack, useAction, useLabels } from "./common";
-import { Cases, Navigation, Performance } from "./Queue";
+import { Alert, Bar, Modal, named, Stack, useLabels } from "./common";
+import { Navigation } from "./Navigation";
+import { PanelGrip } from "./PanelGrip";
+import { Cases, Performance } from "./Queue";
 import { OperationReview } from "./Review";
 import { CaseRoom, LoadingRoom } from "./Room";
+import { commandFor } from "./shortcuts";
 import "./support.css";
 
 const Settings = lazy(() => import("./Settings"));
@@ -153,7 +156,7 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
     },
     [account.connectionId, go],
   );
-  const { run, error } = useAction();
+  const [error, setError] = useState("");
   const reload = useRef<AbortController | null>(null);
   useEffect(() => {
     if (!search.case) return;
@@ -205,10 +208,9 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
   }, [search.case, current, q.api, message]);
   const bulk = useReview(q.api, JSON.stringify([q.selection, q.failed]));
   const { layout } = q;
-  const adjust = (index: number, px: number) => {
-    const columns = layout.columns.slice();
-    columns[index] = Math.max(160, Math.min(540, Math.round(px)));
-    void run(() => q.changeLayout({ ...layout, columns }));
+  const adjust = (columns: number[]) => {
+    setError("");
+    void q.changeLayout({ columns }).catch((e) => setError(message(e)));
   };
   const style = {
     "--sd-nav": layout.columns[0] + "px",
@@ -220,6 +222,7 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
     find((v) => v + 1);
   };
   const destination = shown || !search.case ? "list" : focus;
+  const tabular = !!layout.table && !search.case && !warning;
   const first = q.rows[0];
   useEffect(() => {
     const navigate = (e: KeyboardEvent) => {
@@ -228,7 +231,6 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
         e.isComposing ||
         e.repeat ||
         e.altKey ||
-        e.shiftKey ||
         dialog ||
         bulk.busy ||
         bulk.batch ||
@@ -241,17 +243,16 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
           e.target.isContentEditable)
       )
         return;
-      const key = e.key.toLowerCase();
-      if (e.ctrlKey || e.metaKey) {
-        if (key === "p") {
-          e.preventDefault();
-          searchInput();
-        }
+      const action = commandFor(e, layout.shortcuts);
+      if (action === "search") {
+        e.preventDefault();
+        searchInput();
         return;
       }
-      if (key !== "j" && key !== "k") return;
+      if (action !== "nextConversation" && action !== "previousConversation") return;
+      const step = action === "nextConversation" ? 1 : -1;
       const i = q.rows.findIndex((v) => v.externalId === search.case);
-      const next = q.rows[i === -1 ? (key === "j" ? 0 : q.rows.length - 1) : i + (key === "j" ? 1 : -1)];
+      const next = q.rows[i === -1 ? (step > 0 ? 0 : q.rows.length - 1) : i + step];
       if (!next) return;
       e.preventDefault();
       display(false);
@@ -265,20 +266,26 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
       <div className="sd-desk" data-focus={destination} data-nav={layout.nav} data-side={layout.details} style={style}>
         {layout.nav && (
           <nav className="sd-nav" aria-label={l("inboxes")}>
-            <Navigation queue={q} report={() => show("report")} />
-            <Resize width={layout.columns[0] ?? 190} onChange={(v) => adjust(0, v)} />
+            <Navigation queue={q} report={() => show("report")} search={searchInput} />
+            <PanelGrip index={0} columns={layout.columns} change={adjust} />
           </nav>
         )}
-        <div className="sd-inbox" data-welcome={!search.case && !warning}>
+        <div className="sd-inbox" data-table={tabular}>
           <Cases
             queue={q}
+            table={tabular}
+            switchView={(next) => {
+              setError("");
+              void q.changeLayout({ table: next }).catch((e) => setError(message(e)));
+              if (next && search.case) open();
+            }}
             selected={search.case}
             searchFocus={searchFocus}
             open={open}
             menu={() => show("inboxes")}
             bulk={bulk}
           />
-          <Resize width={layout.columns[1] ?? 320} onChange={(v) => adjust(1, v)} />
+          {!tabular && <PanelGrip index={1} columns={layout.columns} change={adjust} />}
         </div>
         {current && search.case && !warning ? (
           <CaseRoom
@@ -296,11 +303,11 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
               display(false);
               setFocus(next);
             }}
-            resize={<Resize width={layout.columns[2] ?? 320} end onChange={(v) => adjust(2, v)} />}
+            resize={<PanelGrip index={2} columns={layout.columns} change={adjust} />}
           />
         ) : search.case && !warning ? (
           <LoadingRoom details={layout.details} back={() => open()} row={row} />
-        ) : (
+        ) : tabular ? null : (
           <div className="sd-empty sd-room">
             <Alert value={warning} />
             {warning ? (
@@ -341,6 +348,7 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
         <Modal title={l("inboxes")} close={() => show(undefined)} small>
           <Navigation
             queue={q}
+            search={searchInput}
             report={() => show("report")}
             done={() => {
               show(undefined);
@@ -356,37 +364,5 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
       )}
       {!q.failed && <OperationReview control={bulk} finished={() => void q.query.refetch()} />}
     </>
-  );
-}
-function Resize({ width, onChange, end = false }: { width: number; onChange: (v: number) => void; end?: boolean }) {
-  const start = useRef<number | undefined>(undefined);
-  const { l } = useLabels();
-  return (
-    <div className={end ? "sd-handle sd-end" : "sd-handle"}>
-      <Button
-        variant="bare"
-        aria-label={l("resize")}
-        title={l("resize")}
-        onPointerDown={(e) => {
-          e.currentTarget.setPointerCapture(e.pointerId);
-          start.current = e.clientX;
-        }}
-        onPointerUp={(e) => {
-          if (start.current !== undefined) onChange(width + (end ? -1 : 1) * (e.clientX - start.current));
-          start.current = undefined;
-        }}
-        onPointerCancel={() => {
-          start.current = undefined;
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-            e.preventDefault();
-            onChange(width + (e.key === "ArrowLeft" ? -20 : 20) * (end ? -1 : 1));
-          }
-        }}
-      >
-        <Icon name="grip" size={14} />
-      </Button>
-    </div>
   );
 }

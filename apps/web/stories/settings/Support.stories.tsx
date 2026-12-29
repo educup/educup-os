@@ -1,4 +1,6 @@
 import type { ApiClient } from "@agenteschat/client";
+import { supportText } from "@agenteschat/client/lib/support-words";
+import { resolveLocale } from "@agenteschat/i18n/locale";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, waitFor, within } from "storybook/test";
 import { caseId, inboxId, sampleSupport } from "../../test/fakes/support";
@@ -6,7 +8,19 @@ import { ORG_ID, screen } from "../app";
 
 const meta = {
   title: "Web/Support/Inbox",
-  parameters: { covers: { route: "/org/$orgId/support", files: ["components/support/common.tsx"] } },
+  parameters: {
+    covers: {
+      route: "/org/$orgId/support",
+      files: [
+        "components/support/common.tsx",
+        "components/support/Navigation.tsx",
+        "components/support/Room.tsx",
+        "components/support/Details.tsx",
+        "components/support/ShortcutSettings.tsx",
+        "components/support/Queue.tsx",
+      ],
+    },
+  },
 } satisfies Meta;
 export default meta;
 const desk = "/org/" + ORG_ID + "/support";
@@ -93,6 +107,82 @@ export const Inbox: StoryObj = screen(desk, {
     });
   },
 });
+export const Table: StoryObj = screen(desk, {
+  state,
+  prepare: teamInbox,
+  async play({ canvasElement, globals }) {
+    const canvas = within(canvasElement);
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    await userEvent.click(await canvas.findByRole("radio", { name: l("tableView") }));
+    await canvas.findByRole("table", { name: l("queue") });
+  },
+});
+export const Search: StoryObj = screen(desk, {
+  state,
+  prepare: teamInbox,
+  async play({ canvasElement, globals }) {
+    const canvas = within(canvasElement);
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    await userEvent.click(await canvas.findByRole("button", { name: l("search"), expanded: false }));
+    await canvas.findByRole("searchbox");
+  },
+});
+function openQueueMenu(menu: "state" | "order"): NonNullable<StoryObj["play"]> {
+  return async ({ canvasElement, globals }) => {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const trigger = await within(canvasElement).findByRole("button", {
+      name: (value) => value.startsWith(l(menu) + " · "),
+    });
+    await userEvent.click(trigger);
+    await within(document.body).findAllByRole("menuitemradio");
+  };
+}
+export const StatusFilter: StoryObj = screen(desk, { state, prepare: teamInbox, play: openQueueMenu("state") });
+export const ConversationOrder: StoryObj = screen(desk, { state, prepare: teamInbox, play: openQueueMenu("order") });
+
+function manage(action: "editSidebar" | "changeShortcuts" | "help" | "manageSidebar"): NonNullable<StoryObj["play"]> {
+  return async ({ canvasElement, globals }) => {
+    const page = within(document.body);
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const title = await waitFor(() => {
+      const toggle = canvasElement.querySelector<HTMLButtonElement>(".sd-queue-title");
+      if (!toggle) throw Error("Missing inbox switcher");
+      return toggle;
+    });
+    if (!canvasElement.querySelector(".sd-nav")?.getClientRects().length) await userEvent.click(title);
+    await userEvent.click(await page.findByRole("button", { name: l("manageSidebar") }));
+    if (action === "manageSidebar") {
+      await page.findByRole("menuitem", { name: l("editSidebar") });
+      return;
+    }
+    await userEvent.click(await page.findByRole("menuitem", { name: l(action) }));
+    await page.findByRole("dialog", { name: l(action) });
+  };
+}
+export const ManageSidebar: StoryObj = screen(desk, { state, prepare: teamInbox, play: manage("manageSidebar") });
+export const Shortcuts: StoryObj = screen(desk, { state, prepare: teamInbox, play: manage("help") });
+export const ChangeShortcuts: StoryObj = screen(desk, { state, prepare: teamInbox, play: manage("changeShortcuts") });
+export const Sidebar: StoryObj = screen(desk, {
+  state,
+  prepare(api) {
+    const fake = teamInbox(api);
+    fake.account.shared = true;
+    fake.account.sharedAdminId = "6";
+    if (fake.account.policy) fake.account.policy.providerAdminId = null;
+    fake.preferences.push({
+      owner: "teammate",
+      key: "synthetic",
+      kind: "view",
+      shared: true,
+      data: {
+        name: "Billing",
+        favorite: true,
+        filters: { view: "all", state: "open", ascending: false, sort: "start", channel: "email" },
+      },
+    });
+  },
+  play: manage("editSidebar"),
+});
 const selected = desk + "?account=" + inboxId + "&case=" + caseId;
 export const Conversation: StoryObj = screen(selected, {
   state,
@@ -120,6 +210,32 @@ export const Conversation: StoryObj = screen(selected, {
       if (!note || !composer || Math.abs(note.left - composer.left) > 1)
         throw Error("The internal note and composer must share a gutter");
     });
+  },
+});
+export const DetailsLayout: StoryObj = screen(selected, {
+  state,
+  prepare: teamInbox,
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const page = within(canvasElement);
+    await waitFor(() => {
+      if (!canvasElement.querySelector(".sd-open-details")) throw Error("Missing details control");
+    });
+    if (!canvasElement.querySelector(".sd-side")?.getClientRects().length) {
+      await userEvent.click(await page.findByRole("button", { name: l("details") }));
+    }
+    await userEvent.click(await page.findByRole("button", { name: l("layout") }));
+    await page.findByRole("checkbox", { name: l("conversationAttributes") });
+  },
+});
+export const ConversationOptions: StoryObj = screen(selected, {
+  state,
+  prepare: teamInbox,
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const page = within(document.body);
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: l("actions") }));
+    await page.findByRole("menuitemcheckbox", { name: l("showEvents") });
   },
 });
 export const ReadOnly: StoryObj = screen(selected, {
