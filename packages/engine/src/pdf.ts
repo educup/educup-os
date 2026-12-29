@@ -487,7 +487,7 @@ export type PdfPictures = ReadonlyMap<string, { image: PdfImage; width?: number 
 /** Renders Markdown (and an optional title) as a PDF document. */
 export function markdownToPdf(
   markdown: string,
-  options: { title?: string; fonts?: "brand" | "standard"; images?: PdfPictures } = {},
+  options: { title?: string; fonts?: "brand" | "standard"; plain?: boolean; images?: PdfPictures } = {},
 ): Uint8Array {
   active = options.fonts === "standard" ? null : brandFonts();
   usedGlyphs = { F1: new Map(), F2: new Map(), F3: new Map() };
@@ -498,73 +498,81 @@ export function markdownToPdf(
   }
 }
 
-function renderPdf(markdown: string, options: { title?: string; images?: PdfPictures }): Uint8Array {
+function renderPdf(markdown: string, options: { title?: string; plain?: boolean; images?: PdfPictures }): Uint8Array {
   const c = new Canvas();
   if (options.title) c.paragraph([{ text: options.title, font: "F2" }], { size: 22, leading: 28 });
   if (options.title) c.y -= 10;
-  for (const block of parseMarkdown(markdown)) {
-    switch (block.type) {
-      case "heading": {
-        const size = block.level === 1 ? 18 : block.level === 2 ? 15 : 12.5;
-        c.y -= block.level === 1 ? 10 : 8;
-        c.paragraph(inlineRuns(block.text, "F2"), { size, leading: size * 1.35 });
-        c.y -= 4;
-        break;
-      }
-      case "paragraph": {
-        const picture = PICTURE.exec(block.text);
-        const got = picture ? options.images?.get(picture[2] ?? "") : undefined;
-        if (got) {
-          // A pixel is 0.75 pt (96 dpi), as a browser shows it.
-          const natural = 0.75 * (got.image.turn === 90 || got.image.turn === 270 ? got.image.height : got.image.width);
-          c.picture(picture?.[2] ?? "", got.image, got.width ? got.width * CONTENT_WIDTH : natural);
-        } else if (picture) {
-          const alt = unescapeMarkdown(picture[1] ?? "");
-          if (alt) c.paragraph([{ text: alt, font: "F4" }], { size: 11, leading: 15.5 });
-        } else c.paragraph(inlineRuns(block.text), { size: 11, leading: 15.5 });
-        c.y -= 7;
-        break;
-      }
-      case "quote":
-        c.paragraph(inlineRuns(block.text, "F4"), { size: 11, leading: 15.5, indent: 16 });
-        c.y -= 7;
-        break;
-      case "list":
-        block.items.forEach((item, n) => {
-          const before = block.ordered ? `${n + 1}.` : "•";
-          c.paragraph(inlineRuns(item), { size: 11, leading: 15.5, indent: 18, before });
-          c.y -= 2;
-        });
-        c.y -= 5;
-        break;
-      case "code": {
-        const size = 9.5;
-        const leading = 12.5;
-        // Monospace: split long lines by character count, keeping every space.
-        const perLine = Math.floor((CONTENT_WIDTH - 16) / ((charWidth("M", "F3") * size) / 1000));
-        for (const raw of block.lines.length > 0 ? block.lines : [""]) {
-          const text = raw.replace(/\t/g, "  ");
-          for (let at = 0; at === 0 || at < text.length; at += perLine) {
-            c.ensure(leading);
-            c.rect(PAGE.margin, c.y - leading, CONTENT_WIDTH, leading, 0.95, true);
-            c.y -= leading;
-            c.text([{ text: text.slice(at, at + perLine), font: "F3" }], PAGE.margin + 8, c.y + 3, size);
-          }
-        }
-        c.y -= 9;
-        break;
-      }
-      case "table":
-        drawTable(c, block.rows);
-        break;
-      case "rule":
-        c.ensure(12);
-        c.y -= 6;
-        c.line(PAGE.margin, c.y, PAGE.margin + CONTENT_WIDTH, c.y, 0.7);
-        c.y -= 8;
-        break;
+  if (options.plain) {
+    // Transcript content is literal. Never interpret a customer's text as a link, image or heading.
+    for (const text of markdown.split(/\r?\n/)) {
+      if (text) c.paragraph([{ text, font: "F1" }], { size: 11, leading: 15.5 });
+      else c.y -= 8;
     }
-  }
+  } else
+    for (const block of parseMarkdown(markdown)) {
+      switch (block.type) {
+        case "heading": {
+          const size = block.level === 1 ? 18 : block.level === 2 ? 15 : 12.5;
+          c.y -= block.level === 1 ? 10 : 8;
+          c.paragraph(inlineRuns(block.text, "F2"), { size, leading: size * 1.35 });
+          c.y -= 4;
+          break;
+        }
+        case "paragraph": {
+          const picture = PICTURE.exec(block.text);
+          const got = picture ? options.images?.get(picture[2] ?? "") : undefined;
+          if (got) {
+            // A pixel is 0.75 pt (96 dpi), as a browser shows it.
+            const natural =
+              0.75 * (got.image.turn === 90 || got.image.turn === 270 ? got.image.height : got.image.width);
+            c.picture(picture?.[2] ?? "", got.image, got.width ? got.width * CONTENT_WIDTH : natural);
+          } else if (picture) {
+            const alt = unescapeMarkdown(picture[1] ?? "");
+            if (alt) c.paragraph([{ text: alt, font: "F4" }], { size: 11, leading: 15.5 });
+          } else c.paragraph(inlineRuns(block.text), { size: 11, leading: 15.5 });
+          c.y -= 7;
+          break;
+        }
+        case "quote":
+          c.paragraph(inlineRuns(block.text, "F4"), { size: 11, leading: 15.5, indent: 16 });
+          c.y -= 7;
+          break;
+        case "list":
+          block.items.forEach((item, n) => {
+            const before = block.ordered ? `${n + 1}.` : "•";
+            c.paragraph(inlineRuns(item), { size: 11, leading: 15.5, indent: 18, before });
+            c.y -= 2;
+          });
+          c.y -= 5;
+          break;
+        case "code": {
+          const size = 9.5;
+          const leading = 12.5;
+          // Monospace: split long lines by character count, keeping every space.
+          const perLine = Math.floor((CONTENT_WIDTH - 16) / ((charWidth("M", "F3") * size) / 1000));
+          for (const raw of block.lines.length > 0 ? block.lines : [""]) {
+            const text = raw.replace(/\t/g, "  ");
+            for (let at = 0; at === 0 || at < text.length; at += perLine) {
+              c.ensure(leading);
+              c.rect(PAGE.margin, c.y - leading, CONTENT_WIDTH, leading, 0.95, true);
+              c.y -= leading;
+              c.text([{ text: text.slice(at, at + perLine), font: "F3" }], PAGE.margin + 8, c.y + 3, size);
+            }
+          }
+          c.y -= 9;
+          break;
+        }
+        case "table":
+          drawTable(c, block.rows);
+          break;
+        case "rule":
+          c.ensure(12);
+          c.y -= 6;
+          c.line(PAGE.margin, c.y, PAGE.margin + CONTENT_WIDTH, c.y, 0.7);
+          c.y -= 8;
+          break;
+      }
+    }
   return writePdf(c.pages, options.title ?? "Documento", [...c.images.values()]);
 }
 

@@ -75,6 +75,8 @@ export type Account = {
   personal: boolean;
   canWrite: boolean;
   conversationActionsOnly?: boolean;
+  dataFields?: DataField[];
+  historyDays?: number;
   sender: string | null;
   shared: boolean;
   sharedAdminId?: string;
@@ -165,6 +167,7 @@ export type Layout = {
   sidebar?: Sidebar;
   /** Missing means the built-in accelerator, empty disables the shortcut. */
   shortcuts?: Record<string, string>;
+  signature?: string;
   table?: boolean;
   events?: boolean;
   collapseBots?: boolean;
@@ -177,7 +180,8 @@ export const defaultLayout: Layout = {
   hidden: [],
 };
 export type Preference = { key: string; owner: string; shared: boolean } & (
-  | { kind: "view"; data: { name: string; filters: Filters; favorite: boolean } }
+  | { kind: "view"; data: { name: string; filters: Filters; favorite: boolean; audience?: string } }
+  | { kind: "template"; data: { name: string; body: string; audience: string } }
   | { kind: "preferences"; data: Layout }
 );
 export type Fields = Record<string, string | number | boolean>;
@@ -262,12 +266,17 @@ export type Part = {
   attachments: { url: string; name: string; mime: string; bytes: number | null }[];
   translations: Fields;
 };
+export type Person = Entity & { email?: string };
+export type Candidate = Person & Target;
+export type Headers = { type: string; email: string }[];
 export type Details = Summary & {
   attributes: Fields;
   tags: Entity[];
   contacts: string[];
   url: string;
-  related: (Target & { title: string; state: string; linked?: boolean })[];
+  people?: Person[];
+  recipients?: Headers;
+  related: (Target & { title: string; state: string; linked?: boolean; contact?: boolean; kind?: string })[];
   history: Receipt[];
 };
 export type Conversation = { details: Details | null; parts: Part[]; next: number | null; count: number | null };
@@ -289,6 +298,19 @@ export type FileToSend = { name: string; type: string; data: string };
 export type Action = { kind: string; [k: string]: unknown };
 export type Intent = Target & { id: string; bulk: boolean; action: Action };
 export type Review = Intent & {
+  recipients?: { to: Person[]; cc: Person[]; bcc: Person[] };
+  headers?: Headers;
+  mergeTarget?: {
+    title: string;
+    externalId: string;
+    state: string;
+    channel: string;
+    updated: number;
+    contacts: string[];
+  } | null;
+  customerFields?: string[];
+  ticketType?: string | null;
+  stateLabel?: { name: string; external: string };
   workspace: string;
   audience: "customer" | "intercom" | "workflow";
   channel: string;
@@ -328,16 +350,28 @@ export type Contact = {
   segments: Lookup<Entity[]> | null;
   notes: Lookup<{ id: string; body: string; at: number }[]> | null;
 };
+export type AttributeField = {
+  name: string;
+  required?: boolean;
+  type?: string;
+  visible?: boolean;
+  values?: string[];
+  supported?: boolean;
+};
 export type Resource = Entity & {
   description?: string;
   states?: Entity[];
   url?: string;
   body?: string;
+  local?: boolean;
   available?: string[];
   category?: string;
-  fields?: { name: string; required?: boolean; type?: string }[];
+  fields?: AttributeField[];
+  type?: string;
+  values?: string[];
+  supported?: boolean;
 };
-export type ResourceKind = "articles" | "tags" | "macros" | "types";
+export type ResourceKind = "articles" | "tags" | "macros" | "types" | "attributes";
 export const tasks = ["summarize", "investigate", "draft", "improve", "translate", "suggest", "mention"] as const;
 export type Task = (typeof tasks)[number];
 export type Answer = {

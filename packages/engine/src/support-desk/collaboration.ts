@@ -12,6 +12,7 @@ import {
   cases,
   missing,
   parse,
+  queue,
   type SupportDeps,
   scoped,
   short,
@@ -85,6 +86,7 @@ const preferences = z
         return new Set(keys).size === keys.length;
       })
       .optional(),
+    signature: z.string().trim().max(500).optional(),
     table: z.boolean().optional(),
     events: z.boolean().optional(),
     collapseBots: z.boolean().optional(),
@@ -95,11 +97,19 @@ const local = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("view"),
       key: z.uuid(),
-      data: z.object({ name: short, filters, favorite: z.boolean() }).strict(),
+      data: z.object({ name: short, filters, favorite: z.boolean(), audience: queue.optional() }).strict(),
       shared: z.boolean(),
     })
     .strict(),
   z.object({ kind: z.literal("preferences"), data: preferences }).strict(),
+  z
+    .object({
+      kind: z.literal("template"),
+      key: z.uuid(),
+      data: z.object({ name: short, body: z.string().trim().min(1).max(12000), audience: queue }).strict(),
+    })
+    .strict(),
+  z.object({ kind: z.literal("removeTemplate"), key: z.uuid() }).strict(),
   z.object({ kind: z.literal("removeView"), key: z.uuid() }).strict(),
 ]);
 const effect = z.discriminatedUnion("kind", [
@@ -130,7 +140,7 @@ const mine = (s: Actor, externalId: string, kind: string, key: string) =>
     eq(work.key, key),
   );
 export async function preferenceList(deps: SupportDeps, s: Actor) {
-  const { installation } = await authorizeSupport(deps.db, s);
+  const { installation, policy } = await authorizeSupport(deps.db, s);
   const list = await deps.db
     .select({ owner: work.userId, key: work.key, kind: work.kind, data: work.data, shared: work.shared })
     .from(work)
@@ -138,8 +148,18 @@ export async function preferenceList(deps: SupportDeps, s: Actor) {
       and(
         scoped(work, s),
         eq(work.externalId, ""),
-        inArray(work.kind, ["view", "preferences"]),
-        or(eq(work.userId, s.userId), eq(work.shared, true)),
+        inArray(
+          work.kind,
+          hasRight(policy, "manageMacros") ? ["view", "preferences", "template"] : ["view", "preferences"],
+        ),
+        or(
+          eq(work.userId, s.userId),
+          and(
+            eq(work.shared, true),
+            eq(work.kind, "view"),
+            or(sql`${work.data}->>'audience' is null`, inArray(sql`${work.data}->>'audience'`, policy.queueIds)),
+          ),
+        ),
       ),
     )
     .orderBy(desc(work.updatedAt))
@@ -149,10 +169,21 @@ export async function preferenceList(deps: SupportDeps, s: Actor) {
 }
 export async function savePreference(deps: SupportDeps, s: Actor, raw: unknown) {
   const value = parse(local, raw);
-  const shared = value.kind === "view" && value.shared;
+  const template = value.kind === "template" || value.kind === "removeTemplate";
+  const shared = template || (value.kind === "view" && value.shared);
   await deps.db.transaction(async (tx) => {
     const { policy } = await authorizeSupport(tx, s, shared ? "share" : "read");
-    if (shared && !hasRight(policy, "publishView")) throw missing();
+    if (template ? !hasRight(policy, "manageMacros") : shared && !hasRight(policy, "publishView")) throw missing();
+    if (
+      (value.kind === "template" || value.kind === "view") &&
+      value.data.audience &&
+      !policy.queueIds.includes(value.data.audience)
+    )
+      throw missing();
+    if (value.kind === "removeTemplate") {
+      await tx.delete(work).where(mine(s, "", "template", value.key));
+      return;
+    }
     if (value.kind === "removeView") {
       await tx.delete(work).where(mine(s, "", "view", value.key));
       return;
@@ -164,7 +195,7 @@ export async function savePreference(deps: SupportDeps, s: Actor, raw: unknown) 
         ...identity(s),
         externalId: "",
         kind: value.kind,
-        key: value.kind === "view" ? value.key : "ui",
+        key: value.kind === "preferences" ? "ui" : value.key,
         ...change,
       })
       .onConflictDoUpdate({ target: [...primary], set: change });

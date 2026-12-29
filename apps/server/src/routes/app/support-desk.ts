@@ -132,6 +132,16 @@ export function supportDeskRoutes(deps: AppDeps) {
     ),
   );
   app.post("/:connectionId/queue", async (c) => c.json(await desk.searchQueue(api, actor(c), await input(c))));
+  app.post("/:connectionId/archive", async (c) =>
+    c.json(await desk.archive(api, actor(c), await input(c), c.req.raw.signal)),
+  );
+  app.get("/:connectionId/side-threads", async (c) =>
+    c.json(await desk.sideThreads(api, item(c), Number(c.req.query("page") ?? 1), c.req.raw.signal)),
+  );
+  app.post("/:connectionId/export", async (c) =>
+    c.json(await desk.exportHistory(api, item(c), await input(c), c.req.raw.signal)),
+  );
+  app.post("/:connectionId/people", async (c) => c.json(await desk.findPeople(api, actor(c), await input(c))));
   app.get("/:connectionId/facets", async (c) =>
     c.json(await desk.facets(api, actor(c), c.req.query("kind") === "ticket")),
   );
@@ -154,7 +164,7 @@ export function supportDeskRoutes(deps: AppDeps) {
       await desk.resources(
         api,
         item(c),
-        desk.parse(z.enum(["articles", "macros", "tags", "types"]), c.req.query("source")),
+        desk.parse(z.enum(["articles", "macros", "tags", "types", "attributes"]), c.req.query("source")),
         c.req.query("query") ?? "",
         c.req.raw.signal,
         c.req.query("after"),

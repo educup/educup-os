@@ -1,14 +1,16 @@
-import { mayOperate } from "@agenteschat/ui/support-access";
+import { hasRight, mayOperate } from "@agenteschat/ui/support-access";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../api/context";
 import { newClientId } from "../api/queries";
 import { errorCode, sendRetries, sendWaits } from "./errors";
+import { actionForm, canReview, type FormChange, operation } from "./support-actions";
 import { accessKey, deskKeys, recentView, reconcileViews, reflectRead, trimViews } from "./support-cache";
 import {
   type Account,
   type Accounts,
   type Action,
+  type Candidate,
   type Conversation,
   type Cursor,
   defaultFilters,
@@ -312,6 +314,58 @@ export function useCaseRead<T>(item: OpenCase, path: string, params: Query = {},
     queryFn: ({ signal }) => api.get<T>(path, { ...params, ...query }, signal),
   });
 }
+export function useComparedHistory(queue: Queue, target: Target) {
+  const { externalId, version } = target;
+  return useInfiniteQuery({
+    ...noStore,
+    queryKey: [...queue.identity, "compare", externalId, version],
+    enabled: queue.enabled && !queue.denied && !!externalId,
+    initialPageParam: 1,
+    queryFn: ({ signal, pageParam }) =>
+      queue.api.get<Conversation>("detail", { externalId, version, page: pageParam }, signal),
+    getNextPageParam: (p) => p.next ?? undefined,
+  });
+}
+export function useNewMessage(queue: Queue) {
+  const [contact, pick] = useState<Candidate>();
+  const [a, set] = useState(() => actionForm({ priority: null, ticket: null, contacts: [] }));
+  const change: FormChange = (patch) => set((prev) => ({ ...prev, ...patch }));
+  const choose = (v?: Candidate) => {
+    pick(v);
+    change({ contact: v?.id ?? "", cc: [], bcc: [] });
+  };
+  return {
+    contact,
+    choose,
+    a,
+    change,
+    enabled: canReview("outbound", a, 0),
+    intent: () => operation("outbound", a),
+    people: usePeople(queue, !contact),
+  };
+}
+export function usePeople(queue: Queue, enabled = true) {
+  const [text, set] = useState("");
+  const [term, apply] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => apply(text.trim()), 220);
+    return () => clearTimeout(t);
+  }, [text]);
+  const active = enabled && term.length >= 2 && term === text.trim() && queue.enabled && !queue.denied;
+  const data = useQuery({
+    ...noStore,
+    queryKey: [...queue.identity, "people", term],
+    enabled: active,
+    queryFn: ({ signal }) => queue.api.post<Candidate[]>("people", { text: term }, undefined, signal),
+  });
+  return {
+    text,
+    set,
+    items: active && !data.isError ? (data.data ?? []) : [],
+    pending: text.trim().length >= 2 && (term !== text.trim() || data.isFetching),
+    error: active ? data.error : null,
+  };
+}
 export function useFacets(queue: Queue) {
   const kind = queue.filters.view === "tickets" ? "ticket" : "conversation";
   return useQuery({
@@ -358,6 +412,39 @@ export function useFilterChoices(queue: Queue, filters: Filters) {
     channels: names(data?.channels),
     attributes: names(data?.attributes),
   };
+}
+export function useTemplates(item: OpenCase) {
+  const { queue } = item;
+  const [key, select] = useState("");
+  const [name, rename] = useState("");
+  const [body, edit] = useState("");
+  const [open, toggle] = useState(false);
+  const audience = item.details?.team;
+  const policy = queue.account.policy;
+  const allowed = hasRight(policy, "manageMacros") && policy?.grants.includes("share") && !queue.failed;
+  const rows =
+    queue.preferences.data?.filter(
+      (v): v is Extract<Preference, { kind: "template" }> =>
+        v.kind === "template" && v.owner === queue.userId && v.data.audience === audience,
+    ) ?? [];
+  const pick = (id: string) => {
+    const row = rows.find((v) => v.key === id);
+    select(id);
+    rename(row?.data.name ?? "");
+    edit(row?.data.body ?? "");
+  };
+  const save = async (remove: boolean) => {
+    if (!allowed || !audience || (remove && !key)) return;
+    await queue.save(
+      remove
+        ? { kind: "removeTemplate", key }
+        : { kind: "template", key: key || newClientId(), data: { name, body, audience } },
+    );
+    pick("");
+    toggle(false);
+  };
+  const audienceName = queue.account.teams.find((t) => "team:" + t.id === audience)?.name || audience;
+  return { name, rename, key, rows, pick, save, body, edit, open, toggle, allowed, audienceName };
 }
 export function useLibrary(item: OpenCase, source: "macros" | "articles", query: string) {
   const { api, queue } = item;

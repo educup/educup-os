@@ -31,6 +31,7 @@ import {
   useLabels,
   Values,
 } from "./common";
+import { HistoryTools } from "./HistoryTools";
 import { Panels } from "./Panels";
 
 /** CSS can hide this column even with the inspector enabled. Defer private
@@ -166,6 +167,9 @@ export function CaseDetails(props: Props) {
           onClick={articles}
         />
       </div>
+      <div className="sd-bar">
+        <HistoryTools item={item} />
+      </div>
       {edit &&
         available.map((k, i) => (
           <OrderRow
@@ -206,6 +210,8 @@ export function CaseDetails(props: Props) {
                         snoozeTime: d.snooze ? time(d.snooze) : undefined,
                         waitTime: d.waiting ? time(d.waiting) : undefined,
                         channel: d.channel === "chat" ? l("messenger") : show(d.channel),
+                        emailHeaders:
+                          d.recipients?.map((h) => h.type.toUpperCase() + " " + h.email).join(", ") || undefined,
                         originChannel:
                           d.originChannel && d.originChannel !== d.channel ? show(d.originChannel) : undefined,
                         rating: d.rating,

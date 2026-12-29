@@ -1,4 +1,5 @@
 import { newClientId } from "@agenteschat/client";
+import { composeNew } from "@agenteschat/client/lib/support-actions";
 import { DraftShelf } from "@agenteschat/client/lib/support-composer";
 import {
   type Desk,
@@ -9,6 +10,7 @@ import {
   useQueue,
   useReview,
 } from "@agenteschat/client/lib/support-desk";
+import { canLookBack } from "@agenteschat/client/lib/support-history";
 import { type Account, type Filters, sorts, states, type Target, views } from "@agenteschat/client/lib/support-types";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
@@ -30,9 +32,11 @@ import {
 import { SPACE } from "@/ui/rhythm";
 import { SettingsPage } from "../settings/parts";
 import { useMeId, useNow, useOrgId } from "../shared/hooks";
+import { NewMessage } from "./Actions";
 import { Administration } from "./Administration";
 import { Conversation } from "./Conversation";
 import { Check, Field, Heading, join, Named, Notice, Pick, Stack, useAction, useLabels } from "./common";
+import { Older } from "./HistoryTools";
 import { Review } from "./Review";
 
 type Link = { account?: string; externalId?: string };
@@ -135,6 +139,8 @@ function Inbox({
   const [batch, multi] = useState(false);
   const [query, type] = useState("");
   const shelf = useMemo(() => new DraftShelf(q.api), [q.api]);
+  const [older, look] = useState(false);
+  const [compose, start] = useState(false);
   const review = useReview(q.api, JSON.stringify([q.selection, q.failed]));
   const { run, busy, error } = useAction();
   const change = q.update;
@@ -204,6 +210,39 @@ function Inbox({
   return (
     <SettingsPage title={l("title")} subtitle={account.label} keyboard onRefresh={desk.refresh}>
       <Stack>
+        {composeNew(account) && !q.selection.length ? (
+          <Button
+            variant="text"
+            size="sm"
+            label={compose ? l("dismiss") : l("newConversation")}
+            onPress={() => {
+              review.cancel();
+              start(!compose);
+            }}
+          />
+        ) : null}
+        {compose && !q.selection.length && composeNew(account) ? (
+          <>
+            {!review.batch ? <NewMessage queue={q} review={review} /> : null}
+            <Review
+              control={review}
+              finished={() => {
+                start(false);
+                void q.query.refetch();
+              }}
+            />
+          </>
+        ) : null}
+        {canLookBack(q) && (query.trim() || older) ? (
+          <Button
+            variant="text"
+            size="sm"
+            label={join(l("olderHistory"), account.historyDays + "+")}
+            expanded={older}
+            onPress={() => look(!older)}
+          />
+        ) : null}
+        {older && canLookBack(q) ? <Older key={q.filters.view} queue={q} /> : null}
         <SearchField
           placeholder={l("search")}
           accessibilityLabel={l("search")}
@@ -397,6 +436,8 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
   const { l } = useLabels();
   const { filters: f, update, account: a } = q;
   const c = useFilterChoices(q, f);
+  const [shared, share] = useState(false);
+  const [audience, restrict] = useState("");
   const [name, type] = useState("");
   const { busy, error, run } = useAction();
   return (
@@ -516,6 +557,23 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
           </GroupedList>
         </Fragment>
       ))}
+      {hasRight(a.policy, "publishView") && a.policy?.grants.includes("share") ? (
+        <Check title={l("sharedView")} value={shared} change={share} />
+      ) : null}
+      {shared ? (
+        <Named
+          title={l("viewAudience")}
+          value={audience}
+          none={l("allSupport")}
+          items={
+            a.policy?.queueIds.map((id) => ({
+              id,
+              name: a.teams.find((t) => "team:" + t.id === id)?.name || (id === "unassigned" ? l("unassigned") : id),
+            })) ?? []
+          }
+          change={restrict}
+        />
+      ) : null}
       <Field title={l("name")} value={name} change={type} limit={80} />
       <Button
         variant="secondary"
@@ -525,9 +583,14 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
           void run(async () => {
             await q.save({
               kind: "view",
-              shared: false,
+              shared,
               key: newClientId(),
-              data: { name: name.trim(), filters: f, favorite: false },
+              data: {
+                name: name.trim(),
+                filters: f,
+                favorite: false,
+                audience: shared && audience ? audience : undefined,
+              },
             });
             type("");
           })

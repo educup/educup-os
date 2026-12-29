@@ -288,3 +288,24 @@ export function identified<T extends { name: string }>(files: T[]) {
     return { file, key: file.name + "#" + n };
   });
 }
+
+/** Match the literal search term, never a pattern supplied by the operator. */
+export function Highlight({ text, term }: { text: string; term?: string }) {
+  const needle = term?.trim().toLowerCase();
+  if (!needle) return text;
+  const value = text.toLowerCase();
+  let at = 0;
+  const output: ReactNode[] = [];
+  for (let hit = value.indexOf(needle); hit >= 0 && output.length < 200; hit = value.indexOf(needle, at)) {
+    output.push(text.slice(at, hit), <mark key={hit}>{text.slice(hit, hit + needle.length)}</mark>);
+    at = hit + needle.length;
+  }
+  return output.length ? (
+    <>
+      {output}
+      {text.slice(at)}
+    </>
+  ) : (
+    text
+  );
+}

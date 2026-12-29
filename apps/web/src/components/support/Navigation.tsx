@@ -4,7 +4,7 @@ import type { Filters, Preference, Sidebar } from "@agenteschat/client/lib/suppo
 import { Button, Disclosure, Icon, Menu, MenuItem } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
-import { Alert, Bar, Check, Line, Modal, OrderRow, useAction, useLabels } from "./common";
+import { Alert, Bar, Check, Choice, Line, Modal, OrderRow, useAction, useLabels } from "./common";
 import { ShortcutSettings } from "./ShortcutSettings";
 import { viewIcons } from "./views";
 
@@ -20,6 +20,7 @@ function ViewEditor({
   const { l } = useLabels();
   const [name, rename] = useState(value?.data.name ?? "");
   const [favorite, fav] = useState(value?.data.favorite ?? false);
+  const [audience, restrict] = useState(value?.data.audience ?? "");
   const [shared, share] = useState(value?.shared ?? false);
   const { run, busy, error } = useAction();
   const [replace, useCurrent] = useState(false);
@@ -40,7 +41,7 @@ function ViewEditor({
                 kind: "view",
                 key: value?.key ?? newClientId(),
                 shared,
-                data: { name, favorite, filters },
+                data: { name, favorite, filters, audience: shared && audience ? audience : undefined },
               });
               close();
             })
@@ -55,6 +56,22 @@ function ViewEditor({
       <Check title={l("favorite")} checked={favorite} change={fav} />
       {hasRight(q.account.policy, "publishView") && q.account.policy?.grants.includes("share") && (
         <Check title={l("sharedView")} checked={shared} change={share} />
+      )}
+      {shared && (
+        <Choice
+          label={l("viewAudience")}
+          value={audience}
+          items={[
+            { value: "", label: l("allSupport") },
+            ...(q.account.policy?.queueIds.map((id) => ({
+              value: id,
+              label:
+                q.account.teams.find((t) => "team:" + t.id === id)?.name ||
+                (id === "unassigned" ? l("unassigned") : id),
+            })) ?? []),
+          ]}
+          change={restrict}
+        />
       )}
       {shared && (
         <span className="sd-warning">

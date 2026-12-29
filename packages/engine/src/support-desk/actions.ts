@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ForbiddenError, ValidationError } from "../errors";
 import { caseParts, type Subject } from "./normalize";
+import type { Audience } from "./people";
 import { type Grant, id, parse, type Settings, short } from "./policy";
 import type { Call, Directory } from "./provider";
 
@@ -58,8 +59,23 @@ export const command = z.discriminatedUnion("kind", [
       body: text,
       subject: short,
       contact: id,
+      cc: z.array(id).max(5).default([]),
+      bcc: z.array(id).max(5).default([]),
     })
     .strict(),
+  z.object({ kind: z.literal("priority"), value: z.enum(["none", "low", "medium", "high", "urgent"]) }).strict(),
+  z.object({ kind: z.literal("participant"), id, remove: z.boolean().default(false) }).strict(),
+  z
+    .object({
+      kind: z.literal("merge"),
+      id: z
+        .string()
+        .regex(/^[1-9][0-9]{0,15}$/)
+        .refine((v) => Number.isSafeInteger(Number(v))),
+      version: z.number().int().positive(),
+    })
+    .strict(),
+  z.object({ kind: z.literal("changeType"), typeId: id, stateId: id, fields: fields.default({}) }).strict(),
   z.object({ kind: z.literal("close") }).strict(),
   z.object({ kind: z.literal("open") }).strict(),
   z.object({ kind: z.literal("snooze"), until: z.number().int().positive() }).strict(),
@@ -103,6 +119,7 @@ export const grantFor = (a: Action): Grant => {
       return "edit";
     case "create":
     case "convert":
+    case "changeType":
     case "link":
     case "ticket":
       return "tickets";
@@ -129,6 +146,7 @@ export function providerAction(
   sender: string,
   directory: Directory,
   settings: Settings,
+  recipients?: Audience,
 ): Mutation {
   const { action: a } = input;
   const { kind, id } = caseParts(input.externalId);
@@ -136,7 +154,7 @@ export function providerAction(
   const path = "/" + kind + "s/" + id;
   if (kind !== item.kind || item.externalId !== id || (ticket && !settings.includeTickets)) invalid();
   if (input.bulk && !["close", "open", "snooze", "assign", "tag"].includes(a.kind)) invalid();
-  if (ticket && !["note", "reply", "ticket", "tag", "contact"].includes(a.kind)) invalid();
+  if (ticket && !["note", "reply", "ticket", "tag", "contact", "changeType"].includes(a.kind)) invalid();
   const admin = { admin_id: sender };
   switch (a.kind) {
     case "reply":
@@ -159,7 +177,17 @@ export function providerAction(
       };
     }
     case "outbound": {
-      if (!item.contacts.includes(a.contact) || !settings.includeContacts) invalid();
+      if (
+        !item.contacts.includes(a.contact) ||
+        !settings.includeContacts ||
+        !recipients ||
+        recipients.to.length !== 1 ||
+        recipients.to[0]?.id !== a.contact ||
+        recipients.cc.length !== a.cc.length ||
+        recipients.bcc.length !== a.bcc.length
+      )
+        invalid();
+      const address = ({ id, type }: Audience["to"][number]) => ({ id, type });
       return {
         path: "/messages",
         body: {
@@ -167,11 +195,35 @@ export function providerAction(
           body: escaped(a.body),
           subject: a.subject,
           from: { type: "admin", id: sender },
-          to: { type: "user", id: a.contact },
+          to: address(recipients.to[0]),
+          ...(a.channel === "email" ? { template: "plain" } : {}),
+          ...(a.cc.length ? { cc: recipients.cc.map(address) } : {}),
+          ...(a.bcc.length ? { bcc: recipients.bcc.map(address) } : {}),
           create_conversation_without_contact_reply: true,
         },
       };
     }
+    case "participant":
+      if (
+        !settings.includeContacts ||
+        item.contacts.includes(a.id) !== a.remove ||
+        (a.remove && item.contacts.length < 2)
+      )
+        invalid();
+      return a.remove
+        ? { path: path + "/customers/" + a.id, method: "DELETE", body: admin }
+        : { path: path + "/customers", body: { ...admin, customer: { intercom_user_id: a.id } } };
+    case "priority":
+      return { path, method: "PUT", preview: true, body: { priority: a.value } };
+    case "merge":
+      if (a.id === id || item.contacts.length !== 1 || item.state === "closed") invalid();
+      return { path: path + "/merge", body: { merge_into_conversation_id: Number(a.id) } };
+    case "changeType":
+      if (!ticket || item.ticket?.typeId === a.typeId) invalid();
+      return {
+        path: path + "/change_type",
+        body: { ticket_type_id: a.typeId, ticket_state_id: a.stateId, ticket_attributes: a.fields },
+      };
     case "open":
     case "close":
       return {

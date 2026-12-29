@@ -1299,3 +1299,24 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 .sd-shortcut :is(kbd, small) {
   justify-self: end;
 }
+
+.sd-history-check {
+  max-height: 24vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+}
+.sd-history-check .sd-copy {
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.sd-case mark,
+.sd-table-case mark,
+.sd-copy mark {
+  color: inherit;
+  background: var(--warn-soft);
+  border-radius: var(--radius-item);
+}

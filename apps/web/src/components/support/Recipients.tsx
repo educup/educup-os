@@ -1,0 +1,185 @@
+import {
+  type ActionForm,
+  type FormChange,
+  personName,
+  recipientChoices,
+} from "@agenteschat/client/lib/support-actions";
+import {
+  type Queue,
+  type ReviewControl,
+  useComparedHistory,
+  useNewMessage,
+  usePeople,
+} from "@agenteschat/client/lib/support-desk";
+import type { Target } from "@agenteschat/client/lib/support-types";
+import { Button } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
+import { Alert, Bar, Choice, Line, Modal, useAction, useLabels } from "./common";
+
+export function PersonPicker({
+  people,
+  select,
+  exclude = [],
+}: {
+  people: ReturnType<typeof usePeople>;
+  select: (v: (typeof people.items)[number]) => void;
+  exclude?: string[];
+}) {
+  const { l, message } = useLabels();
+  const results = people.items.filter((v) => !exclude.includes(v.id));
+  return (
+    <>
+      <Line type="search" label={l("findContact")} limit={180} value={people.text} change={people.set} />
+      {people.error ? (
+        <Alert value={message(people.error)} />
+      ) : people.pending ? (
+        <small>{l("loading")}</small>
+      ) : people.text.trim().length >= 2 && !results.length ? (
+        <small>{l("noPerson")}</small>
+      ) : null}
+      {results.map((v) => (
+        <Button key={v.id} variant="ghost" onClick={() => select(v)}>
+          {personName(v)}
+        </Button>
+      ))}
+    </>
+  );
+}
+export function AddressEditor({ queue, a, change }: { queue: Queue; a: ActionForm; change: FormChange }) {
+  const { l, message } = useLabels();
+  const copies = a.channel === "email" && hasRight(queue.account.policy, "copies");
+  const people = usePeople(queue, copies);
+  const options = recipientChoices(a, people.items);
+  const email = queue.account.dataFields?.includes("email") ?? true;
+  return (
+    <>
+      <Choice
+        label={l("channel")}
+        value={a.channel}
+        change={(channel) => change({ channel, cc: [], bcc: [] })}
+        items={[{ value: "in_app", label: "Messenger" }, ...(email ? [{ value: "email", label: l("email") }] : [])]}
+      />
+      {copies && (
+        <>
+          {(["cc", "bcc"] as const).map((mode) => (
+            <Bar key={mode}>
+              <strong>{l(mode === "cc" ? "carbon" : "blind")}</strong>
+              {a[mode].map((v) => (
+                <Button
+                  size="sm"
+                  key={v.id}
+                  title={l("remove")}
+                  onClick={() => change({ [mode]: a[mode].filter((x) => v.id !== x.id) })}
+                >
+                  {personName(v)} ×
+                </Button>
+              ))}
+            </Bar>
+          ))}
+          <Line label={l("copies")} type="search" value={people.text} change={people.set} limit={180} />
+          {people.error ? (
+            <Alert value={message(people.error)} />
+          ) : people.pending ? (
+            <small>{l("loading")}</small>
+          ) : people.text.trim().length >= 2 && !options.length ? (
+            <small>{l("noPerson")}</small>
+          ) : null}
+          {options.map((p) => (
+            <Bar key={p.id}>
+              <span>{personName(p)}</span>
+              {(["cc", "bcc"] as const).map((mode) => (
+                <Button
+                  key={mode}
+                  size="sm"
+                  disabled={a[mode].length >= 5}
+                  onClick={() => {
+                    change({ [mode]: [...a[mode], p] });
+                    people.set("");
+                  }}
+                >
+                  {l(mode === "cc" ? "carbon" : "blind")}
+                </Button>
+              ))}
+            </Bar>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+export function NewConversation({ queue, review, close }: { queue: Queue; review: ReviewControl; close: () => void }) {
+  const { l } = useLabels();
+  const { contact, choose, people, a, change, enabled, intent } = useNewMessage(queue);
+  const { error, busy, run } = useAction();
+  return (
+    <Modal
+      title={l("newConversation")}
+      close={close}
+      actions={
+        <Button
+          variant="primary"
+          loading={busy}
+          disabled={!enabled || queue.failed || review.busy || !contact}
+          onClick={() =>
+            void run(async () => {
+              if (contact) {
+                await review.prepare([contact], intent());
+                close();
+              }
+            })
+          }
+        >
+          {l("review")}
+        </Button>
+      }
+    >
+      <small>
+        {l("actualSender")} · {queue.account.sender}
+      </small>
+      {contact ? (
+        <>
+          <Bar>
+            <strong>{personName(contact)}</strong>
+            <Button variant="ghost" size="sm" onClick={() => choose()}>
+              {l("remove")}
+            </Button>
+          </Bar>
+          <AddressEditor queue={queue} a={a} change={change} />
+        </>
+      ) : (
+        <PersonPicker select={choose} people={people} />
+      )}
+      <Line label={l("subject")} value={a.subject} change={(subject) => change({ subject })} limit={180} />
+      <Line label={l("message")} value={a.body} change={(body) => change({ body })} limit={25000} lines={7} />
+      <Alert value={error} />
+    </Modal>
+  );
+}
+export function HistoryCheck({ queue, target }: { queue: Queue; target: Target }) {
+  const h = useComparedHistory(queue, target);
+  const { l, time, message } = useLabels();
+  if (h.isError) return <Alert value={message(h.error)} />;
+  if (!h.data) return <small>{l("loading")}</small>;
+  return (
+    <div className="sd-history-check">
+      <strong>
+        {h.data.pages[0]?.details?.title} · {target.externalId}
+      </strong>
+      {h.data.pages
+        .flatMap((p) => p.parts)
+        .map((v) => (
+          <div key={v.type + v.id} className="sd-copy">
+            <small>
+              {v.author} · {time(v.at)}
+            </small>
+            <div>{v.redacted ? l("redacted") : v.body || v.type}</div>
+          </div>
+        ))}
+      {h.hasNextPage && (
+        <Button loading={h.isFetchingNextPage} onClick={() => void h.fetchNextPage()}>
+          {l("more")}
+        </Button>
+      )}
+    </div>
+  );
+}

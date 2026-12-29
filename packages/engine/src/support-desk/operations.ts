@@ -1,9 +1,11 @@
-import { and, desc, eq, inArray, lte, sql, type Transaction } from "@agenteschat/db";
+import { and, desc, eq, inArray, lte, or, sql, type Transaction } from "@agenteschat/db";
 import { hasRight, mayOperate } from "@agenteschat/ui/support-access";
 import { z } from "zod";
 import { ConflictError, ForbiddenError } from "../errors";
 import { type Action, command, grantFor, type Intent, normalizedIntent, providerAction } from "./actions";
-import { caseId, caseParts, contact, itemPath, type Subject, stamp, subject } from "./normalize";
+import { validateCatalog } from "./catalog";
+import { caseId, caseParts, itemPath, type Subject, stamp, subject } from "./normalize";
+import { resolveAudience, sourceRecipients } from "./people";
 import {
   type Actor,
   accountKey,
@@ -14,6 +16,7 @@ import {
   credentials,
   hash,
   installation,
+  links,
   missing,
   operations,
   parse,
@@ -51,7 +54,8 @@ const receipt = (r: Receipt) => ({
   updatedAt: r.updatedAt,
 });
 const op = (s: Actor, id: string) => and(scoped(operations, s), eq(operations.id, id));
-const contactGrant = (a: Action) => a.kind === "contact" || a.kind === "outbound";
+const contactGrant = (a: Action) =>
+  a.kind === "contact" || a.kind === "outbound" || a.kind === "participant" || a.kind === "merge";
 const seen = (s: Actor, input: Intent) => ({ ...s, externalId: input.externalId, version: input.version });
 const digest = (s: Actor, input: Intent, identity: string) =>
   hash(JSON.stringify([s.orgId, s.connectionId, input.externalId, input.version, input.action, input.bulk, identity]));
@@ -96,7 +100,9 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
   if (
     !mayOperate(policy, a.kind, input.externalId.startsWith("ticket:")) ||
     (input.bulk && !hasRight(policy, "bulkEdit")) ||
-    (a.kind === "contact" && policy.deskRole === "operator" && a.fields)
+    (a.kind === "outbound" && (a.cc.length || a.bcc.length) && !hasRight(policy, "copies")) ||
+    (a.kind === "contact" && policy.deskRole === "operator" && a.fields) ||
+    (input.externalId.startsWith("ticket:") && !policy.grants.includes("tickets"))
   )
     throw new ForbiddenError();
   allowed(policy, a, input.bulk);
@@ -108,7 +114,7 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
   const me = await identity(api, entry.appId);
   ensureSender(me, shared ? dir.me.id : policy.providerAdminId);
   if (me.id !== auth.senderId) throw stale();
-  const raw = await api(itemPath(input.externalId));
+  const raw = await api(itemPath(input.externalId), { preview: a.kind === "priority" });
   const item = subject(caseParts(input.externalId).kind, raw);
   if (caseId(item) !== input.externalId) throw missing();
   if (
@@ -150,15 +156,49 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
     related = stamp(tracker);
     destination = tracker.title;
   }
-  if (a.kind === "contact" || a.kind === "outbound") {
-    const id = a.kind === "contact" ? a.id : a.contact;
-    if (!item.contacts.includes(id)) throw missing();
-    const target = contact(await api("/contacts/" + id), settings);
-    if (target.externalId !== id) throw missing();
-    related = target;
-    destination = target.name || id;
+  const recipients = await resolveAudience(deps, s, api, current, item, a);
+  const headers = sourceRecipients(raw, current);
+  const teams = dir.admins.find((v) => v.id === me.id)?.team_ids ?? [];
+  const schema = await validateCatalog(api, teams, a, item);
+  const other = a.kind === "merge" ? { ...s, externalId: a.id, version: a.version } : null;
+  let priorTarget: string | null = null;
+  let mergeTarget = null;
+  if (other) {
+    if (other.externalId === input.externalId || item.contacts.length !== 1 || item.state === "closed") throw missing();
+    const access = await authorizeCase(deps.db, other, "triage");
+    const to = subject("conversation", await api(itemPath(other.externalId)));
+    if (
+      to.externalId !== other.externalId ||
+      to.contacts.length !== 1 ||
+      to.contacts[0] !== item.contacts[0] ||
+      to.queueId !== access.item.queueId ||
+      to.updated * 1000 !== access.item.updatedAt.getTime() ||
+      to.state === "closed"
+    )
+      throw stale();
+    priorTarget = await lastWrite(deps.db, other);
+    related = stamp(to);
+    destination = to.title;
+    mergeTarget = {
+      externalId: other.externalId,
+      title: to.title,
+      state: to.state,
+      channel: to.channel,
+      updated: to.updated,
+      contacts: to.contacts,
+    };
   }
-  const request = providerAction(input, item, me.id, dir, settings);
+  if (a.kind === "contact" || a.kind === "outbound" || a.kind === "participant") {
+    const person = recipients.to[0];
+    if (!person) throw missing();
+    destination = person.name;
+    if (a.kind === "contact") {
+      const old = object(await api("/contacts/" + a.id));
+      if (keyOf(old.id) !== a.id) throw missing();
+      related = [old.updated_at, old.name, old.email, old.phone, old.custom_attributes];
+    }
+  }
+  const request = providerAction(input, item, me.id, dir, settings, recipients);
   const fingerprint = digest(s, input, me.id);
   const predecessor = await lastWrite(deps.db, target);
   const binding = hash(
@@ -173,6 +213,11 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
       type,
       stamp(item),
       related,
+      priorTarget,
+      headers,
+      recipients,
+      schema,
+      hash(JSON.stringify([object(object(raw).source).recipients, object(object(raw).source).reply_to])),
     ]),
   );
   const after = await authorizeCase(deps.db, target, grantFor(a));
@@ -190,6 +235,8 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
     fingerprint,
     predecessor,
     binding,
+    other,
+    priorTarget,
     previousAck: a.kind === "reply" || a.kind === "note" ? keyOf(partAck(raw, me.id, a)?.id) : null,
     startedAt: Date.now(),
     view: {
@@ -201,7 +248,16 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
       audience,
       title: item.title,
       channel: a.kind === "outbound" ? a.channel : item.channel,
-      contacts: audience === "customer" ? item.contacts : [],
+      contacts: audience === "customer" ? recipients.to.map((v) => v.id) : [],
+      recipients,
+      headers,
+      mergeTarget,
+      customerFields: schema?.fields.filter((v) => v.visible).map((v) => v.name) ?? [],
+      ticketType: schema && "name" in schema ? schema.name : null,
+      stateLabel:
+        schema && "states" in schema && (a.kind === "ticket" || a.kind === "changeType")
+          ? schema.states.find((x) => x.id === a.stateId)
+          : undefined,
       sender: me.name ?? me.id,
       senderId: me.id,
       shared,
@@ -248,6 +304,16 @@ function partAck(result: unknown, me: string, a: Action) {
 }
 function matches(a: Action, item: Subject) {
   switch (a.kind) {
+    case "changeType":
+      return (
+        item.ticket?.typeId === a.typeId &&
+        item.ticket.stateId === a.stateId &&
+        Object.entries(a.fields).every(([k, v]) => item.attributes[k] === v)
+      );
+    case "priority":
+      return item.priority === a.value;
+    case "participant":
+      return item.contacts.includes(a.id) !== a.remove;
     case "open":
       return item.state === "open";
     case "close":
@@ -306,14 +372,45 @@ async function observe(deps: SupportDeps, p: Awaited<ReturnType<typeof prepare>>
     };
   }
   if (a.kind === "outbound") {
-    // Messages without a conversation may be accepted but have no immediate delivery receipt.
-    return { providerId: id, verified: false };
+    const key = keyOf(object(result).conversation_id);
+    if (!id || !key) return { providerId: id, verified: false };
+    const fresh = await p.api(itemPath(key));
+    const opened = subject("conversation", fresh);
+    const initial = opened.initial;
+    const verified =
+      opened.externalId === key &&
+      opened.contacts.includes(a.contact) &&
+      initial?.authorId === p.me.id &&
+      initial.role === "admin" &&
+      !initial.redacted &&
+      initial.body.trim() === a.body &&
+      opened.created !== null &&
+      opened.created >= Math.floor(p.startedAt / 1000) - 2;
+    if (verified) await refreshRecord(deps, p.entry, "conversation", fresh, false);
+    return { providerId: id, verified };
   }
-  const raw = await p.api(
-    p.item.kind === "ticket"
-      ? "/tickets/" + p.item.externalId
-      : "/conversations/" + p.item.externalId + "?display_as=plaintext",
-  );
+  if (a.kind === "merge") {
+    if (id !== a.id) return { providerId: a.id, verified: false };
+    const from = await p.api(itemPath(input.externalId));
+    const to = await p.api(itemPath(a.id));
+    const source = subject("conversation", from);
+    const target = subject("conversation", to);
+    if (source.externalId !== input.externalId || target.externalId !== a.id) throw stale();
+    await refreshRecord(deps, p.entry, "conversation", from, false);
+    await refreshRecord(deps, p.entry, "conversation", to, false);
+    const linked =
+      source.linked.some((x) => x.kind === "conversation" && x.id === a.id) ||
+      target.linked.some((x) => x.kind === "conversation" && x.id === input.externalId);
+    return {
+      providerId: a.id,
+      verified:
+        source.state === "closed" &&
+        (linked || target.updated * 1000 >= Math.floor(p.startedAt / 1000) * 1000 - 2000) &&
+        target.contacts.length === 1 &&
+        target.contacts[0] === p.item.contacts[0],
+    };
+  }
+  const raw = await p.api(itemPath(input.externalId), { preview: a.kind === "priority" });
   const current = subject(p.item.kind, raw);
   if (caseId(current) !== input.externalId) throw missing();
   await refreshRecord(deps, p.entry, current.kind, raw, false);
@@ -385,13 +482,22 @@ export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown
     }
     const check = parse(z.object({ binding: z.string() }), await consume(tx, s, "operation", confirmation));
     if (check.binding !== p.binding) throw stale();
+    const covered = [input.externalId];
+    if (p.other) {
+      await authorizeCase(tx, p.other, "triage");
+      if ((await lastWrite(tx, p.other)) !== p.priorTarget) throw stale();
+      covered.push(p.other.externalId);
+    }
     const [conflict] = await tx
       .select()
       .from(operations)
       .where(
         and(
           scoped(operations, s),
-          eq(operations.externalId, input.externalId),
+          or(
+            inArray(operations.externalId, covered),
+            and(eq(operations.action, "merge"), inArray(operations.providerId, covered)),
+          ),
           inArray(operations.action, providerActions),
           inArray(operations.state, ["sending", "uncertain"]),
         ),
@@ -405,6 +511,7 @@ export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown
       userId: s.userId,
       senderId: p.me.id,
       externalId: input.externalId,
+      providerId: p.other?.externalId,
       action: input.action.kind,
       fingerprint: p.fingerprint,
       state: "sending",
@@ -415,19 +522,20 @@ export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown
   if (current) return current;
   let state = "uncertain",
     reason: string | null = "not_observed",
-    providerId: string | null = null;
+    providerId: string | null = p.other?.externalId ?? null;
   let sent = false,
     acknowledged = false;
   try {
     const final = await authorizeCase(deps.db, target, grantFor(input.action));
     if (final.installation.revision !== p.entry.revision) throw stale();
+    if (p.other) await authorizeCase(deps.db, p.other, "triage");
     const verified = await readCredential(deps, s, p.type, p.auth.owner);
     if (verified.token !== p.auth.token || verified.version !== p.auth.version) throw stale();
     const { path, ...params } = p.request;
     sent = true;
     const result = await p.api(path, params);
     acknowledged = true;
-    providerId = keyOf(object(result).id);
+    providerId = p.other?.externalId ?? keyOf(object(result).id);
     const outcome = await observe(deps, p, input, result);
     providerId = outcome.providerId ?? providerId;
     if (outcome.verified) {
@@ -442,7 +550,7 @@ export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown
       !acknowledged &&
       err instanceof ProviderError &&
       [400, 401, 403, 404, 422, 429].includes(err.status) &&
-      !providerId
+      (!providerId || !!p.other)
     ) {
       state = "rejected";
       reason = err.code;
@@ -455,6 +563,7 @@ export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown
       .where(and(op(s, input.id), eq(operations.state, "sending")))
       .returning();
     if (!saved) throw stale();
+    if (state === "done" && p.other) await retainLinks(tx, s, input.externalId, p.other.externalId);
     // A confirmed delivery removes only an unchanged draft in the same audience.
     // Leave concurrent edits and unverified sends available for reconciliation.
     const a = input.action;
@@ -475,6 +584,25 @@ export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown
     }
     return receipt(saved);
   });
+}
+async function retainLinks(tx: Transaction, s: Actor, from: string, to: string) {
+  const existing = await tx
+    .select({ kind: links.kind, targetId: links.targetId })
+    .from(links)
+    .where(
+      and(
+        scoped(links, s),
+        eq(links.externalId, from),
+        inArray(links.kind, ["task", "file", "mission", "wiki", "forum", "message", "github", "managed_forum"]),
+      ),
+    );
+  await tx
+    .insert(links)
+    .values([
+      ...existing.map((x) => ({ ...accountKey(s), externalId: to, ...x })),
+      { ...accountKey(s), externalId: from, kind: "merged_into", targetId: to },
+    ])
+    .onConflictDoNothing();
 }
 export async function operationHistory(deps: SupportDeps, s: Target) {
   await authorizeCase(deps.db, s);
@@ -498,6 +626,21 @@ export async function reconcileOperation(deps: SupportDeps, s: Target, id: strin
       .for("update");
     if (!existing) throw stale();
     if (existing.userId !== s.userId) throw new ForbiddenError();
+    if (confirmed && existing.action === "merge" && existing.providerId) {
+      const [to] = await tx
+        .select()
+        .from(cases)
+        .where(and(scoped(cases, s), eq(cases.externalId, existing.providerId)));
+      if (
+        !to ||
+        !hasRight(
+          (await authorizeCase(tx, { ...s, externalId: to.externalId, version: to.version }, "triage")).policy,
+          "mergeCases",
+        )
+      )
+        throw missing();
+      await retainLinks(tx, s, s.externalId, to.externalId);
+    }
     const [saved] = await tx
       .update(operations)
       .set({

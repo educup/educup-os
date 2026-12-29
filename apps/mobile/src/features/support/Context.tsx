@@ -20,6 +20,7 @@ import {
   useAction,
   useLabels,
 } from "./common";
+import { HistoryTools } from "./HistoryTools";
 
 export function Context({ item, open }: { item: OpenCase; open: (id: string) => void }) {
   const { l, label, time } = useLabels();
@@ -29,6 +30,7 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
   const grants = account.policy?.grants ?? [];
   return (
     <Stack>
+      <HistoryTools item={item} />
       <External url={data.url} />
       <Body>
         {join(
@@ -42,6 +44,7 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
       <Facts
         values={{
           channel: data.channel,
+          emailHeaders: data.recipients?.map((h) => h.type.toUpperCase() + " " + h.email).join(", ") || undefined,
           originChannel: data.originChannel !== data.channel ? data.originChannel : undefined,
           rating: data.rating,
         }}

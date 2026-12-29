@@ -4,6 +4,7 @@ export { localWork, preferenceList, savePreference, updateWork } from "./collabo
 export { contactDetails, readDetail, resources } from "./detail";
 export { runSupportDraft } from "./drafts";
 export { escalate, reviewEscalation, workLinks } from "./escalation";
+export { archive, exportHistory, sideThreads } from "./history";
 export {
   applyPolicy,
   configureAccount,
@@ -18,6 +19,7 @@ export { executeOperation, operationHistory, reconcileOperation, reviewOperation
 export { configurePanels, panelCatalog } from "./panel-catalog";
 export { decidePanel, inspectDecision, panelActivity, reviewPanel } from "./panel-decisions";
 export { casePanels, readPanel } from "./panel-runtime";
+export { findPeople } from "./people";
 export {
   type Actor,
   authorizeCase,

@@ -42,7 +42,19 @@ import { useDrawnInTurn } from "@/hooks/useDrawnInTurn";
 import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ActionDialog, Library, LinkDialog } from "./Actions";
-import { Alert, Bar, External, identified, Line, Modal, Options, Stack, useAction, useLabels } from "./common";
+import {
+  Alert,
+  Bar,
+  External,
+  Highlight,
+  identified,
+  Line,
+  Modal,
+  Options,
+  Stack,
+  useAction,
+  useLabels,
+} from "./common";
 import { CaseDetails, Inspector } from "./Details";
 import { OperationReview } from "./Review";
 
@@ -561,7 +573,11 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                   return null;
                 const message = (
                   <div key={p.id} className="sd-message-row">
-                    <Message part={p} translate={account.assistant ? translatePart : undefined} />
+                    <Message
+                      part={p}
+                      term={q.filters.query}
+                      translate={account.assistant ? translatePart : undefined}
+                    />
                   </div>
                 );
                 return q.layout.collapseBots && p.role === "bot" && !p.redacted && p.type !== "note" ? (
@@ -862,7 +878,15 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     </>
   );
 }
-const Message = memo(function Message({ part: p, translate }: { part: Part; translate?: (body: string) => void }) {
+const Message = memo(function Message({
+  part: p,
+  translate,
+  term,
+}: {
+  term?: string;
+  part: Part;
+  translate?: (body: string) => void;
+}) {
   const { l, time, show } = useLabels();
   const [load, see] = useState<string>();
   const timestamp = time(p.at);
@@ -890,11 +914,16 @@ const Message = memo(function Message({ part: p, translate }: { part: Part; tran
         ) : (
           p.type !== "comment" && <span>{show(p.type)}</span>
         )}
-        <time title={timestamp}>{timestamp}</time>
+        {p.delivery && <small>{show(p.delivery)}</small>}
+        <time title={timestamp + " · " + Intl.DateTimeFormat().resolvedOptions().timeZone + " · " + p.id}>
+          {timestamp}
+        </time>
       </div>
       {!p.redacted && (
         <>
-          <div className="sd-copy">{p.body}</div>
+          <div className="sd-copy">
+            <Highlight text={p.body} term={term} />
+          </div>
           {p.attachments.map((a) => (
             <div key={a.url} className="sd-attachment">
               <External url={a.url}>{a.name}</External>

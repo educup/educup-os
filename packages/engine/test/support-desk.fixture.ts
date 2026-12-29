@@ -91,6 +91,11 @@ export function intercomFixture() {
     contact404: false,
     failNext: false,
   };
+  const versions: string[] = [];
+  const extra = [
+    { ...customer, id: "43", email: "friend@example.com", name: "Pat", role: "lead" },
+    { ...customer, id: "44", email: "private@example.com", name: "Secret", role: "user" },
+  ];
   const calls: string[] = [];
   const http = (async (request: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(request instanceof Request ? request.url : String(request));
@@ -98,6 +103,7 @@ export function intercomFixture() {
     if (url.origin !== "https://api.intercom.io" || init.redirect !== "error") throw new Error("Only the Intercom API");
     const h = new Headers(init.headers);
     const personal = h.get("Authorization") === "Bearer personal-fixture";
+    versions.push(h.get("Intercom-Version") ?? "");
     calls.push(path);
     const body = init.body ? JSON.parse(String(init.body)) : {};
     if (path === "/auth/eagle/token") return Response.json({ access_token: "personal-fixture" });
@@ -126,6 +132,8 @@ export function intercomFixture() {
       });
     }
     if (path === "/tickets/search") return Response.json({ tickets, pages: {} });
+    const candidate = extra.find((p) => path === "/contacts/" + p.id);
+    if (candidate) return Response.json(candidate);
     if (path === "/contacts/42" && options.contact404) return new Response(null, { status: 404 });
     if (path === "/contacts/42") {
       if (init.method === "PUT") {
@@ -168,6 +176,32 @@ export function intercomFixture() {
           { id: "2", name: "Forbidden", visible_to: "specific_teams", visible_to_team_ids: ["2"] },
         ],
       });
+    if (path === "/conversations/attributes")
+      return Response.json({
+        data: [
+          { name: "level", data_type: "integer" },
+          { name: "group", data_type: "list", options: [{ label: "Open" }, { label: "Hidden", archived: true }] },
+        ],
+      });
+    if (path === "/ticket_types" || path.startsWith("/ticket_types/")) {
+      const types = ["20", "21", "22"].map((id) => ({
+        id,
+        name: "Type " + id,
+        category: id === "22" ? "Tracker" : "Customer",
+        ticket_states: {
+          data: [
+            { id: "1", internal_label: "New" },
+            { id: "2", internal_label: "Work", external_label: "In progress" },
+          ],
+        },
+        ticket_type_attributes: {
+          data: [{ name: "level", data_type: "string", visible_to_contacts: true, required_to_create: id === "21" }],
+        },
+      }));
+      return Response.json(
+        path === "/ticket_types" ? { data: types } : (types.find((v) => v.id === path.split("/")[2]) ?? {}),
+      );
+    }
     if (path === "/tags") return Response.json({ data: [{ id: "blue", name: "Blue" }] });
     if (path === "/articles/search")
       return Response.json({
@@ -175,6 +209,13 @@ export function intercomFixture() {
       });
     if (path.startsWith("/tickets/")) {
       const ticket = tickets.find((t) => t.id === path.split("/")[2]);
+      if (ticket && path.endsWith("/change_type") && init.method === "POST") {
+        ticket.ticket_type.id = body.ticket_type_id;
+        ticket.ticket_state.id = body.ticket_state_id;
+        Object.assign(ticket.ticket_attributes, body.ticket_attributes);
+        ticket.updated_at++;
+        writes.push({ path, body });
+      }
       if (ticket && init.method === "PUT") {
         writes.push({ path, body });
         if (body.ticket_state_id) ticket.ticket_state.id = body.ticket_state_id;
@@ -192,6 +233,19 @@ export function intercomFixture() {
         return new Response(null, { status: 422 });
       }
       writes.push({ path, body });
+      if (path.endsWith("/customers"))
+        c.contacts = { contacts: [...c.contacts.contacts, { id: body.customer.intercom_user_id }] };
+      if (path.includes("/customers/"))
+        c.contacts = { contacts: c.contacts.contacts.filter((v) => v.id !== path.split("/").at(-1)) };
+      if (path.endsWith("/merge")) {
+        const target = conversations.find((v) => v.id === String(body.merge_into_conversation_id));
+        if (!target) return new Response(null, { status: 422 });
+        c.state = "closed";
+        c.updated_at++;
+        target.updated_at = Math.floor(Date.now() / 1000);
+        linked.push({ type: "conversation", id: target.id });
+        return Response.json(target);
+      }
       if (path.endsWith("/tags")) c.tags = { tags: [...c.tags.tags, { id: body.id, name: "Added" }] };
       if (init.method === "DELETE" && path.includes("/tags/"))
         c.tags = { tags: c.tags.tags.filter((t) => t.id !== path.split("/").at(-1)) };
@@ -242,7 +296,7 @@ export function intercomFixture() {
       },
     });
   }) as typeof fetch;
-  return { http, options, conversations, parts, tickets, writes, calls };
+  return { http, options, conversations, parts, tickets, writes, calls, customer, extra, versions };
 }
 export async function supportFixture(answer?: string) {
   const f = await setup(answer ? { reply: () => ({ chunks: [answer] }) } : {});

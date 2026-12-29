@@ -392,7 +392,7 @@ export async function expireSupport(deps: SupportDeps, now = new Date()) {
     .where(
       or(
         lt(records.expiresAt, now),
-        sql`exists(select 1 from ${installs} i where i.org_id=${records.orgId} and i.connection_id=${records.connectionId} and ${records.receivedAt} < ${now}::timestamptz-i.retention_days*interval '1 day')`,
+        sql`exists(select 1 from ${installs} i where i.org_id=${records.orgId} and i.connection_id=${records.connectionId} and (case when ${records.kind}='contact' or ${records.deleted} then ${records.receivedAt} else least(${records.receivedAt},${records.updatedAt}) end) < ${now}::timestamptz-i.retention_days*interval '1 day')`,
       ),
     )
     .limit(500);

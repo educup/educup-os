@@ -37,7 +37,12 @@ function retry(res: Response) {
   );
 }
 export type Api = ReturnType<typeof intercom>;
-export type Call = { method?: "POST" | "GET" | "PUT" | "DELETE"; body?: unknown; signal?: AbortSignal };
+export type Call = {
+  preview?: boolean;
+  method?: "POST" | "GET" | "PUT" | "DELETE";
+  body?: unknown;
+  signal?: AbortSignal;
+};
 async function response(fetcher: typeof fetch, url: string, headers: Record<string, string>, params: Call) {
   const method = params.method ?? (params.body === undefined ? "GET" : "POST");
   const timeout = AbortSignal.timeout(20_000);
@@ -72,7 +77,7 @@ export function intercom(deps: Pick<SupportDeps, "http">, zone: Region, token: s
     return response(
       deps.http ?? fetch,
       base + path,
-      { "Intercom-Version": "2.19", Authorization: `Bearer ${token}` },
+      { "Intercom-Version": params.preview ? "Preview" : "2.19", Authorization: `Bearer ${token}` },
       params,
     );
   };

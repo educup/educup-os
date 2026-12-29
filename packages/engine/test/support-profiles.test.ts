@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
-import { savePreference } from "../src/support-desk/collaboration";
+import { preferenceList, savePreference } from "../src/support-desk/collaboration";
+import { resources } from "../src/support-desk/detail";
 import { reviewEscalation } from "../src/support-desk/escalation";
 import { executeOperation, reviewOperation } from "../src/support-desk/operations";
 import { searchQueue, workload } from "../src/support-desk/queue";
@@ -63,6 +64,52 @@ test("an operator can tag without permission to modify tickets or view team metr
     ).rejects.toThrow();
     Object.assign(person, { rights: ["mergeCases"] });
     await expect(activate()).rejects.toThrow();
+  } finally {
+    await close();
+  }
+});
+test("saved replies and team views stay inside their audience without sending anything", async () => {
+  const { actor, second, policy, activate, sync, deps, close, remote } = await supportFixture();
+  try {
+    const [lead, operator] = policy.settings.mappings;
+    if (!lead || !operator) throw Error();
+    Object.assign(lead, { deskRole: "supervisor", rights: deskRights, queueIds: ["team:1", "team:2"] });
+    Object.assign(operator, {
+      deskRole: "operator",
+      rights: operatorRights,
+      useSharedSender: true,
+      grants: operator.grants.filter((g) => g !== "bulk"),
+    });
+    await activate();
+    await sync();
+    await sync();
+    const draft = {
+      kind: "template",
+      key: crypto.randomUUID(),
+      data: { name: "Receipt", body: "Hi {{user.first_name}}", audience: "team:1" },
+    };
+    await expect(savePreference(deps, second, draft)).rejects.toThrow();
+    await savePreference(deps, actor, draft);
+    await savePreference(deps, actor, {
+      ...draft,
+      key: crypto.randomUUID(),
+      data: { ...draft.data, audience: "team:2", body: "Restricted" },
+    });
+    await savePreference(deps, actor, {
+      kind: "view",
+      key: crypto.randomUUID(),
+      shared: true,
+      data: { name: "Credit", audience: "team:2", favorite: false, filters: { state: "all" } },
+    });
+    expect(await preferenceList(deps, second)).toEqual([]);
+    expect(await preferenceList(deps, actor)).toHaveLength(3);
+    const here = { ...second, externalId: "101", version: 1 };
+    const library = await resources(deps, here, "macros", "receipt");
+    expect(library.value).toHaveLength(1);
+    expect(library.value?.[0]).toMatchObject({ name: "Receipt", body: "Hi Customer" });
+    await savePreference(deps, actor, { kind: "removeTemplate", key: draft.key });
+    expect((await resources(deps, here, "macros", "receipt")).value).toHaveLength(0);
+    expect(remote.writes).toHaveLength(0);
   } finally {
     await close();
   }

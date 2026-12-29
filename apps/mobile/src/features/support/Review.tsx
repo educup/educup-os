@@ -1,3 +1,4 @@
+import { reviewLabels } from "@agenteschat/client/lib/support-actions";
 import type { Outcome, ReviewControl } from "@agenteschat/client/lib/support-desk";
 import type { Review as Entry, FileToSend } from "@agenteschat/client/lib/support-types";
 import { Fragment } from "react";
@@ -21,15 +22,31 @@ export function Review({
         <>
           <Heading word="reviewChanges" />
           {reviews.map((r) => {
+            const { to, cc, bcc } = reviewLabels(r);
             const { kind, body, attachments, until, options, ...attrs } = r.action;
             return (
               <Fragment key={r.id}>
                 <Body>{join(label(kind), r.externalId, r.title, r.workspace, r.channel)}</Body>
                 <Body>{join(l("actualSender"), r.sender, r.senderId, r.shared && l("shared"))}</Body>
                 {r.audience === "customer" ? (
-                  <Body>{join(l("recipients"), l("customer"), r.contacts.join(", "))}</Body>
+                  <Body>{join(l("recipients"), l("customer"), to)}</Body>
                 ) : r.audience === "intercom" ? (
                   <Body>{l("noteInfo")}</Body>
+                ) : null}
+                {r.audience === "customer" ? <Body>{l("verifiedChange")}</Body> : null}
+                {cc ? <Body>{join(l("carbon"), cc)}</Body> : null}
+                {bcc ? <Body>{join(l("blind"), bcc)}</Body> : null}
+                {kind === "reply" && r.headers?.length ? (
+                  <Body>{join(l("originalHeaders"), r.headers.map((v) => join(v.type, v.email)).join(", "))}</Body>
+                ) : null}
+                {r.mergeTarget ? (
+                  <Body>
+                    {join(l("mergeWarning"), r.mergeTarget.title, r.mergeTarget.externalId, r.mergeTarget.channel)}
+                  </Body>
+                ) : null}
+                {r.ticketType ? <Body>{join(r.ticketType, r.stateLabel?.name)}</Body> : null}
+                {r.customerFields?.length || r.stateLabel?.external ? (
+                  <Body>{join(l("visibleToCustomer"), r.stateLabel?.external, r.customerFields?.join(", "))}</Body>
                 ) : null}
                 {r.destination ? <Body>{join(l("destination"), r.destination)}</Body> : null}
                 {typeof body === "string" ? <Body>{body}</Body> : null}

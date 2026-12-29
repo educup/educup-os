@@ -55,6 +55,7 @@ export async function project(
   const key = accountKey(entry);
   const { externalId } = item;
   const updatedAt = new Date((item.updated ?? 0) * 1000);
+  if (item.kind !== "contact" && updatedAt.getTime() + entry.retentionDays * 86400000 <= Date.now()) return false;
   const sourceVersion = item.kind === "contact" ? hash(JSON.stringify(item)) : stamp(item);
   const [previous] = await tx
     .select()
@@ -94,7 +95,10 @@ export async function project(
     data: item,
     sourceVersion,
     search: searchText(item),
-    expiresAt: lifetime(entry),
+    expiresAt:
+      item.kind === "contact"
+        ? lifetime(entry)
+        : new Date(Math.min(updatedAt.getTime(), Date.now()) + entry.retentionDays * 86400000),
   };
   await tx
     .insert(records)

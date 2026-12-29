@@ -1,4 +1,6 @@
+import { composeNew } from "@agenteschat/client/lib/support-actions";
 import { type Queue, type ReviewControl, useFilterChoices } from "@agenteschat/client/lib/support-desk";
+import { canLookBack } from "@agenteschat/client/lib/support-history";
 import { type Filters, states, type Target, type Workload } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import {
@@ -26,6 +28,7 @@ import {
   Check,
   Choice,
   choiceOf,
+  Highlight,
   Line,
   Modal,
   named,
@@ -34,6 +37,8 @@ import {
   useAction,
   useLabels,
 } from "./common";
+import { Older } from "./HistoryTools";
+import { NewConversation } from "./Recipients";
 
 import { viewIcons } from "./views";
 
@@ -222,6 +227,7 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
 // The search input, timers and background requests change independently
 // of the rows. Only rebuild a row whose content or selection changed.
 const CaseRow = memo(function CaseRow({
+  term,
   row,
   current,
   checked,
@@ -233,6 +239,7 @@ const CaseRow = memo(function CaseRow({
   open,
   toggle,
 }: {
+  term?: string;
   row: Queue["rows"][number];
   current?: Ref<HTMLButtonElement>;
   checked?: boolean;
@@ -271,7 +278,9 @@ const CaseRow = memo(function CaseRow({
               <span className="sd-table-face">
                 <Avatar name={name} size="sm" />
               </span>
-              <span className="sd-clamp">{name}</span>
+              <span className="sd-clamp">
+                <Highlight text={name} term={term} />
+              </span>
               {row.unread && <span className="sd-dot" aria-label={l("unread")} role="img" />}
               {priority && <Icon name="flag" size={14} />}
               {row.favorite && <Icon name="star" size={14} />}
@@ -280,7 +289,7 @@ const CaseRow = memo(function CaseRow({
         </td>
         <td>
           <span className="sd-clamp" title={row.preview}>
-            {summary || row.preview}
+            <Highlight text={summary || row.preview} term={term} />
           </span>
         </td>
         <td>
@@ -334,8 +343,8 @@ const CaseRow = memo(function CaseRow({
           {(summary || row.preview || (!metadata && operator)) && (
             <span className="sd-preview">
               <span className="sd-clamp" title={row.preview}>
-                {summary}
-                {row.preview && row.preview !== summary ? " · " + row.preview : ""}
+                <Highlight text={summary} term={term} />
+                {row.preview && row.preview !== summary ? <Highlight text={" · " + row.preview} term={term} /> : null}
               </span>
               {!metadata && operator && (
                 <span className="sd-operator sd-clamp" title={l("assignee") + " · " + operator}>
@@ -473,6 +482,8 @@ export function Cases({
     expandSearch(false);
     if (f.query) q.update({ query: undefined });
   };
+  const [older, look] = useState(false);
+  const [compose, start] = useState(false);
   const [filters, display] = useState(false);
   const { error, run } = useAction();
   const multi =
@@ -519,6 +530,7 @@ export function Cases({
         : undefined;
   const rows = q.rows.map((row) => (
     <CaseRow
+      term={q.filters.query}
       key={row.externalId}
       row={row}
       table={table}
@@ -554,6 +566,19 @@ export function Cases({
             {f.view === "tickets" && count != null && <span className="sd-total">{count}</span>}
             <Icon name="chevronDown" size={14} />
           </Button>
+          {composeNew(account) && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="plus"
+              iconOnly
+              title={l("newConversation")}
+              aria-label={l("newConversation")}
+              disabled={q.failed}
+              onClick={() => start(true)}
+            />
+          )}
+          {compose && composeNew(account) && <NewConversation queue={q} review={bulk} close={() => start(false)} />}
           <Button
             size="sm"
             variant={visible ? "well" : "ghost"}
@@ -596,6 +621,12 @@ export function Cases({
             <CloseButton label={l("closeSearch")} onClick={closeSearch} />
           </div>
         )}
+        {visible && canLookBack(q) && (
+          <Button variant="ghost" size="sm" onClick={() => look(true)}>
+            {l("olderHistory")} · {q.account.historyDays}+
+          </Button>
+        )}
+        {older && canLookBack(q) && <Older queue={q} close={() => look(false)} />}
         <div className="sd-sort">
           {f.view !== "tickets" && (
             <QueueMenu<Filters["state"]>

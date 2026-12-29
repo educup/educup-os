@@ -7,6 +7,7 @@ import {
   useCase,
   useLibrary,
   useReview,
+  useTemplates,
 } from "@agenteschat/client/lib/support-desk";
 import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
 import { modes, type Part, type Target, type Task, tasks } from "@agenteschat/client/lib/support-types";
@@ -72,6 +73,7 @@ const HistoryParts = memo(function HistoryParts({ parts, now }: { parts: Part[];
             p.redacted ? null : p.author || l("system"),
             note ? l("note") : p.type !== "comment" && label(p.type),
             p.ai && l("ai"),
+            p.delivery && label(p.delivery),
             shortTime(p.at, now),
           )}
         </Text>
@@ -354,6 +356,14 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
                 mode !== "chat" && account.sender,
               )}
             </Text>
+            {mode === "reply" && item.queue.layout.signature ? (
+              <Button
+                variant="text"
+                size="sm"
+                label={l("addSignature")}
+                onPress={() => c.edit([draft.text, item.queue.layout.signature].filter(Boolean).join("\n"))}
+              />
+            ) : null}
             {unresolved ? <Notice>{l("unresolvedFields")}</Notice> : null}
             <LabeledInput
               compact
@@ -584,12 +594,80 @@ function Library({
   const { l, message, label } = useLabels();
   const [text, type] = useState(""),
     [query, search] = useState("");
+  const t = useTemplates(item);
+  const { busy, run, error } = useAction();
+  const [sig, sign] = useState(item.queue.layout.signature ?? "");
+  const [signature, customize] = useState(false);
   const { data, state, items } = useLibrary(item, source, query);
   return (
     <Stack>
       <Field title={l("search")} value={text} change={type} />
       <Button variant="secondary" label={l("search")} onPress={() => search(text)} />
-      {source === "macros" ? <Notice>{l("macroNotice")}</Notice> : null}
+      {source === "macros" ? (
+        <>
+          <Notice>{l("macroNotice")}</Notice>
+          <Button size="sm" variant="text" label={l("signature")} onPress={() => customize(!signature)} />
+          {signature ? (
+            <>
+              <Field title={l("signature")} multi limit={500} value={sig} change={sign} />
+              <Button
+                variant="secondary"
+                label={l("save")}
+                loading={busy}
+                onPress={() =>
+                  void run(async () => {
+                    await item.queue.changeLayout({ signature: sig.trim() });
+                    customize(false);
+                  })
+                }
+              />
+            </>
+          ) : null}
+          {t.allowed ? (
+            <Button size="sm" variant="text" label={l("manageMacros")} onPress={() => t.toggle(!t.open)} />
+          ) : null}
+          {t.allowed && t.open ? (
+            <>
+              <Body>{join(t.audienceName, l("templateInfo"))}</Body>
+              <Pick
+                title={l("localTemplate")}
+                value={t.key}
+                change={t.pick}
+                values={["", ...t.rows.map((v) => v.key)]}
+                display={(id) => t.rows.find((v) => v.key === id)?.data.name ?? l("newTemplate")}
+              />
+              <Field title={l("name")} value={t.name} change={t.rename} limit={180} />
+              <Field title={l("message")} value={t.body} change={t.edit} multi limit={12000} />
+              <Button
+                variant="primary"
+                label={l("save")}
+                disabled={!t.body.trim() || !t.name.trim()}
+                loading={busy}
+                onPress={() =>
+                  void run(async () => {
+                    await t.save(false);
+                    await data.refetch();
+                  })
+                }
+              />
+              {t.key ? (
+                <Button
+                  variant="secondary"
+                  label={l("remove")}
+                  disabled={busy}
+                  onPress={() =>
+                    void run(async () => {
+                      await t.save(true);
+                      await data.refetch();
+                    })
+                  }
+                />
+              ) : null}
+            </>
+          ) : null}
+          <Notice>{error}</Notice>
+        </>
+      ) : null}
       {data.isError ? (
         <Notice>{message(data.error)}</Notice>
       ) : !data.data ? (
@@ -599,7 +677,7 @@ function Library({
       ) : (
         items.map((v) => (
           <Fragment key={v.id}>
-            <Body>{v.name}</Body>
+            <Body>{join(v.local && l("localTemplate"), v.name)}</Body>
             <Notice>{v.body || v.description}</Notice>
             {v.url ? <External url={v.url} /> : null}
             {v.body || v.url ? (
@@ -610,7 +688,12 @@ function Library({
       )}
       {state === "ready" && !items.length ? <Notice>{l("noResults")}</Notice> : null}
       {data.hasNextPage ? (
-        <Button label={l("more")} loading={data.isFetchingNextPage} onPress={() => void data.fetchNextPage()} />
+        <Button
+          variant="secondary"
+          label={l("more")}
+          loading={data.isFetchingNextPage}
+          onPress={() => void data.fetchNextPage()}
+        />
       ) : null}
     </Stack>
   );
