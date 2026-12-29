@@ -644,7 +644,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           </div>
           {help.undo ? (
             <div className="sd-bar sd-ai-added" role="status">
-              <Icon name="check" size={15} />
+              <Icon name="check" size={14} />
               <small>{l("aiInEditor")}</small>
               <Button size="sm" icon="undo" variant="link" onClick={help.undo}>
                 {l("aiUndo")}

@@ -21,7 +21,7 @@ function Start({ help: h }: { help: Assistance }) {
   return (
     <>
       <div className="sd-ai-hint">
-        <Icon name="lock" size={15} />
+        <Icon name="lock" size={16} />
         <span>
           {l("aiPrivate")} {l("aiSource")}
         </span>
@@ -199,7 +199,7 @@ function Result({ help: h, apply }: { help: Assistance; apply: () => void }) {
       {r.action === "mention" && <blockquote className="sd-ai-quoted">{h.question}</blockquote>}
       <div className="sd-ai-result">
         <div className="sd-ai-hint">
-          <Icon name={reply ? "reply" : "lock"} size={15} />
+          <Icon name={reply ? "reply" : "lock"} size={16} />
           <span>{l(reply ? "draftReview" : "aiPrivateResult")}</span>
         </div>
         <p className="sd-copy" dir="auto">
