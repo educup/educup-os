@@ -103,6 +103,8 @@ export function sampleSupport(api: ApiClient) {
   const rows = [row(caseId, shipment), row("300", "Reset my progress")];
   const account = sampleAccount();
   const parts: Part[] = [];
+  const related: Details["related"] = [];
+  const contacts = ["99"];
   const contact = {
     name: "Jas Student",
     externalId: "99",
@@ -221,9 +223,9 @@ export function sampleSupport(api: ApiClient) {
           ...r,
           attributes: { subject: "Education" },
           tags: [{ id: "1", name: "Class" }],
-          contacts: ["99"],
+          contacts,
           url: "https://app.intercom.com/conversation/" + id,
-          related: [],
+          related: id === caseId ? related : [],
           history: [],
         };
         return as({
@@ -380,6 +382,9 @@ export function sampleSupport(api: ApiClient) {
     preferences,
     rows,
     parts,
+    related,
+    contacts,
+    panels,
     contact,
     enableRouting() {
       if (!account.policy) throw Error();

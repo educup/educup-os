@@ -84,12 +84,6 @@ async function relatedCases(
   const linked = sql<boolean>`exists(select 1 from ${links} where ${scoped(links, s)} and (
  (${links.externalId}=${s.externalId} and ${links.kind}=${records.kind} and ${links.targetId}=${records.externalId}) or
  (${links.externalId}=${cases.externalId} and ${links.kind}=${current.kind} and ${links.targetId}=${current.externalId})))`;
-  const similar = current.tags.length
-    ? sql`exists(select 1 from jsonb_array_elements(${records.data}->'tags') tag where tag->>'id'=any(array[${sql.join(
-        current.tags.map((t) => sql`${t.id}`),
-        sql`,`,
-      )}]::text[]))`
-    : undefined;
   return deps.db
     .select({
       externalId: cases.externalId,
@@ -110,10 +104,12 @@ async function relatedCases(
         isNull(cases.reconcileToken),
         ne(cases.externalId, s.externalId),
         tickets ? undefined : eq(records.kind, "conversation"),
-        or(linked, match, similar),
+        // A topic tag can span thousands of different customers. Only actual
+        // provider links and authorized contact history belong in this list.
+        or(linked, match),
       ),
     )
-    .orderBy(desc(linked), desc(cases.updatedAt))
+    .orderBy(desc(linked), desc(cases.updatedAt), cases.externalId)
     .limit(100);
 }
 export async function readDetail(deps: SupportDeps, s: Target, page: number, signal?: AbortSignal) {

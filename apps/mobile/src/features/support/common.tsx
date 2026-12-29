@@ -35,7 +35,7 @@ export function useAction() {
       wait(false);
     }
   };
-  return { busy, error, run };
+  return { busy, error, run, clear: () => warn("") };
 }
 export function Notice({ children }: { children: ReactNode }) {
   return children ? <GroupedFooter>{children}</GroupedFooter> : null;

@@ -17,6 +17,7 @@ const meta = {
         "components/support/Navigation.tsx",
         "components/support/Room.tsx",
         "components/support/Details.tsx",
+        "components/support/Panels.tsx",
         "components/support/ShortcutSettings.tsx",
         "components/support/Service.tsx",
         "components/support/Recipients.tsx",
@@ -189,6 +190,91 @@ export const Sidebar: StoryObj = screen(desk, {
   play: manage("editSidebar"),
 });
 const selected = desk + "?account=" + inboxId + "&case=" + caseId;
+function caseContext(api: ApiClient) {
+  const fake = teamInbox(api);
+  const first = fake.parts[0];
+  if (!first) throw Error("Missing first message");
+  const bot = { ...first, role: "bot", author: "Nova", authorId: "9", ai: true, body: "" };
+  fake.parts.splice(
+    1,
+    0,
+    { ...bot, id: "assigned", type: "default_assignment" },
+    { ...bot, id: "language", type: "language_detection_details" },
+    {
+      ...bot,
+      id: "welcome",
+      type: "sent",
+      body: "I have your message. A member of our team will be with you shortly.",
+    },
+    { ...bot, id: "status", type: "ticket_state_updated_by_admin" },
+    { ...bot, id: "subject", type: "conversation_attribute_updated_by_admin" },
+  );
+  const updatedAt = new Date().toISOString();
+  fake.related.push(
+    {
+      kind: "ticket",
+      externalId: "ticket:157",
+      title: "Certificate request",
+      updatedAt,
+      state: "submitted",
+      version: 1,
+      linked: true,
+      contact: true,
+    },
+    {
+      kind: "conversation",
+      externalId: "300",
+      title: "Missing receipt for my course renewal and a copy of my payment history",
+      updatedAt,
+      state: "open",
+      version: 1,
+      contact: true,
+    },
+    { kind: "conversation", externalId: "301", title: "301", updatedAt, state: "closed", version: 1, contact: true },
+  );
+  fake.panel(async () => ({
+    entry: "receipt_summary",
+    input: {},
+    result: {
+      content: "",
+      data: {
+        student: "Lea Santos",
+        verified: updatedAt,
+        licenses: "Illustration",
+        access: "Drawing from life · Active",
+        payments: "Drawing from life · Paid",
+        certificates: "Introductory drawing",
+        progress: "Week 8 · Complete",
+      },
+    },
+  }));
+  const panel = fake.panels[0];
+  if (panel) {
+    panel.name = "Student details";
+    panel.tools.push({
+      name: "request_copy",
+      mode: "review",
+      fields: [],
+      label: "Request a new certificate",
+      appOnly: true,
+    });
+  }
+}
+export const CaseContext: StoryObj = screen(selected, {
+  state,
+  prepare: caseContext,
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const page = within(canvasElement);
+    await page.findByText("I have your message. A member of our team will be with you shortly.");
+    if (!canvasElement.querySelector(".sd-side")?.getClientRects().length) {
+      await userEvent.click(await page.findByRole("button", { name: l("details") }));
+    }
+    await userEvent.click(await page.findByText(l("related")));
+    await page.findByRole("region", { name: l("linkedCases") });
+    await page.findByText("Drawing from life · Paid");
+  },
+});
 export const Conversation: StoryObj = screen(selected, {
   state,
   prepare: teamInbox,

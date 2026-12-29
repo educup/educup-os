@@ -11,6 +11,7 @@ import {
   useTemplates,
 } from "@agenteschat/client/lib/support-desk";
 import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
+import { isBot, messageKind, sender, timelineRows } from "@agenteschat/client/lib/support-presentation";
 import { modes, type Part, type Target, type Task, tasks } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Fragment, memo, useMemo, useState } from "react";
@@ -49,52 +50,112 @@ type Props = {
 const tabs = ["conversation", "details", "assistant", "actions", "macros", "articles"] as const;
 type Tab = (typeof tabs)[number];
 
-// Draft keystrokes do not change the timeline. Only re-render it when the data,
-// localized labels, colors or minute displayed in a timestamp change.
-const HistoryParts = memo(function HistoryParts({ parts, now }: { parts: Part[]; now: number }) {
+function Activity({ events, now }: { events: Part[]; now: number }) {
+  const { l, label, shortTime } = useLabels();
+  const [expanded, expand] = useState(false);
+  const first = events[0];
+  if (!first) return null;
+  return (
+    <View style={{ gap: SPACE[1] }}>
+      {events.length > 1 ? (
+        <Button
+          variant="text"
+          label={join(
+            l("providerActivity"),
+            events.length,
+            shortTime(first.at, now),
+            l(expanded ? "collapse" : "expand"),
+          )}
+          onPress={() => expand(!expanded)}
+        />
+      ) : null}
+      {expanded || events.length === 1
+        ? events.map((p) => (
+            <Text key={p.id} variant="caption" tone="muted">
+              {join(p.author, label(p.type), shortTime(p.at, now))}
+            </Text>
+          ))
+        : null}
+    </View>
+  );
+}
+
+function HistoryMessage({ part: p, now, collapse }: { part: Part; now: number; collapse?: boolean }) {
   const { colors } = useTheme();
   const { l, label, shortTime } = useLabels();
-  return parts.map((p) => {
-    const note = p.type === "note",
-      staff = p.role === "admin";
-    return (
-      <View
-        key={p.id}
-        style={{
-          alignSelf: note ? "stretch" : staff ? "flex-end" : "flex-start",
-          maxWidth: note ? "100%" : "92%",
-          borderRadius: 16,
-          padding: 12,
-          gap: 4,
-          backgroundColor: note ? colors.warnSoft : staff ? colors.bubble : colors.raised,
-        }}
-      >
+  const [expanded, expand] = useState(false);
+  const kind = messageKind(p);
+  const note = kind === "note";
+  const staff = kind === "staff";
+  const bot = staff && !p.redacted && isBot(p);
+  const fold = collapse && bot;
+  const author = sender(l, p);
+  const at = shortTime(p.at, now);
+  return (
+    <View
+      style={{
+        alignSelf: note ? "stretch" : staff ? "flex-end" : "flex-start",
+        maxWidth: note ? "100%" : "92%",
+        borderRadius: 16,
+        padding: SPACE[3],
+        gap: SPACE[1],
+        backgroundColor: note ? colors.warnSoft : staff ? colors.bubble : colors.raised,
+      }}
+    >
+      {fold ? (
+        <Button
+          variant="text"
+          label={join(author, l("botMessage"), at, l(expanded ? "collapse" : "expand"))}
+          onPress={() => expand(!expanded)}
+        />
+      ) : (
         <Text variant="caption" tone="muted">
           {join(
-            p.redacted ? null : p.author || l("system"),
-            note ? l("note") : p.type !== "comment" && label(p.type),
-            p.ai && l("ai"),
-            p.delivery && label(p.delivery),
-            shortTime(p.at, now),
+            author,
+            note ? l("note") : bot ? l("botReply") : null,
+            !p.redacted && p.delivery && label(p.delivery),
+            at,
           )}
         </Text>
-        <Text selectable>{p.redacted ? l("redacted") : p.body}</Text>
-        {!p.redacted && (
-          <>
-            {p.tags?.length ? (
-              <Text variant="caption" tone="muted">
-                {join(l("tagPart"), p.tags.map((t) => t.name).join(" · "))}
-              </Text>
-            ) : null}
-            <Facts values={p.translations} />
-            {p.attachments.map((a) => (
-              <External key={a.url} name={join(a.name, a.mime)} url={a.url} />
-            ))}
-          </>
-        )}
-      </View>
-    );
-  });
+      )}
+      {!p.redacted && (!fold || expanded) ? (
+        <>
+          {p.body ? <Text selectable>{p.body}</Text> : null}
+          {p.tags?.length ? (
+            <Text variant="caption" tone="muted">
+              {join(l("tagPart"), p.tags.map((t) => t.name).join(" · "))}
+            </Text>
+          ) : null}
+          {!!Object.keys(p.translations).length && <Facts values={p.translations} />}
+          {p.attachments.map((a) => (
+            <External key={a.url} name={join(a.name, a.mime)} url={a.url} />
+          ))}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+// Draft keystrokes do not change the timeline.
+const HistoryParts = memo(function HistoryParts({
+  parts,
+  now,
+  events,
+  collapseBots,
+}: {
+  parts: Part[];
+  now: number;
+  events?: boolean;
+  collapseBots?: boolean;
+}) {
+  const rows = useMemo(() => timelineRows(parts, events), [parts, events]);
+  return rows.map((row) =>
+    row.events ? (
+      <Activity key={"activity:" + row.events[0]?.id} events={row.events} now={now} />
+    ) : (
+      <HistoryMessage key={row.part.id} part={row.part} now={now} collapse={collapseBots} />
+    ),
+  );
 });
 
 const ChatParts = memo(function ChatParts({
@@ -276,7 +337,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
                 onPress={() => void history.fetchNextPage()}
               />
             ) : null}
-            <HistoryParts parts={item.parts} now={now} />
+            <HistoryParts parts={item.parts} now={now} events={q.layout.events} collapseBots={q.layout.collapseBots} />
             {item.latest?.own
               .filter((v) => v.kind === "presence" && v.actor !== q.userId)
               .map((v) => (

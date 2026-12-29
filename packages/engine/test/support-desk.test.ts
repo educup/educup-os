@@ -13,6 +13,25 @@ import { currentCase, markRead, searchQueue, workload } from "../src/support-des
 import { health, recover, runSupportSync } from "../src/support-desk/sync";
 import { supportFixture } from "./support-desk.fixture";
 
+test("related records require a visible Intercom link or authorized contact history, never just a common tag", async () => {
+  const { deps, actor, remote, activate, sync, close } = await supportFixture();
+  try {
+    const other = remote.conversations.find((row) => row.id === "104");
+    if (!other) throw Error("Missing second customer");
+    other.contacts = { contacts: [{ id: "77" }] };
+    await activate();
+    await sync();
+    await sync();
+    const { details } = await readDetail(deps, { ...actor, externalId: "101", version: 1 }, 1);
+    expect(details?.related.filter((v) => v.kind === "conversation")).toEqual([
+      expect.objectContaining({ externalId: "103", contact: true, linked: false }),
+    ]);
+    expect(details?.related.some((v) => v.kind === "ticket" && v.linked)).toBe(true);
+  } finally {
+    await close();
+  }
+});
+
 test("a disabled installation imports only after review, checkpoints both kinds and scopes search, SLA, history and details", async () => {
   const { f, deps, remote, actor, me, second, outsider, activate, sync, close } = await supportFixture();
   try {

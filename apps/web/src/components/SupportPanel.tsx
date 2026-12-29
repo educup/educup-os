@@ -1,11 +1,12 @@
 import { isolatedPage } from "@agenteschat/client/lib/isolated-page";
 import { attachReadPanel, type PanelRead, PostMessageTransport } from "@agenteschat/client/lib/panel-bridge";
-import { useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 type Props = {
   // Fresh host-generated ID for every authorized display, including a revisit to the same case.
   sessionId: string;
   read?: PanelRead;
+  fallback?: ReactNode;
   title: string;
   html: string;
   display: { theme: "light" | "dark"; locale: string };
@@ -16,7 +17,7 @@ export function SupportPanel(props: Props) {
   return <Session key={props.sessionId} {...props} />;
 }
 
-function Session({ title, html, display, initial, read }: Props) {
+function Session({ title, html, display, initial, read, fallback: approvedData }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const active = useRef<Awaited<ReturnType<typeof attachReadPanel>> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -78,7 +79,7 @@ function Session({ title, html, display, initial, read }: Props) {
       URL.revokeObjectURL(url);
     };
   }, [html, initial, failed, read]);
-  if (failed) return <p>{initial.text}</p>;
+  if (failed) return approvedData ?? <p>{initial.text}</p>;
   return (
     <iframe
       ref={frame}

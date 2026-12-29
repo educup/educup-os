@@ -3,6 +3,65 @@ import { caseId, inboxId, sampleSupport } from "../../../web/test/fakes/support"
 import { on, press, pressable, pull, show, tell, type } from "../render";
 
 const { SupportScreen } = await import("../../src/features/support/SupportScreen");
+test("a phone identifies replies, folds routing activity and opens the selected case's data in Details", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      const bot = {
+        role: "bot",
+        authorId: "55",
+        author: "Nova",
+        ai: true,
+        at: 1710286200,
+        changed: null,
+        redacted: false,
+        body: "",
+        attachments: [],
+        translations: {},
+      };
+      fake.parts.push(
+        { ...bot, id: "assign", type: "default_assignment" },
+        { ...bot, id: "detected", type: "language_detection_details" },
+        { ...bot, id: "reply", type: "sent", body: "I can help with the receipt." },
+      );
+      fake.related.push(
+        { externalId: "ticket:83", kind: "ticket", title: "Invoice", state: "submitted", version: 1, linked: true },
+        {
+          externalId: "300",
+          kind: "conversation",
+          title: "Reset my progress",
+          state: "open",
+          version: 1,
+          contact: true,
+        },
+      );
+      fake.panel(async () => ({
+        entry: "receipt_summary",
+        html: "<p>Embedded app</p>",
+        input: {},
+        result: { content: "", data: { student: "Lee", payment_status: "Paid" } },
+      }));
+    },
+  });
+  expect(on().getByText(/Nova · Bot reply/)).toBeTruthy();
+  expect(on().getByText("I can help with the receipt.")).toBeTruthy();
+  expect(on().queryByText(/Language detected/)).toBeNull();
+  await press(/Activity in Intercom · 2/);
+  expect(on().getByText(/Language detected/)).toBeTruthy();
+  expect(fake.calls.some((c) => c.path === "panels/open")).toBe(false);
+  await press("Details");
+  expect(await on().findByText("Paid")).toBeTruthy();
+  expect(on().getByText("Payment status")).toBeTruthy();
+  expect(on().getByText(/Linked in Intercom/i)).toBeTruthy();
+  expect(on().getByText(/Other Intercom cases for this contact/i)).toBeTruthy();
+  await press("Receipts");
+  expect(on().queryByText("Paid")).toBeNull();
+  await press("Reset my progress");
+  expect(on().getAllByText(/Reset my progress/).length).toBeGreaterThan(0);
+  expect(fake.calls.some((c) => c.path === "panels/review")).toBe(false);
+});
+
 async function start(direct = true) {
   const calls: ReturnType<typeof sampleSupport>["calls"][] = [];
   await show(<SupportScreen account={inboxId} externalId={direct ? caseId : undefined} />, {
