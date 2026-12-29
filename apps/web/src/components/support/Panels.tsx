@@ -228,7 +228,7 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
                       {!t.appOnly && advice.enabled && advice.tool !== t.name && (
                         <Button
                           size="sm"
-                          variant="link"
+                          variant="ghost"
                           wrap
                           icon="sparkle"
                           aria-label={`${l("aiReviewAction")} · ${name}`}
