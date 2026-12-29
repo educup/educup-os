@@ -2548,7 +2548,7 @@
     "notes": "Versie-informatie",
     "highlights": {
       "apps": "Bekijk een voorbeeld van een app, controleer de kosten en volg de interne publicatie.",
-      "support": "Zoek in Support naar Intercom-berichten, wijs gesprekken toe en houd de reactietermijnen bij.",
+      "support": "Bekijk bij Support de antwoorden van bots, gekoppelde zaken en de Intercom-geschiedenis van elk contact.",
       "navigation": "Ondersteuning en Apps staan naast je inbox. Je kunt ze in de zijbalk verplaatsen of verbergen.",
       "serverVersion": "Serverversie",
       "desktopNotes": "Versie-informatie voor de desktopapp · {{version}}"

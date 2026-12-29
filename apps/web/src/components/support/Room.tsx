@@ -8,6 +8,7 @@ import {
   useCase,
   useReview,
 } from "@agenteschat/client/lib/support-desk";
+import { isBot, isCustomer, messageKind, sender, timelineRows } from "@agenteschat/client/lib/support-presentation";
 import {
   type FileToSend,
   type Mode,
@@ -284,15 +285,17 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     if (!details) void run(() => q.changeLayout({ details: true }));
     jump("details");
   }, [details, jump, q, run]);
-  const translatePart = useCallback(
-    (body: string) => {
-      setTask("translate");
-      choose("assistant");
-      showDetails();
-      setTranslated(body);
-    },
-    [showDetails],
-  );
+  // Keep timeline props stable while the composer and the queue change.
+  const revealDetails = useRef(showDetails);
+  useLayoutEffect(() => {
+    revealDetails.current = showDetails;
+  }, [showDetails]);
+  const translatePart = useCallback((body: string) => {
+    setTask("translate");
+    choose("assistant");
+    revealDetails.current();
+    setTranslated(body);
+  }, []);
   const assistant = (next: Task) => {
     if (!account.assistant) return;
     choose("assistant");
@@ -384,8 +387,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   };
   const favorite = item.latest?.own.some((v) => v.kind === "favorite") ?? false;
   const listed = q.rows.find((row) => row.externalId === target.externalId);
-  const customer =
-    listed?.customer || item.parts.find((p) => !p.redacted && (p.role === "user" || p.role === "lead"))?.author;
+  const customer = listed?.customer || item.parts.find((p) => !p.redacted && isCustomer(p))?.author;
   const friendlyName = account.admins.find((a) => a.id === d?.admin)?.name ?? l("unassigned");
   const unresolved = mode !== "chat" && unresolvedFields(draft.text);
   const canSend =
@@ -575,33 +577,13 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             <Discussion item={item} composer={composer} />
           ) : (
             <>
-              {item.parts.map((p) => {
-                // Never hide customer content, authored replies, notes or redactions with an event.
-                if (
-                  q.layout.events === false &&
-                  !p.redacted &&
-                  !p.body &&
-                  !p.attachments.length &&
-                  !["note", "comment", "source", "reply", "message"].includes(p.type)
-                )
-                  return null;
-                const message = (
-                  <div key={p.id} className="sd-message-row">
-                    <Message
-                      part={p}
-                      term={q.filters.query}
-                      translate={account.assistant ? translatePart : undefined}
-                    />
-                  </div>
-                );
-                return q.layout.collapseBots && p.role === "bot" && !p.redacted && p.type !== "note" ? (
-                  <Disclosure key={p.id} summary={l("botMessage") + " · " + time(p.at)}>
-                    {message}
-                  </Disclosure>
-                ) : (
-                  message
-                );
-              })}
+              <Transcript
+                parts={item.parts}
+                events={q.layout.events}
+                collapseBots={q.layout.collapseBots}
+                term={q.filters.query}
+                translate={account.assistant ? translatePart : undefined}
+              />
               {history.hasNextPage && (
                 <Button onClick={() => void history.fetchNextPage()} loading={history.isFetchingNextPage}>
                   {l("more")}
@@ -911,6 +893,69 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     </>
   );
 }
+function Activity({ part }: { part: Part }) {
+  const { show, time } = useLabels();
+  return (
+    <div className="sd-activity">
+      {part.author && <strong>{part.author}</strong>}
+      <span>{show(part.type)}</span>
+      <time title={localZone + " · " + part.id}>{time(part.at)}</time>
+    </div>
+  );
+}
+function ActivityGroup({ events }: { events: Part[] }) {
+  const { l, time } = useLabels();
+  const [expanded, expand] = useState(false);
+  const first = events[0];
+  if (!first) return null;
+  if (events.length === 1) return <Activity part={first} />;
+  return (
+    <Disclosure
+      className="sd-activity-group"
+      summary={
+        <span className="sd-activity-label" title={time(first.at)}>
+          {l("providerActivity")} · {events.length}
+        </span>
+      }
+      onOpenChange={expand}
+    >
+      {expanded && events.map((part) => <Activity key={part.id} part={part} />)}
+    </Disclosure>
+  );
+}
+const Transcript = memo(function Transcript({
+  parts,
+  events,
+  collapseBots,
+  term,
+  translate,
+}: {
+  parts: Part[];
+  events?: boolean;
+  collapseBots?: boolean;
+  term?: string;
+  translate?: (body: string) => void;
+}) {
+  const { l, time } = useLabels();
+  const rows = useMemo(() => timelineRows(parts, events), [parts, events]);
+  return rows.map((row) => {
+    if (row.events) return <ActivityGroup key={"activity:" + row.events[0]?.id} events={row.events} />;
+    const p = row.part;
+    const message = (
+      <div key={p.id} className="sd-message-row">
+        <Message part={p} term={term} translate={translate} />
+      </div>
+    );
+    return collapseBots && !p.redacted && isBot(p) && messageKind(p) === "staff" ? (
+      <Disclosure key={p.id} summary={[p.author, l("botMessage"), time(p.at)].filter(Boolean).join(" · ")}>
+        {message}
+      </Disclosure>
+    ) : (
+      message
+    );
+  });
+});
+
 const Message = memo(function Message({
   part: p,
   translate,
@@ -923,29 +968,27 @@ const Message = memo(function Message({
   const { l, time, show } = useLabels();
   const [load, see] = useState<string>();
   const timestamp = time(p.at);
+  const kind = messageKind(p);
+  const author = sender(l, p);
+  const automatic = !p.redacted && kind === "staff" && isBot(p);
   return (
-    <article
-      className="sd-message"
-      data-kind={
-        p.type === "note"
-          ? "note"
-          : p.role === "admin"
-            ? "staff"
-            : p.role === "user" || p.role === "lead"
-              ? "customer"
-              : "event"
-      }
-    >
+    <article className="sd-message" data-kind={kind}>
       <div className="sd-message-author">
         {!p.redacted && p.author && <Avatar aria-hidden="true" name={p.author} size="sm" />}
-        <strong>{p.redacted ? l("redacted") : p.author || p.role || l("system")}</strong>
-        {p.type === "note" ? (
+        <strong>{author}</strong>
+        {kind === "note" ? (
           <span className="sd-note-label">
             <Icon name="lock" size={14} />
             {l("note")}
           </span>
+        ) : automatic ? (
+          <span className="sd-automation">
+            <Icon name="agent" size={14} />
+            {l("botReply")}
+          </span>
         ) : (
-          p.type !== "comment" && <span>{show(p.type)}</span>
+          !p.redacted &&
+          !["comment", "sent", "message", "source", "reply"].includes(p.type) && <span>{show(p.type)}</span>
         )}
         {p.delivery && <small>{show(p.delivery)}</small>}
         <time title={timestamp + " · " + localZone + " · " + p.id}>{timestamp}</time>

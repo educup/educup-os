@@ -1,5 +1,6 @@
 import { type OpenCase, type ReviewControl, useCaseRead } from "@agenteschat/client/lib/support-desk";
 import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
+import { relatedGroups, relatedInfo } from "@agenteschat/client/lib/support-presentation";
 import {
   type Contact,
   type Details,
@@ -11,7 +12,7 @@ import {
   tasks,
 } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
-import { Avatar, Button, Disclosure, Select } from "@agenteschat/ui";
+import { Avatar, Button, Disclosure, Icon, Select } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -194,62 +195,95 @@ export function CaseDetails(props: Props) {
       <Alert value={error} />
       {available
         .filter((k) => !layout.hidden.includes(k))
-        .map((k) => (
-          <section className="sd-block" key={k}>
-            <Disclosure summary={label(k)} defaultOpen={k === "details" || k === "contact" || k === "panels"}>
-              <div className="sd-inspect-detail">
-                {k === "details" && (
-                  <>
-                    <Values
-                      values={{
-                        state: show(d.state),
-                        importance: d.priority && d.priority !== "none" ? show(d.priority) : undefined,
-                        slaPolicy: d.slaName,
-                        slaState: slaStatus(l, d.sla),
-                        sla: d.slaDueAt ? time(d.slaDueAt) : undefined,
-                        start: time(d.created),
-                        updatedAt: time(d.updated),
-                        snoozeTime: d.snooze ? time(d.snooze) : undefined,
-                        waitTime: d.waiting ? time(d.waiting) : undefined,
-                        channel: d.channel === "chat" ? l("messenger") : show(d.channel),
-                        emailHeaders:
-                          d.recipients?.map((h) => h.type.toUpperCase() + " " + h.email).join(", ") || undefined,
-                        originChannel:
-                          d.originChannel && d.originChannel !== d.channel ? show(d.originChannel) : undefined,
-                        rating: d.rating,
-                        ai: d.aiOutcome,
-                      }}
-                    />
-                    {d.ticket && <Values values={d.ticket} />}
-                    {d.tags.length > 0 && <Values values={{ tagThread: d.tags.map((t) => t.name).join(" · ") }} />}
-                    <Values values={d.attributes} />
-                  </>
-                )}
-                {k === "contact" &&
-                  (d.contacts.length ? (
-                    d.contacts.map((id) => <Customer key={id} item={item} id={id} />)
-                  ) : (
-                    <small>{l("empty")}</small>
-                  ))}
-                {k === "related" &&
-                  (d.related.length ? (
-                    d.related.map((r) => (
-                      <Button variant="ghost" key={r.externalId} onClick={() => open(r)}>
-                        {r.linked ? "↗ " : ""}
-                        {r.title} · {show(r.state)}
-                      </Button>
-                    ))
-                  ) : (
-                    <small>{l("empty")}</small>
-                  ))}
-                {k === "history" && <History item={item} url={d.url} />}
-                {k === "panels" && <Panels item={item} />}
-                {k === "links" && <References item={item} escalate={escalate} />}
-              </div>
-            </Disclosure>
-          </section>
-        ))}
+        .map((k) =>
+          k === "panels" ? (
+            <Panels key={k} item={item} />
+          ) : (
+            <section className="sd-block" key={k}>
+              <Disclosure summary={label(k)} defaultOpen={k === "details" || k === "contact"}>
+                <div className="sd-inspect-detail">
+                  {k === "details" && (
+                    <>
+                      <Values
+                        values={{
+                          state: show(d.state),
+                          importance: d.priority && d.priority !== "none" ? show(d.priority) : undefined,
+                          slaPolicy: d.slaName,
+                          slaState: slaStatus(l, d.sla),
+                          sla: d.slaDueAt ? time(d.slaDueAt) : undefined,
+                          start: time(d.created),
+                          updatedAt: time(d.updated),
+                          snoozeTime: d.snooze ? time(d.snooze) : undefined,
+                          waitTime: d.waiting ? time(d.waiting) : undefined,
+                          channel: d.channel === "chat" ? l("messenger") : show(d.channel),
+                          emailHeaders:
+                            d.recipients?.map((h) => h.type.toUpperCase() + " " + h.email).join(", ") || undefined,
+                          originChannel:
+                            d.originChannel && d.originChannel !== d.channel ? show(d.originChannel) : undefined,
+                          rating: d.rating,
+                          ai: d.aiOutcome,
+                        }}
+                      />
+                      {d.ticket && <Values values={d.ticket} />}
+                      {d.tags.length > 0 && <Values values={{ tagThread: d.tags.map((t) => t.name).join(" · ") }} />}
+                      <Values values={d.attributes} />
+                    </>
+                  )}
+                  {k === "contact" &&
+                    (d.contacts.length ? (
+                      d.contacts.map((id) => <Customer key={id} item={item} id={id} />)
+                    ) : (
+                      <small>{l("empty")}</small>
+                    ))}
+                  {k === "related" && <RelatedCases related={d.related} open={open} />}
+                  {k === "history" && <History item={item} url={d.url} />}
+                  {k === "links" && <References item={item} escalate={escalate} />}
+                </div>
+              </Disclosure>
+            </section>
+          ),
+        )}
     </div>
+  );
+}
+function RelatedCases({ related, open }: { related: Details["related"]; open: Props["open"] }) {
+  const { l } = useLabels();
+  const groups = relatedGroups(related).filter((g) => g.cases.length);
+  if (!groups.length) return <small>{l("noRelated")}</small>;
+  return groups.map(({ heading, cases }) => <RelatedList key={heading} title={l(heading)} cases={cases} open={open} />);
+}
+function RelatedList({ title, cases, open }: { title: string; cases: Details["related"]; open: Props["open"] }) {
+  const { l, shortTime, time } = useLabels();
+  const [count, show] = useState(4);
+  return (
+    <section aria-label={title} className="sd-related">
+      <small>{title}</small>
+      {cases.slice(0, count).map((r) => {
+        const info = relatedInfo(l, r);
+        return (
+          <Button key={r.externalId} variant="bare" className="sd-related-row" onClick={() => open(r)}>
+            <Icon name={r.linked ? "link" : "person"} size={16} />
+            <span>
+              <strong>{info.title}</strong>
+              <small>
+                {info.subtitle}
+                {r.updatedAt && (
+                  <time dateTime={r.updatedAt} title={time(r.updatedAt)}>
+                    {shortTime(r.updatedAt)}
+                  </time>
+                )}
+              </small>
+            </span>
+            <Icon name="chevronRight" size={14} />
+          </Button>
+        );
+      })}
+      {cases.length > count && (
+        <Button size="sm" variant="link" onClick={() => show(count + 8)}>
+          {l("showMoreCases")} · {cases.length - count}
+        </Button>
+      )}
+    </section>
   );
 }
 function Customer({ item, id }: { item: OpenCase; id: string }) {

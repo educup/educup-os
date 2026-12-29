@@ -2463,7 +2463,7 @@
     "notes": "Catatan rilis",
     "highlights": {
       "apps": "Pratinjau aplikasi, periksa biayanya, dan ikuti proses publikasi internal.",
-      "support": "Di Dukungan, cari pesan Intercom, tugaskan percakapan, dan pantau tenggat balasan.",
+      "support": "Lihat balasan bot, kasus tertaut, dan riwayat Intercom setiap kontak di Dukungan.",
       "navigation": "Dukungan dan Aplikasi ada di samping Kotak Masuk. Anda bisa memindahkan atau menyembunyikannya di bilah sisi.",
       "serverVersion": "Versi server",
       "desktopNotes": "Catatan rilis aplikasi desktop · {{version}}"

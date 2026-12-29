@@ -3426,7 +3426,7 @@ export const en = {
     notes: "Release notes",
     highlights: {
       apps: "Preview an app, review its cost and follow it through internal publication.",
-      support: "Search Intercom messages, assign conversations and track response deadlines in Support.",
+      support: "See bot replies, linked cases and each contact’s Intercom history in Support.",
       navigation: "Find Support and Apps next to Inbox. Move or hide them in the sidebar.",
       serverVersion: "Server version",
       desktopNotes: "Desktop release notes · {{version}}",

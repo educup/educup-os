@@ -5,7 +5,13 @@ import type { Answer, Decision, Frame, PanelRequest, Placement, Task } from "./s
 export function useFrame(item: OpenCase, panel: Placement) {
   const [open, toggle] = useState(panel.load === "onOpen" && !panel.collapsed);
   const [attempt, again] = useState(0);
-  const [view, update] = useState<{ frame?: Frame; error?: unknown }>({});
+  const [view, update] = useState<{ frame?: Frame; error?: unknown; contact?: string }>({});
+  const bound = panel.tools
+    .find((t) => t.name === panel.entry)
+    ?.fields.some((f) => ["contact", "email", "external"].includes(f));
+  const contacts = item.details?.contacts;
+  const contact = bound ? (contacts?.length === 1 ? contacts[0] : undefined) : "";
+  const unlinked = contact === undefined;
   const { query, api } = item;
   const { id, revision } = panel;
   const read = useCallback(
@@ -20,40 +26,48 @@ export function useFrame(item: OpenCase, panel: Placement) {
     update({});
     again((v) => v + 1);
   };
-  const current = useRef(0);
   useEffect(() => {
-    if (!open) return;
+    if (!open || contact === undefined) return;
     const controller = new AbortController();
-    const attemptId = attempt;
-    current.current = attemptId;
-    read(undefined, controller.signal)
-      .then((frame) => {
-        if (!controller.signal.aborted && attemptId === current.current) update({ frame });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) update({ error });
-      });
-    return () => controller.abort();
-  }, [read, open, attempt]);
+    const load = () =>
+      read(undefined, controller.signal)
+        .then((frame) => {
+          if (!controller.signal.aborted) update({ frame, contact });
+        })
+        .catch((error) => {
+          if (!controller.signal.aborted) update({ error, contact });
+        });
+    // Skip transient selections while the operator arrows through the list.
+    // A deliberate expand or refresh should always start immediately.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (attempt === 0) timer = setTimeout(load, 180);
+    else void load();
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [read, open, attempt, contact]);
   const readTool = useCallback(
     async (name: string, signal: AbortSignal) => {
       try {
         return (await read(name, signal)).result;
       } catch (e) {
-        if (!signal.aborted) update({ error: e });
+        if (!signal.aborted) update({ error: e, contact });
         throw e;
       }
     },
-    [read],
+    [read, contact],
   );
   return {
     open,
     attempt,
-    ...view,
+    unlinked,
+    frame: !unlinked && view.contact === contact ? view.frame : undefined,
+    error: !unlinked && view.contact === contact ? view.error : undefined,
     renew,
     readTool,
     toggle: () => {
-      update({});
+      renew();
       toggle((v) => !v);
     },
   };

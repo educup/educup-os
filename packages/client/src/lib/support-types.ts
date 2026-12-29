@@ -330,7 +330,14 @@ export type Details = Summary & {
   url: string;
   people?: Person[];
   recipients?: Headers;
-  related: (Target & { title: string; state: string; linked?: boolean; contact?: boolean; kind?: string })[];
+  related: (Target & {
+    title: string;
+    state: string;
+    linked?: boolean;
+    contact?: boolean;
+    kind?: string;
+    updatedAt?: string;
+  })[];
   history: Receipt[];
 };
 export type Conversation = { details: Details | null; parts: Part[]; next: number | null; count: number | null };

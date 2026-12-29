@@ -37,6 +37,11 @@ test("switching cases replaces the opaque frame, errors show text only", () => {
     fireEvent.load(next);
     expect(screen.getByText("<b>Fallback</b>")).toBeTruthy();
     expect(screen.container.querySelector("b")).toBeNull();
+    screen.rerender(<SupportPanel {...props} sessionId="c" fallback={<p>Approved receipt</p>} />);
+    const embedded = screen.getByTitle("Fixture");
+    fireEvent.load(embedded);
+    fireEvent.load(embedded);
+    expect(screen.getByText("Approved receipt")).toBeTruthy();
   } finally {
     cleanup();
     if (original) Object.defineProperty(proto, "contentWindow", original);

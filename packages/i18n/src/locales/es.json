@@ -2718,7 +2718,7 @@
     "notes": "Notas de la versión",
     "highlights": {
       "apps": "Prueba una app, revisa el coste y sigue los pasos para publicarla en tu espacio.",
-      "support": "Busca mensajes de Intercom, asigna conversaciones y consulta los plazos de respuesta en Soporte.",
+      "support": "Consulta en Soporte las respuestas de los bots, los casos vinculados y el historial de cada contacto en Intercom.",
       "navigation": "Soporte y Apps aparecen junto a la bandeja de entrada. Puedes moverlos u ocultarlos en la barra lateral.",
       "serverVersion": "Versión del servidor",
       "desktopNotes": "Notas de escritorio · {{version}}"

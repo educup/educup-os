@@ -170,6 +170,79 @@ test("team chat never posts an Intercom note or reply", async () => {
   expect(fake.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
 });
 
+test("a manual panel reads only on expansion and formats approved values with a single refresh control", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  let reads = 0;
+  fake.panel(async () => ({
+    entry: "receipt_summary",
+    input: {},
+    result: {
+      content: "",
+      data: {
+        student: "Ari",
+        verified: "2026-02-15T13:00:00+00:00",
+        payment_status: ++reads === 1 ? "Processing" : "Confirmed",
+      },
+    },
+  }));
+  const panel = fake.panels[0];
+  if (!panel) throw Error("Missing panel");
+  panel.load = "manual";
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const title = await s.findByRole("button", { name: "Receipts", expanded: false });
+  expect(reads).toBe(0);
+  await click(title);
+  expect(await s.findByText("Processing")).toBeTruthy();
+  expect(s.getByText("Student")).toBeTruthy();
+  expect(s.getByText("Payment status")).toBeTruthy();
+  expect(s.getByText("Verified").closest("div")?.textContent).toContain("2026");
+  expect(s.queryByText(/T13:00:00/)).toBeNull();
+  await button("Refresh · Receipts");
+  expect(await s.findByText("Confirmed")).toBeTruthy();
+  expect(reads).toBe(2);
+  await click(title);
+  expect(s.queryByText("Confirmed")).toBeNull();
+  expect(fake.calls.some((v) => v.path === "panels/review")).toBe(false);
+});
+
+test("an automatic contact panel explains an ambiguous match without opening a student record", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.contacts.push("88");
+  fake.panel(async () => {
+    throw Error("No contact should be queried");
+  });
+  const entry = fake.panels[0]?.tools[0];
+  if (!entry) throw Error("Missing entry");
+  entry.fields = ["external"];
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "es");
+  expect(await screen().findByText("Esta ficha requiere un único contacto vinculado.")).toBeTruthy();
+  expect(fake.calls.some((c) => c.path === "panels/open")).toBe(false);
+});
+
+test("a failed automatic read can retry without opening a review or resending case data on each keystroke", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  let reads = 0;
+  fake.panel(async () => {
+    if (++reads === 1) throw Error("Service unavailable");
+    return { entry: "receipt_summary", input: {}, result: { content: "", data: { receipt: "Recovered receipt" } } };
+  });
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  expect(await s.findByText("Could not load this panel")).toBeTruthy();
+  await button("Try again");
+  expect(await s.findByText("Recovered receipt")).toBeTruthy();
+  await edit(s.getByRole("textbox", { name: "Reply" }), "Unsaved message");
+  expect(reads).toBe(2);
+  expect(fake.calls.some((v) => v.path === "panels/review")).toBe(false);
+});
+
 test("desktop uses approved data and drops late responses from another account even with the same case id", async () => {
   const win = window as { __agentesDesktop?: unknown };
   win.__agentesDesktop = { platform: "linux" };
@@ -193,8 +266,7 @@ test("desktop uses approved data and drops late responses from another account e
     const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
     const desk = screen();
     await desk.findByText("Receipts");
-    await settle(5);
-    expect(original).toBe(true);
+    await waitFor(() => expect(original).toBe(true));
     await act(async () => {
       await app.router.navigate({
         to: "/org/$orgId/support",
@@ -755,6 +827,68 @@ const incoming = {
   attachments: [],
   translations: {},
 };
+
+test("automated replies name the sender and stay visible between groups of Intercom activity", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const bot = { ...incoming, role: "bot", author: "Mira", ai: true };
+  fake.parts.push(
+    { ...incoming, type: "source", body: "I need a receipt", id: "start" },
+    { ...bot, body: "", type: "default_assignment", id: "routed" },
+    { ...bot, body: "", type: "language_detection_details", id: "detected" },
+    { ...bot, body: "Thanks, we received your question.", type: "sent", id: "ack" },
+    { ...bot, body: "", type: "conversation_attribute_updated_by_admin", id: "field" },
+    { ...bot, body: "", type: "ticket_state_updated_by_admin", id: "state" },
+    { ...bot, body: "Do you have an order number?", id: "ask" },
+    { ...bot, body: "Private context", type: "internal_note", id: "note" },
+  );
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const room = within(await screen().findByRole("region", { name: "Conversation" }));
+  for (const body of ["Thanks, we received your question.", "Do you have an order number?"]) {
+    const reply = (await room.findByText(body)).closest("article");
+    expect(reply?.textContent).toContain("Mira");
+    expect(reply?.textContent).toContain("Bot reply");
+    expect(reply?.closest("details")).toBeNull();
+  }
+  expect(room.getByText("Private context").closest("article")?.textContent).toContain("Internal note");
+  const groups = room.getAllByText(/Activity in Intercom · 2/);
+  expect(groups).toHaveLength(2);
+  expect(groups[0]?.closest("details")?.open).toBe(false);
+  if (!groups[0]) throw Error("Missing event group");
+  await click(groups[0]);
+  expect(room.getByText("Language detected").closest("details")?.open).toBe(true);
+  expect(groups[1]?.closest("details")?.open).toBe(false);
+});
+
+test("the inspector distinguishes linked tickets from contact history and opens the chosen record", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.related.push(
+    {
+      externalId: "ticket:56",
+      kind: "ticket",
+      title: "Workbook",
+      state: "submitted",
+      version: 1,
+      linked: true,
+      contact: true,
+    },
+    { externalId: "300", kind: "conversation", title: "Reset my progress", state: "open", version: 1, contact: true },
+    { externalId: "901", kind: "conversation", title: "Different contact", state: "open", version: 1 },
+  );
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  await click(await s.findByText("Related cases"));
+  const links = within(s.getByRole("region", { name: "Linked in Intercom" }));
+  const contact = within(s.getByRole("region", { name: "Other Intercom cases for this contact" }));
+  expect(links.getByRole("button", { name: /Workbook/ }).textContent).toContain("Ticket");
+  expect(contact.queryByText("Workbook")).toBeNull();
+  expect(s.queryByText("Different contact")).toBeNull();
+  await button(/Reset my progress/, contact);
+  await waitFor(() => expect(app.router.state.location.search).toMatchObject({ case: "300" }));
+});
 
 test("resizing follows the end or retains the message being read when earlier messages rewrap", async () => {
   const native = globalThis.ResizeObserver;

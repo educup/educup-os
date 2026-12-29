@@ -1,11 +1,20 @@
 import { type Destination, destinations, escalation, refs } from "@agenteschat/client/lib/support-actions";
 import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk";
 import { type Decisions, useDecisions, useFrame, useSupportAnswer } from "@agenteschat/client/lib/support-panels";
-import type { Contact, Escalation, Links, Placement, Receipt } from "@agenteschat/client/lib/support-types";
+import { panelFields, relatedGroups, relatedInfo } from "@agenteschat/client/lib/support-presentation";
+import type {
+  Contact,
+  Details,
+  Escalation,
+  Frame,
+  Links,
+  Placement,
+  Receipt,
+} from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { Fragment, useState } from "react";
-import { Button, SkeletonList } from "@/ui";
+import { Button, GroupedList, GroupedRow, SkeletonList } from "@/ui";
 import {
   Body,
   External,
@@ -24,7 +33,7 @@ import { HistoryTools } from "./HistoryTools";
 import { Ownership } from "./Service";
 
 export function Context({ item, open }: { item: OpenCase; open: (id: string) => void }) {
-  const { l, label, time } = useLabels();
+  const { l, time } = useLabels();
   const data = item.details;
   if (!data) return null;
   const { account } = item.queue;
@@ -54,18 +63,43 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
       <Body>{data.tags.map((t) => t.name).join(", ")}</Body>
       <Facts values={data.attributes} />
       {grants.includes("contacts") ? data.contacts.map((id) => <Customer key={id} item={item} id={id} />) : null}
-      {data.related.map((v) => (
-        <Button
-          key={v.externalId}
-          variant="secondary"
-          label={join(v.title || v.externalId, label(v.state))}
-          onPress={() => open(v.externalId)}
-        />
-      ))}
-      {grants.includes("panels") ? <Panels item={item} /> : null}
+      {grants.includes("panels") && account.panels.length > 0 ? <Panels item={item} /> : null}
+      {relatedGroups(data.related)
+        .filter((group) => group.cases.length)
+        .map((group) => (
+          <Fragment key={group.heading}>
+            <Heading word={group.heading} />
+            <RelatedList cases={group.cases} open={open} />
+          </Fragment>
+        ))}
       <References item={item} canShare={hasRight(account.policy, "escalateCase") && grants.includes("share")} />
       <History item={item} />
     </Stack>
+  );
+}
+function RelatedList({ cases, open }: { cases: Details["related"]; open: (id: string) => void }) {
+  const { l, shortTime } = useLabels();
+  const [count, show] = useState(4);
+  return (
+    <GroupedList>
+      {cases.slice(0, count).map((r) => {
+        const info = relatedInfo(l, r);
+        return (
+          <GroupedRow
+            key={r.externalId}
+            label={info.title}
+            labelLines={0}
+            sub={join(info.subtitle, r.updatedAt && shortTime(r.updatedAt))}
+            subLines={0}
+            chevron
+            onPress={() => open(r.externalId)}
+          />
+        );
+      })}
+      {cases.length > count && (
+        <GroupedRow label={join(l("showMoreCases"), cases.length - count)} onPress={() => show(count + 8)} />
+      )}
+    </GroupedList>
   );
 }
 function Customer({ item, id }: { item: OpenCase; id: string }) {
@@ -243,13 +277,24 @@ function Panels({ item }: { item: OpenCase }) {
   const control = useDecisions(item);
   const { placements, pending, current, state } = control;
   const { busy, error, run } = useAction();
-  if (placements.isError || pending.isError) return <Notice>{message(placements.error ?? pending.error)}</Notice>;
+  if (placements.isPending) return <SkeletonList />;
+  if (placements.isError || pending.isError)
+    return (
+      <Stack>
+        <Notice>{message(placements.error ?? pending.error)}</Notice>
+        <Button
+          label={l("retry")}
+          variant="text"
+          onPress={() => void Promise.all([placements.refetch(), pending.refetch()])}
+        />
+      </Stack>
+    );
   return (
     <Stack>
-      <Heading word="panels" />
-      {placements.data?.map((p) => (
+      {placements.data.map((p) => (
         <Panel key={p.id + ":" + p.revision} item={item} placement={p} control={control} />
       ))}
+      {pending.data?.length ? <Heading word="pending" /> : null}
       {pending.data?.map((r) => (
         <Button
           key={r.id}
@@ -290,57 +335,92 @@ function Panels({ item }: { item: OpenCase }) {
     </Stack>
   );
 }
+function PanelData({ result }: { result: Frame["result"] }) {
+  const { l, time } = useLabels();
+  const fields = panelFields(result.data, l, time);
+  if (!result.content && !fields.length) return <Notice>{l("panelEmpty")}</Notice>;
+  return (
+    <>
+      {result.content ? <Body>{result.content}</Body> : null}
+      {fields.length ? (
+        <GroupedList>
+          {fields.map(({ key, label, value }) => (
+            <GroupedRow key={key} label={label} labelLines={0} sub={value} subLines={0} />
+          ))}
+        </GroupedList>
+      ) : null}
+    </>
+  );
+}
 function Panel({ item, placement: p, control }: { item: OpenCase; placement: Placement; control: Decisions }) {
-  const { l, message } = useLabels();
-  const { open, toggle, frame, renew, error } = useFrame(item, p);
+  const { l } = useLabels();
+  const { open, toggle, frame, renew, error, unlinked } = useFrame(item, p);
   const host = useAction();
   const agent = useSupportAnswer(item);
   const [focus, choose] = useState("");
   const [text, type] = useState("");
+  const loading = open && !frame && !error;
+  const actions = p.tools.filter((t) => t.mode === "review");
+  const reset = () => {
+    agent.cancel();
+    choose("");
+    type("");
+    host.clear();
+  };
+  const refresh = () => {
+    reset();
+    renew();
+    void control.pending.refetch();
+  };
   // Native fallback is entirely text and trusted controls. Never hand the provider's HTML to a web view.
   return (
     <Stack>
-      <Button
-        label={join(p.name, l(open ? "collapse" : "expand"))}
-        variant="secondary"
-        onPress={() => {
-          toggle();
-          agent.cancel();
-        }}
-      />
+      <GroupedList>
+        <GroupedRow
+          label={p.name}
+          labelLines={0}
+          sub={l(open ? "collapse" : "expand")}
+          action={
+            open && !unlinked ? { label: l("refresh"), onPress: refresh, disabled: loading || host.busy } : undefined
+          }
+          onPress={() => {
+            reset();
+            toggle();
+          }}
+        />
+      </GroupedList>
       {open ? (
         <>
-          <Notice>{l("panelFallback")}</Notice>
-          {error ? (
-            <Notice>{message(error)}</Notice>
+          {unlinked ? (
+            <Notice>{l("panelContact")}</Notice>
+          ) : error ? (
+            <Notice>{l("panelLoadFailed")}</Notice>
           ) : frame ? (
             <>
-              <Body>{frame.result.content}</Body>
-              <Facts values={frame.result.data} />
-              {p.tools
-                .filter((t) => t.mode === "review")
-                .map((t) => (
-                  <Fragment key={t.name}>
+              <PanelData result={frame.result} />
+              {actions.length ? <Notice>{l("approvalRequired")}</Notice> : null}
+              {actions.map((t) => (
+                <Fragment key={t.name}>
+                  <Button
+                    variant="secondary"
+                    disabled={host.busy}
+                    label={t.label ?? join(l("review"), t.name)}
+                    onPress={() => void host.run(() => control.review(p, t.name))}
+                  />
+                  {!t.appOnly &&
+                  item.queue.account.assistant &&
+                  item.queue.account.policy?.grants.includes("assist") ? (
                     <Button
-                      variant="secondary"
-                      disabled={host.busy}
-                      label={t.label ?? join(l("review"), t.name)}
-                      onPress={() => void host.run(() => control.review(p, t.name))}
+                      variant="text"
+                      label={join(l("suggest"), t.label ?? t.name)}
+                      onPress={() => {
+                        agent.cancel();
+                        choose(t.name);
+                      }}
                     />
-                    {!t.appOnly &&
-                    item.queue.account.assistant &&
-                    item.queue.account.policy?.grants.includes("assist") ? (
-                      <Button
-                        variant="text"
-                        label={join(l("suggest"), t.label ?? t.name)}
-                        onPress={() => {
-                          agent.cancel();
-                          choose(t.name);
-                        }}
-                      />
-                    ) : null}
-                  </Fragment>
-                ))}
+                  ) : null}
+                </Fragment>
+              ))}
               {focus ? (
                 <>
                   <Field title={l("ask")} value={text} change={type} multi />
@@ -382,7 +462,6 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
           ) : (
             <SkeletonList />
           )}
-          <Button label={l("refresh")} variant="text" onPress={renew} />
           <Notice>{host.error}</Notice>
         </>
       ) : null}
