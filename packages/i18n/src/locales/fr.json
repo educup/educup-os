@@ -2634,7 +2634,7 @@
     "notes": "Notes de version",
     "highlights": {
       "apps": "Prévisualisez une app, vérifiez son coût et suivez sa publication en interne.",
-      "support": "Filtrez les conversations Intercom, consultez les tickets et modifiez les réponses suggérées.",
+      "support": "Vérifiez les réponses Intercom avant l’envoi et fixez une limite quotidienne pour les brouillons de l’IA.",
       "navigation": "Assistance et Apps sont près de la boîte de réception. Vous pouvez les déplacer ou les masquer dans la barre latérale.",
       "serverVersion": "Version du serveur",
       "desktopNotes": "Notes de version de l’application de bureau · {{version}}"

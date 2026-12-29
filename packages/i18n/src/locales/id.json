@@ -2463,7 +2463,7 @@
     "notes": "Catatan rilis",
     "highlights": {
       "apps": "Pratinjau aplikasi, periksa biayanya, dan ikuti proses publikasi internal.",
-      "support": "Filter percakapan Intercom, periksa tiket, dan edit saran balasan.",
+      "support": "Tinjau balasan Intercom sebelum mengirim dan tetapkan batas harian untuk draf AI.",
       "navigation": "Dukungan dan Aplikasi ada di samping Kotak Masuk. Anda bisa memindahkan atau menyembunyikannya di bilah sisi.",
       "serverVersion": "Versi server",
       "desktopNotes": "Catatan rilis aplikasi desktop · {{version}}"

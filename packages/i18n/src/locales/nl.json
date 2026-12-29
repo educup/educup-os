@@ -2548,7 +2548,7 @@
     "notes": "Versie-informatie",
     "highlights": {
       "apps": "Bekijk een voorbeeld van een app, controleer de kosten en volg de interne publicatie.",
-      "support": "Filter Intercom-gesprekken, bekijk tickets en bewerk voorgestelde antwoorden.",
+      "support": "Controleer Intercom-antwoorden voordat je ze verstuurt en stel een daglimiet in voor AI-concepten.",
       "navigation": "Ondersteuning en Apps staan naast je inbox. Je kunt ze in de zijbalk verplaatsen of verbergen.",
       "serverVersion": "Serverversie",
       "desktopNotes": "Versie-informatie voor de desktopapp · {{version}}"

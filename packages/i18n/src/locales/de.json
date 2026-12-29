@@ -2551,7 +2551,7 @@
     "notes": "Versionshinweise",
     "highlights": {
       "apps": "Prüfe die Vorschau und die Kosten der App und verfolge die interne Veröffentlichung.",
-      "support": "Filtere Intercom-Gespräche, sieh dir Tickets an und bearbeite Antwortvorschläge.",
+      "support": "Prüfe Intercom-Antworten vor dem Senden und lege ein Tageslimit für KI-Entwürfe fest.",
       "navigation": "Support und Apps stehen neben dem Posteingang. Du kannst sie in der Seitenleiste verschieben oder ausblenden.",
       "serverVersion": "Serverversion",
       "desktopNotes": "Versionshinweise für die Desktop-App · {{version}}"
