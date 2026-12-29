@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useCallback } from "react";
+import { LoadingList } from "@/components/Loading";
 import { Main } from "@/components/Main";
 
 const SupportDesk = lazy(async () => ({ default: (await import("@/components/support/SupportDesk")).SupportDesk }));
@@ -19,10 +20,14 @@ export const Route = createFileRoute("/org/$orgId/support")({
   component: function SupportRoute() {
     const search = Route.useSearch();
     const navigate = Route.useNavigate();
+    const go = useCallback(
+      (value: typeof search, replace = false) => void navigate({ search: value, replace }),
+      [navigate],
+    );
     return (
       <Main>
-        <Suspense fallback={<div role="status" aria-busy="true" />}>
-          <SupportDesk search={search} go={(search, replace = false) => void navigate({ search, replace })} />
+        <Suspense fallback={<LoadingList count={7} />}>
+          <SupportDesk search={search} go={go} />
         </Suspense>
       </Main>
     );

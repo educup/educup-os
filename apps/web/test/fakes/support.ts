@@ -253,8 +253,11 @@ export function sampleSupport(api: ApiClient) {
         });
       case "links":
         return as({ links: [], destinations: [] });
-      case "read":
-        return as({ saved: true });
+      case "read": {
+        const read = r.externalId === id && r.version === options?.query?.version;
+        if (read) r.unread = false;
+        return as({ read });
+      }
       case "assistant":
         return as({
           name: "Guide",

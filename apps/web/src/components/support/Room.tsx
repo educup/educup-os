@@ -10,13 +10,13 @@ import {
   type Task,
 } from "@agenteschat/client/lib/support-types";
 import { Avatar, Button, CloseButton, Field, Icon, Input, Textarea } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { LoadingList } from "@/components/Loading";
+import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { LoadingConversation, LoadingList } from "@/components/Loading";
 import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ActionDialog, Library, LinkDialog } from "./Actions";
 import { Alert, Bar, External, identified, Line, Modal, Options, Stack, useAction, useLabels } from "./common";
-import { CaseDetails } from "./Details";
+import { CaseDetails, Inspector } from "./Details";
 import { OperationReview } from "./Review";
 
 const shortcuts = [
@@ -38,7 +38,7 @@ type Props = {
   target: Target;
   shelf: DraftShelf;
   newer: boolean;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<Target | undefined>;
   open: (v?: Target) => void;
   find: () => void;
   details: boolean;
@@ -46,6 +46,26 @@ type Props = {
   jump: (v: "case" | "details") => void;
   resize: ReactNode;
 };
+/** Keep the inbox and inspector gutters fixed through the link lookup and the timeline request. */
+export function LoadingRoom({ details, back }: { details: boolean; back: () => void }) {
+  const { l } = useLabels();
+  return (
+    <>
+      <section className="sd-room sd-empty" aria-busy="true">
+        <LoadingConversation />
+        <Button variant="ghost" onClick={back}>
+          {l("back")}
+        </Button>
+      </section>
+      {details && (
+        <div className="sd-side" aria-hidden="true">
+          <LoadingList count={4} avatar={false} />
+        </div>
+      )}
+    </>
+  );
+}
+
 export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, details, focus, jump, resize }: Props) {
   const item = useCase(q, target);
   const toast = useToast();
@@ -68,8 +88,17 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const { run, error, busy } = useAction();
   const { account } = q;
   const { history, details: d } = item;
+  const failed = history.isError || q.failed || item.work.isError;
+  const retry = async () => {
+    const next = await refresh();
+    if (next?.externalId === target.externalId && next.version === target.version)
+      await Promise.all([history.refetch(), item.work.refetch()]);
+  };
   const { mode, draft } = composer;
-  const review = useReview(q.api, JSON.stringify([target.externalId, target.version, account.revision, mode]));
+  const review = useReview(
+    q.api,
+    JSON.stringify([target.externalId, target.version, account.revision, mode, failed, newer]),
+  );
   const entry = useRef<HTMLTextAreaElement>(null);
   const [expanded, expand] = useState(false);
   const timeline = useRef<HTMLElement>(null);
@@ -83,18 +112,27 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     const node = timeline.current;
     if (node) node.scrollTop = node.scrollHeight;
   };
-  const permitted = (grant: "triage" | "chat" | "reply" | "note" | "share") => account.policy?.grants.includes(grant);
-  const canTriage = !!d && d.kind === "conversation" && account.canWrite && permitted("triage") && !newer;
+  const { permitted } = item;
+  const canTriage = !failed && !!d && d.kind === "conversation" && account.canWrite && permitted("triage") && !newer;
   const chooseAudience = (value: Mode) => {
     if (!permitted(value) && value !== "reply") return;
     review.cancel();
     composer.switchTo(value);
     entry.current?.focus();
   };
-  const showDetails = () => {
+  const showDetails = useCallback(() => {
     if (!details) void run(() => q.changeLayout({ ...q.layout, details: true }));
     jump("details");
-  };
+  }, [details, jump, q, run]);
+  const translatePart = useCallback(
+    (body: string) => {
+      setTask("translate");
+      choose("assistant");
+      showDetails();
+      setTranslated(body);
+    },
+    [showDetails],
+  );
   const assistant = (next: Task) => {
     if (!account.assistant) return;
     choose("assistant");
@@ -201,6 +239,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const friendlyName = account.admins.find((a) => a.id === d?.admin)?.name ?? l("unassigned");
   const canSend =
     !!d &&
+    !failed &&
     !newer &&
     !!permitted(mode) &&
     (mode === "chat" || account.canWrite) &&
@@ -209,17 +248,14 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     !review.busy &&
     !draft.conflict &&
     !(mode === "reply" && d.ticket && d.ticket.category !== "Customer");
+  if (!d && history.isPending && !item.blocked) return <LoadingRoom details={details} back={() => open()} />;
   if (!d)
     return (
       <section className="sd-room sd-empty">
-        {history.isPending ? (
-          <LoadingList />
-        ) : (
-          <Stack>
-            <Alert value={message(history.error)} />
-            <Button onClick={() => void refresh()}>{l("refreshCase")}</Button>
-          </Stack>
-        )}
+        <Stack>
+          <Alert value={message(history.error ?? item.work.error ?? q.query.error)} />
+          <Button onClick={() => void retry()}>{l("refreshCase")}</Button>
+        </Stack>
         <Button variant="ghost" onClick={() => open()}>
           {l("back")}
         </Button>
@@ -354,10 +390,10 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             </span>
           </div>
         </header>
-        {newer && (
+        {(newer || failed) && (
           <div className="sd-bar sd-stale">
-            <span className="sd-warning">{l("newer")}</span>
-            <Button size="sm" onClick={() => void refresh()}>
+            <span className="sd-warning">{l(newer ? "newer" : "stale")}</span>
+            <Button size="sm" onClick={() => void retry()}>
               {l("refreshCase")}
             </Button>
           </div>
@@ -366,6 +402,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           className="sd-history"
           ref={timeline}
           aria-label={l(mode === "chat" ? "chat" : "history")}
+          aria-busy={mode === "chat" ? item.work.isFetching : history.isFetching}
           data-chat={mode === "chat"}
         >
           {mode !== "chat" && d.ticket && (
@@ -383,20 +420,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           ) : (
             <>
               {item.parts.map((p) => (
-                <Message
-                  key={p.id}
-                  part={p}
-                  translate={
-                    account.assistant
-                      ? () => {
-                          setTask("translate");
-                          choose("assistant");
-                          showDetails();
-                          setTranslated(p.body);
-                        }
-                      : undefined
-                  }
-                />
+                <Message key={p.id} part={p} translate={account.assistant ? translatePart : undefined} />
               ))}
               {history.hasNextPage && (
                 <Button onClick={() => void history.fetchNextPage()} loading={history.isFetchingNextPage}>
@@ -414,6 +438,8 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               .map((m) => (
                 <Button
                   size="sm"
+                  className="sd-mode"
+                  wrap
                   variant={mode === m ? "well" : "ghost"}
                   aria-pressed={mode === m}
                   key={m}
@@ -504,8 +530,8 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                       onClick={() => display("macros")}
                     />
                   )}
-                  {mode !== "reply" && draft.text.trim() && permitted("reply") && (
-                    <Button size="sm" variant="ghost" onClick={() => suggest(draft.text)}>
+                  {mode !== "reply" && permitted("reply") && (
+                    <Button size="sm" variant="ghost" hidden={!draft.text.trim()} onClick={() => suggest(draft.text)}>
                       {l("copyReply")}
                     </Button>
                   )}
@@ -520,7 +546,8 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                       onClick={() => assistant("draft")}
                     />
                   )}
-                  {draft.dirty && !draft.failed && <small>{l("saving")}</small>}
+                  {/* Keep the tools mounted when typing starts and autosave finishes. */}
+                  <small hidden={!draft.dirty || draft.failed}>{l("saving")}</small>
                 </div>
                 <Button
                   size="sm"
@@ -541,7 +568,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
         </div>
       </section>
       {(details || focus === "details") && (
-        <aside className="sd-side" aria-label={l("details")}>
+        <Inspector>
           {resize}
           <div className="sd-tabs">
             <Button
@@ -587,7 +614,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               articles={() => display("articles")}
             />
           </div>
-        </aside>
+        </Inspector>
       )}
       {dialog === "help" && (
         <Modal small title={l("help")} close={() => display(undefined)}>
@@ -610,7 +637,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           snooze={dialog === "snooze"}
           link={() => display("links")}
           article={() => display("articles")}
-          disabled={newer}
+          disabled={newer || failed}
         />
       )}
       {(dialog === "macros" || dialog === "articles") && (
@@ -631,7 +658,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           close={stopPreview}
           actions={
             <Button
-              disabled={!permitted("reply") || newer}
+              disabled={!permitted("reply") || newer || failed}
               variant="primary"
               onClick={() => {
                 composer.copyToReply(text);
@@ -669,9 +696,10 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     </>
   );
 }
-function Message({ part: p, translate }: { part: Part; translate?: () => void }) {
+const Message = memo(function Message({ part: p, translate }: { part: Part; translate?: (body: string) => void }) {
   const { l, time, show } = useLabels();
   const [load, see] = useState<string>();
+  const timestamp = time(p.at);
   return (
     <article
       className="sd-message"
@@ -689,14 +717,14 @@ function Message({ part: p, translate }: { part: Part; translate?: () => void })
         {!p.redacted && p.author && <Avatar aria-hidden="true" name={p.author} size="sm" />}
         <strong>{p.redacted ? l("redacted") : p.author || p.role || l("system")}</strong>
         {p.type === "note" ? (
-          <span>
+          <span className="sd-note-label">
             <Icon name="lock" size={14} />
             {l("note")}
           </span>
         ) : (
           p.type !== "comment" && <span>{show(p.type)}</span>
         )}
-        <time title={time(p.at)}>{time(p.at)}</time>
+        <time title={timestamp}>{timestamp}</time>
       </div>
       {!p.redacted && (
         <>
@@ -726,14 +754,14 @@ function Message({ part: p, translate }: { part: Part; translate?: () => void })
               icon="globe"
               title={l("translate")}
               aria-label={l("translate")}
-              onClick={translate}
+              onClick={() => translate(p.body)}
             />
           )}
         </>
       )}
     </article>
   );
-}
+});
 function Presence({ item }: { item: OpenCase }) {
   const { l, show } = useLabels();
   const others = item.latest?.own.filter((v) => v.kind === "presence" && v.actor !== item.queue.userId) ?? [];

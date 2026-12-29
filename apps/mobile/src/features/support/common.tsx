@@ -1,5 +1,5 @@
 import { errorText } from "@agenteschat/client/lib/errors";
-import { human, supportText, type Word } from "@agenteschat/client/lib/support-words";
+import { human, supportDates, supportText, type Word } from "@agenteschat/client/lib/support-words";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, View } from "react-native";
@@ -12,29 +12,7 @@ export function useLabels() {
   const { t, i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? i18n.language;
   const l = useMemo(() => supportText(language), [language]);
-  const time = (date?: string | number | null) =>
-    date
-      ? new Date(typeof date === "number" ? date * 1000 : date).toLocaleString(language, {
-          year: "numeric",
-          month: "short",
-          day: "numeric",
-          hour: "numeric",
-          minute: "2-digit",
-        })
-      : l("noTime");
-  const shortTime = (date: string | number | null, now: number) => {
-    if (!date) return l("noTime");
-    const at = new Date(typeof date === "number" ? date * 1000 : date);
-    const current = new Date(now);
-    if (Number.isNaN(at.getTime())) return l("noTime");
-    return at.toDateString() === current.toDateString()
-      ? at.toLocaleTimeString(language, { hour: "numeric", minute: "2-digit" })
-      : at.toLocaleDateString(language, {
-          month: "short",
-          day: "numeric",
-          year: at.getFullYear() !== current.getFullYear() ? "numeric" : undefined,
-        });
-  };
+  const { time, shortTime } = useMemo(() => supportDates(language, l), [language, l]);
   const message = useCallback((e: unknown) => errorText(t, e), [t]);
   return { l, language, time, shortTime, message, label: (s: string) => human(l, s) };
 }
@@ -106,6 +84,7 @@ export function Check({
         label={title}
         labelLines={4}
         sub={hint}
+        subLines={0}
         toggle={value}
         disabled={disabled}
         onPress={() => change(!value)}

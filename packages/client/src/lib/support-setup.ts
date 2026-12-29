@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useApi } from "../api/context";
+import { useAgents, useChannels, useRoles, useTeam } from "../api/queries";
 import { type Desk, deskApi } from "./support-desk";
 import type {
   Account,
@@ -9,13 +10,28 @@ import type {
   Health,
   Interface,
   Mapping,
+  Named,
   PolicyPreview,
   Settings,
   Setup,
   ToolSpec,
 } from "./support-types";
+import type { TextFor } from "./support-words";
 
 const ephemeral = { gcTime: 0, retry: false } as const;
+const panelAccess = (settings: Settings, m: Mapping) =>
+  m.panelActions ?? (settings.writes && !settings.conversationActionsOnly);
+
+export function useSupportDirectory(orgId: string) {
+  const people = useTeam(orgId).data?.people ?? [];
+  const roles = useRoles(orgId).data?.roles ?? [];
+  const agents = useAgents(orgId).data?.filter((v) => v.scope !== "personal" && !v.external) ?? [];
+  const channels =
+    useChannels(orgId).data?.filter(
+      (v) => v.layout !== "alerts" && (v.layout !== "forum" || v.visibility === "private"),
+    ) ?? [];
+  return { people, roles, agents, channels };
+}
 export function useSettings(desk: Desk, account: Account) {
   const { orgId, userId } = desk;
   const { connectionId, admin } = account;
@@ -54,7 +70,8 @@ export function useSettings(desk: Desk, account: Account) {
   const settings = setup.settings;
   const canDraft =
     !!settings.assistantId && settings.mappings.some((m) => m.userId === userId && m.grants.includes("assist"));
-  const drafts = (enable: boolean) => change({ autoDraftFor: enable && canDraft ? userId : null });
+  const drafts = (enable: boolean) =>
+    change(enable && canDraft ? { autoDraftFor: userId } : { autoDraftFor: null, draftDailyLimit: undefined });
   const mapped = settings.mappings.find((m) => m.userId === current);
   const mapping: Mapping = mapped ?? {
     userId: current,
@@ -83,7 +100,7 @@ export function useSettings(desk: Desk, account: Account) {
   const catalog = useQuery({
     ...ephemeral,
     queryKey: [...id, "catalog"],
-    enabled: !!admin && (active === "interfaces" || active === "access"),
+    enabled: !!admin && (active === "interfaces" || active === "access" || !!preview?.policy.settings.panels.length),
     queryFn: ({ signal }) => api.get<Catalog>("interfaces", {}, signal),
   });
   const [panel, edit] = useState<Interface>();
@@ -125,6 +142,10 @@ export function useSettings(desk: Desk, account: Account) {
     api,
     account,
     drafts,
+    panelActions: (m: Mapping) => panelAccess(settings, m),
+    draftLimits: ["60", "300"] as const,
+    draftLimit: String(settings.draftDailyLimit ?? 60),
+    setDraftLimit: (v: string) => change({ draftDailyLimit: v === "300" ? 300 : undefined }),
     canDraft,
     orgId,
     setup,
@@ -155,6 +176,53 @@ export function useSettings(desk: Desk, account: Account) {
   };
 }
 export type Admin = ReturnType<typeof useSettings>;
+
+// Describe the server's confirmation, even if the operator changed the form during the request.
+export function usePolicyReview(a: Admin, preview: PolicyPreview, l: TextFor, time: (value: string) => string) {
+  const { people, roles, agents, channels } = useSupportDirectory(a.orgId);
+  const { settings: s, enabled, retentionDays, replySlaMinutes } = preview.policy;
+  const dir = a.account.admin?.dir;
+  const name = (items: readonly Named[] | undefined, id: string) => items?.find((item) => item.id === id)?.name || id;
+  const yes = (value: boolean) => l(value ? "yes" : "no");
+  const summary = {
+    enabled: yes(enabled),
+    writes: yes(s.writes),
+    conversationActionsOnly: s.writes ? yes(!!s.conversationActionsOnly) : null,
+    actualSender: preview.sender,
+    draftStatus: yes(!!s.autoDraftFor),
+    draftDailyLimit: s.autoDraftFor ? (s.draftDailyLimit ?? 60) : null,
+    draftOwner: s.autoDraftFor ? name(people, s.autoDraftFor) : null,
+    assistant: s.assistantId ? name(agents, s.assistantId) : null,
+    since: time(preview.since),
+    estimated: preview.estimated ?? l("unknown"),
+    retention: retentionDays,
+    timer: replySlaMinutes,
+    includeContacts: yes(s.includeContacts),
+    fields: s.includeContacts ? s.fields.map((k) => l(k)).join(", ") : null,
+    includeTickets: yes(s.includeTickets),
+    panels: s.panels.map((id) => name(a.catalog.data?.installed, id)).join(", "),
+    escalate: s.escalationChannels.map((id) => name(channels, id)).join(", "),
+    members: s.mappings.length,
+  };
+  const operators = s.mappings.map((m) => ({
+    id: m.userId,
+    name: name(people, m.userId),
+    facts: {
+      actualSender: m.useSharedSender
+        ? preview.sender
+        : m.providerAdminId
+          ? name(dir?.admins, m.providerAdminId)
+          : l("none"),
+      inboxes: m.queueIds
+        .map((id) => (id === "unassigned" ? l("unassigned") : name(dir?.teams, id.slice(5))))
+        .join(", "),
+      roles: m.roleIds.map((id) => name(roles, id)).join(", "),
+      access: m.grants.map((g) => l(g)).join(" · "),
+      panelActions: m.grants.includes("panels") ? yes(panelAccess(s, m)) : null,
+    },
+  }));
+  return { summary, operators };
+}
 export const newInterface = (connectorId = ""): Interface => ({
   connectorId,
   revision: 0,
@@ -196,7 +264,7 @@ export function canSave(panel: Interface, list: ConnectorTool[]) {
   });
 }
 
-export function draftSummary(d: NonNullable<Health["drafts"]>, l: import("./support-words").TextFor) {
+export function draftSummary(d: NonNullable<Health["drafts"]>, l: TextFor) {
   return [
     l("draftStatus"),
     d.warning ? l(d.limited ? "draftLimited" : "draftWarning") : null,

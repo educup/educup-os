@@ -1,6 +1,11 @@
-import { useAgents, useChannels, useRoles, useTeam } from "@agenteschat/client";
 import type { Desk } from "@agenteschat/client/lib/support-desk";
-import { type Admin, draftSummary, useSettings } from "@agenteschat/client/lib/support-setup";
+import {
+  type Admin,
+  draftSummary,
+  usePolicyReview,
+  useSettings,
+  useSupportDirectory,
+} from "@agenteschat/client/lib/support-setup";
 import { type Account, dataFields, grants, type Region } from "@agenteschat/client/lib/support-types";
 import { useState } from "react";
 import { Button, GroupedList, GroupedRow } from "@/ui";
@@ -113,8 +118,8 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
     return (
       <Stack>
         <Heading word="preview" />
-        <Body>{join(preview.workspace, preview.sender, l("estimated"), preview.estimated, time(preview.since))}</Body>
-        <Facts values={preview.policy} />
+        <Body>{join(preview.workspace, preview.policy.label)}</Body>
+        <PolicyReview a={a} preview={preview} />
         <Button label={l("apply")} loading={busy} variant="primary" onPress={() => void run(a.commit)} />
         <Button label={l("cancel")} variant="text" onPress={a.clear} />
         <Notice>{error}</Notice>
@@ -149,6 +154,14 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
               <Field title={l("name")} value={setup.label} change={(label) => patch({ label })} />
               <Check title={l("enabled")} value={setup.enabled} change={(enabled) => patch({ enabled })} />
               <Check title={l("writes")} value={settings.writes} change={(writes) => change({ writes })} />
+              {settings.writes && (
+                <Check
+                  title={l("conversationActionsOnly")}
+                  hint={l("conversationActionsHint")}
+                  value={!!settings.conversationActionsOnly}
+                  change={(v) => change({ conversationActionsOnly: v || undefined })}
+                />
+              )}
               <Check
                 title={l("includeContacts")}
                 value={settings.includeContacts}
@@ -227,16 +240,25 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
     </Stack>
   );
 }
+function PolicyReview({ a, preview }: { a: Admin; preview: NonNullable<Admin["preview"]> }) {
+  const { l, time } = useLabels();
+  const { summary, operators } = usePolicyReview(a, preview, l, time);
+  return (
+    <Stack>
+      <Facts values={summary} />
+      {operators.map((op) => (
+        <Stack key={op.id}>
+          <Body>{join(l("operator"), op.name)}</Body>
+          <Facts values={op.facts} />
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
 function Access({ a }: { a: Admin }) {
   const { l } = useLabels();
   const { orgId, account, settings, change, mapping: m, map, current, choose } = a;
-  const people = useTeam(orgId).data?.people ?? [];
-  const roles = useRoles(orgId).data?.roles ?? [];
-  const agents = useAgents(orgId).data?.filter((v) => v.scope !== "personal" && !v.external) ?? [];
-  const channels =
-    useChannels(orgId).data?.filter(
-      (v) => v.layout !== "alerts" && (v.layout !== "forum" || v.visibility === "private"),
-    ) ?? [];
+  const { people, roles, agents, channels } = useSupportDirectory(orgId);
   const [search, filter] = useState("");
   const visible = people.filter((p) => p.id === current || p.name.toLowerCase().includes(search.trim().toLowerCase()));
   const dir = account.admin?.dir;
@@ -303,7 +325,7 @@ function Access({ a }: { a: Admin }) {
             <Check
               title={l("panelActions")}
               hint={l("panelActionHint")}
-              value={m.panelActions ?? settings.writes}
+              value={a.panelActions(m)}
               change={(panelActions) => map({ panelActions })}
             />
           )}
@@ -324,6 +346,15 @@ function Access({ a }: { a: Admin }) {
         change={a.drafts}
       />
       <Notice>{l(a.canDraft ? "draftTerms" : "draftPermission")}</Notice>
+      {settings.autoDraftFor ? (
+        <Pick
+          title={l("draftDailyLimit")}
+          values={a.draftLimits}
+          value={a.draftLimit}
+          change={a.setDraftLimit}
+          display={(value) => value}
+        />
+      ) : null}
       <Heading word="escalate" />
       <GroupedList>
         {channels.map((c) => (

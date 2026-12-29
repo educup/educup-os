@@ -1,6 +1,11 @@
-import { useAgents, useChannels, useRoles, useTeam } from "@agenteschat/client";
 import type { Desk } from "@agenteschat/client/lib/support-desk";
-import { type Admin, draftSummary, useSettings } from "@agenteschat/client/lib/support-setup";
+import {
+  type Admin,
+  draftSummary,
+  usePolicyReview,
+  useSettings,
+  useSupportDirectory,
+} from "@agenteschat/client/lib/support-setup";
 import {
   type Account,
   type DataField,
@@ -9,7 +14,7 @@ import {
   grants,
   type Region,
 } from "@agenteschat/client/lib/support-types";
-import { Button } from "@agenteschat/ui";
+import { Button, Disclosure } from "@agenteschat/ui";
 import { useState } from "react";
 import {
   Alert,
@@ -55,86 +60,89 @@ export default function Settings(props: Props) {
   return (
     <div className="sd-settings">
       <header className="sd-section">
-        <Bar>
-          <h2>{l("accounts")}</h2>
-          {account && list.manage && (
-            <Button
-              size="sm"
-              onClick={() => {
-                toggle(!adding);
-                change(account.region);
-                link("");
-              }}
-            >
-              {l(adding ? "cancel" : "addAccount")}
-            </Button>
-          )}
-          {account?.policy && (
-            <Button size="sm" onClick={exit}>
-              {l("home")}
-            </Button>
-          )}
-        </Bar>
-        {!list.oauth && !list.privateInstall && list.manage && <p>{l("unconfigured")}</p>}
-        {list.manage && (list.oauth || list.privateInstall) && (
+        <Disclosure summary={l("accounts")} defaultOpen={!account?.admin || !account.enabled}>
           <Stack>
-            <Choice
-              label={l("region")}
-              value={region}
-              items={["us", "eu", "au"].map((value) => ({ value, label: value.toUpperCase() }))}
-              disabled={!!connectionId}
-              change={(v) => {
-                change(v as Region);
-                link("");
-              }}
-            />
             <Bar>
-              {list.oauth && (
-                <Button disabled={busy} onClick={() => void run(() => grant("workspace"))}>
-                  {l(connectionId ? "replace" : "connect")} · OAuth
+              {account && list.manage && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    toggle(!adding);
+                    change(account.region);
+                    link("");
+                  }}
+                >
+                  {l(adding ? "cancel" : "addAccount")}
                 </Button>
               )}
-              {list.privateInstall && (
-                <Button disabled={busy} onClick={() => void run(install)}>
-                  {l("privateInstall")}
+              {account?.policy && (
+                <Button size="sm" onClick={exit}>
+                  {l("home")}
                 </Button>
               )}
             </Bar>
-            <small>{l("syncNote")}</small>
+            {!list.oauth && !list.privateInstall && list.manage && <p>{l("unconfigured")}</p>}
+            {list.manage && (list.oauth || list.privateInstall) && (
+              <Stack>
+                <Choice
+                  label={l("region")}
+                  value={region}
+                  items={["us", "eu", "au"].map((value) => ({ value, label: value.toUpperCase() }))}
+                  disabled={!!connectionId}
+                  change={(v) => {
+                    change(v as Region);
+                    link("");
+                  }}
+                />
+                <Bar>
+                  {list.oauth && (
+                    <Button disabled={busy} onClick={() => void run(() => grant("workspace"))}>
+                      {l(connectionId ? "replace" : "connect")} · OAuth
+                    </Button>
+                  )}
+                  {list.privateInstall && (
+                    <Button disabled={busy} onClick={() => void run(install)}>
+                      {l("privateInstall")}
+                    </Button>
+                  )}
+                </Bar>
+                <small>{l("syncNote")}</small>
+              </Stack>
+            )}
+            {account?.policy && list.oauth && !adding && (
+              <Stack>
+                <small>{l("personalHint")}</small>
+                <Bar>
+                  <Button disabled={busy} onClick={() => void run(() => grant("personal"))}>
+                    {l("personal")} · {l(account.personal ? "replace" : "connect")}
+                  </Button>
+                  {account.sender && (
+                    <span>
+                      {l("actualSender")} · {account.sender}
+                    </span>
+                  )}
+                </Bar>
+              </Stack>
+            )}
+            {auth && (
+              <Bar>
+                <External url={auth}>{l("authorize")}</External>
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    void run(async () => {
+                      await desk.refresh();
+                      link("");
+                    })
+                  }
+                >
+                  {l("refresh")}
+                </Button>
+              </Bar>
+            )}
+            <Alert value={error} />
           </Stack>
-        )}
-        {account?.policy && list.oauth && !adding && (
-          <Stack>
-            <small>{l("personalHint")}</small>
-            <Bar>
-              <Button disabled={busy} onClick={() => void run(() => grant("personal"))}>
-                {l("personal")} · {l(account.personal ? "replace" : "connect")}
-              </Button>
-              {account.sender && (
-                <span>
-                  {l("actualSender")} · {account.sender}
-                </span>
-              )}
-            </Bar>
-          </Stack>
-        )}
-        {auth && (
-          <Bar>
-            <External url={auth}>{l("authorize")}</External>
-            <Button
-              size="sm"
-              onClick={() =>
-                void run(async () => {
-                  await desk.refresh();
-                  link("");
-                })
-              }
-            >
-              {l("refresh")}
-            </Button>
-          </Bar>
-        )}
-        <Alert value={error} />
+        </Disclosure>
       </header>
       {account && !adding && <Manage {...props} account={account} />}
     </div>
@@ -156,7 +164,10 @@ function Manage({ account, desk, select }: { account: Account } & Props) {
         <h2>
           {account.label} · {account.region.toUpperCase()}
         </h2>
-        <strong>{l(account.enabled ? "enabled" : "disabled")}</strong>
+        <span className="sd-state" data-open={account.enabled}>
+          <span className="sd-dot" />
+          {l(account.enabled ? "enabledStatus" : "disabled")}
+        </span>
         {account.personal && (
           <Button size="sm" disabled={busy} onClick={() => void run(admin.disconnect)}>
             {l("disconnect")}
@@ -183,6 +194,14 @@ function Manage({ account, desk, select }: { account: Account } & Props) {
               <Line label={l("name")} value={setup.label} change={(label) => patch({ label })} limit={180} />
               <Check title={l("enabled")} checked={setup.enabled} change={(enabled) => patch({ enabled })} />
               <Check title={l("writes")} checked={settings.writes} change={(writes) => change({ writes })} />
+              {settings.writes && (
+                <Check
+                  title={l("conversationActionsOnly")}
+                  hint={l("conversationActionsHint")}
+                  checked={!!settings.conversationActionsOnly}
+                  change={(v) => change({ conversationActionsOnly: v || undefined })}
+                />
+              )}
               <Check
                 title={l("includeContacts")}
                 checked={settings.includeContacts}
@@ -259,38 +278,7 @@ function Manage({ account, desk, select }: { account: Account } & Props) {
               <strong>
                 {preview.workspace} · {preview.policy.label}
               </strong>
-              <Values
-                values={{
-                  actualSender: preview.sender,
-                  since: new Date(preview.since).toLocaleString(),
-                  estimated: preview.estimated ?? l("unknown"),
-                  operator: settings.mappings.length,
-                  enabled: l(setup.enabled ? "yes" : "no"),
-                  writes: l(settings.writes ? "yes" : "no"),
-                  draftStatus: l(settings.autoDraftFor ? "yes" : "no"),
-                  includeContacts: l(settings.includeContacts ? "yes" : "no"),
-                  includeTickets: l(settings.includeTickets ? "yes" : "no"),
-                  retention: setup.retentionDays,
-                  timer: setup.replySlaMinutes,
-                  fields: settings.fields.map((k) => l(k)).join(", "),
-                }}
-              />
-              {settings.mappings.map((m) => (
-                <div className="sd-card" key={m.userId}>
-                  <strong>
-                    {m.userId} · {m.useSharedSender ? preview.sender : m.providerAdminId}
-                    {m.grants.includes("panels") &&
-                      " · " + l("panelActions") + " · " + l((m.panelActions ?? settings.writes) ? "yes" : "no")}
-                  </strong>
-                  <span>{m.queueIds.join(", ")}</span>
-                  <span>{m.grants.map((k) => l(k)).join(" · ")}</span>
-                  {m.roleIds.length > 0 && (
-                    <small>
-                      {l("roles")} · {m.roleIds.join(", ")}
-                    </small>
-                  )}
-                </div>
-              ))}
+              <PolicyReview a={admin} preview={preview} />
               <Alert value={error} />
             </Modal>
           )}
@@ -315,16 +303,25 @@ function Manage({ account, desk, select }: { account: Account } & Props) {
     </section>
   );
 }
+function PolicyReview({ a, preview }: { a: Admin; preview: NonNullable<Admin["preview"]> }) {
+  const { l, time } = useLabels();
+  const { summary, operators } = usePolicyReview(a, preview, l, time);
+  return (
+    <div className="sd-stack sd-policy">
+      <Values values={summary} />
+      {operators.map((op) => (
+        <div className="sd-card" key={op.id}>
+          <strong>{op.name}</strong>
+          <Values values={op.facts} />
+        </div>
+      ))}
+    </div>
+  );
+}
 function Access({ admin: a }: { admin: Admin }) {
   const { l } = useLabels();
   const { orgId, account, settings, change, mapped, mapping: m, map, forget, current, choose, catalog } = a;
-  const people = useTeam(orgId).data?.people ?? [];
-  const roles = useRoles(orgId).data?.roles ?? [];
-  const agents = useAgents(orgId).data?.filter((v) => v.scope !== "personal" && !v.external) ?? [];
-  const channels =
-    useChannels(orgId).data?.filter(
-      (v) => v.layout !== "alerts" && (v.layout !== "forum" || v.visibility === "private"),
-    ) ?? [];
+  const { people, roles, agents, channels } = useSupportDirectory(orgId);
   const [search, filter] = useState("");
   const matches = people.filter(
     (p) => p.id === current || p.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
@@ -386,7 +383,7 @@ function Access({ admin: a }: { admin: Admin }) {
             <Check
               title={l("panelActions")}
               hint={l("panelActionHint")}
-              checked={m.panelActions ?? settings.writes}
+              checked={a.panelActions(m)}
               change={(panelActions) => map({ panelActions })}
             />
           )}
@@ -410,6 +407,14 @@ function Access({ admin: a }: { admin: Admin }) {
         change={a.drafts}
         hint={l(a.canDraft ? "draftTerms" : "draftPermission")}
       />
+      {settings.autoDraftFor && (
+        <Choice
+          label={l("draftDailyLimit")}
+          value={a.draftLimit}
+          change={a.setDraftLimit}
+          items={a.draftLimits.map((value) => ({ value, label: value }))}
+        />
+      )}
       <Options
         label={l("escalate")}
         items={named(channels)}

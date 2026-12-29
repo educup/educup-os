@@ -2,7 +2,7 @@ import { newClientId } from "@agenteschat/client";
 import { DraftShelf } from "@agenteschat/client/lib/support-composer";
 import { type Desk, keyOf, type Queue, useDesk, useQueue, useReview } from "@agenteschat/client/lib/support-desk";
 import { type Account, type Filters, sorts, states, type Target, views } from "@agenteschat/client/lib/support-types";
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from "react";
+import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import {
   Button,
@@ -67,7 +67,7 @@ function Workspace({ account: initial, externalId, orgId, userId }: Link & { org
       ) : null}
     </>
   ) : null;
-  if (!settings && list && !desk.query.isError && account?.policy && account.enabled)
+  if (!settings && list && account?.policy && account.enabled)
     return (
       <Inbox
         key={JSON.stringify([account.connectionId, account.revision, account.policy])}
@@ -119,16 +119,14 @@ function Inbox({
   closeLink: () => void;
 }) {
   const q = useQueue(desk, account);
-  const { l, message, time, shortTime, label } = useLabels();
-  const { avatar } = useRowSize();
-  const now = useNow(60_000);
+  const { l, message, time, label } = useLabels();
   const [current, select] = useState<Target>();
   const [failure, failed] = useState("");
   const [filter, expand] = useState(false);
   const [batch, multi] = useState(false);
   const [query, type] = useState("");
   const shelf = useMemo(() => new DraftShelf(q.api), [q.api]);
-  const review = useReview(q.api, JSON.stringify(q.selection));
+  const review = useReview(q.api, JSON.stringify([q.selection, q.failed]));
   const { run, busy, error } = useAction();
   const change = q.update;
   const searched = q.filters.query ?? "";
@@ -158,6 +156,7 @@ function Inbox({
   const refresh = async (id: string) => {
     const updated = await q.api.get<Target>("current", { externalId: id });
     select((active) => (active === current ? updated : active));
+    if (desk.query.isError) void desk.query.refetch();
     void q.query.refetch();
     return updated;
   };
@@ -170,7 +169,7 @@ function Inbox({
         target={current}
         shelf={shelf}
         close={back}
-        outdated={!!row && row.version !== current.version}
+        outdated={q.failed || (!!row && row.version !== current.version)}
         follow={refresh}
       />
     );
@@ -183,11 +182,15 @@ function Inbox({
     );
   const { filters: f, update, selection } = q;
   const grants = account.policy?.grants ?? [];
-  const bulk = account.canWrite && grants.includes("bulk") && grants.includes("triage");
+  const bulk =
+    !q.failed &&
+    account.canWrite &&
+    !account.conversationActionsOnly &&
+    grants.includes("bulk") &&
+    grants.includes("triage");
   const availableViews = views.filter((v) =>
     v === "tickets" ? grants.includes("tickets") : v !== "mine" || !!account.policy?.providerAdminId,
   );
-  const selected = (s: Target) => selection.some((i) => i.externalId === s.externalId);
   return (
     <SettingsPage title={l("title")} subtitle={account.label} keyboard onRefresh={desk.refresh}>
       <Stack>
@@ -246,7 +249,7 @@ function Inbox({
           />
         ) : null}
         {q.stale ? <Notice>{l("stale")}</Notice> : null}
-        {batch && selection.length > 0 ? (
+        {bulk && batch && selection.length > 0 ? (
           <Stack>
             {(["close", "reopen"] as const).map((kind) => (
               <Button
@@ -261,7 +264,7 @@ function Inbox({
             <Notice>{error}</Notice>
           </Stack>
         ) : null}
-        {q.query.isError ? (
+        {q.query.isError && !q.rows.length ? (
           <>
             <Notice>{message(q.query.error)}</Notice>
             <Button variant="secondary" label={l("retry")} onPress={() => void q.query.refetch()} />
@@ -269,89 +272,117 @@ function Inbox({
         ) : !q.query.data ? (
           <SkeletonList />
         ) : q.rows.length ? (
-          <GroupedList>
-            {q.rows.map((r) => {
-              const name = r.customer || r.ticket?.category || r.title || r.channel || r.externalId;
-              const title = r.title && r.title !== name && r.title !== r.preview ? r.title : "";
-              const who = account.admins.find((a) => a.id === r.admin)?.name ?? l("unassigned");
-              const urgent = r.priority === "urgent" || r.priority === "high";
-              const overdue = r.slaDueAt && Date.parse(r.slaDueAt) < now;
-              const deadline = r.slaDueAt && (overdue ? l("overdue") : shortTime(r.slaDueAt, now));
-              const picking = batch && bulk && r.kind === "conversation";
-              return (
-                <ListRow
-                  key={r.externalId}
-                  leading={
-                    picking ? (
-                      <Icon name={selected(r) ? "checkc" : "issue"} />
-                    ) : (
-                      <PersonAvatar name={name} size={avatar} />
-                    )
-                  }
-                  title={name}
-                  titleAside={r.favorite ? <Icon name="star" filled /> : undefined}
-                  time={shortTime(r.updated, now)}
-                  dot={r.unread}
-                  unread={r.unread}
-                  over={
-                    <Text variant="small" tone={r.unread ? "ink" : "ink2"} numberOfLines={1}>
-                      {join(title, r.preview || r.ticket?.state || r.channel)}
-                    </Text>
-                  }
-                  sub={
-                    <Text variant="caption" tone="muted" numberOfLines={1}>
-                      {deadline ? (
-                        <Text variant="caption" tone={overdue ? "danger" : "ink2"}>
-                          {deadline} ·{" "}
-                        </Text>
-                      ) : null}
-                      {join(
-                        urgent && l("priority"),
-                        r.ticket?.state || label(r.state),
-                        who,
-                        r.ai && l("ai"),
-                        r.attachments && l("attachment"),
-                      )}
-                    </Text>
-                  }
-                  accessibilityLabel={join(
-                    r.unread && l("unread"),
-                    r.favorite && l("favorite"),
-                    name,
-                    title,
-                    r.preview,
-                    r.ticket?.state || label(r.state),
-                    who,
-                    urgent && l("priority"),
-                    time(r.updated),
-                    r.attachments && l("attachment"),
-                    overdue && l("overdue"),
-                    r.slaDueAt && join(l("sla"), time(r.slaDueAt)),
-                    r.ai && l("ai"),
-                  )}
-                  accessibilityRole={picking ? "checkbox" : "button"}
-                  accessibilityState={picking ? { checked: selected(r) } : undefined}
-                  onPress={() => (picking ? q.toggle(r) : select(keyOf(r)))}
-                />
-              );
-            })}
-            {q.query.hasNextPage ? (
-              <GroupedRow
-                label={l("more")}
-                disabled={q.query.isFetchingNextPage}
-                onPress={() => void q.query.fetchNextPage()}
-              />
-            ) : null}
-          </GroupedList>
+          <CaseList
+            rows={q.rows}
+            admins={account.admins}
+            selection={selection}
+            pickingCases={batch && bulk}
+            toggle={q.toggle}
+            select={select}
+            more={q.query.hasNextPage ? q.query.fetchNextPage : undefined}
+            loading={q.query.isFetchingNextPage}
+          />
         ) : (
           <EmptyState size="inline" title={l("noResults")} />
         )}
-        <Notice>{join(l("latest"), time(q.asOf))}</Notice>
+        {q.asOf ? <Notice>{join(l("latest"), time(q.asOf))}</Notice> : null}
         {header}
       </Stack>
     </SettingsPage>
   );
 }
+// Keystrokes in the search field do not change the displayed results until
+// the debounced filter is committed. Keep the rows and their date labels intact.
+const CaseList = memo(function CaseList({
+  rows,
+  admins,
+  selection,
+  pickingCases,
+  toggle,
+  select,
+  more,
+  loading,
+}: {
+  rows: Queue["rows"];
+  admins: Account["admins"];
+  selection: Target[];
+  pickingCases: boolean;
+  toggle: Queue["toggle"];
+  select: (target: Target) => void;
+  more?: () => void;
+  loading: boolean;
+}) {
+  const { l, time, shortTime, label } = useLabels();
+  const { avatar } = useRowSize();
+  const now = useNow(60_000);
+  const selected = (s: Target) => selection.some((i) => i.externalId === s.externalId);
+  return (
+    <GroupedList>
+      {rows.map((r) => {
+        const name = r.customer || r.ticket?.category || r.title || r.channel || r.externalId;
+        const title = r.title && r.title !== name && r.title !== r.preview ? r.title : "";
+        const who = admins.find((a) => a.id === r.admin)?.name ?? l("unassigned");
+        const urgent = r.priority === "urgent" || r.priority === "high";
+        const overdue = r.slaDueAt && Date.parse(r.slaDueAt) < now;
+        const deadline = r.slaDueAt && (overdue ? l("overdue") : shortTime(r.slaDueAt, now));
+        const picking = pickingCases && r.kind === "conversation";
+        return (
+          <ListRow
+            key={r.externalId}
+            leading={
+              picking ? <Icon name={selected(r) ? "checkc" : "issue"} /> : <PersonAvatar name={name} size={avatar} />
+            }
+            title={name}
+            titleAside={r.favorite ? <Icon name="star" filled /> : undefined}
+            time={shortTime(r.updated, now)}
+            dot={r.unread}
+            unread={r.unread}
+            over={
+              <Text variant="small" tone={r.unread ? "ink" : "ink2"} numberOfLines={1}>
+                {join(title, r.preview || r.ticket?.state || r.channel)}
+              </Text>
+            }
+            sub={
+              <Text variant="caption" tone="muted" numberOfLines={1}>
+                {deadline ? (
+                  <Text variant="caption" tone={overdue ? "danger" : "ink2"}>
+                    {deadline} ·{" "}
+                  </Text>
+                ) : null}
+                {join(
+                  urgent && l("priority"),
+                  r.ticket?.state || label(r.state),
+                  who,
+                  r.ai && l("ai"),
+                  r.attachments && l("attachment"),
+                )}
+              </Text>
+            }
+            accessibilityLabel={join(
+              r.unread && l("unread"),
+              r.favorite && l("favorite"),
+              name,
+              title,
+              r.preview,
+              r.ticket?.state || label(r.state),
+              who,
+              urgent && l("priority"),
+              time(r.updated),
+              r.attachments && l("attachment"),
+              overdue && l("overdue"),
+              r.slaDueAt && join(l("sla"), time(r.slaDueAt)),
+              r.ai && l("ai"),
+            )}
+            accessibilityRole={picking ? "checkbox" : "button"}
+            accessibilityState={picking ? { checked: selected(r) } : undefined}
+            onPress={() => (picking ? toggle(r) : select(keyOf(r)))}
+          />
+        );
+      })}
+      {more ? <GroupedRow label={l("more")} disabled={loading} onPress={() => more()} /> : null}
+    </GroupedList>
+  );
+});
 function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partial<Filters>) => void }) {
   const { l } = useLabels();
   const { filters: f, update, account: a } = q;

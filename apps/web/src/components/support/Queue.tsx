@@ -9,9 +9,9 @@ import {
   type Workload,
 } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
-import { Avatar, Button, Checkbox, Icon, type IconName, Input, Select } from "@agenteschat/ui";
+import { Avatar, Button, Checkbox, Icon, type IconName, Input, Select, Spinner, useDelayed } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { memo, type Ref, useEffect, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
 import { useNow } from "@/hooks/useNow";
 import {
@@ -125,10 +125,12 @@ export function Navigation({ queue: q, report, done }: { queue: Queue; report: (
             )}
           </Bar>
         ))}
-      <Button size="sm" variant="quiet" icon="plus" onClick={() => choose(null)}>
+      <Button variant="bare" className="sd-nav-link" onClick={() => choose(null)}>
+        <Icon name="plus" size={16} />
         {l("saveView")}
       </Button>
-      <Button size="sm" variant="ghost" icon="chart" onClick={report}>
+      <Button variant="bare" className="sd-nav-link" onClick={report}>
+        <Icon name="chart" size={16} />
         {l("workload")}
       </Button>
       {edit !== undefined && <ViewEditor queue={q} value={edit} close={() => choose(undefined)} />}
@@ -280,6 +282,101 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
     </Modal>
   );
 }
+// The search input, timers and background requests change independently
+// of the rows. Only rebuild a row whose content or selection changed.
+const CaseRow = memo(function CaseRow({
+  row,
+  current,
+  checked,
+  operator,
+  showState,
+  now,
+  open,
+  toggle,
+}: {
+  row: Queue["rows"][number];
+  current?: Ref<HTMLButtonElement>;
+  checked?: boolean;
+  operator?: string | null;
+  showState: boolean;
+  now: number;
+  open: (row: Target) => void;
+  toggle: Queue["toggle"];
+}) {
+  const key = row.externalId;
+  const { l, time, shortTime, show } = useLabels();
+  const name = row.customer || row.ticket?.category || row.title || row.channel || key;
+  const priority = row.priority === "urgent" || row.priority === "high";
+  const summary = row.title && row.title !== name && row.title !== row.preview ? row.title : row.preview;
+  return (
+    <div className="sd-case" data-current={!!current} data-unread={row.unread}>
+      {checked !== undefined && (
+        <span className="sd-pick-check">
+          <Checkbox aria-label={l("select") + " " + row.title} checked={checked} onCheckedChange={() => toggle(row)} />
+        </span>
+      )}
+      <Button
+        variant="bare"
+        ref={current}
+        className="sd-case-pick"
+        aria-current={current ? "true" : undefined}
+        onClick={() => open(row)}
+      >
+        <span className="sd-face" aria-hidden="true">
+          <Avatar name={name} size="md" />
+          <span className="sd-channel">
+            <Icon name={row.kind === "ticket" ? "issues" : row.channel === "email" ? "mail" : "message"} size={14} />
+          </span>
+        </span>
+        <span className="sd-case-copy">
+          <span className="sd-case-line">
+            <strong className="sd-clamp">{name}</strong>
+            {row.favorite && <Icon name="star" size={14} />}
+            <span className="sd-case-time">
+              {row.unread && <span className="sd-dot" aria-label={l("unread")} role="img" />}
+              <time title={time(row.updated)} dateTime={new Date(row.updated * 1000).toISOString()}>
+                {shortTime(row.updated)}
+              </time>
+            </span>
+          </span>
+          {(summary || row.preview) && (
+            <span className="sd-preview sd-clamp" title={row.preview}>
+              {summary}
+              {row.preview && row.preview !== summary ? " · " + row.preview : ""}
+            </span>
+          )}
+          <span className="sd-case-meta">
+            {priority && (
+              <span className="sd-warning" title={l("priority")}>
+                <Icon name="flag" size={14} />
+              </span>
+            )}
+            {row.ai && (
+              <span title={l("ai")}>
+                <Icon name="sparkle" size={14} />
+              </span>
+            )}
+            {row.attachments && (
+              <span title={l("files")}>
+                <Icon name="attach" size={14} />
+              </span>
+            )}
+            <span className="sd-clamp">
+              {operator || l("unassigned")}
+              {row.ticket ? " · " + row.ticket.state : showState ? " · " + show(row.state) : ""}
+            </span>
+            {row.slaDueAt && (
+              <span className="sd-clamp sd-warning" title={l("sla") + " · " + time(row.slaDueAt)}>
+                {Date.parse(row.slaDueAt) < now ? l("overdue") : shortTime(Date.parse(row.slaDueAt) / 1000)}
+              </span>
+            )}
+          </span>
+        </span>
+      </Button>
+    </div>
+  );
+});
+
 export function Cases({
   queue: q,
   open,
@@ -295,9 +392,10 @@ export function Cases({
   searchFocus: number;
   bulk: ReviewControl;
 }) {
-  const { l, time, shortTime, show, message } = useLabels();
+  const { l, time, shortTime, message } = useLabels();
   const now = useNow(60_000);
   const { filters: f, query, account } = q;
+  const refreshing = useDelayed(query.isRefetching && !query.isFetchingNextPage);
   const input = useRef<HTMLInputElement>(null);
   const current = useRef<HTMLButtonElement>(null);
   const listed = q.rows.some((r) => r.externalId === selected);
@@ -308,7 +406,11 @@ export function Cases({
   const [filters, display] = useState(false);
   const { error, run } = useAction();
   const multi =
-    !!account.canWrite && !!account.policy?.grants.includes("bulk") && !!account.policy?.grants.includes("triage");
+    !q.failed &&
+    account.canWrite &&
+    !account.conversationActionsOnly &&
+    !!account.policy?.grants.includes("bulk") &&
+    !!account.policy?.grants.includes("triage");
   const update = q.update;
   useEffect(() => {
     search(f.query ?? "");
@@ -364,6 +466,7 @@ export function Cases({
         </div>
         <Input
           ref={input}
+          size="sm"
           aria-label={l("search")}
           type="search"
           placeholder={l("search")}
@@ -411,7 +514,7 @@ export function Cases({
         </div>
         {q.stale && !query.isPending && <span className="sd-warning">{l("stale")}</span>}
         {!account.complete && <small>{l("incomplete")}</small>}
-        {q.selection.length > 0 && (
+        {!q.failed && q.selection.length > 0 && (
           <Bar>
             <strong>
               {q.selection.length} {l("chose")}
@@ -441,88 +544,31 @@ export function Cases({
         )}
         <Alert value={fail} />
       </div>
-      <section className="sd-cases" data-selecting={q.selection.length > 0} aria-label={l("queue")}>
+      <section
+        className="sd-cases"
+        aria-busy={query.isFetching}
+        data-selecting={q.selection.length > 0}
+        aria-label={l("queue")}
+      >
         {query.isPending && <LoadingList />}
-        {!query.isPending && q.rows.length === 0 && <p>{l("noResults")}</p>}
-        {q.rows.map((row) => {
-          const key = row.externalId;
-          const admin = account.admins.find((a) => a.id === row.admin);
-          const name = row.customer || row.ticket?.category || row.title || row.channel || key;
-          const priority = row.priority === "urgent" || row.priority === "high";
-          const summary = row.title && row.title !== name && row.title !== row.preview ? row.title : row.preview;
-          return (
-            <div className="sd-case" key={key} data-current={selected === key} data-unread={row.unread}>
-              {multi && row.kind === "conversation" && (
-                <span className="sd-pick-check">
-                  <Checkbox
-                    aria-label={l("select") + " " + row.title}
-                    checked={q.selection.some((i) => i.externalId === key)}
-                    onCheckedChange={() => q.toggle(row)}
-                  />
-                </span>
-              )}
-              <Button
-                variant="bare"
-                ref={selected === key ? current : undefined}
-                className="sd-case-pick"
-                aria-current={selected === key ? "true" : undefined}
-                onClick={() => open(row)}
-              >
-                <span className="sd-face" aria-hidden="true">
-                  <Avatar name={name} size="md" />
-                  <span className="sd-channel">
-                    <Icon
-                      name={row.kind === "ticket" ? "issues" : row.channel === "email" ? "mail" : "message"}
-                      size={14}
-                    />
-                  </span>
-                </span>
-                <span className="sd-case-copy">
-                  <span className="sd-case-line">
-                    <strong className="sd-clamp">{name}</strong>
-                    {row.favorite && <Icon name="star" size={14} />}
-                    <time title={time(row.updated)} dateTime={new Date(row.updated * 1000).toISOString()}>
-                      {shortTime(row.updated)}
-                    </time>
-                    {row.unread && <span className="sd-dot" aria-label={l("unread")} role="img" />}
-                  </span>
-                  {(summary || row.preview) && (
-                    <span className="sd-preview sd-clamp" title={row.preview}>
-                      {summary}
-                      {row.preview && row.preview !== summary ? " · " + row.preview : ""}
-                    </span>
-                  )}
-                  <span className="sd-case-meta">
-                    {priority && (
-                      <span className="sd-warning" title={l("priority")}>
-                        <Icon name="flag" size={14} />
-                      </span>
-                    )}
-                    {row.ai && (
-                      <span title={l("ai")}>
-                        <Icon name="sparkle" size={14} />
-                      </span>
-                    )}
-                    {row.attachments && (
-                      <span title={l("files")}>
-                        <Icon name="attach" size={14} />
-                      </span>
-                    )}
-                    <span className="sd-clamp">
-                      {admin?.name || l("unassigned")}
-                      {row.ticket ? " · " + row.ticket.state : f.state === "all" ? " · " + show(row.state) : ""}
-                    </span>
-                    {row.slaDueAt && (
-                      <span className="sd-clamp sd-warning" title={l("sla") + " · " + time(row.slaDueAt)}>
-                        {Date.parse(row.slaDueAt) < now ? l("overdue") : shortTime(Date.parse(row.slaDueAt) / 1000)}
-                      </span>
-                    )}
-                  </span>
-                </span>
-              </Button>
-            </div>
-          );
-        })}
+        {query.isSuccess && q.rows.length === 0 && <p>{l("noResults")}</p>}
+        {q.rows.map((row) => (
+          <CaseRow
+            key={row.externalId}
+            row={row}
+            current={selected === row.externalId ? current : undefined}
+            checked={
+              multi && row.kind === "conversation"
+                ? q.selection.some((i) => i.externalId === row.externalId)
+                : undefined
+            }
+            operator={account.admins.find((a) => a.id === row.admin)?.name}
+            showState={f.state === "all"}
+            now={row.slaDueAt ? now : 0}
+            open={open}
+            toggle={q.toggle}
+          />
+        ))}
         {query.hasNextPage && (
           <Button loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
             {l("more")}
@@ -531,7 +577,7 @@ export function Cases({
       </section>
       {q.asOf && (
         <div className="sd-sync ac-iconline">
-          <Icon name="refresh" size={14} />
+          {refreshing ? <Spinner size={14} /> : <Icon name="refresh" size={14} />}
           <span title={time(q.asOf)}>
             {l("latest")} · {shortTime(Date.parse(q.asOf) / 1000)}
           </span>

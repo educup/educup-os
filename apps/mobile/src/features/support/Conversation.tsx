@@ -3,16 +3,16 @@ import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client
 import { type OpenCase, type Queue, useCase, useCaseRead, useReview } from "@agenteschat/client/lib/support-desk";
 import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
 import {
-  type Grant,
   type Lookup,
   modes,
+  type Part,
   type Resource,
   type Target,
   type Task,
   tasks,
 } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
-import { Fragment, useState } from "react";
+import { Fragment, memo, useState } from "react";
 import { View } from "react-native";
 import { Button, Filters, GroupedList, GroupedRow, SkeletonList, Text, useTheme } from "@/ui";
 import { LabeledInput } from "@/ui/LabeledInput";
@@ -48,10 +48,54 @@ type Props = {
 const tabs = ["conversation", "details", "assistant", "actions", "macros", "articles"] as const;
 type Tab = (typeof tabs)[number];
 
-export function Conversation({ queue: q, target, shelf, outdated, close, follow }: Props) {
-  const { l, time, shortTime, label, message } = useLabels();
+// Draft keystrokes do not change the timeline. Only re-render it when the data,
+// localized labels, colors or minute displayed in a timestamp change.
+const HistoryParts = memo(function HistoryParts({ parts, now }: { parts: Part[]; now: number }) {
+  const { colors } = useTheme();
+  const { l, label, shortTime } = useLabels();
+  return parts.map((p) => {
+    const note = p.type === "note",
+      staff = p.role === "admin";
+    return (
+      <View
+        key={p.id}
+        style={{
+          alignSelf: note ? "stretch" : staff ? "flex-end" : "flex-start",
+          maxWidth: note ? "100%" : "92%",
+          borderRadius: 16,
+          padding: 12,
+          gap: 4,
+          backgroundColor: note ? colors.warnSoft : staff ? colors.bubble : colors.raised,
+        }}
+      >
+        <Text variant="caption" tone="muted">
+          {join(
+            p.redacted ? null : p.author || l("system"),
+            note ? l("note") : p.type !== "comment" && label(p.type),
+            p.ai && l("ai"),
+            shortTime(p.at, now),
+          )}
+        </Text>
+        <Text selectable>{p.redacted ? l("redacted") : p.body}</Text>
+        {!p.redacted && (
+          <>
+            <Facts values={p.translations} />
+            {p.attachments.map((a) => (
+              <External key={a.url} name={join(a.name, a.mime)} url={a.url} />
+            ))}
+          </>
+        )}
+      </View>
+    );
+  });
+});
+
+export function Conversation({ queue: q, target, shelf, outdated: changed, close, follow }: Props) {
+  const { l, time, label, message } = useLabels();
   const now = useNow(60_000);
   const item = useCase(q, target);
+  const failed = q.failed || item.history.isError || item.work.isError;
+  const outdated = changed || failed;
   const c = useComposer(item, shelf);
   const { account } = q;
   const { details: d, history } = item;
@@ -72,7 +116,7 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
   const review = useReview(q.api, JSON.stringify([target, mode, account.revision, outdated]));
   const team = useTeam(q.orgId).data?.people ?? [];
   const who = (id: string) => team.find((p) => p.id === id)?.name || l("operator");
-  const gate = (grant: Grant) => account.policy?.grants.includes(grant) ?? false;
+  const gate = item.permitted;
   const availableTabs = tabs.filter((v) => v !== "assistant" || (account.assistant && gate("assist")));
   const favorite = !!item.latest?.own.some((a) => a.kind === "favorite");
   const canSend =
@@ -101,7 +145,7 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
     });
   const main = () => {
     if (!d)
-      return history.isPending ? (
+      return history.isPending && !item.blocked ? (
         <SkeletonList />
       ) : (
         <Notice>{history.error ? message(history.error) : l("noAccess")}</Notice>
@@ -197,41 +241,7 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
                 onPress={() => void history.fetchNextPage()}
               />
             ) : null}
-            {item.parts.map((p) => {
-              const note = p.type === "note",
-                staff = p.role === "admin";
-              return (
-                <View
-                  key={p.id}
-                  style={{
-                    alignSelf: note ? "stretch" : staff ? "flex-end" : "flex-start",
-                    maxWidth: note ? "100%" : "92%",
-                    borderRadius: 16,
-                    padding: 12,
-                    gap: 4,
-                    backgroundColor: note ? colors.warnSoft : staff ? colors.bubble : colors.raised,
-                  }}
-                >
-                  <Text variant="caption" tone="muted">
-                    {join(
-                      p.redacted ? null : p.author || l("system"),
-                      note ? l("note") : p.type !== "comment" && label(p.type),
-                      p.ai && l("ai"),
-                      shortTime(p.at, now),
-                    )}
-                  </Text>
-                  <Text selectable>{p.redacted ? l("redacted") : p.body}</Text>
-                  {!p.redacted && (
-                    <>
-                      <Facts values={p.translations} />
-                      {p.attachments.map((a) => (
-                        <External key={a.url} name={join(a.name, a.mime)} url={a.url} />
-                      ))}
-                    </>
-                  )}
-                </View>
-              );
-            })}
+            <HistoryParts parts={item.parts} now={now} />
             {item.latest?.own
               .filter((v) => v.kind === "presence" && v.actor !== q.userId)
               .map((v) => (
@@ -316,34 +326,32 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
           <Button size="sm" icon="sparkle" label={l("draftReady")} variant="text" onPress={() => inspect(true)} />
         ) : null}
         {gate(mode) && (
-          <>
-            <View
-              style={{
-                padding: 4,
-                borderRadius: 12,
-                backgroundColor: mode === "note" ? colors.warnSoft : mode === "chat" ? colors.bubble : colors.raised,
+          <View
+            style={{
+              padding: 4,
+              borderRadius: 12,
+              backgroundColor: mode === "note" ? colors.warnSoft : mode === "chat" ? colors.bubble : colors.raised,
+            }}
+          >
+            <Text variant="caption" tone="muted">
+              {join(
+                mode !== "chat" && !account.canWrite && l("readOnly"),
+                l(mode === "reply" ? "replyInfo" : mode === "note" ? "noteInfo" : "chatInfo"),
+                mode !== "chat" && account.sender,
+              )}
+            </Text>
+            <LabeledInput
+              compact
+              label={l(mode)}
+              value={draft.text}
+              onChangeText={(value) => {
+                c.edit(value);
+                if (!draft.text) c.presence(mode);
               }}
-            >
-              <Text variant="caption" tone="muted">
-                {join(
-                  mode !== "chat" && !account.canWrite && l("readOnly"),
-                  l(mode === "reply" ? "replyInfo" : mode === "note" ? "noteInfo" : "chatInfo"),
-                  mode !== "chat" && account.sender,
-                )}
-              </Text>
-              <LabeledInput
-                compact
-                label={l(mode)}
-                value={draft.text}
-                onChangeText={(value) => {
-                  c.edit(value);
-                  if (!draft.text) c.presence(mode);
-                }}
-                multiline
-                maxLength={16000}
-              />
-            </View>
-          </>
+              multiline
+              maxLength={16000}
+            />
+          </View>
         )}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <View style={{ flex: 1 }}>
@@ -353,6 +361,8 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
             {gate(mode) ? (
               <Button
                 size="sm"
+                wide
+                wrap
                 label={mode === "chat" ? l("sendChat") : join(l("review"), l(mode))}
                 disabled={!canSend}
                 loading={busy || c.busy}
@@ -360,7 +370,14 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
                 onPress={submit}
               />
             ) : (
-              <Button variant="secondary" size="sm" label={l(available)} onPress={() => c.switchTo(available)} />
+              <Button
+                variant="secondary"
+                size="sm"
+                wide
+                wrap
+                label={l(available)}
+                onPress={() => c.switchTo(available)}
+              />
             )}
           </View>
         </View>
@@ -379,7 +396,7 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
             <Button size="sm" icon="left" label={l("inbox")} variant="text" onPress={close} />
           </View>
           {active ? (
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, flexDirection: "row", justifyContent: "flex-end" }}>
               <Button
                 size="sm"
                 icon="star"
@@ -398,7 +415,7 @@ export function Conversation({ queue: q, target, shelf, outdated, close, follow 
             </View>
           ) : null}
         </View>
-        {outdated ? <Notice>{l("newer")}</Notice> : null}
+        {outdated ? <Notice>{l(failed ? "stale" : "newer")}</Notice> : null}
         {outdated || !d ? (
           <Button variant="secondary" disabled={busy} label={l("refreshCase")} onPress={() => get(target.externalId)} />
         ) : null}

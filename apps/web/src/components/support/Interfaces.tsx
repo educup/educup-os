@@ -30,7 +30,7 @@ export function Interfaces({ admin: a }: { admin: Admin }) {
       {catalog.data.installed.map((p) => (
         <div className="sd-card" key={p.id}>
           <strong>
-            {p.name} · {l(p.enabled ? "enabled" : "disabled")}
+            {p.name} · {l(p.enabled ? "enabledStatus" : "disabled")}
           </strong>
           <small>
             {p.options.entry} · {p.options.tools.length} {l("tools")}
@@ -79,7 +79,7 @@ function Editor({ admin: a, panel: p }: { admin: Admin; panel: Interface }) {
         change={(id) => edit(newInterface(id))}
       />
       <Line label={l("name")} value={p.name} change={(name) => patch({ name })} limit={180} />
-      <Check title={l("enabled")} checked={p.enabled} change={(enabled) => patch({ enabled })} />
+      <Check title={l("enabledStatus")} checked={p.enabled} change={(enabled) => patch({ enabled })} />
       {p.connectorId &&
         (connector.isError ? (
           <Alert value={message(connector.error)} />

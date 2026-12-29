@@ -1,15 +1,25 @@
 import { DraftShelf } from "@agenteschat/client/lib/support-composer";
-import { type Desk, useDesk, useQueue, useReview } from "@agenteschat/client/lib/support-desk";
+import { type Desk, keyOf, useDesk, useQueue, useReview } from "@agenteschat/client/lib/support-desk";
 import type { Account, Target } from "@agenteschat/client/lib/support-types";
 import { Button, Icon, Select } from "@agenteschat/ui";
-import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { usePageTitle } from "@/lib/page-title";
 import { Alert, Bar, Modal, named, Stack, useAction, useLabels } from "./common";
 import { Cases, Navigation, Performance } from "./Queue";
 import { OperationReview } from "./Review";
-import { CaseRoom } from "./Room";
+import { CaseRoom, LoadingRoom } from "./Room";
 import "./support.css";
 
 const Settings = lazy(() => import("./Settings"));
@@ -25,7 +35,7 @@ function AccountDesk({ search, go, orgId, userId }: RouteProps & { orgId: string
   const desk = useDesk(orgId, userId, search.account);
   const { list, account, query } = desk;
   if (query.isPending) return <LoadingList />;
-  if (!list)
+  if (!list || (query.isError && (search.settings || !account?.policy)))
     return (
       <div className="sd-empty">
         <Alert value={message(query.error)} />
@@ -119,6 +129,9 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
   const { l } = useLabels();
   const [dialog, show] = useState<"inboxes" | "report" | undefined>();
   const [selection, select] = useState<Target>();
+  // Router navigation commits asynchronously. Keep the outgoing case intact
+  // until the address changes instead of starting a lookup for that old ID.
+  const incoming = useRef<Target | null>(null);
   const [focus, setFocus] = useState<"case" | "details">("case");
   const [searchFocus, find] = useState(0);
   const [shown, display] = useState(false);
@@ -130,7 +143,11 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
   const open = useCallback(
     (selected?: Target) => {
       setFocus("case");
-      select(selected);
+      const next = selected ? keyOf(selected) : null;
+      incoming.current = next;
+      display(false);
+      // Reselecting an updated row doesn't change the URL.
+      select((previous) => (next && next.externalId === previous?.externalId ? next : previous));
       warn("");
       go({ account: account.connectionId, case: selected?.externalId });
     },
@@ -155,13 +172,25 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
       if (controller.signal.aborted) return;
       select(next);
       warn("");
+      if (desk.query.isError) void desk.query.refetch();
       void q.query.refetch();
+      return next;
     } catch (e) {
       if (!controller.signal.aborted) warn(message(e));
     }
   };
-  useEffect(() => {
-    if (!search.case || current) return;
+  useLayoutEffect(() => {
+    if (current) {
+      if (incoming.current?.externalId === current.externalId) incoming.current = null;
+      return;
+    }
+    const picked = incoming.current;
+    incoming.current = null;
+    if (!search.case || picked?.externalId === search.case) {
+      select(search.case ? (picked ?? undefined) : undefined);
+      return;
+    }
+    // Direct links and browser history still require a server-side lookup.
     const controller = new AbortController();
     warn("");
     void q.api.get<Target>("current", { externalId: search.case }, controller.signal).then(
@@ -174,7 +203,7 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
     );
     return () => controller.abort();
   }, [search.case, current, q.api, message]);
-  const bulk = useReview(q.api, JSON.stringify(q.selection));
+  const bulk = useReview(q.api, JSON.stringify([q.selection, q.failed]));
   const { layout } = q;
   const adjust = (index: number, px: number) => {
     const columns = layout.columns.slice();
@@ -240,15 +269,12 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
             <Resize width={layout.columns[0] ?? 190} onChange={(v) => adjust(0, v)} />
           </nav>
         )}
-        <div className="sd-inbox">
+        <div className="sd-inbox" data-welcome={!search.case && !warning}>
           <Cases
             queue={q}
             selected={search.case}
             searchFocus={searchFocus}
-            open={(t) => {
-              display(false);
-              open(t);
-            }}
+            open={open}
             menu={() => show("inboxes")}
             bulk={bulk}
           />
@@ -272,12 +298,12 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
             }}
             resize={<Resize width={layout.columns[2] ?? 320} end onChange={(v) => adjust(2, v)} />}
           />
+        ) : search.case && !warning ? (
+          <LoadingRoom details={layout.details} back={() => open()} />
         ) : (
           <div className="sd-empty sd-room">
             <Alert value={warning} />
-            {search.case && !warning ? (
-              <LoadingList />
-            ) : warning ? (
+            {warning ? (
               <Stack>
                 <Button
                   onClick={() => {
@@ -328,7 +354,7 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
           <Performance queue={q} />
         </Modal>
       )}
-      <OperationReview control={bulk} finished={() => void q.query.refetch()} />
+      {!q.failed && <OperationReview control={bulk} finished={() => void q.query.refetch()} />}
     </>
   );
 }

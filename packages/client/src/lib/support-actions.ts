@@ -31,6 +31,7 @@ export function allowedActions(account: Account, details: Details) {
   return actions.filter(
     (kind) =>
       account.canWrite &&
+      (!account.conversationActionsOnly || (!ticket && (kind === "assign" || kind === "snooze"))) &&
       account.policy?.grants.includes(grant[kind]) &&
       (kind === "tag" || kind === "contact" || ticket === (kind === "ticket")) &&
       (!(kind === "contact" || kind === "outbound") || details.contacts.length > 0) &&

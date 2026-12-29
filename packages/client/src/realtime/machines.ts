@@ -535,10 +535,12 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
     });
     return true;
   }
-  if (event.type === "support.changed") {
+  if (event.type === "support.changed" || event.type === "org.members") {
+    // A different queue or role can revoke a case. Never revive an inactive copy after an access change.
+    qc.removeQueries({ queryKey: ["support-desk", orgId], predicate: (q) => !q.getObserversCount() });
     readList(qc, `${orgId}:support`, { queryKey: ["support-desk", orgId] });
     readList(qc, `${orgId}:supportInbox`, { queryKey: ["support-inbox", orgId] });
-    return true;
+    if (event.type === "support.changed") return true;
   }
   if (event.type === "agents.changed") {
     // Under `agents`: the former ones. The DMs name each agent as the server knows it.

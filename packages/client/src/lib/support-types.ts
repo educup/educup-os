@@ -31,8 +31,10 @@ export type Mapping = {
 export type Settings = {
   mappings: Mapping[];
   writes: boolean;
+  conversationActionsOnly?: boolean;
   assistantId?: string | null;
   autoDraftFor?: string | null;
+  draftDailyLimit?: 60 | 300;
   escalationChannels: string[];
   fields: DataField[];
   panels: string[];
@@ -71,6 +73,7 @@ export type Account = {
   policy?: Mapping;
   personal: boolean;
   canWrite: boolean;
+  conversationActionsOnly?: boolean;
   sender: string | null;
   shared: boolean;
   assistant: boolean;

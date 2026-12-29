@@ -1,5 +1,5 @@
 import { errorText } from "@agenteschat/client/lib/errors";
-import { human, supportText, type TextFor, type Word } from "@agenteschat/client/lib/support-words";
+import { human, supportDates, supportText, type TextFor, type Word } from "@agenteschat/client/lib/support-words";
 import {
   Button,
   Checkbox,
@@ -20,28 +20,7 @@ export function useLabels() {
   const locale = i18n.resolvedLanguage ?? i18n.language ?? "en";
   const l = useMemo(() => supportText(locale), [locale]);
   const message = useCallback((e: unknown) => errorText(t, e), [t]);
-  const time = (d: number | string | null | undefined) =>
-    d
-      ? new Date(typeof d === "number" ? d * 1000 : d).toLocaleString(locale, {
-          dateStyle: "medium",
-          timeStyle: "short",
-        })
-      : l("noTime");
-  const shortTime = (seconds: number | null) => {
-    if (!seconds) return l("noTime");
-    const date = new Date(seconds * 1000);
-    const now = new Date();
-    return date.toLocaleString(
-      locale,
-      date.toDateString() === now.toDateString()
-        ? { hour: "numeric", minute: "2-digit" }
-        : {
-            day: "numeric",
-            month: "short",
-            ...(now.getFullYear() !== date.getFullYear() ? { year: "numeric" as const } : {}),
-          },
-    );
-  };
+  const { time, shortTime } = useMemo(() => supportDates(locale, l), [locale, l]);
   return { l, locale, message, time, shortTime, show: (key: string) => human(l, key) };
 }
 export function useAction() {
@@ -96,7 +75,7 @@ export function Check({
 }) {
   const id = useId();
   return (
-    <SettingRow title={title} htmlFor={id} sub={hint}>
+    <SettingRow className="sd-check" title={title} htmlFor={id} sub={hint}>
       <Checkbox id={id} checked={checked} onCheckedChange={change} disabled={disabled} />
     </SettingRow>
   );
@@ -169,8 +148,11 @@ export function Options({
   const match = filter.trim().toLocaleLowerCase();
   return (
     <div className="sd-stack">
-      <strong>{label}</strong>
-      {items.length > 8 && <Line type="search" label={label} value={filter} change={search} />}
+      {items.length > 8 ? (
+        <Line type="search" label={label} value={filter} change={search} />
+      ) : (
+        <strong>{label}</strong>
+      )}
       <div className="sd-list">
         {items
           .filter((i) => !match || i.label.toLocaleLowerCase().includes(match))

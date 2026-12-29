@@ -321,3 +321,5 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0361](0361-internal-app-delivery.md) | Deliver reviewed internal apps independently of public hosting |
 | [0362](0362-support-suggestion-revalidation.md) | Recheck a suggestion after a support case changes |
 | [0363](0363-support-opening-workflows.md) | Wait for opening workflows before drafting a support reply |
+| [0364](0364-support-conversation-controls.md) | Limit provider changes and preserve reviewed draft spending |
+| [0365](0365-support-view-reuse.md) | Reuse recent support queues and conversations in memory |

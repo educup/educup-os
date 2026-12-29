@@ -1,3 +1,5 @@
+import { dateFormat } from "./format";
+
 // Loaded with Support on web, desktop and phones.
 const words = {
   firstCase: ["Open first conversation", "Abrir primera conversación", "Abrir primeira conversa"],
@@ -79,7 +81,18 @@ const words = {
   ],
   name: ["Name", "Nombre", "Nome"],
   enabled: ["Enable synchronization", "Activar sincronización", "Ativar sincronização"],
+  enabledStatus: ["Enabled", "Activado", "Ativado"],
   writes: ["Allow reviewed changes", "Permitir cambios revisados", "Permitir alterações revisadas"],
+  conversationActionsOnly: [
+    "Limit changes to individual conversations",
+    "Limitar los cambios a conversaciones individuales",
+    "Limitar alterações a conversas individuais",
+  ],
+  conversationActionsHint: [
+    "Allow only replies, notes, assignment, snoozing, reopening and closing. Tickets stay read-only.",
+    "Permitir solo respuestas, notas, asignación, aplazamiento, reapertura y cierre. Los tickets quedan en modo lectura.",
+    "Permitir apenas respostas, notas, atribuição, adiamento, reabertura e encerramento. Os tickets ficam em modo de leitura.",
+  ],
   read: ["Read inbox", "Leer bandeja", "Ler caixa de entrada"],
   contacts: ["Contacts", "Contactos", "Contatos"],
   fields: ["Available contact fields", "Campos de contacto disponibles", "Campos de contato disponíveis"],
@@ -311,6 +324,7 @@ const words = {
   help: ["Shortcuts", "Atajos", "Atalhos"],
   commands: ["Commands", "Comandos", "Comandos"],
   draftStatus: ["Automatic drafts", "Borradores automáticos", "Rascunhos automáticos"],
+  draftOwner: ["Drafts use the access of", "Borradores con el acceso de", "Rascunhos com o acesso de"],
   draftReady: ["Review AI draft", "Revisar borrador de IA", "Revisar rascunho de IA"],
   draftOptIn: [
     "Suggest a reply on new messages",
@@ -318,9 +332,14 @@ const words = {
     "Sugerir uma resposta ao receber mensagens",
   ],
   draftTerms: [
-    "Use my support access to share customer-visible text with this assistant. The workspace allows up to 60 drafts a day and an estimated USD 5 per month. An operator reviews every reply.",
-    "Usar mi acceso de soporte para compartir con este asistente solo el texto visible para el cliente. El espacio admite hasta 60 borradores al día y un gasto estimado de 5 USD al mes. Un operador revisa cada respuesta.",
-    "Usar meu acesso de suporte para compartilhar com este assistente apenas o texto visível ao cliente. O espaço admite até 60 rascunhos por dia e um gasto estimado de US$ 5 por mês. Um operador revisa cada resposta.",
+    "Share only customer-visible text with this assistant using my support access. An operator reviews each reply. Connections share the workspace counter and an estimated USD 5 monthly budget.",
+    "Usar mi acceso a Soporte para compartir con el asistente solo el texto visible para el cliente. Un operador revisa cada respuesta. Las conexiones comparten el contador y un presupuesto estimado de 5 USD al mes.",
+    "Usar meu acesso ao suporte para compartilhar com o assistente apenas o texto visível ao cliente. Um operador revisa cada resposta. As conexões compartilham o contador e um orçamento estimado de US$ 5 por mês.",
+  ],
+  draftDailyLimit: [
+    "Daily attempt limit (UTC)",
+    "Límite de intentos al día (UTC)",
+    "Limite de tentativas por dia (UTC)",
   ],
   draftPermission: [
     "Choose an assistant and allow yourself to use it first.",
@@ -482,6 +501,33 @@ export function supportText(locale: string) {
   return (key: Word) => words[key][n];
 }
 export type TextFor = ReturnType<typeof supportText>;
+// Reuse the client's formatters across all rows, rather than building an Intl formatter
+// for every message and every copy of its tooltip. Provider numbers are epoch seconds.
+export function supportDates(locale: string, l: TextFor) {
+  function stamp(value?: number | string | null) {
+    if (!value) return;
+    const date = new Date(typeof value === "number" ? value * 1000 : value);
+    if (Number.isFinite(date.getTime())) return date;
+  }
+  function time(value?: number | string | null) {
+    const date = stamp(value);
+    return date ? dateFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(date) : l("noTime");
+  }
+  function shortTime(value: number | string | null, now = Date.now()) {
+    const date = stamp(value);
+    if (!date) return l("noTime");
+    const current = new Date(now);
+    if (date.toDateString() === current.toDateString())
+      return dateFormat(locale, { hour: "numeric", minute: "2-digit" }).format(date);
+    return dateFormat(locale, {
+      day: "numeric",
+      month: "short",
+      year: date.getFullYear() === current.getFullYear() ? undefined : "numeric",
+    }).format(date);
+  }
+  return { time, shortTime };
+}
+
 export function human(l: TextFor, s: string) {
   return Object.hasOwn(words, s) ? l(s as Word) : s.replaceAll("_", " ");
 }
