@@ -370,6 +370,7 @@ export const RESET_ERASES = [
   "support_operations",
   "support_work",
   "support_links",
+  "support_search_pages",
   "support_records",
   "support_receipts",
   "support_challenges",
