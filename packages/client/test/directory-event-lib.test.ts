@@ -106,13 +106,13 @@ test("a membership event reads that channel's lists again, on the web and the ph
 
 test("case presence and chat only refresh local collaboration, never a live provider or another workspace", () => {
   const client = new QueryClient();
-  const key = ["support-desk", "o", "u", "account", "42", 1];
+  const key = ["support-desk", "o", "u", "view", "account", { externalId: "42", version: 1 }];
   const work = [...key, "work"];
   const other = [
-    ["support-desk", "org", "u", "account", "42", 1, "work"],
+    ["support-desk", "org", ...key.slice(2), "work"],
     [...key, "timeline"],
     [...key, "panels", {}],
-    ["support-desk", "o", "u", "account", "queue", {}],
+    ["support-desk", "o", "u", "view", "account", "queue", {}],
     ["support-inbox", "o"],
   ];
   for (const k of [work, ...other]) client.setQueryData(k, 1);
@@ -120,4 +120,20 @@ test("case presence and chat only refresh local collaboration, never a live prov
   expect(stale(client, work)).toBe(true);
   for (const k of other) expect(stale(client, k)).toBe(false);
   client.clear();
+});
+
+test("support changes and membership events drop inactive case views only in the affected workspace", () => {
+  for (const type of ["support.changed", "org.members"]) {
+    const client = new QueryClient();
+    const scope = ["support-desk", "here", "me", "view", "access"];
+    const timeline = [...scope, { externalId: "42", version: 1 }, "timeline"];
+    const queue = [...scope, "queue", {}];
+    const elsewhere = ["support-desk", "there", ...timeline.slice(2)];
+    for (const key of [timeline, queue, elsewhere]) client.setQueryData(key, "private data");
+    expect(applyWorkspaceEvent(client, "here", { type })).toBe(true);
+    expect(client.getQueryData(timeline)).toBeUndefined();
+    expect(client.getQueryData(queue)).toBeUndefined();
+    expect(client.getQueryData(elsewhere)).toBe("private data");
+    client.clear();
+  }
 });

@@ -332,7 +332,7 @@ export async function health(deps: SupportDeps, s: Actor) {
     .select({ count: sql<number>`count(*)::int` })
     .from(receipts)
     .where(and(scoped(receipts, s), eq(receipts.state, "queued")));
-  const budget = await draftBudget(deps.db, s.orgId);
+  const budget = await draftBudget(deps.db, entry);
   const [drafts] = await deps.db
     .select({
       ready: sql<number>`count(*) filter (where ${work.data}->>'state'='ready'

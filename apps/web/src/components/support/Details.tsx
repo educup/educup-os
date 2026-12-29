@@ -13,7 +13,7 @@ import {
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Avatar, Button, Disclosure } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Alert,
   Bar,
@@ -29,6 +29,32 @@ import {
   Values,
 } from "./common";
 import { Panels } from "./Panels";
+
+/** CSS can hide this column even with the inspector enabled. Defer private
+ * lookups until the pane is visible, then preserve edits across resizes. */
+export function Inspector({ children }: { children: ReactNode }) {
+  const { l } = useLabels();
+  const element = useRef<HTMLElement>(null);
+  const [opened, reveal] = useState(false);
+  useEffect(() => {
+    const pane = element.current;
+    if (!pane || opened) return;
+    if (typeof ResizeObserver === "undefined" || getComputedStyle(pane).display !== "none") {
+      reveal(true);
+      return;
+    }
+    const observer = new ResizeObserver((entries) => {
+      if (entries.some(({ contentRect }) => contentRect.width > 0)) reveal(true);
+    });
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [opened]);
+  return (
+    <aside ref={element} className="sd-side" aria-label={l("details")}>
+      {opened && children}
+    </aside>
+  );
+}
 
 const parts = ["contact", "details", "related", "links", "panels", "history"] as const;
 type Section = (typeof parts)[number];

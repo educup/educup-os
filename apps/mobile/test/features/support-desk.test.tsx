@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { caseId, inboxId, sampleSupport } from "../../../web/test/fakes/support";
-import { on, press, pressable, pull, show, type } from "../render";
+import { on, press, pressable, pull, show, tell, type } from "../render";
 
 const { SupportScreen } = await import("../../src/features/support/SupportScreen");
 async function start(direct = true) {
@@ -71,6 +71,16 @@ test("phone navigation keeps a pending reply away from team chat and other cases
   await press("Team chat");
   await type("Team chat", "Check the purchase first");
   await press("Post in team chat");
+  await press("Reply in thread");
+  await type("Team chat", "I checked the receipt");
+  expect(pressable("Cancel")).toBeTruthy();
+  await press("Post in team chat");
+  const posts = calls
+    .map((v) => v.json as { kind?: string; id?: string; parent?: string })
+    .filter((v) => v?.kind === "chat");
+  expect(posts).toHaveLength(2);
+  expect(posts[0]?.id).toBeTruthy();
+  expect(posts[1]?.parent).toBe(posts[0]?.id);
   expect(calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
   await press("Inbox");
   await press(/Reset my progress/);
@@ -109,6 +119,54 @@ test("a newer case cancels a phone review without sending or losing the pending 
   expect(server.calls.some((v) => v.path === "execute")).toBe(false);
 });
 
+test("a phone admin reviews a conversation-only policy and 300 attempts without applying it", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      const settings = f.account.admin?.settings;
+      if (!settings || !f.account.policy) throw Error("Missing policy");
+      settings.assistantId = inboxId;
+      settings.autoDraftFor = f.account.policy.userId;
+    },
+  });
+  await press("Support settings");
+  await press(/Limit changes to individual conversations/);
+  await press(/Support settings/);
+  await press("Access");
+  await press(/Daily attempt limit/);
+  await press("300");
+  await press("Preview");
+  expect(f.calls.find((c) => c.connection === "preview")?.json).toMatchObject({
+    settings: { writes: true, conversationActionsOnly: true, draftDailyLimit: 300 },
+  });
+  expect(on().getByText(/Daily attempt limit.*300/)).toBeTruthy();
+  expect(on().getByText(/Inboxes.*Help, Unassigned/)).toBeTruthy();
+  expect(on().getAllByText(/Visible sender.*Mira/)).toHaveLength(2);
+  await press("Cancel");
+  expect(f.calls.some((c) => c.connection === "apply")).toBe(false);
+});
+
+test("a phone operator can discuss a read-only customer ticket only with the team", async () => {
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      const f = sampleSupport(api);
+      f.account.conversationActionsOnly = true;
+      const row = f.rows[0];
+      if (!row) throw Error("Missing ticket");
+      row.kind = "ticket";
+      row.ticket = { number: "123", category: "Customer", type: "Help", state: "Open" };
+    },
+  });
+  expect(pressable(/Review · Reply/)).toBeFalsy();
+  await press("Destination");
+  expect(pressable("Internal note")).toBeFalsy();
+  expect(pressable("Reply")).toBeFalsy();
+  await press("Team chat");
+  await type("Team chat", "Check the student's receipt.");
+  expect(pressable("Post in team chat")).toBeTruthy();
+});
+
 test("a phone operator without reply access can inspect a suggestion but cannot move it into a reply", async () => {
   await show(<SupportScreen account={inboxId} externalId={caseId} />, {
     server(api) {
@@ -126,4 +184,50 @@ test("a phone operator without reply access can inspect a suggestion but cannot 
   await press("Cancel");
   await press("Team chat");
   expect(on().queryByDisplayValue("Check your receipt.")).toBeNull();
+});
+
+test("the phone reuses recent histories, keeps the cases separate and reloads collaboration", async () => {
+  const calls = await start(false);
+  await press(/Missing course receipt/);
+  await type("Reply", "Only for the receipt");
+  await press("Inbox");
+  await press(/Reset my progress/);
+  expect(on().queryByDisplayValue("Only for the receipt")).toBeNull();
+  await press("Inbox");
+  await press(/Missing course receipt/);
+  expect(on().getByDisplayValue("Only for the receipt")).toBeTruthy();
+  expect(calls.filter((c) => c.path === "detail")).toHaveLength(2);
+  expect(calls.filter((c) => c.path === "queue")).toHaveLength(1);
+  expect(calls.filter((c) => c.path === "work" && !c.json)).toHaveLength(3);
+  expect(calls.some((c) => ["current", "read", "execute"].includes(c.path))).toBe(false);
+});
+
+test("a phone opens the history immediately and lets the operator type only after the saved draft arrives", async () => {
+  const pending = Promise.withResolvers<void>();
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      f.work.own.push({
+        kind: "draft",
+        actor: "operator",
+        at: new Date().toISOString(),
+        key: "reply",
+        data: { text: "Saved on another device", revision: "rev" },
+      });
+      const request = api.supportDesk;
+      api.supportDesk = async (...args) => {
+        if (args[1][1] === "work" && !args[2]?.json) await pending.promise;
+        return request(...args);
+      };
+    },
+  });
+  expect(on().getAllByText(/Missing course receipt/).length).toBeGreaterThan(0);
+  expect(pressable("Review · Reply")).toBeFalsy();
+  await expect(type("Reply", "Premature edit")).rejects.toThrow("the field named Reply is off");
+  await tell(() => pending.resolve());
+  expect(on().getByDisplayValue("Saved on another device")).toBeTruthy();
+  await type("Reply", "Updated after opening");
+  expect(pressable("Review · Reply")).toBeTruthy();
+  expect(f.calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
 });

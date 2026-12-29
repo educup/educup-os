@@ -2463,7 +2463,7 @@
     "notes": "更新说明",
     "highlights": {
       "apps": "预览应用，查看费用，跟踪内部发布进度。",
-      "support": "筛选 Intercom 对话，查看工单并编辑建议回复。",
+      "support": "发送前检查 Intercom 回复，并设置 AI 草稿的每日上限。",
       "navigation": "支持和应用位于收件箱旁。你可以在侧边栏中移动或隐藏它们。",
       "serverVersion": "服务器版本",
       "desktopNotes": "桌面版更新说明 · {{version}}"

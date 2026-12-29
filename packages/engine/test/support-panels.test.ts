@@ -257,6 +257,10 @@ test("assistant proposals require scope and model visibility, omit internal note
 test("independent panel grants allow reviewed requests while Intercom stays read-only", async () => {
   const { deps, subject, reviewer, request, stats, close, policy, activate } = await installed();
   try {
+    Object.assign(policy.settings, { writes: true, conversationActionsOnly: true });
+    await activate();
+    await expect(request()).rejects.toThrow();
+    expect(stats.writes).toBe(0);
     policy.settings.writes = false;
     for (const m of policy.settings.mappings) Object.assign(m, { panelActions: m.userId === subject.userId });
     await activate();
@@ -264,13 +268,13 @@ test("independent panel grants allow reviewed requests while Intercom stays read
     await expect(decidePanel(deps, reviewer, { step: "approve", id })).rejects.toThrow();
     expect(stats.writes).toBe(0);
     await decidePanel(deps, subject, { step: "cancel", id });
+    policy.settings.writes = true;
     for (const m of policy.settings.mappings) Object.assign(m, { panelActions: true });
     await activate();
     const next = await request();
     await decidePanel(deps, reviewer, { step: "approve", id: next.id });
     await decidePanel(deps, subject, { step: "execute", id: next.id });
     expect(stats.writes).toBe(1);
-    policy.settings.writes = true;
     for (const m of policy.settings.mappings) Object.assign(m, { panelActions: false });
     await activate();
     await expect(request()).rejects.toThrow();

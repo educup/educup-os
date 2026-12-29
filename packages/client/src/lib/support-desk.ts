@@ -2,7 +2,8 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../api/context";
 import { newClientId } from "../api/queries";
-import { errorCode } from "./errors";
+import { errorCode, sendRetries, sendWaits } from "./errors";
+import { accessKey, deskKeys, recentView, reconcileViews, reflectRead, trimViews } from "./support-cache";
 import {
   type Account,
   type Accounts,
@@ -12,6 +13,7 @@ import {
   defaultFilters,
   defaultLayout,
   type Filters,
+  type Grant,
   type Intent,
   type Layout,
   type Mode,
@@ -36,27 +38,32 @@ export function deskApi(request: SupportRequest, orgId: string, connectionId: st
 export type DeskApi = ReturnType<typeof deskApi>;
 export const keyOf = (s: Target) => ({ externalId: s.externalId, version: s.version });
 const noStore = { gcTime: 0, retry: false } as const;
-const pages = (orgId: string, userId: string, connectionId?: string) => [
-  "support-desk",
-  orgId,
-  userId,
-  ...(connectionId ? [connectionId] : []),
-];
+const transient = (e: unknown) => sendWaits(e) || sendRetries(e);
 export function useDesk(orgId: string, userId: string, preferred?: string) {
   const request = useApi().supportDesk;
   const qc = useQueryClient();
   const root = useMemo(() => deskApi(request, orgId, ""), [request, orgId]);
   const query = useQuery({
     ...noStore,
-    queryKey: [...pages(orgId, userId), "accounts"],
+    queryKey: [...deskKeys(orgId, userId), "accounts"],
     enabled: !!orgId && !!userId,
     queryFn: ({ signal }) => root.get<Accounts>("", undefined, signal),
     refetchInterval: 60000,
   });
-  const list = query.isError ? undefined : query.data;
+  // Keep a mounted desk (including unsent text) through a transient refresh
+  // failure. The first visit still waits for the signed-in account directory.
+  const list = query.isError && !transient(query.error) ? undefined : query.data;
+  const pending = query.isPending;
+  useEffect(() => {
+    if (!pending) reconcileViews(qc, orgId, userId, list);
+  }, [qc, orgId, userId, pending, list]);
   const available = list?.items.find((a) => a.connectionId === preferred);
   const account = preferred ? available : (list?.items.find((a) => a.enabled && a.policy) ?? list?.items[0]);
-  const refresh = useCallback(() => qc.invalidateQueries({ queryKey: pages(orgId, userId) }), [orgId, userId, qc]);
+  const refresh = useCallback(() => {
+    const queryKey = deskKeys(orgId, userId);
+    qc.removeQueries({ queryKey, type: "inactive" });
+    return qc.invalidateQueries({ queryKey });
+  }, [orgId, userId, qc]);
   return { root, query, list, account, orgId, userId, refresh };
 }
 export type Desk = ReturnType<typeof useDesk>;
@@ -68,7 +75,9 @@ export function useQueue(desk: Desk, account: Account) {
   const [filters, setFilters] = useState<Filters>(defaultFilters);
   const [selected, select] = useState<Target[]>([]);
   const [layout, override] = useState<Layout | null>(null);
-  const identity = pages(orgId, userId, connectionId);
+  const qc = useQueryClient();
+  const scope = useMemo(() => accessKey(account), [account]);
+  const identity = useMemo(() => [...deskKeys(orgId, userId), "view", scope], [orgId, userId, scope]);
   const enabled = account.enabled && !!account.policy;
   const preferences = useQuery({
     ...noStore,
@@ -77,7 +86,7 @@ export function useQueue(desk: Desk, account: Account) {
     queryFn: ({ signal }) => api.get<Preference[]>("preferences", undefined, signal),
   });
   const query = useInfiniteQuery({
-    ...noStore,
+    ...recentView,
     enabled,
     queryKey: [...identity, "queue", filters],
     refetchInterval: 45000,
@@ -85,11 +94,23 @@ export function useQueue(desk: Desk, account: Account) {
     queryFn: ({ signal, pageParam }) => api.post<Page>("queue", { ...filters, cursor: pageParam }, undefined, signal),
     getNextPageParam: (p) => p.next ?? undefined,
   });
-  const data = query.isError ? undefined : query.data;
-  const rows = Array.from(new Map(data?.pages.flatMap((p) => p.items).map((r) => [r.externalId, r])).values());
+  const denied = query.isError && !transient(query.error);
+  const data = denied ? undefined : query.data;
+  useEffect(() => {
+    if (!denied) return trimViews(qc, identity, ["queue", filters]);
+    // Never detach a live observer. Remove rejected views on exit as well.
+    const discard = () => qc.removeQueries({ queryKey: identity, predicate: (q) => !q.getObserversCount() });
+    discard();
+    return discard;
+  }, [qc, identity, filters, denied]);
+  const rows = useMemo(() => {
+    if (!data) return [];
+    if (data.pages.length === 1) return data.pages[0]?.items ?? [];
+    return Array.from(new Map(data.pages.flatMap((p) => p.items).map((r) => [r.externalId, r])).values());
+  }, [data]);
   const first = data?.pages[0];
   const saved = preferences.data?.find((p) => p.kind === "preferences");
-  const views = preferences.data?.filter((p) => p.kind === "view") ?? [];
+  const views = useMemo(() => preferences.data?.filter((p) => p.kind === "view") ?? [], [preferences.data]);
   const save = async (value: unknown) => {
     await api.post("preferences", value);
     await preferences.refetch();
@@ -106,14 +127,17 @@ export function useQueue(desk: Desk, account: Account) {
       override(null);
     }
   };
-  const toggle = (row: Target) =>
-    select((current) =>
-      current.some((i) => i.externalId === row.externalId)
-        ? current.filter((i) => i.externalId !== row.externalId)
-        : current.length >= 50
-          ? current
-          : [...current, keyOf(row)],
-    );
+  const toggle = useCallback(
+    (row: Target) =>
+      select((current) =>
+        current.some((i) => i.externalId === row.externalId)
+          ? current.filter((i) => i.externalId !== row.externalId)
+          : current.length >= 50
+            ? current
+            : [...current, keyOf(row)],
+      ),
+    [],
+  );
   return {
     api,
     account,
@@ -125,7 +149,9 @@ export function useQueue(desk: Desk, account: Account) {
     update,
     rows,
     counts: first?.counts,
-    stale: first?.stale ?? true,
+    failed: desk.query.isError || query.isError,
+    stale: desk.query.isError || query.isError || !!first?.stale,
+    denied,
     asOf: first?.asOf,
     enabled,
     preferences,
@@ -141,61 +167,80 @@ export function useQueue(desk: Desk, account: Account) {
 }
 export type Queue = ReturnType<typeof useQueue>;
 export function useCase(queue: Queue, target: Target) {
+  const qc = useQueryClient();
   const { api, identity, enabled } = queue;
   const { externalId, version } = target;
   const query = useMemo(() => ({ externalId, version }), [externalId, version]);
-  const key = [...identity, externalId, version];
+  const key = [...identity, query];
+  useEffect(() => trimViews(qc, identity, [query, "timeline"]), [qc, identity, query]);
   const history = useInfiniteQuery({
-    ...noStore,
-    enabled,
+    ...recentView,
+    enabled: enabled && !queue.denied,
     queryKey: [...key, "timeline"],
     refetchOnWindowFocus: false,
     initialPageParam: 1,
-    staleTime: 30000,
     queryFn: ({ signal, pageParam }) => api.get<Conversation>("detail", { ...query, page: pageParam }, signal),
     getNextPageParam: (p) => p.next ?? undefined,
   });
-  const details = !history.isError ? history.data?.pages[0]?.details : null;
-  const parts = details
-    ? Array.from(new Map(history.data?.pages.flatMap((p) => p.parts).map((part) => [part.id, part])).values())
-    : [];
+  // Local collaboration and the provider timeline authorize the exact same target
+  // independently. Neither needs to wait for the other to cross the network.
   const work = useInfiniteQuery({
     ...noStore,
     queryKey: [...key, "work"],
-    enabled: enabled && !!details,
+    enabled: enabled && !queue.denied,
     refetchInterval: 20000,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ signal, pageParam }) => api.get<Work>("work", { ...query, before: pageParam }, signal),
     getNextPageParam: (p) => p.before ?? undefined,
   });
-  const latest = work.isError ? undefined : work.data?.pages[0];
-  const chat = latest
-    ? Array.from(
-        new Map(
-          work.data?.pages
-            .slice()
-            .reverse()
-            .flatMap((p) => p.chat)
-            .map((m) => [m.id, m]),
-        ).values(),
-      )
-    : [];
-  const read = !!details;
+  const blocked =
+    queue.denied || (history.isError && !transient(history.error)) || (work.isError && !transient(work.error));
+  useEffect(() => {
+    if (!blocked) return;
+    // A refusal from either endpoint also retires its successful sibling.
+    return () => qc.removeQueries({ queryKey: [...identity, query], predicate: (q) => !q.getObserversCount() });
+  }, [blocked, qc, identity, query]);
+  const timeline = blocked ? undefined : history.data;
+  const details = timeline?.pages[0]?.details;
+  const parts = useMemo(() => {
+    if (!timeline) return [];
+    return Array.from(new Map(timeline.pages.flatMap((p) => p.parts).map((part) => [part.id, part])).values());
+  }, [timeline]);
+  const collaboration = details && !work.isError ? work.data : undefined;
+  const latest = collaboration?.pages[0];
+  const chat = useMemo(() => {
+    if (!collaboration) return [];
+    return Array.from(
+      new Map(
+        collaboration.pages
+          .slice()
+          .reverse()
+          .flatMap((p) => p.chat)
+          .map((m) => [m.id, m]),
+      ).values(),
+    );
+  }, [collaboration]);
+  const listed = queue.rows.find((r) => r.externalId === externalId);
+  const read =
+    !!details &&
+    !queue.failed &&
+    !history.isError &&
+    (listed ? listed.version === version && listed.unread : queue.query.isSuccess);
   useEffect(() => {
     if (!read) return;
-    let stopped = false;
     void api
-      .post("read", {}, query)
-      .then(() => {
-        if (!stopped) void queue.query.refetch();
+      .post<{ read: boolean }>("read", {}, query)
+      .then((result) => {
+        if (result.read) reflectRead(qc, identity, query);
       })
       .catch(() => {});
-    return () => {
-      stopped = true;
-    };
-  }, [api, query, read, queue.query.refetch]);
+  }, [api, query, read, qc, identity]);
   const record = useCallback(async <T>(v: unknown) => api.post<T>("work", v, query), [api, query]);
-  return { api, query, history, details, parts, work, latest, chat, record, queue };
+  const restricted = queue.account.conversationActionsOnly && details?.kind !== "conversation";
+  const permitted = (grant: Grant) =>
+    !!queue.account.policy?.grants.includes(grant) &&
+    !(restricted && (grant === "note" || grant === "reply" || grant === "triage"));
+  return { api, query, history, details, parts, work, latest, chat, record, queue, permitted, blocked };
 }
 export type OpenCase = ReturnType<typeof useCase>;
 /** Per-person, per-case queries are ephemeral. Never reuse panel data between accounts or versions. */

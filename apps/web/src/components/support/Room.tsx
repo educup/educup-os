@@ -6,17 +6,19 @@ import {
   type Mode,
   modes,
   type Part,
+  type Row,
+  type Summary,
   type Target,
   type Task,
 } from "@agenteschat/client/lib/support-types";
-import { Avatar, Button, CloseButton, Field, Icon, Input, Textarea } from "@agenteschat/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { LoadingList } from "@/components/Loading";
+import { Avatar, Button, CloseButton, Field, Icon, Input, Textarea, useDelayed } from "@agenteschat/ui";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LoadingConversation, LoadingLine, LoadingList } from "@/components/Loading";
 import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ActionDialog, Library, LinkDialog } from "./Actions";
 import { Alert, Bar, External, identified, Line, Modal, Options, Stack, useAction, useLabels } from "./common";
-import { CaseDetails } from "./Details";
+import { CaseDetails, Inspector } from "./Details";
 import { OperationReview } from "./Review";
 
 const shortcuts = [
@@ -38,7 +40,7 @@ type Props = {
   target: Target;
   shelf: DraftShelf;
   newer: boolean;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<Target | undefined>;
   open: (v?: Target) => void;
   find: () => void;
   details: boolean;
@@ -46,6 +48,64 @@ type Props = {
   jump: (v: "case" | "details") => void;
   resize: ReactNode;
 };
+function RoomIdentity({ data, customer, back }: { data?: Summary; customer?: string | null; back: () => void }) {
+  const { l } = useLabels();
+  return (
+    <>
+      <Button
+        size="sm"
+        variant="ghost"
+        iconOnly
+        title={l("back")}
+        aria-label={l("back")}
+        icon="chevronLeft"
+        onClick={back}
+      />
+      <div className="sd-identity">
+        {data ? (
+          <>
+            <strong className="sd-clamp" title={data.title}>
+              {customer || data.title || data.externalId}
+            </strong>
+            <small className="sd-clamp" title={data.title}>
+              {customer && data.title && data.title !== customer ? data.title : data.channel} · {data.externalId}
+            </small>
+          </>
+        ) : (
+          <LoadingLine width="9em" />
+        )}
+      </div>
+    </>
+  );
+}
+/** Keep the back control, identity and pane gutters in place through both lookups. */
+export function LoadingRoom({ details, back, row }: { details: boolean; back: () => void; row?: Row }) {
+  const { l } = useLabels();
+  return (
+    <>
+      <section className="sd-room" aria-busy="true" aria-label={l("conversation")}>
+        <header className="sd-tools sd-room-head">
+          <div className="sd-room-title">
+            <RoomIdentity data={row} customer={row?.customer} back={back} />
+          </div>
+          <div className="sd-case-facts" aria-hidden="true">
+            <LoadingLine width="7em" />
+          </div>
+        </header>
+        <div className="sd-history">
+          <LoadingConversation />
+        </div>
+      </section>
+      {details && (
+        <div className="sd-side" aria-hidden="true">
+          <div className="sd-side-scroll">
+            <LoadingList count={4} avatar={false} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
 export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, details, focus, jump, resize }: Props) {
   const item = useCase(q, target);
   const toast = useToast();
@@ -68,8 +128,18 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const { run, error, busy } = useAction();
   const { account } = q;
   const { history, details: d } = item;
+  const failed = history.isError || q.failed || item.work.isError;
+  const loadingDraft = useDelayed(item.work.isPending);
+  const retry = async () => {
+    const next = await refresh();
+    if (next?.externalId === target.externalId && next.version === target.version)
+      await Promise.all([history.refetch(), item.work.refetch()]);
+  };
   const { mode, draft } = composer;
-  const review = useReview(q.api, JSON.stringify([target.externalId, target.version, account.revision, mode]));
+  const review = useReview(
+    q.api,
+    JSON.stringify([target.externalId, target.version, account.revision, mode, failed, newer]),
+  );
   const entry = useRef<HTMLTextAreaElement>(null);
   const [expanded, expand] = useState(false);
   const timeline = useRef<HTMLElement>(null);
@@ -83,18 +153,27 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     const node = timeline.current;
     if (node) node.scrollTop = node.scrollHeight;
   };
-  const permitted = (grant: "triage" | "chat" | "reply" | "note" | "share") => account.policy?.grants.includes(grant);
-  const canTriage = !!d && d.kind === "conversation" && account.canWrite && permitted("triage") && !newer;
+  const { permitted } = item;
+  const canTriage = !failed && !!d && d.kind === "conversation" && account.canWrite && permitted("triage") && !newer;
   const chooseAudience = (value: Mode) => {
     if (!permitted(value) && value !== "reply") return;
     review.cancel();
     composer.switchTo(value);
     entry.current?.focus();
   };
-  const showDetails = () => {
+  const showDetails = useCallback(() => {
     if (!details) void run(() => q.changeLayout({ ...q.layout, details: true }));
     jump("details");
-  };
+  }, [details, jump, q, run]);
+  const translatePart = useCallback(
+    (body: string) => {
+      setTask("translate");
+      choose("assistant");
+      showDetails();
+      setTranslated(body);
+    },
+    [showDetails],
+  );
   const assistant = (next: Task) => {
     if (!account.assistant) return;
     choose("assistant");
@@ -195,12 +274,13 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     if (action) await review.prepare([target], action);
   };
   const favorite = item.latest?.own.some((v) => v.kind === "favorite") ?? false;
+  const listed = q.rows.find((row) => row.externalId === target.externalId);
   const customer =
-    q.rows.find((row) => row.externalId === target.externalId)?.customer ||
-    item.parts.find((p) => !p.redacted && (p.role === "user" || p.role === "lead"))?.author;
+    listed?.customer || item.parts.find((p) => !p.redacted && (p.role === "user" || p.role === "lead"))?.author;
   const friendlyName = account.admins.find((a) => a.id === d?.admin)?.name ?? l("unassigned");
   const canSend =
     !!d &&
+    !failed &&
     !newer &&
     !!permitted(mode) &&
     (mode === "chat" || account.canWrite) &&
@@ -209,17 +289,15 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     !review.busy &&
     !draft.conflict &&
     !(mode === "reply" && d.ticket && d.ticket.category !== "Customer");
+  if (!d && history.isPending && !item.blocked)
+    return <LoadingRoom details={details} back={() => open()} row={newer ? undefined : listed} />;
   if (!d)
     return (
       <section className="sd-room sd-empty">
-        {history.isPending ? (
-          <LoadingList />
-        ) : (
-          <Stack>
-            <Alert value={message(history.error)} />
-            <Button onClick={() => void refresh()}>{l("refreshCase")}</Button>
-          </Stack>
-        )}
+        <Stack>
+          <Alert value={message(history.error ?? item.work.error ?? q.query.error)} />
+          <Button onClick={() => void retry()}>{l("refreshCase")}</Button>
+        </Stack>
         <Button variant="ghost" onClick={() => open()}>
           {l("back")}
         </Button>
@@ -230,23 +308,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
       <section className="sd-room" aria-label={l("conversation")}>
         <header className="sd-tools sd-room-head">
           <div className="sd-room-title">
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              title={l("back")}
-              aria-label={l("back")}
-              icon="chevronLeft"
-              onClick={() => open()}
-            />
-            <div className="sd-identity">
-              <strong className="sd-clamp" title={d.title}>
-                {customer || d.title || d.externalId}
-              </strong>
-              <small className="sd-clamp" title={d.title}>
-                {customer && d.title && d.title !== customer ? d.title : d.channel} · {d.externalId}
-              </small>
-            </div>
+            <RoomIdentity data={d} customer={customer} back={() => open()} />
             <Button
               size="sm"
               variant="ghost"
@@ -354,10 +416,10 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             </span>
           </div>
         </header>
-        {newer && (
+        {(newer || failed) && (
           <div className="sd-bar sd-stale">
-            <span className="sd-warning">{l("newer")}</span>
-            <Button size="sm" onClick={() => void refresh()}>
+            <span className="sd-warning">{l(newer ? "newer" : "stale")}</span>
+            <Button size="sm" onClick={() => void retry()}>
               {l("refreshCase")}
             </Button>
           </div>
@@ -366,6 +428,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           className="sd-history"
           ref={timeline}
           aria-label={l(mode === "chat" ? "chat" : "history")}
+          aria-busy={mode === "chat" ? item.work.isFetching : history.isFetching}
           data-chat={mode === "chat"}
         >
           {mode !== "chat" && d.ticket && (
@@ -383,20 +446,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           ) : (
             <>
               {item.parts.map((p) => (
-                <Message
-                  key={p.id}
-                  part={p}
-                  translate={
-                    account.assistant
-                      ? () => {
-                          setTask("translate");
-                          choose("assistant");
-                          showDetails();
-                          setTranslated(p.body);
-                        }
-                      : undefined
-                  }
-                />
+                <Message key={p.id} part={p} translate={account.assistant ? translatePart : undefined} />
               ))}
               {history.hasNextPage && (
                 <Button onClick={() => void history.fetchNextPage()} loading={history.isFetchingNextPage}>
@@ -414,6 +464,8 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               .map((m) => (
                 <Button
                   size="sm"
+                  className="sd-mode"
+                  wrap
                   variant={mode === m ? "well" : "ghost"}
                   aria-pressed={mode === m}
                   key={m}
@@ -504,8 +556,8 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                       onClick={() => display("macros")}
                     />
                   )}
-                  {mode !== "reply" && draft.text.trim() && permitted("reply") && (
-                    <Button size="sm" variant="ghost" onClick={() => suggest(draft.text)}>
+                  {mode !== "reply" && permitted("reply") && (
+                    <Button size="sm" variant="ghost" hidden={!draft.text.trim()} onClick={() => suggest(draft.text)}>
                       {l("copyReply")}
                     </Button>
                   )}
@@ -520,7 +572,10 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                       onClick={() => assistant("draft")}
                     />
                   )}
-                  {draft.dirty && !draft.failed && <small>{l("saving")}</small>}
+                  {/* Keep the tools mounted when typing starts and autosave finishes. */}
+                  <small hidden={!loadingDraft && (!draft.dirty || draft.failed)}>
+                    {l(loadingDraft ? "loading" : "saving")}
+                  </small>
                 </div>
                 <Button
                   size="sm"
@@ -541,7 +596,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
         </div>
       </section>
       {(details || focus === "details") && (
-        <aside className="sd-side" aria-label={l("details")}>
+        <Inspector>
           {resize}
           <div className="sd-tabs">
             <Button
@@ -587,7 +642,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               articles={() => display("articles")}
             />
           </div>
-        </aside>
+        </Inspector>
       )}
       {dialog === "help" && (
         <Modal small title={l("help")} close={() => display(undefined)}>
@@ -610,7 +665,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           snooze={dialog === "snooze"}
           link={() => display("links")}
           article={() => display("articles")}
-          disabled={newer}
+          disabled={newer || failed}
         />
       )}
       {(dialog === "macros" || dialog === "articles") && (
@@ -631,7 +686,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           close={stopPreview}
           actions={
             <Button
-              disabled={!permitted("reply") || newer}
+              disabled={!permitted("reply") || newer || failed}
               variant="primary"
               onClick={() => {
                 composer.copyToReply(text);
@@ -669,9 +724,10 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     </>
   );
 }
-function Message({ part: p, translate }: { part: Part; translate?: () => void }) {
+const Message = memo(function Message({ part: p, translate }: { part: Part; translate?: (body: string) => void }) {
   const { l, time, show } = useLabels();
   const [load, see] = useState<string>();
+  const timestamp = time(p.at);
   return (
     <article
       className="sd-message"
@@ -689,14 +745,14 @@ function Message({ part: p, translate }: { part: Part; translate?: () => void })
         {!p.redacted && p.author && <Avatar aria-hidden="true" name={p.author} size="sm" />}
         <strong>{p.redacted ? l("redacted") : p.author || p.role || l("system")}</strong>
         {p.type === "note" ? (
-          <span>
+          <span className="sd-note-label">
             <Icon name="lock" size={14} />
             {l("note")}
           </span>
         ) : (
           p.type !== "comment" && <span>{show(p.type)}</span>
         )}
-        <time title={time(p.at)}>{time(p.at)}</time>
+        <time title={timestamp}>{timestamp}</time>
       </div>
       {!p.redacted && (
         <>
@@ -726,14 +782,14 @@ function Message({ part: p, translate }: { part: Part; translate?: () => void })
               icon="globe"
               title={l("translate")}
               aria-label={l("translate")}
-              onClick={translate}
+              onClick={() => translate(p.body)}
             />
           )}
         </>
       )}
     </article>
   );
-}
+});
 function Presence({ item }: { item: OpenCase }) {
   const { l, show } = useLabels();
   const others = item.latest?.own.filter((v) => v.kind === "presence" && v.actor !== item.queue.userId) ?? [];
@@ -749,7 +805,48 @@ function Presence({ item }: { item: OpenCase }) {
 }
 function Discussion({ item, composer }: { item: OpenCase; composer: Composer }) {
   const { l, time } = useLabels();
-  const team = useTeam(item.queue.orgId);
+  const people = useTeam(item.queue.orgId).data?.people;
+  const {
+    chat,
+    record,
+    work: { refetch },
+  } = item;
+  const own = item.latest?.own;
+  const { replyTo } = composer;
+  const messages = useMemo(() => {
+    const pins = new Set(own?.filter((v) => v.kind === "pin").map((v) => v.key));
+    const names = new Map(people?.map((p) => [p.id, p.name]));
+    const bodies = new Map(chat.map((m) => [m.id, m.text.text]));
+    return chat.map((m) => {
+      const pinned = pins.has(m.id);
+      return (
+        <article className="sd-message" data-kind="chat" key={m.id}>
+          <small>
+            {names.get(m.actor) ?? l("operator")} · {time(m.at)}
+          </small>
+          {m.text.parent && <blockquote>{bodies.get(m.text.parent)}</blockquote>}
+          <div className="sd-copy">{m.text.text}</div>
+          <Bar>
+            <Button size="sm" variant="link" onClick={() => replyTo(m.id)}>
+              {l("reply")}
+            </Button>
+            <Button
+              size="sm"
+              variant="link"
+              aria-pressed={pinned}
+              onClick={() =>
+                void record({ kind: "pin", id: m.id, active: !pinned })
+                  .then(() => refetch())
+                  .catch(() => {})
+              }
+            >
+              {l("favorite")}
+            </Button>
+          </Bar>
+        </article>
+      );
+    });
+  }, [chat, own, people, l, time, replyTo, record, refetch]);
   return (
     <Stack>
       <strong>{l("chatInfo")}</strong>
@@ -758,36 +855,7 @@ function Discussion({ item, composer }: { item: OpenCase; composer: Composer }) 
           {l("older")}
         </Button>
       )}
-      {item.chat.map((m) => {
-        const pinned = item.latest?.own.some((v) => v.kind === "pin" && v.key === m.id);
-        return (
-          <article className="sd-message" data-kind="chat" key={m.id}>
-            <small>
-              {team.data?.people.find((p) => p.id === m.actor)?.name ?? l("operator")} · {time(m.at)}
-            </small>
-            {m.text.parent && <blockquote>{item.chat.find((p) => p.id === m.text.parent)?.text.text}</blockquote>}
-            <div className="sd-copy">{m.text.text}</div>
-            <Bar>
-              <Button size="sm" variant="link" onClick={() => composer.replyTo(m.id)}>
-                {l("reply")}
-              </Button>
-              <Button
-                size="sm"
-                variant="link"
-                aria-pressed={!!pinned}
-                onClick={() =>
-                  void item
-                    .record({ kind: "pin", id: m.id, active: !pinned })
-                    .then(() => item.work.refetch())
-                    .catch(() => {})
-                }
-              >
-                {l("favorite")}
-              </Button>
-            </Bar>
-          </article>
-        );
-      })}
+      {messages}
     </Stack>
   );
 }

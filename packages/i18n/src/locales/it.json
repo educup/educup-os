@@ -2633,7 +2633,7 @@
     "notes": "Note di rilascio",
     "highlights": {
       "apps": "Apri l’anteprima di un’app, controlla i costi e segui la pubblicazione interna.",
-      "support": "Filtra le conversazioni di Intercom, consulta i ticket e modifica le risposte suggerite.",
+      "support": "Controlla le risposte di Intercom prima di inviarle e imposta un limite giornaliero per le bozze dell’IA.",
       "navigation": "Supporto e App sono accanto alla posta in arrivo. Puoi spostarli o nasconderli nella barra laterale.",
       "serverVersion": "Versione del server",
       "desktopNotes": "Note di rilascio per desktop · {{version}}"

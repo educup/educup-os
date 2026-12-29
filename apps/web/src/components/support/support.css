@@ -2,6 +2,8 @@
    or live call is open, without changing the window width. */
 .sd-page {
   container: support / inline-size;
+  /* Both panels get their size from the shell. Keep text edits from laying out the workspace. */
+  contain: layout size;
   height: 100%;
   width: 100%;
   min-width: 0;
@@ -100,10 +102,10 @@
 }
 .sd-sort {
   flex-wrap: nowrap;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 .sd-sort > :first-child {
-  flex: 1 1 36%;
+  flex: 1 1 31%;
 }
 .sd-sort > :not(:first-child, :last-child) {
   flex: 2 1 50%;
@@ -178,7 +180,8 @@
 .sd-desk[data-focus="details"][data-side="false"] .sd-side {
   flex: 1;
 }
-.sd-desk:has(.sd-welcome) .sd-inbox {
+/* Looking through the entire desk with :has() restyled the queue and history on the first keystroke. */
+.sd-inbox[data-welcome="true"] {
   flex-basis: clamp(292px, var(--sd-list), 41%);
 }
 .sd-room {
@@ -273,7 +276,7 @@
 .sd-face,
 .sd-total,
 .sd-dot,
-.sd-case-line time {
+.sd-case-time {
   flex-shrink: 0;
 }
 .sd-nav-link .sd-total {
@@ -291,6 +294,12 @@
 }
 .sd-nav-scroll h2 {
   padding: var(--space-3) var(--space-2) var(--space-1);
+}
+.sd-nav-group:first-child h2 {
+  display: flex;
+  align-items: center;
+  padding-block: 0;
+  min-height: var(--control-h-md);
 }
 .sd-side-scroll .sd-group {
   padding-inline: 0;
@@ -343,9 +352,15 @@
 .sd-queue-head {
   padding: var(--space-2) var(--space-3);
 }
+/* The first line of each pane shares a center, even with a two-line identity. */
+.sd-queue-line,
+.sd-room-title {
+  min-height: var(--control-h-md);
+}
 .sd-queue-line,
 .sd-case-meta,
 .sd-case-line,
+.sd-case-time,
 .sd-room-title,
 .sd-case-facts,
 .sd-tools-right,
@@ -356,7 +371,7 @@
 .sd-contact,
 .sd-panel-links,
 .sd-message-author,
-.sd-message-author span,
+.sd-note-label,
 .sd-audience {
   display: flex;
   align-items: center;
@@ -368,7 +383,7 @@
 }
 .sd-queue-title {
   font-size: var(--text-base);
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1);
   flex: 1;
 }
 .sd-queue-title strong {
@@ -382,6 +397,7 @@
   padding: var(--space-1) var(--space-2);
 }
 .sd-case {
+  --sd-row-pad: var(--space-2);
   border-radius: var(--radius-btn);
   position: relative;
   margin-bottom: var(--space-1);
@@ -398,7 +414,7 @@
   text-align: start;
   white-space: normal;
   gap: var(--space-3);
-  padding: var(--space-2);
+  padding: var(--sd-row-pad);
   width: 100%;
   min-width: 0;
   border-radius: inherit;
@@ -442,9 +458,11 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   font-weight: 700;
   color: var(--ink);
 }
-.sd-case-line time {
+.sd-case-time {
   margin-inline-start: auto;
+  gap: var(--space-1);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .sd-clamp {
   min-width: 0;
@@ -479,8 +497,8 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 }
 .sd-pick-check {
   position: absolute;
-  inset-inline-start: var(--space-2);
-  top: var(--space-3);
+  inset-inline-start: var(--sd-row-pad);
+  top: var(--sd-row-pad);
   display: grid;
   place-items: center;
   width: 36px;
@@ -494,19 +512,18 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   opacity: 1;
   pointer-events: auto;
 }
-.sd-case:is(:hover, :focus-within):has(.sd-pick-check) .sd-face,
-.sd-cases[data-selecting="true"] .sd-case:has(.sd-pick-check) .sd-face {
-  opacity: 0;
+@media (hover: hover) {
+  .sd-case:is(:hover, :focus-within):has(.sd-pick-check) .sd-face,
+  .sd-cases[data-selecting="true"] .sd-case:has(.sd-pick-check) .sd-face {
+    opacity: 0;
+  }
 }
 @media (hover: none) {
   .sd-pick-check {
     opacity: 1;
     pointer-events: auto;
-    width: var(--space-6);
-    height: var(--space-6);
     top: auto;
-    bottom: var(--space-2);
-    inset-inline-start: var(--space-3);
+    bottom: var(--sd-row-pad);
   }
   .sd-case:has(.sd-pick-check) .sd-case-pick {
     min-height: 96px;
@@ -519,11 +536,12 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 }
 .sd-room {
   container: sd-thread / inline-size;
+  contain: layout size;
+  --sd-gutter: var(--space-4);
 }
 .sd-room-head {
   box-shadow: inset 0 -1px var(--line);
   padding: var(--space-2) var(--space-3);
-  gap: var(--space-1);
 }
 .sd-room-title,
 .sd-modes,
@@ -545,10 +563,11 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   margin-inline-end: var(--space-1);
 }
 .sd-case-facts {
+  min-height: var(--control-h-sm);
   color: var(--ink-muted);
   font-size: var(--text-xs);
   gap: var(--space-3);
-  padding-inline-start: var(--space-2);
+  padding-inline-start: var(--space-1);
 }
 .sd-state,
 .sd-assignee,
@@ -576,7 +595,7 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--sd-gutter);
   scroll-padding: var(--space-4);
 }
 .sd-history > * {
@@ -644,9 +663,22 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   inset-inline-start: auto;
   inset-inline-end: calc(100% + var(--space-1));
 }
+/* Full-width notes and centered events have no side gutter for the translation action. */
+.sd-message:is([data-kind="note"], [data-kind="event"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-1);
+}
+.sd-message:is([data-kind="note"], [data-kind="event"]) > * {
+  grid-column: 1 / -1;
+}
+.sd-message:is([data-kind="note"], [data-kind="event"]) .sd-message-author {
+  grid-column: 1;
+}
 .sd-message:is([data-kind="note"], [data-kind="event"]) .sd-translate {
+  grid-area: 1 / 2;
   position: static;
-  align-self: flex-end;
+  align-self: center;
 }
 @media (hover: hover) {
   .sd-message:not(:hover, :focus-within) .sd-translate {
@@ -666,15 +698,15 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 .sd-composer {
   flex-shrink: 0;
   max-height: 52%;
-  margin: var(--space-2) var(--space-4) var(--space-4);
+  margin: var(--space-2) var(--sd-gutter) var(--sd-gutter);
   padding: var(--space-3);
   overflow: auto;
   box-shadow: var(--e2);
   border-radius: var(--radius-lg);
   background: var(--surface-raised);
 }
-.sd-modes {
-  flex-wrap: wrap;
+.sd-mode {
+  overflow-wrap: break-word;
 }
 .sd-modes [aria-label]:last-child {
   margin-inline-start: auto;
@@ -697,14 +729,20 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   gap: var(--space-2);
   min-width: 0;
 }
+.sd-send-tools > [hidden] {
+  display: none;
+}
 .sd-send > .sd-submit {
   flex: 0 0 auto;
 }
 .sd-side-scroll {
-  padding: var(--space-2) var(--space-3) var(--space-4);
+  padding: var(--space-1) var(--space-3) var(--space-4);
 }
 .sd-tabs {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  min-height: calc(var(--control-h-md) + var(--space-3));
+  flex-shrink: 0;
+  gap: var(--space-1);
   flex-wrap: wrap;
   box-shadow: inset 0 -1px var(--line);
 }
@@ -772,20 +810,25 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 .sd-footer {
   position: sticky;
   bottom: 0;
+  padding-inline: 0;
   display: flex;
   justify-content: flex-end;
 }
 .sd-settings {
-  padding: var(--space-4);
+  scroll-padding-block-end: calc(var(--control-h-md) + var(--space-8));
   display: flex;
   flex-direction: column;
-  gap: var(--form-gap);
 }
 .sd-section {
   flex-shrink: 0;
-  width: min(100%, 760px);
+  width: min(100%, calc(760px + 2 * var(--space-4)));
+  padding: var(--space-4);
+  background: var(--pane);
   margin-inline: auto;
   gap: var(--space-4);
+}
+.sd-section + .sd-section {
+  border-block-start: 1px solid var(--line2);
 }
 .sd-settings .sd-form,
 .sd-values > div {
@@ -796,17 +839,42 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 .sd-values > div {
   padding-block: var(--space-1);
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: baseline;
 }
 .sd-values dd {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+/* A dialog is portaled outside the desk and can be narrower than its page. */
+.sd-policy {
+  container: sd-policy / inline-size;
+}
+@container sd-policy (max-width: 360px) {
+  .sd-values > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 }
 .sd-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   max-height: 32vh;
   gap: var(--space-1) var(--space-4);
-  padding: var(--space-2);
+  /* Allow the focus ring to fit inside the scrolling list without indenting the controls. */
+  padding: var(--space-2) var(--space-1);
+  margin-inline: calc(-1 * var(--space-1));
+}
+.sd-settings .sd-form {
+  align-items: end;
+}
+/* Let a long permission wrap inside the label. Its single checkbox always fits beside it. */
+.sd-check {
+  flex-wrap: nowrap;
+}
+.sd-list .sd-check {
+  flex-direction: row-reverse;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
 }
 @container support (max-width: 1279px) {
   .sd-nav,
@@ -815,7 +883,7 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
     display: none;
   }
   .sd-inbox {
-    flex-basis: clamp(250px, var(--sd-list), 28%);
+    flex-basis: clamp(250px, var(--sd-list), max(308px, 28%));
   }
   .sd-side {
     flex-basis: clamp(232px, var(--sd-side), 27%);
@@ -833,7 +901,7 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
     display: none;
   }
   .sd-inbox {
-    flex-basis: clamp(248px, var(--sd-list), 37%);
+    flex-basis: clamp(248px, var(--sd-list), max(308px, 37%));
   }
 }
 @container support (max-width: 680px) {
@@ -843,7 +911,7 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
     display: none;
   }
   .sd-inbox,
-  .sd-desk:has(.sd-welcome) .sd-inbox {
+  .sd-inbox[data-welcome="true"] {
     flex: 1;
     border: 0;
   }
@@ -863,18 +931,22 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   .sd-queue-head {
     gap: var(--space-2);
   }
+  /* The subject can wrap once as the case actions arrive. Keep Back on the same axis. */
+  .sd-room-title {
+    min-height: max(var(--control-h-md), calc((var(--text-base) + 2 * var(--text-xs)) * 1.4));
+  }
   .sd-identity small {
     -webkit-line-clamp: 2;
   }
 }
 @container sd-thread (max-width: 460px) {
+  .sd-composer,
+  .sd-history {
+    --sd-gutter: var(--space-2);
+  }
   .sd-composer {
     padding: var(--space-2);
-    margin: var(--space-2);
     max-height: 56%;
-  }
-  .sd-history {
-    padding: var(--space-3);
   }
   .sd-room-head {
     padding-inline: var(--space-2);
@@ -891,6 +963,7 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   }
   .sd-case-facts {
     gap: var(--space-2);
+    padding-inline-start: 0;
   }
   .sd-case-facts:has(.sd-due) {
     flex-wrap: wrap;
@@ -933,8 +1006,12 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   .sd-modes {
     column-gap: 0;
   }
-  .sd-case-facts {
-    padding-inline-start: 0;
+  /* Leave room for the expand icon's larger touch target. */
+  .sd-mode:has(+ [aria-label]:last-child) {
+    margin-inline-end: var(--space-1);
+  }
+  .sd-mode {
+    padding-inline: var(--space-2);
   }
 }
 @container support (max-width: 420px) {
@@ -948,11 +1025,11 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   }
 }
 @container sd-thread (max-width: 365px) {
+  .sd-mode {
+    padding-inline: var(--space-1);
+  }
   .sd-resolve-label {
     display: none;
-  }
-  .sd-room-head {
-    gap: 0;
   }
   .sd-composer {
     gap: var(--space-1);

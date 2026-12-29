@@ -1,6 +1,6 @@
 import type { ApiClient } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { userEvent, within } from "storybook/test";
+import { userEvent, waitFor, within } from "storybook/test";
 import { caseId, inboxId, sampleSupport } from "../../test/fakes/support";
 import { ORG_ID, screen } from "../app";
 
@@ -74,9 +74,54 @@ function teamInbox(api: ApiClient) {
   return fake;
 }
 const state = { authConfig: { workspaceApps: true } };
-export const Inbox: StoryObj = screen(desk, { state, prepare: teamInbox });
+export const Inbox: StoryObj = screen(desk, {
+  state,
+  prepare: teamInbox,
+  async play({ canvasElement }) {
+    await waitFor(() => {
+      const edge = (unread: boolean) =>
+        canvasElement.querySelector(`.sd-case[data-unread="${unread}"] time`)?.getBoundingClientRect().right;
+      const read = edge(false);
+      const unread = edge(true);
+      if (!read || !unread || Math.abs(read - unread) > 1) throw Error("Unread dots must not shift timestamps");
+      const pick = canvasElement.querySelector(".sd-pick-check")?.getBoundingClientRect();
+      const face = canvasElement.querySelector(".sd-face")?.getBoundingClientRect();
+      if (!pick || !face || Math.abs(pick.left + pick.right - face.left - face.right) > 2)
+        throw Error("The selection control must line up with the avatar");
+      if (matchMedia("(hover: hover)").matches ? Math.abs(pick.y - face.y) > 1 : pick.top < face.bottom)
+        throw Error("The control must replace the avatar on hover or sit below it on touch screens");
+    });
+  },
+});
 const selected = desk + "?account=" + inboxId + "&case=" + caseId;
-export const Conversation: StoryObj = screen(selected, { state, prepare: teamInbox });
+export const Conversation: StoryObj = screen(selected, {
+  state,
+  prepare: teamInbox,
+  async play({ canvasElement }) {
+    await waitFor(() => {
+      const avatar = canvasElement.querySelector(".sd-message-author [data-kind=person]");
+      const face = avatar?.getBoundingClientRect();
+      const initials = avatar?.firstElementChild?.getBoundingClientRect();
+      if (!face?.width || !initials || Math.abs(face.left + face.right - initials.left - initials.right) > 2)
+        throw Error("The author's initials must be centered in the avatar");
+      const message = canvasElement.querySelector('.sd-message[data-kind="note"]');
+      const note = message?.getBoundingClientRect();
+      const translation = message?.querySelector(".sd-translate")?.getBoundingClientRect();
+      const author = message?.querySelector(".sd-message-author")?.getBoundingClientRect();
+      if (
+        !translation ||
+        !author ||
+        translation.left < author.right ||
+        translation.top >= author.bottom ||
+        translation.bottom <= author.top
+      )
+        throw Error("The translation action must sit beside the note author without covering the timestamp");
+      const composer = canvasElement.querySelector(".sd-composer")?.getBoundingClientRect();
+      if (!note || !composer || Math.abs(note.left - composer.left) > 1)
+        throw Error("The internal note and composer must share a gutter");
+    });
+  },
+});
 export const ReadOnly: StoryObj = screen(selected, {
   state,
   prepare(api) {
@@ -94,6 +139,14 @@ export const ReviewAccess: StoryObj = {
     const page = within(document.body);
     const press = async (name: string) => userEvent.click(await page.findByRole("button", { name }, { timeout: 5000 }));
     await press("Access");
+    const permissions = document.querySelectorAll(".sd-list label");
+    if (!permissions.length) throw Error("Missing permission labels");
+    for (const label of permissions) {
+      const box = label.getBoundingClientRect();
+      const control = label.closest(".sd-check")?.querySelector('[role="checkbox"]')?.getBoundingClientRect();
+      if (!control || control.top >= box.bottom || control.bottom <= box.top)
+        throw Error("Every permission must keep its checkbox on the same row");
+    }
     await press("Preview");
     await page.findByRole("dialog", {}, { timeout: 5000 });
   },
