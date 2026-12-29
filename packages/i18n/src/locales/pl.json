@@ -2719,7 +2719,7 @@
     "notes": "Informacje o wydaniu",
     "highlights": {
       "apps": "Zobacz podgląd aplikacji, sprawdź jej koszt i śledź postęp publikacji wewnętrznej.",
-      "support": "Sprawdzaj odpowiedzi w Intercom przed wysłaniem i ustaw dzienny limit wersji roboczych tworzonych przez AI.",
+      "support": "W sekcji wsparcia wyszukuj wiadomości z Intercom, przypisuj rozmowy i sprawdzaj terminy odpowiedzi.",
       "navigation": "Pomoc i Aplikacje są obok skrzynki odbiorczej. Możesz je przenieść lub ukryć na pasku bocznym.",
       "serverVersion": "Wersja serwera",
       "desktopNotes": "Informacje o wydaniu aplikacji komputerowej · {{version}}"
