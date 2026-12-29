@@ -12,7 +12,7 @@ import {
   SettingRow,
   Textarea,
 } from "@agenteschat/ui";
-import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export function useLabels() {
@@ -78,6 +78,39 @@ export function Check({
     <SettingRow className="sd-check" title={title} htmlFor={id} sub={hint}>
       <Checkbox id={id} checked={checked} onCheckedChange={change} disabled={disabled} />
     </SettingRow>
+  );
+}
+export function OrderRow({
+  index,
+  count,
+  move,
+  ...check
+}: ComponentProps<typeof Check> & {
+  index: number;
+  count: number;
+  move: (step: -1 | 1) => void;
+}) {
+  const { l } = useLabels();
+  return (
+    <div className="sd-sidebar-row">
+      <Check {...check} />
+      {([-1, 1] as const).map((step) => {
+        const caption = l(step === -1 ? "moveUp" : "moveDown");
+        return (
+          <Button
+            key={step}
+            variant="ghost"
+            size="sm"
+            iconOnly
+            icon={step === -1 ? "arrowUp" : "arrowDown"}
+            disabled={check.disabled || index + step < 0 || index + step >= count}
+            aria-label={caption + " · " + check.title}
+            title={caption}
+            onClick={() => move(step)}
+          />
+        );
+      })}
+    </div>
   );
 }
 export type Option = { value: string; label: string };

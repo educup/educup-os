@@ -457,6 +457,7 @@ export async function listAccounts(deps: SupportDeps, s: Member) {
       conversationActionsOnly: settings.conversationActionsOnly,
       sender: sender?.name ?? sender?.id ?? null,
       shared,
+      ...(shared ? { sharedAdminId: dir.me.id } : {}),
       assistant: policy?.grants.includes("assist") && !!settings.assistantId,
       panels: policy?.grants.includes("panels") ? settings.panels : [],
       teams: dir.teams.filter((t) => manage || policy?.queueIds.includes("team:" + t.id)),

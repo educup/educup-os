@@ -1,18 +1,23 @@
-import { newClientId } from "@agenteschat/client";
 import type { Queue, ReviewControl } from "@agenteschat/client/lib/support-desk";
-import {
-  type Filters,
-  type Preference,
-  sorts,
-  states,
-  type Target,
-  type Workload,
-} from "@agenteschat/client/lib/support-types";
+import { type Filters, states, type Target, type Workload } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
-import { Avatar, Button, Checkbox, Icon, type IconName, Input, Select, Spinner, useDelayed } from "@agenteschat/ui";
+import {
+  Avatar,
+  Button,
+  Checkbox,
+  CloseButton,
+  Icon,
+  Input,
+  Menu,
+  MenuRadioGroup,
+  Segmented,
+  Spinner,
+  useDelayed,
+} from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
 import { memo, type Ref, useEffect, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
+import { useDrawnInTurn } from "@/hooks/useDrawnInTurn";
 import { useNow } from "@/hooks/useNow";
 import {
   Alert,
@@ -29,184 +34,8 @@ import {
   useLabels,
 } from "./common";
 
-const viewIcons = {
-  mine: "person",
-  mentions: "at",
-  created: "edit",
-  all: "inbox",
-  unassigned: "audiencePeople",
-  favorites: "star",
-  tickets: "issues",
-  ai: "sparkle",
-  human: "hand",
-  escalated: "arrowUp",
-  waiting: "clock",
-  unanswered: "reply",
-  priority: "flag",
-} as const satisfies Record<Filters["view"], IconName>;
-const groups = [
-  ["inboxes", ["all", "mine", "unassigned", "mentions", "favorites", "tickets"]],
-  ["viewGroup", ["unanswered", "waiting", "priority", "created"]],
-  ["automation", ["ai", "human", "escalated"]],
-] as const;
+import { viewIcons } from "./views";
 
-export function Navigation({ queue: q, report, done }: { queue: Queue; report: () => void; done?: () => void }) {
-  const { l } = useLabels();
-  const { filters: f, account } = q;
-  const [edit, choose] = useState<Extract<Preference, { kind: "view" }> | null>();
-  const pick = (v: Partial<Filters>) => {
-    q.update({ team: undefined, admin: undefined, ...v });
-    done?.();
-  };
-  const available = (v: Filters["view"]) =>
-    v === "tickets" ? account.policy?.grants.includes("tickets") : v !== "mine" || !!account.policy?.providerAdminId;
-  return (
-    <div className="sd-nav-scroll">
-      {groups.map(([label, items]) => (
-        <div className="sd-nav-group" key={label}>
-          <h2>{l(label)}</h2>
-          {items.filter(available).map((v) => (
-            <Button
-              key={v}
-              variant="bare"
-              className="sd-nav-link"
-              aria-pressed={f.view === v && !f.team && !f.admin}
-              onClick={() => pick({ view: v })}
-            >
-              <Icon name={viewIcons[v]} size={16} />
-              <span>{l(v)}</span>
-              {q.counts?.[v] != null && <span className="sd-total">{q.counts[v]}</span>}
-            </Button>
-          ))}
-        </div>
-      ))}
-      {account.teams.length > 0 && <h2>{l("teams")}</h2>}
-      {account.teams.map((t) => (
-        <Button
-          key={t.id}
-          variant="bare"
-          className="sd-nav-link"
-          aria-pressed={f.team === "team:" + t.id}
-          onClick={() => pick({ team: "team:" + t.id, view: "all" })}
-        >
-          <Icon name="members" size={16} />
-          <span>{t.name || t.id}</span>
-        </Button>
-      ))}
-      {!!account.admins.length && (
-        <Choice
-          label={l("members")}
-          value={f.admin ?? ""}
-          items={[choiceOf(l("all")), ...named(account.admins)]}
-          change={(v) => pick({ admin: v || undefined, view: "all" })}
-        />
-      )}
-      <h2>{l("views")}</h2>
-      {q.views
-        .slice()
-        .sort((a, b) => Number(b.data.favorite) - Number(a.data.favorite))
-        .map((v) => (
-          <Bar key={v.owner + ":" + v.key}>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                q.update(v.data.filters, true);
-                done?.();
-              }}
-            >
-              {v.data.favorite ? "★ " : ""}
-              {v.data.name}
-            </Button>
-            {v.owner === q.userId && (
-              <Button size="sm" variant="link" onClick={() => choose(v)}>
-                {l("edit")}
-              </Button>
-            )}
-          </Bar>
-        ))}
-      <Button variant="bare" className="sd-nav-link" onClick={() => choose(null)}>
-        <Icon name="plus" size={16} />
-        {l("saveView")}
-      </Button>
-      <Button variant="bare" className="sd-nav-link" onClick={report}>
-        <Icon name="chart" size={16} />
-        {l("workload")}
-      </Button>
-      {edit !== undefined && <ViewEditor queue={q} value={edit} close={() => choose(undefined)} />}
-    </div>
-  );
-}
-function ViewEditor({
-  queue: q,
-  value,
-  close,
-}: {
-  queue: Queue;
-  value: Extract<Preference, { kind: "view" }> | null;
-  close: () => void;
-}) {
-  const { l } = useLabels();
-  const [name, rename] = useState(value?.data.name ?? "");
-  const [favorite, fav] = useState(value?.data.favorite ?? false);
-  const [shared, share] = useState(value?.shared ?? false);
-  const { run, busy, error } = useAction();
-  const filters = value?.data.filters ?? q.filters;
-  return (
-    <Modal
-      small
-      title={l("saveView")}
-      close={close}
-      actions={
-        <Button
-          variant="primary"
-          loading={busy}
-          disabled={!name.trim()}
-          onClick={() =>
-            void run(async () => {
-              await q.save({
-                kind: "view",
-                key: value?.key ?? newClientId(),
-                shared,
-                data: { name, favorite, filters },
-              });
-              close();
-            })
-          }
-        >
-          {l("save")}
-        </Button>
-      }
-    >
-      <Line label={l("name")} value={name} change={rename} limit={180} />
-      <Check title={l("favorite")} checked={favorite} change={fav} />
-      {q.account.policy?.grants.includes("share") && <Check title={l("sharedView")} checked={shared} change={share} />}
-      {shared && (
-        <span className="sd-warning">
-          {l("sharedView")} ·{" "}
-          {Object.values(filters)
-            .filter((v) => typeof v === "string")
-            .join(" · ")}
-        </span>
-      )}
-      {value && (
-        <Button
-          variant="danger"
-          disabled={busy}
-          onClick={() =>
-            void run(async () => {
-              await q.save({ kind: "removeView", key: value.key });
-              close();
-            })
-          }
-        >
-          {l("remove")}
-        </Button>
-      )}
-      <Alert value={error} />
-    </Modal>
-  );
-}
 function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
   const { l } = useLabels();
   const [f, apply] = useState(q.filters);
@@ -290,6 +119,7 @@ const CaseRow = memo(function CaseRow({
   checked,
   operator,
   showState,
+  table,
   now,
   open,
   toggle,
@@ -299,6 +129,7 @@ const CaseRow = memo(function CaseRow({
   checked?: boolean;
   operator?: string | null;
   showState: boolean;
+  table: boolean;
   now: number;
   open: (row: Target) => void;
   toggle: Queue["toggle"];
@@ -307,7 +138,53 @@ const CaseRow = memo(function CaseRow({
   const { l, time, shortTime, show } = useLabels();
   const name = row.customer || row.ticket?.category || row.title || row.channel || key;
   const priority = row.priority === "urgent" || row.priority === "high";
+  const metadata = priority || row.ai || row.attachments || row.ticket || showState || row.slaDueAt;
   const summary = row.title && row.title !== name && row.title !== row.preview ? row.title : row.preview;
+  if (table) {
+    return (
+      <tr data-unread={row.unread}>
+        <td>
+          <div className="sd-table-case">
+            {checked !== undefined && (
+              <Checkbox
+                aria-label={l("select") + " " + row.title}
+                checked={checked}
+                onCheckedChange={() => toggle(row)}
+              />
+            )}
+            <Button
+              variant="bare"
+              ref={current}
+              aria-label={[name, summary].filter(Boolean).join(" · ")}
+              onClick={() => open(row)}
+            >
+              <span className="sd-table-face">
+                <Avatar name={name} size="sm" />
+              </span>
+              <span className="sd-clamp">{name}</span>
+              {row.unread && <span className="sd-dot" aria-label={l("unread")} role="img" />}
+              {priority && <Icon name="flag" size={14} />}
+              {row.favorite && <Icon name="star" size={14} />}
+            </Button>
+          </div>
+        </td>
+        <td>
+          <span className="sd-clamp" title={row.preview}>
+            {summary || row.preview}
+          </span>
+        </td>
+        <td>
+          <span className="sd-clamp">{operator || l("unassigned")}</span>
+        </td>
+        <td>{row.ticket?.state || show(row.state)}</td>
+        <td>
+          <time title={time(row.updated)} dateTime={new Date(row.updated * 1000).toISOString()}>
+            {shortTime(row.updated)}
+          </time>
+        </td>
+      </tr>
+    );
+  }
   return (
     <div className="sd-case" data-current={!!current} data-unread={row.unread}>
       {checked !== undefined && (
@@ -339,46 +216,113 @@ const CaseRow = memo(function CaseRow({
               </time>
             </span>
           </span>
-          {(summary || row.preview) && (
-            <span className="sd-preview sd-clamp" title={row.preview}>
-              {summary}
-              {row.preview && row.preview !== summary ? " · " + row.preview : ""}
+          {(summary || row.preview || (!metadata && operator)) && (
+            <span className="sd-preview">
+              <span className="sd-clamp" title={row.preview}>
+                {summary}
+                {row.preview && row.preview !== summary ? " · " + row.preview : ""}
+              </span>
+              {!metadata && operator && (
+                <span className="sd-operator sd-clamp" title={l("assignee") + " · " + operator}>
+                  {operator}
+                </span>
+              )}
             </span>
           )}
-          <span className="sd-case-meta">
-            {priority && (
-              <span className="sd-warning" title={l("priority")}>
-                <Icon name="flag" size={14} />
+          {metadata && (
+            <span className="sd-case-meta">
+              {priority && (
+                <span className="sd-warning" title={l("priority")}>
+                  <Icon name="flag" size={14} />
+                </span>
+              )}
+              {row.ai && (
+                <span title={l("ai")}>
+                  <Icon name="sparkle" size={14} />
+                </span>
+              )}
+              {row.attachments && (
+                <span title={l("files")}>
+                  <Icon name="attach" size={14} />
+                </span>
+              )}
+              <span className="sd-clamp">
+                {operator || l("unassigned")}
+                {row.ticket ? " · " + row.ticket.state : showState ? " · " + show(row.state) : ""}
               </span>
-            )}
-            {row.ai && (
-              <span title={l("ai")}>
-                <Icon name="sparkle" size={14} />
-              </span>
-            )}
-            {row.attachments && (
-              <span title={l("files")}>
-                <Icon name="attach" size={14} />
-              </span>
-            )}
-            <span className="sd-clamp">
-              {operator || l("unassigned")}
-              {row.ticket ? " · " + row.ticket.state : showState ? " · " + show(row.state) : ""}
+              {row.slaDueAt && (
+                <span className="sd-clamp sd-warning" title={l("sla") + " · " + time(row.slaDueAt)}>
+                  {Date.parse(row.slaDueAt) < now ? l("overdue") : shortTime(Date.parse(row.slaDueAt) / 1000)}
+                </span>
+              )}
             </span>
-            {row.slaDueAt && (
-              <span className="sd-clamp sd-warning" title={l("sla") + " · " + time(row.slaDueAt)}>
-                {Date.parse(row.slaDueAt) < now ? l("overdue") : shortTime(Date.parse(row.slaDueAt) / 1000)}
-              </span>
-            )}
-          </span>
+          )}
         </span>
       </Button>
     </div>
   );
 });
 
+const sortLabels = {
+  activity: "shortActivity",
+  start: "shortStart",
+  waiting: "shortWaiting",
+  sla: "shortSla",
+  reply: "shortReply",
+  priority: "sortPriority",
+  snooze: "shortSnooze",
+} as const;
+const pluralStates = { open: "openMany", closed: "closedMany", snoozed: "snoozedMany" } as const;
+function QueueMenu<V extends string>({
+  label,
+  value,
+  items,
+  change,
+  caption,
+  compact,
+}: {
+  label: string;
+  value: V;
+  items: { value: V; label: string }[];
+  change: (value: V) => void;
+  caption?: string;
+  compact?: string;
+}) {
+  const selected = caption ?? items.find((item) => item.value === value)?.label;
+  const title = label + " · " + selected;
+  return (
+    <Menu
+      label={label}
+      align="start"
+      trigger={
+        <Button
+          variant="bare"
+          className={compact ? "sd-queue-choice sd-sort-key" : "sd-queue-choice"}
+          aria-label={title}
+          title={title}
+        >
+          {compact ? (
+            <>
+              <span className="sd-sort-full">{selected}</span>
+              <span className="sd-sort-short">{compact}</span>
+            </>
+          ) : (
+            <>
+              <span>{selected}</span>
+              <Icon name="chevronDown" size={14} />
+            </>
+          )}
+        </Button>
+      }
+    >
+      <MenuRadioGroup label={label} value={value} onValueChange={(v) => change(v as V)} options={items} />
+    </Menu>
+  );
+}
 export function Cases({
   queue: q,
+  table,
+  switchView,
   open,
   menu,
   selected,
@@ -387,6 +331,8 @@ export function Cases({
 }: {
   queue: Queue;
   open: (row: Target) => void;
+  table: boolean;
+  switchView: (table: boolean) => void;
   menu: () => void;
   selected?: string;
   searchFocus: number;
@@ -396,6 +342,8 @@ export function Cases({
   const now = useNow(60_000);
   const { filters: f, query, account } = q;
   const refreshing = useDelayed(query.isRefetching && !query.isFetchingNextPage);
+  const cases = useRef<HTMLElement>(null);
+  useDrawnInTurn(cases, ".sd-case");
   const input = useRef<HTMLInputElement>(null);
   const current = useRef<HTMLButtonElement>(null);
   const listed = q.rows.some((r) => r.externalId === selected);
@@ -403,6 +351,13 @@ export function Cases({
     if (selected && listed) current.current?.scrollIntoView?.({ block: "nearest" });
   }, [selected, listed]);
   const [term, search] = useState(f.query ?? "");
+  const [searching, expandSearch] = useState(false);
+  const visible = searching || !!term || !!f.query;
+  const closeSearch = () => {
+    search("");
+    expandSearch(false);
+    if (f.query) q.update({ query: undefined });
+  };
   const [filters, display] = useState(false);
   const { error, run } = useAction();
   const multi =
@@ -421,17 +376,47 @@ export function Cases({
     return () => clearTimeout(timer);
   }, [term, f.query, update]);
   useEffect(() => {
-    if (searchFocus) input.current?.focus();
+    if (searchFocus) {
+      expandSearch(true);
+      input.current?.focus();
+    }
   }, [searchFocus]);
+  useEffect(() => {
+    if (searching) input.current?.focus();
+  }, [searching]);
   const fail = query.isError ? message(query.error) : error;
   const active = Object.entries(f).filter(
     ([k, v]) => !["state", "view", "sort", "ascending", "query"].includes(k) && !!v,
   ).length;
+  const shared = account.shared && account.sharedAdminId && f.admin === account.sharedAdminId;
   const queueName =
+    q.activeView?.data.name ||
+    (shared && !f.team ? l("sharedInbox") : undefined) ||
     account.teams.find((t) => "team:" + t.id === f.team)?.name ||
     account.admins.find((a) => a.id === f.admin)?.name ||
     l(f.view);
-  const count = !active && !term ? q.counts?.[f.view] : undefined;
+  const count =
+    !term && !active
+      ? q.counts?.[f.view]
+      : !term && shared && active === 1 && f.view === "all"
+        ? q.counts?.sharedInbox
+        : undefined;
+  const rows = q.rows.map((row) => (
+    <CaseRow
+      key={row.externalId}
+      row={row}
+      table={table}
+      current={selected === row.externalId ? current : undefined}
+      checked={
+        multi && row.kind === "conversation" ? q.selection.some((i) => i.externalId === row.externalId) : undefined
+      }
+      operator={account.admins.find((a) => a.id === row.admin)?.name}
+      showState={f.state === "all"}
+      now={row.slaDueAt ? now : 0}
+      open={open}
+      toggle={q.toggle}
+    />
+  ));
   return (
     <>
       <div className="sd-tools sd-queue-head">
@@ -444,14 +429,24 @@ export function Cases({
             iconOnly
             title={l(q.layout.nav ? "collapse" : "expand")}
             aria-label={l(q.layout.nav ? "collapse" : "expand")}
-            onClick={() => void run(() => q.changeLayout({ ...q.layout, nav: !q.layout.nav }))}
+            onClick={() => void run(() => q.changeLayout({ nav: !q.layout.nav }))}
           />
           <Button className="sd-queue-title" variant="bare" onClick={menu}>
             <Icon name={viewIcons[f.view]} size={16} />
             <strong>{queueName}</strong>
-            {count != null && <span className="sd-total">{count}</span>}
+            {f.view === "tickets" && count != null && <span className="sd-total">{count}</span>}
             <Icon name="chevronDown" size={14} />
           </Button>
+          <Button
+            size="sm"
+            variant={visible ? "well" : "ghost"}
+            icon="search"
+            iconOnly
+            aria-label={l("search")}
+            aria-expanded={visible}
+            title={l("search")}
+            onClick={() => (visible ? closeSearch() : expandSearch(true))}
+          />
           <Button
             size="sm"
             variant={active ? "well" : "ghost"}
@@ -464,43 +459,54 @@ export function Cases({
             {active || null}
           </Button>
         </div>
-        <Input
-          ref={input}
-          size="sm"
-          aria-label={l("search")}
-          type="search"
-          placeholder={l("search")}
-          value={term}
-          maxLength={250}
-          onChange={(e) => search(e.target.value)}
-        />
+        {visible && (
+          <div className="sd-queue-search">
+            <Input
+              ref={input}
+              onKeyDown={(e) => {
+                if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                closeSearch();
+              }}
+              size="sm"
+              aria-label={l("search")}
+              type="search"
+              placeholder={l("search")}
+              value={term}
+              maxLength={250}
+              onChange={(e) => search(e.target.value)}
+            />
+            <CloseButton label={l("closeSearch")} onClick={closeSearch} />
+          </div>
+        )}
         <div className="sd-sort">
           {f.view !== "tickets" && (
-            <Select
-              size="sm"
-              aria-label={l("state")}
+            <QueueMenu<Filters["state"]>
+              label={l("state")}
               value={f.state}
-              options={options(states, l)}
-              onValueChange={(v) => q.update({ state: v as Filters["state"] })}
+              items={states.map((value) => ({ value, label: l(value) }))}
+              caption={
+                count == null
+                  ? l(f.state)
+                  : count + " " + l(count !== 1 && f.state !== "all" ? pluralStates[f.state] : f.state)
+              }
+              change={(state) => q.update({ state })}
             />
           )}
-          <Select
-            size="sm"
-            aria-label={l("order")}
+          <QueueMenu<Filters["sort"]>
+            label={l("order")}
             value={f.sort}
-            options={sorts.map((value) => ({
-              value,
-              label: l(
-                value === "reply"
-                  ? "replyTime"
-                  : value === "waiting"
-                    ? "waitTime"
-                    : value === "snooze"
-                      ? "snoozeTime"
-                      : value,
-              ),
-            }))}
-            onValueChange={(v) => q.update({ sort: v as Filters["sort"] })}
+            compact={l(sortLabels[f.sort])}
+            items={[
+              { value: "start", label: l("start") },
+              { value: "activity", label: l("activity") },
+              { value: "waiting", label: l("waitTime") },
+              { value: "sla", label: l("nextSla") },
+              { value: "reply", label: l("replyTime") },
+              { value: "priority", label: l("sortPriority") },
+              { value: "snooze", label: l("snoozeTime") },
+            ]}
+            change={(sort) => q.update({ sort })}
           />
           <Button
             size="sm"
@@ -546,43 +552,90 @@ export function Cases({
       </div>
       <section
         className="sd-cases"
+        ref={cases}
         aria-busy={query.isFetching}
         data-selecting={q.selection.length > 0}
         aria-label={l("queue")}
       >
         {query.isPending && <LoadingList />}
         {query.isSuccess && q.rows.length === 0 && <p>{l("noResults")}</p>}
-        {q.rows.map((row) => (
-          <CaseRow
-            key={row.externalId}
-            row={row}
-            current={selected === row.externalId ? current : undefined}
-            checked={
-              multi && row.kind === "conversation"
-                ? q.selection.some((i) => i.externalId === row.externalId)
-                : undefined
-            }
-            operator={account.admins.find((a) => a.id === row.admin)?.name}
-            showState={f.state === "all"}
-            now={row.slaDueAt ? now : 0}
-            open={open}
-            toggle={q.toggle}
-          />
-        ))}
+        {table && q.rows.length > 0 ? (
+          <table className="sd-table" aria-label={l("queue")}>
+            <thead>
+              <tr>
+                <th scope="col">{l("contact")}</th>
+                <th scope="col">{l("conversation")}</th>
+                <th scope="col">{l("assignee")}</th>
+                <th scope="col">{l("state")}</th>
+                <th
+                  scope="col"
+                  aria-label={l("activity")}
+                  aria-sort={f.sort === "activity" ? (f.ascending ? "ascending" : "descending") : "none"}
+                >
+                  <Button
+                    variant="bare"
+                    aria-label={l("activity")}
+                    title={l("activity")}
+                    onClick={() => q.update({ sort: "activity", ascending: f.sort === "activity" && !f.ascending })}
+                  >
+                    <span className="sd-activity-full">{l("activity")}</span>
+                    <span className="sd-activity-short">{l("shortActivity")}</span>
+                    {f.sort === "activity" && <Icon name={f.ascending ? "sortAsc" : "sortDesc"} size={14} />}
+                  </Button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>{rows}</tbody>
+          </table>
+        ) : (
+          rows
+        )}
         {query.hasNextPage && (
           <Button loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
             {l("more")}
           </Button>
         )}
       </section>
-      {q.asOf && (
-        <div className="sd-sync ac-iconline">
-          {refreshing ? <Spinner size={14} /> : <Icon name="refresh" size={14} />}
-          <span title={time(q.asOf)}>
-            {l("latest")} · {shortTime(Date.parse(q.asOf) / 1000)}
-          </span>
-        </div>
-      )}
+      <div className="sd-queue-footer">
+        <Segmented
+          className="sd-view-switch"
+          label={l("layout")}
+          size="sm"
+          value={table ? "table" : "list"}
+          onValueChange={(v) => switchView(v === "table")}
+          options={[
+            {
+              value: "list",
+              label: (
+                <>
+                  <Icon name="list" size={16} />
+                  <span className="ac-visually-hidden">{l("listView")}</span>
+                </>
+              ),
+              title: l("listView"),
+            },
+            {
+              value: "table",
+              label: (
+                <>
+                  <Icon name="table" size={16} />
+                  <span className="ac-visually-hidden">{l("tableView")}</span>
+                </>
+              ),
+              title: l("tableView"),
+            },
+          ]}
+        />
+        {q.asOf && (
+          <div className="sd-sync ac-iconline">
+            {refreshing ? <Spinner size={14} /> : <Icon name="refresh" size={14} />}
+            <span title={l("latest") + " · " + time(q.asOf)}>
+              <span className="sd-sync-label">{l("latest")} · </span>
+              {shortTime(Date.parse(q.asOf) / 1000)}
+            </span>
+          </div>
+        )}
+      </div>
       {filters && <FilterPanel queue={q} close={() => display(false)} />}
     </>
   );

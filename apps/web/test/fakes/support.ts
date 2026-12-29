@@ -7,6 +7,7 @@ import {
   type Intent,
   type Part,
   type Placement,
+  type Preference,
   type Row,
   type Setup,
   type Work,
@@ -111,6 +112,7 @@ export function sampleSupport(api: ApiClient) {
   };
   const accounts = [account, sampleAccount(inbox2)];
   const work: Work = { own: [], chat: [], before: null };
+  const preferences: Preference[] = [];
   const calls: { connection: string; path: string; json: unknown }[] = [];
   const panels: Placement[] = [];
   let renderPanel: ((connection: string, id: string) => Promise<Frame>) | undefined;
@@ -151,8 +153,22 @@ export function sampleSupport(api: ApiClient) {
     const r = data.find((i) => i.externalId === id) ?? data[0];
     if (!r) throw Error("No conversation");
     switch (path) {
-      case "preferences":
-        return as([]);
+      case "preferences": {
+        if (connection !== inboxId) return as([]);
+        if (!json) return as(structuredClone(preferences));
+        const update = json as Preference | { kind: "removeView"; key: string };
+        const key = update.kind === "preferences" ? "ui" : update.key;
+        const before = preferences.findIndex((v) => v.key === key && v.owner === ADA_ID);
+        if (before !== -1) preferences.splice(before, 1);
+        if (update.kind !== "removeView")
+          preferences.push({
+            ...structuredClone(update),
+            key,
+            owner: ADA_ID,
+            shared: update.kind === "view" && update.shared,
+          });
+        return as({ saved: true });
+      }
       case "panels":
         return as([...panels]);
       case "panels/open":
@@ -166,8 +182,12 @@ export function sampleSupport(api: ApiClient) {
           items: structuredClone(data),
           counts: {
             all: data.length,
+            mentions: 0,
+            created: 0,
+            favorites: data.filter((v) => v.favorite).length,
             unassigned: data.filter((x) => !x.admin).length,
             mine: data.filter((x) => x.admin === "6").length,
+            sharedInbox: data.filter((x) => x.admin === account.sharedAdminId).length,
             unanswered: data.filter((x) => x.waiting).length,
             tickets: 0,
           },
@@ -312,6 +332,7 @@ export function sampleSupport(api: ApiClient) {
   api.supportDesk = call;
   return {
     calls,
+    preferences,
     rows,
     parts,
     contact,

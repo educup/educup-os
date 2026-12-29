@@ -22,13 +22,71 @@ import { committed } from "./projection";
 import { filters } from "./queue";
 
 const mode = z.enum(["reply", "note", "chat"]);
+// Personal presentation only. Folder members are references to views already
+// visible to this operator, never a way to request another operator's data.
+const sidebarKeys = z
+  .array(
+    z.enum([
+      "mine",
+      "sharedInbox",
+      "mentions",
+      "created",
+      "all",
+      "unassigned",
+      "automation",
+      "teams",
+      "members",
+      "views",
+      "viewGroup",
+    ]),
+  )
+  .max(16);
+const sidebar = z
+  .object({
+    order: sidebarKeys,
+    hidden: sidebarKeys,
+    folders: z.array(z.object({ name: short, views: z.array(z.string().max(200)).max(200) }).strict()).max(12),
+  })
+  .strict()
+  .refine((value) => value.folders.reduce((total, folder) => total + folder.views.length, 0) <= 200);
 const preferences = z
   .object({
     nav: z.boolean(),
     details: z.boolean(),
     columns: z.array(z.number().int().min(140).max(750)).length(3),
     sections: z.array(z.string().max(40)).max(24),
+    sectionsEdited: z.boolean().optional(),
     hidden: z.array(z.string().max(40)).max(24),
+    sidebar: sidebar.optional(),
+    shortcuts: z
+      .partialRecord(
+        z.enum([
+          "previousConversation",
+          "nextConversation",
+          "reply",
+          "note",
+          "macros",
+          "assistant",
+          "draft",
+          "search",
+          "close",
+          "snooze",
+          "commands",
+          "help",
+        ]),
+        z
+          .string()
+          .max(1)
+          .regex(/^[A-Z?#]?$/),
+      )
+      .refine((map) => {
+        const keys = Object.values(map).filter(Boolean);
+        return new Set(keys).size === keys.length;
+      })
+      .optional(),
+    table: z.boolean().optional(),
+    events: z.boolean().optional(),
+    collapseBots: z.boolean().optional(),
   })
   .strict();
 const local = z.discriminatedUnion("kind", [

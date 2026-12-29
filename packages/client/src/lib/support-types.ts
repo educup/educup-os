@@ -76,6 +76,7 @@ export type Account = {
   conversationActionsOnly?: boolean;
   sender: string | null;
   shared: boolean;
+  sharedAdminId?: string;
   assistant: boolean;
   panels: string[];
   teams: Named[];
@@ -140,12 +141,30 @@ export type Filters = {
   unread?: boolean;
 };
 export const defaultFilters: Filters = { view: "all", state: "open", sort: "activity", ascending: false };
-export type Layout = { nav: boolean; details: boolean; columns: number[]; sections: string[]; hidden: string[] };
+export type Sidebar = {
+  order: string[];
+  hidden: string[];
+  folders: { name: string; views: string[] }[];
+};
+export type Layout = {
+  nav: boolean;
+  details: boolean;
+  columns: number[];
+  sections: string[];
+  sectionsEdited?: boolean;
+  hidden: string[];
+  sidebar?: Sidebar;
+  /** Missing means the built-in accelerator, empty disables the shortcut. */
+  shortcuts?: Record<string, string>;
+  table?: boolean;
+  events?: boolean;
+  collapseBots?: boolean;
+};
 export const defaultLayout: Layout = {
   nav: true,
   details: true,
   columns: [188, 308, 292],
-  sections: ["contact", "panels", "details", "related", "links", "history"],
+  sections: ["links", "related", "details", "contact", "panels", "history"],
   hidden: [],
 };
 export type Preference = { key: string; owner: string; shared: boolean } & (
@@ -193,7 +212,7 @@ export type Row = Summary & {
 };
 export type Cursor = { key: number | null; id: string };
 export type Page = {
-  counts?: Partial<Record<Filters["view"], number>>;
+  counts?: Partial<Record<Filters["view"] | "sharedInbox", number>>;
   items: Row[];
   next: Cursor | null;
   asOf: string | null;

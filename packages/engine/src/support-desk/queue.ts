@@ -18,6 +18,7 @@ import {
   type Target,
   work,
 } from "./policy";
+import { directorySchema } from "./provider";
 
 const { supportReads: reads } = schema;
 export const filters = z
@@ -68,15 +69,20 @@ export const caseJoin = and(
   sql`${cases.externalId}=case when ${records.kind}='ticket' then 'ticket:'||${records.externalId} else ${records.externalId} end`,
   sql`${records.kind} in ('ticket','conversation')`,
 );
-const byMe = (
-  s: Actor,
-  kind: string,
-) => sql`exists(select 1 from ${work} where ${work.orgId}=${cases.orgId} and ${work.connectionId}=${cases.connectionId}
- and ${work.externalId}=${cases.externalId} and ${work.kind}=${kind} and ${work.userId}=${s.userId})`;
+// Scope each set once so the first-page aggregates can count the same
+// conversations as the corresponding views without querying per row. A case
+// with several mentions still counts once. The outer query enforces queues.
+const favoritesOf = (s: Actor) =>
+  sql`${cases.externalId} in (select ${work.externalId} from ${work} where ${scoped(work, s)}
+    and ${work.kind}='favorite' and ${work.userId}=${s.userId})`;
 const mentioned = (s: Actor) =>
-  sql`exists(select 1 from ${work} where ${work.orgId}=${cases.orgId} and ${work.connectionId}=${cases.connectionId} and ${work.externalId}=${cases.externalId} and ${work.kind}='chat' and ${work.shared} and ${work.data}->'mentions' ? ${s.userId})`;
-const openedBy = (s: Actor) =>
-  sql`exists(select 1 from ${schema.supportOperations} x where x.org_id=${cases.orgId} and x.connection_id=${cases.connectionId} and x.user_id=${s.userId} and x.action in ('create','convert','outbound') and x.state='done' and x.provider_id=${records.externalId})`;
+  sql`${cases.externalId} in (select ${work.externalId} from ${work} where ${scoped(work, s)}
+    and ${work.kind}='chat' and ${work.shared} and ${work.data}->'mentions' ? ${s.userId})`;
+const openedBy = (s: Actor) => {
+  const ops = schema.supportOperations;
+  return sql`${records.externalId} in (select ${ops.providerId} from ${ops} where ${scoped(ops, s)}
+    and ${ops.userId}=${s.userId} and ${ops.action} in ('create','convert','outbound') and ${ops.state}='done')`;
+};
 const unread = sql<boolean>`coalesce(${reads.version},0)<${cases.version}`;
 const due = sql<number>`extract(epoch from ${cases.slaDueAt})::float8`;
 const order = {
@@ -177,7 +183,7 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
       : undefined;
     checks.push(or(sql`position(${q} in ${records.search})>0`, byContact));
   }
-  const favorite = byMe(s, "favorite");
+  const favorite = favoritesOf(s);
   switch (f.view) {
     case "mine":
       checks.push(policy.providerAdminId ? eq(cases.assigneeId, policy.providerAdminId) : sql`false`);
@@ -242,9 +248,15 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
     : await deps.db
         .select({
           all: count(),
+          mentions: count(mentioned(s)),
+          created: count(openedBy(s)),
+          favorites: count(favorite),
           unassigned: count(isNull(cases.assigneeId)),
           unanswered: count(isNotNull(cases.waitingSince)),
           ...(policy.providerAdminId ? { mine: count(eq(cases.assigneeId, policy.providerAdminId)) } : {}),
+          ...(policy.useSharedSender
+            ? { sharedInbox: count(eq(cases.assigneeId, parse(directorySchema, access.installation.directory).me.id)) }
+            : {}),
           ...(canSeeTickets ? { tickets: sql<number>`count(*) filter(where ${records.kind}='ticket')::int` } : {}),
         })
         .from(cases)
