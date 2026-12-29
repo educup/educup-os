@@ -2547,7 +2547,7 @@
     "notes": "Sürüm notları",
     "highlights": {
       "apps": "Uygulamayı önizleyin, maliyeti kontrol edin ve kurum içi yayın sürecini takip edin.",
-      "support": "Destek bölümünde bot yanıtlarını, bağlantılı vakaları ve her kişinin Intercom geçmişini görün.",
+      "support": "Destek bölümünde yapay zekâyla talebi anlayın, mesajı çevirin veya göndermeden önce taslağınızı düzenleyin.",
       "navigation": "Destek ve Uygulamalar, Gelen Kutusu’nun yanındadır. Kenar çubuğunda bu öğeleri taşıyabilir veya gizleyebilirsiniz.",
       "serverVersion": "Sunucu sürümü",
       "desktopNotes": "Masaüstü sürüm notları · {{version}}"
