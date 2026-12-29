@@ -1,4 +1,5 @@
 import { useTeam } from "@agenteschat/client";
+import { useAssistance } from "@agenteschat/client/lib/support-assistance";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
 import {
   type OpenCase,
@@ -10,33 +11,20 @@ import {
   useReview,
   useTemplates,
 } from "@agenteschat/client/lib/support-desk";
-import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
 import { isBot, messageKind, sender, timelineRows } from "@agenteschat/client/lib/support-presentation";
-import { modes, type Part, type Target, type Task, tasks } from "@agenteschat/client/lib/support-types";
+import { modes, type Part, type Target } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
-import { Fragment, memo, useMemo, useState } from "react";
+import { Fragment, memo, useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
-import { Button, Filters, GroupedList, GroupedRow, Locked, SkeletonList, Text, useTheme } from "@/ui";
+import { Button, Filters, GroupedList, GroupedRow, IconButton, Locked, SkeletonList, Text, useTheme } from "@/ui";
 import { LabeledInput } from "@/ui/LabeledInput";
 import { SPACE } from "@/ui/rhythm";
 import { SettingsPage } from "../settings/parts";
 import { useNow } from "../shared/hooks";
 import { Actions } from "./Actions";
+import { Assistant } from "./Assistant";
 import { Context } from "./Context";
-import {
-  Body,
-  Check,
-  External,
-  Facts,
-  Field,
-  Heading,
-  join,
-  Notice,
-  Pick,
-  Stack,
-  useAction,
-  useLabels,
-} from "./common";
+import { Body, External, Facts, Field, Heading, join, Notice, Pick, Stack, useAction, useLabels } from "./common";
 import { Review } from "./Review";
 
 type Props = {
@@ -80,7 +68,17 @@ function Activity({ events, now }: { events: Part[]; now: number }) {
   );
 }
 
-function HistoryMessage({ part: p, now, collapse }: { part: Part; now: number; collapse?: boolean }) {
+function HistoryMessage({
+  part: p,
+  now,
+  collapse,
+  translate,
+}: {
+  part: Part;
+  now: number;
+  collapse?: boolean;
+  translate?: (body: string) => void;
+}) {
   const { colors } = useTheme();
   const { l, label, shortTime } = useLabels();
   const [expanded, expand] = useState(false);
@@ -102,22 +100,29 @@ function HistoryMessage({ part: p, now, collapse }: { part: Part; now: number; c
         backgroundColor: note ? colors.warnSoft : staff ? colors.bubble : colors.raised,
       }}
     >
-      {fold ? (
-        <Button
-          variant="text"
-          label={join(author, l("botMessage"), at, l(expanded ? "collapse" : "expand"))}
-          onPress={() => expand(!expanded)}
-        />
-      ) : (
-        <Text variant="caption" tone="muted">
-          {join(
-            author,
-            note ? l("note") : bot ? l("botReply") : null,
-            !p.redacted && p.delivery && label(p.delivery),
-            at,
+      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE[1] }}>
+        <View style={{ flexShrink: 1 }}>
+          {fold ? (
+            <Button
+              variant="text"
+              label={join(author, l("botMessage"), at, l(expanded ? "collapse" : "expand"))}
+              onPress={() => expand(!expanded)}
+            />
+          ) : (
+            <Text variant="caption" tone="muted">
+              {join(
+                author,
+                note ? l("note") : bot ? l("botReply") : null,
+                !p.redacted && p.delivery && label(p.delivery),
+                at,
+              )}
+            </Text>
           )}
-        </Text>
-      )}
+        </View>
+        {translate && !p.redacted && p.body && (!fold || expanded) ? (
+          <IconButton small icon="globe" label={l("translate")} onPress={() => translate(p.body)} />
+        ) : null}
+      </View>
       {!p.redacted && (!fold || expanded) ? (
         <>
           {p.body ? <Text selectable>{p.body}</Text> : null}
@@ -142,18 +147,20 @@ const HistoryParts = memo(function HistoryParts({
   now,
   events,
   collapseBots,
+  translate,
 }: {
   parts: Part[];
   now: number;
   events?: boolean;
   collapseBots?: boolean;
+  translate?: (body: string) => void;
 }) {
   const rows = useMemo(() => timelineRows(parts, events), [parts, events]);
   return rows.map((row) =>
     row.events ? (
       <Activity key={"activity:" + row.events[0]?.id} events={row.events} now={now} />
     ) : (
-      <HistoryMessage key={row.part.id} part={row.part} now={now} collapse={collapseBots} />
+      <HistoryMessage key={row.part.id} part={row.part} now={now} collapse={collapseBots} translate={translate} />
     ),
   );
 });
@@ -179,7 +186,7 @@ const ChatParts = memo(function ChatParts({
 });
 
 export function Conversation({ queue: q, target, shelf, outdated: changed, close, follow }: Props) {
-  const { l, time, label, message } = useLabels();
+  const { l, time, label, message, language } = useLabels();
   const now = useNow(60_000);
   const item = useCase(q, target);
   const failed = q.failed || item.history.isError || item.work.isError;
@@ -196,14 +203,17 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const { draft, mode } = c;
   const { busy, run, error } = useAction();
   const [tab, show] = useState<Tab>("conversation");
-  const [manual, offer] = useState("");
-  const [automatic, inspect] = useState(false);
-  const prepared = !outdated && account.assistant ? item.latest?.suggestion : null;
-  const suggestion = automatic ? prepared?.text : manual;
-  const suggest = (text: string) => {
-    inspect(false);
-    offer(text);
-  };
+  const [suggestion, suggest] = useState("");
+  const [asking, setAsking] = useState(false);
+  const help = useAssistance(item, c, outdated, language);
+  const { open: openForm } = help;
+  const translate = useCallback(
+    (body: string) => {
+      openForm("translate", body);
+      setAsking(true);
+    },
+    [openForm],
+  );
   const [selecting, choose] = useState(false);
   const [attachments, files] = useState(false);
   const { colors } = useTheme();
@@ -211,7 +221,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const people = useTeam(q.orgId).data?.people;
   const names = useMemo(() => new Map(people?.map((p) => [p.id, p.name])), [people]);
   const gate = item.permitted;
-  const availableTabs = tabs.filter((v) => v !== "assistant" || (account.assistant && gate("assist")));
+  const availableTabs = tabs.filter((v) => v !== "assistant" || help.allowed);
   const favorite = !!item.latest?.own.some((a) => a.kind === "favorite");
   const unresolved = mode !== "chat" && unresolvedFields(draft.text);
   const canSend =
@@ -273,7 +283,6 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
       return (
         <Stack>
           <Heading word="preview" />
-          {automatic ? <Notice>{l("draftReview")}</Notice> : null}
           <Body>{suggestion}</Body>
           <Button
             variant="primary"
@@ -312,17 +321,16 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           ) : null}
         </View>
         <Filters
-          items={availableTabs.map((key) => ({ key, label: l(key) }))}
+          items={availableTabs.map((key) => ({ key, label: l(key === "assistant" ? "aiHelp" : key) }))}
           value={tab}
           onChange={(key) => {
             const next = availableTabs.find((v) => v === key);
-            if (next) show(next);
+            if (next === "assistant") setAsking(true);
+            else if (next) show(next);
           }}
         />
         {tab === "details" ? (
           <Context item={item} open={get} />
-        ) : tab === "assistant" ? (
-          <Assistant item={item} text={draft.text} offer={suggest} />
         ) : tab === "actions" ? (
           <Actions item={item} control={review} disabled={outdated} />
         ) : tab === "macros" || tab === "articles" ? (
@@ -337,7 +345,13 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
                 onPress={() => void history.fetchNextPage()}
               />
             ) : null}
-            <HistoryParts parts={item.parts} now={now} events={q.layout.events} collapseBots={q.layout.collapseBots} />
+            <HistoryParts
+              parts={item.parts}
+              now={now}
+              events={q.layout.events}
+              collapseBots={q.layout.collapseBots}
+              translate={help.active ? translate : undefined}
+            />
             {item.latest?.own
               .filter((v) => v.kind === "presence" && v.actor !== q.userId)
               .map((v) => (
@@ -410,8 +424,24 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const dock =
     active && available ? (
       <View style={{ gap: 4 }}>
-        {prepared && mode === "reply" ? (
-          <Button size="sm" icon="sparkle" label={l("draftReady")} variant="text" onPress={() => inspect(true)} />
+        {help.undo ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE[1] }}>
+            <Text style={{ flex: 1 }} variant="caption" accessibilityLiveRegion="polite">
+              {l("aiInEditor")}
+            </Text>
+            <Button variant="text" icon="undo" size="sm" label={l("aiUndo")} onPress={help.undo} />
+          </View>
+        ) : help.prepared && mode === "reply" ? (
+          <Button
+            size="sm"
+            icon="sparkle"
+            label={l("draftReady")}
+            variant="text"
+            onPress={() => {
+              help.preview();
+              setAsking(true);
+            }}
+          />
         ) : null}
         {gate(mode) && (
           <Locked
@@ -453,8 +483,18 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
         )}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <View style={{ flex: 1 }}>
-            <Button size="sm" variant="text" label={l("destination")} onPress={() => choose(true)} />
+            <Button size="sm" variant="text" wrap label={l("destination")} onPress={() => choose(true)} />
           </View>
+          {help.allowed && mode === "reply" && help.canReply ? (
+            <Button
+              variant="text"
+              size="sm"
+              icon="sparkle"
+              wrap
+              label={l("aiCompose")}
+              onPress={() => setAsking(true)}
+            />
+          ) : null}
           <View style={{ flex: 2 }}>
             {gate(mode) ? (
               <Button
@@ -521,6 +561,24 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           <Notice>{join(l("replyRecorded"), l("noDeliveryClaim"))}</Notice>
         ) : null}
         {main()}
+        {help.allowed && (
+          <Assistant
+            help={help}
+            open={asking}
+            close={() => setAsking(false)}
+            refresh={() => {
+              setAsking(false);
+              get(target.externalId);
+            }}
+            apply={() => {
+              if (help.applyReply()) {
+                review.cancel();
+                show("conversation");
+                setAsking(false);
+              }
+            }}
+          />
+        )}
         {d && !outdated ? (
           <Review
             control={review}
@@ -618,47 +676,6 @@ function MentionList({ item, composer: c }: { item: OpenCase; composer: Composer
         </GroupedList>
       ) : null}
     </>
-  );
-}
-function Assistant({ item, text, offer }: { item: OpenCase; text: string; offer: (s: string) => void }) {
-  const { l, language } = useLabels();
-  const { ask, answer, busy, cancel } = useSupportAnswer(item);
-  const { run, error } = useAction();
-  const [task, set] = useState<Task>("summarize");
-  const [body, type] = useState(text);
-  const [to, lang] = useState(language);
-  const [share, check] = useState(false);
-  return (
-    <Stack>
-      <Notice>{l("assistantHint")}</Notice>
-      <Pick
-        title={l("assistant")}
-        values={tasks}
-        value={task}
-        change={(v) => {
-          cancel();
-          set(v);
-        }}
-      />
-      <Field title={l("ask")} value={body} change={type} multi limit={8000} />
-      {task === "translate" ? <Field title={l("language")} value={to} change={lang} /> : null}
-      <Check title={l("context")} value={share} change={check} />
-      <Button
-        variant="secondary"
-        label={l(task)}
-        disabled={busy}
-        onPress={() => void run(() => ask({ task, text: body, language: to, shareContext: share }))}
-      />
-      {busy ? <Button label={l("cancel")} variant="text" onPress={cancel} /> : null}
-      {answer ? (
-        <>
-          <Notice>{join(answer.name, answer.clipped && l("clipped"))}</Notice>
-          <Body>{answer.text}</Body>
-          <Button label={l("copyReply")} variant="secondary" onPress={() => offer(answer.text)} />
-        </>
-      ) : null}
-      <Notice>{error}</Notice>
-    </Stack>
   );
 }
 function Library({

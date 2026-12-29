@@ -196,6 +196,32 @@ test("a proposed effect requires an independent reviewer and a single claim, eve
   }
 });
 
+test("rewriting a reply uses only the selected text and cannot become an operation or a private question", async () => {
+  const { f, subject, outsider, deps, close, stats } = await installed(true);
+  try {
+    const input = {
+      task: "improve",
+      text: "Please check your email.",
+      language: "en",
+      rewrite: "warmer",
+      shareContext: false,
+    };
+    await expect(assist(deps, { ...subject, userId: outsider.userId }, input)).rejects.toThrow();
+    await expect(assist(deps, subject, { ...input, task: "mention" })).rejects.toThrow();
+    await expect(assist(deps, subject, { ...input, rewrite: "other" })).rejects.toThrow();
+    const result = await assist(deps, subject, input);
+    expect(result.events).toBe(0);
+    expect(result.proposal).toBeUndefined();
+    expect(f.provider.calls).toHaveLength(1);
+    const payload = JSON.stringify(f.provider.calls[0]?.request.messages);
+    expect(payload).toContain(input.text);
+    expect(payload).not.toContain("Help with my order");
+    expect(stats.writes).toBe(0);
+  } finally {
+    await close();
+  }
+});
+
 test("assistant proposals require scope and model visibility, omit internal notes and claim the same operation as manual review", async () => {
   const { f, subject, reviewer, request, deps, stats, list, remote, p, close, connectorId } = await installed(true);
   try {

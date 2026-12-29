@@ -312,7 +312,8 @@ export function useCase(queue: Queue, target: Target) {
     !!queue.account.policy?.grants.includes(grant) &&
     ((grant !== "reply" && grant !== "note") || mayOperate(queue.account.policy, grant, details?.kind === "ticket")) &&
     !(restricted && (grant === "note" || grant === "reply" || grant === "triage"));
-  return { api, query, history, details, parts, work, latest, chat, record, queue, permitted, blocked };
+  const newer = !!listed && listed.version !== version;
+  return { api, query, history, details, parts, work, latest, chat, record, queue, permitted, blocked, newer };
 }
 export type OpenCase = ReturnType<typeof useCase>;
 /** Per-person, per-case queries are ephemeral. Never reuse panel data between accounts or versions. */

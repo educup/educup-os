@@ -54,6 +54,8 @@ For the app-only read, use `receipt_detail` and the visibility list `["app"]`. T
 
 ### Decision lifecycle
 
+For a tool that allows recommendations, choose **Ask AI if this would help** next to the operation. Check its name, optionally add a question and choose whether to include the conversation. **Ask AI** gets a recommendation. It creates no request and performs no operation. If the assistant recommends proceeding, **Review request** opens the human review step. You can dismiss the advice at any time.
+
 A host button or authorized assistant proposal opens the same review flow. Inspect the actual tool, target and arguments, then request a decision. A distinct authorized person must review it. Cancellation, changed bindings, expired decisions and role removal invalidate the operation. New arguments require a new review. The browser cannot independently approve, edit the subject or invoke a write through the bridge.
 
 Review history distinguishes the initiating human and optional assistant, the reviewer, the claim and the result. A claim is single-use. A remote operation can succeed before its acknowledgment is lost. Reconcile the effect against the service before attempting another request. A new request ID must never be used to evade an uncertain outcome.

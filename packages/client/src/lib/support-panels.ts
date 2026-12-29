@@ -136,6 +136,7 @@ export type Question = {
   text: string;
   language: string;
   shareContext: boolean;
+  rewrite?: "shorter" | "warmer" | "formal";
   panel?: { id: string; tool: string };
 };
 export function useSupportAnswer({ api, query }: OpenCase) {
@@ -143,12 +144,12 @@ export function useSupportAnswer({ api, query }: OpenCase) {
   const [busy, wait] = useState(false);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
-  const cancel = () => {
+  const cancel = useCallback(() => {
     controller.current?.abort();
     controller.current = null;
     wait(false);
     save(undefined);
-  };
+  }, []);
   const ask = async (v: Question) => {
     cancel();
     const c = new AbortController();
@@ -156,7 +157,10 @@ export function useSupportAnswer({ api, query }: OpenCase) {
     wait(true);
     try {
       const result = await api.post<Answer>("assistant", v, query, c.signal);
-      if (!c.signal.aborted) save(result);
+      if (!c.signal.aborted) {
+        save(result);
+        return result;
+      }
     } catch (e) {
       if (!c.signal.aborted) throw e;
     } finally {

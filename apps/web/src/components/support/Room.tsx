@@ -1,4 +1,5 @@
 import { useTeam } from "@agenteschat/client";
+import { useAssistance } from "@agenteschat/client/lib/support-assistance";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
 import {
   type OpenCase,
@@ -17,7 +18,6 @@ import {
   type Row,
   type Summary,
   type Target,
-  type Task,
 } from "@agenteschat/client/lib/support-types";
 import { localZone } from "@agenteschat/client/lib/support-words";
 import {
@@ -51,6 +51,7 @@ import { useDrawnInTurn } from "@/hooks/useDrawnInTurn";
 import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ActionDialog, Library, LinkDialog } from "./Actions";
+import { Assistant } from "./Assistant";
 import {
   Alert,
   Bar,
@@ -230,25 +231,20 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const item = useCase(q, target);
   const toast = useToast();
   const composer = useComposer(item, shelf);
-  const { l, time, shortTime, show, message } = useLabels();
+  const { l, time, shortTime, show, message, locale } = useLabels();
   const now = useNow(60_000);
   const [dialog, display] = useState<DialogName>();
-  const [manual, setText] = useState("");
-  const [automatic, inspect] = useState(false);
-  const suggestion = !newer && q.account.assistant ? item.latest?.suggestion : null;
-  const text = automatic ? suggestion?.text : manual;
-  const stopPreview = () => {
-    setText("");
-    inspect(false);
-  };
+  const [text, setText] = useState("");
+  const stopPreview = () => setText("");
   const [command, filter] = useState("");
   const [tab, choose] = useState<"details" | "assistant">("details");
-  const [translated, setTranslated] = useState("");
-  const [task, setTask] = useState<Task>("summarize");
+  const [visit, enterHelp] = useState(0);
   const { run, error, busy } = useAction();
   const { account } = q;
   const { history, details: d } = item;
   const failed = history.isError || q.failed || item.work.isError;
+  const help = useAssistance(item, composer, newer || failed, locale);
+  const { open: openForm, prepared: suggestion } = help;
   const loadingDraft = useDelayed(item.work.isPending);
   const retry = async () => {
     const next = await refresh();
@@ -290,23 +286,29 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   useLayoutEffect(() => {
     revealDetails.current = showDetails;
   }, [showDetails]);
-  const translatePart = useCallback((body: string) => {
-    setTask("translate");
+  const translatePart = useCallback(
+    (body: string) => {
+      openForm("translate", body);
+      choose("assistant");
+      enterHelp((v) => v + 1);
+      revealDetails.current();
+    },
+    [openForm],
+  );
+  const assistant = () => {
+    if (!help.allowed) return;
     choose("assistant");
-    revealDetails.current();
-    setTranslated(body);
-  }, []);
-  const assistant = (next: Task) => {
-    if (!account.assistant) return;
-    choose("assistant");
-    setTask(next);
+    enterHelp((v) => v + 1);
     showDetails();
   };
+  const applyReply = () => {
+    if (!help.applyReply()) return;
+    review.cancel();
+    jump("case");
+    requestAnimationFrame(() => entry.current?.focus());
+  };
   const suggest = (value: string) => {
-    if (value.trim()) {
-      inspect(false);
-      setText(value);
-    }
+    if (value.trim()) setText(value);
   };
   const resolve = (name: Command) => {
     display(undefined);
@@ -329,10 +331,13 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
         display("macros");
         break;
       case "draft":
-        assistant("draft");
+        if (help.active && help.canReply) {
+          help.open("draft", "");
+          assistant();
+        }
         break;
       case "assistant":
-        assistant("investigate");
+        assistant();
         break;
       case "help":
       case "commands":
@@ -525,16 +530,16 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                   })
                 }
               />
-              {account.assistant && (
+              {help.allowed && (
                 <Button
                   size="sm"
                   variant="ghost"
                   icon="sparkle"
                   iconOnly
                   className="sd-open-assistant"
-                  title={l("assistant")}
-                  aria-label={l("assistant")}
-                  onClick={() => assistant("summarize")}
+                  title={l("aiOpen")}
+                  aria-label={l("aiOpen")}
+                  onClick={assistant}
                 />
               )}
               <Button
@@ -582,7 +587,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                 events={q.layout.events}
                 collapseBots={q.layout.collapseBots}
                 term={q.filters.query}
-                translate={account.assistant ? translatePart : undefined}
+                translate={help.active ? translatePart : undefined}
               />
               {history.hasNextPage && (
                 <Button onClick={() => void history.fetchNextPage()} loading={history.isFetchingNextPage}>
@@ -637,15 +642,34 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             {mode !== "chat" && permitted(mode) && account.sender && " · " + account.sender}
             {mode !== "chat" && (!account.canWrite || !permitted(mode)) && " · " + l("readOnly")}
           </div>
-          {suggestion && mode === "reply" && (
-            <Bar>
-              <Button size="sm" variant="well" icon="agent" onClick={() => inspect(true)}>
-                {l("draftReady")}
+          {help.undo ? (
+            <div className="sd-bar sd-ai-added" role="status">
+              <Icon name="check" size={15} />
+              <small>{l("aiInEditor")}</small>
+              <Button size="sm" icon="undo" variant="link" onClick={help.undo}>
+                {l("aiUndo")}
               </Button>
-              <small>
-                {suggestion.name} · {time(suggestion.at)}
-              </small>
-            </Bar>
+            </div>
+          ) : (
+            suggestion &&
+            mode === "reply" && (
+              <Bar>
+                <Button
+                  size="sm"
+                  variant="well"
+                  icon="agent"
+                  onClick={() => {
+                    help.preview();
+                    assistant();
+                  }}
+                >
+                  {l("draftReady")}
+                </Button>
+                <small>
+                  {suggestion.name} · {time(suggestion.at)}
+                </small>
+              </Bar>
+            )
           )}
           <Presence item={item} />
           {draft.conflict && (
@@ -698,16 +722,10 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                       {l("copyReply")}
                     </Button>
                   )}
-                  {mode === "reply" && account.assistant && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      iconOnly
-                      icon="sparkle"
-                      aria-label={l("draft")}
-                      title={l("draft")}
-                      onClick={() => assistant("draft")}
-                    />
+                  {mode === "reply" && help.allowed && help.canReply && (
+                    <Button className="sd-ai-write" size="sm" variant="well" icon="sparkle" wrap onClick={assistant}>
+                      {l("aiCompose")}
+                    </Button>
                   )}
                   {/* Keep the tools mounted when typing starts and autosave finishes. */}
                   <small hidden={!loadingDraft && (!draft.dirty || draft.failed)}>
@@ -719,12 +737,20 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                   variant="primary"
                   icon={mode === "chat" ? "send" : "arrowRight"}
                   className="sd-submit"
+                  aria-label={mode === "chat" ? l("sendChat") : `${l("review")} · ${l(mode)}`}
                   title={mode === "chat" ? l("sendChat") : l("review") + " · Ctrl + Enter"}
                   loading={busy || composer.busy}
                   disabled={!canSend || !draft.text.trim()}
                   onClick={() => void run(play)}
                 >
-                  {mode === "chat" ? l("sendChat") : l("review") + " · " + l(mode)}
+                  {mode === "chat" ? (
+                    l("sendChat")
+                  ) : (
+                    <span>
+                      {l("review")}
+                      <span className="sd-review-mode"> · {l(mode)}</span>
+                    </span>
+                  )}
                 </Button>
               </div>
             </>
@@ -758,17 +784,18 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             >
               {l("details")}
             </Button>
-            {account.assistant && (
+            {help.allowed && (
               <Button
                 size="sm"
                 variant={tab === "assistant" ? "well" : "ghost"}
                 icon="sparkle"
                 aria-pressed={tab === "assistant"}
-                aria-label={l("assistant")}
-                title={l("assistant")}
+                aria-label={l("aiHelp")}
+                title={l("aiHelp")}
                 onClick={() => choose("assistant")}
               >
-                <span className="sd-assistant-label">{l("assistant")}</span>
+                <span className="sd-assistant-label">{l("aiHelp")}</span>
+                <span className="sd-assistant-short">{l("aiShort")}</span>
               </Button>
             )}
             <span className="sd-open-external">
@@ -787,19 +814,18 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             />
           </div>
           <div className="sd-side-scroll">
-            <CaseDetails
-              item={item}
-              details={d}
-              triage={canTriage ? review : undefined}
-              open={open}
-              task={tab === "assistant" ? task : undefined}
-              changeTask={setTask}
-              translated={translated}
-              compose={suggest}
-              draft={mode === "reply" ? draft.text : ""}
-              escalate={() => display("links")}
-              articles={() => display("articles")}
-            />
+            {tab === "assistant" && help.allowed ? (
+              <Assistant key={visit} help={help} apply={applyReply} refresh={() => void run(retry)} />
+            ) : (
+              <CaseDetails
+                item={item}
+                details={d}
+                triage={canTriage ? review : undefined}
+                open={open}
+                escalate={() => display("links")}
+                articles={() => display("articles")}
+              />
+            )}
           </div>
         </Inspector>
       )}
@@ -807,6 +833,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
         <Modal small title={l("help")} close={() => display(undefined)}>
           <Line label={l("commands")} value={command} change={filter} type="search" />
           {shortcuts
+            .filter(([k]) => (k !== "assistant" || help.allowed) && (k !== "draft" || (help.active && help.canReply)))
             .filter(([k]) => l(k).toLowerCase().includes(command.trim().toLowerCase()))
             .map((entry) => {
               const [k] = entry;
@@ -865,7 +892,6 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           <strong>
             {l("replyInfo")} · {d.title}
           </strong>
-          {automatic && <small>{l("draftReview")}</small>}
           <div className="sd-copy">{text}</div>
         </Modal>
       )}

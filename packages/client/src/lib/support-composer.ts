@@ -231,6 +231,7 @@ export function useComposer(item: OpenCase, shelf: DraftShelf) {
   return {
     mode,
     draft,
+    reply: shelf.read(query.externalId, "reply"),
     edit,
     switchTo,
     copyToReply,

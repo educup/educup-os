@@ -1,6 +1,7 @@
 import { type Destination, destinations, escalation, refs } from "@agenteschat/client/lib/support-actions";
+import { usePanelAdvice } from "@agenteschat/client/lib/support-assistance";
 import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk";
-import { type Decisions, useDecisions, useFrame, useSupportAnswer } from "@agenteschat/client/lib/support-panels";
+import { type Decisions, useDecisions, useFrame } from "@agenteschat/client/lib/support-panels";
 import { panelFields, relatedGroups, relatedInfo } from "@agenteschat/client/lib/support-presentation";
 import type {
   Contact,
@@ -17,6 +18,7 @@ import { Fragment, useState } from "react";
 import { Button, GroupedList, GroupedRow, SkeletonList } from "@/ui";
 import {
   Body,
+  Check,
   External,
   Facts,
   Field,
@@ -311,14 +313,14 @@ function Panels({ item }: { item: OpenCase }) {
             {join(
               current.name,
               current.value.destination,
-              current.value.label ?? "",
-              current.value.tool,
+              current.value.label || label(current.value.tool),
               current.value.operatorId ?? item.queue.userId,
-              current.value.assistantId,
+              current.value.assistantId && l("aiRecommended"),
               new Date(current.value.expiresAt).toLocaleString(),
             )}
           </Body>
           <Facts values={current.value.arguments} />
+          <Notice>{l("reviewerHint")}</Notice>
           {current.choices.map((step) => (
             <Button
               variant="secondary"
@@ -353,18 +355,14 @@ function PanelData({ result }: { result: Frame["result"] }) {
   );
 }
 function Panel({ item, placement: p, control }: { item: OpenCase; placement: Placement; control: Decisions }) {
-  const { l } = useLabels();
+  const { l, language, label } = useLabels();
   const { open, toggle, frame, renew, error, unlinked } = useFrame(item, p);
   const host = useAction();
-  const agent = useSupportAnswer(item);
-  const [focus, choose] = useState("");
-  const [text, type] = useState("");
+  const advice = usePanelAdvice(item, p.id, language);
   const loading = open && !frame && !error;
   const actions = p.tools.filter((t) => t.mode === "review");
   const reset = () => {
-    agent.cancel();
-    choose("");
-    type("");
+    advice.reset();
     host.clear();
   };
   const refresh = () => {
@@ -399,65 +397,76 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
             <>
               <PanelData result={frame.result} />
               {actions.length ? <Notice>{l("approvalRequired")}</Notice> : null}
-              {actions.map((t) => (
-                <Fragment key={t.name}>
-                  <Button
-                    variant="secondary"
-                    disabled={host.busy}
-                    label={t.label ?? join(l("review"), t.name)}
-                    onPress={() => void host.run(() => control.review(p, t.name))}
-                  />
-                  {!t.appOnly &&
-                  item.queue.account.assistant &&
-                  item.queue.account.policy?.grants.includes("assist") ? (
-                    <Button
-                      variant="text"
-                      label={join(l("suggest"), t.label ?? t.name)}
-                      onPress={() => {
-                        agent.cancel();
-                        choose(t.name);
-                      }}
-                    />
-                  ) : null}
-                </Fragment>
-              ))}
-              {focus ? (
-                <>
-                  <Field title={l("ask")} value={text} change={type} multi />
-                  <Button
-                    variant="secondary"
-                    disabled={host.busy}
-                    label={join(l("ask"), focus)}
-                    onPress={() =>
-                      void host.run(() =>
-                        agent.ask({
-                          task: "suggest",
-                          text,
-                          shareContext: false,
-                          language: "",
-                          panel: { id: p.id, tool: focus },
-                        }),
-                      )
-                    }
-                  />
-                  {agent.answer ? <Body>{agent.answer.text}</Body> : null}
-                  {agent.answer?.proposal ? (
+              {actions.map((t) => {
+                const name = t.label || label(t.name);
+                return (
+                  <Fragment key={t.name}>
                     <Button
                       variant="secondary"
-                      label={l("review")}
-                      onPress={() => void host.run(() => control.review(p, focus, agent.answer?.proposal))}
+                      wrap
+                      disabled={host.busy || advice.busy}
+                      label={name}
+                      onPress={() => void host.run(() => control.review(p, t.name))}
                     />
-                  ) : null}
-                  <Button
-                    variant="text"
-                    label={l("cancel")}
-                    onPress={() => {
-                      agent.cancel();
-                      choose("");
-                    }}
-                  />
-                </>
-              ) : null}
+                    {!t.appOnly && advice.enabled && advice.tool !== t.name ? (
+                      <Button
+                        icon="sparkle"
+                        variant="text"
+                        wrap
+                        label={join(l("aiReviewAction"), name)}
+                        disabled={host.busy}
+                        onPress={() => advice.reset(t.name)}
+                      />
+                    ) : null}
+                    {advice.enabled && advice.tool === t.name ? (
+                      <>
+                        <Notice>{l("aiNoAction")}</Notice>
+                        {advice.busy ? (
+                          <Notice>{l("aiThinking")}</Notice>
+                        ) : advice.answer && !advice.failed ? (
+                          <>
+                            <Notice>{join(l("aiPrivateResult"), advice.answer.name)}</Notice>
+                            <Body>{advice.answer.text}</Body>
+                            {advice.answer.clipped ? <Notice>{l("clipped")}</Notice> : null}
+                            {advice.answer.proposal ? (
+                              <Button
+                                variant="secondary"
+                                wrap
+                                disabled={host.busy}
+                                label={join(l("aiReviewRequest"), name)}
+                                onPress={() => void host.run(() => control.review(p, t.name, advice.answer?.proposal))}
+                              />
+                            ) : null}
+                          </>
+                        ) : (
+                          <>
+                            <Field title={l("aiExtra")} value={advice.text} change={advice.write} multi limit={1000} />
+                            <Check
+                              title={l("aiContext")}
+                              hint={l(advice.include ? "panelContext" : "panelQuestionOnly")}
+                              value={advice.include}
+                              change={advice.share}
+                            />
+                            {advice.failed ? <Notice>{l("aiFailed")}</Notice> : null}
+                            <Button
+                              label={l(advice.failed ? "retry" : "aiAsk")}
+                              variant="primary"
+                              icon="sparkle"
+                              disabled={host.busy || !advice.ready}
+                              onPress={() => void advice.ask()}
+                            />
+                          </>
+                        )}
+                        <Button
+                          variant="text"
+                          label={l(advice.answer ? "dismiss" : "cancel")}
+                          onPress={() => advice.reset()}
+                        />
+                      </>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
             </>
           ) : (
             <SkeletonList />

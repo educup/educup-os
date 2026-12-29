@@ -1,37 +1,12 @@
 import { type OpenCase, type ReviewControl, useCaseRead } from "@agenteschat/client/lib/support-desk";
-import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
 import { relatedGroups, relatedInfo } from "@agenteschat/client/lib/support-presentation";
-import {
-  type Contact,
-  type Details,
-  type Links,
-  type Receipt,
-  type Reference,
-  type Target,
-  type Task,
-  tasks,
-} from "@agenteschat/client/lib/support-types";
+import type { Contact, Details, Links, Receipt, Reference, Target } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Avatar, Button, Disclosure, Icon, Select } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Bar,
-  Check,
-  Choice,
-  External,
-  Line,
-  Modal,
-  named,
-  OrderRow,
-  options,
-  Stack,
-  useAction,
-  useLabels,
-  Values,
-} from "./common";
+import { Alert, External, Modal, named, OrderRow, Stack, useAction, useLabels, Values } from "./common";
 import { HistoryTools } from "./HistoryTools";
 import { Panels } from "./Panels";
 import { Ownership } from "./Service";
@@ -69,11 +44,6 @@ type Props = {
   details: Details;
   triage?: ReviewControl;
   open: (v: Target) => void;
-  task?: Task;
-  changeTask: (t: Task) => void;
-  translated: string;
-  compose: (v: string) => void;
-  draft: string;
   escalate: () => void;
   articles: () => void;
 };
@@ -122,7 +92,7 @@ function Assignment({ item, details: d, triage }: Pick<Props, "item" | "details"
 }
 
 export function CaseDetails(props: Props) {
-  const { item, details: d, task, open, escalate, articles } = props;
+  const { item, details: d, open, escalate, articles } = props;
   const { l, show, time } = useLabels();
   const { queue: q } = item;
   const { layout, account } = q;
@@ -144,7 +114,6 @@ export function CaseDetails(props: Props) {
     const sections = order.map((key) => (key === row ? neighbour : key === neighbour ? row : key));
     void run(() => q.changeLayout({ sections, sectionsEdited: true }));
   };
-  if (task) return <Assistant key={task + ":" + props.translated} {...props} task={task} />;
   return (
     <div className="sd-inspector">
       {d.kind === "conversation" && account.service && <Ownership item={item} open={open} />}
@@ -444,50 +413,6 @@ function References({ item, escalate }: { item: OpenCase; escalate: () => void }
         <Button size="sm" onClick={escalate}>
           {l("escalate")}
         </Button>
-      )}
-    </Stack>
-  );
-}
-function Assistant({ item, draft, translated, task, changeTask, compose }: Props & { task: Task }) {
-  const { l, locale, show } = useLabels();
-  const [language, lang] = useState(locale);
-  const [text, write] = useState(task === "translate" ? translated : task === "improve" ? draft : "");
-  const [context, share] = useState(task !== "translate" && task !== "improve");
-  const { answer, ask, cancel, busy } = useSupportAnswer(item);
-  const { error, run } = useAction();
-  const required = !context || task === "mention" || task === "improve" || task === "translate";
-  return (
-    <Stack>
-      <strong>{l("chatInfo")}</strong>
-      <p>{l("assistantHint")}</p>
-      <Choice label={l("assistant")} items={options(tasks, l)} value={task} change={(v) => changeTask(v as Task)} />
-      <Line label={l("language")} value={language} change={lang} limit={64} />
-      <Line label={l("ask")} value={text} change={write} lines={6} limit={25000} />
-      <Check title={l("context")} checked={context} change={share} />
-      <Bar>
-        <Button
-          variant="agent"
-          disabled={busy || !language.trim() || (required && !text.trim())}
-          onClick={() => void run(() => ask({ task, text, language, shareContext: context }))}
-        >
-          {l(task)}
-        </Button>
-        {busy && <Button onClick={cancel}>{l("cancel")}</Button>}
-      </Bar>
-      <Alert value={error} />
-      {answer && (
-        <div className="sd-card">
-          <strong>
-            {answer.name} · {show(answer.task)}
-          </strong>
-          <small>
-            {l("context")} · {answer.events} {answer.clipped && l("clipped")}
-          </small>
-          <div className="sd-copy">{answer.text}</div>
-          {item.queue.account.policy?.grants.includes("reply") && (
-            <Button onClick={() => compose(answer.text)}>{l("copyReply")}</Button>
-          )}
-        </div>
       )}
     </Stack>
   );
