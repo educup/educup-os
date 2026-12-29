@@ -3243,7 +3243,7 @@ export const ptBR = {
     notes: "Notas da versão",
     highlights: {
       apps: "Confira a prévia e o custo do app e acompanhe a publicação interna.",
-      support: "Busque mensagens do Intercom, atribua conversas e acompanhe os prazos de resposta no Suporte.",
+      support: "Veja no Suporte as respostas dos bots, os casos vinculados e o histórico de cada contato no Intercom.",
       navigation:
         "Suporte e Apps ficam ao lado da Caixa de entrada. Você pode mover ou ocultar os dois na barra lateral.",
       serverVersion: "Versão do servidor",

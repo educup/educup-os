@@ -2633,7 +2633,7 @@
     "notes": "Note di rilascio",
     "highlights": {
       "apps": "Apri l’anteprima di un’app, controlla i costi e segui la pubblicazione interna.",
-      "support": "Cerca messaggi di Intercom, assegna conversazioni e tieni sotto controllo i tempi di risposta in Assistenza.",
+      "support": "In Assistenza puoi vedere le risposte dei bot, i casi collegati e la cronologia Intercom di ogni contatto.",
       "navigation": "Supporto e App sono accanto alla posta in arrivo. Puoi spostarli o nasconderli nella barra laterale.",
       "serverVersion": "Versione del server",
       "desktopNotes": "Note di rilascio per desktop · {{version}}"

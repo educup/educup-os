@@ -2634,7 +2634,7 @@
     "notes": "Notes de version",
     "highlights": {
       "apps": "Prévisualisez une app, vérifiez son coût et suivez sa publication en interne.",
-      "support": "Dans le support, recherchez des messages Intercom, attribuez des conversations et suivez les délais de réponse.",
+      "support": "Dans le support, consultez les réponses des bots, les dossiers liés et l’historique Intercom de chaque contact.",
       "navigation": "Assistance et Apps sont près de la boîte de réception. Vous pouvez les déplacer ou les masquer dans la barre latérale.",
       "serverVersion": "Version du serveur",
       "desktopNotes": "Notes de version de l’application de bureau · {{version}}"
