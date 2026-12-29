@@ -11,6 +11,7 @@ import { assertActiveMembership, can, getMembership } from "../organizations";
 import { workRefusal } from "../standing";
 import type { SupportAccount } from "../support-inbox";
 import { supportRecipient } from "../support-visibility";
+import { serviceConfig } from "./service-clock";
 
 export const {
   supportAccounts: accounts,
@@ -73,6 +74,7 @@ export const mapping = z
   .strict();
 export const settingsSchema = z
   .object({
+    service: serviceConfig.optional(),
     mappings: z.array(mapping).max(500),
     writes: z.boolean().default(false),
     conversationActionsOnly: z.boolean().optional(),

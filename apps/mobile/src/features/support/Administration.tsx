@@ -25,6 +25,7 @@ import {
   useAction,
   useLabels,
 } from "./common";
+import { ServiceSettings } from "./Service";
 
 const editList = <T extends string>(values: T[], key: T) =>
   values.includes(key) ? values.filter((v) => v !== key) : [...values, key];
@@ -194,11 +195,16 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
                 value={String(setup.retentionDays)}
                 change={(v) => patch({ retentionDays: Number(v) })}
               />
-              <Field
-                title={l("timer")}
-                value={String(setup.replySlaMinutes ?? "")}
-                change={(v) => patch({ replySlaMinutes: v ? Number(v) : null })}
-              />
+              {!settings.service && (
+                <Field
+                  title={l("timer")}
+                  value={String(setup.replySlaMinutes ?? "")}
+                  change={(v) => patch({ replySlaMinutes: v ? Number(v) : null })}
+                />
+              )}
+              {settings.mappings.some((p) => p.deskRole === "supervisor") && (
+                <ServiceSettings value={settings.service} set={(service) => change({ service })} />
+              )}
               <Heading word="webhook" />
               <Body>{account.admin.webhook}</Body>
               <Button variant="text" label={l("removeAccount")} onPress={() => confirm(true)} />

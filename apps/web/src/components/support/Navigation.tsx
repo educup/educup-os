@@ -5,6 +5,7 @@ import { Button, Disclosure, Icon, Menu, MenuItem } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { Alert, Bar, Check, Choice, Line, Modal, OrderRow, useAction, useLabels } from "./common";
+import { AvailabilityLink, Teammates } from "./Service";
 import { ShortcutSettings } from "./ShortcutSettings";
 import { viewIcons } from "./views";
 
@@ -115,7 +116,7 @@ function ordered<K extends Entry>(keys: readonly K[], sidebar: Sidebar, q: Queue
   const allow = (key: string) => {
     switch (key) {
       case "mine":
-        return !!q.account.policy?.providerAdminId;
+        return !!q.account.service || !!q.account.policy?.providerAdminId;
       case "sharedInbox":
         return q.account.shared && !!q.account.sharedAdminId;
       case "teams":
@@ -146,7 +147,7 @@ export function Navigation({
   const [modal, open] = useState<"sidebar" | "help" | "changeShortcuts">();
   const sidebar = q.layout.sidebar ?? defaults;
   const visible = (k: Entry) => !sidebar.hidden.includes(k);
-  const active = (v: Filters["view"]) => !q.activeView && f.view === v && !f.team && !f.admin;
+  const active = (v: Filters["view"]) => !q.activeView && f.view === v && !f.team && !f.admin && !f.owner;
   const pick = (v: Partial<Filters>) => {
     q.update({ state: f.state, sort: f.sort, ascending: f.ascending, ...v }, true);
     done?.();
@@ -221,8 +222,14 @@ export function Navigation({
         );
       case "members":
         return (
-          <Disclosure className="sd-nav-folder" key={key} summary={l(key)} defaultOpen={!!f.admin && !isShared}>
+          <Disclosure
+            className="sd-nav-folder"
+            key={key}
+            summary={l(key)}
+            defaultOpen={!!f.owner || (!!f.admin && !isShared)}
+          >
             <div className="sd-nav-group">
+              {account.service && <Teammates q={q} pick={(owner) => pick({ view: "all", owner })} />}
               {account.admins.map((person) => (
                 <Button
                   key={person.id}
@@ -279,7 +286,8 @@ export function Navigation({
             <span>{l("find")}</span>
           </Button>
           {ordered(inboxes, sidebar, q).filter(visible).map(view)}
-          {hasRight(q.account.policy, "teamReports") && (
+          {account.service && <AvailabilityLink q={q} />}
+          {(account.service || hasRight(q.account.policy, "teamReports")) && (
             <Button variant="bare" className="sd-nav-link" onClick={report}>
               <Icon name="chart" size={16} />
               <span>{l("dashboard")}</span>

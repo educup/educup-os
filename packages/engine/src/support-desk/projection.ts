@@ -23,6 +23,7 @@ import {
   work,
 } from "./policy";
 
+import { asClock, deadlines, updateClock } from "./service-clock";
 import { forgetTranscript, indexTranscript, transcriptPage } from "./transcript";
 
 export type Effects = Array<(deps: NotificationDeps) => Promise<void>>;
@@ -136,9 +137,35 @@ export async function project(
       waitingSince: item.waiting ? new Date(item.waiting * 1000) : null,
     },
     effects,
-    live,
-    account.replySlaMinutes,
+    live && !policy.service,
+    policy.service ? null : account.replySlaMinutes,
   );
+  if (policy.service && item.kind === "conversation") {
+    const where = and(scoped(cases, key), eq(cases.externalId, id));
+    const [row] = await tx.select().from(cases).where(where);
+    if (row) {
+      const before = asClock(row.serviceClock);
+      const clock = updateClock(before, item, policy.service, Date.now());
+      const owner =
+        row.ownerId &&
+        policy.mappings.find(
+          (m) => m.userId === row.ownerId && m.queueIds.includes(row.queueId) && m.grants.includes("reply"),
+        );
+      const times = deadlines(clock, policy.service);
+      await tx
+        .update(cases)
+        .set({
+          serviceClock: clock,
+          ...times,
+          ownerId: owner ? row.ownerId : null,
+          ownerSince: owner ? row.ownerSince : null,
+          slaSentAt: before?.waiting === clock?.waiting ? row.slaSentAt : null,
+          resolutionSentAt: clock && clock.opened === before?.opened ? row.resolutionSentAt : null,
+        })
+        .where(where);
+    }
+  }
+
   if (policy.autoDraftFor && policy.assistantId && account.complete) {
     const userId = policy.autoDraftFor;
     const mapping = policy.mappings.find((m) => m.userId === userId);

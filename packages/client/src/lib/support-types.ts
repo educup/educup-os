@@ -29,7 +29,44 @@ export type Mapping = SupportProfile & {
   panelActions?: boolean;
   useSharedSender: boolean;
 };
+export type Schedule = { zone: string; days: number[]; start: number; end: number };
+export type Service = {
+  automatic: boolean;
+  first: number;
+  next: number;
+  resolution: number;
+  capacity: number;
+  hours?: Schedule;
+  since?: number;
+};
+export type Availability = {
+  mode: "auto" | "away" | "available";
+  shift?: Schedule;
+  absent?: { from: number; until: number };
+};
+export type AgentStatus = "absent" | "away" | "offline" | "offHours" | "available";
+export type Operator = Entity & { state: AgentStatus; queues: string[]; load?: number; full: boolean };
+export type Roster = { profile: Availability; people: Operator[] };
+export type ServiceReport = {
+  asOf: string | null;
+  since: string;
+  rows: { id: string; replies: number; closed: number; outbound: number; notes: number }[];
+  totals?: {
+    cases: number;
+    stars: number;
+    positive: number;
+    rating: number | null;
+    replies: number;
+    timely: number;
+    first: number | null;
+    resolved: number;
+    onTarget: number;
+    resolution: number | null;
+    overdue: number;
+  };
+};
 export type Settings = {
+  service?: Service;
   mappings: Mapping[];
   writes: boolean;
   conversationActionsOnly?: boolean;
@@ -72,6 +109,7 @@ export type Account = {
   nextAttempt: string | null;
   errorCode: string | null;
   policy?: Mapping;
+  service?: Service;
   personal: boolean;
   canWrite: boolean;
   conversationActionsOnly?: boolean;
@@ -131,6 +169,7 @@ export type Filters = {
   sort: (typeof sorts)[number];
   ascending: boolean;
   ticketState?: string;
+  owner?: string;
   team?: string;
   admin?: string;
   tag?: string;
@@ -211,6 +250,10 @@ export type Summary = Target & {
   rating?: number | null;
   sla: string | null;
   slaName: string;
+  ownerId?: string | null;
+  ownerSince?: string | null;
+  resolutionDueAt?: string | null;
+  phase?: string | null;
   slaDueAt: string | null;
   ticket: Ticket | null;
   ai: boolean | null;
@@ -358,19 +401,20 @@ export type AttributeField = {
   values?: string[];
   supported?: boolean;
 };
-export type Resource = Entity & {
-  description?: string;
-  states?: Entity[];
-  url?: string;
-  body?: string;
-  local?: boolean;
-  available?: string[];
-  category?: string;
-  fields?: AttributeField[];
-  type?: string;
-  values?: string[];
-  supported?: boolean;
-};
+export type Resource = Entity &
+  AttributeField & {
+    description?: string;
+    states?: Entity[];
+    url?: string;
+    body?: string;
+    local?: boolean;
+    available?: string[];
+    category?: string;
+    fields?: AttributeField[];
+    type?: string;
+    values?: string[];
+    supported?: boolean;
+  };
 export type ResourceKind = "articles" | "tags" | "macros" | "types" | "attributes";
 export const tasks = ["summarize", "investigate", "draft", "improve", "translate", "suggest", "mention"] as const;
 export type Task = (typeof tasks)[number];

@@ -11,6 +11,7 @@ import {
   useReview,
 } from "@agenteschat/client/lib/support-desk";
 import { canLookBack } from "@agenteschat/client/lib/support-history";
+import { useRoster } from "@agenteschat/client/lib/support-service";
 import { type Account, type Filters, sorts, states, type Target, views } from "@agenteschat/client/lib/support-types";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
@@ -38,6 +39,7 @@ import { Conversation } from "./Conversation";
 import { Check, Field, Heading, join, Named, Notice, Pick, Stack, useAction, useLabels } from "./common";
 import { Older } from "./HistoryTools";
 import { Review } from "./Review";
+import { OwnerFilter, ServiceMenu } from "./Service";
 
 type Link = { account?: string; externalId?: string };
 export function SupportScreen(props: Link) {
@@ -132,6 +134,7 @@ function Inbox({
   closeLink: () => void;
 }) {
   const q = useQueue(desk, account);
+  const { roster } = useRoster(q);
   const { l, message, time, label } = useLabels();
   const [current, select] = useState<Target>();
   const [failure, failed] = useState("");
@@ -205,11 +208,14 @@ function Inbox({
     grants.includes("bulk") &&
     grants.includes("triage");
   const availableViews = views.filter((v) =>
-    v === "tickets" ? grants.includes("tickets") : v !== "mine" || !!account.policy?.providerAdminId,
+    v === "tickets"
+      ? grants.includes("tickets")
+      : v !== "mine" || !!account.service || !!account.policy?.providerAdminId,
   );
   return (
     <SettingsPage title={l("title")} subtitle={account.label} keyboard onRefresh={desk.refresh}>
       <Stack>
+        {account.service && !compose && <ServiceMenu q={q} />}
         {composeNew(account) && !q.selection.length ? (
           <Button
             variant="text"
@@ -323,6 +329,7 @@ function Inbox({
         ) : q.rows.length ? (
           <CaseList
             rows={q.rows}
+            operators={account.service ? roster?.people : undefined}
             admins={account.admins}
             selection={selection}
             pickingCases={batch && bulk}
@@ -344,6 +351,7 @@ function Inbox({
 // the debounced filter is committed. Keep the rows and their date labels intact.
 const CaseList = memo(function CaseList({
   rows,
+  operators,
   admins,
   selection,
   pickingCases,
@@ -353,6 +361,7 @@ const CaseList = memo(function CaseList({
   loading,
 }: {
   rows: Queue["rows"];
+  operators?: Account["admins"];
   admins: Account["admins"];
   selection: Target[];
   pickingCases: boolean;
@@ -370,7 +379,10 @@ const CaseList = memo(function CaseList({
       {rows.map((r) => {
         const name = r.customer || r.ticket?.category || r.title || r.channel || r.externalId;
         const title = r.title && r.title !== name && r.title !== r.preview ? r.title : "";
-        const who = admins.find((a) => a.id === r.admin)?.name ?? l("unassigned");
+        const who =
+          (operators && r.kind === "conversation"
+            ? operators.find((p) => p.id === r.ownerId)?.name
+            : admins.find((a) => a.id === r.admin)?.name) ?? l("unassigned");
         const urgent = r.priority === "urgent" || r.priority === "high";
         const overdue = r.slaDueAt && Date.parse(r.slaDueAt) < now;
         const deadline = r.slaDueAt && (overdue ? l("overdue") : shortTime(r.slaDueAt, now));
@@ -523,6 +535,7 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
       <Check title={l("asc")} value={f.ascending} change={(ascending) => update({ ascending })} />
       <Check title={l("unread")} value={!!f.unread} change={(v) => update({ unread: v || undefined })} />
       <Check title={l("attachment")} value={!!f.attachments} change={(v) => update({ attachments: v || undefined })} />
+      {a.service && <OwnerFilter q={q} />}
       <Named
         title={l("teams")}
         none={l("all")}

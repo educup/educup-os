@@ -1,6 +1,7 @@
 import { composeNew } from "@agenteschat/client/lib/support-actions";
 import { type Queue, type ReviewControl, useFilterChoices } from "@agenteschat/client/lib/support-desk";
 import { canLookBack } from "@agenteschat/client/lib/support-history";
+import { useRoster } from "@agenteschat/client/lib/support-service";
 import { type Filters, states, type Target, type Workload } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import {
@@ -39,6 +40,7 @@ import {
 } from "./common";
 import { Older } from "./HistoryTools";
 import { NewConversation } from "./Recipients";
+import { Activity } from "./Service";
 
 import { viewIcons } from "./views";
 
@@ -128,7 +130,7 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
       {!!c.selected.length && (
         <Bar>
           {c.selected.map((id) => (
-            <Button key={id} size="sm" icon="x" onClick={() => next(c.removeTag(id))}>
+            <Button key={id} size="sm" icon="close" onClick={() => next(c.removeTag(id))}>
               {c.tags.find((t) => t.id === id)?.name ?? id}
             </Button>
           ))}
@@ -175,7 +177,7 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
       {!!columns.length && (
         <Bar>
           {columns.map((key) => (
-            <Button size="sm" icon="x" key={key} onClick={() => columnsOf(columns.filter((v) => v !== key))}>
+            <Button size="sm" icon="close" key={key} onClick={() => columnsOf(columns.filter((v) => v !== key))}>
               {key}
             </Button>
           ))}
@@ -493,6 +495,7 @@ export function Cases({
     hasRight(account.policy, "bulkEdit") &&
     !!account.policy?.grants.includes("bulk") &&
     !!account.policy?.grants.includes("triage");
+  const { roster } = useRoster(q);
   const update = q.update;
   useEffect(() => {
     search(f.query ?? "");
@@ -520,6 +523,7 @@ export function Cases({
     q.activeView?.data.name ||
     (shared && !f.team ? l("sharedInbox") : undefined) ||
     account.teams.find((t) => "team:" + t.id === f.team)?.name ||
+    roster?.people.find((p) => p.id === f.owner)?.name ||
     account.admins.find((a) => a.id === f.admin)?.name ||
     l(f.view);
   const count =
@@ -539,7 +543,11 @@ export function Cases({
       checked={
         multi && row.kind === "conversation" ? q.selection.some((i) => i.externalId === row.externalId) : undefined
       }
-      operator={account.admins.find((a) => a.id === row.admin)?.name}
+      operator={
+        account.service && row.kind === "conversation"
+          ? roster?.people.find((p) => p.id === row.ownerId)?.name
+          : account.admins.find((a) => a.id === row.admin)?.name
+      }
       showState={f.state === "all"}
       now={row.slaDueAt ? now : 0}
       open={open}
@@ -820,32 +828,39 @@ export function Performance({ queue: q }: { queue: Queue }) {
   const { l, time, message } = useLabels();
   const data = useQuery({
     queryKey: [...q.identity, "workload"],
+    enabled: hasRight(q.account.policy, "teamReports"),
     queryFn: ({ signal }) => q.api.get<Workload>("workload", undefined, signal),
     retry: false,
     gcTime: 0,
   });
   return (
     <Stack>
-      <small>
-        {l("latest")} · {time(data.data?.asOf)}
-      </small>
-      {data.isError && <Alert value={message(data.error)} />}
-      {data.isPending ? <LoadingList /> : !data.data?.rows.length && <p>{l("empty")}</p>}
-      {data.data?.rows.map((r) => (
-        <div key={r.team + ":" + r.admin} className="sd-card">
-          <strong>
-            {q.account.teams.find((t) => "team:" + t.id === r.team)?.name ?? r.team} ·{" "}
-            {q.account.admins.find((a) => a.id === r.admin)?.name ?? l("unassigned")}
-          </strong>
-          <p>
-            {l("active")} {r.active} / {r.count} · {l("overdue")} {r.overdue}
-          </p>
-          <p>
-            {l("medianReply")} {r.medianReply == null ? l("noTime") : Math.round(r.medianReply) + " s"} ·{" "}
-            {l("medianClose")} {r.medianClose == null ? l("noTime") : Math.round(r.medianClose) + " s"}
-          </p>
-        </div>
-      ))}
+      {q.account.service && <Activity q={q} />}
+      {hasRight(q.account.policy, "teamReports") && (
+        <>
+          {q.account.service && <strong>{l("providerActivity")}</strong>}
+          <small>
+            {l("latest")} · {time(data.data?.asOf)}
+          </small>
+          {data.isError && <Alert value={message(data.error)} />}
+          {data.isPending ? <LoadingList /> : !data.data?.rows.length && <p>{l("empty")}</p>}
+          {data.data?.rows.map((r) => (
+            <div key={r.team + ":" + r.admin} className="sd-card">
+              <strong>
+                {q.account.teams.find((t) => "team:" + t.id === r.team)?.name ?? r.team} ·{" "}
+                {q.account.admins.find((a) => a.id === r.admin)?.name ?? l("unassigned")}
+              </strong>
+              <p>
+                {l("active")} {r.active} / {r.count} · {l("overdue")} {r.overdue}
+              </p>
+              <p>
+                {l("medianReply")} {r.medianReply == null ? l("noTime") : Math.round(r.medianReply) + " s"} ·{" "}
+                {l("medianClose")} {r.medianClose == null ? l("noTime") : Math.round(r.medianClose) + " s"}
+              </p>
+            </div>
+          ))}
+        </>
+      )}
     </Stack>
   );
 }

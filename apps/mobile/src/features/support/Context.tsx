@@ -21,6 +21,7 @@ import {
   useLabels,
 } from "./common";
 import { HistoryTools } from "./HistoryTools";
+import { Ownership } from "./Service";
 
 export function Context({ item, open }: { item: OpenCase; open: (id: string) => void }) {
   const { l, label, time } = useLabels();
@@ -30,6 +31,7 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
   const grants = account.policy?.grants ?? [];
   return (
     <Stack>
+      {account.service && data.kind === "conversation" && <Ownership item={item} open={open} />}
       <HistoryTools item={item} />
       <External url={data.url} />
       <Body>

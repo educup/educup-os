@@ -33,6 +33,7 @@ import {
 } from "./common";
 import { HistoryTools } from "./HistoryTools";
 import { Panels } from "./Panels";
+import { Ownership } from "./Service";
 
 /** CSS can hide this column even with the inspector enabled. Defer private
  * lookups until the pane is visible, then preserve edits across resizes. */
@@ -145,6 +146,7 @@ export function CaseDetails(props: Props) {
   if (task) return <Assistant key={task + ":" + props.translated} {...props} task={task} />;
   return (
     <div className="sd-inspector">
+      {d.kind === "conversation" && account.service && <Ownership item={item} open={open} />}
       {d.kind === "conversation" && <Assignment item={item} details={d} triage={props.triage} />}
       <div className="sd-panel-links">
         <Button

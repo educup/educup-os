@@ -975,6 +975,11 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 .sd-inspect-detail {
   padding-block: var(--space-2);
 }
+.sd-time-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: var(--space-2);
+}
 .sd-assignment {
   display: grid;
   gap: var(--space-1);

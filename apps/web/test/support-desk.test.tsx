@@ -984,3 +984,19 @@ test("a scoped operator gets neither supervisor reports nor a send review for an
   expect(s.getByRole("button", { name: "Review · Reply" }).hasAttribute("disabled")).toBe(false);
   expect(f.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
 });
+
+test("shared sender operators can set their availability and read only their own activity", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.enableRouting();
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId, { api });
+  await showIn(app.services, "en");
+  expect(await screen().findByText("Your inbox")).toBeTruthy();
+  await button(/Available.*1/);
+  await button("Save", within(await screen().findByRole("dialog")));
+  await waitFor(() => expect(fake.calls.some((v) => v.path === "availability")).toBe(true));
+  await button("Dashboard");
+  expect(await screen().findByText("My activity")).toBeTruthy();
+  expect(screen().queryByText("Team activity")).toBeNull();
+  expect(fake.calls.some((v) => v.path === "workload" || v.path === "execute")).toBe(false);
+});

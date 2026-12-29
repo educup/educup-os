@@ -45,6 +45,7 @@ import {
   object,
   origin,
 } from "./provider";
+import { asClock, deadlines } from "./service-clock";
 
 const auth = z.object({ region, connectionId: z.uuid().optional(), purpose: z.enum(["workspace", "personal"]) });
 const secret = z
@@ -202,6 +203,12 @@ function validate(settings: Settings, dir: Directory, retentionDays: number, use
     throw new ValidationError(
       "Choose an assistant and grant yourself access to suggestions before enabling automatic drafts.",
     );
+  if (
+    settings.service &&
+    (!settings.mappings.every((m) => m.deskRole) ||
+      !settings.mappings.some((m) => m.deskRole === "supervisor" && m.userId === userId))
+  )
+    throw new ValidationError("Service routing requires an operator profile for every member.");
   if (settings.historyDays > retentionDays)
     throw new ValidationError("Retention must cover the selected import window.");
   if (
@@ -254,6 +261,11 @@ export async function previewPolicy(deps: SupportDeps, s: Member, input: unknown
   const api = intercom(deps, parse(region, entry.region), credential.token);
   // A paused installation can always be paused or revoked while Intercom is unavailable.
   const dir = data.enabled ? await directory(api, entry.appId) : parse(directorySchema, entry.directory);
+  if (data.settings.service) {
+    const old = parse(settingsSchema, entry.settings);
+    data.settings.service.since = old.service?.since ?? Date.now();
+    data.replySlaMinutes = data.settings.service.first;
+  }
   validate(data.settings, dir, data.retentionDays, s.userId);
   if (data.enabled && !data.settings.mappings.length) throw new ValidationError("Map at least one operator.");
   const since = new Date(Date.now() - data.settings.historyDays * 86_400_000);
@@ -278,6 +290,7 @@ export async function previewPolicy(deps: SupportDeps, s: Member, input: unknown
 function draftScope(settings: Settings) {
   return JSON.stringify({
     ...settings,
+    service: undefined,
     writes: undefined,
     conversationActionsOnly: undefined,
     draftDailyLimit: undefined,
@@ -312,6 +325,59 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
     }
     const next = data.settings;
     const old = parse(settingsSchema, entry.settings);
+    // Enabling a policy must not route old conversations or alert on old deadlines.
+    if (!old.service !== !next.service) {
+      await tx
+        .update(cases)
+        .set({
+          ownerId: null,
+          ownerSince: null,
+          serviceClock: null,
+          version: sql`${cases.version}+1`,
+          slaDueAt: null,
+          slaSentAt: null,
+          resolutionDueAt: null,
+          resolutionSentAt: null,
+        })
+        .where(
+          and(
+            scoped(cases, key),
+            sql`(${cases.ownerId} is not null or ${cases.serviceClock} is not null or ${cases.slaDueAt} is not null)`,
+          ),
+        );
+    } else if (next.service && JSON.stringify(old.service) !== JSON.stringify(next.service)) {
+      const current = await tx
+        .select()
+        .from(cases)
+        .where(and(scoped(cases, key), eq(cases.state, "open"), sql`${cases.serviceClock} is not null`));
+      for (const row of current)
+        await tx
+          .update(cases)
+          .set(deadlines(asClock(row.serviceClock), next.service))
+          .where(and(scoped(cases, key), eq(cases.externalId, row.externalId)));
+    }
+    if (next.service) {
+      for (const prior of old.mappings) {
+        const permitted = next.mappings.find(
+          (m) => m.userId === prior.userId && m.grants.includes("reply") && m.grants.includes("read"),
+        );
+        await tx
+          .update(cases)
+          .set({ ownerId: null, ownerSince: null, version: sql`${cases.version}+1` })
+          .where(
+            and(
+              scoped(cases, key),
+              eq(cases.ownerId, prior.userId),
+              permitted
+                ? sql`not (${cases.queueId}=any(array[${sql.join(
+                    permitted.queueIds.map((q) => sql`${q}`),
+                    sql`,`,
+                  )}]::text[]))`
+                : undefined,
+            ),
+          );
+      }
+    }
     if (old.autoDraftFor) {
       const suggestions = and(scoped(work, key), eq(work.kind, "suggestion"));
       const sameScope =
@@ -472,6 +538,7 @@ export async function listAccounts(deps: SupportDeps, s: Member) {
       errorCode: entry.errorCode,
       policy,
       personal: !!personal,
+      service: policy ? settings.service : undefined,
       dataFields: policy?.grants.includes("contacts") && settings.includeContacts ? settings.fields : [],
       historyDays: settings.historyDays,
       canWrite: !!access && !!sender && settings.writes,

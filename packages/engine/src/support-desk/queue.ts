@@ -51,6 +51,7 @@ export const filters = z
     ticketState: z.string().max(100).optional(),
     sort: z.enum(["activity", "start", "waiting", "sla", "reply", "priority", "snooze"]).default("activity"),
     ascending: z.boolean().default(false),
+    owner: z.string().min(1).max(256).optional(),
     team: queue.optional(),
     admin: id.optional(),
     tag: z.string().trim().min(1).max(240).optional(),
@@ -129,6 +130,9 @@ export const rowOf = (
     externalId: string;
     version: number;
     unread: boolean;
+    ownerId?: string | null;
+    resolutionDueAt?: Date | null;
+    phase?: string | null;
     slaDueAt: Date | null;
     favorite: boolean;
     key: number | string | boolean | null;
@@ -142,6 +146,9 @@ export const rowOf = (
     version: row.version,
     unread: row.unread,
     favorite: row.favorite,
+    ownerId: row.ownerId,
+    resolutionDueAt: row.resolutionDueAt,
+    phase: row.phase,
     slaDueAt: row.slaDueAt,
     title: d.title,
     state: d.state,
@@ -188,6 +195,12 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
   const tickets = f.view === "tickets";
   const contacts = settings.includeContacts && policy.grants.includes("contacts");
   if (tickets && (!settings.includeTickets || !policy.grants.includes("tickets"))) throw missing();
+  const mine = settings.service
+    ? eq(cases.ownerId, s.userId)
+    : policy.providerAdminId
+      ? eq(cases.assigneeId, policy.providerAdminId)
+      : sql`false`;
+  const vacant = settings.service ? isNull(cases.ownerId) : isNull(cases.assigneeId);
   const selected = f.orderByField
       ? sql<string | number | boolean>`${data}->'attributes'->${f.orderByField}::text`
       : order[f.sort],
@@ -200,6 +213,10 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
   if (tickets) {
     if (f.ticketState) checks.push(eq(cases.state, f.ticketState));
   } else if (f.state !== "all") checks.push(eq(cases.state, f.state));
+  if (f.owner) {
+    if (!settings.service) throw missing();
+    checks.push(eq(cases.ownerId, f.owner));
+  }
   if (f.team) checks.push(eq(cases.queueId, f.team));
   if (f.admin) checks.push(eq(cases.assigneeId, f.admin));
   const date =
@@ -258,7 +275,7 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
   const favorite = favoritesOf(s);
   switch (f.view) {
     case "mine":
-      checks.push(policy.providerAdminId ? eq(cases.assigneeId, policy.providerAdminId) : sql`false`);
+      checks.push(mine);
       break;
     case "created":
       checks.push(openedBy(s));
@@ -267,7 +284,7 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
       checks.push(mentioned(s));
       break;
     case "unassigned":
-      checks.push(isNull(cases.assigneeId));
+      checks.push(vacant);
       break;
     case "favorites":
       checks.push(favorite);
@@ -325,9 +342,9 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
           mentions: count(mentioned(s)),
           created: count(openedBy(s)),
           favorites: count(favorite),
-          unassigned: count(isNull(cases.assigneeId)),
+          unassigned: count(vacant),
           unanswered: count(isNotNull(cases.waitingSince)),
-          ...(policy.providerAdminId ? { mine: count(eq(cases.assigneeId, policy.providerAdminId)) } : {}),
+          ...(settings.service || policy.providerAdminId ? { mine: count(mine) } : {}),
           ...(policy.useSharedSender
             ? { sharedInbox: count(eq(cases.assigneeId, parse(directorySchema, access.installation.directory).me.id)) }
             : {}),
@@ -342,6 +359,9 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
       externalId: cases.externalId,
       version: cases.version,
       unread,
+      ownerId: cases.ownerId,
+      resolutionDueAt: cases.resolutionDueAt,
+      phase: sql<string | null>`${cases.serviceClock}->>'phase'`,
       slaDueAt: cases.slaDueAt,
       favorite: sql<boolean>`${favorite}`,
       key: sql<number | string | boolean | null>`${selected}`,

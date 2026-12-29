@@ -46,8 +46,8 @@ const access = (s: Operator) =>
 const identity = (s: SupportAccount, id: string) =>
   and(eq(c.orgId, s.orgId), eq(c.connectionId, s.connectionId), eq(c.externalId, id));
 type Effects = Array<(deps: NotificationDeps) => Promise<void>>;
-type Alert = { userIds: string[]; reason: "assignment" | "sla"; pubsub?: NotificationDeps["pubsub"] };
-async function sendAlert(tx: Transaction, s: SupportAccount, item: CaseSummary, alert: Alert, effects: Effects) {
+type Alert = { userIds: string[]; reason: "assignment" | "sla" | "resolution"; pubsub?: NotificationDeps["pubsub"] };
+export async function sendAlert(tx: Transaction, s: SupportAccount, item: CaseSummary, alert: Alert, effects: Effects) {
   const { notify } = await import("./notifications");
   const [row] = await tx.select().from(c).where(identity(s, item.externalId));
   if (!row) throw new Error("Missing support projection");
@@ -78,12 +78,17 @@ async function sendAlert(tx: Transaction, s: SupportAccount, item: CaseSummary, 
       kind: "alert",
       groupKey: `support:${alert.reason}:${s.connectionId}:${item.externalId}:${row.version}`,
       source: {
-        label: alert.reason === "sla" ? "Intercom SLA" : "Intercom",
+        label:
+          alert.reason === "resolution"
+            ? "Intercom · Resolution"
+            : alert.reason === "sla"
+              ? "Intercom SLA"
+              : "Intercom",
         supportConnection: s.connectionId,
         supportCase: item.externalId,
         supportVersion: row.version,
       },
-      latest: { reason: alert.reason === "sla" ? "warning" : "info" },
+      latest: { reason: alert.reason !== "assignment" ? "warning" : "info" },
     },
   );
 
@@ -162,7 +167,7 @@ async function save(
       reconcileToken: null,
       reconcileLive: false,
       slaDueAt: active ? (due ?? (sameWait ? old.slaDueAt : null)) : null,
-      slaSentAt: sameWait ? old.slaSentAt : null,
+      slaSentAt: sameWait || old.serviceClock ? old.slaSentAt : null,
     })
     .where(key);
   if (live && changed && options) {
@@ -201,7 +206,10 @@ export async function sweepSupportDeadlines(db: Database, pubsub?: NotificationD
         supportConnectionActive,
         sql`${a.replySlaMinutes}>0`,
         sql`exists(select 1 from ${c} where ${c.orgId}=${a.orgId} and ${c.connectionId}=${a.connectionId}
-and ${c.slaDueAt}<=${now.toISOString()} and ${c.slaSentAt} is null and ${c.reconcileToken} is null)`,
+and ${c.state}='open' and ${c.reconcileToken} is null and
+((${c.slaDueAt}<=${now.toISOString()} and ${c.slaSentAt} is null)
+or (${c.resolutionDueAt}<=${now.toISOString()} and ${c.resolutionSentAt} is null))
+and (${c.ownerId} is not null or (${c.serviceClock} is null and ${c.assigneeId} is not null)))`,
       ),
     )
     .limit(50);
@@ -229,8 +237,11 @@ export async function processSupportDeadlines(
           eq(c.connectionId, s.connectionId),
           eq(c.state, "open"),
           isNull(c.reconcileToken),
-          isNull(c.slaSentAt),
-          lte(c.slaDueAt, now),
+          sql`(${c.ownerId} is not null or (${c.serviceClock} is null and ${c.assigneeId} is not null))`,
+          or(
+            and(isNull(c.slaSentAt), lte(c.slaDueAt, now)),
+            and(isNull(c.resolutionSentAt), lte(c.resolutionDueAt, now)),
+          ),
         ),
       )
       .orderBy(c.slaDueAt, c.externalId)
@@ -238,10 +249,16 @@ export async function processSupportDeadlines(
       .for("update", { skipLocked: true });
     let sent = 0;
     for (const item of due) {
-      if (!item.assigneeId) continue;
-      const userIds = await mapped(tx, s, item.assigneeId);
-      if (userIds.length) sent += await sendAlert(tx, s, item, { reason: "sla", userIds }, effects);
-      await tx.update(c).set({ slaSentAt: now }).where(identity(s, item.externalId));
+      const userIds = item.ownerId ? [item.ownerId] : item.assigneeId ? await mapped(tx, s, item.assigneeId) : [];
+      if (!userIds.length) continue;
+      if (!item.slaSentAt && item.slaDueAt && item.slaDueAt <= now) {
+        sent += await sendAlert(tx, s, item, { reason: "sla", userIds }, effects);
+        await tx.update(c).set({ slaSentAt: now }).where(identity(s, item.externalId));
+      }
+      if (!item.resolutionSentAt && item.resolutionDueAt && item.resolutionDueAt <= now) {
+        sent += await sendAlert(tx, s, item, { reason: "resolution", userIds }, effects);
+        await tx.update(c).set({ resolutionSentAt: now }).where(identity(s, item.externalId));
+      }
     }
     return sent;
   });

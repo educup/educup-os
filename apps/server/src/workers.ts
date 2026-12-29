@@ -831,6 +831,10 @@ export function startWorkers(deps: WorkerDeps) {
       const { supportDesk } = await import("@agenteschat/engine");
       await supportDesk.runSupportSync(support);
     });
+    every("support-routing", 30000, async () => {
+      const { supportDesk } = await import("@agenteschat/engine");
+      await supportDesk.distributeWork(support);
+    });
     every("support-expiry", 3600000, async () => {
       const { supportDesk } = await import("@agenteschat/engine");
       await supportDesk.expireSupport(support);

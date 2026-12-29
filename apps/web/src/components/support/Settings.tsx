@@ -35,6 +35,7 @@ import {
   Values,
 } from "./common";
 import { Interfaces } from "./Interfaces";
+import { ServiceSettings } from "./Service";
 
 type Props = { desk: Desk; select: (id: string) => void; exit: () => void };
 export default function Settings(props: Props) {
@@ -235,13 +236,18 @@ function Manage({ account, desk, select }: { account: Account } & Props) {
                   value={String(setup.retentionDays)}
                   change={(v) => patch({ retentionDays: Number(v) })}
                 />
-                <Line
-                  type="number"
-                  label={l("timer")}
-                  value={String(setup.replySlaMinutes ?? "")}
-                  change={(v) => patch({ replySlaMinutes: v ? Number(v) : null })}
-                />
+                {!settings.service && (
+                  <Line
+                    type="number"
+                    label={l("timer")}
+                    value={String(setup.replySlaMinutes ?? "")}
+                    change={(v) => patch({ replySlaMinutes: v ? Number(v) : null })}
+                  />
+                )}
               </div>
+              {settings.mappings.some((p) => p.deskRole === "supervisor") && (
+                <ServiceSettings value={settings.service} set={(service) => change({ service })} />
+              )}
               <strong>{l("webhook")}</strong>
               <code>{account.admin.webhook}</code>
               <Bar>

@@ -242,3 +242,19 @@ test("the phone blocks unresolved placeholders without changing internal chat", 
   expect(calls.filter((c) => c.path === "review")).toHaveLength(1);
   expect(calls.some((c) => c.path === "execute")).toBe(false);
 });
+
+test("a phone operator sets availability and gets a personal report without a team request", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      f.enableRouting();
+    },
+  });
+  await press("My availability");
+  await press("Save");
+  expect(f.calls.some((v) => v.path === "availability")).toBe(true);
+  await press("Dashboard");
+  expect(on().getByText("My activity")).toBeTruthy();
+  expect(f.calls.some((v) => v.path === "workload" || v.path === "execute")).toBe(false);
+});

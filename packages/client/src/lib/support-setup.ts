@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useApi } from "../api/context";
 import { useAgents, useChannels, useRoles, useTeam } from "../api/queries";
 import { type Desk, deskApi } from "./support-desk";
+import { formatHour } from "./support-service";
 import type {
   Account,
   Catalog,
@@ -222,6 +223,25 @@ export function usePolicyReview(a: Admin, preview: PolicyPreview, l: TextFor, ti
     since: time(preview.since),
     estimated: preview.estimated ?? l("unknown"),
     retention: retentionDays,
+    ...(s.service
+      ? {
+          localService: yes(true),
+          autoRoute: yes(s.service.automatic),
+          firstTarget: s.service.first,
+          nextTarget: s.service.next,
+          resolutionTarget: s.service.resolution,
+          maxConcurrent: s.service.capacity,
+          serviceHours: s.service.hours
+            ? s.service.hours.zone +
+              " · " +
+              s.service.hours.days.join(", ") +
+              " · " +
+              formatHour(s.service.hours.start) +
+              " – " +
+              formatHour(s.service.hours.end)
+            : "24/7",
+        }
+      : {}),
     timer: replySlaMinutes,
     includeContacts: yes(s.includeContacts),
     fields: s.includeContacts ? s.fields.map((k) => l(k)).join(", ") : null,

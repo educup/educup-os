@@ -15,3 +15,9 @@ Build a paged, disposable text index under the same installation, provider kind 
 ## Consequences
 
 A partial projection can take time to fill. A missing right or provider capability leaves the corresponding operation unavailable. Migration 0588 adds search pages with cascading expiry and nullable local service fields. When reverting, use the active version to turn provider writes off and remove new settings before replacing the binary. Leave the additive migration in place.
+
+## Routing and service time
+
+A local owner is a person with current queue access. The Intercom team and sender remain independent. Serialize capacity checks with policy edits per installation. Use existing foreground presence together with explicit availability, optional shifts and absences. Prefer continuity with the same sole contact and queue, then the least open work, then the least recently assigned person. Exclude other provider assignees and cases pending reconciliation, external confirmation or active composition. A handoff invalidates stale action reviews but preserves a pending suggestion for the same inbound message.
+
+Measure newly observed conversations using the team's IANA time zone. A second inbound message cannot extend a pending deadline. Count time toward resolution while an answer is due. Pause for the customer and during snoozes. Store missing history as unknown. Report only confirmed actions by actual local actor and only expose team totals, ratings and response timing to authorized supervisors. The installation can disable automatic assignment while retaining the personal queue and deadlines.
