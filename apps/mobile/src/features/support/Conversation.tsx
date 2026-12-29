@@ -436,6 +436,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
             size="sm"
             icon="sparkle"
             label={l("draftReady")}
+            wrap
             variant="text"
             onPress={() => {
               help.preview();
@@ -481,19 +482,21 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
             />
           </Locked>
         )}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE[4] }}>
           <View style={{ flex: 1 }}>
             <Button size="sm" variant="text" wrap label={l("destination")} onPress={() => choose(true)} />
           </View>
           {help.allowed && mode === "reply" && help.canReply ? (
-            <Button
-              variant="text"
-              size="sm"
-              icon="sparkle"
-              wrap
-              label={l("aiCompose")}
-              onPress={() => setAsking(true)}
-            />
+            <View style={{ maxWidth: "40%" }}>
+              <Button
+                variant="text"
+                size="sm"
+                icon="sparkle"
+                wrap
+                label={l("aiCompose")}
+                onPress={() => setAsking(true)}
+              />
+            </View>
           ) : null}
           <View style={{ flex: 2 }}>
             {gate(mode) ? (

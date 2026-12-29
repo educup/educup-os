@@ -13,6 +13,7 @@ import {
 import { View } from "react-native";
 import { Button, GroupedList, GroupedRow, Sheet, SheetBar, SkeletonList, Text } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
+import { TextArea } from "../shared/TextArea";
 import { Body, Check, Field, Heading, join, Notice, Pick, Stack, useLabels } from "./common";
 
 function Start({ help: h }: { help: Assistance }) {
@@ -66,8 +67,15 @@ function Start({ help: h }: { help: Assistance }) {
         ))}
         <GroupedRow label={l("aiTranslate")} icon="globe" onPress={h.translate} chevron />
       </GroupedList>
-      <Field title={l("aiQuestion")} value={h.question} change={h.write} limit={25000} multi />
-      {!h.question ? <Notice>{l("aiExample")}</Notice> : null}
+      <Heading word="aiQuestion" />
+      <TextArea
+        accessibilityLabel={l("aiQuestion")}
+        placeholder={l("aiExample")}
+        value={h.question}
+        onChangeText={h.write}
+        minHeight={72}
+        limit={{ max: 25000 }}
+      />
       <Check title={l("aiContext")} value={h.context} hint={h.context ? undefined : l("aiOnlyText")} change={h.share} />
       <Button
         label={l("aiAsk")}
@@ -86,17 +94,20 @@ function Write({ help: h }: { help: Assistance }) {
   if (!form || !input) return null;
   const translate = input.question.task === "translate";
   const choices = languageChoices(l, form.action, form.include);
+  const prompt = l(translate ? "aiTranslationText" : form.action === "draft" ? "aiGuideHint" : "aiReplyText");
   return (
     <>
       <Heading word={actionLabel[form.action]} />
-      <Field
-        title={l(translate ? "aiTranslationText" : form.action === "draft" ? "aiGuideHint" : "aiReplyText")}
+      <Text variant="caption" tone="muted">
+        {prompt}
+      </Text>
+      <TextArea
+        accessibilityLabel={prompt}
+        placeholder={form.action === "draft" ? l("aiGuideExample") : undefined}
         value={form.text}
-        change={(text) => h.update({ text })}
-        multi
-        limit={25000}
+        onChangeText={(text) => h.update({ text })}
+        limit={{ max: 25000 }}
       />
-      {form.action === "draft" ? <Notice>{l("aiGuideExample")}</Notice> : null}
       {form.action === "improve" ? (
         <Pick
           title={l("aiHow")}

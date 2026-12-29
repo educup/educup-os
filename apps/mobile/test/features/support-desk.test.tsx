@@ -449,6 +449,36 @@ test("phone AI helps with a reply without sending, and lets the operator undo th
   expect(calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
 });
 
+test("phone AI offers examples in the editable fields and keeps long pasted questions intact", async () => {
+  const calls = await start();
+  await press("Write with AI");
+  const question = on().getByRole("textbox", { name: "Ask a private question" });
+  expect(question.getAttribute("placeholder")).toBe("What have we already tried?");
+  expect(question.hasAttribute("maxlength")).toBe(false);
+  const text = "x".repeat(25001);
+  await type("Ask a private question", text);
+  expect(on().getByDisplayValue(text)).toBeTruthy();
+  expect(on().getByRole("button", { name: "Ask AI" }).getAttribute("aria-disabled")).toBe("true");
+  await type("Ask a private question", "What information is missing?");
+  expect(on().getByRole("button", { name: "Ask AI" }).getAttribute("aria-disabled")).not.toBe("true");
+  await press("Add instructions");
+  const guide = on().getByRole("textbox", { name: "What should the reply cover?" });
+  expect(guide.getAttribute("placeholder")).toContain("ask for the purchase date");
+  expect(on().queryByDisplayValue("What information is missing?")).toBeNull();
+  expect(calls.some((v) => v.path === "assistant")).toBe(false);
+  await press("Include this conversation");
+  await type("What should the reply cover?", "Please ask for the purchase date.");
+  await press("Suggest a reply");
+  expect(calls.filter((v) => v.path === "assistant").map((v) => v.json)).toEqual([
+    {
+      task: "draft",
+      text: "Please ask for the purchase date.",
+      shareContext: false,
+      language: "Keep the language of the supplied text",
+    },
+  ]);
+});
+
 test("phone AI keeps internal notes and private questions out of the public reply", async () => {
   const calls = await start();
   await press("Destination");
