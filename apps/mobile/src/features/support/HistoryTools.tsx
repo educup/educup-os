@@ -123,8 +123,18 @@ export function HistoryTools({ item }: { item: OpenCase }) {
         <>
           <Body>{l("exportInfo")}</Body>
           <Pick title={l("timeZone")} value={zone} values={zones} display={(v) => v} change={select} disabled={busy} />
-          <Button variant="secondary" label="PDF" disabled={busy} onPress={() => void run(() => save("pdf"))} />
-          <Button variant="secondary" label="TXT" disabled={busy} onPress={() => void run(() => save("text"))} />
+          <Button
+            variant="secondary"
+            label={l("savePdf")}
+            disabled={busy}
+            onPress={() => void run(() => save("pdf"))}
+          />
+          <Button
+            variant="secondary"
+            label={l("saveText")}
+            disabled={busy}
+            onPress={() => void run(() => save("text"))}
+          />
           <Notice>{busy ? l("loading") : partial ? l("partialExport") : error}</Notice>
         </>
       ) : null}

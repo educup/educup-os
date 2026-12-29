@@ -456,6 +456,13 @@
   padding: var(--space-1);
   flex: 1;
 }
+/* Keep the glyphs on the first line when a long view name wraps. */
+@supports (top: 1lh) {
+  .sd-queue-title > svg {
+    align-self: flex-start;
+    translate: 0 calc((1lh - 100%) / 2 - var(--cap-mid));
+  }
+}
 .sd-queue-title strong {
   overflow-wrap: anywhere;
 }

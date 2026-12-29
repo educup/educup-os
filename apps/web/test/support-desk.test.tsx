@@ -1102,7 +1102,7 @@ test("a supervisor can pick service time and reconsider without exporting a conv
   await click(dialog.getByRole("combobox", { name: "Time zone" }));
   await click(await screen().findByRole("option", { name: zone }));
   expect(dialog.getByRole("combobox", { name: "Time zone" }).textContent).toContain(zone);
-  expect(dialog.getByRole("button", { name: "PDF" })).toBeTruthy();
-  expect(dialog.getByRole("button", { name: "TXT" })).toBeTruthy();
+  expect(dialog.getByRole("button", { name: "Save PDF" })).toBeTruthy();
+  expect(dialog.getByRole("button", { name: "Save TXT" })).toBeTruthy();
   expect(f.calls.filter((c) => c.path === "export")).toHaveLength(0);
 });

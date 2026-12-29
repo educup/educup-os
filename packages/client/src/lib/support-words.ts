@@ -135,6 +135,8 @@ const words = {
     "Algunos mensajes no están disponibles.",
     "Algumas mensagens estão indisponíveis.",
   ],
+  savePdf: ["Save PDF", "Guardar PDF", "Salvar PDF"],
+  saveText: ["Save TXT", "Guardar TXT", "Salvar TXT"],
   exportInfo: [
     "Public messages only. Attachments are listed by name. The download is logged.",
     "Solo mensajes públicos. Se incluyen los nombres de los adjuntos. La descarga queda registrada.",

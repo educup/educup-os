@@ -134,10 +134,10 @@ export function HistoryTools({ item }: { item: OpenCase }) {
           />
           <Bar>
             <Button disabled={busy} onClick={() => void run(() => download("pdf"))}>
-              PDF
+              {l("savePdf")}
             </Button>
             <Button disabled={busy} onClick={() => void run(() => download("text"))}>
-              TXT
+              {l("saveText")}
             </Button>
           </Bar>
           {busy && <small>{l("loading")}</small>}
