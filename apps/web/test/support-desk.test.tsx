@@ -1277,7 +1277,9 @@ test("instructions without the conversation can supply a reply language without 
   const panel = within(screen().getByRole("region", { name: "Ayuda de IA" }));
   await button("Dar indicaciones", panel);
   await click(panel.getByRole("checkbox", { name: "Incluir esta conversación" }));
-  expect(panel.getByRole("combobox", { name: "Escribir en" }).textContent).toContain("El de mis indicaciones");
+  expect(panel.getByRole("combobox", { name: "Idioma de la respuesta" }).textContent).toContain(
+    "El de mis indicaciones",
+  );
   expect(panel.getByRole("button", { name: "Sugerir una respuesta" }).hasAttribute("disabled")).toBe(true);
   await edit(panel.getByRole("textbox", { name: "¿Qué debe incluir la respuesta?" }), "Agradece la información.");
   await button("Sugerir una respuesta", panel);
@@ -1377,6 +1379,8 @@ test("a slow answer can be cancelled, retried on error and never overwrites a ne
   );
   await button("Write with AI");
   await button("Suggest a reply");
+  const waiting = within(screen().getByRole("region", { name: "AI help" }));
+  expect(waiting.getByRole("status").getAttribute("aria-label")).toBe("Preparing a suggestion");
   await button("Cancel");
   fake.assistant(async () => {
     throw Error("private failure detail");
@@ -1394,6 +1398,23 @@ test("a slow answer can be cancelled, retried on error and never overwrites a ne
   expect(screen().queryByRole("button", { name: "Undo" })).toBeNull();
   expect(fake.calls.filter((v) => v.path === "assistant").length).toBe(3);
   expect(fake.calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
+});
+
+test("a reply edited after opening the writing form is compared with the original, even before the AI starts", async () => {
+  const { fake } = await start(target);
+  const draft = (await screen().findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;
+  fake.assistant(async () => "Rewritten first version.");
+  await edit(draft, "First version.");
+  await button("Write with AI");
+  const panel = within(screen().getByRole("region", { name: "AI help" }));
+  await button("Improve my draft", panel);
+  await edit(draft, "I checked again.");
+  await button("Improve writing", panel);
+  expect(await panel.findByText(/You edited your reply/)).toBeTruthy();
+  expect(draft.value).toBe("I checked again.");
+  await button("Replace the reply draft", panel);
+  await button("Undo");
+  expect(draft.value).toBe("I checked again.");
 });
 
 test("typing while AI prepares a suggestion keeps focus and undo restores the most recent draft", async () => {

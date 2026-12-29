@@ -36,27 +36,20 @@ function Start({ help: h }: { help: Assistance }) {
                 chevron
               />
             ) : null}
+            {h.canReply ? <GroupedRow label={l("aiDraft")} icon="reply" onPress={() => void h.quick("draft")} /> : null}
+            {h.canReply && draft.trim() ? (
+              <GroupedRow label={l("aiImprove")} icon="sparkle" chevron onPress={() => h.open("improve", draft)} />
+            ) : null}
+            {h.canReply && draft.trim() ? (
+              <GroupedRow
+                label={l("aiTranslateReply")}
+                icon="globe"
+                chevron
+                onPress={() => h.open("translateReply", draft)}
+              />
+            ) : null}
             {h.canReply ? (
-              <>
-                <GroupedRow label={l("aiDraft")} icon="reply" onPress={() => void h.quick("draft")} />
-                {draft.trim() ? (
-                  <>
-                    <GroupedRow
-                      label={l("aiImprove")}
-                      icon="sparkle"
-                      chevron
-                      onPress={() => h.open("improve", draft)}
-                    />
-                    <GroupedRow
-                      label={l("aiTranslateReply")}
-                      icon="globe"
-                      chevron
-                      onPress={() => h.open("translateReply", draft)}
-                    />
-                  </>
-                ) : null}
-                <GroupedRow label={l("aiGuide")} icon="note" chevron onPress={() => h.open("draft", "")} />
-              </>
+              <GroupedRow label={l("aiGuide")} icon="note" chevron onPress={() => h.open("draft", "")} />
             ) : null}
           </GroupedList>
         </>

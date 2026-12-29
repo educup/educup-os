@@ -3243,7 +3243,8 @@ export const ptBR = {
     notes: "Notas da versão",
     highlights: {
       apps: "Confira a prévia e o custo do app e acompanhe a publicação interna.",
-      support: "Use a IA no Suporte para entender um caso, traduzir uma mensagem ou melhorar um rascunho antes de enviar.",
+      support:
+        "Use a IA no Suporte para entender um caso, traduzir uma mensagem ou melhorar um rascunho antes de enviar.",
       navigation:
         "Suporte e Apps ficam ao lado da Caixa de entrada. Você pode mover ou ocultar os dois na barra lateral.",
       serverVersion: "Versão do servidor",

@@ -10,9 +10,8 @@ import {
   resultLabel,
   rewrites,
 } from "@agenteschat/client/lib/support-assistance";
-import { Button, Disclosure, Field, Icon, Textarea } from "@agenteschat/ui";
+import { Button, Disclosure, Field, Icon, Skeleton, SkeletonGroup, Textarea } from "@agenteschat/ui";
 import { useLayoutEffect, useRef } from "react";
-import { LoadingLine } from "@/components/Loading";
 import { Bar, Check, Choice, Line, Stack, useLabels } from "./common";
 
 function Start({ help: h }: { help: Assistance }) {
@@ -31,9 +30,11 @@ function Start({ help: h }: { help: Assistance }) {
         <div className="sd-ai-block">
           <h3>{l("aiWrite")}</h3>
           {h.prepared ? (
-            <Button block wrap variant="well" icon="sparkle" onClick={h.preview}>
-              {l("draftReady")}
-              <small>{time(h.prepared.at)}</small>
+            <Button className="sd-ai-choice" block wrap variant="well" icon="sparkle" onClick={h.preview}>
+              <span className="sd-ai-ready">
+                <span>{l("draftReady")}</span>
+                <small>{time(h.prepared.at)}</small>
+              </span>
             </Button>
           ) : null}
           {h.canReply && (
@@ -298,13 +299,13 @@ export function Assistant({ help: h, apply, refresh }: { help: Assistance; apply
         </Stack>
       ) : h.pending ? (
         <Stack>
-          <div role="status" className="sd-ai-block">
+          <SkeletonGroup className="sd-ai-block" label={l(pendingLabel[h.pending.question.task])}>
             <h3>{l(actionLabel[h.pending.action])}</h3>
             <small>{l(pendingLabel[h.pending.question.task])}</small>
-            <LoadingLine width="94%" />
-            <LoadingLine width="79%" />
-            <LoadingLine width="42%" />
-          </div>
+            <Skeleton width="94%" />
+            <Skeleton width="79%" />
+            <Skeleton width="42%" />
+          </SkeletonGroup>
           <Button size="sm" onClick={h.stop}>
             {l("cancel")}
           </Button>

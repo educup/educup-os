@@ -365,6 +365,51 @@ test("mobile filters validate calendar dates locally and apply one queue request
   });
 });
 
+test("a case opened on a phone without AI permission keeps the reply available and every AI entry hidden", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      const policy = f.account.policy;
+      if (!policy) throw Error("Missing policy");
+      policy.grants = policy.grants.filter((g) => g !== "assist");
+      f.work.suggestion = { name: "Guide", text: "Suggested answer", at: new Date().toISOString() };
+    },
+  });
+  await type("Reply", "Manual reply");
+  expect(pressable("Review · Reply")).toBeTruthy();
+  for (const name of ["AI help", "Write with AI", "Review AI draft", "Translate"]) {
+    expect(pressable(name)).toBeFalsy();
+  }
+  expect(f.calls.some((c) => c.path === "assistant")).toBe(false);
+});
+
+test("after a phone AI error the operator can retry the same task without losing the reply or sending it", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      f.assistant(async () => {
+        throw Error("Private failure detail");
+      });
+    },
+  });
+  await type("Reply", "Work in progress");
+  await press("Write with AI");
+  await press("Suggest a reply");
+  expect(on().getByText(/Your draft is safe/)).toBeTruthy();
+  expect(on().queryByText(/Private failure detail/)).toBeNull();
+  f.assistant(async () => "A second attempt");
+  await press("Try again");
+  expect(on().getByText("A second attempt")).toBeTruthy();
+  await press("Close");
+  expect(on().getByDisplayValue("Work in progress")).toBeTruthy();
+  const questions = f.calls.filter((c) => c.path === "assistant").map((c) => c.json);
+  expect(questions).toHaveLength(2);
+  expect(questions[1]).toEqual(questions[0]);
+  expect(f.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
+});
+
 test("phone users can choose a tone before spending the first request on a reply", async () => {
   const calls = await start();
   await type("Reply", "Look in your email.");

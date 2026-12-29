@@ -92,6 +92,7 @@ export const pendingLabel = {
 type Form = {
   action: Editable;
   text: string;
+  originalReply?: string;
   language: string;
   custom: string;
   include: boolean;
@@ -121,7 +122,8 @@ export function useAssistance(item: OpenCase, composer: Composer, outdated: bool
   const [result, show] = useState<Result>();
   const [previous, remember] = useState<Result>();
   const [form, edit] = useState<Form>();
-  const update = (patch: Partial<Omit<Form, "action">>) => edit((before) => before && { ...before, ...patch });
+  const update = (patch: Partial<Omit<Form, "action" | "originalReply">>) =>
+    edit((before) => before && { ...before, ...patch });
   const input =
     form &&
     assistanceRequest(
@@ -187,7 +189,15 @@ export function useAssistance(item: OpenCase, composer: Composer, outdated: bool
   const open = useCallback(
     (action: Editable, text: string) => {
       home();
-      edit({ action, text, language: replyLanguage(locale, action), custom: "", include: action === "draft" });
+      edit({
+        action,
+        text,
+        // The operator can still change the reply while editing a copy in the side panel.
+        originalReply: action === "improve" || action === "translateReply" ? text : undefined,
+        language: replyLanguage(locale, action),
+        custom: "",
+        include: action === "draft",
+      });
     },
     [home, locale],
   );
@@ -212,7 +222,7 @@ export function useAssistance(item: OpenCase, composer: Composer, outdated: bool
         text: response.text,
         clipped: response.clipped,
         originalReply: forCustomer(request.action)
-          ? (result?.originalReply ?? previous?.originalReply ?? reply.text)
+          ? (result?.originalReply ?? previous?.originalReply ?? form?.originalReply ?? reply.text)
           : undefined,
       });
     } catch (error) {
