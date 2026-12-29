@@ -1,16 +1,15 @@
 import { useTeam } from "@agenteschat/client";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
-import { type OpenCase, type Queue, useCase, useCaseRead, useReview } from "@agenteschat/client/lib/support-desk";
-import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
 import {
-  type Lookup,
-  modes,
-  type Part,
-  type Resource,
-  type Target,
-  type Task,
-  tasks,
-} from "@agenteschat/client/lib/support-types";
+  type OpenCase,
+  type Queue,
+  unresolvedFields,
+  useCase,
+  useLibrary,
+  useReview,
+} from "@agenteschat/client/lib/support-desk";
+import { useSupportAnswer } from "@agenteschat/client/lib/support-panels";
+import { modes, type Part, type Target, type Task, tasks } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Fragment, memo, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -139,7 +138,9 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const gate = item.permitted;
   const availableTabs = tabs.filter((v) => v !== "assistant" || (account.assistant && gate("assist")));
   const favorite = !!item.latest?.own.some((a) => a.kind === "favorite");
+  const unresolved = mode !== "chat" && unresolvedFields(draft.text);
   const canSend =
+    !unresolved &&
     !!d &&
     !outdated &&
     gate(mode) &&
@@ -353,6 +354,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
                 mode !== "chat" && account.sender,
               )}
             </Text>
+            {unresolved ? <Notice>{l("unresolvedFields")}</Notice> : null}
             <LabeledInput
               compact
               label={l(mode)}
@@ -582,7 +584,7 @@ function Library({
   const { l, message, label } = useLabels();
   const [text, type] = useState(""),
     [query, search] = useState("");
-  const data = useCaseRead<Lookup<Resource[]>>(item, "resources", { source, query });
+  const { data, state, items } = useLibrary(item, source, query);
   return (
     <Stack>
       <Field title={l("search")} value={text} change={type} />
@@ -592,13 +594,13 @@ function Library({
         <Notice>{message(data.error)}</Notice>
       ) : !data.data ? (
         <SkeletonList />
-      ) : data.data.state !== "ready" ? (
-        <Notice>{label(data.data.state)}</Notice>
+      ) : state && state !== "ready" ? (
+        <Notice>{label(state)}</Notice>
       ) : (
-        data.data.value.map((v) => (
+        items.map((v) => (
           <Fragment key={v.id}>
             <Body>{v.name}</Body>
-            <Notice>{v.description}</Notice>
+            <Notice>{v.body || v.description}</Notice>
             {v.url ? <External url={v.url} /> : null}
             {v.body || v.url ? (
               <Button variant="secondary" label={l("preview")} onPress={() => offer(v.body || v.url || "")} />
@@ -606,6 +608,10 @@ function Library({
           </Fragment>
         ))
       )}
+      {state === "ready" && !items.length ? <Notice>{l("noResults")}</Notice> : null}
+      {data.hasNextPage ? (
+        <Button label={l("more")} loading={data.isFetchingNextPage} onPress={() => void data.fetchNextPage()} />
+      ) : null}
     </Stack>
   );
 }

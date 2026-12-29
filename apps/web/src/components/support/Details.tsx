@@ -12,6 +12,7 @@ import {
 } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Avatar, Button, Disclosure, Select } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -205,6 +206,9 @@ export function CaseDetails(props: Props) {
                         snoozeTime: d.snooze ? time(d.snooze) : undefined,
                         waitTime: d.waiting ? time(d.waiting) : undefined,
                         channel: d.channel === "chat" ? l("messenger") : show(d.channel),
+                        originChannel:
+                          d.originChannel && d.originChannel !== d.channel ? show(d.originChannel) : undefined,
+                        rating: d.rating,
                         ai: d.aiOutcome,
                       }}
                     />
@@ -386,7 +390,7 @@ function References({ item, escalate }: { item: OpenCase; escalate: () => void }
         </div>
       ))}
       {!data?.links.length && <small>{l("empty")}</small>}
-      {item.queue.account.policy?.grants.includes("share") && (
+      {hasRight(item.queue.account.policy, "escalateCase") && item.queue.account.policy?.grants.includes("share") && (
         <Button size="sm" onClick={escalate}>
           {l("escalate")}
         </Button>

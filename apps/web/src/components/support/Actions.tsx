@@ -9,9 +9,10 @@ import {
   operation,
   refs,
 } from "@agenteschat/client/lib/support-actions";
-import { type OpenCase, type ReviewControl, useCaseRead } from "@agenteschat/client/lib/support-desk";
+import { type OpenCase, type ReviewControl, useCaseRead, useLibrary } from "@agenteschat/client/lib/support-desk";
 import type { Details, Escalation, Links, Lookup, Resource, ResourceKind } from "@agenteschat/client/lib/support-types";
 import { Button } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { useNow } from "@/hooks/useNow";
 import {
@@ -56,10 +57,11 @@ export function Library({
   close: () => void;
   insert: (value: string) => void;
 }) {
-  const { l } = useLabels();
+  const { l, show, message } = useLabels();
   const [text, write] = useState("");
   const [query, search] = useState("");
-  const { error, items } = useResources(item, source, query);
+  const { data, items, state } = useLibrary(item, source, query);
+  const error = data.isError ? message(data.error) : !state ? l("loading") : state !== "ready" ? show(state) : "";
   return (
     <Modal title={l(source)} close={close}>
       <Line label={l("search")} value={text} change={write} type="search" />
@@ -80,6 +82,11 @@ export function Library({
           </Button>
         </div>
       ))}
+      {data.hasNextPage && (
+        <Button loading={data.isFetchingNextPage} onClick={() => void data.fetchNextPage()}>
+          {l("more")}
+        </Button>
+      )}
     </Modal>
   );
 }
@@ -134,7 +141,9 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
       }
     >
       <Bar>
-        {account.policy?.grants.includes("share") && <Button onClick={link}>{l("escalate")}</Button>}
+        {hasRight(account.policy, "escalateCase") && account.policy?.grants.includes("share") && (
+          <Button onClick={link}>{l("escalate")}</Button>
+        )}
         <Button onClick={article}>{l("articles")}</Button>
         <External url={data.url}>{l("openExternal")}</External>
       </Bar>

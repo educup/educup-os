@@ -1,5 +1,6 @@
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "@agenteschat/db";
 import { z } from "zod";
+import { expandMacro, macroPage } from "./macros";
 import { caseParts, contact, conversationPage, itemPath, type Subject, subject } from "./normalize";
 import { operationHistory } from "./operations";
 import {
@@ -127,6 +128,8 @@ export async function readDetail(deps: SupportDeps, s: Target, page: number, sig
           state: result.state,
           priority: result.priority,
           channel: result.channel,
+          originChannel: result.originChannel,
+          rating: result.rating,
           updated: result.updated,
           created: result.created,
           waiting: result.waiting,
@@ -212,6 +215,7 @@ export async function resources(
   source: "articles" | "macros" | "tags" | "types",
   query: string,
   signal?: AbortSignal,
+  after = "",
 ) {
   const access = await authorizeCase(
     deps.db,
@@ -223,7 +227,32 @@ export async function resources(
   const dir = parse((await import("./provider")).directorySchema, entry.directory);
   const admin = dir.admins.find((a) => a.id === policy.providerAdminId);
   const teams = admin?.team_ids ?? [];
+  let next: string | null = null;
   const output = await optional(async () => {
+    if (source === "macros") {
+      const page = await macroPage(api, teams, query, parse(z.string().max(4096), after), signal);
+      next = page.next;
+      if (!page.items.some((v) => v.body.includes("{{"))) return page.items;
+      const { result: item } = await activeSubject(deps, s, 1, signal);
+      const id = item.contacts.length === 1 ? item.contacts[0] : null;
+      const sender = policy.useSharedSender ? dir.me : admin;
+      let customer: ReturnType<typeof contact> | undefined;
+      if (
+        id &&
+        access.settings.includeContacts &&
+        policy.grants.includes("contacts") &&
+        page.items.some((v) => /\{\{\s*user\./.test(v.body))
+      ) {
+        const details = await optional(async () =>
+          contact(await api("/contacts/" + targetId(id), { signal }), access.settings),
+        );
+        if (details.state === "ready" && details.value.externalId === id) customer = details.value;
+      }
+      return page.items.map((v) => ({
+        ...v,
+        body: expandMacro(v.body, { item, customer, sender: sender?.name ?? undefined }),
+      }));
+    }
     const address =
       source === "articles"
         ? "/articles/search?phrase=" + encodeURIComponent(query.slice(0, 180))
@@ -235,25 +264,6 @@ export async function resources(
     return values.slice(0, 150).flatMap((v): Record<string, unknown>[] => {
       const id = keyOf(v.id);
       if (!id) return [];
-      if (source === "macros") {
-        if (
-          v.visible_to !== "everyone" &&
-          !(
-            v.visible_to === "specific_teams" &&
-            Array.isArray(v.visible_to_team_ids) &&
-            v.visible_to_team_ids.some((x) => teams.includes(String(x)))
-          )
-        )
-          return [];
-        return [
-          {
-            id,
-            name: word(v.name),
-            body: word(v.body_text, 20000),
-            available: Array.isArray(v.available_on) ? v.available_on.filter((x) => typeof x === "string") : [],
-          },
-        ];
-      }
       if (source === "articles")
         return v.state === "published"
           ? [{ id, name: word(v.title), description: word(v.description), url: publicUrl(v.url) }]
@@ -281,5 +291,5 @@ export async function resources(
     });
   });
   if ((await authorizeCase(deps.db, s)).installation.revision !== entry.revision) throw missing();
-  return output;
+  return { ...output, next };
 }

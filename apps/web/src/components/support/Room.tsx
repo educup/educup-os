@@ -1,6 +1,6 @@
 import { useTeam } from "@agenteschat/client";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
-import { type OpenCase, type Queue, useCase, useReview } from "@agenteschat/client/lib/support-desk";
+import { type OpenCase, type Queue, unresolvedFields, useCase, useReview } from "@agenteschat/client/lib/support-desk";
 import {
   type FileToSend,
   type Mode,
@@ -25,6 +25,7 @@ import {
   Textarea,
   useDelayed,
 } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
 import {
   memo,
   type ReactNode,
@@ -360,7 +361,9 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const customer =
     listed?.customer || item.parts.find((p) => !p.redacted && (p.role === "user" || p.role === "lead"))?.author;
   const friendlyName = account.admins.find((a) => a.id === d?.admin)?.name ?? l("unassigned");
+  const unresolved = mode !== "chat" && unresolvedFields(draft.text);
   const canSend =
+    !unresolved &&
     !!d &&
     !failed &&
     !newer &&
@@ -395,7 +398,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               <MenuItem icon="sliders" onSelect={() => display("actions")}>
                 {l("actions")}
               </MenuItem>
-              {account.policy?.grants.includes("share") && (
+              {hasRight(account.policy, "escalateCase") && account.policy?.grants.includes("share") && (
                 <MenuItem icon="link" onSelect={() => display("links")}>
                   {l("escalate")}
                 </MenuItem>
@@ -650,6 +653,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           )}
           {permitted(mode) && (
             <>
+              {unresolved && <span className="sd-warning">{l("unresolvedFields")}</span>}
               <Textarea
                 ref={entry}
                 aria-label={l(mode)}

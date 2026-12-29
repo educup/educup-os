@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "@agenteschat/db";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { z } from "zod";
 import { getArtifact } from "../artifacts";
 import { recordAudit } from "../audit";
@@ -87,6 +88,7 @@ async function reference(deps: SupportDeps, s: Target, type: Ref, id: string) {
 }
 async function destination(deps: SupportDeps, s: Target, intent: Intent) {
   const actual = await authorizeCase(deps.db, s, "share");
+  if (!hasRight(actual.policy, "escalateCase")) throw missing();
   const { orgId, userId } = s;
   if (intent.kind === "associate") return reference(deps, s, intent.type, intent.id);
   if (intent.kind === "task") return { type: "task" as const, name: "personal", id: userId };
@@ -123,7 +125,7 @@ export async function workLinks(deps: SupportDeps, s: Target) {
     if (target) visible.push(target);
   }
   const destinations = [];
-  if (policy.grants.includes("share")) {
+  if (policy.grants.includes("share") && hasRight(policy, "escalateCase")) {
     for (const id of settings.escalationChannels) {
       const found = await requireChannelAccess(deps.db, s.userId, s.orgId, id, { fresh: true }).catch(() => null);
       if (!found || found.channel.kind !== "channel" || found.channel.archivedAt) continue;

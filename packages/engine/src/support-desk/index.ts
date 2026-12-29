@@ -30,5 +30,5 @@ export {
   type Target,
 } from "./policy";
 export { ProviderError } from "./provider";
-export { currentCase, markRead, searchQueue, workload } from "./queue";
+export { currentCase, facets, markRead, searchQueue, workload } from "./queue";
 export { acceptIntercom, expireSupport, health, recover, runSupportSync } from "./sync";

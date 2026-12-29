@@ -2,6 +2,7 @@ import { newClientId } from "@agenteschat/client";
 import type { Queue } from "@agenteschat/client/lib/support-desk";
 import type { Filters, Preference, Sidebar } from "@agenteschat/client/lib/support-types";
 import { Button, Disclosure, Icon, Menu, MenuItem } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { Alert, Bar, Check, Line, Modal, OrderRow, useAction, useLabels } from "./common";
 import { ShortcutSettings } from "./ShortcutSettings";
@@ -52,7 +53,9 @@ function ViewEditor({
       <Line label={l("name")} value={name} change={rename} limit={180} />
       {value && <Check title={l("applyView")} checked={replace} change={useCurrent} />}
       <Check title={l("favorite")} checked={favorite} change={fav} />
-      {q.account.policy?.grants.includes("share") && <Check title={l("sharedView")} checked={shared} change={share} />}
+      {hasRight(q.account.policy, "publishView") && q.account.policy?.grants.includes("share") && (
+        <Check title={l("sharedView")} checked={shared} change={share} />
+      )}
       {shared && (
         <span className="sd-warning">
           {l("sharedView")} ·{" "}
@@ -259,10 +262,12 @@ export function Navigation({
             <span>{l("find")}</span>
           </Button>
           {ordered(inboxes, sidebar, q).filter(visible).map(view)}
-          <Button variant="bare" className="sd-nav-link" onClick={report}>
-            <Icon name="chart" size={16} />
-            <span>{l("dashboard")}</span>
-          </Button>
+          {hasRight(q.account.policy, "teamReports") && (
+            <Button variant="bare" className="sd-nav-link" onClick={report}>
+              <Icon name="chart" size={16} />
+              <span>{l("dashboard")}</span>
+            </Button>
+          )}
         </div>
         {ordered(groups, sidebar, q).filter(visible).map(section)}
         {sidebar.folders.map((folder) => {

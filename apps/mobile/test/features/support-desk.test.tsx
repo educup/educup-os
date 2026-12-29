@@ -231,3 +231,14 @@ test("a phone opens the history immediately and lets the operator type only afte
   expect(pressable("Review · Reply")).toBeTruthy();
   expect(f.calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
 });
+
+test("the phone blocks unresolved placeholders without changing internal chat", async () => {
+  const calls = await start();
+  await type("Reply", "Hello {{user.first_name}}");
+  expect(on().getByText("Replace the remaining template fields")).toBeTruthy();
+  await type("Reply", "Hello there");
+  expect(on().queryByText("Replace the remaining template fields")).toBeNull();
+  await press("Review · Reply");
+  expect(calls.filter((c) => c.path === "review")).toHaveLength(1);
+  expect(calls.some((c) => c.path === "execute")).toBe(false);
+});

@@ -31,6 +31,7 @@ export function part(row: Record<string, unknown>, root = false) {
     role,
     ai: agentAnswer || role === "bot",
     ...(agentAnswer && role === "bot" ? { agentAnswer: true } : {}),
+    delivery: redacted ? "" : word(object(row.receipts).overall_state, 40),
     body: redacted ? "" : rendered(row.body),
     attachments: redacted
       ? []
@@ -98,7 +99,10 @@ export function subject(kind: Exclude<Kind, "contact">, value: unknown) {
     (source.redacted === true ? "" : word(source.subject, 512)) ||
     initial?.author ||
     externalId;
-  const channel = channelOf(r.channel) || word(source.type);
+  const channels = object(r.channel);
+  const originChannel = channelOf(channels.initial) || word(source.type);
+  const channel = channelOf(channels.current) || channelOf(r.channel) || originChannel;
+  const rating = elapsed(object(r.conversation_rating).rating);
   const record = {
     kind,
     externalId,
@@ -112,6 +116,10 @@ export function subject(kind: Exclude<Kind, "contact">, value: unknown) {
     waiting: epoch(r.waiting_since),
     snooze: epoch(r.snoozed_until),
     channel,
+    originChannel,
+    rating: rating && rating <= 5 ? rating : null,
+    firstAdmin: epoch(stats.first_admin_reply_at),
+    lastClose: epoch(stats.last_close_at),
     priority: word(r.priority) || null,
     attributes: attrs,
     tags,
@@ -191,16 +199,17 @@ export function searchText(v: Subject | Contact) {
     v.externalId,
     v.title,
     v.channel,
-    v.initial?.body,
+    v.originChannel,
     ...v.tags.map((t) => t.name),
     v.ticket?.number,
     v.ticket?.type,
     v.ticket?.category,
     v.ticket?.state,
+    ...Object.values(v.attributes),
   ]
     .filter(Boolean)
     .join(" ")
-    .slice(0, 9000)
+    .slice(0, 256000)
     .toLowerCase();
 }
 export const caseId = (s: Pick<Subject, "externalId" | "kind">) =>

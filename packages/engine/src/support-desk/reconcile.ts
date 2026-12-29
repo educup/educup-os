@@ -28,7 +28,11 @@ export async function scheduleChecks(tx: Transaction, s: Installation, now: Date
       and(
         scoped(records, s),
         eq(records.deleted, false),
-        or(isNull(records.inspectAt), lte(records.inspectAt, now)),
+        or(
+          isNull(records.inspectAt),
+          lte(records.inspectAt, now),
+          and(isNull(records.searchPage), sql`${records.kind} <> 'contact'`),
+        ),
         or(
           eq(records.kind, "conversation"),
           settings.includeTickets ? eq(records.kind, "ticket") : undefined,
@@ -37,7 +41,11 @@ export async function scheduleChecks(tx: Transaction, s: Installation, now: Date
         pending(sql`${records.kind}`, sql`${records.externalId}`),
       ),
     )
-    .orderBy(asc(records.inspectAt), asc(records.receivedAt))
+    .orderBy(
+      sql`(${records.searchPage} is null or ${records.searchPage} > 0) desc`,
+      asc(records.inspectAt),
+      asc(records.receivedAt),
+    )
     .limit(4);
   const accessible = new Set(settings.mappings.filter((m) => m.grants.includes("contacts")).flatMap((m) => m.queueIds));
   const contacts =

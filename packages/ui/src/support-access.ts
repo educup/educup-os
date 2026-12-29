@@ -1,0 +1,86 @@
+/** The client can hide unavailable controls. The engine independently applies
+ * these decisions to the current installation on both review and execution. */
+export const operatorRights = [
+  "tagCases",
+  "setPriority",
+  "changeDetails",
+  "changeContact",
+  "startConversation",
+  "participants",
+  "copies",
+  "createTicket",
+  "convertTicket",
+  "linkTicket",
+  "editTicket",
+  "ticketReply",
+  "ticketNote",
+  "changeTicketType",
+  "publishView",
+  "escalateCase",
+  "olderHistory",
+] as const;
+export const supervisorRights = ["bulkEdit", "mergeCases", "downloadCases", "teamReports", "manageMacros"] as const;
+export const deskRights = [...operatorRights, ...supervisorRights] as const;
+export type DeskRight = (typeof deskRights)[number];
+export type SupportProfile = { deskRole?: "operator" | "supervisor"; rights?: readonly DeskRight[] };
+
+const additions = new Set<DeskRight>([
+  "mergeCases",
+  "downloadCases",
+  "manageMacros",
+  "participants",
+  "copies",
+  "setPriority",
+  "changeTicketType",
+  "olderHistory",
+]);
+const supervised = new Set<DeskRight>(supervisorRights);
+
+export function hasRight(policy: SupportProfile | undefined, right: DeskRight) {
+  if (!policy) return false;
+  // An existing installation can keep its previous behavior. New capabilities
+  // always require explicit enrollment. A role alone never enables a write.
+  if (!policy.deskRole) return !additions.has(right);
+  if (supervised.has(right) && policy.deskRole !== "supervisor") return false;
+  return !!policy.rights?.includes(right);
+}
+
+export function mayOperate(policy: SupportProfile | undefined, action: string, ticket: boolean) {
+  switch (action) {
+    case "tag":
+      return hasRight(policy, "tagCases");
+    case "priority":
+      return hasRight(policy, "setPriority");
+    case "attributes":
+      return hasRight(policy, "changeDetails");
+    case "contact":
+      return hasRight(policy, "changeContact");
+    case "outbound":
+      return hasRight(policy, "startConversation");
+    case "participant":
+      return hasRight(policy, "participants");
+    case "merge":
+      return hasRight(policy, "mergeCases");
+    case "create":
+      return hasRight(policy, "createTicket");
+    case "convert":
+      return hasRight(policy, "convertTicket");
+    case "link":
+      return hasRight(policy, "linkTicket");
+    case "ticket":
+      return hasRight(policy, "editTicket");
+    case "changeType":
+      return hasRight(policy, "changeTicketType");
+    case "reply":
+      return !ticket || hasRight(policy, "ticketReply");
+    case "note":
+      return !ticket || hasRight(policy, "ticketNote");
+    case "assign":
+    case "snooze":
+    case "open":
+    case "close":
+      return !ticket;
+    default:
+      return false;
+  }
+}

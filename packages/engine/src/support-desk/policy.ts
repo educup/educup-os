@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, type Executor, eq, gt, schema, sql } from "@agenteschat/db";
+import { deskRights } from "@agenteschat/ui/support-access";
 import { z } from "zod";
 import type { ConnectorDeps } from "../connectors/connections";
 import type { McpConnect } from "../connectors/mcp";
@@ -64,6 +65,8 @@ export const mapping = z
     queueIds: z.array(queue).max(500),
     grants: z.array(grant).max(24),
     roleIds: z.array(z.string().min(1).max(128)).max(100).default([]),
+    deskRole: z.enum(["operator", "supervisor"]).optional(),
+    rights: z.array(z.enum(deskRights)).max(deskRights.length).optional(),
     panelActions: z.boolean().optional(),
     useSharedSender: z.boolean().default(false),
   })
@@ -107,6 +110,7 @@ export const scoped = (
     | typeof schema.supportPanels
     | typeof work
     | typeof records
+    | typeof schema.supportSearchPages
     | typeof links
     | typeof operations
     | typeof credentials
@@ -121,6 +125,21 @@ export async function supportMember(db: Executor, s: Member, manage = false) {
   if (workRefusal(m.standing)) throw new ForbiddenError();
   return m;
 }
+export function managesDesk(entry: Installation, userId: string, roles: readonly string[]) {
+  const { mappings } = parse(settingsSchema, entry.settings);
+  if (!mappings.some((m) => m.deskRole)) return true;
+  const policy = mappings.find((m) => m.userId === userId);
+  return (
+    policy?.deskRole === "supervisor" && (!policy.roleIds.length || policy.roleIds.some((id) => roles.includes(id)))
+  );
+}
+export async function requireDeskManager(db: Executor, s: Actor, lock = false) {
+  const membership = await supportMember(db, s, true);
+  const entry = await installation(db, s, lock);
+  if (!managesDesk(entry, s.userId, membership.roleIds)) throw new ForbiddenError();
+  return entry;
+}
+
 export async function installation(db: Executor, s: SupportAccount, locked = false) {
   const q = db.select().from(installs).where(scoped(installs, s));
   const [entry] = await (locked ? q.for("update") : q);

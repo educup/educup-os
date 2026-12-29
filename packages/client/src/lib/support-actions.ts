@@ -1,3 +1,4 @@
+import { mayOperate } from "@agenteschat/ui/support-access";
 import type { Account, Action, Details, Fields, Grant, Resource } from "./support-types";
 
 export const actions = [
@@ -32,6 +33,7 @@ export function allowedActions(account: Account, details: Details) {
     (kind) =>
       account.canWrite &&
       (!account.conversationActionsOnly || (!ticket && (kind === "assign" || kind === "snooze"))) &&
+      mayOperate(account.policy, kind, ticket) &&
       account.policy?.grants.includes(grant[kind]) &&
       (kind === "tag" || kind === "contact" || ticket === (kind === "ticket")) &&
       (!(kind === "contact" || kind === "outbound") || details.contacts.length > 0) &&

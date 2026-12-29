@@ -132,6 +132,9 @@ export function supportDeskRoutes(deps: AppDeps) {
     ),
   );
   app.post("/:connectionId/queue", async (c) => c.json(await desk.searchQueue(api, actor(c), await input(c))));
+  app.get("/:connectionId/facets", async (c) =>
+    c.json(await desk.facets(api, actor(c), c.req.query("kind") === "ticket")),
+  );
   app.get("/:connectionId/workload", async (c) => c.json(await desk.workload(api, actor(c))));
   app.get("/:connectionId/preferences", async (c) => c.json(await desk.preferenceList(api, actor(c))));
   app.post("/:connectionId/preferences", async (c) => c.json(await desk.savePreference(api, actor(c), await input(c))));
@@ -154,6 +157,7 @@ export function supportDeskRoutes(deps: AppDeps) {
         desk.parse(z.enum(["articles", "macros", "tags", "types"]), c.req.query("source")),
         c.req.query("query") ?? "",
         c.req.raw.signal,
+        c.req.query("after"),
       ),
     ),
   );

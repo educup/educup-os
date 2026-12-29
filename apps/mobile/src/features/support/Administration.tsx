@@ -7,6 +7,7 @@ import {
   useSupportDirectory,
 } from "@agenteschat/client/lib/support-setup";
 import { type Account, dataFields, grants, type Region } from "@agenteschat/client/lib/support-types";
+import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { Button, GroupedList, GroupedRow } from "@/ui";
 import {
@@ -308,10 +309,32 @@ function Access({ a }: { a: Admin }) {
               />
             ))}
           </GroupedList>
+          <Pick
+            title={l("deskRole")}
+            values={["operator", "supervisor"] as const}
+            value={m.deskRole ?? ""}
+            display={(v) => (v ? l(v) : l("legacyAccess"))}
+            change={(v) => {
+              if (v) a.chooseProfile(v);
+            }}
+          />
+          <Notice>{l("profileHint")}</Notice>
+          {m.deskRole ? (
+            <GroupedList>
+              {(m.deskRole === "supervisor" ? deskRights : operatorRights).map((r) => (
+                <GroupedRow
+                  key={r}
+                  label={l(r)}
+                  toggle={!!m.rights?.includes(r)}
+                  onPress={() => map({ rights: editList([...(m.rights ?? [])], r) })}
+                />
+              ))}
+            </GroupedList>
+          ) : null}
           <Heading word="access" />
           <GroupedList>
             {grants
-              .filter((g) => g !== "read")
+              .filter((g) => g !== "read" && !(m.deskRole === "operator" && g === "bulk"))
               .map((g) => (
                 <GroupedRow
                   key={g}

@@ -23,6 +23,8 @@ import {
   work,
 } from "./policy";
 
+import { forgetTranscript, indexTranscript, transcriptPage } from "./transcript";
+
 export type Effects = Array<(deps: NotificationDeps) => Promise<void>>;
 export const bindRecord = (s: SupportAccount, kind: Kind, id: string) =>
   and(scoped(records, s), eq(records.kind, kind), eq(records.externalId, id));
@@ -45,6 +47,7 @@ export async function project(
   data: unknown,
   effects: Effects,
   live = false,
+  pointPage = 1,
 ) {
   const policy = parse(settingsSchema, entry.settings);
   if ((kind === "ticket" && !policy.includeTickets) || (kind === "contact" && !policy.includeContacts)) return false;
@@ -60,11 +63,33 @@ export async function project(
     .for("update");
   if (previous && (previous.updatedAt > updatedAt || (previous.deleted && previous.updatedAt >= updatedAt)))
     return false;
-  if (previous?.sourceVersion === sourceVersion) return false;
+  const same = previous?.sourceVersion === sourceVersion;
+  if (same && !pointPage) return false;
+  const page = pointPage || 1;
+  const content = item.kind === "contact" ? null : transcriptPage(item, data, page);
+  const searchPage = content?.next === 1 && pointPage ? 0 : (content?.next ?? 0);
+  const inspectAt = new Date(searchPage ? 1 : Date.now() + 6 * 3600000);
+  if (same || page > 1) {
+    if (!previous) return false;
+    const current =
+      page === 1 || (updatedAt.getTime() === previous.updatedAt.getTime() && previous.searchPage === page);
+    if (current && item.kind !== "contact" && content) {
+      await indexTranscript(tx, key, item, page, content, false);
+    } else if (page > 1 && !current) {
+      // A webhook moved the window while the page was in flight. Restart at the root.
+      await forgetTranscript(tx, key, kind, externalId);
+    }
+    await tx
+      .update(records)
+      .set(current ? { inspectAt, searchPage, search: searchText(item) } : { inspectAt: new Date(), searchPage: 1 })
+      .where(bindRecord(key, kind, externalId));
+    return false;
+  }
   const values = {
     updatedAt,
     deleted: false,
-    inspectAt: new Date(Date.now() + 6 * 3600000),
+    searchPage,
+    inspectAt,
     receivedAt: new Date(),
     data: item,
     sourceVersion,
@@ -79,6 +104,7 @@ export async function project(
       set: values,
     });
   if (item.kind === "contact") return true;
+  if (content) await indexTranscript(tx, key, item, page, content, true);
   const id = caseId(item);
   await tx
     .delete(links)
@@ -195,6 +221,7 @@ export async function tombstone(tx: Transaction, s: Installation, kind: Kind, ex
     data: {},
     deleted: true,
     search: "",
+    searchPage: 0,
     sourceVersion: "deleted",
     updatedAt: when,
     expiresAt: lifetime(s),
@@ -210,6 +237,7 @@ export async function tombstone(tx: Transaction, s: Installation, kind: Kind, ex
     })
     .returning();
   if (!saved) return;
+  await forgetTranscript(tx, s, kind, externalId);
   const key = kind === "ticket" ? "ticket:" + externalId : externalId;
   if (kind !== "contact") {
     await tx.delete(cases).where(and(scoped(cases, s), eq(cases.externalId, key)));

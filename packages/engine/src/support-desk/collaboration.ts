@@ -1,4 +1,5 @@
 import { and, desc, eq, gt, inArray, or, sql } from "@agenteschat/db";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { z } from "zod";
 import { ConflictError } from "../errors";
 import { notify } from "../notifications";
@@ -150,7 +151,8 @@ export async function savePreference(deps: SupportDeps, s: Actor, raw: unknown) 
   const value = parse(local, raw);
   const shared = value.kind === "view" && value.shared;
   await deps.db.transaction(async (tx) => {
-    await authorizeSupport(tx, s, shared ? "share" : "read");
+    const { policy } = await authorizeSupport(tx, s, shared ? "share" : "read");
+    if (shared && !hasRight(policy, "publishView")) throw missing();
     if (value.kind === "removeView") {
       await tx.delete(work).where(mine(s, "", "view", value.key));
       return;

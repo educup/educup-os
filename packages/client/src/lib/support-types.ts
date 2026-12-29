@@ -1,3 +1,4 @@
+import type { SupportProfile } from "@agenteschat/ui/support-access";
 export type Entity = { id: string; name: string };
 export type Named = { id: string; name?: string | null };
 export const grants = [
@@ -19,7 +20,7 @@ export type Grant = (typeof grants)[number];
 export const dataFields = ["email", "phone", "externalId", "attributes", "notes", "segments", "location"] as const;
 export type DataField = (typeof dataFields)[number];
 export type Region = "eu" | "us" | "au";
-export type Mapping = {
+export type Mapping = SupportProfile & {
   userId: string;
   providerAdminId: string | null;
   queueIds: string[];
@@ -131,6 +132,14 @@ export type Filters = {
   team?: string;
   admin?: string;
   tag?: string;
+  tags?: string[];
+  matchTags?: "any" | "all";
+  in?: "messages" | "notes" | "contacts" | "metadata";
+  dateField?: "activity" | "start" | "lastReply" | "lastCustomer";
+  orderByField?: string;
+  field?: string;
+  equals?: string;
+  columns?: string[];
   channel?: string;
   priority?: string;
   query?: string;
@@ -194,6 +203,8 @@ export type Summary = Target & {
   snooze: number | null;
   priority: string | null;
   channel: string;
+  originChannel?: string;
+  rating?: number | null;
   sla: string | null;
   slaName: string;
   slaDueAt: string | null;
@@ -201,7 +212,12 @@ export type Summary = Target & {
   ai: boolean | null;
   aiOutcome: string | null;
 };
+export type Facets = { tags: Entity[]; channels: string[]; attributes: string[] };
 export type Row = Summary & {
+  lastReply?: number | null;
+  lastCustomer?: number | null;
+  tags?: Entity[];
+  fields?: Fields;
   unread: boolean;
   favorite: boolean;
   preview: string;
@@ -210,7 +226,7 @@ export type Row = Summary & {
   replySeconds: number | null;
   closeSeconds: number | null;
 };
-export type Cursor = { key: number | null; id: string };
+export type Cursor = { key: number | string | boolean | null; id: string };
 export type Page = {
   counts?: Partial<Record<Filters["view"] | "sharedInbox", number>>;
   items: Row[];
@@ -237,6 +253,7 @@ export type Part = {
   at: number | null;
   changed: number | null;
   redacted: boolean;
+  delivery?: string;
   authorId: string | null;
   author: string;
   role: string;

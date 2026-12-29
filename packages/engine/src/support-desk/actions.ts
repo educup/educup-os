@@ -35,7 +35,12 @@ const file = z
     data: z.string().min(4).max(5_600_000).base64(),
   })
   .strict();
-const text = z.string().trim().min(1).max(25000);
+const text = z
+  .string()
+  .trim()
+  .min(1)
+  .max(25000)
+  .refine((v) => !/\{\{[^{}]*\}\}/.test(v), "Resolve the template fields before review.");
 const delivery = { body: text, attachments: z.array(file).max(6).default([]) };
 export const command = z.discriminatedUnion("kind", [
   z

@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, lte, sql, type Transaction } from "@agenteschat/db";
+import { hasRight, mayOperate } from "@agenteschat/ui/support-access";
 import { z } from "zod";
 import { ConflictError, ForbiddenError } from "../errors";
 import { type Action, command, grantFor, type Intent, normalizedIntent, providerAction } from "./actions";
@@ -92,6 +93,12 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
       !["reply", "note", "assign", "snooze", "open", "close"].includes(a.kind))
   )
     throw new ForbiddenError("Only individual conversation replies, notes and routing are enabled.");
+  if (
+    !mayOperate(policy, a.kind, input.externalId.startsWith("ticket:")) ||
+    (input.bulk && !hasRight(policy, "bulkEdit")) ||
+    (a.kind === "contact" && policy.deskRole === "operator" && a.fields)
+  )
+    throw new ForbiddenError();
   allowed(policy, a, input.bulk);
   const dir = parse(directorySchema, entry.directory);
   const shared = policy.useSharedSender;

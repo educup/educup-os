@@ -1,7 +1,16 @@
 import { newClientId } from "@agenteschat/client";
 import { DraftShelf } from "@agenteschat/client/lib/support-composer";
-import { type Desk, keyOf, type Queue, useDesk, useQueue, useReview } from "@agenteschat/client/lib/support-desk";
+import {
+  type Desk,
+  keyOf,
+  type Queue,
+  useDesk,
+  useFilterChoices,
+  useQueue,
+  useReview,
+} from "@agenteschat/client/lib/support-desk";
 import { type Account, type Filters, sorts, states, type Target, views } from "@agenteschat/client/lib/support-types";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { Fragment, memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import {
@@ -186,6 +195,7 @@ function Inbox({
     !q.failed &&
     account.canWrite &&
     !account.conversationActionsOnly &&
+    hasRight(account.policy, "bulkEdit") &&
     grants.includes("bulk") &&
     grants.includes("triage");
   const availableViews = views.filter((v) =>
@@ -386,6 +396,7 @@ const CaseList = memo(function CaseList({
 function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partial<Filters>) => void }) {
   const { l } = useLabels();
   const { filters: f, update, account: a } = q;
+  const c = useFilterChoices(q, f);
   const [name, type] = useState("");
   const { busy, error, run } = useAction();
   return (
@@ -393,7 +404,81 @@ function FiltersPanel({ queue: q, changed }: { queue: Queue; changed: (v: Partia
       {f.view !== "tickets" && (
         <Pick title={l("state")} values={states} value={f.state} change={(state) => update({ state })} />
       )}
-      <Pick title={l("order")} values={sorts} value={f.sort} change={(sort) => update({ sort })} />
+      <Pick
+        title={l("order")}
+        values={sorts}
+        value={f.sort}
+        change={(sort) => update({ sort, orderByField: undefined })}
+      />
+      <Named
+        title={l("sortAttribute")}
+        value={f.orderByField ?? ""}
+        none={l("none")}
+        items={c.attributes}
+        change={(v) => update({ orderByField: v || undefined })}
+      />
+      <Named
+        title={l("searchIn")}
+        value={f.in ?? ""}
+        none={l("all")}
+        items={c.scopes.map((id) => ({
+          id,
+          name: l(
+            id === "messages"
+              ? "transcript"
+              : id === "contacts"
+                ? "contacts"
+                : id === "metadata"
+                  ? "searchMeta"
+                  : "notes",
+          ),
+        }))}
+        change={(v) => update({ in: (v || undefined) as Filters["in"] })}
+      />
+      <Named
+        title={l("channel")}
+        value={f.channel ?? ""}
+        none={l("all")}
+        items={c.channels}
+        change={(v) => update({ channel: v || undefined })}
+      />
+      <Named
+        title={l("filterField")}
+        value={f.field ?? ""}
+        none={l("all")}
+        items={c.attributes}
+        change={(v) => update({ field: v || undefined, equals: undefined })}
+      />
+      {f.field ? (
+        <Field title={l("exactValue")} value={f.equals ?? ""} change={(v) => update({ equals: v || undefined })} />
+      ) : null}
+      <Field title={l("filterTag")} value={c.term} change={c.search} />
+      {c.selected.length < 20 ? (
+        <Named
+          title={l("tagAdd")}
+          value=""
+          none={l("select")}
+          items={c.available}
+          change={(v) => {
+            if (v) update(c.addTag(v));
+          }}
+        />
+      ) : null}
+      {c.selected.map((id) => (
+        <Check
+          title={c.tags.find((t) => t.id === id)?.name ?? id}
+          value
+          key={id}
+          change={() => update(c.removeTag(id))}
+        />
+      ))}
+      {c.selected.length > 1 ? (
+        <Check
+          title={l("matchAllTags")}
+          value={f.matchTags === "all"}
+          change={(v) => update({ matchTags: v ? "all" : undefined })}
+        />
+      ) : null}
       <Check title={l("asc")} value={f.ascending} change={(ascending) => update({ ascending })} />
       <Check title={l("unread")} value={!!f.unread} change={(v) => update({ unread: v || undefined })} />
       <Check title={l("attachment")} value={!!f.attachments} change={(v) => update({ attachments: v || undefined })} />

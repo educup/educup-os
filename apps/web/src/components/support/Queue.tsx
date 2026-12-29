@@ -1,4 +1,4 @@
-import type { Queue, ReviewControl } from "@agenteschat/client/lib/support-desk";
+import { type Queue, type ReviewControl, useFilterChoices } from "@agenteschat/client/lib/support-desk";
 import { type Filters, states, type Target, type Workload } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import {
@@ -14,6 +14,7 @@ import {
   Spinner,
   useDelayed,
 } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { useQuery } from "@tanstack/react-query";
 import { memo, type Ref, useEffect, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
@@ -37,8 +38,12 @@ import {
 import { viewIcons } from "./views";
 
 function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
-  const { l } = useLabels();
+  const { l, message } = useLabels();
   const [f, apply] = useState(q.filters);
+  const c = useFilterChoices(q, f);
+  const columns = f.columns ?? [];
+  const next = (patch: Partial<Filters>) => apply((old) => ({ ...old, ...patch }));
+  const columnsOf = (keys: string[]) => next({ columns: keys.length ? keys : undefined });
   const field = (key: keyof Filters, value: string | boolean | undefined) =>
     apply((old) => ({ ...old, [key]: value || undefined }));
   return (
@@ -69,9 +74,108 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
         items={[choiceOf(l("all")), ...named(q.account.admins)]}
         change={(v) => field("admin", v)}
       />
-      {(["channel", "tag", ...(f.view === "tickets" ? ["ticketState" as const] : [])] as const).map((key) => (
-        <Line key={key} label={l(key)} value={f[key] ?? ""} change={(v) => field(key, v)} />
-      ))}
+      <Choice
+        label={l("searchIn")}
+        value={f.in ?? ""}
+        items={[
+          choiceOf(l("all")),
+          ...c.scopes.map((value) => ({
+            value,
+            label: l(
+              value === "messages"
+                ? "transcript"
+                : value === "contacts"
+                  ? "contacts"
+                  : value === "metadata"
+                    ? "searchMeta"
+                    : "notes",
+            ),
+          })),
+        ]}
+        change={(v) => field("in", v)}
+      />
+      {c.choices.isPending && <small>{l("loading")}</small>}
+      {c.choices.isError && <Alert value={message(c.choices.error)} />}
+      <Choice
+        label={l("channel")}
+        value={f.channel ?? ""}
+        items={[choiceOf(l("all")), ...named(c.channels)]}
+        change={(v) => field("channel", v)}
+      />
+      {f.view === "tickets" && (
+        <Line label={l("ticketState")} value={f.ticketState ?? ""} change={(v) => field("ticketState", v)} />
+      )}
+      {f.tag && (
+        <Button size="sm" onClick={() => field("tag", undefined)}>
+          {l("clearTags")} · {c.tags.find((t) => t.id === f.tag)?.name ?? f.tag}
+        </Button>
+      )}
+      <Line label={l("filterTag")} type="search" value={c.term} change={c.search} limit={240} />
+      <Choice
+        label={l("tagAdd")}
+        value=""
+        items={[choiceOf(l("select")), ...named(c.available)]}
+        disabled={c.selected.length >= 20}
+        change={(v) => {
+          if (v) next(c.addTag(v));
+        }}
+      />
+      {!!c.selected.length && (
+        <Bar>
+          {c.selected.map((id) => (
+            <Button key={id} size="sm" icon="x" onClick={() => next(c.removeTag(id))}>
+              {c.tags.find((t) => t.id === id)?.name ?? id}
+            </Button>
+          ))}
+        </Bar>
+      )}
+      {c.selected.length > 1 && (
+        <Check
+          title={l("matchAllTags")}
+          checked={f.matchTags === "all"}
+          change={(v) => field("matchTags", v ? "all" : undefined)}
+        />
+      )}
+      <Choice
+        label={l("filterField")}
+        value={f.field ?? ""}
+        items={[choiceOf(l("all")), ...named(c.attributes)]}
+        change={(v) => next({ field: v || undefined, equals: undefined })}
+      />
+      {f.field && (
+        <Line label={l("exactValue")} value={f.equals ?? ""} change={(v) => field("equals", v)} limit={2000} />
+      )}
+      <Choice
+        label={l("sortAttribute")}
+        value={f.orderByField ?? ""}
+        items={[choiceOf(l("none")), ...named(c.attributes)]}
+        change={(v) => field("orderByField", v)}
+      />
+      <Choice
+        label={l("filterDate")}
+        value={f.dateField ?? "activity"}
+        items={options(["activity", "start", "lastReply", "lastCustomer"], l)}
+        change={(v) => field("dateField", v === "activity" ? undefined : v)}
+      />
+      <small>{l("formatLocal")}</small>
+      <Choice
+        label={l("columnAdd")}
+        value=""
+        disabled={columns.length >= 12}
+        items={[choiceOf(l("select")), ...named(c.attributes.filter((a) => !columns.includes(a.id)))]}
+        change={(v) => {
+          if (v) columnsOf([...columns, v]);
+        }}
+      />
+      {!!columns.length && (
+        <Bar>
+          {columns.map((key) => (
+            <Button size="sm" icon="x" key={key} onClick={() => columnsOf(columns.filter((v) => v !== key))}>
+              {key}
+            </Button>
+          ))}
+        </Bar>
+      )}
       <Choice
         label={l("importance")}
         value={f.priority ?? ""}
@@ -92,9 +196,13 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
           key={key}
           label={l(key === "after" ? "from" : "until")}
           type="date"
-          value={f[key]?.slice(0, 10) ?? ""}
+          value={
+            f[key]
+              ? new Date(Date.parse(f[key]) - new Date(f[key]).getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+              : ""
+          }
           change={(v) =>
-            field(key, v ? new Date(v + (key === "after" ? "T00:00:00Z" : "T23:59:59Z")).toISOString() : undefined)
+            field(key, v ? new Date(v + (key === "after" ? "T00:00:00" : "T23:59:59.999")).toISOString() : undefined)
           }
         />
       ))}
@@ -120,6 +228,7 @@ const CaseRow = memo(function CaseRow({
   operator,
   showState,
   table,
+  columns,
   now,
   open,
   toggle,
@@ -130,6 +239,7 @@ const CaseRow = memo(function CaseRow({
   operator?: string | null;
   showState: boolean;
   table: boolean;
+  columns?: string[];
   now: number;
   open: (row: Target) => void;
   toggle: Queue["toggle"];
@@ -182,6 +292,11 @@ const CaseRow = memo(function CaseRow({
             {shortTime(row.updated)}
           </time>
         </td>
+        {columns?.map((column) => (
+          <td key={column}>
+            <span className="sd-clamp">{String(row.fields?.[column] ?? "")}</span>
+          </td>
+        ))}
       </tr>
     );
   }
@@ -364,6 +479,7 @@ export function Cases({
     !q.failed &&
     account.canWrite &&
     !account.conversationActionsOnly &&
+    hasRight(account.policy, "bulkEdit") &&
     !!account.policy?.grants.includes("bulk") &&
     !!account.policy?.grants.includes("triage");
   const update = q.update;
@@ -406,6 +522,7 @@ export function Cases({
       key={row.externalId}
       row={row}
       table={table}
+      columns={f.columns}
       current={selected === row.externalId ? current : undefined}
       checked={
         multi && row.kind === "conversation" ? q.selection.some((i) => i.externalId === row.externalId) : undefined
@@ -496,7 +613,8 @@ export function Cases({
           <QueueMenu<Filters["sort"]>
             label={l("order")}
             value={f.sort}
-            compact={l(sortLabels[f.sort])}
+            caption={f.orderByField}
+            compact={f.orderByField || l(sortLabels[f.sort])}
             items={[
               { value: "start", label: l("start") },
               { value: "activity", label: l("activity") },
@@ -506,7 +624,7 @@ export function Cases({
               { value: "priority", label: l("sortPriority") },
               { value: "snooze", label: l("snoozeTime") },
             ]}
-            change={(sort) => q.update({ sort })}
+            change={(sort) => q.update({ sort, orderByField: undefined })}
           />
           <Button
             size="sm"
@@ -560,7 +678,7 @@ export function Cases({
         {query.isPending && <LoadingList />}
         {query.isSuccess && q.rows.length === 0 && <p>{l("noResults")}</p>}
         {table && q.rows.length > 0 ? (
-          <table className="sd-table" aria-label={l("queue")}>
+          <table className="sd-table" data-custom={!!f.columns?.length} aria-label={l("queue")}>
             <thead>
               <tr>
                 <th scope="col">{l("contact")}</th>
@@ -570,19 +688,46 @@ export function Cases({
                 <th
                   scope="col"
                   aria-label={l("activity")}
-                  aria-sort={f.sort === "activity" ? (f.ascending ? "ascending" : "descending") : "none"}
+                  aria-sort={
+                    !f.orderByField && f.sort === "activity" ? (f.ascending ? "ascending" : "descending") : "none"
+                  }
                 >
                   <Button
                     variant="bare"
                     aria-label={l("activity")}
                     title={l("activity")}
-                    onClick={() => q.update({ sort: "activity", ascending: f.sort === "activity" && !f.ascending })}
+                    onClick={() =>
+                      q.update({
+                        sort: "activity",
+                        orderByField: undefined,
+                        ascending: f.sort === "activity" && !f.ascending,
+                      })
+                    }
                   >
                     <span className="sd-activity-full">{l("activity")}</span>
                     <span className="sd-activity-short">{l("shortActivity")}</span>
-                    {f.sort === "activity" && <Icon name={f.ascending ? "sortAsc" : "sortDesc"} size={14} />}
+                    {!f.orderByField && f.sort === "activity" && (
+                      <Icon name={f.ascending ? "sortAsc" : "sortDesc"} size={14} />
+                    )}
                   </Button>
                 </th>
+                {f.columns?.map((column) => (
+                  <th
+                    key={column}
+                    scope="col"
+                    aria-sort={f.orderByField === column ? (f.ascending ? "ascending" : "descending") : "none"}
+                  >
+                    <Button
+                      variant="bare"
+                      onClick={() =>
+                        q.update({ orderByField: column, ascending: f.orderByField !== column || !f.ascending })
+                      }
+                    >
+                      {column}
+                      {f.orderByField === column && <Icon name={f.ascending ? "sortAsc" : "sortDesc"} size={14} />}
+                    </Button>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>{rows}</tbody>

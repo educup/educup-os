@@ -512,6 +512,15 @@
 .sd-table th:nth-child(3) {
   width: 16%;
 }
+.sd-table[data-custom="true"] {
+  table-layout: auto;
+}
+.sd-table[data-custom="true"] :is(th, td) {
+  min-width: 9rem;
+  width: auto;
+  max-width: 18rem;
+  overflow-wrap: anywhere;
+}
 .sd-table tbody tr {
   position: relative;
 }

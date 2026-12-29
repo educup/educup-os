@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gt, isNotNull, isNull, lt, or, type SQL, schema, sql } from "@agenteschat/db";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { z } from "zod";
 import { readSupportCase } from "../support-inbox";
 import type { Subject } from "./normalize";
@@ -20,7 +21,13 @@ import {
 } from "./policy";
 import { directorySchema } from "./provider";
 
-const { supportReads: reads } = schema;
+const { supportReads: reads, supportSearchPages: pages } = schema;
+const attribute = z
+  .string()
+  .trim()
+  .min(1)
+  .max(150)
+  .refine((name) => !["constructor", "prototype", "__proto__"].includes(name));
 export const filters = z
   .object({
     view: z
@@ -46,7 +53,15 @@ export const filters = z
     ascending: z.boolean().default(false),
     team: queue.optional(),
     admin: id.optional(),
-    tag: id.optional(),
+    tag: z.string().trim().min(1).max(240).optional(),
+    tags: z.array(id).max(20).optional(),
+    matchTags: z.enum(["any", "all"]).optional(),
+    in: z.enum(["messages", "notes", "contacts", "metadata"]).optional(),
+    dateField: z.enum(["activity", "start", "lastReply", "lastCustomer"]).optional(),
+    orderByField: attribute.optional(),
+    field: attribute.optional(),
+    equals: z.string().max(2000).optional(),
+    columns: z.array(attribute).max(12).optional(),
     channel: z.string().max(100).optional(),
     priority: z.enum(["none", "low", "medium", "high", "urgent"]).optional(),
     query: z.string().trim().max(250).optional(),
@@ -58,7 +73,12 @@ export const filters = z
   })
   .strict();
 const request = filters.extend({
-  cursor: z.object({ key: z.number().finite().nullable(), id: z.string().max(140) }).optional(),
+  cursor: z
+    .object({
+      key: z.union([z.number().finite(), z.string().max(2000), z.boolean()]).nullable(),
+      id: z.string().max(140),
+    })
+    .optional(),
   limit: z.number().int().min(1).max(100).default(50),
 });
 const data = records.data;
@@ -111,9 +131,10 @@ export const rowOf = (
     unread: boolean;
     slaDueAt: Date | null;
     favorite: boolean;
-    key: number | null;
+    key: number | string | boolean | null;
   },
   fields: boolean,
+  columns: string[] = [],
 ) => {
   const d = row.data as Subject;
   return {
@@ -131,6 +152,18 @@ export const rowOf = (
     snooze: d.snooze,
     priority: d.priority,
     channel: d.channel,
+    originChannel: d.originChannel,
+    rating: d.rating,
+    lastReply: d.lastAdmin,
+    lastCustomer: d.lastContact,
+    tags: d.tags,
+    ...(columns.length
+      ? {
+          fields: Object.fromEntries(
+            columns.filter((k) => Object.hasOwn(d.attributes, k)).map((k) => [k, d.attributes[k]]),
+          ),
+        }
+      : {}),
     admin: d.admin,
     team: d.queueId,
     preview: d.initial?.body.slice(0, 320) ?? "",
@@ -155,7 +188,9 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
   const tickets = f.view === "tickets";
   const contacts = settings.includeContacts && policy.grants.includes("contacts");
   if (tickets && (!settings.includeTickets || !policy.grants.includes("tickets"))) throw missing();
-  const selected = order[f.sort],
+  const selected = f.orderByField
+      ? sql<string | number | boolean>`${data}->'attributes'->${f.orderByField}::text`
+      : order[f.sort],
     dir = f.ascending ? asc : desc,
     cmp = f.ascending ? gt : lt;
   const checks: (SQL | undefined)[] = [
@@ -167,9 +202,30 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
   } else if (f.state !== "all") checks.push(eq(cases.state, f.state));
   if (f.team) checks.push(eq(cases.queueId, f.team));
   if (f.admin) checks.push(eq(cases.assigneeId, f.admin));
-  if (f.after) checks.push(gt(cases.updatedAt, new Date(f.after)));
-  if (f.before) checks.push(lt(cases.updatedAt, new Date(f.before)));
-  if (f.tag) checks.push(sql`${data}->'tags' @> ${JSON.stringify([{ id: f.tag }])}::jsonb`);
+  const date =
+    f.dateField === "start"
+      ? order.start
+      : f.dateField === "lastReply"
+        ? sql<number>`(${data}->>'lastAdmin')::float8`
+        : f.dateField === "lastCustomer"
+          ? sql<number>`(${data}->>'lastContact')::float8`
+          : order.activity;
+  if (f.after) checks.push(sql`${date} >= ${Date.parse(f.after) / 1000}`);
+  if (f.before) checks.push(sql`${date} <= ${Date.parse(f.before) / 1000}`);
+  if (f.field)
+    checks.push(
+      f.equals === undefined
+        ? sql`${data}->'attributes' ? ${f.field}`
+        : sql`${data}->'attributes'->>${f.field}::text = ${f.equals}`,
+    );
+  if (f.tag)
+    checks.push(
+      sql`exists(select 1 from jsonb_array_elements(${data}->'tags') tag where tag->>'id'=${f.tag} or lower(tag->>'name')=lower(${f.tag}))`,
+    );
+  if (f.tags?.length) {
+    const tags = f.tags.map((id) => sql`${data}->'tags' @> ${JSON.stringify([{ id }])}::jsonb`);
+    checks.push(f.matchTags === "all" ? and(...tags) : or(...tags));
+  }
   if (f.channel) checks.push(sql`${data}->>'channel'=${f.channel}`);
   if (f.attachments) checks.push(sql`${data}->>'hasAttachments'='true'`);
   if (f.priority) checks.push(sql`${data}->>'priority'=${f.priority}`);
@@ -181,7 +237,23 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
       ? sql`exists(select 1 from ${links} l join ${records} c on c.org_id=l.org_id and c.connection_id=l.connection_id and c.kind='contact' and c.external_id=l.target_id and not c.deleted
  where l.org_id=${cases.orgId} and l.connection_id=${cases.connectionId} and l.external_id=${cases.externalId} and l.kind='contact' and position(${q} in c.search)>0)`
       : undefined;
-    checks.push(or(sql`position(${q} in ${records.search})>0`, byContact));
+    const searchNotes = policy.grants.includes("note");
+    const scope = f.in;
+    const content = or(
+      !scope || scope === "messages" ? sql`position(${q} in ${pages.messages})>0` : undefined,
+      searchNotes && (!scope || scope === "notes") ? sql`position(${q} in ${pages.notes})>0` : undefined,
+    );
+    const history = content
+      ? sql`exists(select 1 from ${pages} where ${scoped(pages, s)}
+       and ${pages.kind}=${records.kind} and ${pages.externalId}=${records.externalId} and (${content}))`
+      : undefined;
+    checks.push(
+      or(
+        !scope || scope === "metadata" ? sql`position(${q} in ${records.search})>0` : undefined,
+        !scope || scope === "contacts" ? byContact : undefined,
+        history,
+      ) ?? sql`false`,
+    );
   }
   const favorite = favoritesOf(s);
   switch (f.view) {
@@ -232,10 +304,12 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
   const cursor = f.cursor;
   if (cursor) {
     const idAfter = cmp(cases.externalId, cursor.id);
+    if (!f.orderByField && cursor.key !== null && typeof cursor.key !== "number") throw missing();
+    const bound = f.orderByField ? sql`${JSON.stringify(cursor.key)}::jsonb` : sql`${cursor.key}::float8`;
     checks.push(
       cursor.key === null
         ? and(isNull(selected), idAfter)
-        : or(isNull(selected), cmp(selected, cursor.key), and(eq(selected, cursor.key), idAfter)),
+        : or(isNull(selected), cmp(selected, bound), and(eq(selected, bound), idAfter)),
     );
   }
   // Scope the inbox totals to the operator's queues and selected state, before search and pagination.
@@ -270,7 +344,7 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
       unread,
       slaDueAt: cases.slaDueAt,
       favorite: sql<boolean>`${favorite}`,
-      key: sql<number | null>`${selected}`,
+      key: sql<number | string | boolean | null>`${selected}`,
     })
     .from(cases)
     .innerJoin(records, caseJoin)
@@ -282,7 +356,7 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
   const last = rows[f.limit - 1];
   return {
     ...(counts ? { counts } : {}),
-    items: rows.slice(0, f.limit).map((r) => rowOf(r, contacts)),
+    items: rows.slice(0, f.limit).map((r) => rowOf(r, contacts, f.columns)),
     next: last && rows.length > f.limit ? { key: last.key, id: last.externalId } : null,
     asOf: access.installation.lastSuccess,
     stale:
@@ -291,12 +365,55 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
       Date.now() - access.installation.lastSuccess.getTime() > 180000,
   };
 }
+/** Choices come only from records in queues this operator may currently open. */
+export async function facets(deps: SupportDeps, s: Actor, tickets: boolean) {
+  const { installation, policy, settings } = await authorizeSupport(deps.db, s);
+  if (tickets && (!settings.includeTickets || !policy.grants.includes("tickets"))) throw missing();
+  const where = and(visible(s, policy.queueIds), eq(records.kind, tickets ? "ticket" : "conversation"));
+  const [row] = await deps.db
+    .select({
+      tags: sql<
+        Array<{ id: string; name: string }>
+      >`coalesce(jsonb_agg(distinct tag) filter(where tag is not null), '[]')`,
+    })
+    .from(cases)
+    .innerJoin(records, caseJoin)
+    .leftJoin(sql`lateral jsonb_array_elements(${data}->'tags') tag`, sql`true`)
+    .where(where);
+  const keys = await deps.db
+    .selectDistinct({ key: sql<string>`jsonb_object_keys(${data}->'attributes')` })
+    .from(cases)
+    .innerJoin(records, caseJoin)
+    .where(where)
+    .limit(500);
+  const channels = await deps.db
+    .selectDistinct({ channel: sql<string>`${data}->>'channel'` })
+    .from(cases)
+    .innerJoin(records, caseJoin)
+    .where(where);
+  if ((await authorizeSupport(deps.db, s)).installation.revision !== installation.revision) throw missing();
+  return {
+    tags: [...new Map((row?.tags ?? []).map((tag) => [tag.id, tag])).values()].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    ),
+    attributes: keys
+      .map((r) => r.key)
+      .filter(Boolean)
+      .sort(),
+    channels: channels
+      .map((r) => r.channel)
+      .filter(Boolean)
+      .sort(),
+  };
+}
+
 export async function markRead(deps: SupportDeps, s: Target) {
   await authorizeCase(deps.db, s);
   return { read: await readSupportCase(deps.db, s, s.externalId, s.version) };
 }
 export async function workload(deps: SupportDeps, s: Actor) {
   const { policy, installation: entry } = await authorizeSupport(deps.db, s);
+  if (!hasRight(policy, "teamReports")) throw missing();
   const rows = await deps.db
     .select({
       team: cases.queueId,

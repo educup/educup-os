@@ -3,6 +3,7 @@ import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk
 import { type Decisions, useDecisions, useFrame, useSupportAnswer } from "@agenteschat/client/lib/support-panels";
 import type { Contact, Escalation, Links, Placement, Receipt } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { Fragment, useState } from "react";
 import { Button, SkeletonList } from "@/ui";
 import {
@@ -38,6 +39,13 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
           data.slaDueAt && l("sla") + " · " + time(data.slaDueAt),
         )}
       </Body>
+      <Facts
+        values={{
+          channel: data.channel,
+          originChannel: data.originChannel !== data.channel ? data.originChannel : undefined,
+          rating: data.rating,
+        }}
+      />
       <Body>{data.tags.map((t) => t.name).join(", ")}</Body>
       <Facts values={data.attributes} />
       {grants.includes("contacts") ? data.contacts.map((id) => <Customer key={id} item={item} id={id} />) : null}
@@ -50,7 +58,7 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
         />
       ))}
       {grants.includes("panels") ? <Panels item={item} /> : null}
-      <References item={item} canShare={grants.includes("share")} />
+      <References item={item} canShare={hasRight(account.policy, "escalateCase") && grants.includes("share")} />
       <History item={item} />
     </Stack>
   );

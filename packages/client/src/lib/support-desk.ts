@@ -1,3 +1,4 @@
+import { mayOperate } from "@agenteschat/ui/support-access";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../api/context";
@@ -12,14 +13,17 @@ import {
   type Cursor,
   defaultFilters,
   defaultLayout,
+  type Facets,
   type Filters,
   type Grant,
   type Intent,
   type Layout,
+  type Lookup,
   type Mode,
   type Page,
   type Preference,
   type Receipt,
+  type Resource,
   type Review,
   type Target,
   type Work,
@@ -293,6 +297,7 @@ export function useCase(queue: Queue, target: Target) {
   const restricted = queue.account.conversationActionsOnly && details?.kind !== "conversation";
   const permitted = (grant: Grant) =>
     !!queue.account.policy?.grants.includes(grant) &&
+    ((grant !== "reply" && grant !== "note") || mayOperate(queue.account.policy, grant, details?.kind === "ticket")) &&
     !(restricted && (grant === "note" || grant === "reply" || grant === "triage"));
   return { api, query, history, details, parts, work, latest, chat, record, queue, permitted, blocked };
 }
@@ -307,6 +312,82 @@ export function useCaseRead<T>(item: OpenCase, path: string, params: Query = {},
     queryFn: ({ signal }) => api.get<T>(path, { ...params, ...query }, signal),
   });
 }
+export function useFacets(queue: Queue) {
+  const kind = queue.filters.view === "tickets" ? "ticket" : "conversation";
+  return useQuery({
+    ...recentView,
+    enabled: queue.enabled && !queue.denied,
+    queryKey: [...queue.identity, "facets", kind],
+    queryFn: ({ signal }) => queue.api.get<Facets>("facets", { kind }, signal),
+  });
+}
+export function useFilterChoices(queue: Queue, filters: Filters) {
+  const [term, search] = useState("");
+  const choices = useFacets(queue);
+  const data = choices.isError ? undefined : choices.data;
+  const tags = data?.tags ?? [];
+  const selected = filters.tags ?? [];
+  const available = tags.filter(
+    (t) => !selected.includes(t.id) && t.name.toLowerCase().includes(term.trim().toLowerCase()),
+  );
+  const names = (values: string[] = []) => values.map((id) => ({ id, name: id }));
+  const scopes = [
+    "messages",
+    ...(queue.account.policy?.grants.includes("note") ? ["notes"] : []),
+    ...(queue.account.policy?.grants.includes("contacts") ? ["contacts"] : []),
+    "metadata",
+  ];
+  const addTag = (id: string) => {
+    search("");
+    return { tags: [...selected, id].slice(0, 20) };
+  };
+  const removeTag = (id: string) => ({
+    tags: selected.length > 1 ? selected.filter((t) => t !== id) : undefined,
+    matchTags: selected.length > 2 ? filters.matchTags : undefined,
+  });
+  return {
+    choices,
+    term,
+    search,
+    tags,
+    selected,
+    available,
+    addTag,
+    removeTag,
+    scopes,
+    channels: names(data?.channels),
+    attributes: names(data?.attributes),
+  };
+}
+export function useLibrary(item: OpenCase, source: "macros" | "articles", query: string) {
+  const { api, queue } = item;
+  const data = useInfiniteQuery({
+    ...noStore,
+    enabled: queue.enabled && !!item.details,
+    queryKey: [...queue.identity, item.query, "library", source, query],
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
+      api.get<Lookup<Resource[]> & { next?: string | null }>(
+        "resources",
+        { source, query, after: pageParam, ...item.query },
+        signal,
+      ),
+    getNextPageParam: (page) => (page.state === "ready" ? page.next : null),
+  });
+  const last = data.data?.pages.at(-1);
+  const items = useMemo(
+    () =>
+      Array.from(
+        new Map(
+          data.data?.pages.flatMap((page) => (page.state === "ready" ? page.value.map((v) => [v.id, v] as const) : [])),
+        ).values(),
+      ),
+    [data.data],
+  );
+  return { data, items: !data.isError && last?.state === "ready" ? items : [], state: last?.state };
+}
+export const unresolvedFields = (text: string) => /\{\{[^{}]*\}\}/.test(text);
+
 export type Outcome = { externalId: string; state: string; receipt?: Receipt; code?: string };
 export type Batch = { reviews: { intent: Intent; review: Review }[]; errors: Outcome[] };
 export async function reviewBatch(

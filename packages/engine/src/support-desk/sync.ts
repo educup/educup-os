@@ -21,11 +21,11 @@ import {
   receipts,
   records,
   region,
+  requireDeskManager,
   type SupportDeps,
   scoped,
   settingsSchema,
   stale,
-  supportMember,
   work,
 } from "./policy";
 import { committed, type Effects, project, tombstone, verifyJob } from "./projection";
@@ -155,9 +155,17 @@ async function ingest(
 ) {
   const { externalId, eventId } = receipt;
   const kind = parse(z.enum(["ticket", "conversation", "contact"]), receipt.subject);
+  const [check] =
+    kind === "conversation" && receipt.topic === "inspect"
+      ? await deps.db
+          .select({ page: records.searchPage })
+          .from(records)
+          .where(and(scoped(records, entry), eq(records.kind, kind), eq(records.externalId, externalId)))
+      : [];
+  const pointPage = check?.page || 1;
   let result: unknown;
   try {
-    const path = `/${kind}s/${targetId(externalId)}${kind === "conversation" ? "?display_as=plaintext&page=1&per_page=100" : ""}`;
+    const path = `/${kind}s/${targetId(externalId)}${kind === "conversation" ? `?display_as=plaintext&page=${pointPage}&per_page=100` : ""}`;
     result = await api(path);
     if (keyOf(object(result).id) !== externalId) throw new ProviderError(502);
   } catch (err) {
@@ -174,12 +182,7 @@ async function ingest(
     let changed = true;
     if (!result) await tombstone(tx, entry, kind, externalId, new Date());
     else {
-      changed = await project(tx, entry, kind, result, effects, receipt.topic !== "inspect");
-      if (!changed)
-        await tx
-          .update(records)
-          .set({ inspectAt: at(6 * 3600000) })
-          .where(and(scoped(records, entry), eq(records.kind, kind), eq(records.externalId, externalId)));
+      changed = await project(tx, entry, kind, result, effects, receipt.topic !== "inspect", pointPage);
     }
     await tx.update(receipts).set({ state: "done", errorCode: null, dueAt: null }).where(key(entry, eventId));
     return changed;
@@ -251,7 +254,7 @@ export async function runSupportSync(deps: SupportDeps, only?: Pick<Actor, "orgI
         if (current.generation !== account.generation || current.cursor !== account.cursor) throw stale();
         let wrote = false;
         for (const item of window.items) {
-          if (await project(tx, entry, window.kind, item, committedEffects, account.complete)) wrote = true;
+          if (await project(tx, entry, window.kind, item, committedEffects, account.complete, 0)) wrote = true;
         }
         await tx
           .update(accounts)
@@ -314,7 +317,7 @@ export async function runSupportSync(deps: SupportDeps, only?: Pick<Actor, "orgI
   return true;
 }
 export async function health(deps: SupportDeps, s: Actor) {
-  await supportMember(deps.db, s, true);
+  await requireDeskManager(deps.db, s);
   const entry = await installation(deps.db, s);
   const failed = await deps.db
     .select({
@@ -355,7 +358,7 @@ export async function health(deps: SupportDeps, s: Actor) {
 }
 export async function recover(deps: SupportDeps, s: Actor, eventId?: string) {
   return deps.db.transaction(async (tx) => {
-    await supportMember(tx, s, true);
+    await requireDeskManager(tx, s);
     const entry = await installation(tx, s, true);
     if (eventId) {
       const [found] = await tx

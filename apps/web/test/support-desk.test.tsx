@@ -963,3 +963,24 @@ test("an operator who explicitly selects the former section order retains it", a
   await screen().findByRole("button", { name: "Layout" });
   expect(document.querySelector(".sd-inspector > section > details > summary")?.textContent).toBe("Contact");
 });
+
+test("a scoped operator gets neither supervisor reports nor a send review for an unresolved template", async () => {
+  const api = createFakeApi();
+  const f = sampleSupport(api);
+  if (!f.account.policy) throw Error();
+  f.account.policy.deskRole = "operator";
+  f.account.policy.rights = ["tagCases"];
+  const view = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(view.services, "en");
+  const s = screen();
+  const input = await s.findByRole("textbox", { name: "Reply" });
+  expect(s.queryByRole("button", { name: "Dashboard" })).toBeNull();
+  expect(s.queryByRole("button", { name: "Escalate" })).toBeNull();
+  await edit(input, "Hello {{user.city}}");
+  expect(s.getByText("Replace the remaining template fields")).toBeTruthy();
+  expect(s.getByRole("button", { name: "Review · Reply" }).hasAttribute("disabled")).toBe(true);
+  await edit(input, "Hello there");
+  expect(s.queryByText("Replace the remaining template fields")).toBeNull();
+  expect(s.getByRole("button", { name: "Review · Reply" }).hasAttribute("disabled")).toBe(false);
+  expect(f.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
+});

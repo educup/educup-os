@@ -1,4 +1,5 @@
 import { and, eq, inArray, ne, schema, sql } from "@agenteschat/db";
+import { supervisorRights } from "@agenteschat/ui/support-access";
 import { z } from "zod";
 import { ForbiddenError, ValidationError } from "../errors";
 import {
@@ -15,6 +16,7 @@ import {
   installs,
   links,
   type Member,
+  managesDesk,
   missing,
   operators,
   parse,
@@ -22,6 +24,7 @@ import {
   receipts,
   records,
   region,
+  requireDeskManager,
   type Settings,
   type SupportDeps,
   scoped,
@@ -152,7 +155,7 @@ export async function configureAccount(deps: SupportDeps, s: Member, input: unkn
   await deps.db.transaction(async (tx) => {
     await supportMember(tx, s, true);
     if (options.connectionId) {
-      const previous = await installation(tx, key, true);
+      const previous = await requireDeskManager(tx, key, true);
       if (previous.region !== newEntry.region || previous.appId !== newEntry.appId)
         throw new ForbiddenError("Reconnect the same Intercom workspace.");
       await tx.update(accounts).set({ enabled: false }).where(scoped(accounts, key));
@@ -201,6 +204,13 @@ function validate(settings: Settings, dir: Directory, retentionDays: number, use
     );
   if (settings.historyDays > retentionDays)
     throw new ValidationError("Retention must cover the selected import window.");
+  if (
+    settings.mappings.some((m) => m.deskRole) &&
+    (!settings.mappings.every((m) => m.deskRole) ||
+      !settings.mappings.some((m) => m.deskRole === "supervisor" && m.userId === userId))
+  ) {
+    throw new ValidationError("Assign a profile to each operator and keep yourself as a supervisor.");
+  }
   const users = new Set<string>(),
     adminIds = new Set<string>();
   const teams = new Set(["unassigned", ...dir.teams.map((t) => "team:" + t.id)]);
@@ -212,6 +222,12 @@ function validate(settings: Settings, dir: Directory, retentionDays: number, use
       !m.queueIds.length
     )
       throw new ValidationError("Check each operator and queue mapping.");
+    if (
+      (!m.deskRole && m.rights) ||
+      (m.deskRole === "operator" && (m.grants.includes("bulk") || supervisorRights.some((r) => m.rights?.includes(r))))
+    ) {
+      throw new ValidationError("Check the support profile and individual permissions.");
+    }
     users.add(m.userId);
     if (m.providerAdminId) {
       if (adminIds.has(m.providerAdminId) || !dir.admins.some((a) => a.id === m.providerAdminId))
@@ -232,7 +248,7 @@ export async function previewPolicy(deps: SupportDeps, s: Member, input: unknown
   await supportMember(deps.db, s, true);
   const data = parse(applyShape, input);
   const key = { ...s, connectionId: data.connectionId };
-  const entry = await installation(deps.db, key);
+  const entry = await requireDeskManager(deps.db, key);
   if (entry.revision !== data.revision) throw stale();
   const credential = await readCredential(deps, key, "workspace");
   const api = intercom(deps, parse(region, entry.region), credential.token);
@@ -267,7 +283,9 @@ function draftScope(settings: Settings) {
     draftDailyLimit: undefined,
     mappings: settings.mappings.map((m) => ({
       ...m,
-      grants: m.grants.filter((g) => g !== "triage" && g !== "reply" && g !== "note"),
+      deskRole: undefined,
+      rights: undefined,
+      grants: m.grants.filter((g) => !["triage", "reply", "note", "bulk", "edit", "outbound", "share"].includes(g)),
     })),
   });
 }
@@ -281,7 +299,7 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
       raw,
     );
     const key = { ...s, connectionId: data.connectionId };
-    const entry = await installation(tx, key, true);
+    const entry = await requireDeskManager(tx, key, true);
     if (entry.revision !== data.revision) throw stale();
     validate(data.settings, dir, data.retentionDays, s.userId);
     const members = data.settings.mappings.map((m) => m.userId);
@@ -405,7 +423,7 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
 export async function removeAccount(deps: SupportDeps, s: Actor, revision: number) {
   await deps.db.transaction(async (tx) => {
     await supportMember(tx, s, true);
-    const entry = await installation(tx, s, true);
+    const entry = await requireDeskManager(tx, s, true);
     if (entry.revision !== revision) throw stale();
     await tx.delete(accounts).where(scoped(accounts, s));
   });
@@ -413,7 +431,7 @@ export async function removeAccount(deps: SupportDeps, s: Actor, revision: numbe
 }
 export async function listAccounts(deps: SupportDeps, s: Member) {
   const m = await supportMember(deps.db, s);
-  const manage = m.permissions.has("manage_connectors");
+  const canManage = m.permissions.has("manage_connectors");
   const rows = await deps.db
     .select({
       entry: installs,
@@ -426,6 +444,7 @@ export async function listAccounts(deps: SupportDeps, s: Member) {
     .where(eq(installs.orgId, s.orgId));
   const items = [];
   for (const { entry, enabled, complete, replySlaMinutes } of rows) {
+    const manage = canManage && managesDesk(entry, s.userId, m.roleIds);
     const actor = { ...s, connectionId: entry.connectionId };
     const access = await authorizeSupport(deps.db, actor).catch((e) => {
       if (e instanceof Error && e.name === "NotFoundError") return null;
@@ -475,5 +494,9 @@ export async function listAccounts(deps: SupportDeps, s: Member) {
         : {}),
     });
   }
-  return { items, manage, oauth: !!deps.clientId && !!deps.clientSecret };
+  return {
+    items,
+    manage: canManage && (!rows.length || items.some((i) => i.admin)),
+    oauth: !!deps.clientId && !!deps.clientSecret,
+  };
 }
