@@ -12,6 +12,7 @@ const meta = {
   parameters: {
     covers: {
       route: "/org/$orgId/support",
+      desktop: ["components/support/Panels.tsx#Panel"],
       files: [
         "components/support/common.tsx",
         "components/support/Navigation.tsx",
@@ -190,7 +191,7 @@ export const Sidebar: StoryObj = screen(desk, {
   play: manage("editSidebar"),
 });
 const selected = desk + "?account=" + inboxId + "&case=" + caseId;
-function caseContext(api: ApiClient) {
+function caseContext(api: ApiClient, html?: string) {
   const fake = teamInbox(api);
   const first = fake.parts[0];
   if (!first) throw Error("Missing first message");
@@ -235,6 +236,7 @@ function caseContext(api: ApiClient) {
   fake.panel(async () => ({
     entry: "receipt_summary",
     input: {},
+    html,
     result: {
       content: "",
       data: {
@@ -273,6 +275,24 @@ export const CaseContext: StoryObj = screen(selected, {
     await userEvent.click(await page.findByText(l("related")));
     await page.findByRole("region", { name: l("linkedCases") });
     await page.findByText("Drawing from life · Paid");
+  },
+});
+/** The desktop window renders the projected values and host actions even if the service returns HTML. */
+export const DesktopPanel: StoryObj = screen(selected, {
+  state,
+  desktop: {},
+  prepare: (api) => caseContext(api, "<p>Service view</p>"),
+  async play({ canvasElement, globals }) {
+    const page = within(canvasElement);
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    await page.findByText("I have your message. A member of our team will be with you shortly.");
+    if (!canvasElement.querySelector(".sd-side")?.getClientRects().length) {
+      await userEvent.click(await page.findByRole("button", { name: l("details") }));
+    }
+    await page.findByText("Drawing from life · Paid");
+    await page.findByRole("button", { name: "Request a new certificate" });
+    if (page.queryByTitle("Student details")) throw Error("The desktop app must use native panel controls");
+    page.getByText("Student details").scrollIntoView({ block: "start" });
   },
 });
 export const Conversation: StoryObj = screen(selected, {
