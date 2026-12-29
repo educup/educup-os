@@ -15,7 +15,6 @@ import {
 } from "react";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { usePageTitle } from "@/lib/page-title";
 import { Alert, Bar, Modal, named, Stack, useLabels } from "./common";
 import { Navigation } from "./Navigation";
 import { PanelGrip } from "./PanelGrip";
@@ -34,7 +33,6 @@ export function SupportDesk(props: RouteProps) {
 }
 function AccountDesk({ search, go, orgId, userId }: RouteProps & { orgId: string; userId: string }) {
   const { l, message } = useLabels();
-  usePageTitle([l("title")]);
   const desk = useDesk(orgId, userId, search.account);
   const { list, account, query } = desk;
   if (query.isPending) return <LoadingList />;

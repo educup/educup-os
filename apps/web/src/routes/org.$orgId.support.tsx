@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback } from "react";
+import { useTranslation } from "react-i18next";
 import { LoadingList } from "@/components/Loading";
 import { Main } from "@/components/Main";
+import { usePageTitle } from "@/lib/page-title";
 
 const SupportDesk = lazy(async () => ({ default: (await import("@/components/support/SupportDesk")).SupportDesk }));
 
@@ -18,6 +20,8 @@ export const Route = createFileRoute("/org/$orgId/support")({
     settings: Number(search.settings) === 1 ? 1 : undefined,
   }),
   component: function SupportRoute() {
+    const { t } = useTranslation();
+    usePageTitle([t("supportInbox.title")]);
     const search = Route.useSearch();
     const navigate = Route.useNavigate();
     const go = useCallback(
