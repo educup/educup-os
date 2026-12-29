@@ -72,8 +72,10 @@ export const settingsSchema = z
   .object({
     mappings: z.array(mapping).max(500),
     writes: z.boolean().default(false),
+    conversationActionsOnly: z.boolean().optional(),
     assistantId: z.uuid().nullish(),
     autoDraftFor: z.string().min(1).max(256).nullish(),
+    draftDailyLimit: z.union([z.literal(60), z.literal(300)]).optional(),
     escalationChannels: z.array(z.uuid()).max(50).default([]),
     fields: z
       .array(z.enum(["email", "phone", "externalId", "attributes", "notes", "segments", "location"]))

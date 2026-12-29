@@ -410,6 +410,119 @@ test("the daily and monthly workspace caps survive a new policy and block calls 
     await close();
   }
 });
+test("a higher daily threshold shares existing usage and still enforces the monthly reserve", async () => {
+  const { actor, f, deps, close, inbound, refresh, activate, policy } = await installed();
+  try {
+    const meter = schema.supportDraftUsage;
+    const day = new Date().toISOString().slice(0, 10);
+    await f.db.insert(meter).values({ orgId: actor.orgId, day, calls: 60, nanoUsd: 1000 });
+    expect((await health(deps, actor)).drafts).toMatchObject({ daily: 60, limited: true });
+    await inbound();
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect(f.provider.calls).toHaveLength(0);
+    Object.assign(policy.settings, { draftDailyLimit: 301 });
+    await expect(activate()).rejects.toThrow();
+    Object.assign(policy.settings, { draftDailyLimit: 300 });
+    await activate();
+    await refresh();
+    expect(await runSupportDraft(deps)).toBe(false);
+    expect((await health(deps, actor)).drafts).toMatchObject({
+      daily: 300,
+      today: 60,
+      monthlyCents: 500,
+      limited: false,
+      warning: false,
+    });
+    await inbound();
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect(f.provider.calls).toHaveLength(1);
+    await f.db.update(meter).set({ calls: 299 }).where(eq(meter.orgId, actor.orgId));
+    expect((await health(deps, actor)).drafts).toMatchObject({ limited: false, warning: true });
+    await inbound();
+    await Promise.all([runSupportDraft(deps), runSupportDraft(deps)]);
+    expect((await health(deps, actor)).drafts).toMatchObject({ today: 300, limited: true });
+    await inbound();
+    await runSupportDraft(deps);
+    expect(f.provider.calls).toHaveLength(2);
+    await f.db.update(meter).set({ calls: 65, nanoUsd: 4_975_000_001 }).where(eq(meter.orgId, actor.orgId));
+    await inbound();
+    await runSupportDraft(deps);
+    expect((await health(deps, actor)).drafts).toMatchObject({ today: 65, daily: 300, limited: true });
+    expect(f.provider.calls).toHaveLength(2);
+  } finally {
+    await close();
+  }
+});
+
+test("enabling replies and raising the cap rechecks paid suggestions without resurrecting revoked context", async () => {
+  const { actor, f, deps, remote, close, inbound, refresh, activate, policy } = await installed();
+  try {
+    for (const m of policy.settings.mappings)
+      m.grants = m.grants.filter((g) => g !== "triage" && g !== "note" && g !== "reply");
+    await activate();
+    const s = await inbound();
+    await runSupportDraft(deps);
+    expect((await localWork(deps, s)).suggestion?.text).toBe(reply);
+    for (const m of policy.settings.mappings) m.grants.push("reply", "note", "triage");
+    Object.assign(policy.settings, { writes: true, conversationActionsOnly: true, draftDailyLimit: 300 });
+    await activate();
+    expect((await localWork(deps, s)).suggestion).toBeNull();
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await localWork(deps, s)).suggestion?.text).toBe(reply);
+    expect((await health(deps, actor)).drafts).toMatchObject({ today: 1, daily: 300, ready: 1 });
+    // The message predates the latest save. Only the existing job can follow a later tag.
+    const installs = schema.supportInstallations;
+    await f.db
+      .update(installs)
+      .set({ updatedAt: new Date(Date.now() + 60_000) })
+      .where(eq(installs.orgId, actor.orgId));
+    const tagged = await refresh();
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await localWork(deps, tagged)).suggestion?.text).toBe(reply);
+    Object.assign(policy.settings, { draftDailyLimit: 60 });
+    await activate();
+    const p = remote.parts[0];
+    if (!p) throw Error();
+    p.body = "Different request";
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await localWork(deps, tagged)).suggestion).toBeNull();
+    expect(f.provider.calls).toHaveLength(1);
+    const latest = await inbound();
+    await runSupportDraft(deps);
+    expect((await localWork(deps, latest)).suggestion?.text).toBe(reply);
+    policy.settings.mappings.pop();
+    await activate();
+    expect(await runSupportDraft(deps)).toBe(false);
+    expect((await localWork(deps, latest)).suggestion).toBeNull();
+    expect(remote.writes).toHaveLength(0);
+  } finally {
+    await close();
+  }
+});
+
+test("a policy save during a paid call rejects its result and a repeated event cannot pay again", async () => {
+  const { f, deps, close, inbound, refresh, activate, policy, actor } = await installed();
+  try {
+    await inbound();
+    deps.gateway = {
+      async stream(request) {
+        const answer = await f.gateway.stream(request);
+        Object.assign(policy.settings, { draftDailyLimit: 300 });
+        await activate();
+        return answer;
+      },
+    };
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await health(deps, actor)).drafts).toMatchObject({ daily: 300, ready: 0, today: 1 });
+    const tagged = await refresh();
+    expect(await runSupportDraft(deps)).toBe(false);
+    expect((await localWork(deps, tagged)).suggestion).toBeNull();
+    expect(f.provider.calls).toHaveLength(1);
+  } finally {
+    await close();
+  }
+});
+
 test("holds, redactions and a model over the call limit never expose an automatic draft", async () => {
   const { actor, f, deps, remote, close, inbound } = await installed();
   try {

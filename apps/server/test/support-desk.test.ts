@@ -71,7 +71,10 @@ test("Intercom OAuth is bound to the browser and workspace, webhooks require a s
       label: "Demo inbox",
       retentionDays: 30,
       settings: {
-        mappings: [{ userId: user.id, providerAdminId: "7", queueIds: ["team:1"], grants: ["read"] }],
+        mappings: [{ userId: user.id, providerAdminId: "7", queueIds: ["team:1"], grants: ["read", "triage"] }],
+        writes: true,
+        conversationActionsOnly: true,
+        draftDailyLimit: 300,
         historyDays: 2,
       },
       revision: 1,
@@ -97,6 +100,14 @@ test("Intercom OAuth is bound to the browser and workspace, webhooks require a s
     const queue = await post(key + "/queue", {});
     expect(queue.headers.get("cache-control")).toContain("no-store");
     expect(await queue.json()).toMatchObject({ items: [{ externalId: "44", title: "Restricted" }] });
+    expect(await (await b(path + key + "/health")).json()).toMatchObject({
+      drafts: { daily: 300, monthlyCents: 500 },
+    });
+    const request = { id: randomUUID(), externalId: "44", version: 1, action: { kind: "tag", id: "green" } };
+    const reads = requests.length;
+    expect((await post(key + "/review", request)).status).toBe(403);
+    expect((await post(key + "/execute", { request, confirmation: token })).status).toBe(403);
+    expect(requests).toHaveLength(reads);
     const denied = await other(path + key + "/detail?externalId=44&version=1");
     expect(denied.status).toBe(404);
     expect(await denied.text()).not.toContain("Restricted");

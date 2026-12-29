@@ -85,6 +85,13 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
   const current = await authorizeCase(deps.db, target, grantFor(a));
   const { settings, policy, installation: entry } = current;
   if (!settings.writes) throw new ForbiddenError("Provider actions have not been enabled.");
+  if (
+    settings.conversationActionsOnly &&
+    (input.bulk ||
+      caseParts(input.externalId).kind !== "conversation" ||
+      !["reply", "note", "assign", "snooze", "open", "close"].includes(a.kind))
+  )
+    throw new ForbiddenError("Only individual conversation replies, notes and routing are enabled.");
   allowed(policy, a, input.bulk);
   const dir = parse(directorySchema, entry.directory);
   const shared = policy.useSharedSender;

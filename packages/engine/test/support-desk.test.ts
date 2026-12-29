@@ -213,6 +213,64 @@ test("automatic linked-contact search, field withdrawal and point checks recover
   }
 });
 
+test("individual conversation access preserves ticket reads and restricts reviews and execution", async () => {
+  const { deps, remote, actor, policy, activate, sync, close } = await supportFixture();
+  try {
+    await activate();
+    await sync();
+    await sync();
+    const input = async (action: Record<string, unknown>, externalId = "101", bulk = false) => ({
+      ...(await currentCase(deps, actor, externalId)),
+      id: crypto.randomUUID(),
+      action,
+      bulk,
+    });
+    const tag = await input({ kind: "tag", id: "green" });
+    const previous = await reviewOperation(deps, actor, tag);
+    Object.assign(policy.settings, { conversationActionsOnly: true });
+    await activate();
+    expect((await listAccounts(deps, actor)).items[0]?.conversationActionsOnly).toBe(true);
+    await expect(executeOperation(deps, actor, tag, previous.confirmation)).rejects.toThrow();
+    await expect(reviewOperation(deps, actor, tag)).rejects.toThrow();
+    await expect(reviewOperation(deps, actor, await input({ kind: "close" }, "101", true))).rejects.toThrow();
+    for (const action of [
+      { kind: "note", body: "Private" },
+      { kind: "reply", body: "Hi" },
+      { kind: "ticket", stateId: "2" },
+    ]) {
+      const ticket = await input(action, "ticket:102");
+      await expect(reviewOperation(deps, actor, ticket)).rejects.toThrow();
+    }
+    for (const action of [
+      { kind: "create", typeId: "20", title: "New case", description: "Test", fields: {} },
+      { kind: "contact", id: "42", name: "New" },
+      { kind: "outbound", channel: "email", contact: "42", subject: "Receipt", body: "Sent" },
+    ])
+      await expect(reviewOperation(deps, actor, await input(action))).rejects.toThrow();
+    expect(remote.writes).toHaveLength(0);
+    for (const action of [
+      { kind: "note", body: "Check receipt" },
+      { kind: "assign", type: "admin", id: "6" },
+      { kind: "reply", body: "Your receipt is ready" },
+      { kind: "snooze", until: Math.floor(Date.now() / 1000) + 3600 },
+      { kind: "open" },
+      { kind: "close" },
+    ]) {
+      const before = remote.writes.length;
+      const request = await input(action);
+      const review = await reviewOperation(deps, actor, request);
+      expect(review.shared).toBe(true);
+      expect(remote.writes).toHaveLength(before);
+      await expect(executeOperation(deps, actor, request, "invalid")).rejects.toThrow();
+      expect(remote.writes).toHaveLength(before);
+      expect((await executeOperation(deps, actor, request, review.confirmation)).state).toBe("done");
+      expect(remote.writes).toHaveLength(before + 1);
+    }
+  } finally {
+    await close();
+  }
+});
+
 test("provider writes require a fresh review and are confirmed against a separate read, with contact and ticket boundaries", async () => {
   const { deps, remote, actor, activate, sync, close } = await supportFixture();
   try {

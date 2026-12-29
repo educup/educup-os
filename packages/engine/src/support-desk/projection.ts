@@ -116,7 +116,6 @@ export async function project(
     // A changed tag, a repeated webhook or a manual refresh must never pay for the same message twice.
     if (
       inbound &&
-      inbound * 1000 > entry.updatedAt.getTime() &&
       inbound * 1000 > Date.now() - 86400000 &&
       inbound * 1000 <= Date.now() + 60_000 &&
       mapping?.grants.includes("assist") &&
@@ -132,6 +131,13 @@ export async function project(
             eq(cases.externalId, id),
             eq(cases.updatedAt, updatedAt),
             eq(cases.queueId, item.queueId),
+            // A policy preview never authorizes a historical import of suggestions.
+            // A retained job can still follow later case versions after a limit change.
+            inbound * 1000 > entry.updatedAt.getTime()
+              ? undefined
+              : sql`exists(select 1 from ${work} where ${scoped(work, key)} and ${work.externalId}=${id}
+                  and ${work.userId}=${userId} and ${work.kind}='suggestion' and ${work.key}=${String(inbound)}
+                  and ${work.data}->>'revision'=${String(entry.revision)})`,
           ),
         );
       if (row) {

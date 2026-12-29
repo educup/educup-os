@@ -1,6 +1,6 @@
 # 0360. Keep automatic suggestions separate from operator drafts
 
-Status: accepted. [0362](0362-support-suggestion-revalidation.md) amends how a suggestion is verified after a case update.
+Status: accepted. [0362](0362-support-suggestion-revalidation.md) amends how a suggestion is verified after a case update. [0364](0364-support-conversation-controls.md) covers daily thresholds and changes to sending permissions.
 
 ## Context
 

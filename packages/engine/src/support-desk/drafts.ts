@@ -1,12 +1,21 @@
 import { and, asc, type Database, desc, eq, gt, gte, schema, sql } from "@agenteschat/db";
 import { z } from "zod";
 import { assist, assistantFor, verifyDraft } from "./assistant";
-import { missing, parse, type SupportDeps, scoped, type Target, work } from "./policy";
+import {
+  type Installation,
+  installation,
+  missing,
+  parse,
+  type SupportDeps,
+  scoped,
+  settingsSchema,
+  type Target,
+  work,
+} from "./policy";
 import { committed } from "./projection";
 
 const usage = schema.supportDraftUsage;
 const monthly = 5_000_000_000;
-const daily = 60;
 const reservation = 25_000_000;
 const target = z.strictObject({
   state: z.literal("queued"),
@@ -31,7 +40,9 @@ const visible = z
 
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
-export async function draftBudget(db: Pick<Database, "select">, orgId: string, day = utcDay()) {
+export async function draftBudget(db: Pick<Database, "select">, entry: Installation, day = utcDay()) {
+  const { orgId } = entry;
+  const daily = parse(settingsSchema, entry.settings).draftDailyLimit ?? 60;
   const [totals] = await db
     .select({
       spent: sql<string>`coalesce(sum(${usage.nanoUsd}),0)`,
@@ -54,11 +65,15 @@ export async function draftBudget(db: Pick<Database, "select">, orgId: string, d
 
 // All installations share one pool. Leave the reservation charged after a timeout
 // or process crash: the model provider may have accepted the request.
-async function reserve(db: Database, orgId: string) {
+async function reserve(db: Database, s: Target, revision: number) {
+  const { orgId } = s;
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"support-draft:" + orgId}))`);
+    // Serialize a limit change with the reservation. All connections use the same workspace meter.
+    const entry = await installation(tx, s, true);
+    if (entry.revision !== revision) throw missing();
     const day = utcDay();
-    if ((await draftBudget(tx, orgId, day)).limited) return null;
+    if ((await draftBudget(tx, entry, day)).limited) return null;
     await tx
       .insert(usage)
       .values({ orgId, day, calls: 1, nanoUsd: reservation })
@@ -162,7 +177,7 @@ export async function runSupportDraft(deps: SupportDeps, now = new Date()) {
           nanoUsd: reservation,
           reserve: async (digest) => {
             fingerprint = digest;
-            day = await reserve(deps.db, orgId);
+            day = await reserve(deps.db, s, revision);
             if (!day) throw missing();
           },
           currentVersion: async () => {

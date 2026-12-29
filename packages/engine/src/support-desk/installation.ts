@@ -29,6 +29,7 @@ import {
   short,
   stale,
   supportMember,
+  work,
 } from "./policy";
 import {
   type Directory,
@@ -256,6 +257,21 @@ export async function previewPolicy(deps: SupportDeps, s: Member, input: unknown
   const token = await challenge(deps.db, s, "apply", { data, dir, since: since.toISOString() });
   return { token, since, estimated, workspace: dir.me.app.name, sender: dir.me.name ?? dir.me.id, policy: data };
 }
+// Spending thresholds and send permissions do not change what the assistant can read.
+// Include every other field, including new settings, in the consent comparison.
+function draftScope(settings: Settings) {
+  return JSON.stringify({
+    ...settings,
+    writes: undefined,
+    conversationActionsOnly: undefined,
+    draftDailyLimit: undefined,
+    mappings: settings.mappings.map((m) => ({
+      ...m,
+      grants: m.grants.filter((g) => g !== "triage" && g !== "reply" && g !== "note"),
+    })),
+  });
+}
+
 export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
   return deps.db.transaction(async (tx) => {
     await supportMember(tx, s, true);
@@ -278,11 +294,41 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
     }
     const next = data.settings;
     const old = parse(settingsSchema, entry.settings);
-    // A policy change ends consent for jobs scheduled under the previous revision.
-    if (old.autoDraftFor)
-      await tx
-        .delete(schema.supportWork)
-        .where(and(scoped(schema.supportWork, key), eq(schema.supportWork.kind, "suggestion")));
+    if (old.autoDraftFor) {
+      const suggestions = and(scoped(work, key), eq(work.kind, "suggestion"));
+      const sameScope =
+        data.enabled && entry.retentionDays === data.retentionDays && draftScope(old) === draftScope(next);
+      if (sameScope) {
+        // Only the worker may publish a paid answer again, after rereading the case and
+        // checking its digest. A claim or a failed/limited job must never be replayed.
+        await tx
+          .update(work)
+          .set({
+            data: sql`${work.data} || jsonb_build_object('revision', ${entry.revision + 1}::int, 'state', 'queued')`,
+          })
+          .where(
+            and(
+              suggestions,
+              eq(work.userId, old.autoDraftFor),
+              sql`${work.expiresAt} > now() and ${work.data}->>'revision'=${String(entry.revision)}
+                and (${work.data}->>'state'='queued'
+                  or (${work.data}->>'state'='ready' and ${work.data}->'candidate'->>'fingerprint' is not null))`,
+            ),
+          );
+        // Keep the message key until expiry. A delayed webhook must not recreate a
+        // charged, rejected or in-flight job, even if the provider clock is ahead.
+        await tx
+          .update(work)
+          .set({ data: { state: "skipped" } })
+          .where(
+            and(
+              suggestions,
+              sql`${work.data}->>'state' in ('started','queued','ready')
+                and ${work.data}->>'revision' is distinct from ${String(entry.revision + 1)}`,
+            ),
+          );
+      } else await tx.delete(work).where(suggestions);
+    }
     const reset =
       !entry.startedAt ||
       next.historyDays !== old.historyDays ||
@@ -408,6 +454,7 @@ export async function listAccounts(deps: SupportDeps, s: Member) {
       policy,
       personal: !!personal,
       canWrite: !!access && !!sender && settings.writes,
+      conversationActionsOnly: settings.conversationActionsOnly,
       sender: sender?.name ?? sender?.id ?? null,
       shared,
       assistant: policy?.grants.includes("assist") && !!settings.assistantId,
