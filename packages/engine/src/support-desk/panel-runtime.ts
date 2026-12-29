@@ -44,7 +44,7 @@ const intersects = (list: string[], roles: string[]) => list.some((v) => roles.i
 function mayUse(access: Access, roles: string[], tool: ToolGrant, review = false) {
   if (review ? !intersects(tool.reviewers, roles) : tool.roles.length > 0 && !intersects(tool.roles, roles))
     return false;
-  const legacyWrites = access.settings.writes && !access.settings.conversationActionsOnly;
+  const legacyWrites = !access.policy.deskRole && access.settings.writes && !access.settings.conversationActionsOnly;
   if (tool.mode === "review" && !(access.policy.panelActions ?? legacyWrites)) return false;
   for (const key of Object.values(tool.input)) {
     if (key === "conversation" || key === "ticket") {

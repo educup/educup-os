@@ -1,0 +1,113 @@
+import { expect, test } from "bun:test";
+import { schema } from "@agenteschat/db";
+import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
+import { archive, exportHistory, sideThreads } from "../src/support-desk/history";
+import { supportFixture } from "./support-desk.fixture";
+
+async function setup() {
+  const f = await supportFixture();
+  const [lead, person] = f.policy.settings.mappings;
+  if (!lead || !person) throw Error();
+  Object.assign(lead, { deskRole: "supervisor", rights: deskRights });
+  Object.assign(person, {
+    deskRole: "operator",
+    rights: operatorRights,
+    grants: person.grants.filter((v) => v !== "bulk"),
+  });
+  await f.activate();
+  await f.sync();
+  await f.sync();
+  return {
+    ...f,
+    me: { ...f.actor, externalId: "101", version: 1 },
+    other: { ...f.second, externalId: "101", version: 1 },
+  };
+}
+test("exports all six pages in the selected zone, omit private data, audit the download and enforce the current profile", async () => {
+  const { deps, remote, me, other, close } = await setup();
+  try {
+    const request = { format: "text", zone: "America/Mexico_City", locale: "es" };
+    const calls = remote.calls.length;
+    await expect(exportHistory(deps, other, request)).rejects.toThrow();
+    await expect(exportHistory(deps, me, { ...request, zone: "not/a/zone" })).rejects.toThrow();
+    expect(remote.calls).toHaveLength(calls);
+    remote.options.details = true;
+    const txt = await exportHistory(deps, me, request);
+    const body = Buffer.from(txt.data, "base64").toString();
+    expect(body).toContain("Part 556");
+    expect(body).toContain("[Eliminado]");
+    expect(body).toContain("America/Mexico_City");
+    expect(txt.partial).toBe(false);
+    expect(remote.calls.slice(calls).filter((v) => v === "/conversations/101")).toHaveLength(6);
+    remote.options.details = false;
+    remote.parts.push(
+      { id: "101", part_type: "note", body: "private note" },
+      { id: "102", part_type: "comment", body: "removed", redacted: true },
+      {
+        id: "103",
+        part_type: "comment",
+        body: "*Never parse this* <script>",
+        attachments: [{ name: "notes.pdf", url: "https://example.org/private/" }],
+      },
+    );
+    const printable = Buffer.from((await exportHistory(deps, me, request)).data, "base64").toString();
+    expect(printable).not.toContain("private");
+    expect(printable).not.toContain("removed");
+    expect(printable).toContain("*Never parse this* <script>");
+    expect(printable).toContain("notes.pdf");
+    const pdf = await exportHistory(deps, me, { ...request, format: "pdf" });
+    expect(Buffer.from(pdf.data, "base64").subarray(0, 5).toString()).toBe("%PDF-");
+    expect(pdf.name).toBe("support-101.pdf");
+  } finally {
+    await close();
+  }
+});
+test("older cases are read live, filtered by queue and never copied into the workspace", async () => {
+  const { me, remote, deps, close, f } = await setup();
+  try {
+    const [one, two] = remote.conversations;
+    if (!one || !two) throw Error();
+    const old = Math.floor(Date.now() / 1000) - 120 * 86400;
+    Object.assign(one, { updated_at: old, id: "811" });
+    Object.assign(two, { updated_at: old, id: "812" });
+    const find = await archive(deps, me, { operation: "find", kind: "conversation", term: "order" });
+    if (!("items" in find)) throw Error("missing list");
+    expect(find.items?.map((v) => v.externalId)).toEqual(["811"]);
+    const load = { operation: "history", externalId: "811", page: 1, updated: old };
+    const detail = await archive(deps, me, load);
+    expect(detail.parts?.[0]?.body).toContain("order");
+    await expect(archive(deps, me, { ...load, externalId: "812" })).rejects.toThrow();
+    await expect(archive(deps, me, { ...load, updated: old - 3 })).rejects.toThrow();
+    expect((await f.db.select().from(schema.supportConversations)).some((v) => v.externalId === "811")).toBe(false);
+  } finally {
+    await close();
+  }
+});
+test("side threads stay separate from public message history", async () => {
+  const { deps, me, close } = await setup();
+  try {
+    const original = deps.http;
+    if (!original) throw Error();
+    deps.http = (async (url, init) => {
+      if (String(url).includes("/side_conversations"))
+        return Response.json({
+          side_conversations: [
+            {
+              side_conversation_id: "950",
+              conversation_parts: [{ id: "33", part_type: "comment", body: "private message" }],
+            },
+          ],
+        });
+      return original(url, init);
+    }) as typeof fetch;
+    const result = await sideThreads(deps, me, 1);
+    expect(result.threads[0]?.parts[0]?.body).toBe("private message");
+    deps.http = (async (url, init) =>
+      String(url).includes("/side_conversations")
+        ? new Response(null, { status: 403 })
+        : original(url, init)) as typeof fetch;
+    expect((await sideThreads(deps, me, 1)).available).toBe(false);
+  } finally {
+    await close();
+  }
+});

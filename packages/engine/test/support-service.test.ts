@@ -1,0 +1,145 @@
+import { expect, test } from "bun:test";
+import { eq, schema } from "@agenteschat/db";
+import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
+import { currentCase, searchQueue } from "../src/support-desk/queue";
+import { serviceReport } from "../src/support-desk/reports";
+import { assignOwner, distribute, distributeWork, setAvailability, teamService } from "../src/support-desk/service";
+import { sweepSupportDeadlines } from "../src/support-inbox";
+import { supportFixture } from "./support-desk.fixture";
+
+const minute = 60000;
+async function setup(capacity = 2, add = 0) {
+  const f = await supportFixture();
+  const { actor, second, policy, activate, remote, sync } = f;
+  const [lead, operator] = policy.settings.mappings;
+  if (!lead || !operator || !remote.conversations[0]) throw Error();
+  Object.assign(lead, { deskRole: "supervisor", rights: deskRights });
+  Object.assign(operator, {
+    deskRole: "operator",
+    rights: operatorRights,
+    useSharedSender: true,
+    providerAdminId: null,
+    grants: operator.grants.filter((v) => v !== "bulk"),
+  });
+  Object.assign(policy.settings, { service: { automatic: true, first: 15, next: 30, resolution: 1440, capacity } });
+  await activate();
+  const at = Math.ceil(Date.now() / 1000) + 1;
+  const now = new Date(at * 1000 + minute);
+  const origin = remote.conversations[0];
+  for (let i = 0; i < add; i++)
+    remote.conversations.push({ ...origin, id: String(301 + i), contacts: { contacts: [{ id: String(150 + i) }] } });
+  for (const v of remote.conversations.filter((v) => v.state === "open"))
+    Object.assign(v, {
+      waiting_since: at,
+      created_at: at,
+      updated_at: at,
+      statistics: { count_conversation_parts: 0, last_contact_reply_at: at },
+    });
+  await sync();
+  await sync();
+  await sync();
+  const show = async (userId: string, time = now) => {
+    await f.f.db.insert(schema.presenceConnections).values({
+      orgId: actor.orgId,
+      userId,
+      connectionId: crypto.randomUUID(),
+      processId: crypto.randomUUID(),
+      seenAt: time,
+    });
+  };
+  const mine = (s: typeof actor) => searchQueue(f.deps, s, { view: "mine" });
+  return { ...f, now, show, mine, at, actor, second };
+}
+test("automatic work is local, respects capacity, presence, grace and case access and is stable with two workers", async () => {
+  const { actor, second, outsider, mine, now, show, remote, deps, f, close } = await setup(1, 2);
+  try {
+    expect(await distribute(deps, actor, now)).toBe(0);
+    await show(actor.userId);
+    await show(second.userId);
+    expect((await teamService(deps, actor, now)).people.every((p) => p.state === "available")).toBe(true);
+    expect(await distribute(deps, actor, new Date(now.getTime() - 45000))).toBe(0);
+    const [one, two] = await Promise.all([distributeWork(deps, now), distributeWork(deps, now)]);
+    expect(one + two).toBe(2);
+    expect((await mine(actor)).items).toHaveLength(1);
+    const owned = await mine(second);
+    expect(owned.counts?.mine).toBe(1);
+    expect(owned.items[0]).toMatchObject({ phase: "first", admin: "5", ownerId: second.userId });
+    expect((await searchQueue(deps, actor, { view: "unassigned" })).items).toHaveLength(1);
+    expect((await teamService(deps, second, now)).people.find((p) => p.id === actor.userId)?.load).toBeUndefined();
+    expect(
+      (await f.db.select().from(schema.notifications)).filter((v) => v.groupKey?.startsWith("support:assignment")),
+    ).toHaveLength(2);
+    await expect(teamService(deps, outsider)).rejects.toThrow();
+    expect((await serviceReport(deps, actor, 30, now)).totals).toMatchObject({
+      cases: 5,
+      replies: 0,
+      first: null,
+      resolved: 0,
+    });
+    expect((await serviceReport(deps, second, 30, now)).totals).toBeUndefined();
+    await expect(serviceReport(deps, outsider, 30, now)).rejects.toThrow();
+    await expect(serviceReport(deps, actor, 365, now)).rejects.toThrow();
+    expect(remote.writes).toHaveLength(0);
+  } finally {
+    await close();
+  }
+});
+test("a transfer invalidates the old case version, moves the personal inbox and sends each alert once", async () => {
+  const { actor, second, outsider, deps, remote, now, mine, f, close } = await setup();
+  try {
+    const key = { ...actor, ...(await currentCase(deps, actor, "101")) };
+    await expect(assignOwner(deps, key, { userId: outsider.userId })).rejects.toThrow();
+    const take = await assignOwner(deps, key, { userId: actor.userId }, now);
+    await expect(assignOwner(deps, key, { userId: second.userId }, now)).rejects.toThrow();
+    expect((await mine(actor)).items).toHaveLength(1);
+    const to = await assignOwner(deps, { ...actor, ...take }, { userId: second.userId }, now);
+    expect(to.version).toBe(take.version + 1);
+    expect((await mine(actor)).items).toHaveLength(0);
+    expect((await mine(second)).items[0]?.version).toBe(to.version);
+    const later = (min: number) => new Date(now.getTime() + min * minute);
+    expect(await sweepSupportDeadlines(f.db, f.pubsub, later(16))).toBe(1);
+    expect(await sweepSupportDeadlines(f.db, f.pubsub, later(16))).toBe(0);
+    expect(await sweepSupportDeadlines(f.db, f.pubsub, later(1441))).toBe(1);
+    expect(await sweepSupportDeadlines(f.db, f.pubsub, later(1441))).toBe(0);
+    expect(remote.writes).toHaveLength(0);
+  } finally {
+    await close();
+  }
+});
+test("an absence overrides activity, returning customers retain continuity and a revoked assignee is cleared", async () => {
+  const { actor, second, policy, activate, deps, now, at, show, sync, remote, mine, f, close } = await setup(3);
+  try {
+    await show(actor.userId);
+    await show(second.userId);
+    await setAvailability(deps, actor, {
+      mode: "available",
+      absent: { from: now.getTime() - minute, until: now.getTime() + minute },
+    });
+    expect(await distribute(deps, actor, now)).toBe(1);
+    expect((await mine(second)).items[0]?.externalId).toBe("101");
+    await setAvailability(deps, actor, { mode: "auto" });
+    const follow = remote.conversations[2];
+    if (!follow) throw Error();
+    Object.assign(follow, {
+      state: "open",
+      updated_at: at + 1,
+      waiting_since: at + 1,
+      statistics: { last_contact_reply_at: at + 1 },
+    });
+    await sync();
+    await sync();
+    expect(await distribute(deps, actor, now)).toBe(1);
+    expect((await mine(second)).items).toHaveLength(2);
+    policy.settings.mappings.splice(1, 1);
+    await activate();
+    expect(
+      await f.db
+        .select()
+        .from(schema.supportConversations)
+        .where(eq(schema.supportConversations.ownerId, second.userId)),
+    ).toHaveLength(0);
+    await expect(mine(second)).rejects.toThrow();
+  } finally {
+    await close();
+  }
+});

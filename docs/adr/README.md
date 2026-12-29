@@ -323,3 +323,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0363](0363-support-opening-workflows.md) | Wait for opening workflows before drafting a support reply |
 | [0364](0364-support-conversation-controls.md) | Limit provider changes and preserve reviewed draft spending |
 | [0365](0365-support-view-reuse.md) | Reuse recent support queues and conversations in memory |
+| [0366](0366-support-operations.md) | Scope support actions and search to the current operator |

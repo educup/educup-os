@@ -15,6 +15,7 @@ import {
   type Region,
 } from "@agenteschat/client/lib/support-types";
 import { Button, Disclosure } from "@agenteschat/ui";
+import { type DeskRight, deskRights, operatorRights } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import {
   Alert,
@@ -34,6 +35,7 @@ import {
   Values,
 } from "./common";
 import { Interfaces } from "./Interfaces";
+import { ServiceSettings } from "./Service";
 
 type Props = { desk: Desk; select: (id: string) => void; exit: () => void };
 export default function Settings(props: Props) {
@@ -234,13 +236,18 @@ function Manage({ account, desk, select }: { account: Account } & Props) {
                   value={String(setup.retentionDays)}
                   change={(v) => patch({ retentionDays: Number(v) })}
                 />
-                <Line
-                  type="number"
-                  label={l("timer")}
-                  value={String(setup.replySlaMinutes ?? "")}
-                  change={(v) => patch({ replySlaMinutes: v ? Number(v) : null })}
-                />
+                {!settings.service && (
+                  <Line
+                    type="number"
+                    label={l("timer")}
+                    value={String(setup.replySlaMinutes ?? "")}
+                    change={(v) => patch({ replySlaMinutes: v ? Number(v) : null })}
+                  />
+                )}
               </div>
+              {settings.mappings.some((p) => p.deskRole === "supervisor") && (
+                <ServiceSettings value={settings.service} set={(service) => change({ service })} />
+              )}
               <strong>{l("webhook")}</strong>
               <code>{account.admin.webhook}</code>
               <Bar>
@@ -348,6 +355,15 @@ function Access({ admin: a }: { admin: Admin }) {
       {current && (
         <div className="sd-card">
           <Choice
+            label={l("deskRole")}
+            value={m.deskRole ?? ""}
+            items={[...(m.deskRole ? [] : [choiceOf(l("legacyAccess"))]), ...options(["operator", "supervisor"], l)]}
+            change={(v) => {
+              if (v === "operator" || v === "supervisor") a.chooseProfile(v);
+            }}
+          />
+          <small>{l("profileHint")}</small>
+          <Choice
             label={l("identity")}
             items={[choiceOf(l("none")), ...named(dir.admins)]}
             value={m.providerAdminId ?? ""}
@@ -373,12 +389,22 @@ function Access({ admin: a }: { admin: Admin }) {
           <Options
             label={l("access")}
             items={options(
-              grants.filter((g) => g !== "read"),
+              grants.filter((g) => g !== "read" && !(m.deskRole === "operator" && g === "bulk")),
               l,
             )}
             value={m.grants.filter((g) => g !== "read")}
             change={(v) => map({ grants: ["read", ...(v as Grant[])] })}
           />
+          {m.deskRole && (
+            <Disclosure summary={l("deskRights")}>
+              <Options
+                label={l("deskRights")}
+                items={options([...(m.deskRole === "supervisor" ? deskRights : operatorRights)], l)}
+                value={[...(m.rights ?? [])]}
+                change={(v) => map({ rights: v as DeskRight[] })}
+              />
+            </Disclosure>
+          )}
           {m.grants.includes("panels") && (
             <Check
               title={l("panelActions")}

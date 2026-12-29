@@ -1,17 +1,34 @@
 import { expect, test } from "bun:test";
 import { and, eq, schema, sql } from "@agenteschat/db";
+import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
 import { localWork } from "../src/support-desk/collaboration";
 import { runSupportDraft } from "../src/support-desk/drafts";
 import { currentCase } from "../src/support-desk/queue";
+import { assignOwner } from "../src/support-desk/service";
 import { health } from "../src/support-desk/sync";
 import { supportFixture } from "./support-desk.fixture";
 
 const reply = "Please check your receipt and let us know if you still need help.";
-async function installed() {
+async function installed(service = false) {
   const x = await supportFixture(reply);
   const { f, deps, policy, actor, activate, sync, remote } = x;
   deps.gateway = f.gateway;
   Object.assign(policy.settings, { assistantId: f.agent.id, autoDraftFor: actor.userId, writes: false });
+  if (service) {
+    const [one, two] = policy.settings.mappings;
+    if (!one || !two) throw Error();
+    Object.assign(one, { deskRole: "supervisor", rights: deskRights });
+    Object.assign(two, {
+      deskRole: "operator",
+      rights: operatorRights,
+      grants: two.grants.filter((g) => g !== "bulk"),
+      providerAdminId: null,
+      useSharedSender: true,
+    });
+    Object.assign(policy.settings, {
+      service: { automatic: true, first: 15, next: 30, resolution: 1440, capacity: 10 },
+    });
+  }
   await activate();
   await sync();
   await sync();
@@ -89,6 +106,22 @@ function notice(at: number) {
   };
 }
 
+test("assigning and transferring a case keep pending and ready drafts without another charge", async () => {
+  const { deps, actor, second, close, remote, inbound, f } = await installed(true);
+  try {
+    const key = await inbound();
+    const assigned = { ...actor, ...(await assignOwner(deps, key, { userId: actor.userId })) };
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await localWork(deps, assigned)).suggestion?.text).toBe(reply);
+    const moved = await assignOwner(deps, assigned, { userId: second.userId });
+    expect((await localWork(deps, { ...second, ...moved })).suggestion?.text).toBe(reply);
+    expect(await runSupportDraft(deps)).toBe(false);
+    expect(f.provider.calls).toHaveLength(1);
+    expect(remote.writes).toHaveLength(0);
+  } finally {
+    await close();
+  }
+});
 test("a new conversation waits for routing and keeps its workflow notice in the draft context", async () => {
   const { opening, refresh, f, remote, deps, close } = await installed();
   try {
@@ -543,6 +576,54 @@ test("holds, redactions and a model over the call limit never expose an automati
     expect(f.provider.calls).toHaveLength(0);
     expect(remote.writes).toHaveLength(0);
     expect((await health(deps, actor)).drafts.failed).toBe(1);
+  } finally {
+    await close();
+  }
+});
+
+test("progressive adoption of profiles, office hours and escalation channels retains reviewed content without spending again", async () => {
+  const { actor, f, deps, close, inbound, activate, policy } = await installed();
+  try {
+    const s = await inbound();
+    await runSupportDraft(deps);
+    expect((await localWork(deps, s)).suggestion?.text).toBe(reply);
+    const [one, two] = policy.settings.mappings;
+    if (!one || !two) throw Error();
+    Object.assign(one, { deskRole: "supervisor", rights: deskRights });
+    Object.assign(two, { deskRole: "operator", rights: [], grants: two.grants.filter((g) => g !== "bulk") });
+    Object.assign(policy.settings, {
+      writes: true,
+      escalationChannels: [f.general.id],
+      fields: [...policy.settings.fields, "companies"],
+      service: {
+        automatic: false,
+        first: 15,
+        next: 30,
+        resolution: 1440,
+        capacity: 10,
+        hours: { days: [1, 2, 3, 4, 5], start: 540, end: 1020, zone: "America/New_York" },
+      },
+    });
+    await activate();
+    expect((await localWork(deps, s)).suggestion).toBeNull();
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await localWork(deps, s)).suggestion?.text).toBe(reply);
+    Object.assign(two, { rights: operatorRights });
+    Object.assign(policy.settings, {
+      service: {
+        automatic: true,
+        first: 15,
+        next: 30,
+        resolution: 1440,
+        capacity: 10,
+        hours: { days: [1, 2, 3, 4, 5], start: 540, end: 1020, zone: "America/New_York" },
+      },
+    });
+    await activate();
+    expect(await runSupportDraft(deps)).toBe(true);
+    expect((await localWork(deps, s)).suggestion?.text).toBe(reply);
+    expect(f.provider.calls).toHaveLength(1);
+    expect((await health(deps, actor)).drafts).toMatchObject({ today: 1, ready: 1 });
   } finally {
     await close();
   }

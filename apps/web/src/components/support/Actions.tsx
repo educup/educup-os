@@ -2,16 +2,32 @@ import {
   actionForm,
   allowedActions,
   canReview,
+  contactOptions,
   type Destination,
   destinations,
+  editCatalog,
+  editField,
   escalation,
+  fieldValue,
   type Kind,
+  localDate,
   operation,
+  personName,
+  priorities,
   refs,
+  snoozeChoices,
 } from "@agenteschat/client/lib/support-actions";
-import { type OpenCase, type ReviewControl, useCaseRead } from "@agenteschat/client/lib/support-desk";
+import {
+  type OpenCase,
+  type ReviewControl,
+  useCaseRead,
+  useLibrary,
+  usePeople,
+  useTemplates,
+} from "@agenteschat/client/lib/support-desk";
 import type { Details, Escalation, Links, Lookup, Resource, ResourceKind } from "@agenteschat/client/lib/support-types";
 import { Button } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { useNow } from "@/hooks/useNow";
 import {
@@ -29,6 +45,7 @@ import {
   useLabels,
   Values,
 } from "./common";
+import { AddressEditor, HistoryCheck, PersonPicker } from "./Recipients";
 
 function useResources(item: OpenCase, source: ResourceKind, query = "", enabled = true) {
   const { l, message, show } = useLabels();
@@ -56,20 +73,108 @@ export function Library({
   close: () => void;
   insert: (value: string) => void;
 }) {
-  const { l } = useLabels();
+  const { l, show, message } = useLabels();
   const [text, write] = useState("");
   const [query, search] = useState("");
-  const { error, items } = useResources(item, source, query);
+  const t = useTemplates(item);
+  const { busy, run, error: warning } = useAction();
+  const [sig, sign] = useState(item.queue.layout.signature ?? "");
+  const [signature, customize] = useState(false);
+  const { data, items, state } = useLibrary(item, source, query);
+  const error = data.isError ? message(data.error) : !state ? l("loading") : state !== "ready" ? show(state) : "";
   return (
     <Modal title={l(source)} close={close}>
       <Line label={l("search")} value={text} change={write} type="search" />
       <Button onClick={() => search(text.trim())}>{l("search")}</Button>
-      {source === "macros" && <small>{l("macroNotice")}</small>}
+      {source === "macros" && (
+        <>
+          <small>{l("macroNotice")}</small>
+          <Bar>
+            {t.allowed && (
+              <Button size="sm" onClick={() => t.toggle(!t.open)}>
+                {l("manageMacros")}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => customize(!signature)}>
+              {l("signature")}
+            </Button>
+            {item.queue.layout.signature && (
+              <Button size="sm" onClick={() => insert(item.queue.layout.signature ?? "")}>
+                {l("addSignature")}
+              </Button>
+            )}
+          </Bar>
+          {signature && (
+            <>
+              <Line label={l("signature")} lines={3} limit={500} value={sig} change={sign} />
+              <Button
+                loading={busy}
+                onClick={() =>
+                  void run(async () => {
+                    await item.queue.changeLayout({ signature: sig.trim() });
+                    customize(false);
+                  })
+                }
+              >
+                {l("save")}
+              </Button>
+            </>
+          )}
+          {t.allowed && t.open && (
+            <>
+              <small>
+                {t.audienceName} · {l("templateInfo")}
+              </small>
+              <Choice
+                label={l("localTemplate")}
+                value={t.key}
+                change={t.pick}
+                items={[choiceOf(l("newTemplate")), ...t.rows.map((v) => ({ value: v.key, label: v.data.name }))]}
+              />
+              <Line label={l("name")} value={t.name} change={t.rename} limit={180} />
+              <Line label={l("message")} value={t.body} change={t.edit} lines={5} limit={12000} />
+              <Bar>
+                <Button
+                  variant="primary"
+                  disabled={!t.body.trim() || !t.name.trim()}
+                  loading={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      await t.save(false);
+                      await data.refetch();
+                    })
+                  }
+                >
+                  {l("save")}
+                </Button>
+                {t.key && (
+                  <Button
+                    variant="danger"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        await t.save(true);
+                        await data.refetch();
+                      })
+                    }
+                  >
+                    {l("remove")}
+                  </Button>
+                )}
+              </Bar>
+            </>
+          )}
+          <Alert value={warning} />
+        </>
+      )}
       <Alert value={error} />
       {!items.length && !error && <small>{l("noResults")}</small>}
       {items.map((r) => (
         <div className="sd-card" key={r.id}>
-          <strong>{r.name}</strong>
+          <strong>
+            {r.local ? l("localTemplate") + " · " : ""}
+            {r.name}
+          </strong>
           <div className="sd-copy">{r.body || r.description}</div>
           {r.url && <External url={r.url}>{l("resource")}</External>}
           <Button
@@ -80,6 +185,11 @@ export function Library({
           </Button>
         </div>
       ))}
+      {data.hasNextPage && (
+        <Button loading={data.isFetchingNextPage} onClick={() => void data.fetchNextPage()}>
+          {l("more")}
+        </Button>
+      )}
     </Modal>
   );
 }
@@ -94,7 +204,7 @@ type Props = {
   disabled: boolean;
 };
 export function ActionDialog({ item, data, close, review, snooze, link, article, disabled }: Props) {
-  const { l } = useLabels();
+  const { l, time } = useLabels();
   const { account } = item.queue;
   const { busy, run, error } = useAction();
   const choices = allowedActions(account, data);
@@ -105,11 +215,23 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
   const create = kind === "create" || kind === "convert";
   const list = useResources(
     item,
-    kind === "tag" ? "tags" : "types",
+    kind === "tag" || kind === "contactTag" ? "tags" : kind === "attributes" ? "attributes" : "types",
     "",
-    !!(create || kind === "ticket" || kind === "tag"),
+    !!(
+      create ||
+      kind === "changeType" ||
+      kind === "attributes" ||
+      kind === "ticket" ||
+      kind === "tag" ||
+      kind === "contactTag"
+    ),
   );
-  const type = list.items.find((r) => r.id === a.ticketId);
+  const { type, types, definitions, pick, fields, tags, duplicates } = editCatalog(data, a, kind, list.items);
+  const people = usePeople(item.queue, kind === "participant" && !a.remove);
+  const [checked, verify] = useState(false);
+  const contacts = contactOptions(data);
+  const [person, pickPerson] = useState("");
+
   const action = kind === undefined ? undefined : operation(kind, a);
   const prepare = async () => {
     if (!action) return;
@@ -124,7 +246,7 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
         kind && (
           <Button
             loading={busy}
-            disabled={disabled || review.busy || !canReview(kind, a, now, type)}
+            disabled={disabled || review.busy || !canReview(kind, a, now, type) || (kind === "merge" && !checked)}
             variant="primary"
             onClick={() => void run(prepare)}
           >
@@ -134,18 +256,23 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
       }
     >
       <Bar>
-        {account.policy?.grants.includes("share") && <Button onClick={link}>{l("escalate")}</Button>}
+        {hasRight(account.policy, "escalateCase") && account.policy?.grants.includes("share") && (
+          <Button onClick={link}>{l("escalate")}</Button>
+        )}
         <Button onClick={article}>{l("articles")}</Button>
         <External url={data.url}>{l("openExternal")}</External>
       </Bar>
       {kind ? (
         <Choice
           label={l("actions")}
-          items={options(choices, l)}
+          items={options(choices, l).map((o) => (o.value === "priority" ? { ...o, label: l("setPriority") } : o))}
           value={kind}
           change={(v) => {
             select(v as Kind);
-            update(actionForm(data));
+            update({ ...actionForm(data), ...(v === "changeType" ? { ticketId: "" } : {}) });
+            people.set("");
+            verify(false);
+            pickPerson("");
           }}
         />
       ) : (
@@ -175,95 +302,195 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
           />
         </>
       )}
-      {kind === "snooze" && (
-        <Line type="datetime-local" label={l("until")} value={a.date} change={(date) => change({ date })} />
-      )}
-      {kind === "tag" && (
+      {kind === "priority" && (
         <Choice
-          label={l("tag")}
-          value={a.id}
-          change={(id) => change({ id })}
-          items={[choiceOf(l("select")), ...named(a.remove ? data.tags : list.items)]}
+          label={l("setPriority")}
+          value={a.priority}
+          change={(priority) => change({ priority })}
+          items={options(priorities, l)}
         />
       )}
+      {kind === "participant" && (
+        <>
+          {contacts.length > 1 && (
+            <Check
+              title={l("removePerson")}
+              checked={a.remove}
+              change={(remove) => {
+                change({ remove, id: "" });
+                pickPerson("");
+                people.set("");
+              }}
+            />
+          )}
+          {a.remove ? (
+            <Choice
+              label={l("contact")}
+              items={[choiceOf(l("select")), ...named(contacts)]}
+              value={a.id}
+              change={(id) => change({ id })}
+            />
+          ) : person ? (
+            <Bar>
+              <strong>{person}</strong>
+              <Button
+                onClick={() => {
+                  pickPerson("");
+                  change({ id: "" });
+                }}
+              >
+                {l("remove")}
+              </Button>
+            </Bar>
+          ) : (
+            <PersonPicker
+              people={people}
+              exclude={data.contacts}
+              select={(v) => {
+                pickPerson(personName(v));
+                change({ id: v.id });
+              }}
+            />
+          )}
+        </>
+      )}
+      {kind === "merge" && (
+        <>
+          <Alert value={l("mergeWarning")} />
+          <Choice
+            label={l("destination")}
+            items={[choiceOf(l("select")), ...named(duplicates)]}
+            value={a.id}
+            change={(id) => {
+              verify(false);
+              change({ id, version: duplicates.find((v) => v.id === id)?.version ?? 0 });
+            }}
+          />
+          {a.id && (
+            <>
+              <HistoryCheck queue={item.queue} target={item.query} />
+              <HistoryCheck queue={item.queue} target={{ externalId: a.id, version: a.version }} />
+              <Check title={l("oneWayMerge")} checked={checked} change={verify} />
+            </>
+          )}
+        </>
+      )}
+      {kind === "snooze" && (
+        <>
+          <Bar>
+            {snoozeChoices(now).map((v) => (
+              <Button key={v} size="sm" onClick={() => change({ date: localDate(v) })}>
+                {time(v / 1000)}
+              </Button>
+            ))}
+          </Bar>
+          <Line
+            type="datetime-local"
+            label={l("until") + " · " + Intl.DateTimeFormat().resolvedOptions().timeZone}
+            value={a.date}
+            change={(date) => change({ date })}
+          />
+        </>
+      )}
+      {(kind === "tag" || kind === "contactTag") && (
+        <>
+          <Line type="search" label={l("filterTag")} value={a.term} change={(term) => change({ term, id: "" })} />
+          <Choice
+            label={l("tag")}
+            value={a.id}
+            change={(id) => change({ id })}
+            items={[choiceOf(l("select")), ...named(tags)]}
+          />
+        </>
+      )}
       {kind === "link" && <Line label={l("ticket")} value={a.id} change={(id) => change({ id })} />}
-      {(kind === "tag" || kind === "link") && (
+      {(kind === "tag" || kind === "contactTag" || kind === "link") && (
         <Check
           title={l(kind === "link" ? "unlink" : "remove")}
           checked={a.remove}
           change={(remove) => change({ remove, id: "" })}
         />
       )}
-      {(kind === "outbound" || kind === "contact") && (
+      {(kind === "outbound" || kind === "contact" || kind === "contactTag") && (
         <Choice
           label={l("contact")}
           value={a.contact}
-          items={data.contacts.map((value) => ({ value, label: value }))}
-          change={(contact) => change({ contact })}
+          items={named(contacts)}
+          change={(contact) => change({ contact, id: "", cc: [], bcc: [], name: "", phone: "", email: "" })}
         />
       )}
       {kind === "contact" && (
         <>
           <Line label={l("name")} value={a.name} change={(name) => change({ name })} />
-          <Line label={l("email")} value={a.email} change={(email) => change({ email })} />
-          <Line label={l("phone")} value={a.phone} change={(phone) => change({ phone })} />
+          {account.dataFields?.includes("email") && (
+            <Line label={l("email")} value={a.email} change={(email) => change({ email })} />
+          )}
+          {account.dataFields?.includes("phone") && (
+            <Line label={l("phone")} value={a.phone} change={(phone) => change({ phone })} />
+          )}
         </>
       )}
-      {kind === "outbound" && (
+      {kind === "outbound" && <AddressEditor queue={item.queue} a={a} change={change} />}
+      {(create || kind === "changeType") && (
         <Choice
-          label={l("channel")}
-          value={a.channel}
-          change={(channel) => change({ channel })}
+          label={l("ticket")}
+          value={a.ticketId}
+          change={(ticketId) => change({ ticketId, stateId: "", attributes: {} })}
           items={[
-            { value: "email", label: l("email") },
-            { value: "in_app", label: "Messenger" },
+            choiceOf(l("select")),
+            ...types.map((t) => ({ value: t.id, label: [t.name, t.category].filter(Boolean).join(" · ") })),
           ]}
         />
       )}
-      {create && (
-        <>
-          <Choice
-            label={l("ticket")}
-            value={a.ticketId}
-            change={(ticketId) => change({ ticketId, attributes: {} })}
-            items={[
-              choiceOf(l("select")),
-              ...list.items.map((t) => ({ value: t.id, label: t.name + " · " + t.category })),
-            ]}
-          />
-          {type?.fields
-            ?.filter((f) => !f.name.startsWith("_default_"))
-            .map((f) => {
-              const label = f.name + (f.required ? " *" : "");
-              const set = (value: string | number | boolean) =>
-                change({ attributes: { ...a.attributes, [f.name]: value } });
-              if (f.type === "boolean")
-                return (
-                  <Choice
-                    key={f.name}
-                    label={label}
-                    items={[
-                      choiceOf(l("select")),
-                      { value: "true", label: l("enabled") },
-                      { value: "false", label: l("none") },
-                    ]}
-                    value={String(a.attributes[f.name] ?? "")}
-                    change={(v) => set(v === "" ? "" : v === "true")}
-                  />
-                );
-              const number = ["integer", "decimal", "number"].includes(f.type ?? "");
-              return (
-                <Line
-                  key={f.name}
-                  label={label}
-                  type={number ? "number" : "text"}
-                  value={String(a.attributes[f.name] ?? "")}
-                  change={(v) => set(number && v ? Number(v) : v)}
-                />
-              );
-            })}
-        </>
+      {pick && fields.length > 0 && (
+        <Choice
+          label={l("chooseAttribute")}
+          value={a.key}
+          items={[choiceOf(l("select")), ...fields.map((f) => ({ value: f.name, label: f.name }))]}
+          change={(key) => change({ key, attributes: {} })}
+        />
       )}
+      {(pick || create || kind === "changeType") &&
+        definitions.map((f) => {
+          const label = f.name + (!pick && f.required ? " *" : "") + (f.visible ? " · " + l("visibleToCustomer") : "");
+          const value = fieldValue(f, a.attributes[f.name]);
+          const set = (v: string) => change({ attributes: { ...a.attributes, [f.name]: editField(f, v) } });
+          if (f.supported === false)
+            return (
+              <small key={f.name}>
+                {label} · {l("externalField")}
+              </small>
+            );
+          if (f.type === "list" || f.type === "boolean") {
+            const values =
+              f.type === "boolean"
+                ? [
+                    { value: "true", label: l("yes") },
+                    { value: "false", label: l("no") },
+                  ]
+                : (f.values ?? []).map((v) => ({ value: v, label: v }));
+            return (
+              <Choice
+                key={f.name}
+                label={label}
+                items={[choiceOf(l("select")), ...values]}
+                value={value}
+                change={set}
+              />
+            );
+          }
+          const number = ["integer", "decimal", "number"].includes(f.type ?? "");
+          return (
+            <Line
+              key={f.name}
+              label={label}
+              type={number ? "number" : f.type === "datetime" ? "datetime-local" : "text"}
+              limit={1000}
+              value={value}
+              change={set}
+            />
+          );
+        })}
       {(kind === "outbound" || kind === "attributes" || create) && (
         <Line label={l("subject")} value={a.subject} change={(subject) => change({ subject })} />
       )}
@@ -276,30 +503,20 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
         />
       )}
       {kind === "ticket" && (
-        <>
-          <Choice
-            label={l("assign")}
-            value={a.assignee}
-            items={[choiceOf(l("none")), ...named(account.admins)]}
-            change={(assignee) => change({ assignee })}
-          />
-          {type?.states?.length ? (
-            <Choice
-              label={l("ticketState")}
-              value={a.stateId}
-              items={[choiceOf(l("none")), ...named(type.states)]}
-              change={(stateId) => change({ stateId })}
-            />
-          ) : (
-            <Line label={l("ticketState")} value={a.stateId} change={(stateId) => change({ stateId })} />
-          )}
-        </>
+        <Choice
+          label={l("assign")}
+          value={a.assignee}
+          items={[choiceOf(l("none")), ...named(account.admins)]}
+          change={(assignee) => change({ assignee })}
+        />
       )}
-      {(kind === "attributes" || kind === "ticket" || kind === "contact") && (
-        <>
-          <Line label={l("key")} value={a.key} change={(key) => change({ key })} limit={150} />
-          <Line label={l("value")} value={a.value} change={(value) => change({ value })} />
-        </>
+      {(kind === "ticket" || kind === "changeType") && type && (
+        <Choice
+          label={l("ticketState")}
+          value={a.stateId}
+          items={[choiceOf(l("select")), ...named(type.states ?? [])]}
+          change={(stateId) => change({ stateId })}
+        />
       )}
       <Alert value={error || list.error} />
     </Modal>
@@ -348,6 +565,12 @@ export function LinkDialog({ item, close }: { item: OpenCase; close: () => void 
           <strong>
             {plan.target.name} · {plan.target.visibility || plan.target.type}
           </strong>
+          {plan.target.audience && (
+            <>
+              <Values values={plan.target.audience} />
+              <p className="sd-warning">{l("externalAudience")}</p>
+            </>
+          )}
           <Values values={plan.intent} />
         </>
       ) : (

@@ -456,6 +456,13 @@
   padding: var(--space-1);
   flex: 1;
 }
+/* Keep the glyphs on the first line when a long view name wraps. */
+@supports (top: 1lh) {
+  .sd-queue-title > svg {
+    align-self: flex-start;
+    translate: 0 calc((1lh - 100%) / 2 - var(--cap-mid));
+  }
+}
 .sd-queue-title strong {
   overflow-wrap: anywhere;
 }
@@ -511,6 +518,15 @@
 }
 .sd-table th:nth-child(3) {
   width: 16%;
+}
+.sd-table[data-custom="true"] {
+  table-layout: auto;
+}
+.sd-table[data-custom="true"] :is(th, td) {
+  min-width: 9rem;
+  width: auto;
+  max-width: 18rem;
+  overflow-wrap: anywhere;
 }
 .sd-table tbody tr {
   position: relative;
@@ -966,6 +982,11 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 .sd-inspect-detail {
   padding-block: var(--space-2);
 }
+.sd-time-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: var(--space-2);
+}
 .sd-assignment {
   display: grid;
   gap: var(--space-1);
@@ -1289,4 +1310,25 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 }
 .sd-shortcut :is(kbd, small) {
   justify-self: end;
+}
+
+.sd-history-check {
+  max-height: 24vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3);
+  background: var(--surface);
+  border-radius: var(--radius-md);
+}
+.sd-history-check .sd-copy {
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.sd-case mark,
+.sd-table-case mark,
+.sd-copy mark {
+  color: inherit;
+  background: var(--warn-soft);
+  border-radius: var(--radius-item);
 }

@@ -1,25 +1,32 @@
+import { hasRight, mayOperate } from "@agenteschat/ui/support-access";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../api/context";
+import { ApiError } from "../api/http";
 import { newClientId } from "../api/queries";
 import { errorCode, sendRetries, sendWaits } from "./errors";
+import { actionForm, canReview, type FormChange, operation } from "./support-actions";
 import { accessKey, deskKeys, recentView, reconcileViews, reflectRead, trimViews } from "./support-cache";
 import {
   type Account,
   type Accounts,
   type Action,
+  type Candidate,
   type Conversation,
   type Cursor,
   defaultFilters,
   defaultLayout,
+  type Facets,
   type Filters,
   type Grant,
   type Intent,
   type Layout,
+  type Lookup,
   type Mode,
   type Page,
   type Preference,
   type Receipt,
+  type Resource,
   type Review,
   type Target,
   type Work,
@@ -88,6 +95,7 @@ export function useQueue(desk: Desk, account: Account) {
   const api = useMemo(() => deskApi(request, orgId, connectionId), [request, orgId, connectionId]);
   const [filters, setFilters] = useState<Filters>(defaultFilters);
   const [activeView, activate] = useState<{ key: string; owner: string }>();
+  const [replied, setReplied] = useState<Target>();
   const [selected, select] = useState<Target[]>([]);
   const [layout, override] = useState<Partial<Layout> | null>(null);
   const layouts = useRef<{ pending?: Partial<Layout>; saving?: Promise<void> }>({}).current;
@@ -213,11 +221,20 @@ export function useQueue(desk: Desk, account: Account) {
     save,
     layout: layout ? { ...original, ...layout } : original,
     changeLayout,
+    replied,
+    setReplied,
     selection: selected,
     toggle,
     clear: () => select([]),
     refresh: desk.refresh,
   };
+}
+// Capture the immediate successor from this queue, never from a freshly
+// sorted page: only switch on a confirmed close or snooze.
+export function successor(rows: Target[], s: Target) {
+  const i = rows.findIndex((r) => r.externalId === s.externalId);
+  const next = i >= 0 ? rows[i + 1] : undefined;
+  return next ? keyOf(next) : undefined;
 }
 export type Queue = ReturnType<typeof useQueue>;
 export function useCase(queue: Queue, target: Target) {
@@ -293,6 +310,7 @@ export function useCase(queue: Queue, target: Target) {
   const restricted = queue.account.conversationActionsOnly && details?.kind !== "conversation";
   const permitted = (grant: Grant) =>
     !!queue.account.policy?.grants.includes(grant) &&
+    ((grant !== "reply" && grant !== "note") || mayOperate(queue.account.policy, grant, details?.kind === "ticket")) &&
     !(restricted && (grant === "note" || grant === "reply" || grant === "triage"));
   return { api, query, history, details, parts, work, latest, chat, record, queue, permitted, blocked };
 }
@@ -307,6 +325,189 @@ export function useCaseRead<T>(item: OpenCase, path: string, params: Query = {},
     queryFn: ({ signal }) => api.get<T>(path, { ...params, ...query }, signal),
   });
 }
+export function useComparedHistory(queue: Queue, target: Target) {
+  const { externalId, version } = target;
+  return useInfiniteQuery({
+    ...noStore,
+    queryKey: [...queue.identity, "compare", externalId, version],
+    enabled: queue.enabled && !queue.denied && !!externalId,
+    initialPageParam: 1,
+    queryFn: ({ signal, pageParam }) =>
+      queue.api.get<Conversation>("detail", { externalId, version, page: pageParam }, signal),
+    getNextPageParam: (p) => p.next ?? undefined,
+  });
+}
+export function useNewMessage(queue: Queue) {
+  const [contact, pick] = useState<Candidate>();
+  const [a, set] = useState(() => actionForm({ priority: null, ticket: null, contacts: [] }));
+  const change: FormChange = (patch) => set((prev) => ({ ...prev, ...patch }));
+  const choose = (v?: Candidate) => {
+    pick(v);
+    change({ contact: v?.id ?? "", cc: [], bcc: [], ...(!v?.email ? { channel: "in_app" as const } : {}) });
+  };
+  return {
+    contact,
+    choose,
+    a,
+    change,
+    enabled: canReview("outbound", a, 0),
+    intent: () => operation("outbound", a),
+    people: usePeople(queue, !contact),
+  };
+}
+export function usePeople(queue: Queue, enabled = true) {
+  const [text, set] = useState("");
+  const [term, apply] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => apply(text.trim()), 220);
+    return () => clearTimeout(t);
+  }, [text]);
+  const active = enabled && term.length >= 2 && term === text.trim() && queue.enabled && !queue.denied;
+  const data = useQuery({
+    ...noStore,
+    queryKey: [...queue.identity, "people", term],
+    enabled: active,
+    queryFn: ({ signal }) => queue.api.post<Candidate[]>("people", { text: term }, undefined, signal),
+  });
+  return {
+    text,
+    set,
+    items: active && !data.isError ? (data.data ?? []) : [],
+    pending: text.trim().length >= 2 && (term !== text.trim() || data.isFetching),
+    error: active ? data.error : null,
+  };
+}
+export function useFacets(queue: Queue, enabled = true) {
+  const kind = queue.filters.view === "tickets" ? "ticket" : "conversation";
+  return useQuery({
+    ...recentView,
+    enabled: enabled && queue.enabled && !queue.denied,
+    queryKey: [...queue.identity, "facets", kind],
+    queryFn: ({ signal }) => queue.api.get<Facets>("facets", { kind }, signal),
+  });
+}
+export function useBulkTags(queue: Queue, enabled: boolean) {
+  const allowed = enabled && !!queue.selection.length && hasRight(queue.account.policy, "tagCases");
+  const query = useFacets(queue, allowed);
+  return allowed && !query.isError ? (query.data?.tags ?? []) : [];
+}
+export function useFilterChoices(queue: Queue, filters: Filters) {
+  const [term, search] = useState("");
+  const choices = useFacets(queue);
+  const data = choices.isError ? undefined : choices.data;
+  const tags = data?.tags ?? [];
+  const selected = filters.tags ?? [];
+  const available = tags.filter(
+    (t) => !selected.includes(t.id) && t.name.toLowerCase().includes(term.trim().toLowerCase()),
+  );
+  const names = (values: string[] = []) => values.map((id) => ({ id, name: id }));
+  const scopes = [
+    "messages",
+    ...(queue.account.policy?.grants.includes("note") ? ["notes"] : []),
+    ...(queue.account.policy?.grants.includes("contacts") ? ["contacts"] : []),
+    "metadata",
+  ];
+  const conditions = filters.conditions ?? [];
+  const fields = names(data?.attributes).filter((t) => !conditions.some((v) => v.field === t.id));
+  const holdField = () =>
+    filters.field && conditions.length < 7
+      ? {
+          conditions: [...conditions, { field: filters.field, equals: filters.equals }],
+          field: undefined,
+          equals: undefined,
+        }
+      : {};
+  const dropField = (field: string) => ({
+    conditions: conditions.length > 1 ? conditions.filter((v) => v.field !== field) : undefined,
+  });
+  const addTag = (id: string) => {
+    search("");
+    return { tags: [...selected, id].slice(0, 20) };
+  };
+  const removeTag = (id: string) => ({
+    tags: selected.length > 1 ? selected.filter((t) => t !== id) : undefined,
+    matchTags: selected.length > 2 ? filters.matchTags : undefined,
+  });
+  return {
+    choices,
+    term,
+    search,
+    tags,
+    selected,
+    available,
+    addTag,
+    removeTag,
+    scopes,
+    conditions,
+    fields,
+    holdField,
+    dropField,
+    channels: names(data?.channels),
+    attributes: names(data?.attributes),
+  };
+}
+export function useTemplates(item: OpenCase) {
+  const { queue } = item;
+  const [key, select] = useState("");
+  const [name, rename] = useState("");
+  const [body, edit] = useState("");
+  const [open, toggle] = useState(false);
+  const audience = item.details?.team;
+  const policy = queue.account.policy;
+  const allowed = hasRight(policy, "manageMacros") && policy?.grants.includes("share") && !queue.failed;
+  const rows =
+    queue.preferences.data?.filter(
+      (v): v is Extract<Preference, { kind: "template" }> =>
+        v.kind === "template" && v.owner === queue.userId && v.data.audience === audience,
+    ) ?? [];
+  const pick = (id: string) => {
+    const row = rows.find((v) => v.key === id);
+    select(id);
+    rename(row?.data.name ?? "");
+    edit(row?.data.body ?? "");
+  };
+  const save = async (remove: boolean) => {
+    if (!allowed || !audience || (remove && !key)) return;
+    await queue.save(
+      remove
+        ? { kind: "removeTemplate", key }
+        : { kind: "template", key: key || newClientId(), data: { name, body, audience } },
+    );
+    pick("");
+    toggle(false);
+  };
+  const audienceName = queue.account.teams.find((t) => "team:" + t.id === audience)?.name || audience;
+  return { name, rename, key, rows, pick, save, body, edit, open, toggle, allowed, audienceName };
+}
+export function useLibrary(item: OpenCase, source: "macros" | "articles", query: string) {
+  const { api, queue } = item;
+  const data = useInfiniteQuery({
+    ...noStore,
+    enabled: queue.enabled && !!item.details,
+    queryKey: [...queue.identity, item.query, "library", source, query],
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
+      api.get<Lookup<Resource[]> & { next?: string | null }>(
+        "resources",
+        { source, query, after: pageParam, ...item.query },
+        signal,
+      ),
+    getNextPageParam: (page) => (page.state === "ready" ? page.next : null),
+  });
+  const last = data.data?.pages.at(-1);
+  const items = useMemo(
+    () =>
+      Array.from(
+        new Map(
+          data.data?.pages.flatMap((page) => (page.state === "ready" ? page.value.map((v) => [v.id, v] as const) : [])),
+        ).values(),
+      ),
+    [data.data],
+  );
+  return { data, items: !data.isError && last?.state === "ready" ? items : [], state: last?.state };
+}
+export const unresolvedFields = (text: string) => /\{\{[^{}]*\}\}/.test(text);
+
 export type Outcome = { externalId: string; state: string; receipt?: Receipt; code?: string };
 export type Batch = { reviews: { intent: Intent; review: Review }[]; errors: Outcome[] };
 export async function reviewBatch(
@@ -318,19 +519,36 @@ export async function reviewBatch(
   const result: Batch = { reviews: [], errors: [] };
   if (!targets.length || targets.length > 50 || new Set(targets.map((t) => t.externalId)).size !== targets.length)
     throw new Error("Invalid selection");
-  for (const target of targets) {
-    signal?.throwIfAborted();
-    const intent: Intent = { ...keyOf(target), action, id: newClientId(), bulk: targets.length > 1 };
-    try {
-      const review = await api.post<Review>("review", intent, undefined, signal);
-      if (review.id !== intent.id || review.externalId !== target.externalId || review.version !== target.version)
-        throw new Error("Review changed");
-      result.reviews.push({ intent, review });
-    } catch (e) {
+  // Only read-only previews overlap. Preserve the operator's selection order even
+  // when requests finish out of order. Confirmed writes below remain sequential.
+  let cursor = 0;
+  const slots: (Batch["reviews"][number] | Outcome)[] = [];
+  const worker = async () => {
+    for (;;) {
       signal?.throwIfAborted();
-      result.errors.push({ externalId: target.externalId, state: "blocked", code: errorCode(e) ?? undefined });
+      const index = cursor++;
+      const target = targets[index];
+      if (!target) return;
+      const intent: Intent = { ...keyOf(target), action, id: newClientId(), bulk: targets.length > 1 };
+      try {
+        const review = await api.post<Review>("review", intent, undefined, signal);
+        if (review.id !== intent.id || review.externalId !== target.externalId || review.version !== target.version)
+          throw new Error("Review changed");
+        slots[index] = { intent, review };
+      } catch (e) {
+        signal?.throwIfAborted();
+        const code =
+          e instanceof ApiError && e.code === "invalid_request" && e.params?.issue === "recipientOptOut"
+            ? "recipientOptOut"
+            : errorCode(e);
+        slots[index] = { externalId: target.externalId, state: "blocked", code };
+      }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, targets.length) }, worker));
+  for (const v of slots)
+    if ("review" in v) result.reviews.push(v);
+    else result.errors.push(v);
   return result;
 }
 export async function executeBatch(api: DeskApi, batch: Batch, signal?: AbortSignal) {
@@ -361,21 +579,26 @@ export function useReview(api: DeskApi, scope: string) {
   const [results, report] = useState<Outcome[]>([]);
   const [busy, wait] = useState(false);
   const running = useRef<AbortController | null>(null);
-  const cancel = useCallback(() => {
+  const [writing, commit] = useState(false);
+  const reset = useCallback(() => {
     running.current?.abort();
     running.current = null;
     show(null);
     wait(false);
+    commit(false);
   }, []);
+  const cancel = useCallback(() => {
+    if (!writing) reset();
+  }, [reset, writing]);
   const previousScope = useRef(scope);
   useEffect(() => {
     if (previousScope.current !== scope) {
       previousScope.current = scope;
-      cancel();
+      reset();
       report([]);
     }
     return () => running.current?.abort();
-  }, [scope, cancel]);
+  }, [scope, reset]);
   const prepare = async (targets: Target[], action: Action) => {
     if (running.current) return;
     const lock = new AbortController();
@@ -399,6 +622,7 @@ export function useReview(api: DeskApi, scope: string) {
     running.current = lock;
     wait(true);
     show(null);
+    commit(true);
     try {
       const done = await executeBatch(api, batch, lock.signal);
       if (!lock.signal.aborted) {
@@ -409,10 +633,11 @@ export function useReview(api: DeskApi, scope: string) {
       if (running.current === lock) {
         running.current = null;
         wait(false);
+        commit(false);
       }
     }
   };
-  return { batch, results, prepare, confirm, cancel, busy };
+  return { batch, results, prepare, confirm, cancel, busy, writing };
 }
 export type ReviewControl = ReturnType<typeof useReview>;
 export type AuthorMode = Mode | "view";

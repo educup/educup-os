@@ -4,6 +4,7 @@ export { localWork, preferenceList, savePreference, updateWork } from "./collabo
 export { contactDetails, readDetail, resources } from "./detail";
 export { runSupportDraft } from "./drafts";
 export { escalate, reviewEscalation, workLinks } from "./escalation";
+export { archive, exportHistory, sideThreads } from "./history";
 export {
   applyPolicy,
   configureAccount,
@@ -18,6 +19,7 @@ export { executeOperation, operationHistory, reconcileOperation, reviewOperation
 export { configurePanels, panelCatalog } from "./panel-catalog";
 export { decidePanel, inspectDecision, panelActivity, reviewPanel } from "./panel-decisions";
 export { casePanels, readPanel } from "./panel-runtime";
+export { findPeople } from "./people";
 export {
   type Actor,
   authorizeCase,
@@ -30,5 +32,7 @@ export {
   type Target,
 } from "./policy";
 export { ProviderError } from "./provider";
-export { currentCase, markRead, searchQueue, workload } from "./queue";
+export { currentCase, facets, markRead, searchQueue, workload } from "./queue";
+export { serviceReport } from "./reports";
+export { assignOwner, distributeWork, setAvailability, teamService } from "./service";
 export { acceptIntercom, expireSupport, health, recover, runSupportSync } from "./sync";

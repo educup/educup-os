@@ -1,4 +1,5 @@
-import { and, eq, inArray } from "@agenteschat/db";
+import { and, eq, inArray, schema } from "@agenteschat/db";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { z } from "zod";
 import { getArtifact } from "../artifacts";
 import { recordAudit } from "../audit";
@@ -87,6 +88,7 @@ async function reference(deps: SupportDeps, s: Target, type: Ref, id: string) {
 }
 async function destination(deps: SupportDeps, s: Target, intent: Intent) {
   const actual = await authorizeCase(deps.db, s, "share");
+  if (!hasRight(actual.policy, "escalateCase")) throw missing();
   const { orgId, userId } = s;
   if (intent.kind === "associate") return reference(deps, s, intent.type, intent.id);
   if (intent.kind === "task") return { type: "task" as const, name: "personal", id: userId };
@@ -104,7 +106,25 @@ async function destination(deps: SupportDeps, s: Target, intent: Intent) {
       if (!m || m.channelId !== channelId || m.threadId || m.deletedAt || m.meta.confidential) throw missing();
     }
   }
-  return { type: intent.kind, id: channelId, name: channel.name, visibility: channel.visibility };
+  // Bind membership and join rights to the review. The UI receives counts
+  // only, never a roster or private identifiers from this check.
+  const cm = schema.channelMembers;
+  const members = await deps.db
+    .select({ person: cm.userId, agent: cm.agentId })
+    .from(cm)
+    .where(and(eq(cm.orgId, orgId), eq(cm.channelId, channelId)));
+  const people = members.flatMap((m) => (m.person ? [m.person] : [])).sort();
+  const agents = members.flatMap((m) => (m.agent ? [m.agent] : [])).sort();
+  const roles = [...channel.audienceRoleIds].sort();
+  const audience = { directMembers: people.length, channelAgents: agents.length, eligibleRoles: roles.length };
+  return {
+    type: intent.kind,
+    id: channelId,
+    name: channel.name,
+    visibility: channel.visibility,
+    audience,
+    memberSet: hash(canonicalJson([people, agents, roles, channel.leadAgentId])),
+  };
 }
 
 export async function workLinks(deps: SupportDeps, s: Target) {
@@ -123,10 +143,10 @@ export async function workLinks(deps: SupportDeps, s: Target) {
     if (target) visible.push(target);
   }
   const destinations = [];
-  if (policy.grants.includes("share")) {
+  if (policy.grants.includes("share") && hasRight(policy, "escalateCase")) {
     for (const id of settings.escalationChannels) {
       const found = await requireChannelAccess(deps.db, s.userId, s.orgId, id, { fresh: true }).catch(() => null);
-      if (!found || found.channel.kind !== "channel" || found.channel.archivedAt) continue;
+      if (found?.channel.kind !== "channel" || found.channel.archivedAt) continue;
       const { name, layout, visibility } = found.channel;
       if (layout === "alerts" || (layout === "forum" && visibility !== "private")) continue;
       destinations.push({ id, name, layout, visibility });
@@ -143,6 +163,10 @@ export async function reviewEscalation(deps: SupportDeps, s: Target, raw: unknow
   const digest = hash(canonicalJson([route(s), target, intent, installation.revision]));
   const token = await challenge(deps.db, s, "escalation", { digest });
   // No inferred summary, account data, link text, attachments or excerpts are added.
+  if ("memberSet" in target) {
+    const { memberSet: _, ...summary } = target;
+    return { target: summary, intent, token };
+  }
   return { target, intent, token };
 }
 async function perform(deps: SupportDeps, s: Target, intent: Intent, id: string) {

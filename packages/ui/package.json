@@ -71,6 +71,7 @@
     "./meeting-link": "./src/meeting-link.ts",
     "./names": "./src/names.ts",
     "./org-logo": "./src/org-logo.ts",
+    "./support-access": "./src/support-access.ts",
     "./plan-state": "./src/plan-state.ts",
     "./recurrence": "./src/recurrence.ts",
     "./search": "./src/search.ts",

@@ -128,6 +128,59 @@ test("Intercom OAuth is bound to the browser and workspace, webhooks require a s
     expect((await signed("sha1=" + "0".repeat(40))).status).toBe(404);
     expect(await (await signed(signature)).json()).toMatchObject({ accepted: true, queued: true });
     expect(await (await signed(signature)).json()).toMatchObject({ accepted: true, queued: false });
+    const session = (await (await other("/api/auth/get-session")).json()) as { user: { id: string } };
+    const setup = {
+      ...body,
+      revision: 2,
+      settings: {
+        ...body.settings,
+        service: { automatic: true, first: 15, next: 30, resolution: 1440, capacity: 10 },
+        conversationActionsOnly: false,
+        mappings: [
+          { ...body.settings.mappings[0], deskRole: "supervisor", rights: ["teamReports"] },
+          {
+            userId: session.user.id,
+            providerAdminId: null,
+            useSharedSender: true,
+            queueIds: ["team:1"],
+            grants: ["read", "triage", "tickets", "edit"],
+            deskRole: "operator",
+            rights: [],
+          },
+        ],
+      },
+    };
+    const next = await post("/preview", setup);
+    expect(next.status).toBe(200);
+    expect((await post("/apply", { token: ((await next.json()) as { token: string }).token })).status).toBe(200);
+    expect((await other(path + key + "/queue", { method: "POST", json: {} })).status).toBe(200);
+    expect((await other(path + key + "/workload")).status).toBe(404);
+    expect((await b(path + key + "/workload")).status).toBe(200);
+    expect((await b(path + key + "/service")).status).toBe(200);
+    const self = await other(path + key + "/reports?days=7");
+    expect(self.status).toBe(200);
+    expect(await self.json()).not.toHaveProperty("totals");
+    expect(await (await b(path + key + "/reports?days=30")).json()).toHaveProperty("totals");
+    expect((await other(path + key + "/availability", { method: "POST", json: { mode: "available" } })).status).toBe(
+      404,
+    );
+    expect(
+      (
+        await other(path + key + "/owner?externalId=44&version=1", {
+          method: "POST",
+          json: { userId: session.user.id },
+        })
+      ).status,
+    ).toBe(404);
+    const before = requests.length;
+    for (const action of [
+      { kind: "tag", id: "blue" },
+      { kind: "attributes", title: "Test", fields: {} },
+    ]) {
+      const req = { externalId: "44", version: 1, id: randomUUID(), action };
+      expect((await other(path + key + "/review", { method: "POST", json: req })).status).toBe(403);
+    }
+    expect(requests).toHaveLength(before);
   } finally {
     await s.close();
   }

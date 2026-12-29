@@ -3,6 +3,7 @@ import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk
 import { type Decisions, useDecisions, useFrame, useSupportAnswer } from "@agenteschat/client/lib/support-panels";
 import type { Contact, Escalation, Links, Placement, Receipt } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { Fragment, useState } from "react";
 import { Button, SkeletonList } from "@/ui";
 import {
@@ -19,6 +20,8 @@ import {
   useAction,
   useLabels,
 } from "./common";
+import { HistoryTools } from "./HistoryTools";
+import { Ownership } from "./Service";
 
 export function Context({ item, open }: { item: OpenCase; open: (id: string) => void }) {
   const { l, label, time } = useLabels();
@@ -28,6 +31,8 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
   const grants = account.policy?.grants ?? [];
   return (
     <Stack>
+      {account.service && data.kind === "conversation" && <Ownership item={item} open={open} />}
+      <HistoryTools item={item} />
       <External url={data.url} />
       <Body>
         {join(
@@ -38,6 +43,14 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
           data.slaDueAt && l("sla") + " · " + time(data.slaDueAt),
         )}
       </Body>
+      <Facts
+        values={{
+          channel: data.channel,
+          emailHeaders: data.recipients?.map((h) => h.type.toUpperCase() + " " + h.email).join(", ") || undefined,
+          originChannel: data.originChannel !== data.channel ? data.originChannel : undefined,
+          rating: data.rating,
+        }}
+      />
       <Body>{data.tags.map((t) => t.name).join(", ")}</Body>
       <Facts values={data.attributes} />
       {grants.includes("contacts") ? data.contacts.map((id) => <Customer key={id} item={item} id={id} />) : null}
@@ -50,7 +63,7 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
         />
       ))}
       {grants.includes("panels") ? <Panels item={item} /> : null}
-      <References item={item} canShare={grants.includes("share")} />
+      <References item={item} canShare={hasRight(account.policy, "escalateCase") && grants.includes("share")} />
       <History item={item} />
     </Stack>
   );
@@ -64,6 +77,12 @@ function Customer({ item, id }: { item: OpenCase; id: string }) {
     <Stack>
       <Heading word="contact" />
       {data.card.state === "ready" ? <Facts values={data.card.value} /> : <Notice>{label(data.card.state)}</Notice>}
+      {data.card.state === "ready" && (
+        <Facts values={{ tagContact: data.card.value.tags?.map((t) => t.name).join(" · ") }} />
+      )}
+      {data.companies?.state === "ready" && (
+        <Facts values={{ companies: data.companies.value.map((v) => v.name).join(" · ") }} />
+      )}
       {data.segments?.state === "ready" ? <Body>{data.segments.value.map((v) => v.name).join(", ")}</Body> : null}
       {data.notes?.state === "ready"
         ? data.notes.value.map((v) => <Body key={v.id}>{join(time(v.at), v.body)}</Body>)
@@ -168,6 +187,12 @@ function References({ item, canShare }: { item: OpenCase; canShare: boolean }) {
           {plan ? (
             <>
               <Body>{join(plan.target.name, plan.target.visibility, plan.target.type, plan.target.id)}</Body>
+              {plan.target.audience ? (
+                <>
+                  <Facts values={plan.target.audience} />
+                  <Notice>{l("externalAudience")}</Notice>
+                </>
+              ) : null}
               <Facts values={plan.intent} />
             </>
           ) : (

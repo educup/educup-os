@@ -153,6 +153,25 @@ export function sampleSupport(api: ApiClient) {
     const r = data.find((i) => i.externalId === id) ?? data[0];
     if (!r) throw Error("No conversation");
     switch (path) {
+      case "facets":
+        return as({
+          tags: [{ id: "1", name: "Class" }],
+          channels: ["chat", "email"],
+          attributes: ["Subject", "Language"],
+        });
+      case "people": {
+        const term = (json as { text: string }).text.toLowerCase();
+        return as(
+          [
+            { name: "Jas Student", email: "jas@example.org", version: 1, id: "p1", externalId: caseId },
+            { name: "Pat Example", email: "pat@example.org", version: 1, id: "p2", externalId: "300" },
+          ].filter((v) => v.name.toLowerCase().includes(term)),
+        );
+      }
+      case "archive":
+        return as({ state: "ready", value: [] });
+      case "side-threads":
+        return as({ state: "ready", value: [] });
       case "preferences": {
         if (connection !== inboxId) return as([]);
         if (!json) return as(structuredClone(preferences));
@@ -302,7 +321,7 @@ export function sampleSupport(api: ApiClient) {
           shared: inbox.shared,
           contacts: audience === "customer" && current.customer ? [current.customer] : [],
           title: current.title,
-          channel: current.channel,
+          channel: kind === "outbound" ? value.action.channel : current.channel,
           audience,
           confirmation: "approval",
         });
@@ -323,6 +342,32 @@ export function sampleSupport(api: ApiClient) {
         });
       case "interfaces":
         return as({ sources: [], installed: [] });
+      case "service":
+        return as({
+          profile: { mode: "auto" },
+          people: [
+            {
+              id: "u-walter",
+              name: "Ana QA",
+              state: "available",
+              queues: ["team:4", "unassigned"],
+              load: 1,
+              full: false,
+            },
+            { id: "peer", name: "Mary QA", state: "away", queues: ["team:4"], full: false },
+          ],
+        });
+      case "owner":
+        r.ownerId = (json as { userId: string | null }).userId;
+        r.version++;
+        return as({ externalId: r.externalId, version: r.version });
+      case "availability":
+        return as({ saved: true });
+      case "reports":
+        return as({
+          rows: [{ id: "u-walter", replies: 7, closed: 2, outbound: 1, notes: 3 }],
+          since: new Date(now * 1000).toISOString(),
+        });
       case "workload":
         return as({ asOf: account.lastSuccess, rows: [] });
       default:
@@ -336,6 +381,17 @@ export function sampleSupport(api: ApiClient) {
     rows,
     parts,
     contact,
+    enableRouting() {
+      if (!account.policy) throw Error();
+      account.policy.userId = "u-walter";
+      account.policy.deskRole = "operator";
+      account.policy.rights = [];
+      account.policy.providerAdminId = null;
+      account.shared = true;
+      account.personal = false;
+      account.service = { first: 15, next: 30, resolution: 1440, capacity: 10, automatic: true };
+      account.admin = undefined;
+    },
     panel(load: NonNullable<typeof renderPanel>) {
       for (const inbox of accounts) inbox.panels.push("sample");
       panels.push({

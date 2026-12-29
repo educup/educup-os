@@ -63,6 +63,12 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /support-desk/:connectionId/remove": SUPPORT_ADMIN,
   "POST /support-desk/:connectionId/disconnect": SUPPORT_OPERATOR,
   "POST /support-desk/:connectionId/recover": SUPPORT_ADMIN,
+  "POST /support-desk/:connectionId/archive": SUPPORT_OPERATOR,
+  "POST /support-desk/:connectionId/availability": SUPPORT_OPERATOR,
+  "POST /support-desk/:connectionId/export":
+    "only a signed-in supervisor may download an audited public transcript (ADR 0366)",
+  "POST /support-desk/:connectionId/owner": SUPPORT_OPERATOR,
+  "POST /support-desk/:connectionId/people": SUPPORT_OPERATOR,
   "POST /support-desk/:connectionId/queue": SUPPORT_OPERATOR,
   "POST /support-desk/:connectionId/preferences": SUPPORT_OPERATOR,
   "POST /support-desk/:connectionId/read": SUPPORT_OPERATOR,

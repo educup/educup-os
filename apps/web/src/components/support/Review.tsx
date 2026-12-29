@@ -1,12 +1,14 @@
+import { reviewLabels } from "@agenteschat/client/lib/support-actions";
 import type { Outcome, ReviewControl } from "@agenteschat/client/lib/support-desk";
 import type { FileToSend, Review } from "@agenteschat/client/lib/support-types";
 import { Button } from "@agenteschat/ui";
 import { useRef, useState } from "react";
-import { Bar, identified, Modal, Stack, useLabels, Values } from "./common";
+import { Bar, Check, identified, Modal, Stack, useLabels, Values } from "./common";
 
 function Change({ entry: r }: { entry: Review }) {
   const { l, show, time } = useLabels();
   const { body, attachments, fields, options, kind, until, ...params } = r.action;
+  const { to, cc, bcc } = reviewLabels(r);
   const files = attachments as FileToSend[] | undefined;
   return (
     <div className="sd-card" data-audience={r.audience}>
@@ -22,10 +24,44 @@ function Change({ entry: r }: { entry: Review }) {
       <div>
         {l("actualSender")} · {r.sender} ({r.senderId}) {r.shared && l("shared")}
       </div>
-      {r.audience === "customer" && !!r.contacts.length && (
+      {r.audience === "customer" && <strong>{l("verifiedChange")}</strong>}
+      {to && (
         <div>
-          {l("recipients")} · {r.contacts.join(", ")}
+          {l("recipients")} · {to}
         </div>
+      )}
+      {cc && (
+        <div>
+          {l("carbon")} · {cc}
+        </div>
+      )}
+      {bcc && (
+        <div>
+          {l("blind")} · {bcc}
+        </div>
+      )}
+      {r.audience === "customer" && kind === "reply" && !!r.headers?.length && (
+        <small>
+          {l("originalHeaders")} · {r.headers.map((h) => h.type.toUpperCase() + " " + h.email).join(", ")}
+        </small>
+      )}
+      {r.mergeTarget && (
+        <>
+          <strong>{l("mergeWarning")}</strong>
+          <span>
+            {r.mergeTarget.title} · {r.mergeTarget.externalId} · {r.mergeTarget.channel} · {time(r.mergeTarget.updated)}
+          </span>
+        </>
+      )}
+      {r.ticketType && (
+        <div>
+          {r.ticketType} · {r.stateLabel?.name}
+        </div>
+      )}
+      {!!(r.customerFields?.length || r.stateLabel?.external) && (
+        <strong>
+          {l("visibleToCustomer")} · {[r.stateLabel?.external, ...(r.customerFields ?? [])].filter(Boolean).join(", ")}
+        </strong>
       )}
       {r.destination && (
         <div>
@@ -52,9 +88,11 @@ function Change({ entry: r }: { entry: Review }) {
 export function OperationReview({
   control: c,
   finished,
+  allowNext = false,
 }: {
   control: ReviewControl;
-  finished: (results: Outcome[], reviews: Review[]) => void;
+  allowNext?: boolean;
+  finished: (results: Outcome[], reviews: Review[], advance?: boolean) => void;
 }) {
   const { l, show } = useLabels();
   const [hidden, hide] = useState<Outcome[]>();
@@ -62,6 +100,10 @@ export function OperationReview({
   const batch = c.batch;
   const ready = batch?.reviews ?? [];
   const first = ready[0]?.review;
+  const [option, select] = useState<{ id: string; on: boolean }>();
+  const offer =
+    allowNext && ready.length === 1 && first && (first.action.kind === "close" || first.action.kind === "snooze");
+  const advance = !!(first && offer && (option?.id === first.id ? option.on : first.action.kind === "snooze"));
   const action = first?.audience === "customer" ? "sendReply" : first?.audience === "intercom" ? "sendNote" : "confirm";
   const commit = async () => {
     if (guard.current || !batch) return;
@@ -72,6 +114,7 @@ export function OperationReview({
         finished(
           results,
           ready.map((i) => i.review),
+          advance,
         );
     } finally {
       guard.current = false;
@@ -82,9 +125,11 @@ export function OperationReview({
       <div className="sd-pending" role="status">
         <Bar>
           {l("pending")}
-          <Button size="sm" onClick={c.cancel}>
-            {l("cancel")}
-          </Button>
+          {!c.writing && (
+            <Button size="sm" onClick={c.cancel}>
+              {l("cancel")}
+            </Button>
+          )}
         </Bar>
       </div>
     );
@@ -104,9 +149,12 @@ export function OperationReview({
         {ready.map(({ review }) => (
           <Change key={review.id} entry={review} />
         ))}
+        {first && offer && (
+          <Check title={l("nextAfterChange")} checked={advance} change={(on) => select({ id: first.id, on })} />
+        )}
         {batch.errors.map((r) => (
           <p key={r.externalId} className="sd-warning">
-            {r.externalId} · {l("blocked")}
+            {r.externalId} · {l(r.code === "recipientOptOut" ? "recipientOptOut" : "blocked")}
           </p>
         ))}
       </Modal>

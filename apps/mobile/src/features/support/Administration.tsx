@@ -7,6 +7,7 @@ import {
   useSupportDirectory,
 } from "@agenteschat/client/lib/support-setup";
 import { type Account, dataFields, grants, type Region } from "@agenteschat/client/lib/support-types";
+import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { Button, GroupedList, GroupedRow } from "@/ui";
 import {
@@ -24,6 +25,7 @@ import {
   useAction,
   useLabels,
 } from "./common";
+import { ServiceSettings } from "./Service";
 
 const editList = <T extends string>(values: T[], key: T) =>
   values.includes(key) ? values.filter((v) => v !== key) : [...values, key];
@@ -193,11 +195,16 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
                 value={String(setup.retentionDays)}
                 change={(v) => patch({ retentionDays: Number(v) })}
               />
-              <Field
-                title={l("timer")}
-                value={String(setup.replySlaMinutes ?? "")}
-                change={(v) => patch({ replySlaMinutes: v ? Number(v) : null })}
-              />
+              {!settings.service && (
+                <Field
+                  title={l("timer")}
+                  value={String(setup.replySlaMinutes ?? "")}
+                  change={(v) => patch({ replySlaMinutes: v ? Number(v) : null })}
+                />
+              )}
+              {settings.mappings.some((p) => p.deskRole === "supervisor") && (
+                <ServiceSettings value={settings.service} set={(service) => change({ service })} />
+              )}
               <Heading word="webhook" />
               <Body>{account.admin.webhook}</Body>
               <Button variant="text" label={l("removeAccount")} onPress={() => confirm(true)} />
@@ -308,10 +315,32 @@ function Access({ a }: { a: Admin }) {
               />
             ))}
           </GroupedList>
+          <Pick
+            title={l("deskRole")}
+            values={["operator", "supervisor"] as const}
+            value={m.deskRole ?? ""}
+            display={(v) => (v ? l(v) : l("legacyAccess"))}
+            change={(v) => {
+              if (v) a.chooseProfile(v);
+            }}
+          />
+          <Notice>{l("profileHint")}</Notice>
+          {m.deskRole ? (
+            <GroupedList>
+              {(m.deskRole === "supervisor" ? deskRights : operatorRights).map((r) => (
+                <GroupedRow
+                  key={r}
+                  label={l(r)}
+                  toggle={!!m.rights?.includes(r)}
+                  onPress={() => map({ rights: editList([...(m.rights ?? [])], r) })}
+                />
+              ))}
+            </GroupedList>
+          ) : null}
           <Heading word="access" />
           <GroupedList>
             {grants
-              .filter((g) => g !== "read")
+              .filter((g) => g !== "read" && !(m.deskRole === "operator" && g === "bulk"))
               .map((g) => (
                 <GroupedRow
                   key={g}

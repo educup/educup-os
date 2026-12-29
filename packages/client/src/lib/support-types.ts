@@ -1,3 +1,4 @@
+import type { SupportProfile } from "@agenteschat/ui/support-access";
 export type Entity = { id: string; name: string };
 export type Named = { id: string; name?: string | null };
 export const grants = [
@@ -16,10 +17,19 @@ export const grants = [
   "share",
 ] as const;
 export type Grant = (typeof grants)[number];
-export const dataFields = ["email", "phone", "externalId", "attributes", "notes", "segments", "location"] as const;
+export const dataFields = [
+  "email",
+  "phone",
+  "externalId",
+  "attributes",
+  "notes",
+  "segments",
+  "location",
+  "companies",
+] as const;
 export type DataField = (typeof dataFields)[number];
 export type Region = "eu" | "us" | "au";
-export type Mapping = {
+export type Mapping = SupportProfile & {
   userId: string;
   providerAdminId: string | null;
   queueIds: string[];
@@ -28,7 +38,44 @@ export type Mapping = {
   panelActions?: boolean;
   useSharedSender: boolean;
 };
+export type Schedule = { zone: string; days: number[]; start: number; end: number };
+export type Service = {
+  automatic: boolean;
+  first: number;
+  next: number;
+  resolution: number;
+  capacity: number;
+  hours?: Schedule;
+  since?: number;
+};
+export type Availability = {
+  mode: "auto" | "away" | "available";
+  shift?: Schedule;
+  absent?: { from: number; until: number };
+};
+export type AgentStatus = "absent" | "away" | "offline" | "offHours" | "available";
+export type Operator = Entity & { state: AgentStatus; queues: string[]; load?: number; full: boolean };
+export type Roster = { profile: Availability; people: Operator[] };
+export type ServiceReport = {
+  asOf: string | null;
+  since: string;
+  rows: { id: string; replies: number; closed: number; outbound: number; notes: number }[];
+  totals?: {
+    cases: number;
+    stars: number;
+    positive: number;
+    rating: number | null;
+    replies: number;
+    timely: number;
+    first: number | null;
+    resolved: number;
+    onTarget: number;
+    resolution: number | null;
+    overdue: number;
+  };
+};
 export type Settings = {
+  service?: Service;
   mappings: Mapping[];
   writes: boolean;
   conversationActionsOnly?: boolean;
@@ -71,9 +118,12 @@ export type Account = {
   nextAttempt: string | null;
   errorCode: string | null;
   policy?: Mapping;
+  service?: Service;
   personal: boolean;
   canWrite: boolean;
   conversationActionsOnly?: boolean;
+  dataFields?: DataField[];
+  historyDays?: number;
   sender: string | null;
   shared: boolean;
   sharedAdminId?: string;
@@ -128,9 +178,19 @@ export type Filters = {
   sort: (typeof sorts)[number];
   ascending: boolean;
   ticketState?: string;
+  owner?: string;
   team?: string;
   admin?: string;
   tag?: string;
+  tags?: string[];
+  matchTags?: "any" | "all";
+  in?: "messages" | "notes" | "contacts" | "metadata";
+  dateField?: "activity" | "start" | "lastReply" | "lastCustomer";
+  orderByField?: string;
+  conditions?: { field: string; equals?: string }[];
+  field?: string;
+  equals?: string;
+  columns?: string[];
   channel?: string;
   priority?: string;
   query?: string;
@@ -156,6 +216,7 @@ export type Layout = {
   sidebar?: Sidebar;
   /** Missing means the built-in accelerator, empty disables the shortcut. */
   shortcuts?: Record<string, string>;
+  signature?: string;
   table?: boolean;
   events?: boolean;
   collapseBots?: boolean;
@@ -168,7 +229,8 @@ export const defaultLayout: Layout = {
   hidden: [],
 };
 export type Preference = { key: string; owner: string; shared: boolean } & (
-  | { kind: "view"; data: { name: string; filters: Filters; favorite: boolean } }
+  | { kind: "view"; data: { name: string; filters: Filters; favorite: boolean; audience?: string } }
+  | { kind: "template"; data: { name: string; body: string; audience: string } }
   | { kind: "preferences"; data: Layout }
 );
 export type Fields = Record<string, string | number | boolean>;
@@ -194,14 +256,25 @@ export type Summary = Target & {
   snooze: number | null;
   priority: string | null;
   channel: string;
+  originChannel?: string;
+  rating?: number | null;
   sla: string | null;
   slaName: string;
+  ownerId?: string | null;
+  ownerSince?: string | null;
+  resolutionDueAt?: string | null;
+  phase?: string | null;
   slaDueAt: string | null;
   ticket: Ticket | null;
   ai: boolean | null;
   aiOutcome: string | null;
 };
+export type Facets = { tags: Entity[]; channels: string[]; attributes: string[] };
 export type Row = Summary & {
+  lastReply?: number | null;
+  lastCustomer?: number | null;
+  tags?: Entity[];
+  fields?: Fields;
   unread: boolean;
   favorite: boolean;
   preview: string;
@@ -210,7 +283,7 @@ export type Row = Summary & {
   replySeconds: number | null;
   closeSeconds: number | null;
 };
-export type Cursor = { key: number | null; id: string };
+export type Cursor = { key: number | string | boolean | null; id: string };
 export type Page = {
   counts?: Partial<Record<Filters["view"] | "sharedInbox", number>>;
   items: Row[];
@@ -232,11 +305,13 @@ export type Workload = {
   }[];
 };
 export type Part = {
+  tags?: Entity[];
   id: string;
   type: string;
   at: number | null;
   changed: number | null;
   redacted: boolean;
+  delivery?: string;
   authorId: string | null;
   author: string;
   role: string;
@@ -245,12 +320,17 @@ export type Part = {
   attachments: { url: string; name: string; mime: string; bytes: number | null }[];
   translations: Fields;
 };
+export type Person = Entity & { email?: string; tags?: Entity[] };
+export type Candidate = Person & Target;
+export type Headers = { type: string; email: string }[];
 export type Details = Summary & {
   attributes: Fields;
   tags: Entity[];
   contacts: string[];
   url: string;
-  related: (Target & { title: string; state: string; linked?: boolean })[];
+  people?: Person[];
+  recipients?: Headers;
+  related: (Target & { title: string; state: string; linked?: boolean; contact?: boolean; kind?: string })[];
   history: Receipt[];
 };
 export type Conversation = { details: Details | null; parts: Part[]; next: number | null; count: number | null };
@@ -272,6 +352,19 @@ export type FileToSend = { name: string; type: string; data: string };
 export type Action = { kind: string; [k: string]: unknown };
 export type Intent = Target & { id: string; bulk: boolean; action: Action };
 export type Review = Intent & {
+  recipients?: { to: Person[]; cc: Person[]; bcc: Person[] };
+  headers?: Headers;
+  mergeTarget?: {
+    title: string;
+    externalId: string;
+    state: string;
+    channel: string;
+    updated: number;
+    contacts: string[];
+  } | null;
+  customerFields?: string[];
+  ticketType?: string | null;
+  stateLabel?: { name: string; external: string };
   workspace: string;
   audience: "customer" | "intercom" | "workflow";
   channel: string;
@@ -308,19 +401,33 @@ export type Contact = {
     location?: Fields;
     attributes?: Fields;
   }>;
+  companies?: Lookup<Entity[]> | null;
   segments: Lookup<Entity[]> | null;
   notes: Lookup<{ id: string; body: string; at: number }[]> | null;
 };
-export type Resource = Entity & {
-  description?: string;
-  states?: Entity[];
-  url?: string;
-  body?: string;
-  available?: string[];
-  category?: string;
-  fields?: { name: string; required?: boolean; type?: string }[];
+export type AttributeField = {
+  name: string;
+  required?: boolean;
+  type?: string;
+  visible?: boolean;
+  values?: string[];
+  supported?: boolean;
 };
-export type ResourceKind = "articles" | "tags" | "macros" | "types";
+export type Resource = Entity &
+  AttributeField & {
+    description?: string;
+    states?: Entity[];
+    url?: string;
+    body?: string;
+    local?: boolean;
+    available?: string[];
+    category?: string;
+    fields?: AttributeField[];
+    type?: string;
+    values?: string[];
+    supported?: boolean;
+  };
+export type ResourceKind = "articles" | "tags" | "macros" | "types" | "attributes";
 export const tasks = ["summarize", "investigate", "draft", "improve", "translate", "suggest", "mention"] as const;
 export type Task = (typeof tasks)[number];
 export type Answer = {
@@ -334,7 +441,14 @@ export type Answer = {
 };
 export type Reference = { type: string; id: string; name: string; number?: number; url?: string; channelId?: string };
 export type Links = { links: Reference[]; destinations: (Entity & { layout: string; visibility: string })[] };
-export type Escalation = { target: Reference & { visibility?: string }; intent: Action; token: string };
+export type Escalation = {
+  target: Reference & {
+    visibility?: string;
+    audience?: { directMembers: number; channelAgents: number; eligibleRoles: number };
+  };
+  intent: Action;
+  token: string;
+};
 export type ToolSpec = {
   label?: string;
   name: string;

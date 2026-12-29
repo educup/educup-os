@@ -12,6 +12,7 @@ import {
 } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Avatar, Button, Disclosure, Select } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { Link } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
@@ -30,7 +31,9 @@ import {
   useLabels,
   Values,
 } from "./common";
+import { HistoryTools } from "./HistoryTools";
 import { Panels } from "./Panels";
+import { Ownership } from "./Service";
 
 /** CSS can hide this column even with the inspector enabled. Defer private
  * lookups until the pane is visible, then preserve edits across resizes. */
@@ -143,6 +146,7 @@ export function CaseDetails(props: Props) {
   if (task) return <Assistant key={task + ":" + props.translated} {...props} task={task} />;
   return (
     <div className="sd-inspector">
+      {d.kind === "conversation" && account.service && <Ownership item={item} open={open} />}
       {d.kind === "conversation" && <Assignment item={item} details={d} triage={props.triage} />}
       <div className="sd-panel-links">
         <Button
@@ -164,6 +168,9 @@ export function CaseDetails(props: Props) {
           aria-label={l("articles")}
           onClick={articles}
         />
+      </div>
+      <div className="sd-bar">
+        <HistoryTools item={item} />
       </div>
       {edit &&
         available.map((k, i) => (
@@ -205,11 +212,16 @@ export function CaseDetails(props: Props) {
                         snoozeTime: d.snooze ? time(d.snooze) : undefined,
                         waitTime: d.waiting ? time(d.waiting) : undefined,
                         channel: d.channel === "chat" ? l("messenger") : show(d.channel),
+                        emailHeaders:
+                          d.recipients?.map((h) => h.type.toUpperCase() + " " + h.email).join(", ") || undefined,
+                        originChannel:
+                          d.originChannel && d.originChannel !== d.channel ? show(d.originChannel) : undefined,
+                        rating: d.rating,
                         ai: d.aiOutcome,
                       }}
                     />
                     {d.ticket && <Values values={d.ticket} />}
-                    <p>{d.tags.map((t) => t.name).join(" · ")}</p>
+                    {d.tags.length > 0 && <Values values={{ tagThread: d.tags.map((t) => t.name).join(" · ") }} />}
                     <Values values={d.attributes} />
                   </>
                 )}
@@ -257,7 +269,15 @@ function Customer({ item, id }: { item: OpenCase; id: string }) {
       <Values values={{ email: value.email, phone: value.phone, externalId: value.external }} />
       {value.location && <Values values={value.location} />}
       {value.attributes && <Values values={value.attributes} />}
-      {!!value.tags.length && <small>{value.tags.map((t) => t.name).join(" · ")}</small>}
+      {!!value.tags.length && <Values values={{ tagContact: value.tags.map((t) => t.name).join(" · ") }} />}
+      {data.companies?.state === "ready" && (
+        <Values values={{ companies: data.companies.value.map((v) => v.name).join(" · ") }} />
+      )}
+      {data.companies && data.companies.state !== "ready" && (
+        <small>
+          {l("companies")} · {show(data.companies.state)}
+        </small>
+      )}
       {segments && (
         <p>
           {l("segments")} ·{" "}
@@ -386,7 +406,7 @@ function References({ item, escalate }: { item: OpenCase; escalate: () => void }
         </div>
       ))}
       {!data?.links.length && <small>{l("empty")}</small>}
-      {item.queue.account.policy?.grants.includes("share") && (
+      {hasRight(item.queue.account.policy, "escalateCase") && item.queue.account.policy?.grants.includes("share") && (
         <Button size="sm" onClick={escalate}>
           {l("escalate")}
         </Button>

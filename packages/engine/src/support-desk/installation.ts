@@ -1,4 +1,5 @@
 import { and, eq, inArray, ne, schema, sql } from "@agenteschat/db";
+import { supervisorRights } from "@agenteschat/ui/support-access";
 import { z } from "zod";
 import { ForbiddenError, ValidationError } from "../errors";
 import {
@@ -15,6 +16,7 @@ import {
   installs,
   links,
   type Member,
+  managesDesk,
   missing,
   operators,
   parse,
@@ -22,6 +24,7 @@ import {
   receipts,
   records,
   region,
+  requireDeskManager,
   type Settings,
   type SupportDeps,
   scoped,
@@ -42,6 +45,7 @@ import {
   object,
   origin,
 } from "./provider";
+import { asClock, deadlines } from "./service-clock";
 
 const auth = z.object({ region, connectionId: z.uuid().optional(), purpose: z.enum(["workspace", "personal"]) });
 const secret = z
@@ -152,7 +156,7 @@ export async function configureAccount(deps: SupportDeps, s: Member, input: unkn
   await deps.db.transaction(async (tx) => {
     await supportMember(tx, s, true);
     if (options.connectionId) {
-      const previous = await installation(tx, key, true);
+      const previous = await requireDeskManager(tx, key, true);
       if (previous.region !== newEntry.region || previous.appId !== newEntry.appId)
         throw new ForbiddenError("Reconnect the same Intercom workspace.");
       await tx.update(accounts).set({ enabled: false }).where(scoped(accounts, key));
@@ -199,8 +203,21 @@ function validate(settings: Settings, dir: Directory, retentionDays: number, use
     throw new ValidationError(
       "Choose an assistant and grant yourself access to suggestions before enabling automatic drafts.",
     );
+  if (
+    settings.service &&
+    (!settings.mappings.every((m) => m.deskRole) ||
+      !settings.mappings.some((m) => m.deskRole === "supervisor" && m.userId === userId))
+  )
+    throw new ValidationError("Service routing requires an operator profile for every member.");
   if (settings.historyDays > retentionDays)
     throw new ValidationError("Retention must cover the selected import window.");
+  if (
+    settings.mappings.some((m) => m.deskRole) &&
+    (!settings.mappings.every((m) => m.deskRole) ||
+      !settings.mappings.some((m) => m.deskRole === "supervisor" && m.userId === userId))
+  ) {
+    throw new ValidationError("Assign a profile to each operator and keep yourself as a supervisor.");
+  }
   const users = new Set<string>(),
     adminIds = new Set<string>();
   const teams = new Set(["unassigned", ...dir.teams.map((t) => "team:" + t.id)]);
@@ -212,6 +229,12 @@ function validate(settings: Settings, dir: Directory, retentionDays: number, use
       !m.queueIds.length
     )
       throw new ValidationError("Check each operator and queue mapping.");
+    if (
+      (!m.deskRole && m.rights) ||
+      (m.deskRole === "operator" && (m.grants.includes("bulk") || supervisorRights.some((r) => m.rights?.includes(r))))
+    ) {
+      throw new ValidationError("Check the support profile and individual permissions.");
+    }
     users.add(m.userId);
     if (m.providerAdminId) {
       if (adminIds.has(m.providerAdminId) || !dir.admins.some((a) => a.id === m.providerAdminId))
@@ -232,12 +255,17 @@ export async function previewPolicy(deps: SupportDeps, s: Member, input: unknown
   await supportMember(deps.db, s, true);
   const data = parse(applyShape, input);
   const key = { ...s, connectionId: data.connectionId };
-  const entry = await installation(deps.db, key);
+  const entry = await requireDeskManager(deps.db, key);
   if (entry.revision !== data.revision) throw stale();
   const credential = await readCredential(deps, key, "workspace");
   const api = intercom(deps, parse(region, entry.region), credential.token);
   // A paused installation can always be paused or revoked while Intercom is unavailable.
   const dir = data.enabled ? await directory(api, entry.appId) : parse(directorySchema, entry.directory);
+  if (data.settings.service) {
+    const old = parse(settingsSchema, entry.settings);
+    data.settings.service.since = old.service?.since ?? Date.now();
+    data.replySlaMinutes = data.settings.service.first;
+  }
   validate(data.settings, dir, data.retentionDays, s.userId);
   if (data.enabled && !data.settings.mappings.length) throw new ValidationError("Map at least one operator.");
   const since = new Date(Date.now() - data.settings.historyDays * 86_400_000);
@@ -257,17 +285,23 @@ export async function previewPolicy(deps: SupportDeps, s: Member, input: unknown
   const token = await challenge(deps.db, s, "apply", { data, dir, since: since.toISOString() });
   return { token, since, estimated, workspace: dir.me.app.name, sender: dir.me.name ?? dir.me.id, policy: data };
 }
-// Spending thresholds and send permissions do not change what the assistant can read.
-// Include every other field, including new settings, in the consent comparison.
+// Routing and escalation destinations affect the human workflow, never the
+// assistant input. Company names are fetched on demand only, not projected into it.
+// Keep new settings in the consent comparison unless that is established explicitly.
 function draftScope(settings: Settings) {
   return JSON.stringify({
     ...settings,
+    fields: settings.fields.filter((k) => k !== "companies"),
+    escalationChannels: undefined,
+    service: undefined,
     writes: undefined,
     conversationActionsOnly: undefined,
     draftDailyLimit: undefined,
     mappings: settings.mappings.map((m) => ({
       ...m,
-      grants: m.grants.filter((g) => g !== "triage" && g !== "reply" && g !== "note"),
+      deskRole: undefined,
+      rights: undefined,
+      grants: m.grants.filter((g) => !["triage", "reply", "note", "bulk", "edit", "outbound", "share"].includes(g)),
     })),
   });
 }
@@ -281,7 +315,7 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
       raw,
     );
     const key = { ...s, connectionId: data.connectionId };
-    const entry = await installation(tx, key, true);
+    const entry = await requireDeskManager(tx, key, true);
     if (entry.revision !== data.revision) throw stale();
     validate(data.settings, dir, data.retentionDays, s.userId);
     const members = data.settings.mappings.map((m) => m.userId);
@@ -294,6 +328,63 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
     }
     const next = data.settings;
     const old = parse(settingsSchema, entry.settings);
+    // Enabling a policy must not route old conversations or alert on old deadlines.
+    if (!old.service !== !next.service) {
+      await tx
+        .update(cases)
+        .set({
+          ownerId: null,
+          ownerSince: null,
+          // Switching the clock does not add a message. The policy revision
+          // invalidates cached reads and confirmations without making existing
+          // cases unread or detaching a paid suggestion. Removing a real owner
+          // does invalidate the ownership version.
+          serviceClock: null,
+          version: sql`case when ${cases.ownerId} is null then ${cases.version} else ${cases.version}+1 end`,
+          slaDueAt: null,
+          slaSentAt: null,
+          resolutionDueAt: null,
+          resolutionSentAt: null,
+        })
+        .where(
+          and(
+            scoped(cases, key),
+            sql`(${cases.ownerId} is not null or ${cases.serviceClock} is not null or ${cases.slaDueAt} is not null)`,
+          ),
+        );
+    } else if (next.service && JSON.stringify(old.service) !== JSON.stringify(next.service)) {
+      const current = await tx
+        .select()
+        .from(cases)
+        .where(and(scoped(cases, key), eq(cases.state, "open"), sql`${cases.serviceClock} is not null`));
+      for (const row of current)
+        await tx
+          .update(cases)
+          .set(deadlines(asClock(row.serviceClock), next.service))
+          .where(and(scoped(cases, key), eq(cases.externalId, row.externalId)));
+    }
+    if (next.service) {
+      for (const prior of old.mappings) {
+        const permitted = next.mappings.find(
+          (m) => m.userId === prior.userId && m.grants.includes("reply") && m.grants.includes("read"),
+        );
+        await tx
+          .update(cases)
+          .set({ ownerId: null, ownerSince: null, version: sql`${cases.version}+1` })
+          .where(
+            and(
+              scoped(cases, key),
+              eq(cases.ownerId, prior.userId),
+              permitted
+                ? sql`not (${cases.queueId}=any(array[${sql.join(
+                    permitted.queueIds.map((q) => sql`${q}`),
+                    sql`,`,
+                  )}]::text[]))`
+                : undefined,
+            ),
+          );
+      }
+    }
     if (old.autoDraftFor) {
       const suggestions = and(scoped(work, key), eq(work.kind, "suggestion"));
       const sameScope =
@@ -405,7 +496,7 @@ export async function applyPolicy(deps: SupportDeps, s: Member, token: string) {
 export async function removeAccount(deps: SupportDeps, s: Actor, revision: number) {
   await deps.db.transaction(async (tx) => {
     await supportMember(tx, s, true);
-    const entry = await installation(tx, s, true);
+    const entry = await requireDeskManager(tx, s, true);
     if (entry.revision !== revision) throw stale();
     await tx.delete(accounts).where(scoped(accounts, s));
   });
@@ -413,7 +504,7 @@ export async function removeAccount(deps: SupportDeps, s: Actor, revision: numbe
 }
 export async function listAccounts(deps: SupportDeps, s: Member) {
   const m = await supportMember(deps.db, s);
-  const manage = m.permissions.has("manage_connectors");
+  const canManage = m.permissions.has("manage_connectors");
   const rows = await deps.db
     .select({
       entry: installs,
@@ -426,6 +517,7 @@ export async function listAccounts(deps: SupportDeps, s: Member) {
     .where(eq(installs.orgId, s.orgId));
   const items = [];
   for (const { entry, enabled, complete, replySlaMinutes } of rows) {
+    const manage = canManage && managesDesk(entry, s.userId, m.roleIds);
     const actor = { ...s, connectionId: entry.connectionId };
     const access = await authorizeSupport(deps.db, actor).catch((e) => {
       if (e instanceof Error && e.name === "NotFoundError") return null;
@@ -453,6 +545,9 @@ export async function listAccounts(deps: SupportDeps, s: Member) {
       errorCode: entry.errorCode,
       policy,
       personal: !!personal,
+      service: policy ? settings.service : undefined,
+      dataFields: policy?.grants.includes("contacts") && settings.includeContacts ? settings.fields : [],
+      historyDays: settings.historyDays,
       canWrite: !!access && !!sender && settings.writes,
       conversationActionsOnly: settings.conversationActionsOnly,
       sender: sender?.name ?? sender?.id ?? null,
@@ -475,5 +570,9 @@ export async function listAccounts(deps: SupportDeps, s: Member) {
         : {}),
     });
   }
-  return { items, manage, oauth: !!deps.clientId && !!deps.clientSecret };
+  return {
+    items,
+    manage: canManage && (!rows.length || items.some((i) => i.admin)),
+    oauth: !!deps.clientId && !!deps.clientSecret,
+  };
 }

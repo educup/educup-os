@@ -83,7 +83,17 @@ test("a task and chat escalation preserve both source and destination access and
     expect((await send({ kind: "channel", channelId: f.general.id, body: "Please check status." })).state).toBe("done");
     expect((await workLinks(deps, s)).links).toHaveLength(2);
     expect((await workLinks(deps, { ...s, userId: second.userId })).links).toEqual([]);
+    const pending = await reviewEscalation(deps, s, {
+      kind: "channel",
+      channelId: f.general.id,
+      body: "Review membership first.",
+    });
+    expect(pending.target).toHaveProperty("audience");
+    expect(pending.target).not.toHaveProperty("memberSet");
+    expect(JSON.stringify(pending.target)).not.toContain(actor.userId);
     await addChannelMember(f.db, actor.userId, actor.orgId, f.general.id, { userId: second.userId });
+    await expect(escalate(deps, s, { token: pending.token, intent: pending.intent })).rejects.toThrow();
+
     expect((await workLinks(deps, { ...s, userId: second.userId })).links.map((t) => t.type)).toEqual(["message"]);
     expect(remote.writes).toHaveLength(0);
     expect(remote.conversations[0]?.state).toBe("open");

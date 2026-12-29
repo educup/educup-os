@@ -1,7 +1,19 @@
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "@agenteschat/db";
 import { z } from "zod";
-import { caseParts, contact, conversationPage, itemPath, type Subject, subject } from "./normalize";
+import { conversationFields, ticketType } from "./catalog";
+import { expandMacro, macroPage } from "./macros";
+import {
+  type Contact,
+  caseParts,
+  contact,
+  conversationPage,
+  isInternalPart,
+  itemPath,
+  type Subject,
+  subject,
+} from "./normalize";
 import { operationHistory } from "./operations";
+import { sourceRecipients } from "./people";
 import {
   type Actor,
   authorizeCase,
@@ -16,6 +28,7 @@ import {
   scoped,
   stale,
   type Target,
+  work,
 } from "./policy";
 import { refreshRecord } from "./projection";
 import { epoch, intercom, keyOf, list, object, origin, ProviderError, publicUrl, targetId, word } from "./provider";
@@ -48,7 +61,7 @@ export async function activeSubject(deps: SupportDeps, s: Target, page = 1, sign
     kind === "ticket"
       ? { parts: result.ticket?.parts ?? [], next: null, count: result.ticket?.parts.length ?? 0 }
       : conversationPage(raw, page);
-  return { access, api, result, pageInfo };
+  return { access, api, result, pageInfo, recipients: sourceRecipients(raw, access) };
 }
 
 async function relatedCases(
@@ -104,7 +117,7 @@ async function relatedCases(
     .limit(100);
 }
 export async function readDetail(deps: SupportDeps, s: Target, page: number, signal?: AbortSignal) {
-  const { access, result, pageInfo } = await activeSubject(
+  const { access, result, pageInfo, recipients } = await activeSubject(
     deps,
     s,
     parse(z.number().int().min(1).max(100000), page),
@@ -115,6 +128,30 @@ export async function readDetail(deps: SupportDeps, s: Target, page: number, sig
   const history = current ? [current, ...pageInfo.parts] : pageInfo.parts;
   const zone = parse(region, entry.region);
   const base = origin(zone, true) + "/a/inbox/" + entry.appId + "/inbox/all/";
+  const names =
+    page === 1 && settings.includeContacts && policy.grants.includes("contacts") && result.contacts.length
+      ? (
+          await deps.db
+            .select({ data: records.data })
+            .from(records)
+            .where(
+              and(
+                scoped(records, s),
+                eq(records.kind, "contact"),
+                eq(records.deleted, false),
+                inArray(records.externalId, result.contacts),
+              ),
+            )
+        ).map(({ data }) => {
+          const p = data as Contact;
+          return {
+            id: p.externalId,
+            tags: p.tags,
+            name: p.name || p.externalId,
+            email: settings.fields.includes("email") ? p.email : undefined,
+          };
+        })
+      : [];
   const details =
     page === 1
       ? {
@@ -127,6 +164,9 @@ export async function readDetail(deps: SupportDeps, s: Target, page: number, sig
           state: result.state,
           priority: result.priority,
           channel: result.channel,
+          recipients,
+          originChannel: result.originChannel,
+          rating: result.rating,
           updated: result.updated,
           created: result.created,
           waiting: result.waiting,
@@ -135,9 +175,14 @@ export async function readDetail(deps: SupportDeps, s: Target, page: number, sig
           ai: result.participated,
           attributes: result.attributes,
           sla: result.sla,
+          ownerId: access.item.ownerId,
+          ownerSince: access.item.ownerSince,
+          resolutionDueAt: access.item.resolutionDueAt,
+          phase: word(object(access.item.serviceClock).phase) || null,
           slaDueAt: access.item.slaDueAt,
           slaName: result.slaName,
           tags: result.tags,
+          people: names,
           contacts: settings.includeContacts && policy.grants.includes("contacts") ? result.contacts : [],
           ticket: result.ticket ? { ...result.ticket, parts: undefined } : null,
           url: base + result.kind + "/" + result.externalId,
@@ -153,7 +198,12 @@ export async function readDetail(deps: SupportDeps, s: Target, page: number, sig
         }
       : null;
   if ((await authorizeCase(deps.db, s)).installation.revision !== entry.revision) throw missing();
-  return { details, parts: history, next: pageInfo.next, count: pageInfo.count };
+  return {
+    details,
+    parts: policy.grants.includes("note") ? history : history.filter((p) => !isInternalPart(p)),
+    next: pageInfo.next,
+    count: pageInfo.count,
+  };
 }
 
 async function optional<T>(fn: () => Promise<T>) {
@@ -188,42 +238,109 @@ export async function contactDetails(deps: SupportDeps, s: Target, id: string, s
     const raw = object(await api(path, { signal }));
     return list(raw.data ?? raw.segments ?? raw.notes);
   };
-  const segments = settings.fields.includes("segments")
-    ? await optional(async () =>
-        (await extras(path + "/segments")).map((v) => ({ id: keyOf(v.id), name: word(v.name) })),
-      )
-    : null;
-  const notes = settings.fields.includes("notes")
-    ? await optional(async () =>
-        (await extras(path + "/notes")).slice(0, 50).map((v) => ({
-          id: keyOf(v.id),
-          at: epoch(v.created_at),
-          author: word(object(v.author).name),
-          body: word(v.body, 8000),
-        })),
-      )
-    : null;
+  const options = (kind: "segments" | "companies") =>
+    settings.fields.includes(kind) && card.state === "ready"
+      ? optional(async () =>
+          (await extras(path + "/" + kind)).slice(0, 50).flatMap((v) => {
+            const id = keyOf(v.id);
+            const name = word(v.name);
+            return id && name ? [{ id, name }] : [];
+          }),
+        )
+      : null;
+  // Contact annotations have their own permission. Only look up the associated
+  // organizations on an authorized contact read and keep only their names.
+  const [segments, companies, notes] = await Promise.all([
+    options("segments"),
+    options("companies"),
+    settings.fields.includes("notes") && card.state === "ready"
+      ? optional(async () =>
+          (await extras(path + "/notes")).slice(0, 50).map((v) => ({
+            id: keyOf(v.id),
+            at: epoch(v.created_at),
+            author: word(object(v.author).name),
+            body: word(v.body, 8000),
+          })),
+        )
+      : null,
+  ]);
   if ((await authorizeCase(deps.db, s, "contacts")).installation.revision !== entry.revision) throw missing();
-  return { card, segments, notes };
+  return { card, segments, companies, notes };
 }
 export async function resources(
   deps: SupportDeps,
   s: Target,
-  source: "articles" | "macros" | "tags" | "types",
+  source: "articles" | "macros" | "tags" | "types" | "attributes",
   query: string,
   signal?: AbortSignal,
+  after = "",
 ) {
   const access = await authorizeCase(
     deps.db,
     s,
-    source === "types" ? "tickets" : source === "tags" ? "triage" : "read",
+    source === "types" ? "tickets" : source === "tags" ? "triage" : source === "attributes" ? "edit" : "read",
   );
   const { installation: entry, policy } = access;
   const api = await workspaceApi(deps, s, entry.region);
   const dir = parse((await import("./provider")).directorySchema, entry.directory);
-  const admin = dir.admins.find((a) => a.id === policy.providerAdminId);
-  const teams = admin?.team_ids ?? [];
+  const admin = dir.admins.find((a) => a.id === (policy.useSharedSender ? dir.me.id : policy.providerAdminId));
+  const teams = (admin?.team_ids ?? []).filter((id) => policy.queueIds.includes("team:" + id));
+  let next: string | null = null;
   const output = await optional(async () => {
+    if (source === "attributes")
+      return (await conversationFields(api, teams, signal)).map((v) => ({ id: v.name, ...v }));
+    if (source === "macros") {
+      // Workspace templates are scoped to the active team queue. Intercom macros
+      // are still fetched through the sender's provider permissions.
+      const local = after
+        ? []
+        : await deps.db
+            .select({ id: work.key, data: work.data })
+            .from(work)
+            .where(
+              and(
+                scoped(work, s),
+                eq(work.externalId, ""),
+                eq(work.kind, "template"),
+                eq(work.shared, true),
+                sql`${work.data}->>'audience'=${access.item.queueId}`,
+                sql`position(${query.trim().toLowerCase()} in lower((${work.data}->>'name')||' '||(${work.data}->>'body')))>0`,
+              ),
+            )
+            .orderBy(desc(work.updatedAt))
+            .limit(100);
+      const own = local.map((v) => ({
+        id: "workspace:" + v.id,
+        name: word(object(v.data).name),
+        body: word(object(v.data).body, 12000),
+        local: true,
+      }));
+      const remote = await optional(() => macroPage(api, teams, query, parse(z.string().max(4096), after), signal));
+      if (remote.state !== "ready" && !own.length)
+        throw new ProviderError(remote.state === "forbidden" ? 403 : remote.state === "missing" ? 404 : 503);
+      next = remote.state === "ready" ? remote.value.next : null;
+      const items = [...own, ...(remote.state === "ready" ? remote.value.items : [])];
+      if (!items.some((v) => v.body.includes("{{"))) return items;
+      const { result: item } = await activeSubject(deps, s, 1, signal);
+      const id = item.contacts.length === 1 ? item.contacts[0] : null;
+      const sender = policy.useSharedSender ? dir.me : admin;
+      let customer: ReturnType<typeof contact> | undefined;
+      if (
+        id &&
+        access.settings.includeContacts &&
+        policy.grants.includes("contacts") &&
+        items.some((v) => /\{\{\s*user\./.test(v.body))
+      ) {
+        const details = await optional(async () =>
+          contact(await api("/contacts/" + targetId(id), { signal }), access.settings),
+        );
+        if (details.state === "ready" && details.value.externalId === id) customer = details.value;
+      }
+      return items.map((v) => ({
+        ...v,
+        body: expandMacro(v.body, { item, customer, sender: sender?.name ?? undefined }),
+      }));
+    }
     const address =
       source === "articles"
         ? "/articles/search?phrase=" + encodeURIComponent(query.slice(0, 180))
@@ -235,51 +352,17 @@ export async function resources(
     return values.slice(0, 150).flatMap((v): Record<string, unknown>[] => {
       const id = keyOf(v.id);
       if (!id) return [];
-      if (source === "macros") {
-        if (
-          v.visible_to !== "everyone" &&
-          !(
-            v.visible_to === "specific_teams" &&
-            Array.isArray(v.visible_to_team_ids) &&
-            v.visible_to_team_ids.some((x) => teams.includes(String(x)))
-          )
-        )
-          return [];
-        return [
-          {
-            id,
-            name: word(v.name),
-            body: word(v.body_text, 20000),
-            available: Array.isArray(v.available_on) ? v.available_on.filter((x) => typeof x === "string") : [],
-          },
-        ];
-      }
       if (source === "articles")
         return v.state === "published"
           ? [{ id, name: word(v.title), description: word(v.description), url: publicUrl(v.url) }]
           : [];
       if (source === "types") {
-        if (v.archived === true) return [];
-        return [
-          {
-            id,
-            name: word(v.name),
-            category: word(v.category),
-            fields: list(object(v.ticket_type_attributes).ticket_type_attributes).map((f) => ({
-              name: word(f.name),
-              type: word(f.data_type),
-              required: f.required_to_create === true,
-            })),
-            states: list(object(v.ticket_states).ticket_states ?? v.ticket_states).map((t) => ({
-              id: keyOf(t.id),
-              name: word(t.internal_label),
-            })),
-          },
-        ];
+        const type = ticketType(v);
+        return type ? [type] : [];
       }
       return [{ id, name: word(v.name) }];
     });
   });
   if ((await authorizeCase(deps.db, s)).installation.revision !== entry.revision) throw missing();
-  return output;
+  return { ...output, next };
 }

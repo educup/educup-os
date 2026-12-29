@@ -231,3 +231,76 @@ test("a phone opens the history immediately and lets the operator type only afte
   expect(pressable("Review · Reply")).toBeTruthy();
   expect(f.calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
 });
+
+test("the phone blocks unresolved placeholders without changing internal chat", async () => {
+  const calls = await start();
+  await type("Reply", "Hello {{user.first_name}}");
+  expect(on().getByText("Replace the remaining template fields")).toBeTruthy();
+  await type("Reply", "Hello there");
+  expect(on().queryByText("Replace the remaining template fields")).toBeNull();
+  await press("Review · Reply");
+  expect(calls.filter((c) => c.path === "review")).toHaveLength(1);
+  expect(calls.some((c) => c.path === "execute")).toBe(false);
+});
+
+test("a phone operator sets availability and gets a personal report without a team request", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      f.enableRouting();
+    },
+  });
+  await press("My availability");
+  await press("Save");
+  expect(f.calls.some((v) => v.path === "availability")).toBe(true);
+  await press("Dashboard");
+  expect(on().getByText("My activity")).toBeTruthy();
+  expect(f.calls.some((v) => v.path === "workload" || v.path === "execute")).toBe(false);
+});
+
+test("phone new message keeps its intended customer and content after backing out of a review", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      f.enableRouting();
+      Object.assign(f.account.policy ?? {}, { rights: ["startConversation"] });
+    },
+  });
+  await press("New conversation");
+  await type("Find by name or email", "Jas");
+  await press(await on().findByText(/Jas Student/));
+  await type("Subject", "About class");
+  await type("Message", "Updated class times");
+  await press("Review");
+  expect(on().getByText("Review changes")).toBeTruthy();
+  await press("Cancel");
+  expect(on().getByDisplayValue("Updated class times")).toBeTruthy();
+  expect(on().getByDisplayValue("About class")).toBeTruthy();
+  expect(f.calls.some((v) => v.path === "execute")).toBe(false);
+  await press("Review");
+  await press(/Send to customer/);
+  expect(f.calls.filter((v) => v.path === "execute")).toHaveLength(1);
+  expect(on().queryByDisplayValue("Updated class times")).toBeNull();
+});
+test("mobile filters validate calendar dates locally and apply one queue request for the whole edit", async () => {
+  const calls = await start(false);
+  const pages = () => calls.filter((c) => c.path === "queue");
+  expect(pages()).toHaveLength(1);
+  await press(/^Filters/);
+  await type(/From.*YYYY-MM-DD/, "2026-02-29");
+  expect(on().getByText(/Check the dates/)).toBeTruthy();
+  await type(/From.*YYYY-MM-DD/, "2026-02-28");
+  await type(/Until.*YYYY-MM-DD/, "2026-02-27");
+  expect(on().getByText(/Check the dates/)).toBeTruthy();
+  await type(/Until.*YYYY-MM-DD/, "2026-03-01");
+  expect(on().queryByText(/Check the dates/)).toBeNull();
+  expect(pages()).toHaveLength(1);
+  await press("Apply");
+  expect(pages()).toHaveLength(2);
+  expect(pages()[1]?.json).toMatchObject({
+    after: new Date("2026-02-28T00:00:00").toISOString(),
+    before: new Date("2026-03-01T23:59:59.999").toISOString(),
+  });
+});

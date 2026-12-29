@@ -15,11 +15,11 @@ import {
   installation,
   missing,
   parse,
+  requireDeskManager,
   type SupportDeps,
   scoped,
   short,
   stale,
-  supportMember,
 } from "./policy";
 import { object } from "./provider";
 
@@ -164,7 +164,7 @@ export function checked(catalog: McpTool[], grant: ToolGrant, uri: string, appro
   return t;
 }
 export async function panelCatalog(deps: SupportDeps, s: Actor, connectorId?: string, signal?: AbortSignal) {
-  await supportMember(deps.db, s, true);
+  await requireDeskManager(deps.db, s);
   await installation(deps.db, s);
   if (connectorId) {
     const c = await panelConnection(deps.db, s, connectorId);
@@ -182,7 +182,7 @@ export async function panelCatalog(deps: SupportDeps, s: Actor, connectorId?: st
           : [],
       })),
     );
-    await supportMember(deps.db, s, true);
+    await requireDeskManager(deps.db, s);
     if (endpoint(c) !== endpoint(await panelConnection(deps.db, s, connectorId))) throw stale();
     return { tools };
   }
@@ -202,7 +202,7 @@ export async function panelCatalog(deps: SupportDeps, s: Actor, connectorId?: st
 }
 export async function configurePanels(deps: SupportDeps, s: Actor, raw: unknown, signal?: AbortSignal) {
   const items = parse(z.array(update).min(1).max(20), raw);
-  await supportMember(deps.db, s, true);
+  await requireDeskManager(deps.db, s);
   const account = await installation(deps.db, s);
   const grouped = new Map<string, { server: string; list: McpTool[] }>();
   for (const key of new Set(items.map((v) => v.connectorId))) {
@@ -211,7 +211,7 @@ export async function configurePanels(deps: SupportDeps, s: Actor, raw: unknown,
     grouped.set(key, { server: endpoint(c), list });
   }
   return deps.db.transaction(async (tx) => {
-    await supportMember(tx, s, true);
+    await requireDeskManager(tx, s);
     if ((await installation(tx, s, true)).revision !== account.revision) throw stale();
     const changed = [];
     for (const patch of items) {

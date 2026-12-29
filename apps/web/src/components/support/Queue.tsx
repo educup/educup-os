@@ -1,6 +1,9 @@
-import type { Queue, ReviewControl } from "@agenteschat/client/lib/support-desk";
+import { composeNew, dayBound, localDate, snoozeChoices } from "@agenteschat/client/lib/support-actions";
+import { type Queue, type ReviewControl, useBulkTags, useFilterChoices } from "@agenteschat/client/lib/support-desk";
+import { canLookBack } from "@agenteschat/client/lib/support-history";
+import { useRoster } from "@agenteschat/client/lib/support-service";
 import { type Filters, states, type Target, type Workload } from "@agenteschat/client/lib/support-types";
-import { slaStatus } from "@agenteschat/client/lib/support-words";
+import { localZone, slaStatus } from "@agenteschat/client/lib/support-words";
 import {
   Avatar,
   Button,
@@ -14,6 +17,7 @@ import {
   Spinner,
   useDelayed,
 } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { useQuery } from "@tanstack/react-query";
 import { memo, type Ref, useEffect, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
@@ -25,6 +29,7 @@ import {
   Check,
   Choice,
   choiceOf,
+  Highlight,
   Line,
   Modal,
   named,
@@ -33,12 +38,20 @@ import {
   useAction,
   useLabels,
 } from "./common";
+import { Older } from "./HistoryTools";
+import { NewConversation } from "./Recipients";
+import { Activity } from "./Service";
 
 import { viewIcons } from "./views";
 
 function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
-  const { l } = useLabels();
+  const { l, message } = useLabels();
   const [f, apply] = useState(q.filters);
+  const c = useFilterChoices(q, f);
+  const invalid = !!(f.after && f.before && Date.parse(f.after) > Date.parse(f.before));
+  const columns = f.columns ?? [];
+  const next = (patch: Partial<Filters>) => apply((old) => ({ ...old, ...patch }));
+  const columnsOf = (keys: string[]) => next({ columns: keys.length ? keys : undefined });
   const field = (key: keyof Filters, value: string | boolean | undefined) =>
     apply((old) => ({ ...old, [key]: value || undefined }));
   return (
@@ -48,6 +61,7 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
       actions={
         <Button
           variant="primary"
+          disabled={invalid}
           onClick={() => {
             q.update(f, true);
             close();
@@ -69,9 +83,119 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
         items={[choiceOf(l("all")), ...named(q.account.admins)]}
         change={(v) => field("admin", v)}
       />
-      {(["channel", "tag", ...(f.view === "tickets" ? ["ticketState" as const] : [])] as const).map((key) => (
-        <Line key={key} label={l(key)} value={f[key] ?? ""} change={(v) => field(key, v)} />
+      <Choice
+        label={l("searchIn")}
+        value={f.in ?? ""}
+        items={[
+          choiceOf(l("all")),
+          ...c.scopes.map((value) => ({
+            value,
+            label: l(
+              value === "messages"
+                ? "transcript"
+                : value === "contacts"
+                  ? "contacts"
+                  : value === "metadata"
+                    ? "searchMeta"
+                    : "notes",
+            ),
+          })),
+        ]}
+        change={(v) => field("in", v)}
+      />
+      {c.choices.isPending && <small>{l("loading")}</small>}
+      {c.choices.isError && <Alert value={message(c.choices.error)} />}
+      <Choice
+        label={l("channel")}
+        value={f.channel ?? ""}
+        items={[choiceOf(l("all")), ...named(c.channels)]}
+        change={(v) => field("channel", v)}
+      />
+      {f.view === "tickets" && (
+        <Line label={l("ticketState")} value={f.ticketState ?? ""} change={(v) => field("ticketState", v)} />
+      )}
+      {f.tag && (
+        <Button size="sm" onClick={() => field("tag", undefined)}>
+          {l("clearTags")} · {c.tags.find((t) => t.id === f.tag)?.name ?? f.tag}
+        </Button>
+      )}
+      <Line label={l("filterTag")} type="search" value={c.term} change={c.search} limit={240} />
+      <Choice
+        label={l("tagAdd")}
+        value=""
+        items={[choiceOf(l("select")), ...named(c.available)]}
+        disabled={c.selected.length >= 20}
+        change={(v) => {
+          if (v) next(c.addTag(v));
+        }}
+      />
+      {!!c.selected.length && (
+        <Bar>
+          {c.selected.map((id) => (
+            <Button key={id} size="sm" icon="close" onClick={() => next(c.removeTag(id))}>
+              {c.tags.find((t) => t.id === id)?.name ?? id}
+            </Button>
+          ))}
+        </Bar>
+      )}
+      {c.selected.length > 1 && (
+        <Check
+          title={l("matchAllTags")}
+          checked={f.matchTags === "all"}
+          change={(v) => field("matchTags", v ? "all" : undefined)}
+        />
+      )}
+      {c.conditions.map(({ field, equals }) => (
+        <Button variant="ghost" size="sm" icon="close" key={field} onClick={() => next(c.dropField(field))}>
+          {field}
+          {equals !== undefined ? " = " + equals : ""}
+        </Button>
       ))}
+      <Choice
+        label={l("filterField")}
+        value={f.field ?? ""}
+        items={[choiceOf(l("all")), ...named(c.fields)]}
+        change={(v) => next({ field: v || undefined, equals: undefined })}
+      />
+      {f.field && (
+        <Line label={l("exactValue")} value={f.equals ?? ""} change={(v) => field("equals", v)} limit={2000} />
+      )}
+      {f.field && c.conditions.length < 7 && c.fields.length > 1 && (
+        <Button size="sm" variant="ghost" onClick={() => next(c.holdField())}>
+          {l("anotherField")}
+        </Button>
+      )}
+      <Choice
+        label={l("sortAttribute")}
+        value={f.orderByField ?? ""}
+        items={[choiceOf(l("none")), ...named(c.attributes)]}
+        change={(v) => field("orderByField", v)}
+      />
+      <Choice
+        label={l("filterDate")}
+        value={f.dateField ?? "activity"}
+        items={options(["activity", "start", "lastReply", "lastCustomer"], l)}
+        change={(v) => field("dateField", v === "activity" ? undefined : v)}
+      />
+      <small>{l("formatLocal")}</small>
+      <Choice
+        label={l("columnAdd")}
+        value=""
+        disabled={columns.length >= 12}
+        items={[choiceOf(l("select")), ...named(c.attributes.filter((a) => !columns.includes(a.id)))]}
+        change={(v) => {
+          if (v) columnsOf([...columns, v]);
+        }}
+      />
+      {!!columns.length && (
+        <Bar>
+          {columns.map((key) => (
+            <Button size="sm" icon="close" key={key} onClick={() => columnsOf(columns.filter((v) => v !== key))}>
+              {key}
+            </Button>
+          ))}
+        </Bar>
+      )}
       <Choice
         label={l("importance")}
         value={f.priority ?? ""}
@@ -92,12 +216,11 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
           key={key}
           label={l(key === "after" ? "from" : "until")}
           type="date"
-          value={f[key]?.slice(0, 10) ?? ""}
-          change={(v) =>
-            field(key, v ? new Date(v + (key === "after" ? "T00:00:00Z" : "T23:59:59Z")).toISOString() : undefined)
-          }
+          value={f[key] ? localDate(Date.parse(f[key])).slice(0, 10) : ""}
+          change={(v) => field(key, dayBound(v, key === "before"))}
         />
       ))}
+      {invalid && <Alert value={l("invalidDateRange")} />}
       <Check title={l("unread")} checked={!!f.unread} change={(v) => field("unread", v)} />
       <Check title={l("attachment")} checked={!!f.attachments} change={(v) => field("attachments", v)} />
       <Button
@@ -114,22 +237,26 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
 // The search input, timers and background requests change independently
 // of the rows. Only rebuild a row whose content or selection changed.
 const CaseRow = memo(function CaseRow({
+  term,
   row,
   current,
   checked,
   operator,
   showState,
   table,
+  columns,
   now,
   open,
   toggle,
 }: {
+  term?: string;
   row: Queue["rows"][number];
   current?: Ref<HTMLButtonElement>;
   checked?: boolean;
   operator?: string | null;
   showState: boolean;
   table: boolean;
+  columns?: string[];
   now: number;
   open: (row: Target) => void;
   toggle: Queue["toggle"];
@@ -161,7 +288,9 @@ const CaseRow = memo(function CaseRow({
               <span className="sd-table-face">
                 <Avatar name={name} size="sm" />
               </span>
-              <span className="sd-clamp">{name}</span>
+              <span className="sd-clamp">
+                <Highlight text={name} term={term} />
+              </span>
               {row.unread && <span className="sd-dot" aria-label={l("unread")} role="img" />}
               {priority && <Icon name="flag" size={14} />}
               {row.favorite && <Icon name="star" size={14} />}
@@ -170,7 +299,7 @@ const CaseRow = memo(function CaseRow({
         </td>
         <td>
           <span className="sd-clamp" title={row.preview}>
-            {summary || row.preview}
+            <Highlight text={summary || row.preview} term={term} />
           </span>
         </td>
         <td>
@@ -182,6 +311,11 @@ const CaseRow = memo(function CaseRow({
             {shortTime(row.updated)}
           </time>
         </td>
+        {columns?.map((column) => (
+          <td key={column}>
+            <span className="sd-clamp">{String(row.fields?.[column] ?? "")}</span>
+          </td>
+        ))}
       </tr>
     );
   }
@@ -219,8 +353,8 @@ const CaseRow = memo(function CaseRow({
           {(summary || row.preview || (!metadata && operator)) && (
             <span className="sd-preview">
               <span className="sd-clamp" title={row.preview}>
-                {summary}
-                {row.preview && row.preview !== summary ? " · " + row.preview : ""}
+                <Highlight text={summary} term={term} />
+                {row.preview && row.preview !== summary ? <Highlight text={" · " + row.preview} term={term} /> : null}
               </span>
               {!metadata && operator && (
                 <span className="sd-operator sd-clamp" title={l("assignee") + " · " + operator}>
@@ -358,14 +492,19 @@ export function Cases({
     expandSearch(false);
     if (f.query) q.update({ query: undefined });
   };
+  const [older, look] = useState(false);
+  const [compose, start] = useState(false);
   const [filters, display] = useState(false);
   const { error, run } = useAction();
   const multi =
     !q.failed &&
     account.canWrite &&
     !account.conversationActionsOnly &&
+    hasRight(account.policy, "bulkEdit") &&
     !!account.policy?.grants.includes("bulk") &&
     !!account.policy?.grants.includes("triage");
+  const bulkTags = useBulkTags(q, multi);
+  const { roster } = useRoster(q, true);
   const update = q.update;
   useEffect(() => {
     search(f.query ?? "");
@@ -393,6 +532,7 @@ export function Cases({
     q.activeView?.data.name ||
     (shared && !f.team ? l("sharedInbox") : undefined) ||
     account.teams.find((t) => "team:" + t.id === f.team)?.name ||
+    roster?.people.find((p) => p.id === f.owner)?.name ||
     account.admins.find((a) => a.id === f.admin)?.name ||
     l(f.view);
   const count =
@@ -403,14 +543,20 @@ export function Cases({
         : undefined;
   const rows = q.rows.map((row) => (
     <CaseRow
+      term={q.filters.query}
       key={row.externalId}
       row={row}
       table={table}
+      columns={f.columns}
       current={selected === row.externalId ? current : undefined}
       checked={
         multi && row.kind === "conversation" ? q.selection.some((i) => i.externalId === row.externalId) : undefined
       }
-      operator={account.admins.find((a) => a.id === row.admin)?.name}
+      operator={
+        account.service && row.kind === "conversation"
+          ? roster?.people.find((p) => p.id === row.ownerId)?.name
+          : account.admins.find((a) => a.id === row.admin)?.name
+      }
       showState={f.state === "all"}
       now={row.slaDueAt ? now : 0}
       open={open}
@@ -437,6 +583,19 @@ export function Cases({
             {f.view === "tickets" && count != null && <span className="sd-total">{count}</span>}
             <Icon name="chevronDown" size={14} />
           </Button>
+          {composeNew(account) && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="plus"
+              iconOnly
+              title={l("newConversation")}
+              aria-label={l("newConversation")}
+              disabled={q.failed}
+              onClick={() => start(true)}
+            />
+          )}
+          {compose && composeNew(account) && <NewConversation queue={q} review={bulk} close={() => start(false)} />}
           <Button
             size="sm"
             variant={visible ? "well" : "ghost"}
@@ -479,6 +638,12 @@ export function Cases({
             <CloseButton label={l("closeSearch")} onClick={closeSearch} />
           </div>
         )}
+        {visible && canLookBack(q) && (
+          <Button variant="ghost" size="sm" onClick={() => look(true)}>
+            {l("olderHistory")} · {q.account.historyDays}+
+          </Button>
+        )}
+        {older && canLookBack(q) && <Older queue={q} close={() => look(false)} />}
         <div className="sd-sort">
           {f.view !== "tickets" && (
             <QueueMenu<Filters["state"]>
@@ -496,7 +661,8 @@ export function Cases({
           <QueueMenu<Filters["sort"]>
             label={l("order")}
             value={f.sort}
-            compact={l(sortLabels[f.sort])}
+            caption={f.orderByField}
+            compact={f.orderByField || l(sortLabels[f.sort])}
             items={[
               { value: "start", label: l("start") },
               { value: "activity", label: l("activity") },
@@ -506,7 +672,7 @@ export function Cases({
               { value: "priority", label: l("sortPriority") },
               { value: "snooze", label: l("snoozeTime") },
             ]}
-            change={(sort) => q.update({ sort })}
+            change={(sort) => q.update({ sort, orderByField: undefined })}
           />
           <Button
             size="sm"
@@ -520,12 +686,12 @@ export function Cases({
         </div>
         {q.stale && !query.isPending && <span className="sd-warning">{l("stale")}</span>}
         {!account.complete && <small>{l("incomplete")}</small>}
-        {!q.failed && q.selection.length > 0 && (
+        {multi && q.selection.length > 0 && (
           <Bar>
             <strong>
               {q.selection.length} {l("chose")}
             </strong>
-            <Button size="sm" onClick={q.clear}>
+            <Button size="sm" disabled={bulk.writing} onClick={q.clear}>
               {l("clear")}
             </Button>
             {(["close", "open"] as const).map((kind) => (
@@ -539,7 +705,31 @@ export function Cases({
               </Button>
             ))}
             <Choice
+              label={l("snoozeFor") + " · " + localZone}
+              value=""
+              disabled={bulk.busy}
+              items={[
+                choiceOf(l("select")),
+                ...snoozeChoices(now).map((ms) => ({ value: String(ms / 1000), label: time(ms / 1000) })),
+              ]}
+              change={(v) => {
+                if (v) void run(() => bulk.prepare(q.selection, { kind: "snooze", until: Number(v) }));
+              }}
+            />
+            {bulkTags.length > 0 && (
+              <Choice
+                label={l("bulkTag")}
+                value=""
+                disabled={bulk.busy}
+                items={[choiceOf(l("select")), ...named(bulkTags)]}
+                change={(id) => {
+                  if (id) void run(() => bulk.prepare(q.selection, { kind: "tag", id }));
+                }}
+              />
+            )}
+            <Choice
               label={l("assign")}
+              disabled={bulk.busy}
               items={[choiceOf(l("select")), { value: "0", label: l("unassigned") }, ...named(account.admins)]}
               value=""
               change={(id) => {
@@ -560,7 +750,7 @@ export function Cases({
         {query.isPending && <LoadingList />}
         {query.isSuccess && q.rows.length === 0 && <p>{l("noResults")}</p>}
         {table && q.rows.length > 0 ? (
-          <table className="sd-table" aria-label={l("queue")}>
+          <table className="sd-table" data-custom={!!f.columns?.length} aria-label={l("queue")}>
             <thead>
               <tr>
                 <th scope="col">{l("contact")}</th>
@@ -570,19 +760,46 @@ export function Cases({
                 <th
                   scope="col"
                   aria-label={l("activity")}
-                  aria-sort={f.sort === "activity" ? (f.ascending ? "ascending" : "descending") : "none"}
+                  aria-sort={
+                    !f.orderByField && f.sort === "activity" ? (f.ascending ? "ascending" : "descending") : "none"
+                  }
                 >
                   <Button
                     variant="bare"
                     aria-label={l("activity")}
                     title={l("activity")}
-                    onClick={() => q.update({ sort: "activity", ascending: f.sort === "activity" && !f.ascending })}
+                    onClick={() =>
+                      q.update({
+                        sort: "activity",
+                        orderByField: undefined,
+                        ascending: f.sort === "activity" && !f.ascending,
+                      })
+                    }
                   >
                     <span className="sd-activity-full">{l("activity")}</span>
                     <span className="sd-activity-short">{l("shortActivity")}</span>
-                    {f.sort === "activity" && <Icon name={f.ascending ? "sortAsc" : "sortDesc"} size={14} />}
+                    {!f.orderByField && f.sort === "activity" && (
+                      <Icon name={f.ascending ? "sortAsc" : "sortDesc"} size={14} />
+                    )}
                   </Button>
                 </th>
+                {f.columns?.map((column) => (
+                  <th
+                    key={column}
+                    scope="col"
+                    aria-sort={f.orderByField === column ? (f.ascending ? "ascending" : "descending") : "none"}
+                  >
+                    <Button
+                      variant="bare"
+                      onClick={() =>
+                        q.update({ orderByField: column, ascending: f.orderByField !== column || !f.ascending })
+                      }
+                    >
+                      {column}
+                      {f.orderByField === column && <Icon name={f.ascending ? "sortAsc" : "sortDesc"} size={14} />}
+                    </Button>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>{rows}</tbody>
@@ -644,32 +861,39 @@ export function Performance({ queue: q }: { queue: Queue }) {
   const { l, time, message } = useLabels();
   const data = useQuery({
     queryKey: [...q.identity, "workload"],
+    enabled: hasRight(q.account.policy, "teamReports"),
     queryFn: ({ signal }) => q.api.get<Workload>("workload", undefined, signal),
     retry: false,
     gcTime: 0,
   });
   return (
     <Stack>
-      <small>
-        {l("latest")} · {time(data.data?.asOf)}
-      </small>
-      {data.isError && <Alert value={message(data.error)} />}
-      {data.isPending ? <LoadingList /> : !data.data?.rows.length && <p>{l("empty")}</p>}
-      {data.data?.rows.map((r) => (
-        <div key={r.team + ":" + r.admin} className="sd-card">
-          <strong>
-            {q.account.teams.find((t) => "team:" + t.id === r.team)?.name ?? r.team} ·{" "}
-            {q.account.admins.find((a) => a.id === r.admin)?.name ?? l("unassigned")}
-          </strong>
-          <p>
-            {l("active")} {r.active} / {r.count} · {l("overdue")} {r.overdue}
-          </p>
-          <p>
-            {l("medianReply")} {r.medianReply == null ? l("noTime") : Math.round(r.medianReply) + " s"} ·{" "}
-            {l("medianClose")} {r.medianClose == null ? l("noTime") : Math.round(r.medianClose) + " s"}
-          </p>
-        </div>
-      ))}
+      {q.account.service && <Activity q={q} />}
+      {hasRight(q.account.policy, "teamReports") && (
+        <>
+          {q.account.service && <strong>{l("providerActivity")}</strong>}
+          <small>
+            {l("latest")} · {time(data.data?.asOf)}
+          </small>
+          {data.isError && <Alert value={message(data.error)} />}
+          {data.isPending ? <LoadingList /> : !data.data?.rows.length && <p>{l("empty")}</p>}
+          {data.data?.rows.map((r) => (
+            <div key={r.team + ":" + r.admin} className="sd-card">
+              <strong>
+                {q.account.teams.find((t) => "team:" + t.id === r.team)?.name ?? r.team} ·{" "}
+                {q.account.admins.find((a) => a.id === r.admin)?.name ?? l("unassigned")}
+              </strong>
+              <p>
+                {l("active")} {r.active} / {r.count} · {l("overdue")} {r.overdue}
+              </p>
+              <p>
+                {l("medianReply")} {r.medianReply == null ? l("noTime") : Math.round(r.medianReply) + " s"} ·{" "}
+                {l("medianClose")} {r.medianClose == null ? l("noTime") : Math.round(r.medianClose) + " s"}
+              </p>
+            </div>
+          ))}
+        </>
+      )}
     </Stack>
   );
 }

@@ -126,6 +126,8 @@ export const supportRecords = pgTable(
     externalId: text().notNull(),
     data: jsonb().notNull(),
     search: text().notNull().default(""),
+    // Null needs an initial detail read. Zero means the last page was indexed.
+    searchPage: integer(),
     sourceVersion: text().notNull(),
     inspectAt: time(),
     updatedAt: time().notNull(),
@@ -139,6 +141,32 @@ export const supportRecords = pgTable(
     index("support_expiry").on(t.expiresAt),
   ],
 );
+/** Searchable transcripts live apart from queue summaries. Each bounded page is
+ * replaced by a point read, and expires with its precise provider record. */
+export const supportSearchPages = pgTable(
+  "support_search_pages",
+  {
+    ...account(),
+    kind: text().notNull(),
+    externalId: text().notNull(),
+    page: integer().notNull(),
+    messages: text().notNull(),
+    notes: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.connectionId, t.kind, t.externalId, t.page] }),
+    foreignKey({
+      columns: [t.orgId, t.connectionId, t.kind, t.externalId],
+      foreignColumns: [
+        supportRecords.orgId,
+        supportRecords.connectionId,
+        supportRecords.kind,
+        supportRecords.externalId,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
+
 export const supportLinks = pgTable(
   "support_links",
   {

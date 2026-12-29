@@ -1,8 +1,10 @@
+import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useApi } from "../api/context";
 import { useAgents, useChannels, useRoles, useTeam } from "../api/queries";
 import { type Desk, deskApi } from "./support-desk";
+import { formatHour } from "./support-service";
 import type {
   Account,
   Catalog,
@@ -20,7 +22,7 @@ import type { TextFor } from "./support-words";
 
 const ephemeral = { gcTime: 0, retry: false } as const;
 const panelAccess = (settings: Settings, m: Mapping) =>
-  m.panelActions ?? (settings.writes && !settings.conversationActionsOnly);
+  m.panelActions ?? (!m.deskRole && settings.writes && !settings.conversationActionsOnly);
 
 export function useSupportDirectory(orgId: string) {
   const people = useTeam(orgId).data?.people ?? [];
@@ -89,6 +91,30 @@ export function useSettings(desk: Desk, account: Account) {
       mappings: mapped ? settings.mappings.map((m) => (m.userId === current ? next : m)) : [...settings.mappings, next],
     });
   };
+  const chooseProfile = (role: "operator" | "supervisor") => {
+    const base = mapping.grants.filter((g) => g !== "bulk");
+    const grants: Mapping["grants"] = [
+      ...new Set<Mapping["grants"][number]>([
+        ...base,
+        "read",
+        "triage",
+        "note",
+        "reply",
+        "edit",
+        "outbound",
+        "share",
+        "tickets",
+        "contacts",
+      ]),
+    ];
+    if (role === "supervisor") grants.push("bulk");
+    map({
+      deskRole: role,
+      rights: role === "supervisor" ? [...deskRights] : [...operatorRights],
+      grants,
+      panelActions: mapping.panelActions ?? false,
+    });
+  };
   const forget = () => change({ mappings: settings.mappings.filter((m) => m.userId !== current) });
   const verify = async () => setPreview(await desk.root.post<PolicyPreview>("preview", setup));
   const commit = async () => {
@@ -142,6 +168,7 @@ export function useSettings(desk: Desk, account: Account) {
     api,
     account,
     drafts,
+    chooseProfile,
     panelActions: (m: Mapping) => panelAccess(settings, m),
     draftLimits: ["60", "300"] as const,
     draftLimit: String(settings.draftDailyLimit ?? 60),
@@ -196,6 +223,25 @@ export function usePolicyReview(a: Admin, preview: PolicyPreview, l: TextFor, ti
     since: time(preview.since),
     estimated: preview.estimated ?? l("unknown"),
     retention: retentionDays,
+    ...(s.service
+      ? {
+          localService: yes(true),
+          autoRoute: yes(s.service.automatic),
+          firstTarget: s.service.first,
+          nextTarget: s.service.next,
+          resolutionTarget: s.service.resolution,
+          maxConcurrent: s.service.capacity,
+          serviceHours: s.service.hours
+            ? s.service.hours.zone +
+              " · " +
+              s.service.hours.days.join(", ") +
+              " · " +
+              formatHour(s.service.hours.start) +
+              " – " +
+              formatHour(s.service.hours.end)
+            : "24/7",
+        }
+      : {}),
     timer: replySlaMinutes,
     includeContacts: yes(s.includeContacts),
     fields: s.includeContacts ? s.fields.map((k) => l(k)).join(", ") : null,
@@ -217,6 +263,8 @@ export function usePolicyReview(a: Admin, preview: PolicyPreview, l: TextFor, ti
         .map((id) => (id === "unassigned" ? l("unassigned") : name(dir?.teams, id.slice(5))))
         .join(", "),
       roles: m.roleIds.map((id) => name(roles, id)).join(", "),
+      deskRole: m.deskRole ? l(m.deskRole) : null,
+      deskRights: m.deskRole ? m.rights?.map((r) => l(r)).join(" · ") || l("none") : null,
       access: m.grants.map((g) => l(g)).join(" · "),
       panelActions: m.grants.includes("panels") ? yes(panelAccess(s, m)) : null,
     },

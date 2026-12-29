@@ -2,8 +2,10 @@ import { newClientId } from "@agenteschat/client";
 import type { Queue } from "@agenteschat/client/lib/support-desk";
 import type { Filters, Preference, Sidebar } from "@agenteschat/client/lib/support-types";
 import { Button, Disclosure, Icon, Menu, MenuItem } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
-import { Alert, Bar, Check, Line, Modal, OrderRow, useAction, useLabels } from "./common";
+import { Alert, Bar, Check, Choice, Line, Modal, OrderRow, useAction, useLabels } from "./common";
+import { AvailabilityLink, Teammates } from "./Service";
 import { ShortcutSettings } from "./ShortcutSettings";
 import { viewIcons } from "./views";
 
@@ -19,6 +21,7 @@ function ViewEditor({
   const { l } = useLabels();
   const [name, rename] = useState(value?.data.name ?? "");
   const [favorite, fav] = useState(value?.data.favorite ?? false);
+  const [audience, restrict] = useState(value?.data.audience ?? "");
   const [shared, share] = useState(value?.shared ?? false);
   const { run, busy, error } = useAction();
   const [replace, useCurrent] = useState(false);
@@ -39,7 +42,7 @@ function ViewEditor({
                 kind: "view",
                 key: value?.key ?? newClientId(),
                 shared,
-                data: { name, favorite, filters },
+                data: { name, favorite, filters, audience: shared && audience ? audience : undefined },
               });
               close();
             })
@@ -52,7 +55,25 @@ function ViewEditor({
       <Line label={l("name")} value={name} change={rename} limit={180} />
       {value && <Check title={l("applyView")} checked={replace} change={useCurrent} />}
       <Check title={l("favorite")} checked={favorite} change={fav} />
-      {q.account.policy?.grants.includes("share") && <Check title={l("sharedView")} checked={shared} change={share} />}
+      {hasRight(q.account.policy, "publishView") && q.account.policy?.grants.includes("share") && (
+        <Check title={l("sharedView")} checked={shared} change={share} />
+      )}
+      {shared && (
+        <Choice
+          label={l("viewAudience")}
+          value={audience}
+          items={[
+            { value: "", label: l("allSupport") },
+            ...(q.account.policy?.queueIds.map((id) => ({
+              value: id,
+              label:
+                q.account.teams.find((t) => "team:" + t.id === id)?.name ||
+                (id === "unassigned" ? l("unassigned") : id),
+            })) ?? []),
+          ]}
+          change={restrict}
+        />
+      )}
       {shared && (
         <span className="sd-warning">
           {l("sharedView")} ·{" "}
@@ -95,7 +116,7 @@ function ordered<K extends Entry>(keys: readonly K[], sidebar: Sidebar, q: Queue
   const allow = (key: string) => {
     switch (key) {
       case "mine":
-        return !!q.account.policy?.providerAdminId;
+        return !!q.account.service || !!q.account.policy?.providerAdminId;
       case "sharedInbox":
         return q.account.shared && !!q.account.sharedAdminId;
       case "teams":
@@ -126,7 +147,7 @@ export function Navigation({
   const [modal, open] = useState<"sidebar" | "help" | "changeShortcuts">();
   const sidebar = q.layout.sidebar ?? defaults;
   const visible = (k: Entry) => !sidebar.hidden.includes(k);
-  const active = (v: Filters["view"]) => !q.activeView && f.view === v && !f.team && !f.admin;
+  const active = (v: Filters["view"]) => !q.activeView && f.view === v && !f.team && !f.admin && !f.owner;
   const pick = (v: Partial<Filters>) => {
     q.update({ state: f.state, sort: f.sort, ascending: f.ascending, ...v }, true);
     done?.();
@@ -201,8 +222,14 @@ export function Navigation({
         );
       case "members":
         return (
-          <Disclosure className="sd-nav-folder" key={key} summary={l(key)} defaultOpen={!!f.admin && !isShared}>
+          <Disclosure
+            className="sd-nav-folder"
+            key={key}
+            summary={l(key)}
+            defaultOpen={!!f.owner || (!!f.admin && !isShared)}
+          >
             <div className="sd-nav-group">
+              {account.service && <Teammates q={q} pick={(owner) => pick({ view: "all", owner })} />}
               {account.admins.map((person) => (
                 <Button
                   key={person.id}
@@ -259,10 +286,13 @@ export function Navigation({
             <span>{l("find")}</span>
           </Button>
           {ordered(inboxes, sidebar, q).filter(visible).map(view)}
-          <Button variant="bare" className="sd-nav-link" onClick={report}>
-            <Icon name="chart" size={16} />
-            <span>{l("dashboard")}</span>
-          </Button>
+          {account.service && <AvailabilityLink q={q} />}
+          {(account.service || hasRight(q.account.policy, "teamReports")) && (
+            <Button variant="bare" className="sd-nav-link" onClick={report}>
+              <Icon name="chart" size={16} />
+              <span>{l("dashboard")}</span>
+            </Button>
+          )}
         </div>
         {ordered(groups, sidebar, q).filter(visible).map(section)}
         {sidebar.folders.map((folder) => {

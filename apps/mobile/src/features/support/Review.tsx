@@ -1,35 +1,58 @@
+import { reviewLabels } from "@agenteschat/client/lib/support-actions";
 import type { Outcome, ReviewControl } from "@agenteschat/client/lib/support-desk";
 import type { Review as Entry, FileToSend } from "@agenteschat/client/lib/support-types";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { Button } from "@/ui";
-import { Body, Facts, Heading, join, Notice, Stack, useAction, useLabels } from "./common";
+import { Body, Check, Facts, Heading, join, Notice, Stack, useAction, useLabels } from "./common";
 
 export function Review({
   control: c,
   finished,
+  allowNext = false,
 }: {
   control: ReviewControl;
-  finished: (done: Outcome[], reviews: Entry[]) => void;
+  allowNext?: boolean;
+  finished: (done: Outcome[], reviews: Entry[], advance?: boolean) => void;
 }) {
   const { l, time, label } = useLabels();
   const { busy, error, run } = useAction();
   const reviews = c.batch?.reviews.map((v) => v.review) ?? [];
   const first = reviews[0];
+  const [option, select] = useState<{ id: string; on: boolean }>();
+  const offer =
+    allowNext && reviews.length === 1 && first && (first.action.kind === "close" || first.action.kind === "snooze");
+  const advance = !!(first && offer && (option?.id === first.id ? option.on : first.action.kind === "snooze"));
   return (
     <Stack>
       {c.batch ? (
         <>
           <Heading word="reviewChanges" />
           {reviews.map((r) => {
+            const { to, cc, bcc } = reviewLabels(r);
             const { kind, body, attachments, until, options, ...attrs } = r.action;
             return (
               <Fragment key={r.id}>
                 <Body>{join(label(kind), r.externalId, r.title, r.workspace, r.channel)}</Body>
                 <Body>{join(l("actualSender"), r.sender, r.senderId, r.shared && l("shared"))}</Body>
                 {r.audience === "customer" ? (
-                  <Body>{join(l("recipients"), l("customer"), r.contacts.join(", "))}</Body>
+                  <Body>{join(l("recipients"), l("customer"), to)}</Body>
                 ) : r.audience === "intercom" ? (
                   <Body>{l("noteInfo")}</Body>
+                ) : null}
+                {r.audience === "customer" ? <Body>{l("verifiedChange")}</Body> : null}
+                {cc ? <Body>{join(l("carbon"), cc)}</Body> : null}
+                {bcc ? <Body>{join(l("blind"), bcc)}</Body> : null}
+                {kind === "reply" && r.headers?.length ? (
+                  <Body>{join(l("originalHeaders"), r.headers.map((v) => join(v.type, v.email)).join(", "))}</Body>
+                ) : null}
+                {r.mergeTarget ? (
+                  <Body>
+                    {join(l("mergeWarning"), r.mergeTarget.title, r.mergeTarget.externalId, r.mergeTarget.channel)}
+                  </Body>
+                ) : null}
+                {r.ticketType ? <Body>{join(r.ticketType, r.stateLabel?.name)}</Body> : null}
+                {r.customerFields?.length || r.stateLabel?.external ? (
+                  <Body>{join(l("visibleToCustomer"), r.stateLabel?.external, r.customerFields?.join(", "))}</Body>
                 ) : null}
                 {r.destination ? <Body>{join(l("destination"), r.destination)}</Body> : null}
                 {typeof body === "string" ? <Body>{body}</Body> : null}
@@ -46,6 +69,9 @@ export function Review({
               </Fragment>
             );
           })}
+          {first && offer && (
+            <Check title={l("nextAfterChange")} value={advance} change={(on) => select({ id: first.id, on })} />
+          )}
           {first ? (
             <Button
               variant="primary"
@@ -57,17 +83,21 @@ export function Review({
               onPress={() =>
                 void run(async () => {
                   const done = await c.confirm();
-                  if (done) finished(done, reviews);
+                  if (done) finished(done, reviews, advance);
                 })
               }
             />
           ) : null}
         </>
       ) : null}
-      {c.busy || c.batch ? <Button variant="text" label={l("cancel")} onPress={c.cancel} /> : null}
+      {c.writing ? (
+        <Notice>{l("pending")}</Notice>
+      ) : c.busy || c.batch ? (
+        <Button variant="text" label={l("cancel")} onPress={c.cancel} />
+      ) : null}
       {(c.batch?.errors ?? c.results).map((v) => (
         <Notice key={v.externalId}>
-          {join(v.externalId, label(v.state), v.code, v.receipt?.providerId, v.receipt?.reason)}
+          {join(v.externalId, label(v.state), v.code && label(v.code), v.receipt?.providerId, v.receipt?.reason)}
         </Notice>
       ))}
       <Notice>{error}</Notice>

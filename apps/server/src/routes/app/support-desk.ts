@@ -132,6 +132,27 @@ export function supportDeskRoutes(deps: AppDeps) {
     ),
   );
   app.post("/:connectionId/queue", async (c) => c.json(await desk.searchQueue(api, actor(c), await input(c))));
+  app.post("/:connectionId/archive", async (c) =>
+    c.json(await desk.archive(api, actor(c), await input(c), c.req.raw.signal)),
+  );
+  app.get("/:connectionId/side-threads", async (c) =>
+    c.json(await desk.sideThreads(api, item(c), Number(c.req.query("page") ?? 1), c.req.raw.signal)),
+  );
+  app.post("/:connectionId/export", async (c) =>
+    c.json(await desk.exportHistory(api, item(c), await input(c), c.req.raw.signal)),
+  );
+  app.get("/:connectionId/service", async (c) => c.json(await desk.teamService(api, actor(c))));
+  app.post("/:connectionId/availability", async (c) =>
+    c.json(await desk.setAvailability(api, actor(c), await input(c))),
+  );
+  app.post("/:connectionId/owner", async (c) => c.json(await desk.assignOwner(api, item(c), await input(c))));
+  app.post("/:connectionId/people", async (c) => c.json(await desk.findPeople(api, actor(c), await input(c))));
+  app.get("/:connectionId/facets", async (c) =>
+    c.json(await desk.facets(api, actor(c), c.req.query("kind") === "ticket")),
+  );
+  app.get("/:connectionId/reports", async (c) =>
+    c.json(await desk.serviceReport(api, actor(c), Number(c.req.query("days") ?? 30))),
+  );
   app.get("/:connectionId/workload", async (c) => c.json(await desk.workload(api, actor(c))));
   app.get("/:connectionId/preferences", async (c) => c.json(await desk.preferenceList(api, actor(c))));
   app.post("/:connectionId/preferences", async (c) => c.json(await desk.savePreference(api, actor(c), await input(c))));
@@ -151,9 +172,10 @@ export function supportDeskRoutes(deps: AppDeps) {
       await desk.resources(
         api,
         item(c),
-        desk.parse(z.enum(["articles", "macros", "tags", "types"]), c.req.query("source")),
+        desk.parse(z.enum(["articles", "macros", "tags", "types", "attributes"]), c.req.query("source")),
         c.req.query("query") ?? "",
         c.req.raw.signal,
+        c.req.query("after"),
       ),
     ),
   );

@@ -1,6 +1,13 @@
 import { useTeam } from "@agenteschat/client";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
-import { type OpenCase, type Queue, useCase, useReview } from "@agenteschat/client/lib/support-desk";
+import {
+  type OpenCase,
+  type Queue,
+  successor,
+  unresolvedFields,
+  useCase,
+  useReview,
+} from "@agenteschat/client/lib/support-desk";
 import {
   type FileToSend,
   type Mode,
@@ -11,6 +18,7 @@ import {
   type Target,
   type Task,
 } from "@agenteschat/client/lib/support-types";
+import { localZone } from "@agenteschat/client/lib/support-words";
 import {
   Avatar,
   Button,
@@ -25,6 +33,7 @@ import {
   Textarea,
   useDelayed,
 } from "@agenteschat/ui";
+import { hasRight } from "@agenteschat/ui/support-access";
 import {
   memo,
   type ReactNode,
@@ -41,7 +50,19 @@ import { useDrawnInTurn } from "@/hooks/useDrawnInTurn";
 import { useNow } from "@/hooks/useNow";
 import { useToast } from "@/lib/toast";
 import { ActionDialog, Library, LinkDialog } from "./Actions";
-import { Alert, Bar, External, identified, Line, Modal, Options, Stack, useAction, useLabels } from "./common";
+import {
+  Alert,
+  Bar,
+  External,
+  Highlight,
+  identified,
+  Line,
+  Modal,
+  Options,
+  Stack,
+  useAction,
+  useLabels,
+} from "./common";
 import { CaseDetails, Inspector } from "./Details";
 import { OperationReview } from "./Review";
 
@@ -245,6 +266,12 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     const node = timeline.current;
     if (node) node.scrollTop = node.scrollHeight;
   };
+  const after = successor(q.rows, target);
+  const justReplied =
+    q.replied?.externalId === target.externalId &&
+    target.version > q.replied.version &&
+    d?.state === "open" &&
+    !d.waiting;
   const { permitted } = item;
   const canTriage = !failed && !!d && d.kind === "conversation" && account.canWrite && permitted("triage") && !newer;
   const chooseAudience = (value: Mode) => {
@@ -360,7 +387,9 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const customer =
     listed?.customer || item.parts.find((p) => !p.redacted && (p.role === "user" || p.role === "lead"))?.author;
   const friendlyName = account.admins.find((a) => a.id === d?.admin)?.name ?? l("unassigned");
+  const unresolved = mode !== "chat" && unresolvedFields(draft.text);
   const canSend =
+    !unresolved &&
     !!d &&
     !failed &&
     !newer &&
@@ -395,7 +424,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               <MenuItem icon="sliders" onSelect={() => display("actions")}>
                 {l("actions")}
               </MenuItem>
-              {account.policy?.grants.includes("share") && (
+              {hasRight(account.policy, "escalateCase") && account.policy?.grants.includes("share") && (
                 <MenuItem icon="link" onSelect={() => display("links")}>
                   {l("escalate")}
                 </MenuItem>
@@ -558,7 +587,11 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                   return null;
                 const message = (
                   <div key={p.id} className="sd-message-row">
-                    <Message part={p} translate={account.assistant ? translatePart : undefined} />
+                    <Message
+                      part={p}
+                      term={q.filters.query}
+                      translate={account.assistant ? translatePart : undefined}
+                    />
                   </div>
                 );
                 return q.layout.collapseBots && p.role === "bot" && !p.redacted && p.type !== "note" ? (
@@ -650,6 +683,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           )}
           {permitted(mode) && (
             <>
+              {unresolved && <span className="sd-warning">{l("unresolvedFields")}</span>}
               <Textarea
                 ref={entry}
                 aria-label={l(mode)}
@@ -712,6 +746,20 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                 </Button>
               </div>
             </>
+          )}
+          {justReplied && canTriage && (
+            <Bar>
+              <small title={l("noDeliveryClaim")}>{l("replyRecorded")}</small>
+              <Button variant="ghost" size="sm" onClick={() => resolve("close")}>
+                {l("resolve")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => resolve("snooze")}>
+                {l("snooze")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => q.setReplied(undefined)}>
+                {l("dismiss")}
+              </Button>
+            </Bar>
           )}
           <Alert value={error || (item.work.isError ? message(item.work.error) : "")} />
         </div>
@@ -841,7 +889,8 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
       )}
       <OperationReview
         control={review}
-        finished={(outcomes, choices) => {
+        allowNext={!!after}
+        finished={(outcomes, choices, advance) => {
           for (const r of choices)
             if (
               (r.action.kind === "note" || r.action.kind === "reply") &&
@@ -850,15 +899,27 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             )
               shelf.delivered(target, r.action.kind, r.action.body);
           if (outcomes.length === 1 && outcomes[0]?.state === "done") {
-            toast.show(l("done"));
-            void refresh();
+            toast.show(l(choices[0]?.action.kind === "reply" ? "replyRecorded" : "done"));
+            q.setReplied(choices[0]?.action.kind === "reply" ? target : undefined);
+            if (advance && after) {
+              open(after);
+              void q.query.refetch();
+            } else void refresh();
           } else void q.query.refetch();
         }}
       />
     </>
   );
 }
-const Message = memo(function Message({ part: p, translate }: { part: Part; translate?: (body: string) => void }) {
+const Message = memo(function Message({
+  part: p,
+  translate,
+  term,
+}: {
+  term?: string;
+  part: Part;
+  translate?: (body: string) => void;
+}) {
   const { l, time, show } = useLabels();
   const [load, see] = useState<string>();
   const timestamp = time(p.at);
@@ -886,11 +947,19 @@ const Message = memo(function Message({ part: p, translate }: { part: Part; tran
         ) : (
           p.type !== "comment" && <span>{show(p.type)}</span>
         )}
-        <time title={timestamp}>{timestamp}</time>
+        {p.delivery && <small>{show(p.delivery)}</small>}
+        <time title={timestamp + " · " + localZone + " · " + p.id}>{timestamp}</time>
       </div>
       {!p.redacted && (
         <>
-          <div className="sd-copy">{p.body}</div>
+          <div className="sd-copy">
+            <Highlight text={p.body} term={term} />
+          </div>
+          {!!p.tags?.length && (
+            <small className="sd-copy">
+              {l("tagPart")} · {p.tags.map((t) => t.name).join(" · ")}
+            </small>
+          )}
           {p.attachments.map((a) => (
             <div key={a.url} className="sd-attachment">
               <External url={a.url}>{a.name}</External>

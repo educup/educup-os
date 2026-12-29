@@ -66,7 +66,7 @@ where ${a.enabled} and ${supportConnectionActive} and ${supportOperatorActive} a
 and ${u.blockedAt} is null and ${u.deletionDueAt} is null
 and ${c.orgId}=${org} and ${o.userId}=${user}
 and ${c.connectionId}::text=${connection} and ${c.externalId}=${id} and ${c.version}::text=${version}
-${notice ? sql`and (${c.assigneeId} is null or ${o.providerAdminId}=${c.assigneeId} or ${notice === true ? sql`false` : notice})` : sql``}
+${notice ? sql`and (${c.ownerId}=${o.userId} or (${c.ownerId} is null and (${c.assigneeId} is null or ${o.providerAdminId}=${c.assigneeId})) or ${notice === true ? sql`false` : notice})` : sql``}
 and ${c.reconcileToken} is null and ${c.queueId}=any(${o.queueIds}))`;
 }
 
