@@ -18,14 +18,19 @@ function Metrics({ items }: { items: Stat[] }) {
   const { l } = useLabels();
   const { width } = useWindowDimensions();
   const narrow = width / useFontScale() < 310;
+  // Recreate the flex items only at the breakpoint. iOS can retain their old
+  // percentage widths when Dynamic Type changes with the sheet still open.
   return (
-    <View style={{ flexDirection: "row", flexWrap: "wrap", paddingHorizontal: SPACE[4], gap: SPACE[3] }}>
+    <View
+      key={narrow ? "list" : "grid"}
+      style={[{ paddingHorizontal: SPACE[4], gap: SPACE[3] }, !narrow && { flexDirection: "row", flexWrap: "wrap" }]}
+    >
       {items.map((s) => (
         <View
           key={s.label}
           accessible
           accessibilityLabel={join(l(s.label), s.value, s.note)}
-          style={{ flexBasis: narrow ? "100%" : "45%", flexGrow: 1, gap: SPACE[1] }}
+          style={[!narrow && { flexBasis: "45%", flexGrow: 1 }, { gap: SPACE[1] }]}
         >
           <Text variant="title3" tone={s.tone === "warn" ? "danger" : s.tone === "ok" ? "ok" : "ink"}>
             {s.value}
