@@ -2551,7 +2551,7 @@
     "notes": "Versionshinweise",
     "highlights": {
       "apps": "Prüfe die Vorschau und die Kosten der App und verfolge die interne Veröffentlichung.",
-      "support": "Nutze die KI im Support, um einen Fall zu verstehen, eine Nachricht zu übersetzen oder einen Entwurf vor dem Senden zu verbessern.",
+      "support": "Verfolge Änderungen in Intercom und prüfe die Auslastung des Teams im Support-Dashboard.",
       "navigation": "Support und Apps stehen neben dem Posteingang. Du kannst sie in der Seitenleiste verschieben oder ausblenden.",
       "serverVersion": "Serverversion",
       "desktopNotes": "Versionshinweise für die Desktop-App · {{version}}"
