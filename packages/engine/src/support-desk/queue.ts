@@ -75,6 +75,8 @@ export const filters = z
     attachments: z.boolean().optional(),
     sla: z.enum(["hit", "missed", "active", "canceled", "overdue"]).optional(),
     unread: z.boolean().optional(),
+    customerRating: z.enum(["rated", "none", "negative", "neutral", "positive"]).optional(),
+    waitingFor: z.enum(["quarter", "hour", "day", "week"]).optional(),
   })
   .strict()
   .refine(({ after, before }) => !after || !before || Date.parse(after) <= Date.parse(before));
@@ -257,6 +259,21 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
   if (f.attachments) checks.push(sql`${data}->>'hasAttachments'='true'`);
   if (f.priority) checks.push(sql`${data}->>'priority'=${f.priority}`);
   if (f.sla) checks.push(f.sla === "overdue" ? pastDeadline : sql`${data}->>'sla'=${f.sla}`);
+  if (f.view !== "tickets" && f.customerRating) {
+    const score = sql`(${data}->>'rating')::int`;
+    const filters = {
+      rated: sql`${score} is not null`,
+      none: sql`${score} is null`,
+      negative: sql`${score} between 1 and 2`,
+      neutral: sql`${score}=3`,
+      positive: sql`${score} between 4 and 5`,
+    };
+    checks.push(filters[f.customerRating]);
+  }
+  if (f.view !== "tickets" && f.waitingFor) {
+    const minutes = { quarter: 15, hour: 60, day: 1440, week: 10080 }[f.waitingFor];
+    checks.push(sql`${cases.state}='open' and ${cases.waitingSince} <= now() - ${minutes}::int * interval '1 minute'`);
+  }
   if (f.unread) checks.push(unread);
   if (f.query) {
     const q = f.query.toLowerCase();

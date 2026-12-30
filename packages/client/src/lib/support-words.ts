@@ -2,6 +2,59 @@ import { dateFormat } from "./format";
 
 // Loaded with Support on web, desktop and phones.
 const words = {
+  filterRated: ["Has a rating", "Con valoración", "Com avaliação"],
+  filterNotRated: ["No rating", "Sin valoración", "Sem avaliação"],
+  filterNegative: ["1 or 2 out of 5", "1 o 2 de 5", "1 ou 2 de 5"],
+  filterPositive: ["4 or 5 out of 5", "4 o 5 de 5", "4 ou 5 de 5"],
+  filterWait: ["Customer waiting for a reply", "Cliente pendiente de respuesta", "Cliente aguardando resposta"],
+  waitQuarter: ["At least 15 minutes", "Al menos 15 minutos", "Pelo menos 15 minutos"],
+  waitHour: ["At least 1 hour", "Al menos 1 hora", "Pelo menos 1 hora"],
+  waitDay: ["At least 1 day", "Al menos 1 día", "Pelo menos 1 dia"],
+  waitWeek: ["At least 7 days", "Al menos 7 días", "Pelo menos 7 dias"],
+  deskAnalysis: ["Explore the period", "Explorar el período", "Explorar o período"],
+  deskDist: ["Ratings", "Valoraciones", "Avaliações"],
+  deskTraffic: ["Last update", "Última actualización", "Última atualização"],
+  deskChannels: ["Channels", "Canales", "Canais"],
+  deskOther: ["Other channels", "Otros canales", "Outros canais"],
+  deskTrendHint: [
+    "Each conversation appears once, when it was last updated. Opening a case again can move it to a later interval.",
+    "Cada conversación cuenta una vez, según su última actualización. Si se reabre, puede pasar a otro intervalo.",
+    "Cada conversa conta uma vez, conforme a última atualização. Reabrir o caso pode movê-lo para um intervalo posterior.",
+  ],
+  deskTrendChannel: [
+    "Conversations grouped by their most recent channel.",
+    "Conversaciones agrupadas por el último canal utilizado.",
+    "Conversas agrupadas pelo último canal utilizado.",
+  ],
+  deskTrendRating: [
+    "Only conversations with a customer rating are included.",
+    "Solo se incluyen conversaciones valoradas por el cliente.",
+    "Inclui apenas conversas avaliadas pelo cliente.",
+  ],
+  deskMonitor: ["Live activity in Intercom", "Actividad en vivo en Intercom", "Atividade ao vivo no Intercom"],
+  deskMonitorHelp: [
+    "Snapshot by Intercom assignee. These counts can differ from assignments inside this inbox.",
+    "Recuento por responsable en Intercom. Puede diferir de las asignaciones internas de esta bandeja.",
+    "Contagem por responsável no Intercom. Pode ser diferente das atribuições internas desta caixa.",
+  ],
+  deskNoMonitor: [
+    "Intercom didn’t provide live counts. Check Real-time monitoring and access to this inbox. The local report is still available.",
+    "Intercom no devolvió los recuentos en vivo. Revisa la monitorización en tiempo real y el acceso a la bandeja. El informe local sigue disponible.",
+    "O Intercom não retornou contagens ao vivo. Confira o monitoramento em tempo real e o acesso à caixa. O relatório local continua disponível.",
+  ],
+  deskMonitorEmpty: [
+    "Intercom returned no teammates for this inbox.",
+    "Intercom no devolvió integrantes para esta bandeja.",
+    "O Intercom não retornou integrantes para esta caixa.",
+  ],
+  deskIdle: ["Idle", "Inactivas", "Inativas"],
+  deskShowLive: ["Load live counts", "Consultar actividad en vivo", "Consultar atividade ao vivo"],
+  deskTrendEmpty: [
+    "There are no ratings in this period.",
+    "No hay valoraciones en este período.",
+    "Não há avaliações neste período.",
+  ],
+  deskTrendName: ["Breakdown", "Desglose", "Detalhamento"],
   archiveTerms: [
     "ID or words from the subject or opening message",
     "ID o palabras del asunto o del primer mensaje",
@@ -1432,6 +1485,34 @@ export function supportText(locale: string) {
 export type TextFor = ReturnType<typeof supportText>;
 // Reuse the client's formatters across all rows, rather than building an Intl formatter
 // for every message and every copy of its tooltip. Provider numbers are epoch seconds.
+export function responseFilters(l: TextFor) {
+  const choices = (map: Record<string, string>) => Object.entries(map).map(([value, label]) => ({ value, label }));
+  return [
+    {
+      key: "customerRating",
+      title: l("rating"),
+      items: choices({
+        "": l("all"),
+        rated: l("filterRated"),
+        none: l("filterNotRated"),
+        negative: l("filterNegative"),
+        neutral: "3 / 5",
+        positive: l("filterPositive"),
+      }),
+    },
+    {
+      key: "waitingFor",
+      title: l("filterWait"),
+      items: choices({
+        "": l("all"),
+        quarter: l("waitQuarter"),
+        hour: l("waitHour"),
+        day: l("waitDay"),
+        week: l("waitWeek"),
+      }),
+    },
+  ] as const;
+}
 export const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function supportDates(locale: string, l: TextFor) {
   function stamp(value?: number | string | null) {

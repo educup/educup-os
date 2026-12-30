@@ -150,6 +150,9 @@ export function supportDeskRoutes(deps: AppDeps) {
   app.get("/:connectionId/facets", async (c) =>
     c.json(await desk.facets(api, actor(c), c.req.query("kind") === "ticket")),
   );
+  app.get("/:connectionId/team-metrics", async (c) =>
+    c.json(await desk.liveTeamMetrics(api, actor(c), c.req.query("team"), c.req.raw.signal)),
+  );
   app.get("/:connectionId/reports", async (c) =>
     c.json(await desk.serviceReport(api, actor(c), Number(c.req.query("days") ?? 30))),
   );

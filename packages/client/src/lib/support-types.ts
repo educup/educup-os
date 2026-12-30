@@ -57,7 +57,16 @@ export type Availability = {
 export type AgentStatus = "absent" | "away" | "offline" | "offHours" | "available";
 export type Operator = Entity & { state: AgentStatus; queues: string[]; load?: number; full: boolean };
 export type Roster = { profile: Availability; people: Operator[] };
+export type TeamMetrics =
+  | { available: false }
+  | { available: true; asOf: string; rows: { admin: string; open: number; idle: number; snoozed: number }[] };
 export type ServiceReport = {
+  insights?: {
+    scores: number[];
+    activity: { start: string; end: string; count: number }[];
+    chat: number;
+    email: number;
+  };
   asOf: string | null;
   since: string;
   until?: string;
@@ -202,6 +211,8 @@ export type Filters = {
   before?: string;
   attachments?: boolean;
   sla?: string;
+  customerRating?: string;
+  waitingFor?: string;
   unread?: boolean;
 };
 export const defaultFilters: Filters = { view: "all", state: "open", sort: "activity", ascending: false };
@@ -427,12 +438,12 @@ export type Contact = {
   segments: Lookup<Entity[]> | null;
   notes: Lookup<{ id: string; body: string; at: number }[]> | null;
 };
-export type Company = Entity & {website?: string; industry?: string; size?: number};
+export type Company = Entity & { website?: string; industry?: string; size?: number };
 export type AttributeField = {
-  id?:string;
-  system?:boolean;
-  requiredByCustomer?:boolean;
-  description?:string;
+  id?: string;
+  system?: boolean;
+  requiredByCustomer?: boolean;
+  description?: string;
   name: string;
   required?: boolean;
   type?: string;

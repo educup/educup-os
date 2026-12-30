@@ -15,7 +15,7 @@ import { canLookBack } from "@agenteschat/client/lib/support-history";
 import { nextDeadline } from "@agenteschat/client/lib/support-presentation";
 import { useRoster } from "@agenteschat/client/lib/support-service";
 import { type Account, type Filters, sorts, states, type Target, views } from "@agenteschat/client/lib/support-types";
-import { localZone, slaStatus } from "@agenteschat/client/lib/support-words";
+import { localZone, responseFilters, slaStatus } from "@agenteschat/client/lib/support-words";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { Fragment, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
@@ -695,6 +695,18 @@ function FiltersPanel({
           display={(v) => (v ? slaStatus(l, v) : l("allStates"))}
           change={(v) => update({ sla: v || undefined })}
         />
+        {f.view !== "tickets"
+          ? responseFilters(l).map((c) => (
+              <Pick
+                key={c.key}
+                title={c.title}
+                value={f[c.key] ?? ""}
+                values={c.items.map((v) => v.value)}
+                display={(key) => c.items.find((v) => v.value === key)?.label ?? l("all")}
+                change={(value) => update({ [c.key]: value || undefined })}
+              />
+            ))
+          : null}
         <Check title={l("unread")} value={!!f.unread} change={(v) => update({ unread: v || undefined })} />
         <Check
           title={l("attachment")}

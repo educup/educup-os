@@ -421,6 +421,8 @@ export function sampleSupport(api: ApiClient) {
           until: new Date(until).toISOString(),
         });
       }
+      case "team-metrics":
+        return as({ available: true, asOf: account.lastSuccess, rows: [{ admin: "6", open: 9, idle: 3, snoozed: 2 }] });
       case "workload":
         return as({ ...workload, asOf: account.lastSuccess });
       default:
@@ -475,6 +477,16 @@ export function sampleSupport(api: ApiClient) {
         rating: 3,
         positive: 17,
         stars: 37,
+      };
+      report.insights = {
+        scores: [10, 7, 5, 3, 12],
+        chat: 625,
+        email: 246,
+        activity: [100, 153, 147, 125, 238, 164].map((count, i) => ({
+          start: new Date((now - 86400 * 5 * (6 - i)) * 1000).toISOString(),
+          end: new Date((now - 86400 * 5 * (5 - i)) * 1000).toISOString(),
+          count,
+        })),
       };
       report.rows.push({ id: "peer", replies: 12, closed: 5, outbound: 0, notes: 4 });
       workload.rows.push(

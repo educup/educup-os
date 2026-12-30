@@ -1872,6 +1872,32 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 .sd-narrow-label {
   display: none;
 }
+.sd-distribution {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr) minmax(9ch, auto);
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.sd-distribution strong {
+  text-align: end;
+}
+.sd-distribution strong small {
+  display: inline-block;
+  font-weight: normal;
+}
+@container (max-width: 520px) {
+  .sd-distribution {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1);
+  }
+  .sd-distribution > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
 .sd-provider-breakdown .sd-dash-table th:first-child {
   width: 25%;
 }

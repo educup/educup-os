@@ -583,6 +583,12 @@ test("a phone supervisor can check the live load, choose a report period and exp
   await press("Mary QA");
   expect(pressable(/Mary QA/)?.getAttribute("aria-expanded")).toBe("true");
   expect(on().getByText(/Replies 12/)).toBeTruthy();
+  expect(fake.calls.some((c) => c.path === "team-metrics")).toBe(false);
+  await press("Explore the period");
+  expect(on().getByText(/Each conversation appears once/)).toBeTruthy();
+  await press("Live activity in Intercom");
+  expect(on().getByText(/Idle 3/)).toBeTruthy();
+  expect(fake.calls.filter((c) => c.path === "team-metrics")).toHaveLength(1);
   await press("7 days");
   expect(fake.dayRequests).toEqual([30, 7]);
   expect(fake.calls.filter((c) => c.path === "workload")).toHaveLength(1);
