@@ -44,6 +44,7 @@ import {
   ProviderError,
   word,
 } from "./provider";
+import { formatted } from "./writing";
 
 type Receipt = typeof operations.$inferSelect;
 const receipt = (r: Receipt) => ({
@@ -336,6 +337,7 @@ export function partAck(result: unknown, me: string, a: Action) {
       .replaceAll("&gt;", ">")
       .replaceAll("&amp;", "&")
       .trim();
+  const rich = a.kind === "note" && a.marks?.length ? formatted(a.body, a.marks) : undefined;
   return candidates.reverse().find((item) => {
     const author = object(item.author);
     return (
@@ -347,7 +349,7 @@ export function partAck(result: unknown, me: string, a: Action) {
         : item.part_type === "comment" ||
           item.part_type === "quick_reply" ||
           (item.part_type === "assignment" && (item.type === "ticket_part" || item.type === "conversation_part"))) &&
-      plain(word(item.body, 100000)) === a.body &&
+      ((rich && item.body === rich) || plain(word(item.body, 100000)) === a.body) &&
       list(item.attachments).length === a.attachments.length
     );
   });
@@ -457,7 +459,7 @@ async function observe(deps: SupportDeps, p: Awaited<ReturnType<typeof prepare>>
       initial?.authorId === p.me.id &&
       initial.role === "admin" &&
       !initial.redacted &&
-      initial.body.trim() === a.body &&
+      (initial.body.trim() === a.body || (!!a.marks?.length && initial.body.trim() === formatted(a.body, a.marks))) &&
       opened.created !== null &&
       opened.created >= Math.floor(p.startedAt / 1000) - 2;
     if (verified) await refreshRecord(deps, p.entry, "conversation", fresh, false);
@@ -666,6 +668,9 @@ export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown
             eq(work.key, a.kind),
             lte(work.updatedAt, new Date(p.startedAt)),
             sql`btrim(${work.data}->>'text')=${a.body}`,
+            a.kind === "note" && a.draftRevision
+              ? sql`${work.data}->>'revision'=${a.draftRevision}`
+              : sql`${work.data}->'marks' is null`,
           ),
         );
     }

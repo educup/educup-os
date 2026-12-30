@@ -5,6 +5,7 @@ import { caseParts, type Subject } from "./normalize";
 import type { Audience } from "./people";
 import { type Grant, id, parse, type Settings, short } from "./policy";
 import type { Call, Directory } from "./provider";
+import { escaped, formatted, marksSchema } from "./writing";
 
 const fields = z
   .record(
@@ -53,13 +54,21 @@ export const command = z.discriminatedUnion("kind", [
       options: z.array(z.string().trim().min(1).max(80)).max(5).default([]),
     })
     .strict(),
-  z.object({ kind: z.literal("note"), ...delivery }).strict(),
+  z
+    .object({
+      kind: z.literal("note"),
+      ...delivery,
+      marks: marksSchema,
+      draftRevision: z.string().min(1).max(128).optional(),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal("outbound"),
       channel: z.enum(["in_app", "email"]),
       body: text,
       subject: short,
+      marks: marksSchema,
       contact: id,
       cc: z.array(id).max(5).default([]),
       bcc: z.array(id).max(5).default([]),
@@ -141,8 +150,6 @@ export const grantFor = (a: Action): Grant => {
   }
 };
 export type Mutation = Call & { path: string };
-const escaped = (s: string) =>
-  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\n", "<br>");
 function invalid(): never {
   throw new ValidationError("This action is unavailable for the current case.");
 }
@@ -184,7 +191,7 @@ export function providerAction(
           ...admin,
           type: "admin",
           message_type: quick ? "quick_reply" : a.kind === "reply" ? "comment" : "note",
-          body: escaped(a.body),
+          body: a.kind === "note" ? formatted(a.body, a.marks) : escaped(a.body),
           ...(files.length ? { attachment_files: files } : {}),
           ...(quick ? { reply_options: a.options.map((text, i) => ({ text, uuid: `${input.id}-${i}` })) } : {}),
           ...(ticket ? { cross_post: false } : {}),
@@ -207,7 +214,7 @@ export function providerAction(
         path: "/messages",
         body: {
           message_type: a.channel,
-          body: escaped(a.body),
+          body: formatted(a.body, a.marks),
           subject: a.subject,
           from: { type: "admin", id: sender },
           to: address(recipients.to[0]),

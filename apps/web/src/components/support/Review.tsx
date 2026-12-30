@@ -6,10 +6,11 @@ import { Button } from "@agenteschat/ui";
 import { useRef, useState } from "react";
 import { Bar, Check, identified, Modal, Stack, useLabels, Values } from "./common";
 import { Impact } from "./Managed";
+import { StyledText } from "./Writing";
 
 function Change({ entry: r }: { entry: Review }) {
   const { l, show, time } = useLabels();
-  const { body, attachments, fields, options, kind, until, ...params } = r.action;
+  const { body, marks, draftRevision: _revision, attachments, fields, options, kind, until, ...params } = r.action;
   const { to, cc, bcc } = reviewLabels(r);
   const files = attachments as FileToSend[] | undefined;
   return (
@@ -78,7 +79,7 @@ function Change({ entry: r }: { entry: Review }) {
           {l("destination")} · {r.destination}
         </div>
       )}
-      {typeof body === "string" && <div className="sd-copy">{body}</div>}
+      {typeof body === "string" && <StyledText text={body} marks={marks} />}
       {Array.isArray(options) && options.map((i) => <span key={i}>{i}</span>)}
       {identified(files ?? []).map(({ file: f, key }) => (
         <span key={key}>

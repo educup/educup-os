@@ -452,6 +452,33 @@ test("desktop uses approved data and drops late responses from another account e
   }
 });
 
+test("note formatting previews the selected words, stays internal and survives a cancelled review", async () => {
+  const { fake } = await start(target);
+  const d = screen();
+  await d.findByRole("textbox", { name: "Reply" });
+  await button("Internal note");
+  const input = (await d.findByRole("textbox", { name: "Internal note" })) as HTMLTextAreaElement;
+  await edit(input, "Just for our team");
+  await button("Formatting");
+  await act(async () => {
+    input.focus();
+    input.setSelectionRange(5, 8);
+    fireEvent.select(input);
+  });
+  await button("Bold");
+  expect(document.querySelector(".sd-format-preview [data-emphasis='bold']")?.textContent).toBe("for");
+  await button("Review · Internal note");
+  const dialog = await d.findByRole("dialog");
+  expect(dialog.querySelector("[data-emphasis='bold']")?.textContent).toBe("for");
+  expect(fake.calls.find((v) => v.path === "review")?.json).toMatchObject({
+    action: { kind: "note", body: "Just for our team", marks: [{ start: 5, end: 8, style: "bold" }] },
+  });
+  expect(dialog.textContent).not.toContain("draftRevision");
+  await button("Cancel", within(dialog));
+  await button("Reply");
+  expect(d.getByRole("textbox", { name: "Reply" }).textContent).toBe("");
+  expect(d.queryByRole("button", { name: "Bold" })).toBeNull();
+});
 test("note audience follows the case through refresh and keyboard navigation, with a separate review", async () => {
   const { app, fake } = await start(target);
   const desk = screen();

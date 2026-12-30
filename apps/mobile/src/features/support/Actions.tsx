@@ -27,9 +27,11 @@ import {
 } from "@agenteschat/client/lib/support-desk";
 import { managedGroups } from "@agenteschat/client/lib/support-managed";
 import type { Details, Lookup, Resource, Target } from "@agenteschat/client/lib/support-types";
+import { useWriting } from "@agenteschat/client/lib/support-writing";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { Button } from "@/ui";
+import { LabeledInput } from "@/ui/LabeledInput";
 import { confirmAction } from "../settings/parts";
 import { useNow } from "../shared/hooks";
 import {
@@ -47,6 +49,7 @@ import {
   useStepBack,
 } from "./common";
 import { Supervisor } from "./Managed";
+import { Formatting } from "./Writing";
 
 export function Actions({ item, control, disabled }: { item: OpenCase; control: ReviewControl; disabled: boolean }) {
   const { l, label } = useLabels();
@@ -456,7 +459,9 @@ function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: 
 }
 export function NewMessage({ queue, review, cancel }: { queue: Queue; review: ReviewControl; cancel: () => void }) {
   const { l } = useLabels();
-  const { contact, choose, people, a, change, enabled, intent } = useNewMessage(queue);
+  const { contact, choose, people, a, change, enabled, intent, marks, write } = useNewMessage(queue);
+  const value = { text: a.body, marks };
+  const writing = useWriting(value, write, true);
   const { error, busy, run } = useAction();
   const leave = (onConfirm: () => void) => {
     if (!a.subject.trim() && !a.body.trim()) return onConfirm();
@@ -465,6 +470,7 @@ export function NewMessage({ queue, review, cancel }: { queue: Queue; review: Re
   useStepBack(
     () => {
       if (review.writing) return;
+      if (writing.open) return writing.toggle(false);
       if (review.batch || review.busy) return review.cancel();
       leave(cancel);
     },
@@ -485,7 +491,15 @@ export function NewMessage({ queue, review, cancel }: { queue: Queue; review: Re
         <People people={people} pick={choose} />
       )}
       <Field title={l("subject")} value={a.subject} change={(subject) => change({ subject })} limit={180} />
-      <Field title={l("messageBody")} value={a.body} change={(body) => change({ body })} multi limit={25000} />
+      <LabeledInput
+        label={l("messageBody")}
+        value={a.body}
+        onChangeText={(body) => change({ body })}
+        onSelectRange={writing.select}
+        multiline
+        maxLength={25000}
+      />
+      <Formatting w={writing} value={value} />
       <Button
         wide
         wrap

@@ -6,6 +6,7 @@ import { Fragment, useState } from "react";
 import { Button, GroupedField, GroupedList, Text } from "@/ui";
 import { Body, Check, Facts, Heading, join, Notice, Stack, useAction, useLabels } from "./common";
 import { Impact } from "./Managed";
+import { StyledText } from "./Writing";
 
 export function Review({
   control: c,
@@ -34,7 +35,7 @@ export function Review({
           <Heading word="reviewChanges" />
           {reviews.map((r) => {
             const { to, cc, bcc } = reviewLabels(r);
-            const { kind, body, attachments, until, options, ...attrs } = r.action;
+            const { kind, body, marks, draftRevision: _revision, attachments, until, options, ...attrs } = r.action;
             return (
               <Fragment key={r.id}>
                 <Body>
@@ -87,7 +88,7 @@ export function Review({
                 {typeof body === "string" && body ? (
                   <GroupedList>
                     <GroupedField label={l("messageBody")} stacked>
-                      <Text selectable>{body}</Text>
+                      <StyledText text={body} marks={marks} />
                     </GroupedField>
                   </GroupedList>
                 ) : null}

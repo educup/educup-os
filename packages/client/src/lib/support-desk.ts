@@ -287,7 +287,9 @@ export function useCase(queue: Queue, target: Target) {
     if (!timeline) return [];
     return Array.from(
       new Map(
-        timeline.pages.flatMap(p=>p.parts).map(part=>[(part.type==="source"?"source:":"part:")+part.id,part]),
+        timeline.pages
+          .flatMap((p) => p.parts)
+          .map((part) => [(part.type === "source" ? "source:" : "part:") + part.id, part]),
       ).values(),
     );
   }, [timeline]);
@@ -375,10 +377,16 @@ export function useComparedHistory(queue: Queue, target: Target) {
     getNextPageParam: (p) => p.next ?? undefined,
   });
 }
+
+import { deliveryMarks, rebaseMarks, type Written } from "./support-writing";
 export function useNewMessage(queue: Queue) {
   const [contact, pick] = useState<Candidate>();
   const [a, set] = useState(() => actionForm({ priority: null, ticket: null, contacts: [] }));
-  const change: FormChange = (patch) => set((prev) => ({ ...prev, ...patch }));
+  const [marks, mark] = useState<Written["marks"]>([]);
+  const change: FormChange = (patch) => {
+    if (patch.body !== undefined) mark(rebaseMarks({ text: a.body, marks }, patch.body));
+    set((prev) => ({ ...prev, ...patch }));
+  };
   const choose = (v?: Candidate) => {
     pick(v);
     change({ contact: v?.id ?? "", cc: [], bcc: [], ...(!v?.email ? { channel: "in_app" as const } : {}) });
@@ -389,7 +397,12 @@ export function useNewMessage(queue: Queue) {
     a,
     change,
     enabled: canReview("outbound", a, 0),
-    intent: () => operation("outbound", a),
+    marks,
+    write: (w: Written) => {
+      mark(w.marks);
+      set((prev) => ({ ...prev, body: w.text }));
+    },
+    intent: () => ({ ...operation("outbound", a), ...deliveryMarks({ text: a.body, marks }) }),
     people: usePeople(queue, !contact),
   };
 }

@@ -284,6 +284,17 @@ test("phone supervisor checks the impact first and can leave without blocking th
   await press("Cancel");
   expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
 });
+test("a phone formats a line as plain text without changing the action or sending", async () => {
+  const calls = await start();
+  await type("Reply", "My first point");
+  await press("Formatting");
+  expect(pressable("Bold")).toBeNull();
+  await press("Bulleted list");
+  expect(on().getAllByText("• My first point").length).toBeGreaterThan(0);
+  await swipeBack();
+  expect(on().getByDisplayValue("• My first point")).toBeTruthy();
+  expect(calls.some((c) => c.path === "execute")).toBe(false);
+});
 test("a phone note names its internal audience and excludes the customer from its review", async () => {
   const calls = await start();
   await type("Reply", "Not part of this note");

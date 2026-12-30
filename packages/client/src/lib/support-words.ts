@@ -2,6 +2,48 @@ import { dateFormat } from "./format";
 
 // Loaded with Support on web, desktop and phones.
 const words = {
+  formatBar: ["Formatting", "Formato", "Formatação"],
+  formatBold: ["Bold", "Negrita", "Negrito"],
+  formatItalic: ["Italic", "Cursiva", "Itálico"],
+  formatLink: [
+    "Make HTTPS address clickable",
+    "Convertir dirección HTTPS en enlace",
+    "Transformar endereço HTTPS em link",
+  ],
+  formatBullet: ["Bulleted list", "Lista con viñetas", "Lista com marcadores"],
+  formatNumbered: ["Numbered list", "Lista numerada", "Lista numerada"],
+  formatQuote: ["Quote", "Cita", "Citação"],
+  formatReset: ["Clear formatting", "Quitar formato", "Remover formatação"],
+  formatHint: [
+    "Select text to style it. For links, select the full HTTPS address.",
+    "Selecciona el texto para darle formato. Para crear un enlace, selecciona la dirección HTTPS completa.",
+    "Selecione o texto para formatá-lo. Para criar um link, selecione o endereço HTTPS completo.",
+  ],
+  formatPlain: [
+    "Replies use plain text. Use lists, quote a line or paste the full link.",
+    "Las respuestas se envían como texto. Usa listas, cita una línea o pega el enlace completo.",
+    "As respostas usam texto simples. Use listas, cite uma linha ou cole o link completo.",
+  ],
+  selectTextFirst: [
+    "Select a word or phrase first.",
+    "Selecciona primero una palabra o una frase.",
+    "Selecione uma palavra ou frase primeiro.",
+  ],
+  selectVisibleLink: [
+    "Select only the full address, starting with https://",
+    "Selecciona solo la dirección completa, empezando por https://",
+    "Selecione apenas o endereço completo, começando com https://",
+  ],
+  formatLong: [
+    "Shorten the text before adding a list.",
+    "Acorta el texto antes de añadir la lista.",
+    "Encurte o texto antes de adicionar uma lista.",
+  ],
+  formatLimit: [
+    "Reduce the number of formatted sections or select a complete word.",
+    "Reduce los fragmentos con formato o selecciona una palabra completa.",
+    "Reduza os trechos formatados ou selecione uma palavra completa.",
+  ],
   filterRated: ["Has a rating", "Con valoración", "Com avaliação"],
   filterNotRated: ["No rating", "Sin valoración", "Sem avaliação"],
   filterNegative: ["1 or 2 out of 5", "1 o 2 de 5", "1 ou 2 de 5"],

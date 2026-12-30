@@ -6,6 +6,7 @@ export function LabeledInput({
   label,
   value,
   onChangeText,
+  onSelectRange,
   multiline,
   maxLength,
   compact = false,
@@ -13,6 +14,7 @@ export function LabeledInput({
   label: string;
   value: string;
   onChangeText: (v: string) => void;
+  onSelectRange?: (v: { start: number; end: number }) => void;
   multiline: boolean;
   maxLength?: number;
   compact?: boolean;
@@ -30,6 +32,7 @@ export function LabeledInput({
           maxLength={maxLength}
           value={value}
           onChangeText={onChangeText}
+          onSelectionChange={onSelectRange ? ({ nativeEvent }) => onSelectRange(nativeEvent.selection) : undefined}
           multiline={multiline}
           style={[
             font,

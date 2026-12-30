@@ -21,6 +21,7 @@ import {
 import { isBot, messageKind, nextDeadline, sender, timelineRows } from "@agenteschat/client/lib/support-presentation";
 import { modes, type Part, type Target } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
+import { useWriting } from "@agenteschat/client/lib/support-writing";
 import { Fragment, memo, useCallback, useMemo, useState } from "react";
 import { Keyboard, useWindowDimensions, View } from "react-native";
 import {
@@ -59,6 +60,7 @@ import {
   useStepBack,
 } from "./common";
 import { Review } from "./Review";
+import { Formatting } from "./Writing";
 
 type Props = {
   queue: Queue;
@@ -275,6 +277,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
     d?.state === "open" &&
     !d.waiting;
   const { draft, mode } = c;
+  const writing = useWriting(draft, c.write, mode === "note", 16000);
   const { busy, run, error } = useAction();
   const [tab, show] = useState<Tab>("conversation");
   const [suggestion, suggest] = useState("");
@@ -308,7 +311,8 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
     );
   useStepBack(() => {
     if (review.writing || c.busy) return;
-    if (asking) setAsking(false);
+    if (writing.open) writing.toggle(false);
+    else if (asking) setAsking(false);
     else if (selecting) choose(false);
     else if (suggestion) suggest("");
     else if (review.batch || review.busy) review.cancel();
@@ -560,6 +564,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
             expanded={selecting}
             onPress={() => choose(true)}
           />
+          {mode !== "chat" && gate(mode) ? <Formatting w={writing} value={draft} disabled={!c.enabled} /> : null}
           {help.undo ? (
             <Button variant="text" wrap size="sm" label={l("aiUndo")} onPress={help.undo} />
           ) : help.prepared && mode === "reply" ? (
@@ -602,6 +607,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
               compact
               label={l(mode)}
               value={draft.text}
+              onSelectRange={writing.select}
               onChangeText={(value) => {
                 c.edit(value);
                 if (!draft.text) c.presence(mode);
@@ -722,7 +728,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
                 (action.kind === "reply" || action.kind === "note") &&
                 typeof action.body === "string"
               )
-                shelf.delivered(target, action.kind, action.body);
+                shelf.delivered(target, action.kind, action.body, action.marks);
               if (result?.state === "done") {
                 q.setReplied(action?.kind === "reply" ? target : undefined);
                 get(advance && after ? after.externalId : target.externalId);

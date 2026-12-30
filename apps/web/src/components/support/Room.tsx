@@ -34,6 +34,7 @@ import {
   type Target,
 } from "@agenteschat/client/lib/support-types";
 import { localZone } from "@agenteschat/client/lib/support-words";
+import { useWriting } from "@agenteschat/client/lib/support-writing";
 import {
   Avatar,
   Button,
@@ -83,8 +84,8 @@ import {
 } from "./common";
 import { CaseDetails, Inspector } from "./Details";
 import { OperationReview } from "./Review";
-
 import { binding, commandFor, shortcuts } from "./shortcuts";
+import { FormatToggle, Formatting } from "./Writing";
 
 type Command = (typeof shortcuts)[number][0];
 type DialogName = "actions" | "snooze" | "macros" | "articles" | "help" | "links";
@@ -274,6 +275,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const loadingDraft = useDelayed(item.work.isPending);
   const retry = async () => refreshCurrentCase(item, await refresh());
   const { mode, draft } = composer;
+  const writing = useWriting(draft, composer.write, mode === "note");
   const review = useReview(
     q.api,
     JSON.stringify([target.externalId, target.version, account.revision, mode, failed, newer]),
@@ -726,13 +728,16 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                 maxLength={25000}
                 disabled={!composer.enabled || !permitted(mode)}
                 rows={expanded ? 8 : 2}
+                onSelect={({ currentTarget: n }) => writing.select({ start: n.selectionStart, end: n.selectionEnd })}
                 onChange={(e) => composer.edit(e.target.value)}
                 onFocus={() => composer.presence(mode)}
                 onBlur={() => composer.presence("view")}
               />
+              {mode !== "chat" && composer.enabled && <Formatting w={writing} value={draft} />}
               {mode === "chat" && <TeamMentions item={item} composer={composer} />}
               <div className="sd-bar sd-send">
                 <div className="sd-send-tools">
+                  {mode !== "chat" && <FormatToggle w={writing} disabled={!composer.enabled} />}
                   {mode !== "chat" && <Attachments composer={composer} />}
                   {mode !== "chat" && (
                     <Button
@@ -934,7 +939,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               typeof r.action.body === "string" &&
               outcomes.some((o) => o.receipt?.id === r.id && o.state === "done")
             )
-              shelf.delivered(target, r.action.kind, r.action.body);
+              shelf.delivered(target, r.action.kind, r.action.body, r.action.marks);
           if (outcomes.length === 1 && outcomes[0]?.state === "done") {
             toast.show(l(choices[0]?.action.kind === "reply" ? "replyRecorded" : "done"));
             q.setReplied(choices[0]?.action.kind === "reply" ? target : undefined);

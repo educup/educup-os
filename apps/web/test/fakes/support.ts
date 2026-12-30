@@ -292,14 +292,20 @@ export function sampleSupport(api: ApiClient) {
         const current = workById.get(id) ?? { own: [], chat: [], before: null };
         workById.set(id, current);
         if (!json) return as({ ...current });
-        const action = json as { kind: string; mode: string; text: string; id: string };
+        const action = json as {
+          kind: string;
+          mode: string;
+          text: string;
+          marks?: Work["own"][number]["data"]["marks"];
+          id: string;
+        };
         if (action.kind === "draft") {
           const revision = crypto.randomUUID();
           current.own = current.own.filter((v) => !(v.kind === "draft" && v.key === action.mode));
           current.own.push({
             kind: "draft",
             key: action.mode,
-            data: { text: action.text, revision, version: r.version },
+            data: { text: action.text, marks: action.marks, revision, version: r.version },
             actor: ADA_ID,
             at: new Date(now * 1000).toISOString(),
           });

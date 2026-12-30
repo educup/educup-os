@@ -366,7 +366,13 @@ export type Work = {
   own: {
     kind: "favorite" | "draft" | "pin" | "presence";
     key: string;
-    data: { text?: string; revision?: string; version?: number; mode?: Mode | "view" };
+    data: {
+      text?: string;
+      marks?: import("@agenteschat/ui/support-writing").Mark[];
+      revision?: string;
+      version?: number;
+      mode?: Mode | "view";
+    };
     actor: string;
     at: string;
   }[];
@@ -374,7 +380,7 @@ export type Work = {
   before: string | null;
 };
 export type FileToSend = { name: string; type: string; data: string };
-export type Action = { kind: string; [k: string]: unknown };
+export type Action = { kind: string; marks?: import("@agenteschat/ui/support-writing").Mark[]; [k: string]: unknown };
 export type Intent = Target & { id: string; bulk: boolean; action: Action };
 export type Review = Intent & {
   impact?: {

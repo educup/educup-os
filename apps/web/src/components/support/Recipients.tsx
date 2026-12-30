@@ -12,10 +12,12 @@ import {
   usePeople,
 } from "@agenteschat/client/lib/support-desk";
 import type { Target } from "@agenteschat/client/lib/support-types";
-import { Button } from "@agenteschat/ui";
+import { useWriting } from "@agenteschat/client/lib/support-writing";
+import { Button, Field, Textarea } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { useEffect, useRef } from "react";
 import { Alert, Bar, Choice, Line, Modal, More, useAction, useLabels } from "./common";
+import { FormatToggle, Formatting } from "./Writing";
 
 export function PersonPicker({
   people,
@@ -110,7 +112,9 @@ export function AddressEditor({ queue, a, change }: { queue: Queue; a: ActionFor
 }
 export function NewConversation({ queue, review, close }: { queue: Queue; review: ReviewControl; close: () => void }) {
   const { l } = useLabels();
-  const { contact, choose, people, a, change, enabled, intent } = useNewMessage(queue);
+  const { contact, choose, people, a, change, enabled, intent, marks, write } = useNewMessage(queue);
+  const value = { text: a.body, marks };
+  const writing = useWriting(value, write, true);
   const { error, busy, run } = useAction();
   const reviewing = useRef(false);
   const sent = reviewing.current && review.results.some((r) => r.state === "done" && r.receipt?.action === "outbound");
@@ -163,7 +167,19 @@ export function NewConversation({ queue, review, close }: { queue: Queue; review
         <PersonPicker select={choose} people={people} />
       )}
       <Line label={l("subject")} value={a.subject} change={(subject) => change({ subject })} limit={180} />
-      <Line label={l("messageBody")} value={a.body} change={(body) => change({ body })} limit={25000} lines={7} />
+      <Field label={l("messageBody")}>
+        <Textarea
+          rows={7}
+          value={a.body}
+          maxLength={25000}
+          onChange={(e) => change({ body: e.target.value })}
+          onSelect={({ currentTarget: n }) => writing.select({ start: n.selectionStart, end: n.selectionEnd })}
+        />
+      </Field>
+      <Bar>
+        <FormatToggle w={writing} />
+      </Bar>
+      <Formatting w={writing} value={value} />
       {reviewing.current && review.results.some((v) => v.state === "uncertain") && <Alert value={l("uncertain")} />}
       <Alert value={error} />
     </Modal>
