@@ -75,18 +75,32 @@ export function Library({
   insert: (value: string) => void;
 }) {
   const { l, show, message } = useLabels();
-  const [text, write] = useState("");
-  const [query, search] = useState("");
   const t = useTemplates(item);
   const { busy, run, error: warning } = useAction();
   const [sig, sign] = useState(item.queue.layout.signature ?? "");
   const [signature, customize] = useState(false);
-  const { data, items, state } = useLibrary(item, source, query);
+  const { data, items, state, idle, text, edit, submit, disabled, limit } = useLibrary(item, source);
   const error = data.isError ? message(data.error) : !state ? l("loading") : state !== "ready" ? show(state) : "";
   return (
     <Modal title={l(source)} close={close}>
-      <Line label={l("search")} value={text} change={write} type="search" />
-      <Button onClick={() => search(text.trim())}>{l("search")}</Button>
+      <form
+        className="sd-library-search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <Line
+          label={l(source === "macros" ? "searchMacros" : "searchArticles")}
+          value={text}
+          change={edit}
+          limit={limit}
+          type="search"
+        />
+        <Button type="submit" disabled={disabled}>
+          {l("find")}
+        </Button>
+      </form>
       {source === "macros" && (
         <>
           <small>{l("macroNotice")}</small>
@@ -168,8 +182,10 @@ export function Library({
           <Alert value={warning} />
         </>
       )}
-      <Alert value={error} />
-      {!items.length && !error && <small>{l("noResults")}</small>}
+      {idle ? <small>{l("articleHint")}</small> : <Alert value={error} />}
+      {!idle && !items.length && !error && !data.hasNextPage && (
+        <small>{l(source === "macros" ? "noMacros" : "noArticles")}</small>
+      )}
       {items.map((r) => (
         <div className="sd-card" key={r.id}>
           <strong>
@@ -177,7 +193,7 @@ export function Library({
             {r.name}
           </strong>
           <div className="sd-copy">{r.body || r.description}</div>
-          {r.url && <External url={r.url}>{l("resource")}</External>}
+          {r.url && <External url={r.url}>{l("openArticle")}</External>}
           <Button
             disabled={!r.url && !r.body}
             onClick={() => insert(r.url ? [r.name, r.url].join(" ") : (r.body ?? ""))}

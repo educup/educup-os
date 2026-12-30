@@ -513,11 +513,16 @@ export function useTemplates(item: OpenCase) {
   const audienceName = queue.account.teams.find((t) => "team:" + t.id === audience)?.name || audience;
   return { name, rename, key, rows, pick, save, body, edit, open, toggle, allowed, audienceName };
 }
-export function useLibrary(item: OpenCase, source: "macros" | "articles", query: string) {
+export function useLibrary(item: OpenCase, source: "macros" | "articles") {
   const { api, queue } = item;
+  const [text, write] = useState("");
+  const [query, search] = useState("");
+  const articles = source === "articles";
+  const idle = articles && !query;
+  const enabled = queue.enabled && !!item.details && !idle;
   const data = useInfiniteQuery({
     ...noStore,
-    enabled: queue.enabled && !!item.details,
+    enabled,
     queryKey: [...queue.identity, item.query, "library", source, query],
     initialPageParam: "",
     queryFn: ({ pageParam, signal }) =>
@@ -538,7 +543,26 @@ export function useLibrary(item: OpenCase, source: "macros" | "articles", query:
       ),
     [data.data],
   );
-  return { data, items: !data.isError && last?.state === "ready" ? items : [], state: last?.state };
+  const edit = (value: string) => {
+    write(value);
+    if (!value.trim()) search("");
+  };
+  const submit = () => {
+    const term = text.trim();
+    if (term !== query) search(term);
+    else if (enabled && !data.isFetching) void data.refetch();
+  };
+  return {
+    data,
+    text,
+    edit,
+    submit,
+    idle,
+    limit: articles ? 180 : 250,
+    disabled: (articles && !text.trim()) || (query === text.trim() && data.isFetching),
+    items: enabled && !data.isError && last?.state === "ready" ? items : [],
+    state: last?.state,
+  };
 }
 export const unresolvedFields = (text: string) => /\{\{[^{}]*\}\}/.test(text);
 

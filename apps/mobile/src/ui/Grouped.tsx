@@ -536,6 +536,8 @@ interface RowProps {
   menu?: boolean;
   /** A chevron: it opens a screen. */
   chevron?: boolean;
+  /** The row reveals content in place. Show its direction on both platforms and announce the state. */
+  expanded?: boolean;
   /**
    * A row of a split's list (ADR 0212: two panes on a regular-width window), whose page opens beside the list instead
    * of over it: lit while that page shows (true), plain otherwise (false), and never a chevron or the held light of a
@@ -660,6 +662,7 @@ function Row({
   wholeValue = false,
   figure = false,
   chevron: opensScreen = false,
+  expanded,
   selected,
   menu = false,
   more = false,
@@ -1180,7 +1183,11 @@ function Row({
         )
       ) : null}
       {/* After the row's own buttons: the mark says what a tap on the rest of the row opens. */}
-      {chevron && !ANDROID ? (
+      {expanded !== undefined ? (
+        <View style={[onLine(ROW_MARK.disclosure), dim, expanded && styles.turned]}>
+          <Icon name="chev" size={ROW_MARK.disclosure} color={quiet} />
+        </View>
+      ) : chevron && !ANDROID ? (
         <View style={[onLine(ROW_MARK.disclosure), dim]}>
           <Disclosure />
         </View>
@@ -1231,6 +1238,7 @@ function Row({
         : {})}
       accessibilityState={{
         disabled,
+        expanded,
         ...(choice?.state ?? (selected !== undefined ? { selected } : {})),
         ...(toggle !== undefined ? { checked: toggle } : {}),
       }}
@@ -1590,6 +1598,7 @@ const styles = StyleSheet.create({
   menuUnplaced: { left: 0, top: 0, opacity: 0 },
   // The three dots' box with nothing in it (`moreRoom`).
   moreRoom: { width: MORE_GLYPH, height: MORE_GLYPH },
+  turned: { transform: [{ rotate: "180deg" }] },
   button: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: "center", justifyContent: "center" },
   // The circle around the ×'s glyph overhangs it by 14 on each side: pulled back by as much above, below and at the
   // end (into the row's padding) and by the row's 12 gap before it, the glyph stays where it was (16 from the row's

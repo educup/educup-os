@@ -120,7 +120,7 @@ function Editor({ admin: a, panel: p }: { admin: Admin; panel: Interface }) {
               }}
             />
             {main && <code>{main.uri}</code>}
-            {!entries.length && <p>{l("noResults")}</p>}
+            {!entries.length && <p>{l("noPanelEntry")}</p>}
             <Line type="search" label={l("tools")} value={filter} change={search} />
             {candidates
               .filter((t) => t.name.toLowerCase().includes(filter.toLowerCase()))

@@ -362,6 +362,27 @@ const words = {
   select: ["Select", "Seleccionar", "Selecionar"],
   find: ["Search", "Buscar", "Pesquisar"],
   search: ["Search conversations and contacts", "Buscar conversaciones y contactos", "Buscar conversas e contatos"],
+  searchMacros: ["Search macros", "Buscar macros", "Pesquisar macros"],
+  searchArticles: ["Search help articles", "Buscar artículos de ayuda", "Pesquisar artigos de ajuda"],
+  openArticle: ["Open article", "Abrir artículo", "Abrir artigo"],
+  addToReply: ["Add to my reply", "Añadir a mi respuesta", "Adicionar à minha resposta"],
+  articleHint: [
+    "Enter a topic to find published help articles.",
+    "Escribe un tema para buscar artículos de ayuda publicados.",
+    "Digite um assunto para buscar artigos de ajuda publicados.",
+  ],
+  searchPeople: ["Search teammates", "Buscar personas del equipo", "Pesquisar pessoas da equipe"],
+  noMacros: ["No macros found.", "No se encontraron macros.", "Nenhuma macro encontrada."],
+  noArticles: [
+    "No help articles found.",
+    "No se encontraron artículos de ayuda.",
+    "Nenhum artigo de ajuda encontrado.",
+  ],
+  noPanelEntry: [
+    "This server has no read-only panel. Choose another server or check its tools.",
+    "Este servidor no ofrece un panel de solo lectura. Elige otro servidor o revisa sus herramientas.",
+    "Este servidor não oferece um painel somente leitura. Escolha outro servidor ou confira as ferramentas.",
+  ],
   configuration: ["Support settings", "Ajustes de soporte", "Configurar suporte"],
   configure: ["Configure", "Configurar", "Configurar"],
   noPanelService: [

@@ -287,6 +287,16 @@
 .sd-modal {
   gap: var(--space-4);
 }
+.sd-library-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+}
+.sd-library-search > :first-child {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
 .sd-modal small {
   color: var(--ink-muted);
   font-size: var(--text-xs);

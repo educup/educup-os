@@ -9,7 +9,7 @@ import {
 import type { Queue } from "@agenteschat/client/lib/support-desk";
 import { statusName } from "@agenteschat/client/lib/support-service";
 import { useState } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { Platform, useWindowDimensions, View } from "react-native";
 import { Button, GroupedList, GroupedRow, Segmented, SkeletonList, Text, useFontScale } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { Heading, join, Notice, Stack, useLabels } from "./common";
@@ -23,7 +23,11 @@ function Metrics({ items }: { items: Stat[] }) {
   return (
     <View
       key={narrow ? "list" : "grid"}
-      style={[{ paddingHorizontal: SPACE[4], gap: SPACE[3] }, !narrow && { flexDirection: "row", flexWrap: "wrap" }]}
+      style={[
+        { gap: SPACE[3] },
+        Platform.OS !== "android" && { paddingHorizontal: SPACE[4] },
+        !narrow && { flexDirection: "row", flexWrap: "wrap" },
+      ]}
     >
       {items.map((s) => (
         <View
@@ -79,7 +83,7 @@ function People({ data: d }: { data: DashboardData }) {
                   : "")
               }
               subLines={0}
-              chevron={!show}
+              expanded={d.numbers ? show : undefined}
               onPress={d.numbers ? () => toggle(show ? "" : p.id) : undefined}
             />
           );
@@ -137,7 +141,14 @@ export function Dashboard({ queue: q }: { queue: Queue }) {
                 <View>
                   <GroupedList>
                     {d.numbers.goals.map((g) => (
-                      <GroupedRow key={g.label} label={l(g.label)} labelLines={0} sub={g.samples} value={g.percent} />
+                      <GroupedRow
+                        key={g.label}
+                        label={l(g.label)}
+                        labelLines={0}
+                        sub={Platform.OS === "android" ? join(g.percent, g.samples) : g.samples}
+                        subLines={0}
+                        value={Platform.OS === "android" ? undefined : g.percent}
+                      />
                     ))}
                   </GroupedList>
                   <Notice>{l("deskCoverage")}</Notice>
@@ -157,7 +168,7 @@ export function Dashboard({ queue: q }: { queue: Queue }) {
               label={l("deskProvider")}
               labelLines={0}
               value={String(d.groups.length)}
-              chevron={!more}
+              expanded={more}
               sub={more ? l("deskAllTime") : undefined}
               subLines={0}
               onPress={() => toggle(!more)}

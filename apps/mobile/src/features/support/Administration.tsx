@@ -291,7 +291,7 @@ function Access({ a }: { a: Admin }) {
   return (
     <Stack>
       <Notice>{l("accessIntro")}</Notice>
-      <Field title={l("search")} value={search} change={filter} />
+      <Field title={l("searchPeople")} value={search} change={filter} />
       <Named title={l("operator")} value={current} items={visible} none={l("select")} change={choose} />
       {current ? (
         <>

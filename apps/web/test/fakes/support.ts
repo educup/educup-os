@@ -122,6 +122,7 @@ export function sampleSupport(api: ApiClient) {
   const work: Work = { own: [], chat: [], before: null };
   const preferences: Preference[] = [];
   const calls: { connection: string; path: string; json: unknown }[] = [];
+  const searches: { source: string; query: string }[] = [];
   const panels: Placement[] = [];
   const panelActivity = { error: undefined as Error | undefined };
   const report: ServiceReport = {
@@ -316,8 +317,16 @@ export function sampleSupport(api: ApiClient) {
         }
         return as({ saved: true });
       }
-      case "resources":
-        return as({ state: "ready", value: [{ id: "4", name: "Greeting", body: "Thank you for asking!" }] });
+      case "resources": {
+        const source = String(options?.query?.source ?? "");
+        const query = String(options?.query?.query ?? "");
+        searches.push({ source, query });
+        const entry =
+          source === "articles"
+            ? { id: "8", name: "Finding your receipt", url: "https://example.org/receipt" }
+            : { id: "4", name: "Greeting", body: "Thank you for asking!" };
+        return as({ state: "ready", value: entry.name.toLowerCase().includes(query.toLowerCase()) ? [entry] : [] });
+      }
       case "contact":
         return as({
           card: { state: "ready", value: contact },
@@ -418,6 +427,7 @@ export function sampleSupport(api: ApiClient) {
   api.supportDesk = call;
   return {
     calls,
+    searches,
     assistant(respond: typeof answer) {
       answer = respond;
     },

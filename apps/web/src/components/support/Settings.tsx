@@ -347,7 +347,7 @@ function Access({ admin: a }: { admin: Admin }) {
           </Button>
         ))}
       </Bar>
-      {people.length > 10 && <Line type="search" label={l("search")} value={search} change={filter} />}
+      {people.length > 10 && <Line type="search" label={l("searchPeople")} value={search} change={filter} />}
       <Choice
         label={l("operator")}
         items={[choiceOf(l("select")), ...named(matches)]}

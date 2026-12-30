@@ -324,14 +324,20 @@ function Inbox({
             }
           }}
         />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE[1] }}>
-          <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE[3] }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Button
               size="sm"
               icon="filter"
               wrap
               expanded={filter}
-              label={join(l("filters"), f.view !== "tickets" && label(f.state), label(f.sort))}
+              label={join(
+                l("filters"),
+                f.view !== "tickets" && label(f.state),
+                (f.sort !== "activity" || f.ascending) && label(f.sort),
+                f.ascending && l("asc"),
+              )}
+              hint={join(l("order"), label(f.sort))}
               variant={filter ? "secondary" : "text"}
               onPress={() => openSheet("filters")}
             />
@@ -339,6 +345,7 @@ function Inbox({
           {bulk && f.view !== "tickets" ? (
             <Button
               size="sm"
+              wrap
               disabled={review.writing}
               label={batch ? l("cancel") : l("select")}
               variant={batch ? "secondary" : "text"}

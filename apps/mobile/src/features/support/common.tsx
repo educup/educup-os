@@ -108,7 +108,7 @@ export function More({ load, loading, older = false }: { load: () => unknown; lo
 }
 export function Body({ children }: { children: ReactNode }) {
   return (
-    <View style={{ paddingHorizontal: SPACE[4] }}>
+    <View style={Platform.OS !== "android" && { paddingHorizontal: SPACE[4] }}>
       <Text selectable>{children}</Text>
     </View>
   );

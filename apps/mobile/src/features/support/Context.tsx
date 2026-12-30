@@ -251,7 +251,7 @@ function References({ item, canShare }: { item: OpenCase; canShare: boolean }) {
       {links.data?.links.map((v) => (
         <Fragment key={v.type + v.id}>
           <Body>{join(label(v.type), v.name, v.number)}</Body>
-          {v.url ? <External url={v.url} /> : null}
+          {v.url ? <External url={v.url} name={l("resource")} /> : null}
         </Fragment>
       ))}
       {canShare && links.data ? (

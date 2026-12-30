@@ -22,8 +22,19 @@ import { isBot, messageKind, nextDeadline, sender, timelineRows } from "@agentes
 import { modes, type Part, type Target } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Fragment, memo, useCallback, useMemo, useState } from "react";
-import { useWindowDimensions, View } from "react-native";
-import { Button, GroupedList, GroupedRow, IconButton, Locked, SkeletonList, Text, useFontScale, useTheme } from "@/ui";
+import { Keyboard, Platform, useWindowDimensions, View } from "react-native";
+import {
+  Button,
+  GroupedList,
+  GroupedRow,
+  IconButton,
+  Locked,
+  SearchField,
+  SkeletonList,
+  Text,
+  useFontScale,
+  useTheme,
+} from "@/ui";
 import { LabeledInput } from "@/ui/LabeledInput";
 import { SPACE } from "@/ui/rhythm";
 import { SettingsPage } from "../settings/parts";
@@ -80,11 +91,16 @@ function EventRow({ part, now, changes }: { part: Part; now: number; changes?: R
         labelLines={0}
         subLines={0}
         sub={join(summary, at)}
-        chevron={!open}
+        expanded={open}
         onPress={() => expand(!open)}
       />
       {open ? (
-        <View style={{ paddingHorizontal: SPACE[4], paddingBottom: SPACE[3], gap: SPACE[2] }}>
+        <View
+          style={[
+            { paddingBottom: SPACE[3], gap: SPACE[2] },
+            Platform.OS !== "android" && { paddingHorizontal: SPACE[4] },
+          ]}
+        >
           {facts.map((fact) => (
             <View key={fact.label}>
               <Text variant="caption" tone="muted">
@@ -362,26 +378,41 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           <Button centered wrap label={l("cancel")} variant="text" onPress={() => choose(false)} />
         </Stack>
       );
-    if (suggestion)
+    if (suggestion) {
+      const disabled = outdated || !gate("reply") || !c.enabled || c.reply.conflict;
+      const applyDraft = (text: string) => {
+        if (disabled) return;
+        c.copyToReply(text);
+        suggest("");
+        show("conversation");
+      };
       return (
         <Stack>
           <Heading word="preview" />
           <Body>{suggestion}</Body>
+          {c.reply.conflict ? <Notice>{l("conflict")}</Notice> : null}
           <Button
             wide
             wrap
             variant="primary"
-            label={l("replaceReply")}
-            disabled={outdated || !gate("reply")}
-            onPress={() => {
-              c.copyToReply(suggestion);
-              suggest("");
-              show("conversation");
-            }}
+            label={l(c.reply.text ? "addToReply" : "aiUse")}
+            disabled={disabled}
+            onPress={() => applyDraft([c.reply.text, suggestion].filter(Boolean).join("\n"))}
           />
+          {c.reply.text ? (
+            <Button
+              wide
+              wrap
+              variant="secondary"
+              label={l("replaceReply")}
+              disabled={disabled}
+              onPress={() => applyDraft(suggestion)}
+            />
+          ) : null}
           <Button wrap variant="text" label={l("cancel")} onPress={() => suggest("")} />
         </Stack>
       );
+    }
     const deadline = nextDeadline(d);
     const overdue = !!deadline && deadline.at <= now;
     return (
@@ -794,17 +825,34 @@ function Library({
   offer: (s: string) => void;
 }) {
   const { l, message, label } = useLabels();
-  const [text, type] = useState(""),
-    [query, search] = useState("");
   const t = useTemplates(item);
   const { busy, run, error } = useAction();
   const [sig, sign] = useState(item.queue.layout.signature ?? "");
   const [signature, customize] = useState(false);
-  const { data, state, items } = useLibrary(item, source, query);
+  const { data, state, items, idle, text, edit, submit, disabled, limit } = useLibrary(item, source);
+  const hint = l(source === "macros" ? "searchMacros" : "searchArticles");
+  const search = () => {
+    Keyboard.dismiss();
+    submit();
+  };
   return (
     <Stack>
-      <Field title={l("search")} value={text} change={type} />
-      <Button variant="secondary" label={l("search")} onPress={() => search(text)} />
+      <SearchField
+        value={text}
+        placeholder={hint}
+        accessibilityLabel={hint}
+        maxLength={limit}
+        onChangeText={edit}
+        onSubmitEditing={search}
+      />
+      <Button
+        variant="secondary"
+        size="sm"
+        label={l("find")}
+        disabled={disabled}
+        loading={disabled && data.isFetching && !data.isFetchingNextPage}
+        onPress={search}
+      />
       {source === "macros" ? (
         <>
           <Notice>{l("macroNotice")}</Notice>
@@ -873,7 +921,9 @@ function Library({
           <Notice>{error}</Notice>
         </>
       ) : null}
-      {data.isError ? (
+      {idle ? (
+        <Notice>{l("articleHint")}</Notice>
+      ) : data.isError ? (
         <Notice>{message(data.error)}</Notice>
       ) : !data.data ? (
         <SkeletonList />
@@ -881,17 +931,26 @@ function Library({
         <Notice>{label(state)}</Notice>
       ) : (
         items.map((v) => (
-          <Fragment key={v.id}>
+          <View key={v.id} style={{ gap: SPACE[2], paddingVertical: SPACE[2] }}>
             <Body>{join(v.local && l("localTemplate"), v.name)}</Body>
             <Notice>{v.body || v.description}</Notice>
-            {v.url ? <External url={v.url} /> : null}
-            {v.body || v.url ? (
-              <Button wrap variant="secondary" label={l("preview")} onPress={() => offer(v.body || v.url || "")} />
-            ) : null}
-          </Fragment>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: SPACE[2] }}>
+              {v.url ? <External url={v.url} name={l("openArticle")} /> : null}
+              {v.body || v.url ? (
+                <Button
+                  wrap
+                  variant="secondary"
+                  label={l("preview")}
+                  onPress={() => offer(v.url ? [v.name, v.url].join(" ") : (v.body ?? ""))}
+                />
+              ) : null}
+            </View>
+          </View>
         ))
       )}
-      {state === "ready" && !items.length ? <Notice>{l("noResults")}</Notice> : null}
+      {state === "ready" && !data.isError && !items.length && !data.hasNextPage ? (
+        <Notice>{l(source === "macros" ? "noMacros" : "noArticles")}</Notice>
+      ) : null}
       {data.hasNextPage ? <More loading={data.isFetchingNextPage} load={() => data.fetchNextPage()} /> : null}
     </Stack>
   );

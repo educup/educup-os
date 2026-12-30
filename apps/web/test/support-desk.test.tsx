@@ -27,6 +27,37 @@ async function start(suffix = "", language: "en" | "es" = "en") {
   await showIn(app.services, language);
   return { fake, app };
 }
+test("library searches explain how to find articles and return to the full macro list on clear", async () => {
+  const { fake } = await start("?account=" + inboxId + "&case=" + caseId);
+  const desk = screen();
+  const room = within(await desk.findByRole("region", { name: "Conversation" }));
+  await button("Macros", room);
+  const macros = within(await desk.findByRole("dialog", { name: "Macros" }));
+  expect(await macros.findByText("Greeting")).toBeTruthy();
+  const term = macros.getByRole("searchbox", { name: "Search macros" });
+  await edit(term, " missing ");
+  await button("Search", macros);
+  expect(await macros.findByText("No macros found.")).toBeTruthy();
+  expect(fake.searches.at(-1)).toEqual({ source: "macros", query: "missing" });
+  await edit(term, "");
+  expect(await macros.findByText("Greeting")).toBeTruthy();
+  await button("Back", macros);
+  await act(async () => fireEvent.keyDown(room.getByRole("button", { name: "Actions" }), { key: "ArrowDown" }));
+  await click(await desk.findByRole("menuitem", { name: "Help articles" }));
+  const articles = within(await desk.findByRole("dialog", { name: "Help articles" }));
+  expect(articles.getByText(/Enter a topic/)).toBeTruthy();
+  const topic = articles.getByRole("searchbox", { name: "Search help articles" });
+  expect(articles.getByRole("button", { name: "Search" }).hasAttribute("disabled")).toBe(true);
+  await edit(topic, " no matches ");
+  expect(fake.searches.some((s) => s.source === "articles")).toBe(false);
+  const form = topic.closest("form");
+  if (!form) throw Error("Missing search form");
+  await act(async () => fireEvent.submit(form));
+  expect(await articles.findByText("No help articles found.")).toBeTruthy();
+  await edit(topic, "");
+  expect(articles.getByText(/Enter a topic/)).toBeTruthy();
+  expect(fake.searches.filter((s) => s.source === "articles")).toEqual([{ source: "articles", query: "no matches" }]);
+});
 test("a resolution deadline remains visible after the team has replied", async () => {
   const api = createFakeApi();
   const fake = sampleSupport(api);

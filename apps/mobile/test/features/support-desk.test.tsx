@@ -1,9 +1,59 @@
 import { expect, test } from "bun:test";
 import { ApiError } from "@agenteschat/client";
 import { caseId, inboxId, sampleSupport } from "../../../web/test/fakes/support";
-import { on, press, pressable, pull, show, swipeBack, tell, type } from "../render";
+import { on, press, pressable, pull, show, submit, swipeBack, tell, type } from "../render";
 
 const { SupportScreen } = await import("../../src/features/support/SupportScreen");
+test("library searches use the keyboard, explain empty results and never search for a blank article", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+    },
+  });
+  await press("Macros");
+  expect(on().getByText("Greeting")).toBeTruthy();
+  await type("Search macros", "  missing  ");
+  await submit("Search macros");
+  expect(fake.searches.at(-1)).toEqual({ source: "macros", query: "missing" });
+  expect(on().getByText("No macros found.")).toBeTruthy();
+  await type("Search macros", "");
+  expect(on().getByText("Greeting")).toBeTruthy();
+  await press("Help articles");
+  expect(on().getByText(/Enter a topic/)).toBeTruthy();
+  await type("Search help articles", "  ");
+  await submit("Search help articles");
+  expect(fake.searches.some((s) => s.source === "articles")).toBe(false);
+  await type("Search help articles", "  receipt ");
+  await press("Search");
+  expect(on().getByText("Finding your receipt")).toBeTruthy();
+  expect(pressable("Open article")).toBeTruthy();
+  await type("Search help articles", "");
+  expect(on().queryByText("Finding your receipt")).toBeNull();
+  expect(fake.searches.filter((s) => s.source === "articles")).toEqual([{ source: "articles", query: "receipt" }]);
+});
+
+test("adding an article keeps an unfinished reply and does not copy the internal note", async () => {
+  const calls = await start();
+  await type("Reply", "Here are the instructions.");
+  await press("Destination");
+  await press("Internal note");
+  await type("Internal note", "Private follow-up");
+  await press("Help articles");
+  await type("Search help articles", "receipt");
+  await submit("Search help articles");
+  await press("Preview");
+  expect(on().getByText("Finding your receipt https://example.org/receipt")).toBeTruthy();
+  await press("Add to my reply");
+  expect(
+    on().getByDisplayValue(/Here are the instructions\.\s+Finding your receipt https:\/\/example.org\/receipt/),
+  ).toBeTruthy();
+  await press("Destination");
+  await press("Internal note");
+  expect(on().getByDisplayValue("Private follow-up")).toBeTruthy();
+  expect(calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
+});
+
 test("an operator can read a change at a glance and expand its full values on a phone", async () => {
   const after = "We need the course completion date before this request can proceed.";
   await show(<SupportScreen account={inboxId} externalId={caseId} />, {
@@ -479,8 +529,10 @@ test("a phone supervisor can check the live load, choose a report period and exp
   expect(on().getByLabelText("Open · 63")).toBeTruthy();
   expect(on().getByLabelText("Conversations · 927 · Past deadline · 26")).toBeTruthy();
   expect(on().getByLabelText("Median first reply · 14.3 min")).toBeTruthy();
-  expect(on().getByText("76%")).toBeTruthy();
+  expect(on().getByText(/^76%/)).toBeTruthy();
+  expect(pressable(/Mary QA/)?.getAttribute("aria-expanded")).toBe("false");
   await press("Mary QA");
+  expect(pressable(/Mary QA/)?.getAttribute("aria-expanded")).toBe("true");
   expect(on().getByText(/Replies 12/)).toBeTruthy();
   await press("7 days");
   expect(fake.dayRequests).toEqual([30, 7]);
