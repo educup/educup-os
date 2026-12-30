@@ -476,6 +476,9 @@ test("a phone supervisor can check the live load, choose a report period and exp
   await press("Dashboard");
   expect(on().getByText("Inbox now")).toBeTruthy();
   expect(on().getByText("63")).toBeTruthy();
+  expect(on().getByLabelText("Open · 63")).toBeTruthy();
+  expect(on().getByLabelText("Conversations · 927 · Past deadline · 26")).toBeTruthy();
+  expect(on().getByLabelText("Median first reply · 14.3 min")).toBeTruthy();
   expect(on().getByText("76%")).toBeTruthy();
   await press("Mary QA");
   expect(on().getByText(/Replies 12/)).toBeTruthy();

@@ -21,12 +21,17 @@ function Metrics({ items }: { items: Stat[] }) {
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", paddingHorizontal: SPACE[4], gap: SPACE[3] }}>
       {items.map((s) => (
-        <View key={s.label} style={{ flexBasis: narrow ? "100%" : "45%", flexGrow: 1, gap: SPACE[1] }}>
-          <Text variant="footnote" tone="muted">
-            {l(s.label)}
-          </Text>
+        <View
+          key={s.label}
+          accessible
+          accessibilityLabel={join(l(s.label), s.value, s.note)}
+          style={{ flexBasis: narrow ? "100%" : "45%", flexGrow: 1, gap: SPACE[1] }}
+        >
           <Text variant="title3" tone={s.tone === "warn" ? "danger" : s.tone === "ok" ? "ok" : "ink"}>
             {s.value}
+          </Text>
+          <Text variant="footnote" tone="muted">
+            {l(s.label)}
           </Text>
           {s.note ? (
             <Text variant="footnote" tone="muted">
@@ -47,7 +52,7 @@ function People({ data: d }: { data: DashboardData }) {
   if (d.people.isError) return null;
   if (!ordered.length) return <Notice>{l("deskNoPeople")}</Notice>;
   return (
-    <Stack>
+    <>
       {d.numbers ? <Heading word="members" /> : null}
       <GroupedList>
         {ordered.map((p) => {
@@ -76,7 +81,7 @@ function People({ data: d }: { data: DashboardData }) {
         })}
       </GroupedList>
       <Notice>{l(d.confirmed ? "deskSource" : "deskNoActions")}</Notice>
-    </Stack>
+    </>
   );
 }
 
@@ -87,7 +92,7 @@ export function Dashboard({ queue: q }: { queue: Queue }) {
   const synced = d.snapshot?.asOf ?? d.report?.asOf;
   const error = (d.team && d.live.error) || (d.service && (d.query.error || d.people.error));
   return (
-    <Stack>
+    <View>
       <GroupedList>
         <GroupedRow
           label={q.account.label}
@@ -118,54 +123,60 @@ export function Dashboard({ queue: q }: { queue: Queue }) {
             onChange={d.setDays}
             wide
           />
-          {d.range ? <Notice>{d.range}</Notice> : null}
-          {d.query.isPending ? <SkeletonList /> : null}
-          {d.numbers && d.report?.totals?.cases ? (
-            <>
-              <Metrics items={d.numbers.metrics} />
-              <GroupedList>
-                {d.numbers.goals.map((g) => (
-                  <GroupedRow key={g.label} label={l(g.label)} labelLines={0} sub={g.samples} value={g.percent} />
-                ))}
-              </GroupedList>
-              <Notice>{l("deskCoverage")}</Notice>
-            </>
-          ) : d.numbers ? (
-            <Notice>{l("deskNoCases")}</Notice>
-          ) : null}
+          <Stack>
+            {d.range ? <Notice>{d.range}</Notice> : null}
+            {d.query.isPending ? <SkeletonList /> : null}
+            {d.numbers && d.report?.totals?.cases ? (
+              <>
+                <Metrics items={d.numbers.metrics} />
+                <View>
+                  <GroupedList>
+                    {d.numbers.goals.map((g) => (
+                      <GroupedRow key={g.label} label={l(g.label)} labelLines={0} sub={g.samples} value={g.percent} />
+                    ))}
+                  </GroupedList>
+                  <Notice>{l("deskCoverage")}</Notice>
+                </View>
+              </>
+            ) : d.numbers ? (
+              <Notice>{l("deskNoCases")}</Notice>
+            ) : null}
+          </Stack>
           {d.report ? <People data={d} /> : null}
         </>
       ) : null}
       {d.groups.length ? (
-        <GroupedList>
-          <GroupedRow
-            label={l("deskProvider")}
-            labelLines={0}
-            value={String(d.groups.length)}
-            chevron={!more}
-            sub={more ? l("deskAllTime") : undefined}
-            subLines={0}
-            onPress={() => toggle(!more)}
-          />
-          {more
-            ? d.groups.map((r) => (
-                <GroupedRow
-                  key={r.team + ":" + r.admin}
-                  label={join(r.inbox, r.person)}
-                  labelLines={0}
-                  sub={join(
-                    l("openMany") + " " + r.active + "/" + r.count,
-                    l("deskWaiting") + " " + r.waiting,
-                    l("deskOverdue") + " " + r.overdue,
-                    l("medianReply") + " " + r.first,
-                    l("medianClose") + " " + r.close,
-                  )}
-                  subLines={0}
-                />
-              ))
-            : null}
-        </GroupedList>
+        <View style={{ paddingTop: SPACE[3] }}>
+          <GroupedList>
+            <GroupedRow
+              label={l("deskProvider")}
+              labelLines={0}
+              value={String(d.groups.length)}
+              chevron={!more}
+              sub={more ? l("deskAllTime") : undefined}
+              subLines={0}
+              onPress={() => toggle(!more)}
+            />
+            {more
+              ? d.groups.map((r) => (
+                  <GroupedRow
+                    key={r.team + ":" + r.admin}
+                    label={join(r.inbox, r.person)}
+                    labelLines={0}
+                    sub={join(
+                      l("openMany") + " " + r.active + "/" + r.count,
+                      l("deskWaiting") + " " + r.waiting,
+                      l("deskOverdue") + " " + r.overdue,
+                      l("medianReply") + " " + r.first,
+                      l("medianClose") + " " + r.close,
+                    )}
+                    subLines={0}
+                  />
+                ))
+              : null}
+          </GroupedList>
+        </View>
       ) : null}
-    </Stack>
+    </View>
   );
 }
