@@ -200,6 +200,14 @@ export function sampleSupport(api: ApiClient) {
         return as(
           (json as { operation: string }).operation === "find" ? { items: [], next: null } : { parts: [], next: null },
         );
+      case "handling":
+        return as({
+          available: true,
+          periods: [
+            { team: "team:4", start: (now - 350) * 1000, end: null },
+            { team: "team:4", start: (now - 2800) * 1000, end: (now - 2320) * 1000 },
+          ],
+        });
       case "side-threads":
         return as({ state: "ready", value: [] });
       case "preferences": {
@@ -259,6 +267,9 @@ export function sampleSupport(api: ApiClient) {
           attributes: { subject: "Education" },
           tags: [{ id: "1", name: "Class" }],
           contacts,
+          people: contacts.includes(contact.externalId)
+            ? [{ id: contact.externalId, name: contact.name, email: contact.email, tags: contact.tags }]
+            : [],
           url: "https://app.intercom.com/conversation/" + id,
           related: id === caseId ? related : [],
           history: [],
@@ -369,7 +380,7 @@ export function sampleSupport(api: ApiClient) {
         return as({
           ...value,
           ...(kind === "contactBlock" || kind === "contactDelete" || kind === "contactNote"
-            ? { impact: { subject: "Jas Student · 99" } }
+            ? { impact: { subject: contact.name + " · " + contact.externalId } }
             : {}),
           workspace: inbox.label,
           sender: inbox.sender,

@@ -326,3 +326,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0366](0366-support-operations.md) | Scope support actions and search to the current operator |
 | [0367](0367-delegated-team-board-tasks.md) | Delegate changes on a shared GitHub board to an agent |
 | [0368](0368-incidents-for-t3-code.md) | Let T3 Code read and resolve incidents on the existing MCP |
+| [0369](0369-support-provider-controls.md) | Review provider changes from a permitted case |

@@ -249,9 +249,11 @@ test("a phone can search history without a query, validate the range and hide un
   await press("Search older history");
   await press("Filters");
   expect(on().queryByText("Exact email of the original sender")).toBeNull();
+  expect(on().getByText("All dates")).toBeTruthy();
   await type(/From.*YYYY-MM-DD/, "2025-02-29");
   expect(on().getByText(/Check the dates/)).toBeTruthy();
   await type(/From.*YYYY-MM-DD/, "2025-02-28");
+  expect(on().getByText("Custom dates")).toBeTruthy();
   expect(fake.calls.some((c) => c.path === "archive")).toBe(false);
   await press("Search Intercom");
   expect(fake.calls.find((c) => c.path === "archive")?.json).toMatchObject({
@@ -259,6 +261,24 @@ test("a phone can search history without a query, validate the range and hide un
     term: "",
   });
   expect(on().getByText(/No cases match/)).toBeTruthy();
+});
+test("a phone requests team time only when expanded and keeps ongoing intervals out of the total", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      if (!f.account.policy) throw Error();
+      f.account.policy.deskRole = "supervisor";
+      f.account.policy.rights = ["teamReports"];
+    },
+  });
+  await press("Details");
+  expect(f.calls.some((c) => c.path === "handling")).toBe(false);
+  await press("Active time by team");
+  expect(on().getByText(/Total for completed periods.*8 min/)).toBeTruthy();
+  expect(on().getByText(/Help.*In progress/)).toBeTruthy();
+  await press("Active time by team");
+  expect(on().queryByText(/Total for completed periods/)).toBeNull();
 });
 test("a profile note on a phone has a distinct audience and cannot trigger delivery", async () => {
   let f!: ReturnType<typeof sampleSupport>;
@@ -298,7 +318,9 @@ test("phone supervisor checks the impact first and can leave without blocking th
   await press("Actions");
   await press("Supervisor tools");
   expect(pressable("Remove message content")).toBeNull();
+  expect(pressable("All actions")).toBeTruthy();
   await press("Block contact");
+  expect(pressable("Choose another action")).toBeTruthy();
   await press("Review");
   expect(on().getByText("Jas Student · 99")).toBeTruthy();
   const submit = () => on().getByRole("button", { name: "Block contact" });
@@ -389,6 +411,31 @@ test("a newer case cancels a phone review without sending or losing the pending 
   expect(server.calls.some((v) => v.path === "execute")).toBe(false);
 });
 
+test("sensitive permissions stay collapsed on phone and can be removed without revoking team access", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      if (!f.account.policy) throw Error("Missing policy");
+      f.account.policy.deskRole = "supervisor";
+      f.account.policy.rights = ["teamReports", "deleteContacts"];
+    },
+  });
+  await press("School");
+  await press("Support settings");
+  await press(/Support settings/);
+  await press("Access");
+  expect(pressable("Delete contacts permanently")).toBeNull();
+  await press(/Sensitive actions · 1\//);
+  expect(on().getByText(/Select only what this supervisor needs/)).toBeTruthy();
+  await press("Delete contacts permanently");
+  await press(/Sensitive actions · 0\//);
+  await press("Preview");
+  expect(f.calls.find((v) => v.connection === "preview")?.json).toMatchObject({
+    settings: { mappings: [{ rights: ["teamReports"] }] },
+  });
+  expect(f.calls.some((v) => v.connection === "apply")).toBe(false);
+});
 test("a phone admin reviews a conversation-only policy and 300 attempts without applying it", async () => {
   let f!: ReturnType<typeof sampleSupport>;
   await show(<SupportScreen account={inboxId} />, {

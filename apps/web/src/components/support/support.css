@@ -1421,8 +1421,18 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   color: var(--ink-muted);
   font-size: var(--text-sm);
 }
-.sd-tool-group .sd-tool-row {
+.sd-tool-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-1) var(--space-2);
+}
+.sd-tool-options .sd-tool-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
   justify-content: space-between;
+  border-radius: var(--radius-btn);
+  min-width: 0;
   text-align: start;
   white-space: normal;
   width: 100%;
@@ -1430,9 +1440,33 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   min-height: var(--control-h-lg);
   padding: var(--space-2);
 }
+.sd-tool-row:hover {
+  background: var(--side-hover);
+}
+.sd-tool-row > svg {
+  color: var(--ink-muted);
+  translate: 0 calc(-1 * var(--cap-mid));
+}
+.sd-tool-row[data-destructive="true"] {
+  color: var(--danger);
+}
 .sd-tool-row > span {
   flex: 1;
   min-width: 0;
+}
+.sd-time-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.sd-time-entry {
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
 }
 .sd-archive-title {
   display: grid;
@@ -1465,6 +1499,8 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 }
 .sd-list {
   display: grid;
+  border: 0;
+  margin-block: 0;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   max-height: 32vh;
   gap: var(--space-1) var(--space-4);
@@ -1483,6 +1519,11 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   flex-direction: row-reverse;
   gap: var(--space-2);
   min-height: var(--control-h-sm);
+}
+/* The enclosing permission section already scrolls with settings. Keep the last choice visible. */
+.sd-permissions {
+  max-height: none;
+  overflow: visible;
 }
 .sd-list > .sd-load-more {
   grid-column: 1 / -1;

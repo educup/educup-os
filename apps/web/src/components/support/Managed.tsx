@@ -3,7 +3,7 @@ import { impactView, type ManagedKind, managedGroups, useManagedEditor } from "@
 import type { Details, Review } from "@agenteschat/client/lib/support-types";
 import { Button, Icon, Locked } from "@agenteschat/ui";
 import { useState } from "react";
-import { Alert, Bar, Check, Choice, choiceOf, Line, Modal, named, Stack, useAction, useLabels } from "./common";
+import { Alert, Check, Choice, choiceOf, Line, Modal, named, Stack, useAction, useLabels } from "./common";
 
 type Props = {
   item: OpenCase;
@@ -29,12 +29,21 @@ export function ManagedDialog(props: Props) {
       {groups.map((g) => (
         <section key={g.name} className="sd-tool-group" aria-label={l(g.name)}>
           <strong>{l(g.name)}</strong>
-          {g.items.map((k) => (
-            <Button key={k} disabled={props.disabled} variant="bare" className="sd-tool-row" onClick={() => pick(k)}>
-              <span>{l(k)}</span>
-              <Icon name="chevronRight" size={16} />
-            </Button>
-          ))}
+          <div className="sd-tool-options">
+            {g.items.map((k) => (
+              <Button
+                key={k}
+                disabled={props.disabled}
+                variant="bare"
+                className="sd-tool-row"
+                data-destructive={k === "contactDelete" || k === "companyDelete" || k === "redact"}
+                onClick={() => pick(k)}
+              >
+                <span>{l(k)}</span>
+                <Icon name="chevronRight" size={16} />
+              </Button>
+            ))}
+          </div>
         </section>
       ))}
     </Modal>
@@ -55,7 +64,7 @@ function Edit({ kind, item, data, review, back, close, disabled }: Props & { kin
       close={close}
       description={l(warning)}
       actions={
-        <Bar>
+        <>
           <Button disabled={busy} onClick={back}>
             {l("back")}
           </Button>
@@ -67,7 +76,7 @@ function Edit({ kind, item, data, review, back, close, disabled }: Props & { kin
           >
             {l("review")}
           </Button>
-        </Bar>
+        </>
       }
     >
       <Locked when={busy}>

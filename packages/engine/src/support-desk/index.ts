@@ -4,7 +4,7 @@ export { localWork, preferenceList, savePreference, updateWork } from "./collabo
 export { contactDetails, readActivity, readDetail, resources } from "./detail";
 export { runSupportDraft } from "./drafts";
 export { escalate, reviewEscalation, workLinks } from "./escalation";
-export { archive, exportHistory, sideThreads } from "./history";
+export { archive, caseHandling, exportHistory, sideThreads } from "./history";
 export {
   applyPolicy,
   configureAccount,

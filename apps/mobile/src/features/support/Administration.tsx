@@ -3,12 +3,12 @@ import { panelTitle } from "@agenteschat/client/lib/support-presentation";
 import {
   type Admin,
   draftSummary,
+  permissionSections,
   usePolicyReview,
   useSettings,
   useSupportDirectory,
 } from "@agenteschat/client/lib/support-setup";
 import { type Account, dataFields, grants, type Region } from "@agenteschat/client/lib/support-types";
-import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { Button, GroupedList, GroupedRow } from "@/ui";
 import {
@@ -285,6 +285,7 @@ function Access({ a }: { a: Admin }) {
   const { orgId, account, settings, change, mapping: m, map, current, choose } = a;
   const { people, roles, agents, channels } = useSupportDirectory(orgId);
   const [search, filter] = useState("");
+  const [opened, expand] = useState("");
   const visible = people.filter((p) => p.id === current || p.name.toLowerCase().includes(search.trim().toLowerCase()));
   const dir = account.admin?.dir;
   if (!dir) return null;
@@ -345,19 +346,38 @@ function Access({ a }: { a: Admin }) {
             }}
           />
           <Notice>{l("profileHint")}</Notice>
-          {m.deskRole ? (
-            <GroupedList>
-              {(m.deskRole === "supervisor" ? deskRights : operatorRights).map((r) => (
-                <GroupedRow
-                  labelLines={0}
-                  key={r}
-                  label={l(r)}
-                  toggle={!!m.rights?.includes(r)}
-                  onPress={() => map({ rights: editList([...(m.rights ?? [])], r) })}
-                />
-              ))}
-            </GroupedList>
-          ) : null}
+          {permissionSections(m).map((section) => {
+            const key = current + ":" + section.label;
+            const show = opened === key;
+            return (
+              <Stack key={key}>
+                <GroupedList>
+                  <GroupedRow
+                    label={l(section.label) + " · " + section.selected.length + "/" + section.keys.length}
+                    labelLines={0}
+                    expanded={show}
+                    onPress={() => expand(show ? "" : key)}
+                  />
+                </GroupedList>
+                {show && (
+                  <>
+                    {section.label === "managedPermissions" && <Notice>{l("managedPermissionsHint")}</Notice>}
+                    <GroupedList>
+                      {section.keys.map((r) => (
+                        <GroupedRow
+                          labelLines={0}
+                          key={r}
+                          label={l(r)}
+                          toggle={section.selected.includes(r)}
+                          onPress={() => map({ rights: section.update(editList(section.selected, r)) })}
+                        />
+                      ))}
+                    </GroupedList>
+                  </>
+                )}
+              </Stack>
+            );
+          })}
           <Heading word="access" />
           <GroupedList>
             {grants

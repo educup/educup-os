@@ -1,10 +1,12 @@
 import type { OpenCase, Queue } from "@agenteschat/client/lib/support-desk";
 import {
   canExport,
+  canReadHandling,
   canReadSide,
   historyFile,
   useArchive,
   useExportZone,
+  useHandling,
   useSideThreads,
 } from "@agenteschat/client/lib/support-history";
 import type { Part } from "@agenteschat/client/lib/support-types";
@@ -71,7 +73,7 @@ export function Older({ queue, close }: { queue: Queue; close: () => void }) {
             />
             {h.expanded && (
               <div className="sd-stack">
-                <strong>{l("archiveDates")}</strong>
+                {selector(h.dates)}
                 <div className="sd-pair">
                   {(["from", "until"] as const).map((day) => (
                     <Line key={day} type="date" label={l(day)} value={h.values[day]} change={(v) => h.change(day, v)} />
@@ -136,9 +138,36 @@ export function Older({ queue, close }: { queue: Queue; close: () => void }) {
     </Modal>
   );
 }
+function Intervals({ item }: { item: OpenCase }) {
+  const { l, locale, time } = useLabels();
+  const h = useHandling(item, l, locale, time);
+  return (
+    <>
+      <small role="status">{h.note}</small>
+      {h.total && (
+        <div className="sd-time-summary">
+          <span>{l("intervalClosed")}</span>
+          <strong>{h.total}</strong>
+        </div>
+      )}
+      {h.rows.map((v) => (
+        <div key={v.id} className="sd-time-entry">
+          <div className="sd-time-summary">
+            <strong dir="auto">{v.team}</strong>
+            <span>{v.value}</span>
+          </div>
+          <small>{v.time}</small>
+        </div>
+      ))}
+      {h.retry && <Button onClick={h.retry}>{l("retry")}</Button>}
+      {h.more && <More loading={false} load={h.more} />}
+    </>
+  );
+}
+
 export function HistoryTools({ item }: { item: OpenCase }) {
   const { l, locale, message } = useLabels();
-  const [open, set] = useState<"side" | "export">();
+  const [open, set] = useState<"side" | "export" | "handling">();
   const q = useSideThreads(item, open === "side");
   const { run, error, busy } = useAction();
   const { zone, zones, select } = useExportZone(item);
@@ -155,6 +184,16 @@ export function HistoryTools({ item }: { item: OpenCase }) {
         <Button size="sm" variant="ghost" onClick={() => set("side")}>
           {l("sideThreads")}
         </Button>
+      )}
+      {canReadHandling(item) && (
+        <Button size="sm" variant="ghost" onClick={() => set("handling")}>
+          {l("activeIntervals")}
+        </Button>
+      )}
+      {open === "handling" && canReadHandling(item) && (
+        <Modal title={l("activeIntervals")} close={() => set(undefined)}>
+          <Intervals item={item} key={item.query.externalId} />
+        </Modal>
       )}
       {canExport(item) && (
         <Button size="sm" variant="ghost" onClick={() => set("export")}>

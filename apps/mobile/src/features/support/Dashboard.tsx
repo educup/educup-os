@@ -156,7 +156,7 @@ function Monitor({ q }: { q: Queue }) {
   const { id, choose, options, toggle, open, rows, snapshot, query } = useTeamSnapshot(q);
   if (!id) return null;
   return (
-    <View style={{ paddingTop: SPACE[3] }}>
+    <View style={{ paddingTop: SPACE[3], gap: SPACE[3] }}>
       <GroupedList>
         <GroupedRow
           label={l("deskMonitor")}
@@ -206,7 +206,7 @@ function Monitor({ q }: { q: Queue }) {
                     sub={join(
                       l("openMany") + " " + row.open,
                       l("deskIdle") + " " + row.idle,
-                      l("snoozed") + " " + row.snoozed,
+                      l("snoozedMany") + " " + row.snoozed,
                     )}
                   />
                 ))

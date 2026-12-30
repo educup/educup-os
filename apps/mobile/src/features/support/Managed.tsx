@@ -14,7 +14,7 @@ export function Supervisor(props: Props) {
     return <Edit key={kind} {...props} kind={kind} back={() => pick(undefined)} />;
   return (
     <Stack>
-      <Button wrap variant="text" onPress={props.back} label={l("back")} />
+      <Button wrap variant="text" onPress={props.back} label={l("allCaseActions")} />
       <Heading word="supervisorTools" />
       <Notice>{l("chooseManaged")}</Notice>
       {groups.map((g) => (
@@ -43,7 +43,7 @@ function Edit({ kind, item, data, control, back, disabled }: Props & { kind: Man
   const { busy, run, error } = useAction();
   return (
     <Stack>
-      <Button variant="text" wrap label={l("back")} disabled={busy} onPress={back} />
+      <Button variant="text" wrap label={l("otherTools")} disabled={busy} onPress={back} />
       <Heading word={kind} />
       <Notice>{l(warning)}</Notice>
       <Locked when={busy}>

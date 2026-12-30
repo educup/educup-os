@@ -1,10 +1,12 @@
 import type { OpenCase, Queue } from "@agenteschat/client/lib/support-desk";
 import {
   canExport,
+  canReadHandling,
   canReadSide,
   historyFile,
   useArchive,
   useExportZone,
+  useHandling,
   useSideThreads,
 } from "@agenteschat/client/lib/support-history";
 import type { Part } from "@agenteschat/client/lib/support-types";
@@ -63,10 +65,17 @@ export function Older({ queue }: { queue: Queue }) {
             change={h.edit}
             limit={180}
           />
-          <Button variant="text" wrap label={h.filterLabel} onPress={() => h.toggle(!h.expanded)} />
+          <GroupedList>
+            <GroupedRow
+              label={h.filterLabel}
+              labelLines={0}
+              expanded={h.expanded}
+              onPress={() => h.toggle(!h.expanded)}
+            />
+          </GroupedList>
           {h.expanded ? (
             <Stack>
-              <Body>{l("archiveDates")}</Body>
+              {selector(h.dates)}
               {(["from", "until"] as const).map((day) => (
                 <Field
                   key={day}
@@ -125,9 +134,28 @@ export function Older({ queue }: { queue: Queue }) {
     </Stack>
   );
 }
+function Intervals({ item }: { item: OpenCase }) {
+  const { l, language, time } = useLabels();
+  const h = useHandling(item, l, language, time);
+  return (
+    <Stack>
+      <Notice>{h.note}</Notice>
+      {h.total ? <Body>{join(l("intervalClosed"), h.total)}</Body> : null}
+      {h.rows.length ? (
+        <GroupedList>
+          {h.rows.map((v) => (
+            <GroupedRow key={v.id} label={join(v.team, v.value)} labelLines={0} sub={v.time} subLines={0} />
+          ))}
+        </GroupedList>
+      ) : null}
+      {h.retry ? <Button variant="text" label={l("retry")} onPress={h.retry} /> : null}
+      {h.more ? <More loading={false} load={h.more} /> : null}
+    </Stack>
+  );
+}
 export function HistoryTools({ item }: { item: OpenCase }) {
   const { l, language, message } = useLabels();
-  const [show, set] = useState<"side" | "export">();
+  const [show, set] = useState<"side" | "export" | "handling">();
   const q = useSideThreads(item, show === "side");
   const { run, error, busy } = useAction();
   const { zone, zones, select } = useExportZone(item);
@@ -149,6 +177,17 @@ export function HistoryTools({ item }: { item: OpenCase }) {
           onPress={() => set(show === "side" ? undefined : "side")}
         />
       ) : null}
+      {canReadHandling(item) ? (
+        <Button
+          size="sm"
+          wrap
+          variant="text"
+          label={l("activeIntervals")}
+          expanded={show === "handling"}
+          onPress={() => set(show === "handling" ? undefined : "handling")}
+        />
+      ) : null}
+      {show === "handling" && canReadHandling(item) ? <Intervals item={item} key={item.query.externalId} /> : null}
       {canExport(item) ? (
         <Button
           size="sm"

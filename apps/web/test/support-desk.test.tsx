@@ -122,6 +122,28 @@ test("case shortcuts respect editing and composition and workflow actions are re
   expect(fake.calls.filter((c) => c.path === "review")).toHaveLength(1);
   expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
 });
+test("supervisors grant a sensitive right separately and keep their existing team and conversation permissions", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error("Missing policy");
+  fake.account.policy.deskRole = "supervisor";
+  fake.account.policy.rights = ["teamReports", "tagCases"];
+  const app = await renderApp("/org/" + ORG_ID + "/support?settings=1", { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  await button("Access");
+  await click(await s.findByText(/^Sensitive actions · 0\//));
+  expect(await s.findByText(/Select only what this supervisor needs/)).toBeTruthy();
+  expect(s.getByRole("group", { name: "Sensitive actions" })).toBeTruthy();
+  expect(s.queryByRole("searchbox", { name: "Sensitive actions" })).toBeNull();
+  await click(await s.findByRole("checkbox", { name: "Create contacts" }));
+  expect(s.getByText(/^Sensitive actions · 1\//)).toBeTruthy();
+  await button("Preview");
+  expect(fake.calls.find((v) => v.connection === "preview")?.json).toMatchObject({
+    settings: { mappings: [{ rights: ["teamReports", "tagCases", "createContacts"] }] },
+  });
+  expect(fake.calls.some((v) => v.connection === "apply")).toBe(false);
+});
 test("settings renders operator permissions and waits for an explicit preview before changes", async () => {
   const { fake } = await start("?settings=1");
   const s = screen();
@@ -982,6 +1004,16 @@ test("searching the archive keeps filters local until submit and a new search cl
   const d = within(await s.findByRole("dialog", { name: "Search older history" }));
   const calls = () => fake.calls.filter((c) => c.path === "archive");
   await button("Filters", d);
+  const dates = () => d.getByRole("combobox", { name: "Last update" });
+  await click(dates());
+  await click(await s.findByRole("option", { name: "Last calendar year" }));
+  expect(dates().textContent).toContain("Last calendar year");
+  expect((d.getByLabelText("From") as HTMLInputElement).value).toMatch(/^\d{4}-01-01$/);
+  expect((d.getByLabelText("Until") as HTMLInputElement).value).toMatch(/^\d{4}-12-31$/);
+  await click(dates());
+  await click(await s.findByRole("option", { name: "All dates" }));
+  expect((d.getByLabelText("From") as HTMLInputElement).value).toBe("");
+  expect((d.getByLabelText("Until") as HTMLInputElement).value).toBe("");
   await edit(d.getByLabelText("Exact email of the original sender"), "user@example.org");
   expect(calls()).toHaveLength(0);
   await button("Search Intercom", d);
@@ -1776,6 +1808,23 @@ test("closing a case opens the displayed successor only after explicit opt-in an
   ).toBeTruthy();
 });
 
+test("only opening the active time report asks for team periods and includes just the finished time", async () => {
+  const api = createFakeApi();
+  const f = sampleSupport(api);
+  if (!f.account.policy) throw Error();
+  f.account.policy.deskRole = "supervisor";
+  f.account.policy.rights = ["teamReports"];
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId + "&case=" + caseId, { api });
+  await showIn(app.services, "en");
+  const name = "Active time by team";
+  const open = await screen().findByRole("button", { name });
+  expect(f.calls.some((v) => v.path === "handling")).toBe(false);
+  await click(open);
+  const d = within(await screen().findByRole("dialog", { name }));
+  expect(await d.findByText("In progress")).toBeTruthy();
+  expect(d.getByText("Total for completed periods").parentElement?.textContent).toContain("8 min");
+  expect(f.calls.filter((v) => v.path === "handling")).toHaveLength(1);
+});
 test("a supervisor can pick service time and reconsider without exporting a conversation", async () => {
   const api = createFakeApi();
   const f = sampleSupport(api);

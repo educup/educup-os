@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
 import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
-import { archive, exportHistory, sideThreads } from "../src/support-desk/history";
+import { archive, caseHandling, exportHistory, sideThreads } from "../src/support-desk/history";
 import { supportFixture } from "./support-desk.fixture";
 
 async function setup() {
@@ -149,6 +149,45 @@ test("archive criteria match all opening words and apply date, conversation and 
     const n = searches.length;
     await expect(archive(deps, me, find)).rejects.toThrow();
     expect(searches).toHaveLength(n);
+  } finally {
+    await close();
+  }
+});
+test("active time is only visible to supervisors for their own teams and closed intervals cannot have negative duration", async () => {
+  const { deps, me, other, close } = await setup();
+  try {
+    const original = deps.http;
+    if (!original) throw Error();
+    let state = "ok",
+      reads = 0;
+    const start = "2026-01-09T09:00:00Z",
+      end = "2026-01-09T09:03:08Z";
+    deps.http = (async (url, init) => {
+      if (!String(url).endsWith("/conversations/101/team_handling_segments")) return original(url, init);
+      reads++;
+      if (state === "unavailable") return new Response(null, { status: 403 });
+      return Response.json({
+        team_handling_segments: [
+          { team: { id: "1", name: "not a label" }, started_at: start, ended_at: end },
+          { team: { id: "2" }, started_at: start, ended_at: end },
+          { team: null, started_at: start, ended_at: end },
+          { team: { id: 1 }, started_at: "2026-01-09T12:45:00+03:00", ended_at: state === "ok" ? null : start },
+        ],
+      });
+    }) as typeof fetch;
+    await expect(caseHandling(deps, other)).rejects.toThrow();
+    expect(reads).toBe(0);
+    expect(await caseHandling(deps, me)).toEqual({
+      available: true,
+      periods: [
+        { team: "team:1", start: Date.parse("2026-01-09T09:45:00Z"), end: null },
+        { team: "team:1", start: Date.parse(start), end: Date.parse(end) },
+      ],
+    });
+    state = "changed";
+    await expect(caseHandling(deps, me)).rejects.toThrow();
+    state = "unavailable";
+    expect(await caseHandling(deps, me)).toEqual({ available: false, periods: [] });
   } finally {
     await close();
   }

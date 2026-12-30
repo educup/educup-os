@@ -29,7 +29,7 @@ function Change({ entry: r }: { entry: Review }) {
           </dd>
         </div>
         <div>
-          <dt>{l("actualSender")}</dt>
+          <dt>{l(r.impact && r.audience === "workflow" ? "managedIdentity" : "actualSender")}</dt>
           <dd>
             {r.sender} (ID {r.senderId}){r.shared && " · " + l("sharedSender")}
           </dd>

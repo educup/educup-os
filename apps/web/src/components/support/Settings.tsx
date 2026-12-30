@@ -3,6 +3,7 @@ import { panelTitle } from "@agenteschat/client/lib/support-presentation";
 import {
   type Admin,
   draftSummary,
+  permissionSections,
   usePolicyReview,
   useSettings,
   useSupportDirectory,
@@ -16,7 +17,6 @@ import {
   type Region,
 } from "@agenteschat/client/lib/support-types";
 import { Button, Disclosure } from "@agenteschat/ui";
-import { type DeskRight, deskRights, operatorRights } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import {
   Alert,
@@ -397,16 +397,23 @@ function Access({ admin: a }: { admin: Admin }) {
             value={m.grants.filter((g) => g !== "read")}
             change={(v) => map({ grants: ["read", ...(v as Grant[])] })}
           />
-          {m.deskRole && (
-            <Disclosure summary={l("deskRights")}>
-              <Options
-                label={l("deskRights")}
-                items={options([...(m.deskRole === "supervisor" ? deskRights : operatorRights)], l)}
-                value={[...(m.rights ?? [])]}
-                change={(v) => map({ rights: v as DeskRight[] })}
-              />
+          {permissionSections(m).map((section) => (
+            <Disclosure
+              key={current + ":" + section.label}
+              summary={l(section.label) + " · " + section.selected.length + "/" + section.keys.length}
+            >
+              <Stack>
+                {section.label === "managedPermissions" && <small>{l("managedPermissionsHint")}</small>}
+                <Options
+                  permissions
+                  label={l(section.label)}
+                  items={options(section.keys, l)}
+                  value={section.selected}
+                  change={(v) => map({ rights: section.update(v) })}
+                />
+              </Stack>
             </Disclosure>
-          )}
+          ))}
           {m.grants.includes("panels") && (
             <Check
               title={l("panelActions")}

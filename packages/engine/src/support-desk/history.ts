@@ -18,7 +18,7 @@ import {
   stale,
   type Target,
 } from "./policy";
-import { keyOf, list, object, origin, ProviderError, word } from "./provider";
+import { external, keyOf, list, object, origin, ProviderError, word } from "./provider";
 
 const limit = 20;
 const pageNumber = z.number().int().min(1).max(100000);
@@ -161,6 +161,57 @@ export async function archive(deps: SupportDeps, s: Actor, input: unknown, signa
     });
   await validate();
   return { items, next: cursor || null };
+}
+
+// Intercom reports the team for each stretch of active handling, never an
+// individual operator. A case may previously have belonged to a restricted team.
+const intervalStamp = z.iso.datetime({ offset: true });
+const handling = z.object({
+  team_handling_segments: z.array(
+    z.object({
+      team: z.object({ id: external }).nullable(),
+      started_at: intervalStamp,
+      ended_at: intervalStamp.nullable(),
+    }),
+  ),
+});
+
+export async function caseHandling(deps: SupportDeps, s: Target, signal?: AbortSignal) {
+  const ensure = async () => {
+    const access = await authorizeCase(deps.db, s);
+    if (
+      s.externalId.startsWith("ticket:") ||
+      access.policy.deskRole !== "supervisor" ||
+      !hasRight(access.policy, "teamReports")
+    )
+      throw new ForbiddenError();
+    return access;
+  };
+  const before = await ensure();
+  const { api, result, access } = await activeSubject(deps, s, 1, signal);
+  if (access.installation.revision !== before.installation.revision) throw stale();
+  let raw: unknown;
+  try {
+    raw = await api("/conversations/" + result.externalId + "/team_handling_segments", { signal });
+  } catch (err) {
+    if (!(err instanceof ProviderError) || ![403, 404].includes(err.status)) throw err;
+    return { available: false, periods: [] };
+  }
+  const current = await ensure();
+  if (current.installation.revision !== before.installation.revision) throw stale();
+  const parsed = handling.safeParse(raw);
+  if (!parsed.success) throw new ProviderError(502);
+  const allowed = new Set(current.policy.queueIds);
+  const periods = parsed.data.team_handling_segments.flatMap((v) => {
+    const team = v.team ? "team:" + v.team.id : "unassigned";
+    if (!allowed.has(team)) return [];
+    const start = Date.parse(v.started_at),
+      end = v.ended_at === null ? null : Date.parse(v.ended_at);
+    if (!Number.isFinite(start) || (end !== null && (!Number.isFinite(end) || end < start)))
+      throw new ProviderError(502);
+    return [{ team, start, end }];
+  });
+  return { available: true, periods: periods.sort((a, b) => b.start - a.start) };
 }
 
 export async function sideThreads(deps: SupportDeps, s: Target, page: number, signal?: AbortSignal) {

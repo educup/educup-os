@@ -72,7 +72,7 @@ type Props = {
   close: () => void;
   follow: (id: string) => Promise<Target>;
 };
-const tabs = ["conversation", "details", "assistant", "actions", "macros", "articles"] as const;
+const tabs = ["conversation", "details", "actions", "macros", "articles"] as const;
 type Tab = (typeof tabs)[number];
 
 type ActivityProps = { events: Part[]; now: number; source?: ActivitySource };
@@ -359,7 +359,6 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
     undefined,
     !copy.text,
   );
-  const availableTabs = tabs.filter((v) => v !== "assistant" || help.allowed);
   const favorite = !!item.latest?.own.some((a) => a.kind === "favorite");
   const unresolved = mode !== "chat" && unresolvedFields(draft.text);
   const canSend =
@@ -477,12 +476,11 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           ) : null}
         </View>
         <FilterBar
-          items={availableTabs.map((key) => ({ key, label: l(key === "assistant" ? "aiHelp" : key) }))}
+          items={tabs.map((key) => ({ key, label: l(key) }))}
           value={tab}
           onChange={(key) => {
-            const next = availableTabs.find((v) => v === key);
-            if (next === "assistant") setAsking(true);
-            else if (next) show(next);
+            const next = tabs.find((v) => v === key);
+            if (next) show(next);
           }}
         />
         {tab === "details" ? (
@@ -703,6 +701,16 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           <View style={{ flex: 1 }}>
             <Button wrap size="sm" icon="left" label={l("inbox")} variant="text" onPress={close} />
           </View>
+          {help.allowed && d && !selecting && !review.busy && !review.batch && !suggestion ? (
+            <Button
+              wrap
+              size="sm"
+              variant="secondary"
+              label={l("aiHelp")}
+              disabled={outdated}
+              onPress={() => setAsking(true)}
+            />
+          ) : null}
           {active ? (
             <View style={{ flex: 1, flexDirection: "row", justifyContent: "flex-end" }}>
               <Button

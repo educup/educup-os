@@ -2,6 +2,42 @@ import { dateFormat } from "./format";
 
 // Loaded with Support on web, desktop and phones.
 const words = {
+  allCaseActions: ["All actions", "Todas las acciones", "Todas as ações"],
+  otherTools: ["Choose another action", "Elegir otra acción", "Escolher outra ação"],
+  previousYear: ["Last calendar year", "Año anterior", "Ano anterior"],
+  previousMonth: ["Last calendar month", "Mes anterior", "Mês anterior"],
+  beforeImport: ["Before local history", "Anterior al historial local", "Antes do histórico local"],
+  chooseDates: ["Custom dates", "Fechas personalizadas", "Datas personalizadas"],
+  dateShortcut: ["Last update", "Última actualización", "Última atualização"],
+  anyDate: ["All dates", "Todas las fechas", "Todas as datas"],
+  filterOptions: ["Filter options…", "Filtrar opciones…", "Filtrar opções…"],
+  filterRights: ["Filter permissions", "Filtrar permisos", "Filtrar permissões"],
+  activeIntervals: ["Active time by team", "Tiempo activo por equipo", "Tempo ativo por equipe"],
+  intervalHint: [
+    "Intercom shows when a team worked on this case. The total includes finished periods for your teams only. It excludes waiting time.",
+    "Intercom indica cuándo trabajó cada equipo en este caso. El total suma los tramos terminados de tus equipos y excluye el tiempo de espera.",
+    "O Intercom mostra quando cada equipe trabalhou neste caso. O total considera só os períodos concluídos das suas equipes e exclui o tempo de espera.",
+  ],
+  intervalEmpty: [
+    "No work periods recorded for your teams.",
+    "No hay tramos de trabajo registrados para tus equipos.",
+    "Não há períodos de trabalho registrados para suas equipes.",
+  ],
+  intervalUnavailable: [
+    "Intercom didn’t make active time available for this case.",
+    "Intercom no proporcionó el tiempo activo para este caso.",
+    "O Intercom não disponibilizou o tempo ativo deste caso.",
+  ],
+  intervalOpen: ["In progress", "En curso", "Em andamento"],
+  intervalClosed: ["Total for completed periods", "Total de tramos terminados", "Total de períodos concluídos"],
+  managedIdentity: ["Intercom account", "Cuenta de Intercom", "Conta do Intercom"],
+  teamRights: ["Team permissions", "Permisos del equipo", "Permissões da equipe"],
+  managedPermissions: ["Sensitive actions", "Acciones sensibles", "Ações sensíveis"],
+  managedPermissionsHint: [
+    "Select only what this supervisor needs. Changes can affect other cases or the whole Intercom workspace. Deleting a record or removing message content is permanent.",
+    "Activa solo lo que necesite este supervisor. Los cambios pueden afectar a otros casos o a toda la cuenta de Intercom. Eliminar un registro o retirar el contenido de un mensaje es irreversible.",
+    "Ative apenas o que este supervisor precisa. As alterações podem afetar outros casos ou toda a conta do Intercom. A exclusão de registros e a remoção do conteúdo de mensagens são permanentes.",
+  ],
   createContacts: ["Create contacts", "Crear contactos", "Criar contatos"],
   archiveContacts: ["Archive and restore contacts", "Archivar y recuperar contactos", "Arquivar e restaurar contatos"],
   deleteContacts: [
@@ -217,7 +253,6 @@ const words = {
     "Escribe el correo completo o deja el campo vacío.",
     "Digite o e-mail completo ou deixe em branco.",
   ],
-  archiveDates: ["Last updated between", "Última actualización entre", "Última atualização entre"],
   archiveSearchIn: ["Search in", "Buscar en", "Pesquisar em"],
   archiveSource: ["Source channel", "Canal de origen", "Canal de origem"],
   archivePhone: ["Phone call", "Llamada telefónica", "Ligação"],

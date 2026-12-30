@@ -1,7 +1,8 @@
 import { hasRight } from "@agenteschat/ui/support-access";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { dayBound, priorities } from "./support-actions";
+import { dayBound, localDate, priorities } from "./support-actions";
+import { duration } from "./support-dashboard";
 import type { OpenCase, Queue } from "./support-desk";
 import type { Part } from "./support-types";
 import { localZone, type TextFor, type Word } from "./support-words";
@@ -60,6 +61,25 @@ export function archiveQuery(kind: "conversation" | "ticket", query: string, val
           : undefined;
   const valid = !problem && (term.length >= 2 || /^\d$/.test(term) || (!term && n > 0));
   return { input: { term, kind, ...filters }, valid, problem, n };
+}
+/** Use whole local calendar days. A rolling import can start partway through
+ * the cutoff day, so only promise days that are entirely before it. */
+export function dateShortcuts(now: number, days?: number) {
+  const date = new Date(now);
+  const year = date.getFullYear(),
+    month = date.getMonth();
+  const iso = (y: number, m: number, day: number) => localDate(new Date(y, m, day, 12).getTime()).slice(0, 10);
+  const options = [
+    { key: "anyDate", from: "", until: "" },
+    { key: "previousMonth", from: iso(year, month - 1, 1), until: iso(year, month, 0) },
+    { key: "previousYear", from: iso(year - 1, 0, 1), until: iso(year, 0, 0) },
+  ] as const;
+  if (!days || days < 1) return options;
+  const cut = new Date(now - days * 86400000);
+  return [
+    ...options,
+    { key: "beforeImport" as const, from: "", until: iso(cut.getFullYear(), cut.getMonth(), cut.getDate() - 1) },
+  ];
 }
 export function useArchive(queue: Queue, l: TextFor) {
   const account = queue.account;
@@ -139,6 +159,20 @@ export function useArchive(queue: Queue, l: TextFor) {
         ],
       }
     : undefined;
+  const periods = dateShortcuts(Date.now(), account.historyDays);
+  const period = periods.find((p) => p.from === values.from && p.until === values.until);
+  const dates = {
+    title: l("dateShortcut"),
+    value: period?.key ?? "chooseDates",
+    items: [
+      ...periods.map((p) => ({ value: p.key as string, label: l(p.key) })),
+      ...(!period ? [{ value: "chooseDates", label: l("chooseDates") }] : []),
+    ],
+    change: (key: string) => {
+      const p = periods.find((v) => v.key === key);
+      if (p) setValues((old) => ({ ...old, from: p.from, until: p.until }));
+    },
+  };
   const choices = [
     options("state", "state", { open: l("open"), closed: l("closed") }),
     ...(kind === "ticket"
@@ -179,6 +213,7 @@ export function useArchive(queue: Queue, l: TextFor) {
     mail,
     change,
     values,
+    dates,
     choices,
     reset,
     expanded: more,
@@ -196,6 +231,58 @@ export function useArchive(queue: Queue, l: TextFor) {
     more: request.hasNextPage ? () => request.fetchNextPage() : undefined,
   };
 }
+type Intervals = { available: boolean; periods: { team: string; start: number; end: number | null }[] };
+export function canReadHandling(item: OpenCase) {
+  const { account, enabled, denied } = item.queue;
+  return (
+    item.details?.kind === "conversation" &&
+    enabled &&
+    !denied &&
+    account.policy?.deskRole === "supervisor" &&
+    hasRight(account.policy, "teamReports")
+  );
+}
+
+export function useHandling(item: OpenCase, l: TextFor, locale: string, time: (value: string) => string) {
+  const [limit, setLimit] = useState(8);
+  const active = canReadHandling(item);
+  const request = useQuery({
+    ...once,
+    queryKey: [...item.queue.identity, item.query, "handling"],
+    enabled: active,
+    queryFn: ({ signal }) => item.api.get<Intervals>("handling", item.query, signal),
+  });
+  const response = active && !request.isError ? request.data : undefined;
+  const periods = response?.available ? response.periods : [];
+  const completed = periods.filter((p) => p.end !== null);
+  const teams = new Map(item.queue.account.teams.map((t) => ["team:" + t.id, t.name]));
+  const when = (v: number) => time(new Date(v).toISOString());
+  return {
+    note:
+      request.isError || response?.available === false
+        ? l("intervalUnavailable")
+        : !response
+          ? l("loading")
+          : !periods.length
+            ? l("intervalEmpty")
+            : l("intervalHint"),
+    total: completed.length
+      ? duration(
+          completed.reduce((sum, p) => sum + ((p.end ?? p.start) - p.start), 0),
+          locale,
+        )
+      : null,
+    rows: periods.slice(0, limit).map((p, i) => ({
+      id: p.team + "-" + p.start + "-" + i,
+      team: p.team === "unassigned" ? l("unassigned") : teams.get(p.team) || l("teamInbox") + " · " + p.team.slice(5),
+      time: p.end === null ? when(p.start) : when(p.start) + " – " + when(p.end),
+      value: p.end === null ? l("intervalOpen") : duration(p.end - p.start, locale),
+    })),
+    more: periods.length > limit ? () => setLimit((v) => v + 8) : undefined,
+    retry: request.isError ? () => void request.refetch() : undefined,
+  };
+}
+
 export function canReadSide(item: OpenCase) {
   return item.details?.kind === "conversation" && item.permitted("chat") && item.permitted("note");
 }

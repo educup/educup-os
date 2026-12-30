@@ -23,7 +23,7 @@ import type {
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { Fragment, useState } from "react";
-import { Button, GroupedList, GroupedRow, SkeletonList } from "@/ui";
+import { Button, GroupedList, GroupedRow, SearchField, SkeletonList } from "@/ui";
 import {
   Body,
   Check,
@@ -412,7 +412,15 @@ function PanelData({ result }: { result: Frame["result"] }) {
   return (
     <>
       {result.content ? <Body>{result.content}</Body> : null}
-      {search ? <Field title={l("panelFind")} value={text} change={update} limit={140} /> : null}
+      {search ? (
+        <SearchField
+          placeholder={l("panelFind")}
+          accessibilityLabel={l("panelFind")}
+          value={text}
+          onChangeText={update}
+          maxLength={140}
+        />
+      ) : null}
       {search && !fields.length ? <Notice>{l("panelNotFound")}</Notice> : null}
       {fields.length ? (
         <GroupedList>

@@ -425,7 +425,7 @@ function caseDialog(action: "snooze" | "actions" | "escalate" | "articles" | "ma
   });
 }
 export const ConversationActions = caseDialog("actions");
-function supervisorStory(review: boolean): StoryObj {
+function supervisorStory(view: "actions" | "company" | "review"): StoryObj {
   return screen(selected, {
     state,
     prepare(api) {
@@ -434,7 +434,7 @@ function supervisorStory(review: boolean): StoryObj {
       account.policy.deskRole = "supervisor";
       account.policy.rights = [...operatorRights, ...managedRights];
       account.includeTickets = account.includeContacts = true;
-      account.dataFields = ["companies"];
+      account.dataFields = ["companies", "email", "notes"];
     },
     async play({ canvasElement, globals }) {
       const l = supportText(resolveLocale(globals.locale ?? "en"));
@@ -443,7 +443,11 @@ function supervisorStory(review: boolean): StoryObj {
       await userEvent.click(await page.findByRole("menuitem", { name: l("actions") }));
       await userEvent.click(await page.findByRole("button", { name: l("supervisorTools") }));
       await page.findByRole("dialog", { name: l("supervisorTools") });
-      if (review) {
+      if (view === "company") {
+        await userEvent.click(await page.findByRole("button", { name: l("companyCreate") }));
+        await page.findByLabelText(l("companyRef"));
+      }
+      if (view === "review") {
         await userEvent.click(await page.findByRole("button", { name: l("contactBlock") }));
         await userEvent.click(await page.findByRole("button", { name: l("review") }));
         await page.findByText(l("managedCheck"));
@@ -451,8 +455,9 @@ function supervisorStory(review: boolean): StoryObj {
     },
   });
 }
-export const SupervisorTools = supervisorStory(false);
-export const ImpactReview = supervisorStory(true);
+export const SupervisorTools = supervisorStory("actions");
+export const NewCompany = supervisorStory("company");
+export const ImpactReview = supervisorStory("review");
 export const Escalate = caseDialog("escalate");
 export const Snooze = caseDialog("snooze");
 export const HelpArticles = caseDialog("articles");
@@ -482,6 +487,23 @@ function setting(tab: "interfaces" | "health"): StoryObj {
 export const PanelsAndTools = setting("interfaces");
 export const Health = setting("health");
 
+export const SensitiveAccess: StoryObj = screen(desk + "?settings=1", {
+  prepare(api) {
+    const { account } = sampleSupport(api);
+    if (!account.policy) throw Error("No policy");
+    account.policy.deskRole = "supervisor";
+    account.policy.rights = ["teamReports", "tagCases"];
+  },
+  async play({ globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const page = within(document.body);
+    await userEvent.click(await page.findByRole("button", { name: l("access") }));
+    const section = await page.findByText((v) => v.startsWith(l("managedPermissions") + " · "));
+    await userEvent.click(section);
+    const hint = await page.findByText(l("managedPermissionsHint"));
+    hint.scrollIntoView({ block: "start" });
+  },
+});
 export const ReviewAccess: StoryObj = {
   ...Access,
   play: async () => {
@@ -545,7 +567,38 @@ export const AmbiguousContact: StoryObj = screen(selected, {
     p.tools[0].fields = ["email", "external"];
   },
 });
-export const Dashboard: StoryObj = screen(desk, {
+function dashboardStory(view: "summary" | "analytics" | "live"): StoryObj {
+  return screen(desk, {
+    state,
+    prepare(api) {
+      teamInbox(api).enableReports();
+    },
+    async play({ canvasElement, globals }) {
+      const l = supportText(resolveLocale(globals.locale ?? "en"));
+      const page = within(document.body);
+      const trigger = await waitFor(() => {
+        const el = canvasElement.querySelector<HTMLButtonElement>(".sd-queue-title");
+        if (!el) throw Error("Missing inbox switcher");
+        return el;
+      });
+      if (!canvasElement.querySelector(".sd-nav")?.getClientRects().length) await userEvent.click(trigger);
+      await userEvent.click(await page.findByRole("button", { name: l("dashboard") }));
+      await page.findByRole("table", { name: l("members") });
+      if (view === "analytics") {
+        await userEvent.click(await page.findByText(l("deskAnalysis")));
+        await page.findByRole("region", { name: l("deskAnalysis") });
+      }
+      if (view === "live") {
+        await userEvent.click(await page.findByText(l("deskMonitor")));
+        await page.findByRole("table", { name: l("deskMonitor") });
+      }
+    },
+  });
+}
+export const Dashboard = dashboardStory("summary");
+export const Breakdown = dashboardStory("analytics");
+export const TeamSnapshot = dashboardStory("live");
+export const ActivePeriods: StoryObj = screen(selected, {
   state,
   prepare(api) {
     teamInbox(api).enableReports();
@@ -553,14 +606,10 @@ export const Dashboard: StoryObj = screen(desk, {
   async play({ canvasElement, globals }) {
     const l = supportText(resolveLocale(globals.locale ?? "en"));
     const page = within(document.body);
-    const trigger = await waitFor(() => {
-      const el = canvasElement.querySelector<HTMLButtonElement>(".sd-queue-title");
-      if (!el) throw Error("Missing inbox switcher");
-      return el;
-    });
-    if (!canvasElement.querySelector(".sd-nav")?.getClientRects().length) await userEvent.click(trigger);
-    await userEvent.click(await page.findByRole("button", { name: l("dashboard") }));
-    await page.findByRole("table", { name: l("members") });
+    if (!canvasElement.querySelector(".sd-side")?.getClientRects().length)
+      await userEvent.click(await page.findByRole("button", { name: l("details") }));
+    await userEvent.click(await page.findByRole("button", { name: l("activeIntervals") }));
+    await page.findByText(l("intervalOpen"));
   },
 });
 
@@ -575,6 +624,32 @@ function routedInbox(api: ApiClient) {
   if (item) item.ownerId = "u-walter";
 }
 export const Owned: StoryObj = screen(selected, { state, prepare: routedInbox });
+export const HistoryFilters: StoryObj = screen(desk, {
+  state,
+  prepare: routedInbox,
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const page = within(canvasElement);
+    await userEvent.click(await page.findByRole("button", { name: l("search") }));
+    await userEvent.click(await page.findByRole("button", { name: (name) => name.startsWith(l("olderHistory")) }));
+    const d = within(await within(document.body).findByRole("dialog", { name: l("olderHistory") }));
+    await userEvent.click(await d.findByRole("button", { name: l("filters") }));
+    await d.findByLabelText(l("archiveEmail"));
+  },
+});
+export const WritingNote: StoryObj = screen(selected, {
+  state,
+  prepare: teamInbox,
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const page = within(canvasElement);
+    await userEvent.click(await page.findByRole("button", { name: l("note") }));
+    const input = await page.findByRole("textbox", { name: l("note") });
+    await userEvent.type(input, "Check the receipt");
+    await userEvent.click(await page.findByRole("button", { name: l("formatBar") }));
+    await userEvent.click(await page.findByRole("button", { name: l("formatBullet") }));
+  },
+});
 export const Availability: StoryObj = screen(desk, {
   state,
   prepare: routedInbox,

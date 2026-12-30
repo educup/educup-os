@@ -211,7 +211,7 @@ function Monitor({ queue }: { queue: Queue }) {
               <table aria-label={l("deskMonitor")}>
                 <thead>
                   <tr>
-                    {(["assignee", "openMany", "deskIdle", "snoozed"] as const).map((k) => (
+                    {(["assignee", "openMany", "deskIdle", "snoozedMany"] as const).map((k) => (
                       <th key={k} scope="col">
                         {l(k)}
                       </th>
@@ -228,7 +228,7 @@ function Monitor({ queue }: { queue: Queue }) {
                         [
                           ["openMany", row.open],
                           ["deskIdle", row.idle],
-                          ["snoozed", row.snoozed],
+                          ["snoozedMany", row.snoozed],
                         ] as const
                       ).map(([label, n]) => (
                         <td key={label}>

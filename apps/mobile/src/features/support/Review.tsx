@@ -48,7 +48,10 @@ export function Review({
                   )}
                 </Body>
                 <GroupedList>
-                  <GroupedField label={l("actualSender")} stacked>
+                  <GroupedField
+                    label={l(r.impact && r.audience === "workflow" ? "managedIdentity" : "actualSender")}
+                    stacked
+                  >
                     <Text selectable>{join(r.sender + " (ID " + r.senderId + ")", r.shared && l("sharedSender"))}</Text>
                   </GroupedField>
                   {r.audience === "customer" ? (

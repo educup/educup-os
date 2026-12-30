@@ -42,7 +42,7 @@ export function Formatting({ w, value, disabled }: { w: Writer; value: Written; 
       <Sheet
         open={w.open}
         onClose={close}
-        detents={[0.75, 1]}
+        detents={value.text ? [0.75, 1] : undefined}
         header={<SheetBar title={l("formatBar")} onClose={close} />}
       >
         <Stack>

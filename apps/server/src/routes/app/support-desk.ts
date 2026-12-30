@@ -135,6 +135,7 @@ export function supportDeskRoutes(deps: AppDeps) {
   app.post("/:connectionId/archive", async (c) =>
     c.json(await desk.archive(api, actor(c), await input(c), c.req.raw.signal)),
   );
+  app.get("/:connectionId/handling", async (c) => c.json(await desk.caseHandling(api, item(c), c.req.raw.signal)));
   app.get("/:connectionId/side-threads", async (c) =>
     c.json(await desk.sideThreads(api, item(c), Number(c.req.query("page") ?? 1), c.req.raw.signal)),
   );
