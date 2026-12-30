@@ -95,6 +95,7 @@ function invocation(r: Binding, wake: Wake, input: NonNullable<Awaited<ReturnTyp
       ? [
           "For EducUp OS reads, use only this agent's EducUp OS MCP connection. Verify get_identity matches workspace_id and agent_id and returns capabilities.invocation_context=true before reading. If verification fails, stop EducUp OS access and report the limitation. Never use another agent's connection.",
           "Use get_invocation_context with request_message_id set to message_id. Pass request_message_id for scoped reads, including after handoff. wake_id is optional. Use message_id for read_thread and conversation_id for channel history. Fetch attachments only on demand. For a whole file, use get_attachment_link and download its URL with curl instead of download_attachment chunks; never share that URL. Server permissions apply on every call.",
+          "For alerts, use list_incidents and get_incident. Use resolve_incident only when the author of the request asked to resolve that incident.",
           "EducUp OS MCP tools (not a list of your other tools): " +
             [
               "get_identity",
@@ -102,6 +103,9 @@ function invocation(r: Binding, wake: Wake, input: NonNullable<Awaited<ReturnTyp
               "read_thread",
               "read_conversation",
               "set_working",
+              "list_incidents",
+              "get_incident",
+              "resolve_incident",
               ...(agent.scope === "personal" ? ["list_channels", "reply_to_message"] : []),
             ].join(", "),
         ]
