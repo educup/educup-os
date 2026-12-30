@@ -550,6 +550,7 @@
   contain-intrinsic-block-size: auto 108px;
 }
 .sd-table {
+  position: relative;
   border-collapse: collapse;
   width: 100%;
   table-layout: fixed;
@@ -586,8 +587,11 @@
   max-width: 18rem;
   overflow-wrap: anywhere;
 }
+/* WebKit can ignore relative positioning on table rows. Anchor the stretched button
+   to the scrolling table in that case and clip its hit area to its own row. */
 .sd-table tbody tr {
   position: relative;
+  clip-path: inset(0);
 }
 .sd-table-case > button:not([role="checkbox"]) {
   position: static;

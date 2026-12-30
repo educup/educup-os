@@ -143,7 +143,20 @@ export const Table: StoryObj = screen(desk, {
     const canvas = within(canvasElement);
     const l = supportText(resolveLocale(globals.locale ?? "en"));
     await userEvent.click(await canvas.findByRole("radio", { name: l("tableView") }));
-    await canvas.findByRole("table", { name: l("queue") });
+    const table = await canvas.findByRole("table", { name: l("queue") });
+    // A direct button click misses overlapping row targets. Check where a pointer on the subject would land.
+    await waitFor(() => {
+      const rows = table.querySelectorAll<HTMLTableRowElement>("tbody tr:nth-child(-n+2)");
+      if (rows.length < 2) throw Error("Expected at least two conversations");
+      for (const row of rows) {
+        const open = within(row).getByRole("button");
+        const subject = row.cells.item(1);
+        if (!subject) throw Error("Expected a conversation subject");
+        const { left, top, width, height } = subject.getBoundingClientRect();
+        const hit = table.ownerDocument.elementFromPoint(left + width / 2, top + height / 2);
+        if (!open.contains(hit)) throw Error("The subject must open its own conversation");
+      }
+    });
   },
 });
 export const Search: StoryObj = screen(desk, {
