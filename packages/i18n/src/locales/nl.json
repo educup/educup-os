@@ -2547,9 +2547,9 @@
     "phoneText": "Meldingen op zak, om overal te antwoorden.",
     "notes": "Versie-informatie",
     "highlights": {
-      "taskProjects": "Kies in welke GitHub-repository’s een gedeelde agent taken mag beheren.",
-      "taskActions": "Sta per project specifieke acties toe, zoals taken toewijzen of sluiten.",
-      "incidents": "Vraag T3 Code in de thread van de melding om het incident te controleren of als opgelost te markeren.",
+      "caseSearch": "Zoek oudere Intercom-zaken op datum, kanaal of trefwoord.",
+      "caseWriting": "Maak een concept op of gebruik de tekst van één bericht in een nieuwe e-mail. Controleer deze voor het verzenden.",
+      "caseActivity": "Bekijk de supportactiviteit per kanaal, beoordeling en team.",
       "serverVersion": "Serverversie",
       "desktopNotes": "Versie-informatie voor de desktopapp · {{version}}"
     },

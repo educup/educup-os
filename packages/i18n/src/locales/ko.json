@@ -2462,9 +2462,9 @@
     "phoneText": "주머니 속 알림으로 어디서든 답할 수 있어요.",
     "notes": "릴리스 노트",
     "highlights": {
-      "taskProjects": "공유 에이전트가 작업을 관리할 수 있는 GitHub 저장소를 선택하세요.",
-      "taskActions": "작업 할당이나 종료 등 허용할 작업을 프로젝트별로 지정하세요.",
-      "incidents": "알림 스레드에서 T3 Code에 인시던트를 확인하거나 해결됨으로 표시해 달라고 요청하세요.",
+      "caseSearch": "날짜, 채널 또는 키워드로 이전 Intercom 문의를 찾으세요.",
+      "caseWriting": "초안에 서식을 적용하거나 메시지 한 건의 본문을 새 이메일에 사용할 수 있습니다. 보내기 전에 검토하세요.",
+      "caseActivity": "채널, 평점, 팀별로 지원 활동을 확인하세요.",
       "serverVersion": "서버 버전",
       "desktopNotes": "데스크톱 릴리스 노트 · {{version}}"
     },

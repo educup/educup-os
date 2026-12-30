@@ -2718,9 +2718,9 @@
     "phoneText": "Powiadomienia w kieszeni, by odpowiadać z każdego miejsca.",
     "notes": "Informacje o wydaniu",
     "highlights": {
-      "taskProjects": "Wybierz repozytoria GitHub, w których współdzielony agent może zarządzać zadaniami.",
-      "taskActions": "Zezwalaj na konkretne działania w każdym projekcie, takie jak przypisywanie lub zamykanie zadań.",
-      "incidents": "W wątku alertu poproś T3 Code o sprawdzenie incydentu lub oznaczenie go jako rozwiązanego.",
+      "caseSearch": "Wyszukuj starsze zgłoszenia w Intercom według daty, kanału lub słów kluczowych.",
+      "caseWriting": "Sformatuj wersję roboczą lub użyj tekstu jednej wiadomości w nowym e-mailu. Sprawdź treść przed wysłaniem.",
+      "caseActivity": "Przeglądaj aktywność pomocy technicznej według kanału, oceny i zespołu.",
       "serverVersion": "Wersja serwera",
       "desktopNotes": "Informacje o wydaniu aplikacji komputerowej · {{version}}"
     },

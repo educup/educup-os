@@ -3425,9 +3425,9 @@ export const en = {
     scan: "Scan to open this guide on your phone",
     notes: "Release notes",
     highlights: {
-      taskProjects: "Choose where a shared agent can manage tasks on GitHub.",
-      taskActions: "Allow specific actions, such as assigning or closing tasks, for each project.",
-      incidents: "Ask T3 Code in the alert thread to review an incident or mark it as resolved.",
+      caseSearch: "Find older Intercom cases by date, channel or keywords.",
+      caseWriting: "Format a draft or reuse one message in a new email. Review it before sending.",
+      caseActivity: "See support activity by channel, rating and team.",
       serverVersion: "Server version",
       desktopNotes: "Desktop release notes · {{version}}",
     },

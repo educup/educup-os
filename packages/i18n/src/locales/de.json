@@ -2550,9 +2550,9 @@
     "phoneText": "Benachrichtigungen in der Tasche, um von überall zu antworten.",
     "notes": "Versionshinweise",
     "highlights": {
-      "taskProjects": "Wähle aus, in welchen GitHub-Repositories ein gemeinsamer Agent Aufgaben verwalten darf.",
-      "taskActions": "Erlaube pro Projekt einzelne Aktionen wie das Zuweisen oder Schließen von Aufgaben.",
-      "incidents": "Bitte T3 Code im Thread der Warnung, den Vorfall zu prüfen oder als gelöst zu markieren.",
+      "caseSearch": "Finde ältere Intercom-Fälle nach Datum, Kanal oder Stichwort.",
+      "caseWriting": "Formatiere einen Entwurf oder nutze den Text einer Nachricht in einer neuen E-Mail. Prüfe sie vor dem Senden.",
+      "caseActivity": "Sieh dir die Supportaktivität nach Kanal, Bewertung und Team an.",
       "serverVersion": "Serverversion",
       "desktopNotes": "Versionshinweise für die Desktop-App · {{version}}"
     },

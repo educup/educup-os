@@ -2546,9 +2546,9 @@
     "phoneText": "Bildirimler cebinizde, her yerden yanıt vermek için.",
     "notes": "Sürüm notları",
     "highlights": {
-      "taskProjects": "Paylaşılan bir ajanın hangi GitHub depolarında görevleri yönetebileceğini seçin.",
-      "taskActions": "Her proje için görev atama veya kapatma gibi belirli işlemlere izin verin.",
-      "incidents": "Uyarı dizisinde T3 Code’dan olayı incelemesini veya çözüldü olarak işaretlemesini isteyin.",
+      "caseSearch": "Önceki Intercom taleplerini tarihe, kanala veya anahtar kelimelere göre bulun.",
+      "caseWriting": "Taslağı biçimlendirin veya bir mesajın metnini yeni bir e-postada kullanın. Göndermeden önce gözden geçirin.",
+      "caseActivity": "Destek etkinliğini kanala, puana ve ekibe göre inceleyin.",
       "serverVersion": "Sunucu sürümü",
       "desktopNotes": "Masaüstü sürüm notları · {{version}}"
     },

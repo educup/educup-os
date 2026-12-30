@@ -2717,9 +2717,9 @@
     "scan": "Escanea para abrir la guía en tu teléfono",
     "notes": "Notas de la versión",
     "highlights": {
-      "taskProjects": "Elige en qué repositorios de GitHub puede gestionar tareas un agente compartido.",
-      "taskActions": "Autoriza acciones por proyecto, como asignar o cerrar tareas.",
-      "incidents": "En el hilo de la alerta, pide a T3 Code que revise el incidente o lo marque como resuelto.",
+      "caseSearch": "Busca casos anteriores de Intercom por fecha, canal o palabras clave.",
+      "caseWriting": "Da formato a un borrador o usa el texto de un mensaje en un correo nuevo. Revísalo antes de enviarlo.",
+      "caseActivity": "Consulta la actividad de Soporte por canal, valoración y equipo.",
       "serverVersion": "Versión del servidor",
       "desktopNotes": "Notas de escritorio · {{version}}"
     }

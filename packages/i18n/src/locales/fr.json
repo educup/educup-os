@@ -2633,9 +2633,9 @@
     "phoneText": "Les notifications dans la poche, pour répondre de partout.",
     "notes": "Notes de version",
     "highlights": {
-      "taskProjects": "Choisissez les dépôts GitHub où un agent partagé peut gérer les tâches.",
-      "taskActions": "Autorisez certaines actions par projet, comme attribuer ou clôturer des tâches.",
-      "incidents": "Dans le fil de l’alerte, demandez à T3 Code d’examiner l’incident ou de le marquer comme résolu.",
+      "caseSearch": "Retrouvez les anciens dossiers Intercom par date, canal ou mot-clé.",
+      "caseWriting": "Mettez en forme un brouillon ou reprenez le texte d’un message dans un nouvel e-mail. Relisez-le avant l’envoi.",
+      "caseActivity": "Consultez l’activité du support par canal, note et équipe.",
       "serverVersion": "Version du serveur",
       "desktopNotes": "Notes de version de l’application de bureau · {{version}}"
     },

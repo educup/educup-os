@@ -2462,9 +2462,9 @@
     "phoneText": "Notifikasi di saku, untuk membalas dari mana saja.",
     "notes": "Catatan rilis",
     "highlights": {
-      "taskProjects": "Pilih repositori GitHub tempat agen bersama dapat mengelola tugas.",
-      "taskActions": "Izinkan tindakan tertentu di setiap proyek, seperti menugaskan atau menutup tugas.",
-      "incidents": "Di utas peringatan, minta T3 Code memeriksa insiden atau menandainya sebagai selesai.",
+      "caseSearch": "Cari kasus lama di Intercom berdasarkan tanggal, kanal, atau kata kunci.",
+      "caseWriting": "Format draf atau gunakan teks dari satu pesan di email baru. Tinjau sebelum mengirim.",
+      "caseActivity": "Lihat aktivitas dukungan berdasarkan kanal, penilaian, dan tim.",
       "serverVersion": "Versi server",
       "desktopNotes": "Catatan rilis aplikasi desktop · {{version}}"
     },

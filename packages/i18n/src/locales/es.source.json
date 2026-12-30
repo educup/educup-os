@@ -69494,14 +69494,14 @@
   "appsDownload.notes": {
     "value": "Release notes"
   },
-  "appsDownload.highlights.taskProjects": {
-    "value": "Choose where a shared agent can manage tasks on GitHub."
+  "appsDownload.highlights.caseSearch": {
+    "value": "Find older Intercom cases by date, channel or keywords."
   },
-  "appsDownload.highlights.taskActions": {
-    "value": "Allow specific actions, such as assigning or closing tasks, for each project."
+  "appsDownload.highlights.caseWriting": {
+    "value": "Format a draft or reuse one message in a new email. Review it before sending."
   },
-  "appsDownload.highlights.incidents": {
-    "value": "Ask T3 Code in the alert thread to review an incident or mark it as resolved."
+  "appsDownload.highlights.caseActivity": {
+    "value": "See support activity by channel, rating and team."
   },
   "appsDownload.highlights.serverVersion": {
     "value": "Server version"
