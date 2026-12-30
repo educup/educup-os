@@ -337,10 +337,10 @@ export const ProfileNotes: StoryObj = screen(selected, {
   async play({ canvasElement, globals }) {
     const page = within(canvasElement);
     const l = supportText(resolveLocale(globals.locale ?? "en"));
-    await page.findByText("I have your message. A member of our team will be with you shortly.");
+    await page.findByText("Hi! I passed my final exam this morning. Where can I find my certificate?");
     if (!canvasElement.querySelector(".sd-side")?.getClientRects().length)
       await userEvent.click(await page.findByRole("button", { name: l("details") }));
-    await userEvent.click(await page.findByRole("button", { name: l("profileTimeline") }));
+    await userEvent.click(await page.findByText(l("profileTimeline")));
     await page.findByText("Call in the afternoon");
   },
 });

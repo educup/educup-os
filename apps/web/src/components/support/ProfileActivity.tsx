@@ -1,6 +1,6 @@
 import { type ProfileProps, useProfileActivity } from "@agenteschat/client/lib/support-profile";
 import type { Contact } from "@agenteschat/client/lib/support-types";
-import { Button, Icon } from "@agenteschat/ui";
+import { Button, Disclosure } from "@agenteschat/ui";
 import { Alert, Choice, Stack, useAction, useLabels } from "./common";
 
 export function ProfileActivity(props: ProfileProps & { data: Contact }) {
@@ -11,17 +11,7 @@ export function ProfileActivity(props: ProfileProps & { data: Contact }) {
   const { remove, source } = view;
   const title = view.choices.length > 1 ? l("profileTimeline") : source.label;
   return (
-    <section className="sd-stack" aria-label={title}>
-      <Button
-        className="sd-tool-row"
-        size="sm"
-        variant="bare"
-        aria-expanded={view.open}
-        onClick={() => view.toggle(!view.open)}
-      >
-        <strong>{title}</strong>
-        <Icon name={view.open ? "chevronDown" : "chevronRight"} size={14} />
-      </Button>
+    <Disclosure summary={title} open={view.open} onOpenChange={view.toggle}>
       {view.open && (
         <Stack>
           {view.choices.length > 1 && (
@@ -82,6 +72,6 @@ export function ProfileActivity(props: ProfileProps & { data: Contact }) {
           </div>
         </Stack>
       )}
-    </section>
+    </Disclosure>
   );
 }

@@ -1038,7 +1038,7 @@ test("linked notes load on request, page independently and review deletion witho
   const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
   await showIn(app.services, "en");
   const s = screen();
-  const notes = await s.findByRole("button", { name: "Contact notes" });
+  const notes = await s.findByText("Contact notes");
   expect(fake.calls.some((v) => v.path === "profile-activity")).toBe(false);
   await click(notes);
   expect(await s.findByText("Call in the afternoon")).toBeTruthy();
