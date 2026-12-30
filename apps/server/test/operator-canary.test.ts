@@ -913,9 +913,28 @@ beforeAll(async () => {
     workingUntil: soon,
   });
   const person = { createdByType: "person", createdById: ownerId } as const;
+  // Task visibility also looks up the project's audience. Neither the remote project nor its configuration is operator data.
+  const projectId = crypto.randomUUID();
+  await db.insert(schema.issueProjects).values({ orgId, id: projectId, name: "tripwire project" });
+  await db.insert(schema.projectIntegrations).values({
+    orgId,
+    projectId,
+    connectionId: "tripwire-connection",
+    provider: "github-team",
+    remoteProject: "tripwire-project",
+    mode: "read",
+    settings: { audience: { userIds: [ownerId], roleIds: [] }, name: "tripwire repository" },
+  });
   const [task] = await db
     .insert(schema.issues)
-    .values({ ...person, orgId, number: 7, title: "tripwire task title", description: "tripwire task description" })
+    .values({
+      ...person,
+      orgId,
+      projectId,
+      number: 7,
+      title: "tripwire task title",
+      description: "tripwire task description",
+    })
     .returning({ id: schema.issues.id });
   const [file] = await db
     .insert(schema.artifacts)

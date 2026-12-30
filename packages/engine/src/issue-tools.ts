@@ -184,9 +184,10 @@ const sprintLine = (s: NonNullable<IssueView["sprint"]>) => `sprint ${s.name} ($
 /** Local success isn't a receipt from GitHub. Never encourage a second publication on an uncertain result. */
 function syncNote(status?: GithubSync) {
   if (!status) return "";
-  if (status.state === "active") return " [GitHub: synced]";
-  if (status.state === "pending") return " [Saved in Tasks. GitHub sync pending. Do not create it again.]";
-  return ` [Saved in Tasks. GitHub sync: ${status.state}. Check the task before retrying. Do not publish separately.]`;
+  const { state: sync } = status;
+  if (sync === "active") return " [GitHub: synced]";
+  if (sync === "pending") return " [Saved in Tasks. GitHub sync pending. Do not create it again.]";
+  return ` [Saved in Tasks. GitHub sync: ${sync}. Check the task before retrying. Do not publish separately.]`;
 }
 
 /** Only for a task already visible to the caller. */
@@ -813,7 +814,7 @@ export function createIssueToolSource(
     {
       name: "create_issue",
       description:
-        "Create a task in this workspace. For a shared project connected to GitHub, use project and optionally github_repository. Only act for an authorized requester. Specify a sprint to plan it. Check the reported sync state and never duplicate the task on GitHub.",
+        "Create a task on this workspace's board: task, tarefa or backlog mean this board, never GitHub or another tool unless the person names it (criar tarefa no backlog). It takes a title, description and acceptance criteria (a checklist), and optionally priority, labels, project, sprint, assignees and a due date. For a shared project connected to GitHub, use project and optionally github_repository for an authorized requester. Check sync and never duplicate the task on GitHub.",
       scope: "issues:write",
       inputSchema: {
         type: "object",
