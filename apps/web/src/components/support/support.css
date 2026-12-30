@@ -1465,8 +1465,6 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 .sd-time-entry {
   display: grid;
   gap: var(--space-1);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
 }
 .sd-archive-title {
   display: grid;

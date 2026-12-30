@@ -30,9 +30,9 @@ function Parts({ parts }: { parts: Part[] }) {
     </>
   );
 }
-export function Older({ queue, close }: { queue: Queue; close: () => void }) {
+export function Older({ queue, now, close }: { queue: Queue; now: number; close: () => void }) {
   const { l, time, message, show } = useLabels();
-  const h = useArchive(queue, l);
+  const h = useArchive(queue, l, now);
   const selector = (opt: (typeof h.choices)[number]) => (
     <Choice key={opt.title} label={opt.title} value={opt.value} change={opt.change} items={opt.items} />
   );

@@ -688,7 +688,7 @@ export function Cases({
             {l("olderHistory")} · {q.account.historyDays}+
           </Button>
         )}
-        {older && canLookBack(q) && <Older queue={q} close={() => look(false)} />}
+        {older && canLookBack(q) && <Older queue={q} now={now} close={() => look(false)} />}
         <div className="sd-sort">
           {f.view !== "tickets" && (
             <QueueMenu<Filters["state"]>

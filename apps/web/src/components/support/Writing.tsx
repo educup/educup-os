@@ -21,15 +21,15 @@ export function FormatToggle({ w, disabled }: { w: Writer; disabled?: boolean })
       type="button"
       size="sm"
       variant={w.open ? "well" : "ghost"}
+      icon="textTool"
+      iconOnly
       aria-label={l("formatBar")}
       aria-expanded={w.open}
       title={l("formatBar")}
       disabled={disabled}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => w.toggle(!w.open)}
-    >
-      Aa
-    </Button>
+    />
   );
 }
 export function Formatting({ w, value }: { w: Writer; value: Written }) {

@@ -81,7 +81,7 @@ export function dateShortcuts(now: number, days?: number) {
     { key: "beforeImport" as const, from: "", until: iso(cut.getFullYear(), cut.getMonth(), cut.getDate() - 1) },
   ];
 }
-export function useArchive(queue: Queue, l: TextFor) {
+export function useArchive(queue: Queue, l: TextFor, now: number) {
   const account = queue.account;
   const tickets = !!account.includeTickets && !!account.policy?.grants.includes("tickets");
   const [selected, setKind] = useState(
@@ -159,7 +159,7 @@ export function useArchive(queue: Queue, l: TextFor) {
         ],
       }
     : undefined;
-  const periods = dateShortcuts(Date.now(), account.historyDays);
+  const periods = dateShortcuts(now, account.historyDays);
   const period = periods.find((p) => p.from === values.from && p.until === values.until);
   const dates = {
     title: l("dateShortcut"),

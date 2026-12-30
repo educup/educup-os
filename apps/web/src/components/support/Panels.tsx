@@ -12,7 +12,7 @@ import {
 } from "@agenteschat/client/lib/support-panels";
 import { panelTitle } from "@agenteschat/client/lib/support-presentation";
 import type { Frame, Placement } from "@agenteschat/client/lib/support-types";
-import { Button, Disclosure } from "@agenteschat/ui";
+import { Button, CloseButton, Disclosure } from "@agenteschat/ui";
 import { lazy, Suspense, useId, useMemo } from "react";
 import { LoadingLine } from "@/components/Loading";
 import { inDesktopApp } from "@/lib/desktop";
@@ -171,15 +171,7 @@ function OtherData({ extra: x }: { extra: PanelLookups }) {
         <div className="sd-card">
           <Bar>
             <strong>{panelTitle(l, x.current.label || show(x.current.name))}</strong>
-            <Button
-              size="sm"
-              icon="close"
-              variant="ghost"
-              aria-label={l("panelDismiss")}
-              title={l("panelDismiss")}
-              iconOnly
-              onClick={() => x.lookup()}
-            />
+            <CloseButton label={l("panelDismiss")} onClick={() => x.lookup()} />
           </Bar>
           {x.issue ? (
             <>

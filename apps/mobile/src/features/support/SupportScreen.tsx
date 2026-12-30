@@ -388,7 +388,7 @@ function Inbox({
           ) : sheet === "dashboard" && showReports ? (
             <Dashboard queue={q} />
           ) : sheet === "olderHistory" && canLookBack(q) ? (
-            <Older key={q.filters.view} queue={q} />
+            <Older key={q.filters.view} queue={q} now={now} />
           ) : null}
         </Sheet>
         {filter ? (
