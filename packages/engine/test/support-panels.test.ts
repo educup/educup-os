@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { eq, schema } from "@agenteschat/db";
-import { createRole, setMemberRoles } from "../src";
+import { createAgent, createRole, setMemberRoles } from "../src";
+import { reachesAgent } from "../src/audience";
 import { CALLER_META_KEY, type McpConnect, type McpTool } from "../src/connectors/mcp";
 import {
   assist,
@@ -14,6 +15,7 @@ import {
   readPanel,
   reviewPanel,
 } from "../src/support-desk";
+import { authorizeCase } from "../src/support-desk/policy";
 import { supportFixture } from "./support-desk.fixture";
 
 async function installed(ai = false) {
@@ -245,6 +247,37 @@ test("team writing examples reference one authorized public human message in thi
     expect(prompt).not.toContain("Private");
     expect(prompt).not.toContain("Deleted");
     expect(stats.writes).toBe(0);
+  } finally {
+    await close();
+  }
+});
+test("a personal agent cannot receive a case or its writing example even when the operator owns it", async () => {
+  const { f, subject, deps, remote, policy, activate, close } = await installed(true);
+  try {
+    const { orgId, userId } = subject;
+    const agent = await createAgent(
+      f.db,
+      userId,
+      orgId,
+      { name: "Personal", handle: "personal", scope: "personal" },
+      { model: f.agent.model },
+    );
+    expect(await reachesAgent(f.db, orgId, agent.id, userId)).toBe(true);
+    remote.parts.push({
+      id: "511",
+      part_type: "comment",
+      body: "Thank you for letting us know.",
+      author: { type: "admin", id: "assistant-operator" },
+    });
+    Object.assign(policy.settings, { assistantId: agent.id });
+    await activate();
+    expect((await authorizeCase(f.db, subject, "assist")).settings.assistantId).toBe(agent.id);
+    const reads = remote.calls.length;
+    await expect(
+      assist(deps, subject, { task: "draft", language: "en", shareContext: true, example: "511" }),
+    ).rejects.toMatchObject({ message: "Support item unavailable." });
+    expect(remote.calls).toHaveLength(reads);
+    expect(f.provider.calls).toHaveLength(0);
   } finally {
     await close();
   }
