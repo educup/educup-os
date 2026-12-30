@@ -615,6 +615,7 @@ export {
   teamBoardStatus,
   teamDescriptions,
 } from "./team-board-connect";
+export * from "./team-board-policies";
 export { runTeamBoards } from "./team-board-sync";
 export * from "./team-map";
 export * from "./team-proposals";

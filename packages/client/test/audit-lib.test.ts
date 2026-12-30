@@ -57,6 +57,19 @@ describe("Auditoria in words (web and phone)", () => {
     expect(set({})).toBe("audit.change.pattern(audit.change.verb.other,audit.change.area.other)");
   });
 
+  test("delegated work names both actors and distinguishes a pending request from a resolution", () => {
+    for (const [action, details, text] of [
+      ["external_agent.incident_requested", {}, "incidentRequested"],
+      ["external_agent.incident_resolved", {}, "incidentResolved"],
+      ["github.team_board_delegated", { actions: ["create", "sprint"] }, "delegatedCreate"],
+      ["github.team_board_delegated", { actions: ["assign"] }, "delegatedEdit"],
+    ] as const) {
+      const item = row({ action, details });
+      expect(auditSentence(t, item, "en")).toEqual({ name: "Ada", text: `audit.change.${text}` });
+      expect(auditSubLine(t, item)).toContain("audit.behind.person(Bia)");
+    }
+  });
+
   test("a Vault change to many items at once says how many; one item's says none", () => {
     const person = { type: "person" as const, id: "u1", name: "Bia" };
     const said = (action: string, details: Record<string, unknown>) =>

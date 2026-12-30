@@ -2462,9 +2462,9 @@
     "phoneText": "通知随身带，随时随地都能回复。",
     "notes": "更新说明",
     "highlights": {
-      "apps": "预览应用，查看费用，跟踪内部发布进度。",
-      "support": "查看 Intercom 中的变更，并在支持面板中了解团队的工作量。",
-      "navigation": "支持和应用位于收件箱旁。你可以在侧边栏中移动或隐藏它们。",
+      "taskProjects": "选择允许共享智能体管理任务的 GitHub 仓库。",
+      "taskActions": "为各个项目分别授权，例如允许分配或关闭任务。",
+      "incidents": "在告警会话串中，请 T3 Code 查看事件或将其标记为已解决。",
       "serverVersion": "服务器版本",
       "desktopNotes": "桌面版更新说明 · {{version}}"
     },

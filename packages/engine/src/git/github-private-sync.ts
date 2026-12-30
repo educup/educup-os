@@ -6,6 +6,7 @@ import { can, getMembership, requireChangePermission } from "../organizations";
 import { absorb } from "../personal-agents/provenance";
 import { audienceOfAnchors } from "../personal-agents/reach";
 import { personBehindCall, routineCreatorOfCall } from "../requester";
+import { requiresTeamBoardWrite } from "../team-board";
 import type { ToolContext } from "../tools/types";
 import type { GitHubAppAccess } from "./github-call";
 import {
@@ -172,6 +173,7 @@ export async function configurePrivateSync(deps: Dependencies, c: Context, input
   };
   const row: Row = {
     orgId: c.orgId,
+    generation: crypto.randomUUID(),
     projectId: c.projectId,
     provider,
     connectionId: input.installation,
@@ -401,6 +403,12 @@ export async function agentPrivateBoard(
   }
   const active = async () => {
     if (!(await githubCardPreferences(db, orgId, requester)).privateAgentsEnabled) denied();
+    if (change) {
+      // A personal project may show an issue that a shared board also manages. Its
+      // independent write permission does not replace the shared project's policy.
+      const repo = change.kind === "create" ? change.repository : items.find((i) => i.id === change.id)?.repository;
+      if (!repo || (await requiresTeamBoardWrite(db, orgId, "issues.write", {}, [repo]))) denied();
+    }
     if (
       !(
         await db

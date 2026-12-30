@@ -6,6 +6,7 @@ import {
   useIssueProjects,
   useProjectSetup,
   useProjectTitles,
+  useTaskAgents,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import {
@@ -36,11 +37,12 @@ import {
   Stack,
   Textarea,
 } from "@agenteschat/ui";
-import { useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFilterCopy } from "@/components/filters";
 import { useOrg } from "@/components/org-context";
 import { PrivateIssue } from "./PrivateIssue";
+import { TaskAgents, UnsavedNote } from "./TaskAgents";
 import "@/components/roles/roles.css";
 
 /** The first color no project wears yet, so a new one stands apart without a choice. */
@@ -73,6 +75,8 @@ export function ProjectDialog({
   };
   const action = useIssueProjectAction(org.id);
   const projects = useIssueProjects(org.id).data?.projects ?? [];
+  // Agent permissions chosen and not saved: they have a Save of their own, so this dialog's doesn't close over them.
+  const [unsaved, setUnsaved] = useState(false);
   const [name, setName] = useState(project?.name ?? "");
   const [picked, setPicked] = useState<string | null>(project?.color ?? null);
   if (savedProject)
@@ -93,6 +97,7 @@ export function ProjectDialog({
               initial={setup.initial}
               intro={t("githubApp.setup.configure")}
               expanded
+              onUnsaved={setUnsaved}
             />
           ) : (
             <p role="status" className="project-flow__note">
@@ -109,7 +114,7 @@ export function ProjectDialog({
           {["failed", "private"].includes(setup.stage) && (
             <Button onClick={() => void setup.begin(savedProject)}>{t("common.retry")}</Button>
           )}
-          <Button onClick={finish} disabled={setup.stage === "saving"}>
+          <Button onClick={finish} disabled={setup.stage === "saving" || unsaved}>
             {t("githubApp.setup.finish")}
           </Button>
         </DialogFooter>
@@ -118,7 +123,7 @@ export function ProjectDialog({
   const color = picked ?? freeColor(projects);
   const save = () => {
     const value = name.trim();
-    if (!value || action.isPending || !setup.allowed) return;
+    if (!value || action.isPending || !setup.allowed || unsaved) return;
     if (project && value === project.name && color === project.color) return onClose();
     action.mutate(
       project ? { type: "update", projectId: project.id, name: value, color } : { type: "create", name: value, color },
@@ -217,7 +222,7 @@ export function ProjectDialog({
               ))}
             </div>
             {project && can(org, "manage_connectors") && (
-              <ProjectTitles key={project.id} orgId={org.id} projectId={project.id} />
+              <ProjectTitles key={project.id} orgId={org.id} projectId={project.id} onUnsaved={setUnsaved} />
             )}
           </DialogBody>
         </Locked>
@@ -228,7 +233,7 @@ export function ProjectDialog({
           <Button
             type="submit"
             variant="primary"
-            disabled={!name.trim() || action.isPending || !setup.allowed}
+            disabled={!name.trim() || action.isPending || !setup.allowed || unsaved}
             loading={action.isPending}
           >
             {project
@@ -388,6 +393,7 @@ export function ProjectTitles({
   initial,
   intro,
   expanded,
+  onUnsaved,
 }: {
   orgId: string;
   projectId: string;
@@ -395,14 +401,29 @@ export function ProjectTitles({
   /** The line that leads the step after "Save and connect", until the project is connected. */
   intro?: string;
   expanded?: boolean;
+  /** Agent permissions chosen here and not saved yet. */
+  onUnsaved?: (unsaved: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(!!expanded);
-  if (expanded) return <ProjectSync orgId={orgId} projectId={projectId} initial={initial} intro={intro} />;
+  // Folded over agent permissions not saved yet, it stays there with them, and says so.
+  const [held, setHeld] = useState(false);
+  const hold = useCallback(
+    (unsaved: boolean) => {
+      setHeld(unsaved);
+      onUnsaved?.(unsaved);
+    },
+    [onUnsaved],
+  );
+  if (expanded)
+    return <ProjectSync orgId={orgId} projectId={projectId} initial={initial} intro={intro} onUnsaved={onUnsaved} />;
   return (
-    <Disclosure open={open} onOpenChange={setOpen} summary={t("githubApp.syncTitles.heading")}>
-      {open && <ProjectSync orgId={orgId} projectId={projectId} initial={initial} />}
-    </Disclosure>
+    <>
+      <Disclosure open={open} onOpenChange={setOpen} summary={t("githubApp.syncTitles.heading")}>
+        {(open || held) && <ProjectSync orgId={orgId} projectId={projectId} initial={initial} onUnsaved={hold} />}
+      </Disclosure>
+      {!open && held && <UnsavedNote />}
+    </>
   );
 }
 
@@ -529,14 +550,22 @@ function ProjectSync({
   projectId,
   initial,
   intro,
+  onUnsaved,
 }: {
   orgId: string;
   projectId: string;
   initial?: ProjectStart;
   intro?: string;
+  onUnsaved?: (unsaved: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"), initial);
+  const agents = useTaskAgents(orgId, projectId, sync.teamState);
+  const unsaved = !!agents?.unsaved;
+  useEffect(() => {
+    onUnsaved?.(unsaved);
+    return () => onUnsaved?.(false);
+  }, [onUnsaved, unsaved]);
   const a = sync.privateActions;
   const prefix = useId();
   const steps = (section: SyncGroup["section"]) =>
@@ -581,6 +610,7 @@ function ProjectSync({
         )}
       </Stack>
       {steps("manage")}
+      {agents && <TaskAgents orgId={orgId} editor={agents} />}
       {repos > 0 && (
         <Stack gap={4}>
           {filter(repos)}

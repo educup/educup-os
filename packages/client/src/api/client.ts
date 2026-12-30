@@ -28,6 +28,7 @@ import type {
   ViewSignInStatus,
   ViewTask,
 } from "../lib/surface-view";
+import type { AgentTaskDelegation, TaskAgentInput, TaskAgents } from "../lib/task-delegation";
 import type { TeamWeekAct } from "../lib/team-week";
 import type { UnreadThreads } from "../lib/unread";
 import type { Wallpaper } from "../lib/wallpaper";
@@ -1135,6 +1136,10 @@ export interface ApiClient {
     planUsage(orgId: string, agentId: string): Promise<AgentPlanUsage>;
     /** Its last seven days against its usual week (its owner or an admin). */
     performance(orgId: string, agentId: string): Promise<AgentPerformance>;
+    /** Whether it may manage tasks in connected GitHub projects (ADR 0325): administrators who manage agents. */
+    taskDelegation?(orgId: string, agentId: string): Promise<AgentTaskDelegation>;
+    /** 409: `revision` is no longer the saved one. */
+    setTaskDelegation?(orgId: string, agentId: string, input: AgentTaskDelegation): Promise<AgentTaskDelegation>;
     /** The agents as a team: grouped by person, with who consulted whom in the last day. */
     team(orgId: string): Promise<Team>;
     /**
@@ -2334,6 +2339,10 @@ export interface ApiClient {
       projectId: string,
       input: import("./team-board-types").TeamBoardCommand,
     ): Promise<import("./team-board-types").TeamBoardAnswer>;
+    /** What a project shared as tasks lets each shared agent do, and its private repositories. */
+    taskAgents?(orgId: string, projectId: string): Promise<TaskAgents>;
+    /** One agent's permissions, replaced whole: both lists empty takes them away. 409: `revision` is an old one. */
+    setTaskAgent?(orgId: string, projectId: string, input: TaskAgentInput): Promise<TaskAgents>;
     privateBoard?(
       orgId: string,
       projectId: string,

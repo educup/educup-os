@@ -13929,6 +13929,8 @@ export function useProjectTitles(
     configured: !!status && !ended,
     /** Set up already, public or private: the flow's lead-in no longer applies. */
     connected: (!!status && !ended) || !!connection || !!team.status,
+    /** Shared as the team's tasks (ADR 0325): the kind whose tasks agents can be given permissions on. */
+    teamState: team.status?.state ?? null,
     titles,
     result,
     mode,

@@ -2,7 +2,7 @@ import type { Message } from "@agenteschat/client";
 import { ISSUES_VIEW_DEFAULT } from "@agenteschat/client/lib/issues-view";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
-import { ATLAS_ID, NOW, ORG_ID, screen } from "../app";
+import { ADA_ID, ATLAS_ID, NOW, ORG_ID, screen, storyI18n } from "../app";
 import { onPage } from "../plays";
 
 const meta = {
@@ -21,6 +21,7 @@ const meta = {
         "pages/IssueSprints.tsx",
         "pages/IssueViewTabs.tsx",
         "pages/ProjectGitHub.tsx",
+        "pages/TaskAgents.tsx",
         "pages/TaskColors.tsx",
         "components/ViewOptions.tsx",
       ],
@@ -361,6 +362,22 @@ export const TaskDetailsDialog: StoryObj = screen(`${path}?open=131`, {
   },
 });
 
+function syncState(state: "pending" | "error"): StoryObj {
+  return screen(`${path}/128`, {
+    prepare(api) {
+      const get = api.issues.get;
+      api.issues.get = async (...args) => ({
+        ...(await get(...args)),
+        project: { id: "shared", name: "Storefront", color: "teal", archived: false },
+        githubSync: { draft: false, state, lastSuccess: null },
+      });
+    },
+  });
+}
+
+export const GitHubPending = syncState("pending");
+export const GitHubFailed = syncState("error");
+
 /** A task's conversation on a project shared from GitHub: a comment written there, one sent from here, the switch on. */
 export const CommentsOnGitHub: StoryObj = {
   ...screen(`/org/${ORG_ID}/issues/131`, {
@@ -581,4 +598,82 @@ export const ConnectGitHubProject: StoryObj = screen(path, {
     await userEvent.click(await step.findByRole("button", { name: "Count matching issues" }));
     await expect(await step.findByText("How to sync")).toBeVisible();
   },
+});
+
+/** A project shared from GitHub as tasks, its settings open on what its agents may do. */
+const agentPermissions = (
+  agent: string,
+  then: (dialog: ReturnType<typeof within>, t: ReturnType<typeof storyI18n>["t"]) => Promise<void>,
+): StoryObj =>
+  screen(path, {
+    prepare: async (api) => {
+      const project = await api.issues.createProject(ORG_ID, { name: "Storefront", color: "teal" });
+      api.issues.projects = async () => ({ projects: [{ ...project, open: 5 }], unfiled: 0 });
+      const repositories = [
+        { id: "web", name: "acme/storefront", private: true },
+        { id: "jobs", name: "acme/a-repository-with-a-very-long-name-for-background-jobs", private: true },
+      ];
+      api.issues.teamBoard = async () => ({
+        status: {
+          state: "active",
+          number: 4,
+          failures: 0,
+          lastSuccess: NOW.toISOString(),
+          syncing: false,
+          repositories,
+          defaultRepository: "web",
+          audience: { roleIds: [], userIds: [] },
+          tasks: 27,
+        },
+      });
+      api.issues.taskAgents = async () => ({
+        agents: [
+          { agentId: ADA_ID, name: "Ada", enabled: true, revision: "1", repositoryIds: ["web"], actions: ["create"] },
+          { agentId: ATLAS_ID, name: "Atlas", enabled: false, revision: "1", repositoryIds: [], actions: [] },
+        ],
+        repositories,
+      });
+      api.issues.setTaskAgent = api.issues.taskAgents;
+    },
+    play: async (context) => {
+      const { t } = storyI18n(context);
+      const wait = { timeout: 5000 };
+      const [chip] = await page().findAllByRole(
+        "button",
+        { name: (label) => label.startsWith(t("issues.projects.label")) },
+        wait,
+      );
+      await userEvent.click(chip as HTMLElement);
+      await userEvent.click(await page().findByRole("option", { name: /^Storefront/ }, wait));
+      await userEvent.click(
+        await page().findByRole(
+          "button",
+          { name: (label) => label.startsWith(`GitHub · ${t("githubApp.state_active")}`) },
+          wait,
+        ),
+      );
+      await userEvent.click(await page().findByRole("button", { name: t("githubApp.setup.settings") }, wait));
+      const dialog = within(await page().findByRole("dialog", { name: "Storefront" }, wait));
+      await userEvent.click(await dialog.findByText(t("githubApp.taskAgents.heading"), {}, wait));
+      await userEvent.click(
+        await dialog.findByRole(
+          "combobox",
+          { name: (label) => label.startsWith(t("githubApp.taskAgents.agent")) },
+          wait,
+        ),
+      );
+      await userEvent.click(await page().findByRole("option", { name: new RegExp(`^${agent}`) }, wait));
+      await then(dialog, t);
+    },
+  });
+
+/** A choice not saved yet: another agent waits, and Save is on. */
+export const AgentPermissions: StoryObj = agentPermissions("Ada", async (dialog, t) => {
+  await userEvent.click(await dialog.findByRole("checkbox", { name: t("githubApp.taskAgents.action_close") }));
+  await expect(await dialog.findByRole("button", { name: t("githubApp.taskAgents.save") })).toBeEnabled();
+});
+
+/** Its own switch is off: where to turn it on. */
+export const AgentPermissionsOff: StoryObj = agentPermissions("Atlas", async (dialog, t) => {
+  await expect(await dialog.findByRole("link", { name: t("githubApp.taskAgents.openAgent") })).toBeVisible();
 });

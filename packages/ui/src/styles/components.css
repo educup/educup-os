@@ -16519,7 +16519,9 @@ html .ac-setrow--open:focus-visible:not([data-pointed]) {
 .ac-setrow--mark > .ac-setrow__text > .ac-setrow__line {
   display: contents;
 }
-.ac-setrow--mark > .ac-setrow__text:has(> .ac-setrow__line > .ac-setrow__status) > .ac-setrow__title {
+.ac-setrow--mark
+  > .ac-setrow__text:has(> .ac-setrow__line > .ac-setrow__status)
+  > :is(.ac-setrow__title, .ac-hintline) {
   grid-row: 1;
 }
 .ac-setrow--mark > .ac-setrow__text > .ac-setrow__line > .ac-setrow__status {
@@ -16533,6 +16535,11 @@ html .ac-setrow--open:focus-visible:not([data-pointed]) {
 .ac-setrow--mark > .ac-setrow__end > .ac-setrow__chevron {
   grid-area: 1 / -2 / span 2;
 }
+/* Keep controls centred beside both lines, including while a switch loads or becomes a retry button. */
+.ac-setrow--mark > .ac-setrow__end:not(:has(> .ac-setrow__chevron)):not(:empty) {
+  display: inline-flex;
+  grid-area: 1 / -2 / span 2;
+}
 /* No room for a value beside the names: it starts the quiet line, so every name keeps the row's width. What follows
    it goes whole to a line of its own when both don't fit on one, in any language. Each part has its "·" before it,
    and the line cuts the one it starts with. */
@@ -16540,7 +16547,7 @@ html .ac-setrow--open:focus-visible:not([data-pointed]) {
   .ac-setrow.ac-setrow--mark {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
-  .ac-setrow--mark > .ac-setrow__text:has(> .ac-setrow__line) > .ac-setrow__title {
+  .ac-setrow--mark > .ac-setrow__text:has(> .ac-setrow__line) > :is(.ac-setrow__title, .ac-hintline) {
     grid-row: 1;
   }
   .ac-setrow--mark > .ac-setrow__text > .ac-setrow__line {

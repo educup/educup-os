@@ -120,12 +120,14 @@ function syncRows(orgId: string, ids?: string[]) {
       when c.state <> 'active' then c.state
       when l.provider='github-team' and l.base->'descriptionConflict' ? 'choice' then 'pending'
       when e.conflict or (l.provider='github-team' and l.base ? 'descriptionConflict') then 'conflict'
-      when c.failures > 0 or e.failed then 'error'
-      when e.pending then 'pending'
+      when c.failures > 0 or e.failed or d.checkpoint='failed' then 'error'
+      when e.pending or d.checkpoint='pending' then 'pending'
       else 'active' end as state
  from ${schema.taskExternalLinks} l
  join ${schema.issues} i on i.id=l.task_id and i.org_id=l.org_id
  left join ${schema.projectIntegrations} c on c.org_id=l.org_id and c.provider=l.provider and c.connection_id=l.connection_id and c.project_id=i.project_id
+ left join ${schema.projectSyncEvents} d on d.org_id=l.org_id and d.provider='github-team' and d.provider=l.provider
+   and d.connection_id=l.connection_id and d.delivery='delegate:'||i.id::text
  left join (
  select provider,connection_id,resource_id,bool_or(checkpoint='conflict') as conflict, bool_or(checkpoint='failed') as failed, bool_or(checkpoint in ('queued','pending','sending','creating','attach')) as pending
  from ${schema.projectSyncEvents} where org_id=${orgId}::uuid and provider in ('github','github-team') and checkpoint in ('queued','pending','sending','creating','attach','conflict','failed')
@@ -133,11 +135,15 @@ function syncRows(orgId: string, ids?: string[]) {
  ) e on e.provider=l.provider and e.connection_id=l.connection_id and e.resource_id=l.resource_id
  where l.org_id=${orgId}::uuid and l.provider in ('github','github-team') ${named}
  union all
- select i.id, false, c.last_success, case when c.state <> 'active' then c.state when r.checkpoint='failed' then 'error' else 'pending' end
+ select i.id, false, c.last_success, case when c.state <> 'active' then c.state
+   when r.checkpoint='failed' or d.checkpoint='failed' or c.failures>0 then 'error' else 'pending' end
  from ${schema.projectSyncEvents} r
  join ${schema.issues} i on i.id::text=r.resource_id and i.org_id=r.org_id
  join ${schema.projectIntegrations} c on c.org_id=r.org_id and c.provider=r.provider and c.connection_id=r.connection_id and c.project_id=i.project_id
+ left join ${schema.projectSyncEvents} d on d.org_id=r.org_id and d.provider=r.provider and d.connection_id=r.connection_id
+   and d.delivery='delegate:'||i.id::text
  where r.org_id=${orgId}::uuid and r.provider='github-team' and r.checkpoint in ('queued','creating','failed')
+ and r.delivery='publish:'||i.id::text
  and not exists (select from ${schema.taskExternalLinks} l where l.org_id=r.org_id and l.task_id=i.id) ${named}`;
 }
 

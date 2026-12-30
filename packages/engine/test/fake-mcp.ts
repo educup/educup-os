@@ -105,6 +105,12 @@ export function fakeGithubMcp(
         },
         list_issue_types: { owner: z.string() },
         projects_list: { owner: z.string() },
+        projects_write: {
+          owner: z.string(),
+          project_number: z.number().optional(),
+          project_id: z.string().optional(),
+          method: z.string(),
+        },
         label_write: { ...repo, method: z.string(), name: z.string() },
         discussion_comment_write: {
           ...repo,

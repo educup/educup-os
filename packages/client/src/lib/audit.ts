@@ -99,6 +99,18 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   if (row.action === OPERATOR_DISCLOSED) return t("audit.operatorReview.sentence", { who: operatorWho(t, row) });
   if (row.action === "organization.accent_changed") return t("audit.change.accentChanged");
   if (row.action === "organization.personal_agents_changed") return t("audit.change.personalAgentsChanged");
+  if (row.action === "external_agent.incident_requested") return t("audit.change.incidentRequested");
+  if (row.action === "external_agent.incident_resolved") return t("audit.change.incidentResolved");
+  if (row.action === "agent.task_delegation")
+    return t(row.details.enabled === true ? "audit.change.taskAgentEnabled" : "audit.change.taskAgentDisabled");
+  if (row.action === "github.team_board_agent") return t("audit.change.projectAgentGranted");
+  if (row.action === "github.team_board_agent_revoked") return t("audit.change.projectAgentRevoked");
+  if (row.action === "github.team_board_delegated")
+    return t(
+      Array.isArray(row.details.actions) && row.details.actions.includes("create")
+        ? "audit.change.delegatedCreate"
+        : "audit.change.delegatedEdit",
+    );
   // "Reset quota" (ADR 0281 and 0251 addenda of 2026-12-14): whose rate limits started again from zero.
   if (row.action === "external_agent.quota_reset") return t("audit.change.quotaResetAgent");
   if (row.action === "integration_app.quota_reset") return t("audit.change.quotaResetApp");
@@ -362,7 +374,11 @@ export const auditRoutine = (row: AuditRow) => auditStr((row.details.routine as 
 /** Who is behind a call: "pedido por Ana", "rotina Resumo", "por conta própria". */
 export function auditBehind(t: TFunction, row: AuditRow) {
   const behind = auditStr(row.details.behind);
-  if (behind === "person" && row.onBehalfOf) {
+  const delegated =
+    row.action === "github.team_board_delegated" ||
+    row.action === "external_agent.incident_requested" ||
+    row.action === "external_agent.incident_resolved";
+  if ((behind === "person" || delegated) && row.onBehalfOf) {
     return t("audit.behind.person", { name: row.onBehalfOf.name ?? t("audit.removed") });
   }
   if (behind === "routine") {

@@ -122,6 +122,7 @@ import { supportChatRoutes } from "./routes/app/support-chat";
 import { supportCallback, supportDeskRoutes, supportEvents } from "./routes/app/support-desk";
 import { supportInboxRoutes } from "./routes/app/support-inbox";
 import { surfaceRoutes } from "./routes/app/surfaces";
+import { teamBoardPolicyRoutes } from "./routes/app/team-board-policies";
 import { teamWeekRoutes } from "./routes/app/team-week";
 import { telemetryRoutes } from "./routes/app/telemetry";
 import { threadRoutes } from "./routes/app/threads";
@@ -393,6 +394,7 @@ export function createApp(options: AppOptions) {
     mount(imageRoutes(deps));
     mount(issueRoutes(deps));
     mount(issueViewRoutes(deps));
+    mount(teamBoardPolicyRoutes(deps));
     mount(threadRoutes(deps));
     mount(missionRoutes(deps));
     // Code sessions (ADR 0215): a request in its own worktree on the agent's computer, with its conversation.

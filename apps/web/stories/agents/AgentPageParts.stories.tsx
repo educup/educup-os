@@ -2,7 +2,7 @@ import type { AiAccounts, ApiClient, GitHubRepositories, Run } from "@agentescha
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { type FakeState, fakeMachinesOf, meWithRole } from "../../test/fake-api";
-import { ADA_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
+import { ADA_ID, ENG_ID, NOW, ORG_ID, screen, storyI18n } from "../app";
 import { dialogOpen, press } from "../plays";
 
 const meta = {
@@ -300,5 +300,19 @@ export const AccountCard: StoryObj = screen(page("?tab=activity"), {
   play: async () => {
     await click("Claude (Walter) account");
     await expect(await dialog("About the Claude (Walter) account")).toBeVisible();
+  },
+});
+
+/** Whether she may manage tasks in connected GitHub projects: off until an administrator turns it on. */
+export const TaskDelegation: StoryObj = screen(page("?tab=access"), {
+  prepare: (api) => {
+    api.agents.taskDelegation = async () => ({ enabled: false, revision: "1" });
+    api.agents.setTaskDelegation = async (_, __, input) => input;
+  },
+  play: async (context) => {
+    const name = storyI18n(context).t("githubApp.taskAgents.switch");
+    const toggle = await body().findByRole("switch", { name }, { timeout: 5000 });
+    toggle.scrollIntoView({ block: "center" });
+    await expect(toggle).not.toBeChecked();
   },
 });

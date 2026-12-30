@@ -1,4 +1,4 @@
-import { type ProjectGroupSection, type ProjectStart, useProjectTitles } from "@agenteschat/client";
+import { type ProjectGroupSection, type ProjectStart, useProjectTitles, useTaskAgents } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { useIsFocused } from "expo-router";
 import { useState } from "react";
@@ -7,6 +7,7 @@ import { Linking, TextInput } from "react-native";
 import { Button, GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { useColors, useMeId, useOrgId } from "../shared/hooks";
 import { PrivateIssue } from "./PrivateIssue";
+import { TaskAgents } from "./TaskAgents";
 export function ProjectTitles({ projectId, initial }: { projectId: string; initial?: ProjectStart }) {
   const orgId = useOrgId();
   const viewer = useMeId();
@@ -36,6 +37,7 @@ const MODE_HINT = {
 function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectId: string; initial?: ProjectStart }) {
   const { t, i18n } = useTranslation();
   const sync = useProjectTitles(orgId, projectId, (key) => t(key as "githubApp.pickTask"), initial);
+  const agents = useTaskAgents(orgId, projectId, sync.teamState);
   const a = sync.privateActions;
   const c = useColors();
   const [mappingOpen, openMapping] = useState(false);
@@ -119,6 +121,7 @@ function ProjectSession({ orgId, projectId, initial }: { orgId: string; projectI
       {steps("source")}
       {sync.loading && <GroupedFooter>{t("common.loading")}</GroupedFooter>}
       {steps("manage")}
+      {agents ? <TaskAgents editor={agents} /> : null}
       {repos > 0 && filter(repos)}
       {steps("repos")}
       {sync.scopeControls && (

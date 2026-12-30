@@ -609,6 +609,7 @@ event-publisher	packages/engine/src/external-agents/approvals.ts#decideExternalA
 event-publisher	packages/engine/src/external-agents/approvals.ts#expireExternalApproval/publish(dynamic):1	personal-safe	guard:transitionApproval	Status changes use normal channel projection of the existing reply.
 event-publisher	packages/engine/src/external-agents/approvals.ts#finishApproval/publish(dynamic):1	personal-safe	guard:transitionApproval	Status changes use normal channel projection of the existing reply.
 event-publisher	packages/engine/src/external-agents/approvals.ts#publish/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	Status changes use normal channel projection of the existing reply.
+event-publisher	packages/engine/src/external-agents/incidents.ts#resolveIncident/publishMessageCreated(dynamic):1	personal-safe	guard:channelActivityForViewers	The incident channel's resolution uses normal viewer projection for the authorized channel.
 event-publisher	packages/engine/src/external-agents/traffic.ts#postAsExternalAgent/publishMessageCreated(dynamic):1	personal-safe	guard:authorizedChannel	Posts require membership. Replies check the exact invocation via replyTargetOf and revalidate invitations under the audience lock.
 event-publisher	packages/engine/src/external-agents/wakes.ts#handOffExternalRun/publishChannelEvent(agent.idle):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
 event-publisher	packages/engine/src/external-agents/wakes.ts#handOffExternalRun/publishChannelEvent(run.finished):1	personal-safe	guard:channelActivityForViewers	channelActivityForViewers checks ownership and projects shared replies; private cards stay on the owner's view
@@ -1478,7 +1479,7 @@ mcp	external-agent.get_attachment_link	personal-safe	guard:externalContextSql	Ru
 mcp	external-agent.finish_approval	personal-safe	guard:finishApproval	Only the claiming agent can record the result.
 mcp	external-agent.get_attachment	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_channel_info	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
-mcp	external-agent.get_identity	not-personal-reachable	source:6cdea4718e87	Returns the credential’s own agent identity, capabilities and last-posted time. T3 verifies its own token or the exact OAuth family selected by the bridge owner. Follow-up capability requires a verified personal binding with write scope.
+mcp	external-agent.get_identity	not-personal-reachable	source:e83497093d4c	Returns the credential’s own agent identity, capabilities and last-posted time. T3 verifies its own token or the exact OAuth family selected by the bridge owner. Follow-up capability requires a verified personal binding with write scope. Incident capabilities report the calling credential’s scopes, not an incident or its audience.
 mcp	external-agent.get_invocation_context	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_message	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_request_access	personal-safe	guard:getRequestAccess	The source must be a readable human message with current membership and permissions.
@@ -1952,6 +1953,7 @@ route	GET /api/app/organizations/{orgId}/agents/{agentId}/scopes	not-personal-re
 route	GET /api/app/organizations/{orgId}/agents/{agentId}/secrets	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
 route	GET /api/app/organizations/{orgId}/agents/{agentId}/skill-suggestions	personal-safe	guard:personalWorkspaceKey	personalWorkspaceKey is called on this path.
 route	GET /api/app/organizations/{orgId}/agents/{agentId}/skills	personal-safe	guard:canTalkTo	canTalkTo is called on this path.
+route	GET /api/app/organizations/{orgId}/agents/{agentId}/task-delegation	not-personal-reachable	source:b1140a155542	Only agent administrators can inspect or change delegation for a workspace agent. Personal agents are excluded.
 route	GET /api/app/organizations/{orgId}/agents/{agentId}/usage	personal-safe	test:plan-accounts,usage-reports	The tested output boundary applies the owner and other-viewer privacy rules.
 route	GET /api/app/organizations/{orgId}/agents/{agentId}/usage-queue	personal-safe	test:protected-queue-quota,queue-chain-reset,usage-queues	The queue reveals only resets from a budget or a plan its viewer can read, including across an account chain.
 route	GET /api/app/organizations/{orgId}/ai-accounts	personal-safe	test:plan-account-views	Executed owner and third-party comparisons protect personal quota readings across computers.
@@ -2075,6 +2077,7 @@ route	GET /api/app/organizations/{orgId}/invitations/all	personal-safe	guard:get
 route	GET /api/app/organizations/{orgId}/invite-links	not-personal-reachable	source:6da5e90dd533	invites serves its own account, integration or system resource under its route permissions
 route	GET /api/app/organizations/{orgId}/issue-columns	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/issue-projects	personal-safe	guard:getMembership	getMembership is called on this path.
+route	GET /api/app/organizations/{orgId}/issue-projects/{projectId}/github-team/agents	not-personal-reachable	source:093d3d17b1d1	Project policy is limited to administrators managing agents and connections. Shared workspace agents only.
 route	GET /api/app/organizations/{orgId}/issue-sprints	personal-safe	guard:getMembership	Members read the projects' sprints. Those of a project shared from GitHub go only to administrators and the people it is shared with.
 route	GET /api/app/organizations/{orgId}/issues	personal-safe	guard:getMembership	getMembership is called on this path.
 route	GET /api/app/organizations/{orgId}/issues/{issueId}	personal-safe	guard:getMembership	getMembership is called on this path.
@@ -2331,8 +2334,10 @@ route	POST /api/external-agents/v1/me/operations/{id}	personal-safe	guard:authen
 route	POST /api/external-agents/v1/me/operations/{id}/{action}	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.
 route	POST /api/external-agents/v1/me/tools/available	personal-safe	guard:authenticate	The credential identifies the external agent and workspace.
 route	POST /api/v1/channels/{channelId}/forum/posts/{externalId}/replies	personal-safe	guard:importForum	Only app-owned roots in granted channels are writable. Returns identifiers only.
+route	PUT /api/app/organizations/{orgId}/agents/{agentId}/task-delegation	not-personal-reachable	source:869aaf081bb2	Only agent administrators can inspect or change delegation for a workspace agent. Personal agents are excluded.
 route	PUT /api/app/organizations/{orgId}/configuration-sources/{id}/agents/{agentId}	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
 route	PUT /api/app/organizations/{orgId}/configuration-sources/{id}/copy	personal-safe	guard:managedConfigurationSource	Checks live membership and private ownership or workspace management for this source.
+route	PUT /api/app/organizations/{orgId}/issue-projects/{projectId}/github-team/agents	not-personal-reachable	source:c03d28074480	Project policy is limited to administrators managing agents and connections. Shared workspace agents only.
 route	PUT /api/app/organizations/{orgId}/issue-projects/{projectId}/sprints	personal-safe	guard:getMembership	Only members who may create tasks, and never a project shared from GitHub.
 route	POST /mcp/apps	personal-safe	guard:authenticate	The token binds one OAuth audience and is checked against current grants and membership. The older development profile permits its original draft token only.
 route	PUT /api/app/organizations/{orgId}/channels/{channelId}/forum/settings	personal-safe	guard:setForumSettings	Only a channel manager can read or replace the rule list. AI targets are workspace agents in this channel.

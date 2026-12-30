@@ -29,8 +29,8 @@ export type ForumScope = { orgId: string; channelId: string };
 type Person = ForumScope & { userId: string };
 const whereSettings = ({ orgId, channelId }: ForumScope) =>
   and(eq(forumSettings.orgId, orgId), eq(forumSettings.channelId, channelId));
-export async function forumAccess(db: Database, { userId, orgId, channelId }: Person, write = false) {
-  const { channel, membership, workspace } = await requireChannelAccess(db, userId, orgId, channelId);
+export async function forumAccess(db: Database, { userId, orgId, channelId }: Person, write = false, fresh = false) {
+  const { channel, membership, workspace } = await requireChannelAccess(db, userId, orgId, channelId, { fresh });
   if (channel.kind !== "channel") throw new NotFoundError();
   if (write) {
     const refusal = closedRefusal(workspace.standing);
@@ -239,63 +239,91 @@ export async function saveForumPost(db: Database, s: ForumScope, id: string, pos
   return messageView(row);
 }
 export const FORUM_RESOLVE_JOB = "forum.resolve_requested";
-export async function patchForumPost(deps: Deps, s: Person, id: string, patch: z.infer<typeof ForumPatchSchema>) {
+/** How many times a person reopened this alert on the board (ADR 0368). */
+export const alertReopenings = (meta: Record<string, unknown>) =>
+  typeof meta.alertReopened === "number" ? meta.alertReopened : 0;
+
+/**
+ * A person's triage of a post, in the caller's transaction: their access, the root's lock, then every rule of the
+ * board. `check` sees the locked root before anything changes; `fresh` reads their rights past the cache.
+ */
+export async function patchForumPostIn(
+  tx: Database,
+  s: Person,
+  id: string,
+  patch: z.infer<typeof ForumPatchSchema>,
+  options: { fresh?: boolean; check?: (root: typeof messages.$inferSelect) => void } = {},
+) {
   const { orgId, channelId, userId } = s;
-  const result = await deps.db.transaction(async (tx) => {
-    const { channel, canCall } = await forumAccess(tx, s, true);
-    // An alerts channel's rows (ADR 0308) are triaged as forum posts: assign, in progress, pin, resolve.
-    if (channel.layout !== "forum" && channel.layout !== "alerts") throw new NotFoundError();
-    const { root, post } = await lockForumPost(tx, s, id);
-    if (patch.assigneeId && !(await isChannelMember(tx, orgId, channelId, patch.assigneeId)))
-      throw new ValidationError("Choose a channel member");
-    if (patch.solutionId) {
-      // A solution id is shared with every channel reader, even if only one person can see a card.
-      const [solution] = await tx
-        .select({ id: messages.id })
-        .from(messages)
-        .where(
-          and(
-            eq(messages.orgId, orgId),
-            eq(messages.channelId, channelId),
-            eq(messages.threadId, id),
-            eq(messages.id, patch.solutionId),
-            isNull(messages.deletedAt),
-            visibleMessageSql(null),
-            sql`not ${heldMessageSql(sql`${messages}`)} and ${messages.meta}->>'confidential' is distinct from 'true'`,
-          ),
-        );
-      if (!solution) throw new ValidationError("Choose a reply to this post");
-    }
-    const before = post.status;
-    Object.assign(post, patch);
-    if (patch.solutionId) post.status = "resolved";
-    if (post.externalId) {
-      if (before === "resolved" && post.status !== "resolved")
-        throw new ValidationError("Only the source can reopen this post");
-      if (post.status === "resolved" && before !== "resolved") {
-        post.status = before;
-        if (!post.resolvePending) {
-          if (!(await isChannelMember(tx, orgId, channelId, userId))) throw new ForbiddenError();
-          const app = appAuthorOf(root.meta);
-          if (!app) throw new NotFoundError();
-          await requireResolutionTarget(tx, s, app.id);
-          post.resolvePending = true;
-          post.requestId = crypto.randomUUID();
-          await enqueue(tx, {
-            orgId,
-            kind: FORUM_RESOLVE_JOB,
-            payload: { requestId: post.requestId, appId: app.id, channelId, postId: id, actorId: userId },
-          });
-        }
+  const { channel, canCall } = await forumAccess(tx, s, true, options.fresh);
+  // An alerts channel's rows (ADR 0308) are triaged as forum posts: assign, in progress, pin, resolve.
+  if (channel.layout !== "forum" && channel.layout !== "alerts") throw new NotFoundError();
+  const { root, post } = await lockForumPost(tx, s, id);
+  options.check?.(root);
+  if (patch.assigneeId && !(await isChannelMember(tx, orgId, channelId, patch.assigneeId)))
+    throw new ValidationError("Choose a channel member");
+  if (patch.solutionId) {
+    // A solution id is shared with every channel reader, even if only one person can see a card.
+    const [solution] = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.channelId, channelId),
+          eq(messages.threadId, id),
+          eq(messages.id, patch.solutionId),
+          isNull(messages.deletedAt),
+          visibleMessageSql(null),
+          sql`not ${heldMessageSql(sql`${messages}`)} and ${messages.meta}->>'confidential' is distinct from 'true'`,
+        ),
+      );
+    if (!solution) throw new ValidationError("Choose a reply to this post");
+  }
+  const before = post.status;
+  Object.assign(post, patch);
+  if (patch.solutionId) post.status = "resolved";
+  if (post.externalId) {
+    if (before === "resolved" && post.status !== "resolved")
+      throw new ValidationError("Only the source can reopen this post");
+    if (post.status === "resolved" && before !== "resolved") {
+      post.status = before;
+      if (!post.resolvePending) {
+        if (!(await isChannelMember(tx, orgId, channelId, userId))) throw new ForbiddenError();
+        const app = appAuthorOf(root.meta);
+        if (!app) throw new NotFoundError();
+        await requireResolutionTarget(tx, s, app.id);
+        post.resolvePending = true;
+        post.requestId = crypto.randomUUID();
+        await enqueue(tx, {
+          orgId,
+          kind: FORUM_RESOLVE_JOB,
+          payload: { requestId: post.requestId, appId: app.id, channelId, postId: id, actorId: userId },
+        });
       }
     }
-    if (post.status !== "resolved" && !post.resolvePending) post.solutionId = null;
-    const event = post.status === "resolved" && before !== "resolved" ? "resolved" : "updated";
-    if (JSON.stringify(post) === JSON.stringify(root.meta.forum)) return { view: messageView(root), ai: [], event };
-    const ai = await forumRules(tx, s, post, event);
-    const view = await saveForumPost(tx, s, id, post);
-    return { view, ai: canCall ? ai : [], event };
-  });
+  }
+  if (post.status !== "resolved" && !post.resolvePending) post.solutionId = null;
+  const event = post.status === "resolved" && before !== "resolved" ? "resolved" : "updated";
+  if (JSON.stringify(post) === JSON.stringify(root.meta.forum))
+    return { view: messageView(root), ai: [], event, changed: false };
+  const ai = await forumRules(tx, s, post, event);
+  // The source's signals don't move when a person reopens an alert: count it, so a resolution decided before is stale.
+  if (root.meta.alert && before === "resolved" && post.status !== "resolved")
+    await tx
+      .update(messages)
+      .set({
+        meta: sql`${messages.meta} || jsonb_build_object(
+          'alertReopened', ${alertReopenings(root.meta) + 1}::int, 'alertReopenedAt', ${new Date().toISOString()}::text)`,
+      })
+      .where(and(eq(messages.orgId, orgId), eq(messages.id, id)));
+  const view = await saveForumPost(tx, s, id, post);
+  return { view, ai: canCall ? ai : [], event, changed: true };
+}
+
+export async function patchForumPost(deps: Deps, s: Person, id: string, patch: z.infer<typeof ForumPatchSchema>) {
+  const { orgId, channelId, userId } = s;
+  const result = await deps.db.transaction((tx) => patchForumPostIn(tx, s, id, patch));
   await publishMessageCreated(deps.pubsub, result.view, { activity: false });
   if (result.ai.length)
     await postPersonMessage(deps, userId, orgId, channelId, {

@@ -2462,9 +2462,9 @@
     "phoneText": "Notifikasi di saku, untuk membalas dari mana saja.",
     "notes": "Catatan rilis",
     "highlights": {
-      "apps": "Pratinjau aplikasi, periksa biayanya, dan ikuti proses publikasi internal.",
-      "support": "Lihat perubahan di Intercom dan periksa beban kerja tim di dasbor Dukungan.",
-      "navigation": "Dukungan dan Aplikasi ada di samping Kotak Masuk. Anda bisa memindahkan atau menyembunyikannya di bilah sisi.",
+      "taskProjects": "Pilih repositori GitHub tempat agen bersama dapat mengelola tugas.",
+      "taskActions": "Izinkan tindakan tertentu di setiap proyek, seperti menugaskan atau menutup tugas.",
+      "incidents": "Di utas peringatan, minta T3 Code memeriksa insiden atau menandainya sebagai selesai.",
       "serverVersion": "Versi server",
       "desktopNotes": "Catatan rilis aplikasi desktop · {{version}}"
     },

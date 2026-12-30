@@ -43,6 +43,7 @@ export * from "./api/queries";
 export * from "./api/read-ahead";
 export * from "./api/saved-messages";
 export * from "./api/snapshot";
+export * from "./api/task-delegation";
 export { useTeamBoard } from "./api/team-board";
 export * from "./api/team-board-types";
 export * from "./api/types";

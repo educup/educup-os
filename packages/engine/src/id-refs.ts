@@ -31,6 +31,7 @@ export async function idRef(db: Database, userId: string, orgId: string, id: str
         id: issues.id,
         number: issues.number,
         title: issues.title,
+        projectId: issues.projectId,
         channelId: issues.channelId,
         restricted: issues.restricted,
         audienceUserIds: issues.audienceUserIds,

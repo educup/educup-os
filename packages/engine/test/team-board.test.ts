@@ -1,14 +1,29 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { and, eq, schema, sql } from "@agenteschat/db";
+import { openPersonAgentDm } from "../src/dms";
 import { authorizeGitHubPreview, beginGitHubPreview } from "../src/git/github-preview-grants";
+import { setAgentRepositories } from "../src/git/repos";
+import { githubSyncByTask } from "../src/github-task-matches";
+import { idRef } from "../src/id-refs";
 import { deleteIssue } from "../src/issue-deletion";
+import { listIssueProjects } from "../src/issue-projects";
 import { listIssueSprints, saveIssueSprints } from "../src/issue-sprints";
-import { createIssue, getIssue, listIssues, setIssueAudience, updateIssue } from "../src/issues";
+import { createIssueToolSource } from "../src/issue-tools";
+import {
+  createIssue,
+  getIssue,
+  listIssues,
+  setCriterion,
+  setIssueAudience,
+  setWorkIssueState,
+  updateIssue,
+} from "../src/issues";
 import { deleteMessage } from "../src/message-deletion";
 import { postPersonMessage } from "../src/messages";
 import { wakeProjectSync } from "../src/project-sync-worker";
 import { ensureTaskConversation } from "../src/task-conversation";
+import { boardsMissingReaders } from "../src/team-board";
 import {
   connectTeamBoard,
   manageTeamBoard,
@@ -18,8 +33,18 @@ import {
   teamBoardStatus,
   teamDescriptions,
 } from "../src/team-board-connect";
+import { issueBody } from "../src/team-board-merge";
+import {
+  getAgentTaskDelegation,
+  listTeamBoardAgents,
+  setAgentTaskDelegation,
+  setTeamBoardAgent,
+  TASK_ACTIONS,
+  type TaskAction,
+} from "../src/team-board-policies";
 import { runTeamBoards } from "../src/team-board-sync";
 import { getThread } from "../src/threads";
+import { grantScopes, toolDenyScope } from "../src/tools/scopes";
 import { addMember, setup } from "./fixtures";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -108,6 +133,10 @@ function fakeGithub() {
     locked: false,
     /** The answer of the next "create an issue" never arrives, though GitHub made it. */
     dropCreate: false,
+    publicRepository: false,
+    onTarget: undefined as (() => Promise<void>) | undefined,
+    onAttach: undefined as (() => Promise<void>) | undefined,
+    renamedAccount: "",
     refuse: null as number | null,
     /** GitHub takes no sub-issue. */
     flat: false,
@@ -275,6 +304,19 @@ function fakeGithub() {
             });
           case "TeamBoard":
             return data({ organization: { projectV2: board } });
+          case "TeamTarget": {
+            await state.onTarget?.();
+            const repo = REPOS.find((r) => r.id === v.repository);
+            return data({
+              nodes: USERS.filter((u) => v.assignees.includes(u.id)).map((u) =>
+                u.id === state.renamedAccount ? { ...u, login: "renamed" } : u,
+              ),
+              organization: { projectV2: { id: board.id, public: board.public } },
+              node: repo
+                ? { id: repo.id, nameWithOwner: repo.name, isPrivate: repo.private && !state.publicRepository }
+                : null,
+            });
+          }
           case "TeamPeople":
             return data({ node: { assignableUsers: { pageInfo: { hasNextPage: false }, nodes: USERS } } });
           case "TeamOpen": {
@@ -300,6 +342,7 @@ function fakeGithub() {
             const id = has ?? `C-${v.content}`;
             // The project's own workflow: what is added starts in Todo.
             if (!has) cards.set(id, { issue: v.content, fields: { "F-status": "s-Todo" } });
+            await state.onAttach?.();
             return data({ addProjectV2ItemById: { item: { id, content: { id: v.content } } } });
           }
           case "TeamField": {
@@ -447,6 +490,396 @@ async function board(options: { connect?: boolean } = {}) {
     ...{ choose, connect, pass, tasks, named, column, make, edit, person },
   };
 }
+
+async function delegatedBoard() {
+  const b = await board();
+  const { db, orgId, projectId, ana } = b;
+  const agentId = f.agent.id;
+  await grantScopes(db, orgId, agentId, [{ scope: "issues:write", connectionId: null }], ana);
+  const switchAgent = async (enabled: boolean) =>
+    setAgentTaskDelegation(db, ana, orgId, agentId, {
+      revision: (await getAgentTaskDelegation(db, ana, orgId, agentId)).revision,
+      enabled,
+    });
+  const allow = async (actions: readonly TaskAction[] = TASK_ACTIONS, repositoryIds = ["R-api"]) => {
+    const found = (await listTeamBoardAgents(db, ana, orgId, projectId)).agents.find((a) => a.agentId === agentId);
+    if (!found) throw new Error("missing agent");
+    return setTeamBoardAgent(db, ana, orgId, projectId, {
+      agentId,
+      revision: found.revision,
+      actions: [...actions],
+      repositoryIds,
+    });
+  };
+  const ask = async (userId: string, publicChannel = false) => {
+    const channelId = publicChannel ? f.general.id : (await openPersonAgentDm(db, orgId, userId, agentId)).id;
+    const msg = await postPersonMessage({ db, pubsub: f.pubsub }, userId, orgId, channelId, {
+      body: "Track the release in Product",
+    });
+    const [run] = await db
+      .insert(schema.agentRuns)
+      .values({
+        orgId,
+        agentId,
+        channelId,
+        trigger: "mention",
+        triggerMessageId: msg.id,
+        threadRootId: msg.id,
+        hop: 1,
+        status: "running",
+      })
+      .onConflictDoUpdate({
+        target: [schema.agentRuns.triggerMessageId, schema.agentRuns.agentId],
+        set: { status: "running" },
+      })
+      .returning();
+    if (!run) throw new Error("missing run");
+    return { type: "agent" as const, agentId, channelId, runId: run.id, triggerMessageId: msg.id };
+  };
+  const stateOf = async (id: string) => (await githubSyncByTask(db, orgId, [id])).get(id)?.state;
+  const audit = () =>
+    db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "github.team_board_delegated"));
+  const invoke = async (actor: Awaited<ReturnType<typeof ask>>, name: string, input: Record<string, unknown>) => {
+    const ctx = { ...actor, db, orgId, threadRootId: actor.triggerMessageId };
+    const tool = (await createIssueToolSource(f.artifactDeps).tools(ctx)).find((t) => t.name === name);
+    if (!tool) throw Error("missing tool");
+    return tool.execute(input, ctx);
+  };
+  return { ...b, agentId, allow, switchAgent, ask, stateOf, audit, invoke };
+}
+
+describe("delegated tasks", () => {
+  test("finishing background work cannot close a task on a shared project", async () => {
+    const b = await delegatedBoard();
+    const remote = b.gh.add({ title: "Open review", fields: { "F-status": "s-In Progress" } });
+    await b.pass();
+    const task = await b.named("Open review");
+    const [work] = await b.db
+      .insert(schema.agentWorks)
+      .values({
+        orgId: b.orgId,
+        agentId: b.agentId,
+        channelId: f.general.id,
+        anchorMessageId: crypto.randomUUID(),
+        ownThread: false,
+        title: "Review",
+        status: "done",
+        how: "agent",
+        lastUpdateAt: new Date(),
+        issueId: task.id,
+      })
+      .returning();
+    if (!work) throw Error();
+    await setWorkIssueState(b.deps, work, { ended: "done" });
+    expect((await b.named("Open review")).status).toBe("in_progress");
+    await b.pass();
+    expect(remote.state).toBe("OPEN");
+    expect(b.gh.calls.filter((v) => v.startsWith("PATCH "))).toEqual([]);
+  });
+  test("one agent, two requesters: only a project member can create, assign and sync a private issue once", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.bia),
+      outsider = await b.ask(b.eva);
+    const make = (a: typeof actor) =>
+      createIssue(b.deps, a, b.orgId, {
+        title: "Release",
+        projectId: b.projectId,
+        assignees: [{ type: "person", id: b.ana }],
+      });
+    await expect(make(actor)).rejects.toMatchObject({ code: "issue.board_people_only" });
+    await b.switchAgent(true);
+    await expect(make(actor)).rejects.toThrow();
+    await b.allow(["create"]);
+    await expect(make(actor)).rejects.toThrow();
+    await b.allow();
+    await expect(make(outsider)).rejects.toThrow();
+    await expect(make({ ...actor, runId: outsider.runId })).rejects.toThrow();
+    await expect(make(await b.ask(b.ana, true))).rejects.toThrow();
+    const task = await make(actor);
+    await expect(make(actor)).rejects.toThrow();
+    expect(await b.tasks(b.eva)).toEqual([]);
+    expect(await b.stateOf(task.id)).toBe("pending");
+    expect(await b.audit()).toMatchObject([
+      { actorId: b.agentId, onBehalfOfUserId: b.bia, runId: actor.runId, targetId: task.id },
+    ]);
+    await b.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, actor.runId));
+    await b.pass();
+    expect(b.gh.issues).toMatchObject([{ repo: "acme/api", title: "Release", assignees: ["ana-dev"] }]);
+    expect(await b.stateOf(task.id)).toBe("active");
+    await b.pass();
+    expect(b.gh.issues).toHaveLength(1);
+    expect((await b.named("Release")).sprint).toBeFalsy();
+  });
+
+  test("the tools keep one destination and distinguish pending, failed and synced without copying the request", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.bia);
+    await b.switchAgent(true);
+    await b.allow(["create", "edit"], ["R-web"]);
+    const create = (over: Record<string, unknown>) =>
+      b.invoke(actor, "create_issue", { title: "Web report", project: "Product", ...over });
+    for (const invalid of [
+      {},
+      { github_repository: "acme/api" },
+      { github_repository: "acme/open" },
+      { github_repository: "acme/other" },
+      { github_repository: "acme/web", visible_to: "everyone" },
+      { github_repository: "acme/web", private_github_project: "Product" },
+      { github_repository: "acme/web", github_url: "https://github.com/acme/web/issues/2" },
+    ]) {
+      expect((await create(invalid)).isError).toBe(true);
+    }
+    expect(await b.tasks()).toEqual([]);
+    const created = await create({ github_repository: "Acme/Web" });
+    expect(created.content).toContain("GitHub sync pending");
+    const task = await b.named("Web report");
+    expect((await create({ github_repository: "acme/web", duplicate: true })).isError).toBe(true);
+    await b.pass();
+    expect(b.gh.issues).toMatchObject([{ title: "Web report", repo: "acme/web" }]);
+    const update = await b.invoke(actor, "update_issue", { issue: task.id, title: "New web report" });
+    expect(update.content).toContain("GitHub sync pending");
+    b.gh.state.publicRepository = true;
+    await b.pass();
+    expect(b.gh.issues[0]?.title).toBe("Web report");
+    const read = () => b.invoke(actor, "list_issues", { issue: task.id });
+    expect((await read()).content).toContain("GitHub sync: error");
+    b.gh.state.publicRepository = false;
+    await b.pass();
+    expect((await read()).content).toContain("GitHub: synced");
+    expect(b.gh.issues).toMatchObject([{ title: "New web report", repo: "acme/web" }]);
+  });
+
+  test("edit, checklist, assignment, status, sprint and close are independently enforced on an existing issue", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.bia);
+    const remote = b.gh.add({
+      title: "Test",
+      body: issueBody("Before", JSON.stringify([["Ready", false]])),
+      fields: { "F-status": "s-Todo", "F-sprint": "now" },
+    });
+    await b.pass();
+    const task = await b.named("Test");
+    const change = (input: Parameters<typeof updateIssue>[4]) => updateIssue(b.deps, actor, b.orgId, task.id, input);
+    const assignees = [{ type: "person" as const, id: b.ana }];
+    const [project] = await listIssueSprints(b.db, b.ana, b.orgId);
+    const sprintId = project?.sprints.find((s) => s.name === "Sprint 4")?.id;
+    expect(sprintId).toBeString();
+    await b.switchAgent(true);
+    await b.allow(["status"]);
+    const check = () => setCriterion(b.deps, actor, b.orgId, task.id, task.criteria[0]?.id ?? "", true);
+    await expect(check()).rejects.toMatchObject({ code: "issue.board_people_only" });
+    for (const patch of [
+      { title: "No" },
+      { status: "done" as const },
+      { status: "canceled" as const },
+      { columnId: await b.column(null, "done") },
+      { sprintId },
+      { assignees },
+      { projectId: null },
+      { githubUrl: null },
+      { parentIssueId: null },
+      { addPullRequest: { url: "https://github.com/acme/api/pull/3", number: 3 } },
+    ])
+      await expect(change(patch)).rejects.toThrow();
+    await change({ status: "in_progress" });
+    await b.pass();
+    expect(b.gh.cardOf(remote)?.fields["F-status"]).toBe("s-In Progress");
+    await b.allow(["edit", "assign", "sprint", "close"]);
+    await change({ title: "Ready", sprintId, assignees });
+    await check();
+    await change({ status: "done" });
+    expect(await b.stateOf(task.id)).toBe("pending");
+    await b.pass();
+    expect(remote).toMatchObject({ title: "Ready", assignees: ["ana-dev"], state: "CLOSED" });
+    expect(remote.body).toContain("- [x] Ready");
+    expect(b.gh.cardOf(remote)?.fields).toMatchObject({ "F-status": "s-Done", "F-sprint": "soon" });
+    expect(await b.stateOf(task.id)).toBe("active");
+    expect(await b.audit()).toHaveLength(4);
+  });
+
+  test("a role, tool or policy withdrawn before publication stops the write, even after the agent is re-enabled", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.bia);
+    await b.switchAgent(true);
+    await b.allow();
+    const make = (title: string) => createIssue(b.deps, actor, b.orgId, { title, projectId: b.projectId });
+    const pending = await make("Private");
+    await b.switchAgent(false);
+    await b.switchAgent(true);
+    await b.allow();
+    await b.pass();
+    expect(await b.stateOf(pending.id)).toBe("error");
+    const other = await make("Other");
+    const roles = schema.organizationMemberRoles;
+    b.gh.state.onTarget = async () => {
+      await b.db
+        .delete(roles)
+        .where(and(eq(roles.orgId, b.orgId), eq(roles.userId, b.bia), eq(roles.roleId, b.roleId)));
+    };
+    await b.pass();
+    expect(await b.stateOf(other.id)).toBe("error");
+    await expect(make("Too late")).rejects.toThrow();
+    await b.db.insert(roles).values({ orgId: b.orgId, userId: b.bia, roleId: b.roleId });
+    await grantScopes(b.db, b.orgId, b.agentId, [{ connectionId: null, scope: toolDenyScope("create_issue") }]);
+    await expect(make("Not allowed")).rejects.toThrow();
+    expect(b.gh.issues).toHaveLength(0);
+    expect(b.gh.calls.some((v) => v.startsWith("POST "))).toBe(false);
+  });
+
+  test("revocation immediately hides the project, its task and hints while the stored audience is still stale", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.bia);
+    b.gh.add({ title: "Private milestone" });
+    await b.pass();
+    const task = await b.named("Private milestone");
+    expect((await b.invoke(actor, "list_issues", { project: "Product" })).content).toContain("Private milestone");
+    const roles = schema.organizationMemberRoles;
+    await b.db.delete(roles).where(and(eq(roles.orgId, b.orgId), eq(roles.userId, b.bia), eq(roles.roleId, b.roleId)));
+    expect(await b.tasks(b.bia)).toEqual([]);
+    expect((await listIssueProjects(b.db, b.bia, b.orgId)).projects.some((p) => p.id === b.projectId)).toBe(false);
+    for (const who of [actor, b.person(b.bia)])
+      await expect(getIssue(b.db, who, b.orgId, { id: task.id })).rejects.toThrow();
+    expect((await b.invoke(actor, "list_issues", {})).content).not.toContain("Private milestone");
+    expect((await b.invoke(actor, "list_issues", { project: "Typo" })).content).not.toContain("Product");
+    expect(
+      (await b.invoke(actor, "create_issue", { project: "Product", title: "Private milestone" })).content,
+    ).not.toContain("Private milestone");
+    expect(await b.tasks(b.ana)).toHaveLength(1);
+  });
+
+  test("neither a later edit of another field nor a restored role revives a refused request", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.bia);
+    await b.switchAgent(true);
+    await b.allow();
+    const remote = b.gh.add({ title: "Original" });
+    await b.pass();
+    const task = await b.named("Original");
+    await updateIssue(b.deps, actor, b.orgId, task.id, { title: "Unsent" });
+    const roles = schema.organizationMemberRoles;
+    await b.db.delete(roles).where(and(eq(roles.orgId, b.orgId), eq(roles.userId, b.bia), eq(roles.roleId, b.roleId)));
+    await b.edit(task.id, { title: "Unsent", description: "Author edit" });
+    await b.pass();
+    expect(await b.stateOf(task.id)).toBe("error");
+    await b.db.insert(roles).values({ orgId: b.orgId, userId: b.bia, roleId: b.roleId });
+    await b.pass();
+    expect(remote.title).toBe("Original");
+    expect(await b.stateOf(task.id)).toBe("error");
+    await b.edit(task.id, { title: "Reviewed" });
+    await b.pass();
+    expect(remote).toMatchObject({ title: "Reviewed", body: "Author edit" });
+    expect(await b.stateOf(task.id)).toBe("active");
+  });
+
+  test("a changed GitHub login cannot redirect a delegated assignment to the login's new owner", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.ana);
+    await b.switchAgent(true);
+    await b.allow();
+    const task = await createIssue(b.deps, actor, b.orgId, {
+      projectId: b.projectId,
+      title: "Check assignee",
+      assignees: [{ type: "person", id: b.bia }],
+    });
+    b.gh.state.renamedAccount = "U-bia";
+    await b.pass();
+    expect(b.gh.issues).toHaveLength(0);
+    expect(await b.stateOf(task.id)).toBe("error");
+    b.gh.state.renamedAccount = "";
+    await b.pass();
+    expect(b.gh.issues).toMatchObject([{ assignees: ["bia-dev"] }]);
+    expect(await b.stateOf(task.id)).toBe("active");
+  });
+
+  test("revocation after attachment stops the remaining writes, including later reconciliation of the same card", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.ana);
+    await b.switchAgent(true);
+    await b.allow();
+    const task = await createIssue(b.deps, actor, b.orgId, { projectId: b.projectId, title: "Partial" });
+    await updateIssue(b.deps, actor, b.orgId, task.id, { status: "done" });
+    b.gh.state.onAttach = async () => {
+      b.gh.state.onAttach = undefined;
+      await b.switchAgent(false);
+    };
+    await b.pass();
+    expect(b.gh.issues).toMatchObject([{ state: "OPEN", number: 1 }]);
+    expect(b.gh.cards.size).toBe(1);
+    expect(await b.stateOf(task.id)).toBe("error");
+    await b.switchAgent(true);
+    await b.allow();
+    await b.pass();
+    await b.pass();
+    expect(await b.stateOf(task.id)).toBe("error");
+    expect(b.gh.issues).toMatchObject([{ state: "OPEN", number: 1 }]);
+    expect(b.gh.calls.filter((c) => /^PATCH|TeamField/.test(c))).toEqual([]);
+    expect(b.gh.calls.filter((c) => c.startsWith("POST "))).toHaveLength(1);
+  });
+
+  test("a silently refused assignment stays unsynced and retries only under the original access", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.ana);
+    await b.switchAgent(true);
+    await b.allow();
+    const task = await createIssue(b.deps, actor, b.orgId, {
+      projectId: b.projectId,
+      title: "Assigned",
+      assignees: [{ type: "person", id: b.bia }],
+    });
+    b.gh.state.unassignable = ["bia-dev"];
+    await b.pass();
+    expect(b.gh.issues).toMatchObject([{ assignees: [] }]);
+    expect(await b.stateOf(task.id)).toBe("error");
+    b.gh.state.unassignable = [];
+    await setAgentRepositories(b.db, b.ana, b.orgId, b.agentId, ["acme/web"]);
+    await expect(createIssue(b.deps, actor, b.orgId, { projectId: b.projectId, title: "Forbidden" })).rejects.toThrow();
+    await b.pass();
+    expect(b.gh.issues).toMatchObject([{ assignees: [] }]);
+    expect(await b.stateOf(task.id)).toBe("error");
+    expect(b.gh.calls.filter((v) => v.startsWith("POST "))).toHaveLength(1);
+  });
+
+  test("concurrent requests for the same task commit one reservation and one issue, closed before publishing", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.ana);
+    await b.switchAgent(true);
+    await b.allow();
+    const make = (title: string) => createIssue(b.deps, actor, b.orgId, { projectId: b.projectId, title });
+    const requests = await Promise.allSettled([make("New case"), make("new   CASE")]);
+    expect(requests.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const tasks = await b.tasks();
+    expect(tasks).toHaveLength(1);
+    const task = tasks[0];
+    if (!task) throw Error();
+    await updateIssue(b.deps, actor, b.orgId, task.id, { status: "done" });
+    await b.pass();
+    expect(b.gh.issues).toMatchObject([{ state: "CLOSED" }]);
+    expect(await b.stateOf(task.id)).toBe("active");
+    expect(b.gh.calls.filter((v) => v.startsWith("POST "))).toHaveLength(1);
+  });
+
+  test("a missing acknowledgement is recovered by the original private issue, never a second create", async () => {
+    const b = await delegatedBoard();
+    const actor = await b.ask(b.ana);
+    await b.switchAgent(true);
+    await b.allow();
+    const task = await createIssue(b.deps, actor, b.orgId, { projectId: b.projectId, title: "Keep one" });
+    b.gh.state.dropCreate = true;
+    await b.pass();
+    expect(b.gh.issues).toHaveLength(1);
+    const issue = b.gh.issues[0];
+    if (!issue) throw Error();
+    issue.title = "Remote change";
+    await b.pass();
+    expect(await b.stateOf(task.id)).toBe("error");
+    expect(b.gh.issues).toHaveLength(1);
+    issue.title = "Keep one";
+    await b.pass();
+    expect((await b.named("Keep one")).githubUrl).toBe("https://github.com/acme/api/issues/1");
+    expect(await b.stateOf(task.id)).toBe("active");
+    expect(b.gh.calls.filter((v) => v.startsWith("POST "))).toHaveLength(1);
+  });
+});
 
 describe("connecting", () => {
   test("the plan proposes everything, connecting makes the missing columns once", async () => {
@@ -1048,13 +1481,32 @@ describe("who", () => {
     });
   });
 
+  test("listing projects checks named and role-based access for each reader, including a former member", async () => {
+    const b = await board();
+    const departed = "former-member";
+    const boards = [
+      { projectId: "both", settings: { audience: { userIds: [b.eva, departed], roleIds: [b.roleId] } } },
+      { projectId: "role", settings: { audience: { userIds: [], roleIds: [b.roleId] } } },
+      { projectId: "named", settings: { audience: { userIds: [b.bia], roleIds: [] } } },
+    ];
+    const missing = (...ids: string[]) => boardsMissingReaders(b.db, b.orgId, boards, ids);
+    expect(await missing(b.bia)).toEqual(new Set());
+    expect(await missing(b.bia, b.eva)).toEqual(new Set(["role", "named"]));
+    expect(await missing(departed)).toEqual(new Set(["role", "named", "both"]));
+  });
+
   test("joining the role shows every task, leaving it hides them", async () => {
     const b = await board();
     b.gh.add({ title: "A" });
     await b.pass();
     const roles = schema.organizationMemberRoles;
+    const task = await b.named("A");
+    expect((await idRef(b.db, b.bia, b.orgId, task.id)).kind).toBe("task");
     await b.db.insert(roles).values({ orgId: b.orgId, userId: b.eva, roleId: b.roleId });
     await b.db.delete(roles).where(and(eq(roles.userId, b.bia), eq(roles.roleId, b.roleId)));
+    // The next pass hasn't refreshed the stored audience yet.
+    await expect(idRef(b.db, b.bia, b.orgId, task.id)).rejects.toThrow("Nothing here has this id");
+    await expect(b.make("Step", { projectId: null, parentIssueId: task.id }, b.bia)).rejects.toThrow("parent issue");
     await b.pass();
     expect((await b.tasks(b.eva)).map((t) => t.title)).toEqual(["A"]);
     expect(await b.tasks(b.bia)).toEqual([]);

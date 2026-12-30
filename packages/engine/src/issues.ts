@@ -119,6 +119,13 @@ import {
   teamBoardOf,
   wakeTeamBoard,
 } from "./team-board";
+import {
+  boardChanges,
+  boardDenied,
+  changedFields,
+  hiddenAgentBoards,
+  recordBoardChange,
+} from "./team-board-delegation";
 import { promptAnswer, promptPoll, toolDetail } from "./tool-detail";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { handOverWork, updatesThreadOf, type WorkRow, type WorkView, workThreadSql, workViews } from "./works";
@@ -333,7 +340,7 @@ type AgentActor = { type: "agent"; agentId: string; channelId: string; runId?: s
 
 type IssueRow = typeof issues.$inferSelect;
 /** The columns that say who sees a task. */
-type TaskScope = Pick<IssueRow, "channelId" | "restricted" | "audienceUserIds">;
+type TaskScope = Pick<IssueRow, "channelId" | "restricted" | "audienceUserIds"> & Partial<Pick<IssueRow, "projectId">>;
 /** What an agent's reach also reads of a task: with its `id`, whether the agent is assigned to it. */
 type TaskRef = TaskScope & Partial<Pick<IssueRow, "id" | "conversationChannelId">>;
 
@@ -506,6 +513,11 @@ export async function personSeesIssueId(db: Database, userId: string, orgId: str
 }
 
 async function personSees(db: Database, userId: string, orgId: string, t: TaskScope) {
+  if (t.restricted && t.projectId) {
+    const board = await teamBoardOf(db, orgId, t.projectId);
+    if (board && !board.audience.includes(userId))
+      return can(await getMembership(db, userId, orgId, { fresh: true }), "administrator");
+  }
   if (t.restricted ? t.audienceUserIds.includes(userId) : !t.channelId) return true;
   const membership = await getMembership(db, userId, orgId);
   if (membership && can(membership, "administrator")) return true;
@@ -651,8 +663,9 @@ function routineSees(reader: { userId: string; channelId: string }, task: TaskSc
 }
 
 /** By id, an agent also reaches what the person behind it may see. */
-export async function canSee(db: Database, actor: IssueActor, orgId: string, t: TaskRef) {
+export async function canSee(db: Database, actor: IssueActor, orgId: string, t: TaskRef & Pick<IssueRow, "projectId">) {
   if (actor.type === "person") return personSees(db, actor.userId, orgId, t);
+  if (t.projectId && (await hiddenAgentBoards(db, orgId, actor, t.projectId)).has(t.projectId)) return false;
   // A personal agent's reach is authoritative: nothing the person behind the run sees past it (ADR 0283 §5).
   const personal = await personalOfActor(db, orgId, actor);
   if (personal) return personalSeesTask(personal, t);
@@ -1391,7 +1404,12 @@ export async function createIssue(
     .map((text) => ({ id: Bun.randomUUIDv7(), text, done: false }));
   const [parent] = input.parentIssueId
     ? await db
-        .select({ channelId: issues.channelId, restricted: issues.restricted, audienceUserIds: issues.audienceUserIds })
+        .select({
+          projectId: issues.projectId,
+          channelId: issues.channelId,
+          restricted: issues.restricted,
+          audienceUserIds: issues.audienceUserIds,
+        })
         .from(issues)
         .where(and(eq(issues.id, input.parentIssueId), eq(issues.orgId, orgId)))
     : [];
@@ -1408,7 +1426,25 @@ export async function createIssue(
   const assignees = cleanAssignees(input.assignees ?? []);
   // A team board's tasks are its people's, wherever and by whomever they are made (ADR 0325).
   const board = await teamBoardOf(db, orgId, input.projectId ?? null);
-  if (board) await requireBoardPerson(db, actor, orgId, board);
+  if (board && actor.type === "person") await requireBoardReader(db, orgId, actor.userId, board);
+  // A delegated creation is always a fresh issue, with this board's own audience. It cannot
+  // republish files from the request or introduce a parent, another channel or a public destination.
+  if (
+    actor.type === "agent" &&
+    ((!board && input.githubRepository) ||
+      (board &&
+        (input.githubUrl ||
+          input.githubRepository?.confirmPublic ||
+          input.pullRequestUrl ||
+          input.audience ||
+          input.channelId ||
+          input.parentIssueId ||
+          input.afterIssueId ||
+          input.attachmentIds?.length ||
+          input.linkFileIds?.length ||
+          input.source)))
+  )
+    boardDenied();
   const repository = board && !input.githubUrl ? boardRepository(board, input.githubRepository) : null;
   const scope: TaskScope = board
     ? { channelId: null, restricted: true, audienceUserIds: board.audience }
@@ -1491,7 +1527,35 @@ export async function createIssue(
     if (issue.description.includes("[[")) {
       await syncWikiLinks(tx, orgId, { type: "issue", id: issue.id, channelId: issue.channelId }, issue.description);
     }
-    if (board && repository) await requestIssue(tx, board, issue, author.id, repository, input.sprintId === null);
+    if (board && repository) {
+      let requester = author.id;
+      if (actor.type === "agent") {
+        const personId = await recordBoardChange(
+          tx,
+          board,
+          actor,
+          issue,
+          {
+            create: "create",
+            ...(assignees.length ? { assignees: "assign" } : {}),
+            ...(sprint ? { sprint: "sprint" } : {}),
+            ...boardChanges({}, column?.stage),
+          },
+          { create: { title, repository }, added: assignees },
+        );
+        if (!personId) boardDenied();
+        requester = personId;
+      }
+      // An automatic iteration is a sprint change too. A delegated request must name it.
+      await requestIssue(
+        tx,
+        board,
+        issue,
+        requester,
+        repository,
+        input.sprintId === null || (actor.type === "agent" && !sprint),
+      );
+    }
     return issue;
   });
   await keepFilesWithTask(
@@ -1536,8 +1600,7 @@ async function changeOrigin(db: Database, orgId: string, actor: IssueActor) {
 const CHAINED_RUNS_PER_DAY = 20;
 
 /**
- * A team board's tasks go to GitHub as they are written (ADR 0325 §5): only people write there. An agent that has one
- * works on it and says so in its conversation; its words reach GitHub when a person puts them in the task.
+ * Moving an existing task here changes who sees it. Even a delegated agent cannot make that decision.
  */
 async function requireBoardPerson(db: Database, actor: IssueActor, orgId: string, board: TeamBoard) {
   if (actor.type !== "person")
@@ -1548,22 +1611,16 @@ async function requireBoardPerson(db: Database, actor: IssueActor, orgId: string
   await requireBoardReader(db, orgId, actor.userId, board);
 }
 
-/** What a task and its GitHub issue share: changing any of it changes the issue. */
-const BOARD_FIELDS = [
-  "title",
-  "description",
-  "status",
-  "columnId",
-  "priority",
-  "fields",
-  "dueDate",
-  "parentIssueId",
-  "assignees",
-  "labels",
-  "criteria",
-  "projectId",
-  "sprintId",
-] as const satisfies readonly (keyof IssuePatch)[];
+/** No copying a change across projects or a concurrently replaced task snapshot. */
+async function lockAgentTask(tx: Executor, current: IssueRow) {
+  const [row] = await tx
+    .select({ projectId: issues.projectId, updatedAt: issues.updatedAt })
+    .from(issues)
+    .where(and(eq(issues.orgId, current.orgId), eq(issues.id, current.id)))
+    .for("update");
+  if (!row || row.projectId !== current.projectId || row.updatedAt.getTime() !== current.updatedAt.getTime())
+    throw new ConflictError("This task changed. Read it again before editing it.");
+}
 
 export async function findVisibleWithAccess(
   db: Database,
@@ -1585,6 +1642,8 @@ export async function findVisibleWithAccess(
     );
   if (row && (await canSee(db, actor, orgId, row))) return { row, access: "normal" as const };
   if (row?.restricted && access === "routine_lookup_or_comment" && actor.type === "agent" && actor.runId) {
+    if (row.projectId && (await hiddenAgentBoards(db, orgId, actor, row.projectId)).has(row.projectId))
+      throw new NotFoundError("Issue not found");
     const reader = await routineTaskReader(db, actor, orgId, await runAuthorityById(db, orgId, actor.runId));
     if (reader && routineSees(reader, row)) return { row, access: "routine" as const };
   }
@@ -1768,6 +1827,7 @@ async function visibleIssues(
   // Filter before limiting a board. A task without an explicit column sits in its stage's first one.
   const first = column && columns.find((c) => c.stage === column.stage)?.id === column.id;
   const limit = Math.min(MAX_LISTED, filters.limit ?? (filters.idle ? MAX_LISTED : 200));
+  const hidden = actor.type === "agent" ? [...(await hiddenAgentBoards(db, orgId, actor))] : [];
   const list = (visible?: SQL) =>
     db
       .select()
@@ -1776,6 +1836,7 @@ async function visibleIssues(
         and(
           eq(issues.orgId, orgId),
           visible,
+          hidden.length ? or(isNull(issues.projectId), notInArray(issues.projectId, hidden)) : undefined,
           filter,
           filters.everyMember ? taskForEveryoneSql("issues") : undefined,
           filters.openTitle
@@ -1882,8 +1943,22 @@ export async function updateIssue(
   const { db } = deps;
   const current = await findVisible(db, actor, orgId, { id: issueId });
   const onBoard = await teamBoardOf(db, orgId, current.projectId);
-  if (onBoard && actor.type === "agent" && BOARD_FIELDS.some((k) => patch[k] !== undefined))
-    await requireBoardPerson(db, actor, orgId, onBoard);
+  if (
+    onBoard &&
+    actor.type === "agent" &&
+    ((patch.projectId !== undefined && patch.projectId !== current.projectId) ||
+      patch.parentIssueId !== undefined ||
+      patch.afterIssueId !== undefined ||
+      patch.githubUrl !== undefined ||
+      patch.githubRepository ||
+      patch.mergePolicy ||
+      patch.pullRequestUrl ||
+      patch.addPullRequest ||
+      patch.addFiles?.length ||
+      patch.removeFiles?.length ||
+      patch.boardRank !== undefined)
+  )
+    boardDenied();
   const joining =
     patch.projectId && patch.projectId !== current.projectId ? await teamBoardOf(db, orgId, patch.projectId) : null;
   const repository =
@@ -2113,6 +2188,10 @@ export async function updateIssue(
     set.afterBy = await orderedFor(db, actor, orgId);
   const change = await db.transaction(async (tx) => {
     let before = current;
+    if (actor.type === "agent" || onBoard) {
+      await lockAgentTask(tx, current);
+      if (!onBoard && current.projectId && (await teamBoardOf(tx, orgId, current.projectId))) boardDenied();
+    }
     if (set.githubUrl !== undefined) {
       await guardGithubIssue(tx, orgId, set.githubUrl, current.id);
       const [locked] = await tx
@@ -2162,6 +2241,13 @@ export async function updateIssue(
     if (!updated) throw new NotFoundError("Issue not found");
     const changedAssignees = assignees && !sameAssignees(assignees, had);
     if (assignees && changedAssignees) await setAssignees(tx, updated, assignees);
+    if (onBoard && updated.projectId === onBoard.projectId) {
+      if (actor.type === "agent" && [...joined, ...left].some((a) => a.type === "agent")) boardDenied();
+      await recordBoardChange(tx, onBoard, actor, updated, changedFields(before, updated, !!changedAssignees), {
+        requested: boardChanges(patch, status),
+        added: changedAssignees ? assignees?.filter((a) => a.type === "person") : [],
+      });
+    }
     if (updated.projectId)
       await queueTaskFields(
         tx,
@@ -2317,12 +2403,19 @@ async function startedWork(
   const [current] = await deps.db.select().from(issues).where(eq(issues.id, issue.id));
   const isMineToStart =
     current?.status === "todo" && (await isAssigned(deps.db, current.id, { type: "agent", id: agentId }));
-  if (!current || !isMineToStart) return;
+  if (!current || !isMineToStart || (await teamBoardOf(deps.db, issue.orgId, current.projectId))) return;
   await deps.db.transaction(async (tx) => {
     const [updated] = await tx
       .update(issues)
       .set({ status: "in_progress", columnId: null, boardRank: topRank(), updatedAt: new Date() })
-      .where(and(eq(issues.id, current.id), eq(issues.status, "todo")))
+      .where(
+        and(
+          eq(issues.id, current.id),
+          eq(issues.orgId, issue.orgId),
+          eq(issues.status, "todo"),
+          current.projectId ? eq(issues.projectId, current.projectId) : isNull(issues.projectId),
+        ),
+      )
       .returning();
     if (!updated) return;
     await addActivity(tx, updated, {
@@ -2351,12 +2444,18 @@ export async function setCriterion(
     c.id === criterionId ? { ...c, done, doneBy: done ? actorOf(actor) : null } : c,
   );
   const row = await deps.db.transaction(async (tx) => {
+    if (actor.type === "agent" || current.projectId) await lockAgentTask(tx, current);
     const [updated] = await tx
       .update(issues)
       .set({ criteria, updatedAt: new Date() })
       .where(eq(issues.id, current.id))
       .returning();
     if (!updated) throw new NotFoundError("Issue not found");
+    const board = await teamBoardOf(tx, orgId, updated.projectId);
+    if (board)
+      await recordBoardChange(tx, board, actor, updated, changedFields(current, updated, false), {
+        requested: { criteria: "edit" },
+      });
     await addActivity(tx, updated, {
       kind: "event",
       author: actorOf(actor),
@@ -2931,7 +3030,12 @@ export async function closeHeldTask(
       .from(issues)
       .where(and(eq(issues.id, issueId), eq(issues.orgId, orgId)))
       .for("update");
-    if (current?.status !== "in_review" || !(await heldAtMerge(tx, issueId)) || (await openOnTask(tx, current)))
+    if (
+      current?.status !== "in_review" ||
+      !(await heldAtMerge(tx, issueId)) ||
+      (await openOnTask(tx, current)) ||
+      (await teamBoardOf(tx, orgId, current.projectId))
+    )
       return null;
     const [updated] = await tx
       .update(issues)
@@ -3508,7 +3612,10 @@ export async function setWorkIssueState(
 ) {
   if (!work.issueId || (await getAgent(deps.db, work.orgId, work.agentId))?.scope === "personal") return;
   const view = (await workViews(deps.db, work.orgId, [work.id])).get(work.id);
-  const [current] = await deps.db.select().from(issues).where(eq(issues.id, work.issueId));
+  const [current] = await deps.db
+    .select()
+    .from(issues)
+    .where(and(eq(issues.orgId, work.orgId), eq(issues.id, work.issueId)));
   if (!view || !current) return;
   // Its work doesn't open a canceled task again, but its line in the chats follows the work (ADR 0335).
   if (current.status === "canceled") return announce(deps, work.orgId, await one(deps.db, current), "issue.updated");
@@ -3535,6 +3642,12 @@ export async function setWorkIssueState(
   }
   const author: WorkActor = { type: "agent", id: work.agentId };
   const row = await deps.db.transaction(async (tx) => {
+    // A background update may report progress. Only a separately authorized task action
+    // can publish a new stage or a closure on the shared board.
+    if (status !== current.status) {
+      await lockAgentTask(tx, current);
+      if (await teamBoardOf(tx, work.orgId, current.projectId)) status = current.status;
+    }
     const [updated] = await tx
       .update(issues)
       .set({

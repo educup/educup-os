@@ -2550,9 +2550,9 @@
     "phoneText": "Benachrichtigungen in der Tasche, um von überall zu antworten.",
     "notes": "Versionshinweise",
     "highlights": {
-      "apps": "Prüfe die Vorschau und die Kosten der App und verfolge die interne Veröffentlichung.",
-      "support": "Verfolge Änderungen in Intercom und prüfe die Auslastung des Teams im Support-Dashboard.",
-      "navigation": "Support und Apps stehen neben dem Posteingang. Du kannst sie in der Seitenleiste verschieben oder ausblenden.",
+      "taskProjects": "Wähle aus, in welchen GitHub-Repositories ein gemeinsamer Agent Aufgaben verwalten darf.",
+      "taskActions": "Erlaube pro Projekt einzelne Aktionen wie das Zuweisen oder Schließen von Aufgaben.",
+      "incidents": "Bitte T3 Code im Thread der Warnung, den Vorfall zu prüfen oder als gelöst zu markieren.",
       "serverVersion": "Serverversion",
       "desktopNotes": "Versionshinweise für die Desktop-App · {{version}}"
     },
