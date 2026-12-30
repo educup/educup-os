@@ -70358,6 +70358,108 @@
   "githubApp.repoPublic": {
     "value": "Public"
   },
+  "githubApp.taskAgents.switch": {
+    "value": "Manage tasks in connected projects"
+  },
+  "githubApp.taskAgents.switchOff": {
+    "value": "Off. It can't change tasks shared from GitHub."
+  },
+  "githubApp.taskAgents.switchOn": {
+    "value": "On. Each project's settings say what it may do."
+  },
+  "githubApp.taskAgents.switchHint": {
+    "value": "Turning this on gives no permissions yet: choose them in each project, in Tasks. Every request uses the current permissions of both the person asking and the agent. It can never delete tasks. Turning it off ends its permissions in every project."
+  },
+  "githubApp.taskAgents.switchPrivate": {
+    "value": "This agent only answers its owner. Share it with other people to turn this on."
+  },
+  "githubApp.taskAgents.switchStale": {
+    "value": "Someone changed this first. Check it and try again."
+  },
+  "githubApp.taskAgents.heading": {
+    "value": "Agent permissions"
+  },
+  "githubApp.taskAgents.intro": {
+    "value": "Choose what a shared agent may do with this project's tasks when someone asks. Every request uses the current permissions of both the person asking and the agent. Agents can never delete tasks."
+  },
+  "githubApp.taskAgents.agent": {
+    "value": "Agent"
+  },
+  "githubApp.taskAgents.pick": {
+    "value": "Choose an agent"
+  },
+  "githubApp.taskAgents.search": {
+    "value": "Search agents"
+  },
+  "githubApp.taskAgents.none": {
+    "value": "There are no shared agents to choose yet."
+  },
+  "githubApp.taskAgents.has": {
+    "value": "Has permissions"
+  },
+  "githubApp.taskAgents.hasNone": {
+    "value": "No permissions"
+  },
+  "githubApp.taskAgents.off": {
+    "value": "Task management is off"
+  },
+  "githubApp.taskAgents.offHow": {
+    "value": "{{name}} can't manage tasks in connected projects. Turn on “{{setting}}” in the agent's access first."
+  },
+  "githubApp.taskAgents.openAgent": {
+    "value": "Open agent"
+  },
+  "githubApp.taskAgents.repositories": {
+    "value": "Private repositories"
+  },
+  "githubApp.taskAgents.noRepositories": {
+    "value": "This project shares no private repositories. Agents only work on private ones."
+  },
+  "githubApp.taskAgents.paused": {
+    "value": "This project isn't syncing now. Resume the sync to give permissions."
+  },
+  "githubApp.taskAgents.actions": {
+    "value": "What it may do"
+  },
+  "githubApp.taskAgents.action_create": {
+    "value": "Create tasks"
+  },
+  "githubApp.taskAgents.action_edit": {
+    "value": "Edit task details"
+  },
+  "githubApp.taskAgents.action_assign": {
+    "value": "Change who is assigned"
+  },
+  "githubApp.taskAgents.action_status": {
+    "value": "Change the status"
+  },
+  "githubApp.taskAgents.action_sprint": {
+    "value": "Change the sprint"
+  },
+  "githubApp.taskAgents.action_close": {
+    "value": "Close tasks"
+  },
+  "githubApp.taskAgents.incomplete": {
+    "value": "Choose at least one repository and one action."
+  },
+  "githubApp.taskAgents.unsaved": {
+    "value": "Changes not saved yet. Save or discard them to continue."
+  },
+  "githubApp.taskAgents.save": {
+    "value": "Save permissions"
+  },
+  "githubApp.taskAgents.revoke": {
+    "value": "Remove all permissions"
+  },
+  "githubApp.taskAgents.saved": {
+    "value": "Permissions saved for {{name}}."
+  },
+  "githubApp.taskAgents.revoked": {
+    "value": "{{name}} has no permissions in this project anymore."
+  },
+  "githubApp.taskAgents.stale": {
+    "value": "Someone changed these permissions first, so nothing was saved. Check the current ones and try again."
+  },
   "githubApp.setup.empty": {
     "value": "Create empty project"
   },
@@ -71013,7 +71115,7 @@
     "value": "This project is shared with other people. Ask an administrator to add you."
   },
   "errors.issue.boardPeopleOnly": {
-    "value": "These tasks sync with a private GitHub project, so only people can change them."
+    "value": "The agent can't make this change in this GitHub project. Ask someone with access to review it."
   },
   "errors.issue.audienceBoard": {
     "value": "The project sets who sees this task, because it syncs with GitHub."
@@ -71683,6 +71785,30 @@
   },
   "audit.change.personalAgentsChanged": {
     "value": "Changed the settings of personal agents"
+  },
+  "audit.change.incidentRequested": {
+    "value": "Requested incident resolution from the source app"
+  },
+  "audit.change.incidentResolved": {
+    "value": "Resolved an incident"
+  },
+  "audit.change.taskAgentEnabled": {
+    "value": "Enabled task delegation for an agent"
+  },
+  "audit.change.taskAgentDisabled": {
+    "value": "Disabled task delegation for an agent"
+  },
+  "audit.change.projectAgentGranted": {
+    "value": "Set an agent's project permissions"
+  },
+  "audit.change.projectAgentRevoked": {
+    "value": "Revoked an agent's project permissions"
+  },
+  "audit.change.delegatedCreate": {
+    "value": "Created a task in a connected project"
+  },
+  "audit.change.delegatedEdit": {
+    "value": "Updated a task in a connected project"
   },
   "audit.change.quotaResetAgent": {
     "value": "Reset an external agent's quota"

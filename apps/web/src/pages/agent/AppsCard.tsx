@@ -66,6 +66,7 @@ import { ApprovalsLevelRow } from "./ApprovalsLevelRow";
 import { LockNote, useAgentEdit } from "./context";
 import { DatabaseDialog, useAgentDatabaseList } from "./DatabaseAccess";
 import { MailboxDialog, mailAsks, useAgentMailboxes } from "./MailAccess";
+import { TaskDelegationRow } from "./TaskDelegationRow";
 import { ToolServersRow } from "./ToolServersRow";
 
 /**
@@ -295,6 +296,7 @@ export function AppsCard({ overview }: { overview?: boolean }) {
         <Card>
           <SettingRows>
             <ApprovalsLevelRow />
+            <TaskDelegationRow key={agent.id} />
             {builtins}
             {ownsOrManages(viewer) && <ToolServersRow agent={agent} />}
           </SettingRows>

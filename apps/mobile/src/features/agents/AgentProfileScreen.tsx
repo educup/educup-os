@@ -182,6 +182,7 @@ import { MonthPixels } from "./MonthPixels";
 import { openAgentMore } from "./more-link";
 import { PerformanceSection } from "./PerformanceSection";
 import { PersonalAgentGroup } from "./PersonalAgentGroup";
+import { TaskDelegationRow } from "./TaskDelegationRow";
 import { useMemoryRowOrigin } from "./useMemoryOriginText";
 import { agoShort, workTitle, workWhere } from "./work";
 
@@ -858,6 +859,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
       {agent ? (
         <View style={styles.apart}>
           <ApprovalsLevelRow agent={agent} />
+          <TaskDelegationRow key={agent.id} agent={agent} />
         </View>
       ) : null}
       {managesAgent(agent) && !agent?.external && !isPersonalAgent(agent) ? (

@@ -379,6 +379,7 @@ export function IssueDetails({
           <TaskConversation issue={i} focusMessageId={focusMessageId} onClose={() => setTab("details")} />
         </TabPanel>
         <TabPanel value="details">
+          <GithubHealth key={i.id + "-health"} issue={i} />
           <WorkBox issue={i} />
           {/* Handed work: the box above follows it step by step, asks and ends; the line would say it twice. */}
           {i.backgroundWork?.how !== "handed" && (
@@ -410,7 +411,6 @@ export function IssueDetails({
           <SubTasks issue={i} edits={can(org, "post")} />
         </TabPanel>
         <TabPanel value="files">
-          <GithubHealth key={i.id + "-health"} issue={i} />
           <GithubPolicy key={i.id} issue={i} />
           <GithubComments key={i.id} id={i.id} projectId={i.project?.id} />
           <IssueFiles issue={i} activity={list} adding={adding} />
@@ -1176,6 +1176,7 @@ function PropsLine({ issue: i }: { issue: Issue }) {
             size="sm"
             aria-label={t("issues.projects.label")}
             value={i.project.id}
+            placeholder={i.project.name}
             onValueChange={(v) => (v === NEW_PROJECT ? setNewProject(true) : setProject(v === NO_PROJECT ? null : v))}
             options={projectOptions}
           />,

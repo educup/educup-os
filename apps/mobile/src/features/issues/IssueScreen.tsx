@@ -167,11 +167,11 @@ function IssueView({ number, focusId }: { number: number; focusId: string | null
           contentContainerStyle={styles.scroll}
         >
           <Head issue={i} />
+          <GithubHealth key={i.id + "-health"} issue={i} />
           <WaitingCard issue={i} />
           <WorkCard issue={i} />
           <IssueWorkLine issue={i} style={styles.section} />
           <ConversationRow issue={i} onOpen={() => openConversation(i)} />
-          <GithubHealth key={i.id + "-health"} issue={i} />
           <GithubPolicy key={i.id} issue={i} />
           <GithubComments key={i.id} id={i.id} projectId={i.project?.id} />
           <Description issue={i} />
