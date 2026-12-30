@@ -105,6 +105,14 @@ test("Intercom OAuth is bound to the browser and workspace, webhooks require a s
     });
     const request = { id: randomUUID(), externalId: "44", version: 1, action: { kind: "tag", id: "green" } };
     const reads = requests.length;
+    const timeline = path + key + "/profile-activity?externalId=44&version=1&contact=42&kind=notes";
+    // Read access is indistinguishable from a missing profile without the contact grant.
+    expect((await b(timeline)).status).toBe(404);
+    expect((await other(timeline)).status).toBe(404);
+    expect(
+      (await post(key + "/review", { ...request, action: { kind: "profileNoteDelete", contact: "42", id: "456" } }))
+        .status,
+    ).toBe(404);
     expect((await post(key + "/review", request)).status).toBe(403);
     expect((await post(key + "/execute", { request, confirmation: token })).status).toBe(403);
     expect(requests).toHaveLength(reads);

@@ -1,6 +1,6 @@
 import { type Destination, destinations, escalation, refs } from "@agenteschat/client/lib/support-actions";
 import { usePanelAdvice } from "@agenteschat/client/lib/support-assistance";
-import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk";
+import { type OpenCase, type ReviewControl, useCaseRead } from "@agenteschat/client/lib/support-desk";
 import {
   type Decisions,
   type PanelLookups,
@@ -40,9 +40,15 @@ import {
   useLabels,
 } from "./common";
 import { HistoryTools } from "./HistoryTools";
+import { ProfileActivity } from "./ProfileActivity";
 import { Ownership } from "./Service";
 
-export function Context({ item, open, refreshCase }: PanelProps & { open: (id: string) => void }) {
+export function Context({
+  item,
+  open,
+  refreshCase,
+  review,
+}: PanelProps & { open: (id: string) => void; review?: ReviewControl }) {
   const { l, time } = useLabels();
   const data = item.details;
   if (!data) return null;
@@ -68,7 +74,9 @@ export function Context({ item, open, refreshCase }: PanelProps & { open: (id: s
         }}
       />
       <Properties values={data.attributes} />
-      {grants.includes("contacts") ? data.contacts.map((id) => <Customer key={id} item={item} id={id} />) : null}
+      {grants.includes("contacts")
+        ? data.contacts.map((id) => <Customer key={id} item={item} id={id} review={review} />)
+        : null}
       {relatedGroups(data.related)
         .filter((group) => group.cases.length)
         .map((group) => (
@@ -136,13 +144,12 @@ function Properties({ values }: { values: Record<string, unknown> }) {
     </GroupedList>
   );
 }
-function Customer({ item, id }: { item: OpenCase; id: string }) {
-  const { label, message, time } = useLabels();
-  const { data, error } = useCaseRead<Contact>(item, "contact", { contact: id });
+function Customer({ item, id, review }: { item: OpenCase; id: string; review?: ReviewControl }) {
+  const { label, message } = useLabels();
+  const { data, error } = useCaseRead<Contact>(item, "contact", { contact: id, summary: 1 });
   if (error) return <Notice>{message(error)}</Notice>;
   if (!data) return <SkeletonList />;
   const person = data.card.state === "ready" ? data.card.value : null;
-  const notes = data.notes?.state === "ready" ? data.notes.value : [];
   return (
     <Stack>
       <Heading word="contact" />
@@ -168,10 +175,7 @@ function Customer({ item, id }: { item: OpenCase; id: string }) {
       ) : (
         <Notice>{label(data.card.state)}</Notice>
       )}
-      {notes.length ? <Heading word="contactNotes" /> : null}
-      {notes.map((v) => (
-        <Body key={v.id}>{join(time(v.at), v.body)}</Body>
-      ))}
+      {person ? <ProfileActivity item={item} data={data} id={id} review={review} /> : null}
     </Stack>
   );
 }

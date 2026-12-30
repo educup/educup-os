@@ -870,6 +870,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                 refreshCase={retry}
                 item={item}
                 details={d}
+                review={!failed && !newer ? review : undefined}
                 triage={canTriage ? review : undefined}
                 open={open}
                 escalate={() => display("links")}

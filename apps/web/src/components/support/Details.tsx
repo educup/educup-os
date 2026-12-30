@@ -9,6 +9,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert, External, Modal, named, OrderRow, Stack, useAction, useLabels, Values } from "./common";
 import { HistoryTools } from "./HistoryTools";
 import { Panels } from "./Panels";
+import { ProfileActivity } from "./ProfileActivity";
 import { Ownership } from "./Service";
 
 /** CSS can hide this column even with the inspector enabled. Defer private
@@ -44,6 +45,7 @@ type Props = {
   refreshCase: () => Promise<boolean>;
   details: Details;
   triage?: ReviewControl;
+  review?: ReviewControl;
   open: (v: Target) => void;
   escalate: () => void;
   articles: () => void;
@@ -202,7 +204,7 @@ export function CaseDetails(props: Props) {
                   )}
                   {k === "contact" &&
                     (d.contacts.length ? (
-                      d.contacts.map((id) => <Customer key={id} item={item} id={id} />)
+                      d.contacts.map((id) => <Customer key={id} item={item} id={id} review={props.review} />)
                     ) : (
                       <small>{l("empty")}</small>
                     ))}
@@ -259,12 +261,12 @@ function RelatedList({ title, cases, open }: { title: string; cases: Details["re
     </section>
   );
 }
-function Customer({ item, id }: { item: OpenCase; id: string }) {
-  const { l, time, message, show } = useLabels();
-  const { data, error } = useCaseRead<Contact>(item, "contact", { contact: id });
+function Customer({ item, id, review }: { item: OpenCase; id: string; review?: ReviewControl }) {
+  const { l, message, show } = useLabels();
+  const { data, error } = useCaseRead<Contact>(item, "contact", { contact: id, summary: 1 });
   if (error) return <Alert value={message(error)} />;
   if (!data) return <small>{l("loading")}</small>;
-  const { card, notes, segments } = data;
+  const { card, segments } = data;
   if (card.state !== "ready") return <small>{show(card.state)}</small>;
   const { value } = card;
   return (
@@ -293,17 +295,7 @@ function Customer({ item, id }: { item: OpenCase; id: string }) {
             : segments.value.map((t) => t.name).join(", ") || l("empty")}
         </p>
       )}
-      {notes && (
-        <Disclosure summary={l("contactNotes")}>
-          {notes.state === "ready"
-            ? notes.value.map((n) => (
-                <p className="sd-copy" key={n.id}>
-                  {time(n.at)} · {n.body}
-                </p>
-              ))
-            : show(notes.state)}
-        </Disclosure>
-      )}
+      <ProfileActivity item={item} data={data} id={id} review={review} />
     </Stack>
   );
 }

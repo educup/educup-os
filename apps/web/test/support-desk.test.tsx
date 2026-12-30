@@ -1027,6 +1027,31 @@ test("searching the archive keeps filters local until submit and a new search cl
   expect(d.getByText(/Enter up to 8/)).toBeTruthy();
   expect(calls()).toHaveLength(1);
 });
+test("linked notes load on request, page independently and review deletion without affecting the reply", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error();
+  fake.account.policy.deskRole = "supervisor";
+  fake.account.policy.rights = ["deleteProfileNotes"];
+  fake.account.includeContacts = true;
+  fake.account.dataFields = ["notes"];
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const notes = await s.findByRole("button", { name: "Contact notes" });
+  expect(fake.calls.some((v) => v.path === "profile-activity")).toBe(false);
+  await click(notes);
+  expect(await s.findByText("Call in the afternoon")).toBeTruthy();
+  await button("Show older entries");
+  expect(await s.findByText("Earlier note")).toBeTruthy();
+  expect(s.getByText("Call in the afternoon")).toBeTruthy();
+  await click(s.getByRole("button", { name: /Review deletion.*Kai/ }));
+  const d = within(await s.findByRole("dialog"));
+  expect(d.getByText(/permanently removes the note/)).toBeTruthy();
+  expect(d.getByRole("button", { name: "Delete profile note" }).hasAttribute("disabled")).toBe(true);
+  await click(d.getByRole("button", { name: "Cancel" }));
+  expect(fake.calls.some((v) => v.path === "execute")).toBe(false);
+});
 test("permanent deletion is isolated from profile edits, requires the exact ID and remains reviewable", async () => {
   const api = createFakeApi();
   const fake = sampleSupport(api);

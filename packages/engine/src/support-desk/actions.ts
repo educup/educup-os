@@ -133,6 +133,7 @@ export const grantFor = (a: Action): Grant => {
     case "contactRestore":
     case "contactDelete":
     case "companyDelete":
+    case "profileNoteDelete":
     case "contactNote":
     case "companyNote":
     case "contactBlock":

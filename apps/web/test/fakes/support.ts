@@ -346,9 +346,33 @@ export function sampleSupport(api: ApiClient) {
             : { id: "4", name: "Greeting", body: "Thank you for asking!" };
         return as({ state: "ready", value: entry.name.toLowerCase().includes(query.toLowerCase()) ? [entry] : [] });
       }
+      case "profile-activity":
+        return as(
+          options?.query?.kind === "merges"
+            ? { items: [{ id: "412", role: "lead", at: 1748880000 }], next: null }
+            : options?.query?.after
+              ? { items: [{ id: "43", author: "Ken", body: "Earlier note", at: 1748808300 }], next: null }
+              : {
+                  items: [
+                    {
+                      id: "44",
+                      author: "Kai",
+                      body: options?.query?.company ? "Authorized school contact" : "Call in the afternoon",
+                      at: 1748880000,
+                    },
+                  ],
+                  next: "2",
+                },
+        );
       case "contact":
         return as({
-          card: { state: "ready", value: contact },
+          card: {
+            state: "ready",
+            value: { ...contact, canSeeMerges: account.policy?.rights?.includes("mergeContacts") },
+          },
+          companies: account.dataFields?.includes("companies")
+            ? { state: "ready", value: [{ id: "academy", name: "Academy" }] }
+            : null,
           segments: null,
           notes: null,
         });
@@ -379,9 +403,11 @@ export function sampleSupport(api: ApiClient) {
           kind === "reply" || kind === "outbound" ? "customer" : kind === "note" ? "intercom" : "workflow";
         return as({
           ...value,
-          ...(kind === "contactBlock" || kind === "contactDelete" || kind === "contactNote"
-            ? { impact: { subject: contact.name + " · " + contact.externalId } }
-            : {}),
+          ...(kind === "profileNoteDelete"
+            ? { impact: { subject: contact.name, excerpt: "Call in the afternoon", at: 1748880000 } }
+            : kind === "contactBlock" || kind === "contactDelete" || kind === "contactNote"
+              ? { impact: { subject: contact.name + " · " + contact.externalId } }
+              : {}),
           workspace: inbox.label,
           sender: inbox.sender,
           senderId: operator.id,

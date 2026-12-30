@@ -2,6 +2,39 @@ import { dateFormat } from "./format";
 
 // Loaded with Support on web, desktop and phones.
 const words = {
+  profileClipped: [
+    "Only part of the note is shown. Open it in Intercom to see the full text.",
+    "Solo se muestra parte de la nota. Ábrela en Intercom para leerla completa.",
+    "Apenas parte da nota é exibida. Abra no Intercom para ler todo o texto.",
+  ],
+  profileTimeline: ["Profile activity", "Actividad del perfil", "Atividade do perfil"],
+  profileSource: ["Show activity for", "Ver actividad de", "Ver atividade de"],
+  companyNotesFor: ["Company notes", "Notas de la empresa", "Notas da empresa"],
+  profileMerges: ["Merged profiles", "Perfiles fusionados", "Perfis mesclados"],
+  profileMergedHere: ["Merged into this contact", "Se fusionó con este contacto", "Mesclado neste contato"],
+  profileNoMerges: [
+    "No other profiles have been merged into this contact.",
+    "No se han fusionado otros perfiles con este contacto.",
+    "Nenhum outro perfil foi mesclado neste contato.",
+  ],
+  profileNoNotes: [
+    "No notes on this profile yet.",
+    "Este perfil aún no tiene notas.",
+    "Ainda não há notas neste perfil.",
+  ],
+  profileNoteDelete: ["Delete profile note", "Eliminar nota del perfil", "Excluir nota do perfil"],
+  deleteProfileNotes: [
+    "Delete notes on linked contacts and companies",
+    "Eliminar notas de contactos y empresas vinculados",
+    "Excluir notas de contatos e empresas vinculados",
+  ],
+  profileNoteDeleteHint: [
+    "This permanently removes the note from the shared profile in Intercom. Review its text and owner before confirming.",
+    "La nota se eliminará para todos en Intercom. Revisa el texto y el perfil antes de confirmar.",
+    "A nota será excluída para todos no Intercom. Confira o texto e o perfil antes de confirmar.",
+  ],
+  reviewProfileDelete: ["Review deletion", "Revisar eliminación", "Revisar exclusão"],
+  profileMore: ["Show older entries", "Ver actividad anterior", "Ver atividade anterior"],
   allCaseActions: ["All actions", "Todas las acciones", "Todas as ações"],
   otherTools: ["Choose another action", "Elegir otra acción", "Escolher outra ação"],
   previousYear: ["Last calendar year", "Año anterior", "Ano anterior"],

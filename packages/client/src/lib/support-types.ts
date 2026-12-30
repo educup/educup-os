@@ -432,6 +432,7 @@ export type Lookup<T> =
   | { state: "unavailable" | "forbidden" | "missing" | "denied" | "unauthorized" };
 export type Contact = {
   card: Lookup<{
+    canSeeMerges?: boolean;
     externalId: string;
     name: string;
     email?: string;

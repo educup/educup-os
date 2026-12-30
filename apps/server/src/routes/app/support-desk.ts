@@ -170,7 +170,18 @@ export function supportDeskRoutes(deps: AppDeps) {
   );
   app.get("/:connectionId/activity", async (c) => c.json(await desk.readActivity(api, item(c), c.req.raw.signal)));
   app.get("/:connectionId/contact", async (c) =>
-    c.json(await desk.contactDetails(api, item(c), desk.parse(token, c.req.query("contact")), c.req.raw.signal)),
+    c.json(
+      await desk.contactDetails(
+        api,
+        item(c),
+        desk.parse(token, c.req.query("contact")),
+        c.req.raw.signal,
+        c.req.query("summary") === "1",
+      ),
+    ),
+  );
+  app.get("/:connectionId/profile-activity", async (c) =>
+    c.json(await desk.profileActivity(api, item(c), c.req.query(), c.req.raw.signal)),
   );
   app.get("/:connectionId/resources", async (c) =>
     c.json(

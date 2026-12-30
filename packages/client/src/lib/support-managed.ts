@@ -6,6 +6,7 @@ import type { Account, Action, Contact, Details, Lookup, Part, Resource, Review 
 import type { TextFor, Word } from "./support-words";
 
 const commands = {
+  profileNoteDelete: "profileNoteDeleteHint",
   contactCreate: "contactNewHint",
   contactArchive: "contactArchiveHint",
   contactRestore: "contactRestoreHint",
@@ -24,7 +25,8 @@ const commands = {
   fieldCreate: "schemaHint",
   fieldEdit: "schemaHint",
 } as const;
-export type ManagedKind = keyof typeof commands;
+// Notes are removed in context, directly from an authorized profile.
+export type ManagedKind = Exclude<keyof typeof commands, "profileNoteDelete">;
 const isSchema = (k: ManagedKind) => k.startsWith("type") || k.startsWith("field");
 export function managedGroups(account: Account, d: Details) {
   const p = account.policy;
@@ -154,7 +156,7 @@ export function useManagedEditor(
   const lookupCompany = companyQuery && term.trim().length >= 2 && scoped === term.trim();
   const linked =
     kind === "companyEdit" || kind === "companyNote" || kind === "companyDelete" || (kind === "companyLink" && remove);
-  const details = useCaseRead<Contact>(item, "contact", { contact }, linked && !!contact);
+  const details = useCaseRead<Contact>(item, "contact", { contact, summary: 1 }, linked && !!contact);
   const existing = details.data?.companies;
   const companies = existing?.state === "ready" ? existing.value : [];
   const useTypes = isSchema(kind) && kind !== "typeCreate";
@@ -443,10 +445,11 @@ export function impactView(r: Review, l: TextFor) {
   const info = r.impact;
   const a = r.action;
   if (!info || !Object.hasOwn(commands, a.kind)) return;
-  const kind = a.kind as ManagedKind;
+  const kind = a.kind as keyof typeof commands;
   const button: Word = kind === "companyLink" ? (a.remove ? "companyLeave" : "companyJoin") : kind;
   const caution =
     kind === "contactMerge" ||
+    kind === "profileNoteDelete" ||
     kind === "companyDelete" ||
     kind === "contactDelete" ||
     kind === "contactArchive" ||

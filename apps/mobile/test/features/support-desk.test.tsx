@@ -280,6 +280,28 @@ test("a phone requests team time only when expanded and keeps ongoing intervals 
   await press("Active time by team");
   expect(on().queryByText(/Total for completed periods/)).toBeNull();
 });
+test("phone profile activity loads only on request and does not offer deletion to a note writer", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      if (!f.account.policy) throw Error();
+      f.account.policy.deskRole = "supervisor";
+      f.account.policy.rights = ["writeProfileNotes"];
+      f.account.includeContacts = true;
+      f.account.dataFields = ["notes"];
+    },
+  });
+  await press("Details");
+  expect(f.calls.some((v) => v.path === "profile-activity")).toBe(false);
+  await press("Contact notes");
+  expect(on().getByText("Call in the afternoon")).toBeTruthy();
+  expect(pressable("Review deletion")).toBeNull();
+  await press("Show older entries");
+  expect(on().getByText("Earlier note")).toBeTruthy();
+  await press("Contact notes");
+  expect(on().queryByText("Earlier note")).toBeNull();
+});
 test("a profile note on a phone has a distinct audience and cannot trigger delivery", async () => {
   let f!: ReturnType<typeof sampleSupport>;
   await show(<SupportScreen account={inboxId} externalId={caseId} />, {

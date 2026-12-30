@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { defaultSupervisorRights, deskRights, operatorRights } from "@agenteschat/ui/support-access";
-import { readDetail, resources } from "../src/support-desk/detail";
+import { contactDetails, readDetail, resources } from "../src/support-desk/detail";
 import { executeOperation, reviewOperation } from "../src/support-desk/operations";
+import { profileActivity } from "../src/support-desk/profile-activity";
 import { searchQueue } from "../src/support-desk/queue";
 import { supportFixture } from "./support-desk.fixture";
 
@@ -281,6 +282,103 @@ test("profile lifecycle and notes require independent grants, linked targets and
     await f.close();
   }
 });
+test("profile history reads only linked companies, paginates without revealing other profiles, and binds deletion to the exact note", async () => {
+  const f = await supportFixture();
+  const { deps, actor, second } = f;
+  try {
+    giveRights(f);
+    await start(f);
+    let writes = 0,
+      reads = 0,
+      linked = true;
+    const company = { id: "biz", name: "Design studio" };
+    const note = {
+      type: "note",
+      id: "456",
+      author: { name: "Sam", email: "internal@example.org" },
+      created_at: 1756000103,
+      body: "<p>Reading &amp; math</p><p>Level 1</p>",
+      company: { id: "biz" },
+    };
+    const target = { ...actor, externalId: "101", version: 1 };
+    intercept(f, (path, method, _, url) => {
+      if (path === "/contacts/42/companies") return Response.json({ data: linked ? [company] : [] });
+      if (path === "/companies/biz") return Response.json(company);
+      if (path === "/companies/biz/notes") {
+        reads++;
+        expect(url.searchParams.get("order")).toBe("desc");
+        if (url.searchParams.get("page") === "2") return Response.json({ data: [], pages: { next: null } });
+        return Response.json({ data: [note], pages: { next: "https://example.org/never-follow", total_pages: 2 } });
+      }
+      if (path === "/contacts/42/notes") {
+        reads++;
+        return Response.json({ data: [{ ...note, company: undefined, contact: { id: "42" } }] });
+      }
+      if (path === "/contacts/42/merge_histories") {
+        if (url.searchParams.get("cursor") === "k+/==") return Response.json({ data: [], has_more: false });
+        return Response.json({
+          data: [{ type: "merge_history", source_contact_id: "72", source_contact_role: "lead", merged_at: 1234567 }],
+          has_more: true,
+          next_cursor: "k+/==",
+        });
+      }
+      if (path === "/notes/456") {
+        if (method === "DELETE") {
+          writes++;
+          return Response.json({ type: "note", id: "456", deleted: true });
+        }
+        return Response.json(note);
+      }
+    });
+    const q = { contact: "42", kind: "notes", company: "biz" };
+    const summary = await contactDetails(deps, target, "42", undefined, true);
+    expect(summary.notes).toBeNull();
+    expect(reads).toBe(0);
+    await expect(profileActivity(deps, { ...target, ...second }, q)).rejects.toThrow();
+    await expect(profileActivity(deps, target, { ...q, company: "elsewhere" })).rejects.toThrow();
+    await expect(profileActivity(deps, target, { ...q, contact: "99" })).rejects.toThrow();
+    expect(reads).toBe(0);
+    const page = await profileActivity(deps, target, q);
+    expect(page).toEqual({
+      items: [{ id: "456", author: "Sam", at: 1756000103, body: "Reading & math\nLevel 1" }],
+      next: "2",
+    });
+    expect((await profileActivity(deps, target, { ...q, after: page.next })).next).toBeNull();
+    expect((await profileActivity(deps, target, { ...q, company: undefined })).items).toEqual(page.items);
+    const merges = { kind: "merges", contact: "42" };
+    await expect(profileActivity(deps, { ...target, ...second }, merges)).rejects.toThrow();
+    const mergePage = await profileActivity(deps, target, merges);
+    expect(mergePage).toEqual({ items: [{ id: "72", role: "lead", at: 1234567 }], next: "k+/==" });
+    expect((await profileActivity(deps, target, { ...merges, after: mergePage.next })).next).toBeNull();
+    note.body = "x".repeat(8001);
+    await expect(
+      reviewOperation(deps, actor, intent({ kind: "profileNoteDelete", contact: "42", company: "biz", id: "456" })),
+    ).rejects.toThrow();
+    note.body = "<p>Reading &amp; math</p><p>Level 1</p>";
+    const action = { kind: "profileNoteDelete", contact: "42", company: "biz", id: "456" };
+    const req = intent(action);
+    await expect(reviewOperation(deps, second, req)).rejects.toThrow();
+    await expect(reviewOperation(deps, actor, intent({ ...action, company: undefined }))).rejects.toThrow();
+    const review = await reviewOperation(deps, actor, req);
+    expect(review.impact?.excerpt).toBe("Reading & math\nLevel 1");
+    note.body = "<p>Updated</p>";
+    await expect(executeOperation(deps, actor, req, review.confirmation)).rejects.toThrow();
+    const next = intent(action);
+    const again = await reviewOperation(deps, actor, next);
+    linked = false;
+    await expect(executeOperation(deps, actor, next, again.confirmation)).rejects.toThrow();
+    expect(writes).toBe(0);
+    linked = true;
+    const last = intent(action);
+    const ready = await reviewOperation(deps, actor, last);
+    expect((await executeOperation(deps, actor, last, ready.confirmation)).state).toBe("done");
+    expect((await executeOperation(deps, actor, last, ready.confirmation)).state).toBe("done");
+    expect(writes).toBe(1);
+  } finally {
+    await f.close();
+  }
+});
+
 test("company controls check contact membership, existing keys, name changes and the relationship after each edit", async () => {
   const f = await supportFixture();
   const { deps, actor, second } = f;

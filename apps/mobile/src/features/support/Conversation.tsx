@@ -484,7 +484,12 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           }}
         />
         {tab === "details" ? (
-          <Context item={item} open={get} refreshCase={() => refresh(target.externalId)} />
+          <Context
+            item={item}
+            review={!outdated ? review : undefined}
+            open={get}
+            refreshCase={() => refresh(target.externalId)}
+          />
         ) : tab === "actions" ? (
           <Actions item={item} control={review} disabled={outdated} />
         ) : tab === "macros" || tab === "articles" ? (

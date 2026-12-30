@@ -247,7 +247,13 @@ async function optional<T>(fn: () => Promise<T>) {
     };
   }
 }
-export async function contactDetails(deps: SupportDeps, s: Target, id: string, signal?: AbortSignal) {
+export async function contactDetails(
+  deps: SupportDeps,
+  s: Target,
+  id: string,
+  signal?: AbortSignal,
+  summaryOnly = false,
+) {
   const { settings, installation: entry, policy } = await authorizeCase(deps.db, s, "contacts");
   if (!settings.includeContacts) throw missing();
   const { api, result } = await activeSubject(deps, s, 1, signal);
@@ -258,7 +264,7 @@ export async function contactDetails(deps: SupportDeps, s: Target, id: string, s
     const parsed = contact(raw, settings);
     if (parsed.externalId !== id) throw missing();
     await refreshRecord(deps, entry, "contact", raw, false);
-    return parsed;
+    return { ...parsed, canSeeMerges: object(raw).role === "user" && hasRight(policy, "mergeContacts") };
   });
   const extras = async (path: string) => {
     const raw = object(await api(path, { signal }));
@@ -279,7 +285,7 @@ export async function contactDetails(deps: SupportDeps, s: Target, id: string, s
   const [segments, companies, notes] = await Promise.all([
     options("segments"),
     options("companies"),
-    settings.fields.includes("notes") && card.state === "ready"
+    !summaryOnly && settings.fields.includes("notes") && card.state === "ready"
       ? optional(async () =>
           (await extras(path + "/notes")).slice(0, 50).map((v) => ({
             id: keyOf(v.id),

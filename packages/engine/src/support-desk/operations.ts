@@ -69,7 +69,10 @@ const seen = (s: Actor, input: Intent) => ({ ...s, externalId: input.externalId,
 const digest = (s: Actor, input: Intent, identity: string) =>
   hash(JSON.stringify([s.orgId, s.connectionId, input.externalId, input.version, input.action, input.bulk, identity]));
 function allowed(policy: { grants: readonly string[] }, a: Action, bulk: boolean) {
-  if ((a.kind === "contactNote" || a.kind === "companyNote") && !policy.grants.includes("note"))
+  if (
+    (a.kind === "contactNote" || a.kind === "companyNote" || a.kind === "profileNoteDelete") &&
+    !policy.grants.includes("note")
+  )
     throw new ForbiddenError();
   if ((bulk && !policy.grants.includes("bulk")) || (contactGrant(a) && !policy.grants.includes("contacts")))
     throw new ForbiddenError();

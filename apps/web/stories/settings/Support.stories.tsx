@@ -19,6 +19,7 @@ const meta = {
         "components/support/Room.tsx",
         "components/support/Assistant.tsx",
         "components/support/Details.tsx",
+        "components/support/ProfileActivity.tsx",
         "components/support/Panels.tsx",
         "components/support/ShortcutSettings.tsx",
         "components/support/Service.tsx",
@@ -321,6 +322,26 @@ export const ChangeDetails: StoryObj = screen(selected, {
     await userEvent.click(await page.findByText(l("providerActivity") + " · 3"));
     await userEvent.click(await page.findByText("Issue type"));
     await page.findByText(l("changeBefore"));
+  },
+});
+export const ProfileNotes: StoryObj = screen(selected, {
+  state,
+  prepare(api) {
+    const { account } = teamInbox(api);
+    if (!account.policy) throw Error("No policy");
+    account.policy.deskRole = "supervisor";
+    account.policy.rights = [...operatorRights, "mergeContacts", "writeProfileNotes", "deleteProfileNotes"];
+    account.includeContacts = true;
+    account.dataFields = ["notes", "companies", "email"];
+  },
+  async play({ canvasElement, globals }) {
+    const page = within(canvasElement);
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    await page.findByText("I have your message. A member of our team will be with you shortly.");
+    if (!canvasElement.querySelector(".sd-side")?.getClientRects().length)
+      await userEvent.click(await page.findByRole("button", { name: l("details") }));
+    await userEvent.click(await page.findByRole("button", { name: l("profileTimeline") }));
+    await page.findByText("Call in the afternoon");
   },
 });
 export const CaseContext: StoryObj = screen(selected, {

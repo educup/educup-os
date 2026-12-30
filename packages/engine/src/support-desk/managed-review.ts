@@ -1,9 +1,10 @@
-import { and, desc, eq, inArray } from "@agenteschat/db";
+import { and, desc, inArray } from "@agenteschat/db";
 import { ForbiddenError, ValidationError } from "../errors";
 import type { Managed } from "./managed-actions";
 import { contact, conversationPage, isInternalPart, itemPath, type Subject, subject } from "./normalize";
 import { findPeople } from "./people";
 import { type Actor, authorizeCase, hash, missing, operations, type SupportDeps, scoped, stale } from "./policy";
+import { noteDetails } from "./profile-note";
 import { type Api, keyOf, list, object, ProviderError, word } from "./provider";
 
 type Access = Awaited<ReturnType<typeof authorizeCase>>;
@@ -57,8 +58,8 @@ export async function localArchives(deps: SupportDeps, s: Actor, caseId: string,
       : [];
   });
 }
-export async function companyIds(api: Api, contact: string) {
-  const raw = object(await api("/contacts/" + contact + "/companies"));
+export async function companyIds(api: Api, contact: string, signal?: AbortSignal) {
+  const raw = object(await api("/contacts/" + contact + "/companies", { signal }));
   if (
     !Array.isArray(raw.data) ||
     object(raw.pages).next ||
@@ -164,6 +165,19 @@ export async function managedReview(
     const person = await resource(api, "/contacts/", a.contact);
     const from = labelOf(person, access);
     const personStamp = [from, person.role, person.updated_at];
+    if (a.kind === "profileNoteDelete") {
+      if (a.company && !(await companyIds(api, a.contact)).includes(a.company)) throw missing();
+      const co = a.company ? await resource(api, "/companies/", a.company) : null;
+      const note = await resource(api, "/notes/", a.id);
+      const selected = noteDetails(note, a.contact, a.company);
+      if (!selected.body || selected.truncated || (co && !word(co.name))) throw missing();
+      return plan({ subject: co ? word(co.name) + " · " + a.company : from, excerpt: selected.body, at: selected.at }, [
+        personStamp,
+        co?.updated_at,
+        selected.author,
+        note.body,
+      ]);
+    }
     if (
       a.kind === "contactBlock" ||
       a.kind === "contactArchive" ||

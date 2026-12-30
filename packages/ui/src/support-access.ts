@@ -32,6 +32,7 @@ export const managedRights = [
   "deleteContacts",
   "deleteCompanies",
   "writeProfileNotes",
+  "deleteProfileNotes",
   "manageCompanies",
   "manageTicketTypes",
 ] as const;
@@ -85,6 +86,8 @@ export function mayOperate(policy: SupportProfile | undefined, action: string, t
       return hasRight(policy, "deleteContacts");
     case "companyDelete":
       return hasRight(policy, "deleteCompanies");
+    case "profileNoteDelete":
+      return hasRight(policy, "deleteProfileNotes");
     case "contactNote":
     case "companyNote":
       return hasRight(policy, "writeProfileNotes");

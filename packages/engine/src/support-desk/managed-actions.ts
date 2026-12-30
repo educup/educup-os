@@ -47,6 +47,7 @@ export const managedCommands = [
   z.object({ kind: z.literal("contactArchive"), contact: id }).strict(),
   z.object({ kind: z.literal("contactRestore"), contact: id }).strict(),
   z.object({ kind: z.literal("contactDelete"), contact: id }).strict(),
+  z.object({ kind: z.literal("profileNoteDelete"), contact: id, company: id.optional(), id }).strict(),
   z.object({ kind: z.literal("companyDelete"), contact: id, id }).strict(),
   z.object({ kind: z.literal("contactNote"), contact: id, body: z.string().trim().min(1).max(8000) }).strict(),
   z.object({ kind: z.literal("companyNote"), contact: id, id, body: z.string().trim().min(1).max(8000) }).strict(),
@@ -123,6 +124,9 @@ export function managedMutation(a: Action, item: Subject, settings: Settings, se
         path: "/contacts/" + a.contact + (a.kind === "contactArchive" ? "/archive" : "/unarchive"),
         method: "POST",
       };
+    case "profileNoteDelete":
+      if (!settings.fields.includes("notes") || (a.company && !settings.fields.includes("companies"))) throw missing();
+      return { path: "/notes/" + a.id, method: "DELETE" };
     case "contactDelete":
       return { path: "/contacts/" + a.contact, method: "DELETE" };
     case "companyDelete":

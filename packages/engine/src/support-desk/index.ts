@@ -31,6 +31,7 @@ export {
   type SupportDeps,
   type Target,
 } from "./policy";
+export { profileActivity } from "./profile-activity";
 export { ProviderError } from "./provider";
 export { currentCase, facets, markRead, searchQueue, workload } from "./queue";
 export { liveTeamMetrics, serviceReport } from "./reports";

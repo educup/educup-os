@@ -79,6 +79,8 @@ export async function observeManaged(
           plain(word(note.body, 75000)) === a.body,
       };
     }
+    case "profileNoteDelete":
+      return { providerId: id, verified: result.type === "note" && id === a.id && result.deleted === true };
     case "companyDelete":
       // Intercom acknowledges the deletion request before removing the record.
       return { providerId: id, verified: id === a.id && result.deleted === true };
