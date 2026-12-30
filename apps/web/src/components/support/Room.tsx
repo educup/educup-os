@@ -9,11 +9,13 @@ import { useAssistance } from "@agenteschat/client/lib/support-assistance";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
 import {
   type OpenCase,
+  publicText,
   type Queue,
   refreshCurrentCase,
   successor,
   unresolvedFields,
   useCase,
+  useMessageCopy,
   useReview,
 } from "@agenteschat/client/lib/support-desk";
 import {
@@ -83,7 +85,19 @@ import {
   useLabels,
 } from "./common";
 import { CaseDetails, Inspector } from "./Details";
+import { NewConversation } from "./Recipients";
 import { OperationReview } from "./Review";
+
+function EmailFromText({ queue, text, close }: { queue: Queue; text: string; close: () => void }) {
+  const review = useReview(queue.api, "email-copy");
+  return (
+    <>
+      <NewConversation queue={queue} copiedText={text} close={close} review={review} />
+      <OperationReview control={review} finished={() => void queue.query.refetch()} />
+    </>
+  );
+}
+
 import { binding, commandFor, shortcuts } from "./shortcuts";
 import { FormatToggle, Formatting } from "./Writing";
 
@@ -268,6 +282,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const [visit, enterHelp] = useState(0);
   const { run, error, busy } = useAction();
   const { account } = q;
+  const copy = useMessageCopy(item, newer || item.history.isError || q.failed || item.work.isError);
   const { history, details: d } = item;
   const failed = history.isError || q.failed || item.work.isError;
   const help = useAssistance(item, composer, newer || failed, locale);
@@ -617,6 +632,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                 events={q.layout.events}
                 collapseBots={q.layout.collapseBots}
                 term={q.filters.query}
+                copy={copy.pick}
                 translate={help.active ? translatePart : undefined}
               />
               {history.hasNextPage && (
@@ -929,6 +945,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           <div className="sd-copy">{text}</div>
         </Modal>
       )}
+      {copy.text && <EmailFromText queue={q} text={copy.text} close={copy.close} />}
       <OperationReview
         control={review}
         allowNext={!!after}
@@ -1025,6 +1042,7 @@ const Transcript = memo(function Transcript({
   collapseBots,
   term,
   translate,
+  copy,
 }: {
   parts: Part[];
   source?: ActivitySource;
@@ -1032,6 +1050,7 @@ const Transcript = memo(function Transcript({
   collapseBots?: boolean;
   term?: string;
   translate?: (body: string) => void;
+  copy?: (p: Part) => void;
 }) {
   const { l, time } = useLabels();
   const rows = useMemo(() => timelineRows(parts, events), [parts, events]);
@@ -1040,7 +1059,7 @@ const Transcript = memo(function Transcript({
     const p = row.part;
     const message = (
       <div key={p.id} className="sd-message-row">
-        <Message part={p} term={term} translate={translate} />
+        <Message part={p} term={term} translate={translate} copy={copy} />
       </div>
     );
     return collapseBots && !p.redacted && isBot(p) && messageKind(p) === "staff" ? (
@@ -1056,11 +1075,13 @@ const Transcript = memo(function Transcript({
 const Message = memo(function Message({
   part: p,
   translate,
+  copy,
   term,
 }: {
   term?: string;
   part: Part;
   translate?: (body: string) => void;
+  copy?: (p: Part) => void;
 }) {
   const { l, time, show } = useLabels();
   const [load, see] = useState<string>();
@@ -1116,17 +1137,31 @@ const Message = memo(function Message({
               {key} · {value}
             </p>
           ))}
-          {translate && p.body && (
-            <Button
-              className="sd-translate"
-              size="sm"
-              variant="ghost"
-              iconOnly
-              icon="globe"
-              title={l("translate")}
-              aria-label={l("translate")}
-              onClick={() => translate(p.body)}
-            />
+          {((translate && p.body) || (copy && publicText(p))) && (
+            <div className="sd-translate">
+              {translate && p.body && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  icon="globe"
+                  title={l("translate")}
+                  aria-label={l("translate")}
+                  onClick={() => translate(p.body)}
+                />
+              )}
+              {copy && publicText(p) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  icon="mail"
+                  aria-label={l("copyAsEmail")}
+                  title={l("copyAsEmail")}
+                  onClick={() => copy(p)}
+                />
+              )}
+            </div>
           )}
         </>
       )}

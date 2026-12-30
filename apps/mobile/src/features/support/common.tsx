@@ -34,8 +34,8 @@ export function useLabels() {
 // These steps share a route with the inbox. On iOS the native pop button can
 // hide the bar even if we prevent the pop. Route just that button to the same
 // step as the edge swipe, keeping the system back action on the inbox itself.
-export function useStepBack(back: () => void, beforeLeaving?: (repeat: () => void) => void) {
-  useHoldScreen(true, ({ away, repeat }) => {
+export function useStepBack(back: () => void, beforeLeaving?: (repeat: () => void) => void, active = true) {
+  useHoldScreen(active, ({ away, repeat }) => {
     if (!away) return back();
     if (beforeLeaving) return beforeLeaving(repeat);
     repeat();
@@ -46,10 +46,10 @@ export function useStepBack(back: () => void, beforeLeaving?: (repeat: () => voi
     leftActions: [{ icon: "back", sf: "chevron.left", label: l("back"), onPress: back }],
   });
   useLayoutEffect(() => {
-    if (Platform.OS !== "ios") return;
+    if (!active || Platform.OS !== "ios") return;
     navigation.setOptions({ headerBackVisible: false, unstable_headerLeftItems });
     return () => navigation.setOptions({ headerBackVisible: undefined, unstable_headerLeftItems: undefined });
-  }, [navigation, unstable_headerLeftItems]);
+  }, [active, navigation, unstable_headerLeftItems]);
 }
 
 export function useAction() {

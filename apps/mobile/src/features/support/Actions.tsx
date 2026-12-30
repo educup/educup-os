@@ -37,6 +37,7 @@ import { useNow } from "../shared/hooks";
 import {
   Body,
   Check,
+  External,
   Field,
   join,
   More,
@@ -65,7 +66,20 @@ export function Actions({ item, control, disabled }: { item: OpenCase; control: 
   const entry = canManage ? (
     <Button wrap variant="text" label={l("supervisorTools")} disabled={disabled} onPress={() => open(true)} />
   ) : null;
-  if (!kind) return entry ?? <Notice>{l("readOnly")}</Notice>;
+  const handoff =
+    d.kind === "conversation" ? (
+      <>
+        <Notice>{l("providerExtras")}</Notice>
+        <External url={d.url} name={l("openExternal")} />
+      </>
+    ) : null;
+  if (!kind)
+    return (
+      <Stack>
+        {entry ?? <Notice>{l("readOnly")}</Notice>}
+        {handoff}
+      </Stack>
+    );
   return (
     <Stack>
       {entry}
@@ -77,6 +91,7 @@ export function Actions({ item, control, disabled }: { item: OpenCase; control: 
         change={choose}
       />
       <Edit key={kind} item={item} control={control} kind={kind} data={d} disabled={disabled} />
+      {handoff}
     </Stack>
   );
 }
@@ -393,7 +408,17 @@ function People({
     </>
   );
 }
-function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: FormChange }) {
+function Addresses({
+  queue,
+  a,
+  change,
+  emailOnly,
+}: {
+  queue: Queue;
+  a: ActionForm;
+  change: FormChange;
+  emailOnly?: boolean;
+}) {
   const { l, message } = useLabels();
   const copies = a.channel === "email" && hasRight(queue.account.policy, "copies");
   const people = usePeople(queue, copies);
@@ -402,13 +427,15 @@ function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: 
   const list = recipientChoices(a, people.items);
   return (
     <>
-      <Pick
-        title={l("channel")}
-        values={email ? ["email", "in_app"] : ["in_app"]}
-        value={a.channel}
-        display={(v) => (v === "email" ? l("email") : "Messenger")}
-        change={(channel) => change({ channel, cc: [], bcc: [] })}
-      />
+      {!emailOnly && (
+        <Pick
+          title={l("channel")}
+          values={email ? ["email", "in_app"] : ["in_app"]}
+          value={a.channel}
+          display={(v) => (v === "email" ? l("email") : "Messenger")}
+          change={(channel) => change({ channel, cc: [], bcc: [] })}
+        />
+      )}
       {copies ? (
         <>
           {(["cc", "bcc"] as const).flatMap((k) =>
@@ -457,9 +484,19 @@ function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: 
     </>
   );
 }
-export function NewMessage({ queue, review, cancel }: { queue: Queue; review: ReviewControl; cancel: () => void }) {
+export function NewMessage({
+  queue,
+  review,
+  cancel,
+  copiedText,
+}: {
+  queue: Queue;
+  review: ReviewControl;
+  cancel: () => void;
+  copiedText?: string;
+}) {
   const { l } = useLabels();
-  const { contact, choose, people, a, change, enabled, intent, marks, write } = useNewMessage(queue);
+  const { contact, choose, people, a, change, enabled, intent, marks, write } = useNewMessage(queue, copiedText);
   const value = { text: a.body, marks };
   const writing = useWriting(value, write, true);
   const { error, busy, run } = useAction();
@@ -481,11 +518,12 @@ export function NewMessage({ queue, review, cancel }: { queue: Queue; review: Re
   if (review.batch || review.busy) return null;
   return (
     <Stack>
+      {copiedText ? <Notice>{l("copiedEmail")}</Notice> : null}
       <Body>{join(l("actualSender"), queue.account.sender)}</Body>
       {contact ? (
         <>
           <Button wrap variant="secondary" label={join(personName(contact), l("remove"))} onPress={() => choose()} />
-          <Addresses queue={queue} a={a} change={change} />
+          <Addresses queue={queue} a={a} change={change} emailOnly={!!copiedText} />
         </>
       ) : (
         <People people={people} pick={choose} />

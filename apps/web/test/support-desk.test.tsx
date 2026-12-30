@@ -1201,6 +1201,39 @@ test("activity shows the field and tag delta, fetching a missing ticket status o
   expect(await room.findByText("Intercom did not include the values in this event.")).toBeTruthy();
 });
 
+test("email from text starts with no recipients or other conversation data and keeps changes through review", async () => {
+  const api = createFakeApi();
+  const f = sampleSupport(api);
+  f.enableRouting();
+  Object.assign(f.account.policy ?? {}, { rights: ["startConversation", "startEmail", "copies"] });
+  f.account.dataFields = ["email"];
+  f.parts.push(
+    { ...incoming, id: "cust", body: "Public question" },
+    { ...incoming, role: "admin", id: "note", type: "note", body: "Internal only" },
+    { ...incoming, id: "hidden", redacted: true, body: "Private" },
+    { ...incoming, id: "unknown", type: "internal_notice", body: "Keep this private" },
+  );
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const room = within(await s.findByRole("region", { name: "Conversation" }));
+  await button("Use text in a new email", room);
+  const editor = within(await s.findByRole("dialog"));
+  expect(editor.getByDisplayValue("Public question")).toBeTruthy();
+  expect(editor.queryByText("Internal only")).toBeNull();
+  expect((editor.getByLabelText("Subject") as HTMLInputElement).value).toBe("");
+  expect(editor.getByRole("button", { name: "Review" }).hasAttribute("disabled")).toBe(true);
+  await edit(editor.getByLabelText("Find by name or email"), "Jas");
+  await button(/Jas Student/, editor);
+  await edit(editor.getByLabelText("Subject"), "Enquiry");
+  await edit(editor.getByLabelText("Message"), "A public question");
+  await button("Review", editor);
+  const review = within(await s.findByRole("dialog"));
+  expect(review.getByText(/A public question/)).toBeTruthy();
+  await button("Cancel", review);
+  expect(within(await s.findByRole("dialog")).getByDisplayValue("A public question")).toBeTruthy();
+  expect(f.calls.some((c) => c.path === "execute")).toBe(false);
+});
 test("automated replies name the sender and stay visible between groups of Intercom activity", async () => {
   const api = createFakeApi();
   const fake = sampleSupport(api);

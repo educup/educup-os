@@ -2,6 +2,17 @@ import { dateFormat } from "./format";
 
 // Loaded with Support on web, desktop and phones.
 const words = {
+  copyAsEmail: ["Use text in a new email", "Usar texto en un correo nuevo", "Usar texto em um novo e-mail"],
+  copiedEmail: [
+    "Only this message’s text was copied. Choose a recipient, add a subject and remove private details before sending. Attachments and other messages stay here.",
+    "Solo se copió el texto de este mensaje. Elige a quién escribir, añade un asunto y quita los datos privados antes de enviarlo. Los adjuntos y el resto de la conversación se quedan aquí.",
+    "Somente o texto desta mensagem foi copiado. Escolha um destinatário, adicione um assunto e remova dados privados antes de enviar. Os anexos e as outras mensagens ficam aqui.",
+  ],
+  providerExtras: [
+    "For spam, forwarding or changing who gets a reply, check the options in Intercom.",
+    "Para gestionar spam, reenviar o cambiar quién recibe una respuesta, consulta las opciones de Intercom.",
+    "Para gerenciar spam, encaminhar ou alterar quem recebe uma resposta, consulte as opções do Intercom.",
+  ],
   formatBar: ["Formatting", "Formato", "Formatação"],
   formatBold: ["Bold", "Negrita", "Negrito"],
   formatItalic: ["Italic", "Cursiva", "Itálico"],

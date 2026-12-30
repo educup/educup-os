@@ -295,6 +295,7 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
         )}
         <External url={data.url}>{l("openExternal")}</External>
       </Bar>
+      {data.kind === "conversation" && <small>{l("providerExtras")}</small>}
       {kind ? (
         <Choice
           label={l("actions")}

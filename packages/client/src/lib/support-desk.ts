@@ -5,7 +5,7 @@ import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { newClientId } from "../api/queries";
 import { errorCode, sendRetries, sendWaits } from "./errors";
-import { actionForm, canReview, type FormChange, operation } from "./support-actions";
+import { actionForm, canReview, composeNew, type FormChange, operation } from "./support-actions";
 import { linkedActivityTarget } from "./support-activity";
 import { accessKey, deskKeys, recentView, reconcileViews, reflectRead, trimViews } from "./support-cache";
 import {
@@ -25,6 +25,7 @@ import {
   type Lookup,
   type Mode,
   type Page,
+  type Part,
   type Preference,
   type Receipt,
   type Resource,
@@ -379,31 +380,74 @@ export function useComparedHistory(queue: Queue, target: Target) {
 }
 
 import { deliveryMarks, rebaseMarks, type Written } from "./support-writing";
-export function useNewMessage(queue: Queue) {
+// Only allow ordinary public text. Keep the source in the current case and never
+// prefill the address book, other participants, subject, attachments or activity.
+export const publicText = (p: Part) =>
+  !p.redacted &&
+  !!p.body.trim() &&
+  p.body.length <= 25000 &&
+  ["source", "message", "reply", "comment", "sent"].includes(p.type) &&
+  ["user", "contact", "lead", "admin", "bot"].includes(p.role) &&
+  !["failed", "bounced"].includes(p.delivery ?? "");
+export function useMessageCopy(item: OpenCase, outdated: boolean) {
+  const { account } = item.queue;
+  const [part, select] = useState<Part>();
+  const allowed =
+    !outdated &&
+    !item.newer &&
+    !item.blocked &&
+    item.details?.kind === "conversation" &&
+    composeNew(account) &&
+    hasRight(account.policy, "startEmail") &&
+    account.includeContacts !== false &&
+    (account.dataFields?.includes("email") ?? true);
+  const text =
+    allowed &&
+    part &&
+    publicText(part) &&
+    item.parts.some((p) => p.id === part.id && p.type === part.type && p.body === part.body && publicText(p))
+      ? part.body
+      : undefined;
+  useEffect(() => {
+    if (part && !text) select(undefined);
+  }, [part, text]);
+  return { pick: allowed ? select : undefined, text, close: () => select(undefined) };
+}
+export function useNewMessage(queue: Queue, copiedText?: string) {
   const [contact, pick] = useState<Candidate>();
-  const [a, set] = useState(() => actionForm({ priority: null, ticket: null, contacts: [] }));
+  const [a, set] = useState(() => ({
+    ...actionForm({ priority: null, ticket: null, contacts: [] }),
+    ...(copiedText ? { body: copiedText, channel: "email" } : {}),
+  }));
   const [marks, mark] = useState<Written["marks"]>([]);
   const change: FormChange = (patch) => {
     if (patch.body !== undefined) mark(rebaseMarks({ text: a.body, marks }, patch.body));
     set((prev) => ({ ...prev, ...patch }));
   };
   const choose = (v?: Candidate) => {
+    if (copiedText && v && !v.email) return;
     pick(v);
-    change({ contact: v?.id ?? "", cc: [], bcc: [], ...(!v?.email ? { channel: "in_app" as const } : {}) });
+    change({
+      contact: v?.id ?? "",
+      cc: [],
+      bcc: [],
+      ...(copiedText ? { channel: "email" } : !v?.email ? { channel: "in_app" as const } : {}),
+    });
   };
+  const people = usePeople(queue, !contact);
   return {
     contact,
     choose,
     a,
     change,
-    enabled: canReview("outbound", a, 0),
+    enabled: canReview("outbound", a, 0) && (!copiedText || (!!contact?.email && a.channel === "email")),
     marks,
     write: (w: Written) => {
       mark(w.marks);
       set((prev) => ({ ...prev, body: w.text }));
     },
     intent: () => ({ ...operation("outbound", a), ...deliveryMarks({ text: a.body, marks }) }),
-    people: usePeople(queue, !contact),
+    people: copiedText ? { ...people, items: people.items.filter((v) => !!v.email) } : people,
   };
 }
 export function usePeople(queue: Queue, enabled = true) {

@@ -631,6 +631,26 @@ test("a phone back gesture or explicit cancellation protects an unsent new messa
   expect(on().queryByDisplayValue("Still editing")).toBeNull();
   expect(fake.calls.some((v) => v.path === "execute")).toBe(false);
 });
+test("phone makes a separate email with just the selected text and no implicit deliveries", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      f.enableRouting();
+      Object.assign(f.account.policy ?? {}, { rights: ["startConversation", "startEmail"] });
+      f.account.dataFields = ["email"];
+    },
+  });
+  await press("Use text in a new email");
+  expect(on().getByDisplayValue("Where can I find a copy?")).toBeTruthy();
+  await type("Find by name or email", "Jas");
+  await press(await on().findByText(/Jas Student/));
+  await type("Subject", "Example");
+  await press("Review");
+  await press("Cancel");
+  expect(on().getByDisplayValue("Example")).toBeTruthy();
+  expect(f.calls.some((c) => c.path === "execute")).toBe(false);
+});
 test("phone new message keeps its intended customer and content after backing out of a review", async () => {
   let f!: ReturnType<typeof sampleSupport>;
   await show(<SupportScreen account={inboxId} />, {

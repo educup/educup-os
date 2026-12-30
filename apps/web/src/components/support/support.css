@@ -995,6 +995,8 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 }
 .sd-message .sd-translate {
   position: absolute;
+  display: flex;
+  flex-direction: column;
   inset-block-start: var(--space-1);
   inset-inline-start: calc(100% + var(--space-1));
 }

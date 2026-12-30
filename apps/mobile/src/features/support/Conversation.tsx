@@ -9,12 +9,14 @@ import { useAssistance } from "@agenteschat/client/lib/support-assistance";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
 import {
   type OpenCase,
+  publicText,
   type Queue,
   refreshCurrentCase,
   successor,
   unresolvedFields,
   useCase,
   useLibrary,
+  useMessageCopy,
   useReview,
   useTemplates,
 } from "@agenteschat/client/lib/support-desk";
@@ -40,7 +42,7 @@ import { LabeledInput } from "@/ui/LabeledInput";
 import { SPACE } from "@/ui/rhythm";
 import { SettingsPage } from "../settings/parts";
 import { useNow } from "../shared/hooks";
-import { Actions } from "./Actions";
+import { Actions, NewMessage } from "./Actions";
 import { Assistant } from "./Assistant";
 import { Context } from "./Context";
 import {
@@ -146,11 +148,13 @@ function HistoryMessage({
   now,
   collapse,
   translate,
+  copy,
 }: {
   part: Part;
   now: number;
   collapse?: boolean;
   translate?: (body: string) => void;
+  copy?: (p: Part) => void;
 }) {
   const { colors } = useTheme();
   const { l, label, shortTime } = useLabels();
@@ -193,6 +197,9 @@ function HistoryMessage({
             </Text>
           )}
         </View>
+        {copy && publicText(p) && (!fold || expanded) ? (
+          <IconButton small icon="mail" label={l("copyAsEmail")} onPress={() => copy(p)} />
+        ) : null}
         {translate && !p.redacted && p.body && (!fold || expanded) ? (
           <IconButton small icon="globe" label={l("translate")} onPress={() => translate(p.body)} />
         ) : null}
@@ -223,6 +230,7 @@ const HistoryParts = memo(function HistoryParts({
   events,
   collapseBots,
   translate,
+  copy,
 }: {
   parts: Part[];
   source?: ActivitySource;
@@ -230,13 +238,21 @@ const HistoryParts = memo(function HistoryParts({
   events?: boolean;
   collapseBots?: boolean;
   translate?: (body: string) => void;
+  copy?: (p: Part) => void;
 }) {
   const rows = useMemo(() => timelineRows(parts, events), [parts, events]);
   return rows.map((row) =>
     row.events ? (
       <Activity key={"activity:" + row.events[0]?.id} events={row.events} now={now} source={source} />
     ) : (
-      <HistoryMessage key={row.part.id} part={row.part} now={now} collapse={collapseBots} translate={translate} />
+      <HistoryMessage
+        key={row.part.id}
+        part={row.part}
+        now={now}
+        collapse={collapseBots}
+        translate={translate}
+        copy={copy}
+      />
     ),
   );
 });
@@ -261,6 +277,25 @@ const ChatParts = memo(function ChatParts({
   ));
 });
 
+function EmailFromText({ queue, text, close }: { queue: Props["queue"]; text: string; close: () => void }) {
+  const { l } = useLabels();
+  const review = useReview(queue.api, "email-copy");
+  return (
+    <SettingsPage title={l("copyAsEmail")} keyboard toolbar>
+      <Stack>
+        <NewMessage queue={queue} copiedText={text} cancel={close} review={review} />
+        <Review
+          control={review}
+          finished={(results) => {
+            if (results[0]?.state === "done") close();
+            void queue.query.refetch();
+          }}
+        />
+      </Stack>
+    </SettingsPage>
+  );
+}
+
 export function Conversation({ queue: q, target, shelf, outdated: changed, close, follow }: Props) {
   const { l, time, label, message, language } = useLabels();
   const now = useNow(60_000);
@@ -269,6 +304,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const outdated = changed || failed;
   const c = useComposer(item, shelf);
   const { account } = q;
+  const copy = useMessageCopy(item, outdated);
   const { details: d, history } = item;
   const after = successor(q.rows, target);
   const justReplied =
@@ -309,16 +345,20 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
       l(kind === "reply" ? "replyInfo" : kind === "note" ? "noteInfo" : "chatInfo"),
       kind !== "chat" && account.sender,
     );
-  useStepBack(() => {
-    if (review.writing || c.busy) return;
-    if (writing.open) writing.toggle(false);
-    else if (asking) setAsking(false);
-    else if (selecting) choose(false);
-    else if (suggestion) suggest("");
-    else if (review.batch || review.busy) review.cancel();
-    else if (tab !== "conversation") show("conversation");
-    else close();
-  });
+  useStepBack(
+    () => {
+      if (review.writing || c.busy) return;
+      if (writing.open) writing.toggle(false);
+      else if (asking) setAsking(false);
+      else if (selecting) choose(false);
+      else if (suggestion) suggest("");
+      else if (review.batch || review.busy) review.cancel();
+      else if (tab !== "conversation") show("conversation");
+      else close();
+    },
+    undefined,
+    !copy.text,
+  );
   const availableTabs = tabs.filter((v) => v !== "assistant" || help.allowed);
   const favorite = !!item.latest?.own.some((a) => a.kind === "favorite");
   const unresolved = mode !== "chat" && unresolvedFields(draft.text);
@@ -462,6 +502,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
               now={now}
               events={q.layout.events}
               collapseBots={q.layout.collapseBots}
+              copy={copy.pick}
               translate={help.active ? translate : undefined}
             />
             {item.latest?.own
@@ -649,6 +690,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
         </View>
       </View>
     ) : undefined;
+  if (copy.text) return <EmailFromText queue={q} text={copy.text} close={copy.close} />;
   return (
     <SettingsPage
       title={d?.title || l("conversation")}
