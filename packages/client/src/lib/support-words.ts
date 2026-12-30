@@ -2,6 +2,10 @@ import { dateFormat } from "./format";
 
 // Loaded with Support on web, desktop and phones.
 const words = {
+  panelFind: ["Find a field or value", "Buscar un campo o un dato", "Buscar um campo ou valor"],
+  panelNotFound: ["No matching fields", "Ningún campo coincide", "Nenhum campo correspondente"],
+  panelLookups: ["More information", "Más información", "Mais informações"],
+  panelDismiss: ["Close details", "Cerrar detalles", "Fechar detalhes"],
   aiStyle: [
     "Match the tone of an earlier reply",
     "Usar el tono de una respuesta anterior",

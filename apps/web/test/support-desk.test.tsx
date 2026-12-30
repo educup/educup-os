@@ -358,6 +358,55 @@ test("a slow student profile leaves the editor usable, times out and discards a 
   }
 });
 
+test("approved fields filter locally and a dismissed additional read cannot replace the student profile", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const late = Promise.withResolvers<void>();
+  let reads = 0;
+  fake.panel(async () => {
+    if (++reads === 2) {
+      await late.promise;
+      return { entry: "receipt_summary", input: {}, result: { content: "Old group", data: {} } };
+    }
+    return {
+      entry: "receipt_summary",
+      input: {},
+      result: {
+        content: "",
+        data:
+          reads === 1
+            ? {
+                student: "Ana",
+                payments: "Matrícula",
+                licenses: "Pending",
+                access: false,
+                certificates: "None",
+                progress: 0,
+              }
+            : { course: "Biology" },
+      },
+    };
+  });
+  fake.panels[0]?.tools.push({ name: "extra_courses", mode: "read", label: "Other courses", fields: ["contact"] });
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const filter = await s.findByRole("searchbox", { name: "Find a field or value" });
+  await edit(filter, "matricula");
+  expect(s.getByText("Matrícula")).toBeTruthy();
+  expect(s.queryByText("Ana")).toBeNull();
+  expect(reads).toBe(1);
+  await edit(filter, "");
+  await button("Other courses");
+  await waitFor(() => expect(reads).toBe(2));
+  await button("Close details");
+  await act(async () => late.resolve());
+  expect(s.queryByText("Old group")).toBeNull();
+  await button("Other courses");
+  expect(await s.findByText("Biology")).toBeTruthy();
+  expect(s.getByText("Ana")).toBeTruthy();
+  expect(fake.calls.filter((c) => c.path === "execute")).toHaveLength(0);
+});
 test("the student profile follows the UI language and stays usable during an independent request history failure", async () => {
   const api = createFakeApi();
   const fake = sampleSupport(api);

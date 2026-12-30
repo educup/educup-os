@@ -508,6 +508,46 @@ test("a phone operator sets availability and gets a personal report without a te
   expect(f.calls.some((v) => v.path === "workload" || v.path === "execute")).toBe(false);
 });
 
+test("a phone opens only an explicitly chosen extra read without executing the HTML", async () => {
+  let reads = 0;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      const f = sampleSupport(api);
+      f.panel(async () => ({
+        entry: "receipt_summary",
+        input: {},
+        html: "<b>Not native</b>",
+        result: {
+          content: "",
+          data:
+            ++reads === 1
+              ? {
+                  student: "Ali",
+                  payments: "Matrícula",
+                  certificates: "Wait",
+                  progress: 0,
+                  access: false,
+                  licenses: "Active",
+                }
+              : { lesson: "Cell biology" },
+        },
+      }));
+      f.panels[0]?.tools.push({ name: "list_lessons", mode: "read", label: "More lessons", fields: ["contact"] });
+    },
+  });
+  await press("Details");
+  expect(await on().findByText("Ali")).toBeTruthy();
+  await type("Find a field or value", "matricula");
+  expect(on().getByText("Matrícula")).toBeTruthy();
+  expect(on().queryByText("Ali")).toBeNull();
+  expect(reads).toBe(1);
+  await press("More lessons");
+  expect(await on().findByText("Cell biology")).toBeTruthy();
+  expect(on().queryByText(/Not native/)).toBeNull();
+  await press("Close details");
+  expect(on().queryByText("Cell biology")).toBeNull();
+  expect(reads).toBe(2);
+});
 test("the mobile profile explains multiple linked contacts in the UI language and does not request data", async () => {
   let fake!: ReturnType<typeof sampleSupport>;
   await show(<SupportScreen account={inboxId} externalId={caseId} />, {

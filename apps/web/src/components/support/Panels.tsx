@@ -3,12 +3,14 @@ import { usePanelAdvice } from "@agenteschat/client/lib/support-assistance";
 import type { OpenCase } from "@agenteschat/client/lib/support-desk";
 import {
   type Decisions,
+  type PanelLookups,
   panelFailure,
   refreshCaseFor,
   useDecisions,
   useFrame,
+  usePanelFields,
 } from "@agenteschat/client/lib/support-panels";
-import { panelFields, panelTitle } from "@agenteschat/client/lib/support-presentation";
+import { panelTitle } from "@agenteschat/client/lib/support-presentation";
 import type { Frame, Placement } from "@agenteschat/client/lib/support-types";
 import { Button, Disclosure } from "@agenteschat/ui";
 import { lazy, Suspense, useId, useMemo } from "react";
@@ -124,11 +126,13 @@ export function Panels({ item, refreshCase }: PanelProps) {
 
 function PanelData({ result }: { result: Frame["result"] }) {
   const { l, time } = useLabels();
-  const fields = useMemo(() => panelFields(result.data, l, time), [result.data, l, time]);
-  if (!result.content && !fields.length) return <small>{l("panelEmpty")}</small>;
+  const { fields, text, update, search, empty } = usePanelFields(result, l, time);
+  if (empty) return <small>{l("panelEmpty")}</small>;
   return (
     <>
       {!!result.content && <p className="sd-copy">{result.content}</p>}
+      {search && <Line type="search" label={l("panelFind")} value={text} change={update} limit={140} />}
+      {search && !fields.length && <small role="status">{l("panelNotFound")}</small>}
       {!!fields.length && (
         <dl className="sd-values sd-panel-data">
           {fields.map(({ key, label, value }) => (
@@ -140,6 +144,58 @@ function PanelData({ result }: { result: Frame["result"] }) {
         </dl>
       )}
     </>
+  );
+}
+
+function OtherData({ extra: x }: { extra: PanelLookups }) {
+  const { l, show } = useLabels();
+  if (!x.tools.length) return null;
+  return (
+    <Stack>
+      <strong>{l("panelLookups")}</strong>
+      <Bar>
+        {x.tools.map((t) => (
+          <Button
+            size="sm"
+            wrap
+            key={t.name}
+            aria-pressed={x.current === t}
+            variant={x.current === t ? "primary" : "ghost"}
+            onClick={() => x.lookup(x.current === t ? undefined : t.name)}
+          >
+            {panelTitle(l, t.label || show(t.name))}
+          </Button>
+        ))}
+      </Bar>
+      {x.current && (
+        <div className="sd-card">
+          <Bar>
+            <strong>{panelTitle(l, x.current.label || show(x.current.name))}</strong>
+            <Button
+              size="sm"
+              icon="close"
+              variant="ghost"
+              aria-label={l("panelDismiss")}
+              title={l("panelDismiss")}
+              iconOnly
+              onClick={() => x.lookup()}
+            />
+          </Bar>
+          {x.issue ? (
+            <>
+              <small role="alert">{l(x.issue)}</small>
+              <Button size="sm" onClick={() => x.lookup(x.current?.name)}>
+                {l("retry")}
+              </Button>
+            </>
+          ) : x.result ? (
+            <PanelData result={x.result} />
+          ) : (
+            <small role="status">{l("loading")}</small>
+          )}
+        </div>
+      )}
+    </Stack>
   );
 }
 
@@ -249,6 +305,7 @@ function Panel({ placement: p, item, decisions }: { item: OpenCase; placement: P
               ) : (
                 <PanelData result={frame.result} />
               )}
+              <OtherData extra={view.extra} />
               {!!actions.length && <small className="sd-panel-review">{l("approvalRequired")}</small>}
               {actions.map((t) => {
                 const name = panelTitle(l, t.label || show(t.name));

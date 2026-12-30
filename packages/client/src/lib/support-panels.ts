@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, NetworkError } from "../api/http";
 import { type OpenCase, useCaseRead } from "./support-desk";
+import { panelFields } from "./support-presentation";
 import type { Answer, Decision, Frame, PanelRequest, Placement, Task } from "./support-types";
-import type { Word } from "./support-words";
+import type { TextFor, Word } from "./support-words";
 
 export function panelFailure(error: unknown): Word {
   if (error instanceof ApiError) {
@@ -106,12 +107,15 @@ export function useFrame(item: OpenCase, panel: Placement) {
     : view.contact === contact
       ? view.issue
       : undefined;
+  const frame = !unlinked && view.contact === contact ? view.frame : undefined;
+  const extra = usePanelLookups(open ? frame : undefined, panel, read, contacts?.length);
   return {
     open,
+    extra,
     attempt,
     issue,
     slow: view.contact === contact && view.slow,
-    frame: !unlinked && view.contact === contact ? view.frame : undefined,
+    frame,
     renew,
     readTool,
     toggle: () => {
@@ -120,6 +124,82 @@ export function useFrame(item: OpenCase, panel: Placement) {
     },
   };
 }
+// Additional reads use only the case bindings granted by the server. A response
+// belongs to this exact frame. Never cache it across people, refreshes or panels.
+function usePanelLookups(
+  frame: Frame | undefined,
+  panel: Placement,
+  read: (tool: string, signal: AbortSignal) => Promise<Frame>,
+  contacts?: number,
+) {
+  const tools = useMemo(() => panel.tools.filter((t) => t.mode === "read" && t.name !== panel.entry), [panel]);
+  const [request, select] = useState<{ frame: Frame; name: string }>();
+  const [output, show] = useState<{ source: NonNullable<typeof request>; result?: Frame["result"]; issue?: Word }>();
+  const current = frame && request?.frame === frame ? tools.find((t) => t.name === request.name) : undefined;
+  const lookup = useCallback(
+    (name?: string) => {
+      show(undefined);
+      select(frame && name ? { frame, name } : undefined);
+    },
+    [frame],
+  );
+  useEffect(() => {
+    if (!current || !request) {
+      if (request) {
+        select(undefined);
+        show(undefined);
+      }
+      return;
+    }
+    const source = request;
+    if (current.fields.some((f) => ["email", "external", "contact"].includes(f)) && contacts !== 1) {
+      show({ source, issue: contacts ? "panelMultiple" : "panelNoContact" });
+      return;
+    }
+    const c = new AbortController();
+    const timer = setTimeout(() => {
+      c.abort();
+      show({ source, issue: "panelTimeout" });
+    }, 35000);
+    void read(current.name, c.signal)
+      .then(
+        ({ result }) => {
+          if (!c.signal.aborted) show({ source, result });
+        },
+        (err) => {
+          if (!c.signal.aborted) show({ source, issue: panelFailure(err) });
+        },
+      )
+      .finally(() => clearTimeout(timer));
+    return () => {
+      clearTimeout(timer);
+      c.abort();
+    };
+  }, [request, current, read, contacts]);
+  const reply = current && output?.source === request ? output : undefined;
+  return { tools, current, lookup, issue: reply?.issue, result: reply?.result };
+}
+export type PanelLookups = ReturnType<typeof usePanelLookups>;
+
+const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+export function usePanelFields(result: Frame["result"], l: TextFor, time: (stamp: string) => string) {
+  const all = useMemo(() => panelFields(result.data, l, time), [result.data, l, time]);
+  const [filter, change] = useState({ result, text: "" });
+  const text = filter.result === result ? filter.text : "";
+  const key = fold(text.trim());
+  const fields = useMemo(
+    () => (key ? all.filter((v) => fold(v.label + " " + v.value).includes(key)) : all),
+    [all, key],
+  );
+  return {
+    fields,
+    search: all.length >= 6,
+    text,
+    update: (text: string) => change({ result, text }),
+    empty: !result.content && !all.length,
+  };
+}
+
 export type Step = "approve" | "execute" | "request" | "cancel";
 export const decisionSteps = (d: Decision, canCancel: boolean): Step[] => {
   if (d.token) return ["request"];
