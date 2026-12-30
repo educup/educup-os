@@ -22,7 +22,7 @@ import { isBot, messageKind, nextDeadline, sender, timelineRows } from "@agentes
 import { modes, type Part, type Target } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Fragment, memo, useCallback, useMemo, useState } from "react";
-import { Keyboard, Platform, useWindowDimensions, View } from "react-native";
+import { Keyboard, useWindowDimensions, View } from "react-native";
 import {
   Button,
   GroupedList,
@@ -95,12 +95,7 @@ function EventRow({ part, now, changes }: { part: Part; now: number; changes?: R
         onPress={() => expand(!open)}
       />
       {open ? (
-        <View
-          style={[
-            { paddingBottom: SPACE[3], gap: SPACE[2] },
-            Platform.OS !== "android" && { paddingHorizontal: SPACE[4] },
-          ]}
-        >
+        <View style={{ paddingHorizontal: SPACE[4], paddingBottom: SPACE[3], gap: SPACE[2] }}>
           {facts.map((fact) => (
             <View key={fact.label}>
               <Text variant="caption" tone="muted">
