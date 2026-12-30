@@ -44,6 +44,7 @@ async function installed(ai = false) {
     closed: 0,
     writes: 0,
     fail: false,
+    declined: false,
     called: [] as string[],
     hold: undefined as (() => Promise<void>) | undefined,
   };
@@ -77,7 +78,7 @@ async function installed(ai = false) {
         await stats.hold?.();
         return {
           content: "private text",
-          isError: false,
+          isError: stats.declined,
           structuredContent: { plan: "Pro", internal: "private", detail: { private: 42 } },
         };
       },
@@ -112,6 +113,24 @@ async function installed(ai = false) {
   const request = async () => decidePanel(deps, subject, { step: "request", token: (await review()).token });
   return { ...fixture, role, subject, reviewer, p, request, review, stats, list, patch, connectorId };
 }
+test("missing contact fields and a refused read have separate safe reasons without disclosing service text", async () => {
+  const { deps, subject, p, remote, stats, close } = await installed();
+  try {
+    remote.customer.external_id = "";
+    const read = () => readPanel(deps, subject, p.id, 1);
+    await expect(read()).rejects.toMatchObject({ code: "invalid_request", params: { issue: "panelNoId" } });
+    expect(stats.called).toEqual([]);
+    remote.customer.external_id = "person-42";
+    stats.declined = true;
+    await expect(read()).rejects.toMatchObject({
+      message: "Panel read unavailable.",
+      params: { issue: "panelDeclined" },
+    });
+    expect(stats.writes).toBe(0);
+  } finally {
+    await close();
+  }
+});
 test("only mapped fields cross the MCP boundary, resources and callbacks respect the live installation and delayed results are dropped", async () => {
   const { f, actor, second, outsider, deps, subject, p, list, stats, close, patch, connectorId } = await installed();
   try {

@@ -1,5 +1,5 @@
 import { splitAtNames } from "@agenteschat/client/lib/text";
-import { type AgentAppearance, codeAndBold, Icon, type IconName } from "@agenteschat/ui";
+import { type AgentAppearance, CloseButton, codeAndBold, Icon, type IconName } from "@agenteschat/ui";
 import {
   createContext,
   type ReactNode,
@@ -220,14 +220,7 @@ export function ToastProvider({
                   </span>
                 ) : null}
               </span>
-              <button
-                type="button"
-                className="ac-btn ac-btn--ghost ac-btn--sm ac-btn--icon ac-toast__close"
-                aria-label={closeLabel}
-                onClick={() => store.dismiss(toast.id)}
-              >
-                <Icon name="close" size={16} />
-              </button>
+              <CloseButton className="ac-toast__close" label={closeLabel} onClick={() => store.dismiss(toast.id)} />
             </div>
           ))}
         </div>,

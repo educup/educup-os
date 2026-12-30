@@ -1,4 +1,5 @@
 import type { Desk } from "@agenteschat/client/lib/support-desk";
+import { panelTitle } from "@agenteschat/client/lib/support-presentation";
 import {
   type Admin,
   draftSummary,
@@ -80,6 +81,7 @@ export function Administration({ desk, select }: { desk: Desk; select: (id: stri
           />
           {list.oauth ? (
             <Button
+              wrap
               variant="secondary"
               disabled={busy}
               label={join(l(adding ? "connect" : "replace"), "OAuth")}
@@ -87,7 +89,7 @@ export function Administration({ desk, select }: { desk: Desk; select: (id: stri
             />
           ) : null}
           {list.privateInstall ? (
-            <Button variant="secondary" disabled={busy} label={l("privateInstall")} onPress={install} />
+            <Button wrap variant="secondary" disabled={busy} label={l("privateInstall")} onPress={install} />
           ) : null}
         </>
       ) : !list.oauth && list.manage ? (
@@ -96,7 +98,7 @@ export function Administration({ desk, select }: { desk: Desk; select: (id: stri
       {account?.policy && list.oauth && !adding ? (
         <>
           <Notice>{l("personalHint")}</Notice>
-          <Button label={l("personal")} disabled={busy} variant="secondary" onPress={() => grant("personal")} />
+          <Button wrap label={l("personal")} disabled={busy} variant="secondary" onPress={() => grant("personal")} />
         </>
       ) : null}
       {auth ? (
@@ -122,8 +124,8 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
         <Heading word="preview" />
         <Body>{join(preview.workspace, preview.policy.label)}</Body>
         <PolicyReview a={a} preview={preview} />
-        <Button label={l("apply")} loading={busy} variant="primary" onPress={() => void run(a.commit)} />
-        <Button label={l("cancel")} variant="text" onPress={a.clear} />
+        <Button wide wrap label={l("apply")} loading={busy} variant="primary" onPress={() => void run(a.commit)} />
+        <Button wrap label={l("cancel")} variant="text" onPress={a.clear} />
         <Notice>{error}</Notice>
       </Stack>
     );
@@ -132,8 +134,15 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
       <Stack>
         <Notice>{l("eraseHint")}</Notice>
         <Body>{join(account.label, account.appId)}</Body>
-        <Button variant="secondary" label={l("removeAccount")} disabled={busy} onPress={() => void run(a.remove)} />
-        <Button label={l("cancel")} variant="text" onPress={() => confirm(false)} />
+        <Button
+          wrap
+          variant="text"
+          danger
+          label={l("removeAccount")}
+          disabled={busy}
+          onPress={() => void run(a.remove)}
+        />
+        <Button wrap label={l("cancel")} variant="text" onPress={() => confirm(false)} />
         <Notice>{error}</Notice>
       </Stack>
     );
@@ -141,7 +150,7 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
     <Stack>
       <Body>{join(account.label, account.region.toUpperCase(), account.sender, account.shared && l("shared"))}</Body>
       {account.personal ? (
-        <Button variant="text" label={l("disconnect")} disabled={busy} onPress={() => void run(a.disconnect)} />
+        <Button wrap variant="text" label={l("disconnect")} disabled={busy} onPress={() => void run(a.disconnect)} />
       ) : null}
       {account.admin ? (
         <>
@@ -178,6 +187,7 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
               <GroupedList>
                 {dataFields.map((k) => (
                   <GroupedRow
+                    labelLines={0}
                     key={k}
                     label={l(k)}
                     toggle={settings.fields.includes(k)}
@@ -207,7 +217,7 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
               )}
               <Heading word="webhook" />
               <Body>{account.admin.webhook}</Body>
-              <Button variant="text" label={l("removeAccount")} onPress={() => confirm(true)} />
+              <Button wrap variant="text" danger label={l("removeAccount")} onPress={() => confirm(true)} />
             </>
           ) : null}
           {a.active === "access" ? <Access a={a} /> : null}
@@ -222,6 +232,7 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
                   {health.data.drafts && <Notice>{draftSummary(health.data.drafts, l)}</Notice>}
                   {health.data.failed.map((evt) => (
                     <Button
+                      wrap
                       key={evt.id}
                       label={join(l("retry"), evt.topic, evt.code, time(evt.receivedAt))}
                       disabled={busy}
@@ -239,7 +250,14 @@ function Manage({ desk, account }: { desk: Desk; account: Account }) {
               />
             </>
           ) : (
-            <Button label={l("preview")} variant="primary" disabled={busy} onPress={() => void run(a.verify)} />
+            <Button
+              wide
+              wrap
+              label={l("preview")}
+              variant="primary"
+              disabled={busy}
+              onPress={() => void run(a.verify)}
+            />
           )}
         </>
       ) : null}
@@ -273,7 +291,7 @@ function Access({ a }: { a: Admin }) {
   return (
     <Stack>
       <Notice>{l("accessIntro")}</Notice>
-      <Field title={l("search")} value={search} change={filter} />
+      <Field title={l("searchPeople")} value={search} change={filter} />
       <Named title={l("operator")} value={current} items={visible} none={l("select")} change={choose} />
       {current ? (
         <>
@@ -297,6 +315,7 @@ function Access({ a }: { a: Admin }) {
               ...dir.teams.map((t) => ({ id: "team:" + t.id, name: t.name || t.id })),
             ].map((t) => (
               <GroupedRow
+                labelLines={0}
                 key={t.id}
                 label={t.name}
                 toggle={m.queueIds.includes(t.id)}
@@ -308,6 +327,7 @@ function Access({ a }: { a: Admin }) {
           <GroupedList>
             {roles.map((v) => (
               <GroupedRow
+                labelLines={0}
                 key={v.id}
                 label={v.name}
                 toggle={m.roleIds.includes(v.id)}
@@ -329,6 +349,7 @@ function Access({ a }: { a: Admin }) {
             <GroupedList>
               {(m.deskRole === "supervisor" ? deskRights : operatorRights).map((r) => (
                 <GroupedRow
+                  labelLines={0}
                   key={r}
                   label={l(r)}
                   toggle={!!m.rights?.includes(r)}
@@ -343,6 +364,7 @@ function Access({ a }: { a: Admin }) {
               .filter((g) => g !== "read" && !(m.deskRole === "operator" && g === "bulk"))
               .map((g) => (
                 <GroupedRow
+                  labelLines={0}
                   key={g}
                   label={l(g)}
                   toggle={m.grants.includes(g)}
@@ -358,7 +380,7 @@ function Access({ a }: { a: Admin }) {
               change={(panelActions) => map({ panelActions })}
             />
           )}
-          {a.mapped ? <Button label={join(l("remove"), l("operator"))} variant="text" onPress={a.forget} /> : null}
+          {a.mapped ? <Button wrap label={join(l("remove"), l("operator"))} variant="text" onPress={a.forget} /> : null}
         </>
       ) : null}
       <Named
@@ -388,6 +410,7 @@ function Access({ a }: { a: Admin }) {
       <GroupedList>
         {channels.map((c) => (
           <GroupedRow
+            labelLines={0}
             key={c.id}
             label={c.name}
             toggle={settings.escalationChannels.includes(c.id)}
@@ -401,8 +424,9 @@ function Access({ a }: { a: Admin }) {
           .filter((p) => p.enabled)
           .map((p) => (
             <GroupedRow
+              labelLines={0}
               key={p.id}
-              label={p.name}
+              label={panelTitle(l, p.name)}
               toggle={settings.panels.includes(p.id)}
               onPress={() => change({ panels: editList(settings.panels, p.id) })}
             />

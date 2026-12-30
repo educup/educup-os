@@ -110,7 +110,11 @@ const openedBy = (s: Actor) => {
     and ${ops.userId}=${s.userId} and ${ops.action} in ('create','convert','outbound') and ${ops.state}='done')`;
 };
 const unread = sql<boolean>`coalesce(${reads.version},0)<${cases.version}`;
-const due = sql<number>`extract(epoch from ${cases.slaDueAt})::float8`;
+// PostgreSQL LEAST ignores nulls. Count each open conversation once, even when
+// both clocks have expired. Keep sort, filter and dashboard on the same clock.
+const deadline = sql`case when ${cases.state}='open' then least(${cases.slaDueAt}, ${cases.resolutionDueAt}) end`;
+export const pastDeadline = sql<boolean>`${deadline}<=now()`;
+const due = sql<number>`extract(epoch from ${deadline})::float8`;
 const order = {
   activity: sql<number>`extract(epoch from ${cases.updatedAt})::float8`,
   start: sql<number>`(${data}->>'created')::float8`,
@@ -252,7 +256,7 @@ export async function searchQueue(deps: SupportDeps, s: Actor, input: unknown) {
   if (f.channel) checks.push(sql`${data}->>'channel'=${f.channel}`);
   if (f.attachments) checks.push(sql`${data}->>'hasAttachments'='true'`);
   if (f.priority) checks.push(sql`${data}->>'priority'=${f.priority}`);
-  if (f.sla) checks.push(f.sla === "overdue" ? lt(cases.slaDueAt, new Date()) : sql`${data}->>'sla'=${f.sla}`);
+  if (f.sla) checks.push(f.sla === "overdue" ? pastDeadline : sql`${data}->>'sla'=${f.sla}`);
   if (f.unread) checks.push(unread);
   if (f.query) {
     const q = f.query.toLowerCase();
@@ -446,8 +450,9 @@ export async function workload(deps: SupportDeps, s: Actor) {
       admin: cases.assigneeId,
       count: sql<number>`count(*)::int`,
       active: sql<number>`count(*) filter(where ${cases.state}='open')::int`,
-      waiting: sql<number>`count(*) filter(where ${cases.waitingSince} is not null)::int`,
-      overdue: sql<number>`count(*) filter(where ${cases.slaDueAt}<now())::int`,
+      waiting: sql<number>`count(*) filter(where ${cases.state}='open' and ${cases.waitingSince} is not null)::int`,
+      unowned: sql<number>`count(*) filter(where ${cases.state}='open' and ${cases.ownerId} is null)::int`,
+      overdue: sql<number>`count(*) filter(where ${pastDeadline})::int`,
       medianReply: sql<number | null>`percentile_cont(0.5) within group (order by (${data}->>'replySeconds')::float8)`,
       medianClose: sql<number | null>`percentile_cont(0.5) within group (order by (${data}->>'closeSeconds')::float8)`,
     })

@@ -10,9 +10,12 @@ import {
   type Placement,
   type Preference,
   type Row,
+  type ServiceReport,
   type Setup,
   type Work,
+  type Workload,
 } from "@agenteschat/client/lib/support-types";
+import type { RelatedChange } from "@agenteschat/ui/support-activity";
 import { ADA_ID } from "../fake-api";
 
 export const inboxId = "00000000-0000-4000-8000-000000008532";
@@ -22,8 +25,9 @@ const shipment = "Missing course receipt";
 const operator = { id: "6", name: "Mira" };
 const now = 1798250200;
 const admin = { ...operator, has_inbox_seat: true };
-const dir = { admins: [admin], teams: [{ id: "4", name: "Help" }], me: admin };
 export const sampleAccount = (connectionId = inboxId): Account => {
+  const me = { ...admin };
+  const dir = { admins: [me], teams: [{ id: "4", name: "Help" }], me };
   const policy = {
     userId: ADA_ID,
     providerAdminId: "6",
@@ -105,6 +109,7 @@ export function sampleSupport(api: ApiClient) {
   const account = sampleAccount();
   const parts: Part[] = [];
   const related: Details["related"] = [];
+  const changes: RelatedChange[] = [];
   const contacts = ["99"];
   const contact = {
     name: "Jas Student",
@@ -117,7 +122,17 @@ export function sampleSupport(api: ApiClient) {
   const work: Work = { own: [], chat: [], before: null };
   const preferences: Preference[] = [];
   const calls: { connection: string; path: string; json: unknown }[] = [];
+  const searches: { source: string; query: string }[] = [];
   const panels: Placement[] = [];
+  const panelActivity = { error: undefined as Error | undefined };
+  const report: ServiceReport = {
+    rows: [{ id: "u-walter", replies: 7, closed: 2, outbound: 1, notes: 3 }],
+    asOf: account.lastSuccess,
+    since: new Date(now * 1000).toISOString(),
+  };
+  const workload: Workload = { asOf: account.lastSuccess, rows: [] };
+  const dayRequests: number[] = [];
+  const paging = { size: 0 };
   let renderPanel: ((connection: string, id: string) => Promise<Frame>) | undefined;
   let answer: (request: Question) => Promise<string> = async ({ task, rewrite }) => {
     if (task === "summarize") return "The customer needs a copy of their receipt. We still need the purchase date.";
@@ -207,11 +222,15 @@ export function sampleSupport(api: ApiClient) {
         if (!renderPanel) throw new Error("No fixture");
         return as(await renderPanel(connection, id));
       case "panels/activity":
+        if (panelActivity.error) throw panelActivity.error;
+        return as([]);
       case "history":
         return as([]);
-      case "queue":
+      case "queue": {
+        const offset = Number((json as { cursor?: { key: number } })?.cursor?.key ?? 0);
+        const end = offset + (paging.size || data.length);
         return as({
-          items: structuredClone(data),
+          items: structuredClone(data.slice(offset, end)),
           counts: {
             all: data.length,
             mentions: 0,
@@ -223,12 +242,15 @@ export function sampleSupport(api: ApiClient) {
             unanswered: data.filter((x) => x.waiting).length,
             tickets: 0,
           },
-          next: null,
+          next: end < data.length ? { key: end, id: data[end - 1]?.externalId } : null,
           asOf: account.lastSuccess,
           stale: false,
         });
+      }
       case "current":
         return as({ externalId: r.externalId, version: r.version });
+      case "activity":
+        return as(changes);
       case "detail": {
         const details: Details = {
           ...r,
@@ -295,8 +317,16 @@ export function sampleSupport(api: ApiClient) {
         }
         return as({ saved: true });
       }
-      case "resources":
-        return as({ state: "ready", value: [{ id: "4", name: "Greeting", body: "Thank you for asking!" }] });
+      case "resources": {
+        const source = String(options?.query?.source ?? "");
+        const query = String(options?.query?.query ?? "");
+        searches.push({ source, query });
+        const entry =
+          source === "articles"
+            ? { id: "8", name: "Finding your receipt", url: "https://example.org/receipt" }
+            : { id: "4", name: "Greeting", body: "Thank you for asking!" };
+        return as({ state: "ready", value: entry.name.toLowerCase().includes(query.toLowerCase()) ? [entry] : [] });
+      }
       case "contact":
         return as({
           card: { state: "ready", value: contact },
@@ -378,13 +408,18 @@ export function sampleSupport(api: ApiClient) {
         return as({ externalId: r.externalId, version: r.version });
       case "availability":
         return as({ saved: true });
-      case "reports":
+      case "reports": {
+        const days = Number(options?.query?.days ?? 30);
+        dayRequests.push(days);
+        const until = Date.parse(account.lastSuccess ?? report.since);
         return as({
-          rows: [{ id: "u-walter", replies: 7, closed: 2, outbound: 1, notes: 3 }],
-          since: new Date(now * 1000).toISOString(),
+          ...report,
+          since: new Date(until - days * 86400000).toISOString(),
+          until: new Date(until).toISOString(),
         });
+      }
       case "workload":
-        return as({ asOf: account.lastSuccess, rows: [] });
+        return as({ ...workload, asOf: account.lastSuccess });
       default:
         throw Error("Missing fixture " + path);
     }
@@ -392,6 +427,7 @@ export function sampleSupport(api: ApiClient) {
   api.supportDesk = call;
   return {
     calls,
+    searches,
     assistant(respond: typeof answer) {
       answer = respond;
     },
@@ -399,8 +435,14 @@ export function sampleSupport(api: ApiClient) {
     rows,
     parts,
     related,
+    changes,
     contacts,
     panels,
+    panelActivity,
+    report,
+    workload,
+    dayRequests,
+    paging,
     contact,
     enableRouting() {
       if (!account.policy) throw Error();
@@ -412,6 +454,50 @@ export function sampleSupport(api: ApiClient) {
       account.personal = false;
       account.service = { first: 15, next: 30, resolution: 1440, capacity: 10, automatic: true };
       account.admin = undefined;
+    },
+    enableReports() {
+      this.enableRouting();
+      if (!account.policy) throw Error();
+      account.policy.deskRole = "supervisor";
+      account.policy.rights = ["teamReports"];
+      report.totals = {
+        cases: 927,
+        replies: 38,
+        timely: 29,
+        first: 858000,
+        resolution: 2400000,
+        resolved: 7,
+        onTarget: 7,
+        overdue: 26,
+        rating: 3,
+        positive: 17,
+        stars: 37,
+      };
+      report.rows.push({ id: "peer", replies: 12, closed: 5, outbound: 0, notes: 4 });
+      workload.rows.push(
+        {
+          team: "team:4",
+          admin: "6",
+          active: 52,
+          waiting: 27,
+          overdue: 19,
+          unowned: 4,
+          count: 827,
+          medianReply: 87,
+          medianClose: 1800,
+        },
+        {
+          team: "team:4",
+          admin: null,
+          active: 11,
+          waiting: 9,
+          overdue: 7,
+          unowned: 3,
+          count: 100,
+          medianReply: null,
+          medianClose: null,
+        },
+      );
     },
     panel(load: NonNullable<typeof renderPanel>) {
       for (const inbox of accounts) inbox.panels.push("sample");

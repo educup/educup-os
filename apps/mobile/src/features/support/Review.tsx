@@ -2,7 +2,7 @@ import { reviewLabels } from "@agenteschat/client/lib/support-actions";
 import type { Outcome, ReviewControl } from "@agenteschat/client/lib/support-desk";
 import type { Review as Entry, FileToSend } from "@agenteschat/client/lib/support-types";
 import { Fragment, useState } from "react";
-import { Button } from "@/ui";
+import { Button, GroupedField, GroupedList, Text } from "@/ui";
 import { Body, Check, Facts, Heading, join, Notice, Stack, useAction, useLabels } from "./common";
 
 export function Review({
@@ -32,16 +32,40 @@ export function Review({
             const { kind, body, attachments, until, options, ...attrs } = r.action;
             return (
               <Fragment key={r.id}>
-                <Body>{join(label(kind), r.externalId, r.title, r.workspace, r.channel)}</Body>
-                <Body>{join(l("actualSender"), r.sender, r.senderId, r.shared && l("shared"))}</Body>
-                {r.audience === "customer" ? (
-                  <Body>{join(l("recipients"), l("customer"), to)}</Body>
-                ) : r.audience === "intercom" ? (
-                  <Body>{l("noteInfo")}</Body>
-                ) : null}
-                {r.audience === "customer" ? <Body>{l("verifiedChange")}</Body> : null}
-                {cc ? <Body>{join(l("carbon"), cc)}</Body> : null}
-                {bcc ? <Body>{join(l("blind"), bcc)}</Body> : null}
+                <Body>
+                  {join(
+                    label(kind),
+                    r.externalId,
+                    r.title,
+                    r.workspace,
+                    r.channel === "chat" ? l("messenger") : r.channel,
+                  )}
+                </Body>
+                <GroupedList>
+                  <GroupedField label={l("actualSender")} stacked>
+                    <Text selectable>{join(r.sender + " (ID " + r.senderId + ")", r.shared && l("sharedSender"))}</Text>
+                  </GroupedField>
+                  {r.audience === "customer" ? (
+                    <GroupedField label={l("recipients")} stacked>
+                      <Text selectable>{join(l("customer"), to)}</Text>
+                    </GroupedField>
+                  ) : r.audience === "intercom" ? (
+                    <GroupedField label={l("destination")} stacked>
+                      <Text>{l("noteInfo")}</Text>
+                    </GroupedField>
+                  ) : null}
+                  {cc ? (
+                    <GroupedField label={l("carbon")} stacked>
+                      <Text selectable>{cc}</Text>
+                    </GroupedField>
+                  ) : null}
+                  {bcc ? (
+                    <GroupedField label={l("blind")} stacked>
+                      <Text selectable>{bcc}</Text>
+                    </GroupedField>
+                  ) : null}
+                </GroupedList>
+                {r.audience === "customer" ? <Notice>{l("verifiedChange")}</Notice> : null}
                 {kind === "reply" && r.headers?.length ? (
                   <Body>{join(l("originalHeaders"), r.headers.map((v) => join(v.type, v.email)).join(", "))}</Body>
                 ) : null}
@@ -55,7 +79,13 @@ export function Review({
                   <Body>{join(l("visibleToCustomer"), r.stateLabel?.external, r.customerFields?.join(", "))}</Body>
                 ) : null}
                 {r.destination ? <Body>{join(l("destination"), r.destination)}</Body> : null}
-                {typeof body === "string" ? <Body>{body}</Body> : null}
+                {typeof body === "string" && body ? (
+                  <GroupedList>
+                    <GroupedField label={l("messageBody")} stacked>
+                      <Text selectable>{body}</Text>
+                    </GroupedField>
+                  </GroupedList>
+                ) : null}
                 {Array.isArray(attachments)
                   ? (attachments as FileToSend[]).map((f) => (
                       <Body key={f.name + f.data.length}>
@@ -74,11 +104,13 @@ export function Review({
           )}
           {first ? (
             <Button
+              wide
+              wrap
               variant="primary"
               disabled={c.busy || busy}
               label={join(
                 l(first.audience === "customer" ? "sendReply" : first.audience === "intercom" ? "sendNote" : "confirm"),
-                reviews.length,
+                (reviews.length > 1 || !!c.batch?.errors.length) && reviews.length,
               )}
               onPress={() =>
                 void run(async () => {
@@ -93,7 +125,7 @@ export function Review({
       {c.writing ? (
         <Notice>{l("pending")}</Notice>
       ) : c.busy || c.batch ? (
-        <Button variant="text" label={l("cancel")} onPress={c.cancel} />
+        <Button centered wrap variant="text" label={l("cancel")} onPress={c.cancel} />
       ) : null}
       {(c.batch?.errors ?? c.results).map((v) => (
         <Notice key={v.externalId}>

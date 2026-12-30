@@ -41,6 +41,7 @@ const parts = ["contact", "details", "related", "links", "panels", "history"] as
 type Section = (typeof parts)[number];
 type Props = {
   item: OpenCase;
+  refreshCase: () => Promise<boolean>;
   details: Details;
   triage?: ReviewControl;
   open: (v: Target) => void;
@@ -166,7 +167,7 @@ export function CaseDetails(props: Props) {
         .filter((k) => !layout.hidden.includes(k))
         .map((k) =>
           k === "panels" ? (
-            <Panels key={k} item={item} />
+            <Panels key={k} item={item} refreshCase={props.refreshCase} />
           ) : (
             <section className="sd-block" key={k}>
               <Disclosure summary={label(k)} defaultOpen={k === "details" || k === "contact"}>
@@ -180,6 +181,7 @@ export function CaseDetails(props: Props) {
                           slaPolicy: d.slaName,
                           slaState: slaStatus(l, d.sla),
                           sla: d.slaDueAt ? time(d.slaDueAt) : undefined,
+                          resolutionDue: d.resolutionDueAt ? time(d.resolutionDueAt) : undefined,
                           start: time(d.created),
                           updatedAt: time(d.updated),
                           snoozeTime: d.snooze ? time(d.snooze) : undefined,
@@ -248,9 +250,11 @@ function RelatedList({ title, cases, open }: { title: string; cases: Details["re
         );
       })}
       {cases.length > count && (
-        <Button size="sm" variant="link" onClick={() => show(count + 8)}>
-          {l("showMoreCases")} · {cases.length - count}
-        </Button>
+        <div className="sd-load-more">
+          <Button size="sm" variant="link" onClick={() => show(count + 8)}>
+            {l("showMoreCases")} · {cases.length - count}
+          </Button>
+        </div>
       )}
     </section>
   );

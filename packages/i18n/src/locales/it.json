@@ -2633,7 +2633,7 @@
     "notes": "Note di rilascio",
     "highlights": {
       "apps": "Apri l’anteprima di un’app, controlla i costi e segui la pubblicazione interna.",
-      "support": "Usa l’IA in Assistenza per capire un caso, tradurre un messaggio o migliorare una bozza prima di inviarla.",
+      "support": "Controlla le modifiche in Intercom e il carico di lavoro del team nella dashboard di Assistenza.",
       "navigation": "Supporto e App sono accanto alla posta in arrivo. Puoi spostarli o nasconderli nella barra laterale.",
       "serverVersion": "Versione del server",
       "desktopNotes": "Note di rilascio per desktop · {{version}}"

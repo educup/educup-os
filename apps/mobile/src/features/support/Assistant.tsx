@@ -78,6 +78,8 @@ function Start({ help: h }: { help: Assistance }) {
       />
       <Check title={l("aiContext")} value={h.context} hint={h.context ? undefined : l("aiOnlyText")} change={h.share} />
       <Button
+        wide
+        wrap
         label={l("aiAsk")}
         icon="sparkle"
         variant="primary"
@@ -132,6 +134,8 @@ function Write({ help: h }: { help: Assistance }) {
       ) : null}
       <Notice>{l(form.include ? "aiSource" : "aiOnlyText")}</Notice>
       <Button
+        wide
+        wrap
         variant="primary"
         icon="sparkle"
         label={l(translate ? "translate" : form.action === "draft" ? "aiDraft" : "improve")}
@@ -170,6 +174,7 @@ function Result({ help: h, apply }: { help: Assistance; apply: () => void }) {
           ) : null}
           {h.reply.conflict ? <Notice>{l("conflict")}</Notice> : null}
           <Button
+            wide
             variant="primary"
             wrap
             label={l(h.reply.text.trim() ? "replaceReply" : "aiUse")}
@@ -211,27 +216,33 @@ export function Assistant({
       {!h.active ? (
         <Stack>
           <Notice>{l("aiStale")}</Notice>
-          <Button label={l("refreshCase")} onPress={refresh} variant="secondary" />
+          <Button wrap label={l("refreshCase")} onPress={refresh} variant="secondary" />
         </Stack>
       ) : h.pending ? (
         <Stack>
           <Text accessibilityLiveRegion="polite">{l(pendingLabel[h.pending.question.task])}</Text>
           <SkeletonList rows={2} />
-          <Button label={l("cancel")} onPress={h.stop} variant="text" />
+          <Button wrap label={l("cancel")} onPress={h.stop} variant="text" />
         </Stack>
       ) : h.failure ? (
         <Stack>
           <Text accessibilityRole="alert">{l(h.failure.message)}</Text>
           {h.failure.message === "aiStale" ? (
-            <Button variant="primary" label={l("refreshCase")} onPress={refresh} />
+            <Button wide wrap variant="primary" label={l("refreshCase")} onPress={refresh} />
           ) : h.failure.message === "aiFailed" ? (
-            <Button variant="primary" label={l("retry")} onPress={() => h.failure && void h.run(h.failure.request)} />
+            <Button
+              wide
+              wrap
+              variant="primary"
+              label={l("retry")}
+              onPress={() => h.failure && void h.run(h.failure.request)}
+            />
           ) : null}
-          <Button variant="text" label={l("back")} onPress={h.stop} />
+          <Button wrap variant="text" label={l("back")} onPress={h.stop} />
         </Stack>
       ) : h.result || h.form ? (
         <>
-          <Button label={l("aiHome")} icon="left" variant="text" size="sm" onPress={h.home} />
+          <Button wrap label={l("aiHome")} icon="left" variant="text" size="sm" onPress={h.home} />
           {h.result ? <Result help={h} apply={apply} /> : <Write help={h} />}
         </>
       ) : (

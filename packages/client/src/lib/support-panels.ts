@@ -1,11 +1,38 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, NetworkError } from "../api/http";
 import { type OpenCase, useCaseRead } from "./support-desk";
 import type { Answer, Decision, Frame, PanelRequest, Placement, Task } from "./support-types";
+import type { Word } from "./support-words";
+
+export function panelFailure(error: unknown): Word {
+  if (error instanceof ApiError) {
+    if (error.status === 403 || error.status === 404 || error.status === 401) return "panelUnavailable";
+    if (error.status === 409) return "panelOutdated";
+    if (error.status === 429) return "panelLater";
+    if (error.status === 408 || error.status === 504) return "panelTimeout";
+    if (error.status >= 500) return "panelTemporary";
+    if (error.code === "invalid_request") {
+      switch (error.params?.issue) {
+        case "panelMultiple":
+        case "panelNoContact":
+        case "panelNoEmail":
+        case "panelNoId":
+        case "panelDeclined":
+          return error.params.issue;
+      }
+    }
+  }
+  if (error instanceof NetworkError) return "panelTemporary";
+  return "panelLoadFailed";
+}
+
+export const refreshCaseFor = (issue: Word) =>
+  issue === "panelMultiple" || issue === "panelNoContact" || issue === "panelOutdated" || issue === "panelUnavailable";
 
 export function useFrame(item: OpenCase, panel: Placement) {
   const [open, toggle] = useState(panel.load === "onOpen" && !panel.collapsed);
   const [attempt, again] = useState(0);
-  const [view, update] = useState<{ frame?: Frame; error?: unknown; contact?: string }>({});
+  const [view, update] = useState<{ frame?: Frame; issue?: Word; contact?: string; slow?: boolean }>({});
   const bound = panel.tools
     .find((t) => t.name === panel.entry)
     ?.fields.some((f) => ["contact", "email", "external"].includes(f));
@@ -29,14 +56,27 @@ export function useFrame(item: OpenCase, panel: Placement) {
   useEffect(() => {
     if (!open || contact === undefined) return;
     const controller = new AbortController();
-    const load = () =>
-      read(undefined, controller.signal)
-        .then((frame) => {
-          if (!controller.signal.aborted) update({ frame, contact });
-        })
-        .catch((error) => {
-          if (!controller.signal.aborted) update({ error, contact });
-        });
+    let slow: ReturnType<typeof setTimeout> | undefined;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    const clear = () => {
+      clearTimeout(slow);
+      clearTimeout(deadline);
+    };
+    const load = async () => {
+      slow = setTimeout(() => update({ contact, slow: true }), 3500);
+      deadline = setTimeout(() => {
+        controller.abort();
+        update({ contact, issue: "panelTimeout" });
+      }, 35000);
+      try {
+        const frame = await read(undefined, controller.signal);
+        if (!controller.signal.aborted) update({ frame, contact });
+      } catch (error) {
+        if (!controller.signal.aborted) update({ issue: panelFailure(error), contact });
+      } finally {
+        clear();
+      }
+    };
     // Skip transient selections while the operator arrows through the list.
     // A deliberate expand or refresh should always start immediately.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -44,6 +84,7 @@ export function useFrame(item: OpenCase, panel: Placement) {
     else void load();
     return () => {
       clearTimeout(timer);
+      clear();
       controller.abort();
     };
   }, [read, open, attempt, contact]);
@@ -52,18 +93,25 @@ export function useFrame(item: OpenCase, panel: Placement) {
       try {
         return (await read(name, signal)).result;
       } catch (e) {
-        if (!signal.aborted) update({ error: e, contact });
+        if (!signal.aborted) update({ issue: panelFailure(e), contact });
         throw e;
       }
     },
     [read, contact],
   );
+  const issue: Word | undefined = unlinked
+    ? contacts?.length
+      ? "panelMultiple"
+      : "panelNoContact"
+    : view.contact === contact
+      ? view.issue
+      : undefined;
   return {
     open,
     attempt,
-    unlinked,
+    issue,
+    slow: view.contact === contact && view.slow,
     frame: !unlinked && view.contact === contact ? view.frame : undefined,
-    error: !unlinked && view.contact === contact ? view.error : undefined,
     renew,
     readTool,
     toggle: () => {
@@ -81,13 +129,25 @@ export const decisionSteps = (d: Decision, canCancel: boolean): Step[] => {
   if (canCancel) choices.push("cancel");
   return choices;
 };
-export function useDecisions(item: OpenCase) {
+export function useDecisions(item: OpenCase, refreshCase: () => Promise<boolean>) {
   const placements = useCaseRead<Placement[]>(item, "panels");
   const pending = useCaseRead<PanelRequest[]>(item, "panels/activity");
   const [current, inspect] = useState<{ value: Decision; choices: Step[]; name: string }>();
   const [state, report] = useState("");
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      active.current?.abort();
+    };
+  }, []);
+  const reload = async (issue: Word) => {
+    if (refreshCaseFor(issue) && (!(await refreshCase()) || !mounted.current)) return false;
+    const [panels, requests] = await Promise.all([placements.refetch(), pending.refetch()]);
+    return mounted.current && panels.isSuccess && !(requests.isError && refreshCaseFor(panelFailure(requests.error)));
+  };
   const pause = () => {
     active.current?.abort();
     active.current = null;
@@ -128,7 +188,7 @@ export function useDecisions(item: OpenCase) {
       if (!ctx.signal.aborted) await pending.refetch();
     }
   };
-  return { placements, pending, current, state, review, open, submit, pause };
+  return { placements, pending, current, state, review, open, submit, pause, reload };
 }
 export type Decisions = ReturnType<typeof useDecisions>;
 export type Question = {

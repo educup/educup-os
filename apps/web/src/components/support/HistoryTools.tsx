@@ -11,7 +11,7 @@ import type { Part } from "@agenteschat/client/lib/support-types";
 import { Button } from "@agenteschat/ui";
 import { useState } from "react";
 import { saveBlob } from "@/components/artifacts/fileSaver";
-import { Alert, Bar, Choice, External, Line, Modal, useAction, useLabels } from "./common";
+import { Alert, Bar, Choice, External, Line, Modal, More, useAction, useLabels } from "./common";
 
 function Parts({ parts }: { parts: Part[] }) {
   const { l, time } = useLabels();
@@ -61,11 +61,7 @@ export function Older({ queue, close }: { queue: Queue; close: () => void }) {
       )}
       {h.loading && <small>{l("loading")}</small>}
       {!!h.error && <Alert value={message(h.error)} />}
-      {h.more && (
-        <Button loading={h.loading} onClick={h.more}>
-          {l("more")}
-        </Button>
-      )}
+      {h.more && <More loading={h.loading} load={h.more} />}
     </Modal>
   );
 }
@@ -114,11 +110,7 @@ export function HistoryTools({ item }: { item: OpenCase }) {
               {t.partial && <small>{l("partialExport")}</small>}
             </section>
           ))}
-          {q.more && (
-            <Button onClick={q.more} loading={q.loading}>
-              {l("more")}
-            </Button>
-          )}
+          {q.more && <More loading={q.loading} load={q.more} />}
         </Modal>
       )}
       {open === "export" && (

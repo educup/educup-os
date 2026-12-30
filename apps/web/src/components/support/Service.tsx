@@ -1,6 +1,5 @@
 import type { OpenCase, Queue } from "@agenteschat/client/lib/support-desk";
 import {
-  activity,
   daysOfWeek,
   defaults,
   flip,
@@ -8,14 +7,11 @@ import {
   modes,
   office,
   ownerName,
-  periods,
   shiftModes,
   statusName,
   targets,
-  totals,
   useAssignment,
   useAvailability,
-  useReports,
   useRoster,
   useSchedule,
   validSchedule,
@@ -23,7 +19,6 @@ import {
 import type { Availability, Schedule, Service, Target } from "@agenteschat/client/lib/support-types";
 import { Button, Icon, Select } from "@agenteschat/ui";
 import { useState } from "react";
-import { LoadingList } from "@/components/Loading";
 import { Alert, Bar, Check, Choice, Line, Modal, Stack, useAction, useLabels, Values } from "./common";
 
 function Hours({ value: s, change }: { value: Schedule; change: (s: Schedule) => void }) {
@@ -227,49 +222,14 @@ export function Ownership({ item, open }: { item: OpenCase; open: (target: Targe
         </Bar>
       )}
       <Alert value={error} />
-      {d.slaDueAt && (
+      {(d.slaDueAt || d.resolutionDueAt) && (
         <Values
-          values={{ [first ? "firstDue" : "nextDue"]: time(d.slaDueAt), resolutionDue: time(d.resolutionDueAt) }}
+          values={{
+            [first ? "firstDue" : "nextDue"]: d.slaDueAt && time(d.slaDueAt),
+            resolutionDue: d.resolutionDueAt && time(d.resolutionDueAt),
+          }}
         />
       )}
     </div>
-  );
-}
-export function Activity({ q }: { q: Queue }) {
-  const { days, set, query, report, agents } = useReports(q);
-  const { l, message, time } = useLabels();
-  return (
-    <Stack>
-      <Choice
-        label={l("calendarDays")}
-        value={days}
-        change={set}
-        items={periods.map((value) => ({ value, label: value }))}
-      />
-      {query.isError && <Alert value={message(query.error)} />}
-      {query.isPending && <LoadingList />}
-      {report && (
-        <>
-          <small>
-            {l("since")} · {time(report.since)}
-          </small>
-          {report.totals && (
-            <>
-              <strong>{l("teamActivity")}</strong>
-              <Values values={totals(report.totals)} />
-              <small>{l("activityScope")}</small>
-            </>
-          )}
-          <strong>{l(report.totals ? "members" : "myActivity")}</strong>
-          <small>{l("confirmedWork")}</small>
-          {agents.map((p) => (
-            <div key={p.id} className="sd-card">
-              <strong>{ownerName(l, p)}</strong>
-              <Values values={activity(p)} />
-            </div>
-          ))}
-        </>
-      )}
-    </Stack>
   );
 }

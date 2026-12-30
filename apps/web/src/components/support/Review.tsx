@@ -18,12 +18,20 @@ function Change({ entry: r }: { entry: Review }) {
       <span className="sd-audience">
         {r.audience === "customer" ? l("replyInfo") : r.audience === "intercom" ? l("noteInfo") : show(kind)}
       </span>
-      <div>
-        {r.workspace} · {r.channel}
-      </div>
-      <div>
-        {l("actualSender")} · {r.sender} ({r.senderId}) {r.shared && l("shared")}
-      </div>
+      <dl className="sd-values">
+        <div>
+          <dt>{l("channel")}</dt>
+          <dd>
+            {r.workspace} · {r.channel === "chat" ? l("messenger") : r.channel}
+          </dd>
+        </div>
+        <div>
+          <dt>{l("actualSender")}</dt>
+          <dd>
+            {r.sender} (ID {r.senderId}){r.shared && " · " + l("sharedSender")}
+          </dd>
+        </div>
+      </dl>
       {r.audience === "customer" && <strong>{l("verifiedChange")}</strong>}
       {to && (
         <div>
@@ -99,6 +107,7 @@ export function OperationReview({
   const guard = useRef(false);
   const batch = c.batch;
   const ready = batch?.reviews ?? [];
+  const quantity = ready.length > 1 || batch?.errors.length ? " · " + ready.length : "";
   const first = ready[0]?.review;
   const [option, select] = useState<{ id: string; on: boolean }>();
   const offer =
@@ -136,12 +145,12 @@ export function OperationReview({
   if (batch)
     return (
       <Modal
-        title={l("reviewChanges") + " · " + ready.length}
+        title={l("reviewChanges") + quantity}
         close={c.cancel}
         actions={
           first ? (
             <Button variant={first.audience === "customer" ? "primary" : "default"} onClick={() => void commit()}>
-              {l(action)} · {ready.length}
+              {l(action) + quantity}
             </Button>
           ) : undefined
         }

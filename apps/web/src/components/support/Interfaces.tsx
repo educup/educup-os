@@ -1,4 +1,5 @@
 import { useRoles } from "@agenteschat/client";
+import { panelTitle } from "@agenteschat/client/lib/support-presentation";
 import { type Admin, canSave, newGrant, newInterface, panelBindings } from "@agenteschat/client/lib/support-setup";
 import type { ConnectorTool, Interface, ToolSpec } from "@agenteschat/client/lib/support-types";
 import { Button, Disclosure } from "@agenteschat/ui";
@@ -21,27 +22,49 @@ import {
 export function Interfaces({ admin: a }: { admin: Admin }) {
   const { l, message } = useLabels();
   const { catalog, panel, edit } = a;
-  if (catalog.isError) return <Alert value={message(catalog.error)} />;
-  if (!catalog.data) return <small>{l("loading")}</small>;
+  const refresh = (
+    <Button size="sm" loading={catalog.isFetching} onClick={() => void catalog.refetch()}>
+      {l(catalog.isError ? "retry" : "refresh")}
+    </Button>
+  );
+  if (catalog.isError)
+    return (
+      <Stack>
+        <Alert value={message(catalog.error)} />
+        <Bar>{refresh}</Bar>
+      </Stack>
+    );
+  if (!catalog.data) return <small role="status">{l("loading")}</small>;
   if (panel) return <Editor key={panel.connectorId + ":" + (panel.id ?? "")} admin={a} panel={panel} />;
   return (
     <Stack>
-      <p>{l("reviewPanel")}</p>
+      {catalog.data.sources.length > 0 && <p>{l("reviewPanel")}</p>}
       {catalog.data.installed.map((p) => (
         <div className="sd-card" key={p.id}>
           <strong>
-            {p.name} · {l(p.enabled ? "enabledStatus" : "disabled")}
+            {panelTitle(l, p.name)} · {l(p.enabled ? "enabledStatus" : "disabled")}
           </strong>
           <small>
             {p.options.entry} · {p.options.tools.length} {l("tools")}
           </small>
-          <Button onClick={() => edit(p)}>{l("edit")}</Button>
+          <Bar>
+            <Button size="sm" onClick={() => edit(p)}>
+              {l("edit")}
+            </Button>
+          </Bar>
         </div>
       ))}
-      <Button disabled={!catalog.data.sources.length} onClick={() => edit(newInterface())}>
-        {l("newPanel")}
-      </Button>
-      {!catalog.data.sources.length && <small>{l("noConnections")}</small>}
+      {catalog.data.sources.length ? (
+        <Bar>
+          <Button onClick={() => edit(newInterface())}>{l("newPanel")}</Button>
+        </Bar>
+      ) : (
+        <section className="sd-card" aria-label={l("newPanel")}>
+          <strong>{l("newPanel")}</strong>
+          <p>{l("noPanelService")}</p>
+          <Bar>{refresh}</Bar>
+        </section>
+      )}
     </Stack>
   );
 }
@@ -69,7 +92,7 @@ function Editor({ admin: a, panel: p }: { admin: Admin; panel: Interface }) {
         <Button size="sm" onClick={() => edit(undefined)}>
           {l("back")}
         </Button>
-        <h2>{p.name || l("newPanel")}</h2>
+        <h2>{panelTitle(l, p.name) || l("newPanel")}</h2>
       </Bar>
       <Choice
         label={l("server")}
@@ -97,7 +120,7 @@ function Editor({ admin: a, panel: p }: { admin: Admin; panel: Interface }) {
               }}
             />
             {main && <code>{main.uri}</code>}
-            {!entries.length && <p>{l("noResults")}</p>}
+            {!entries.length && <p>{l("noPanelEntry")}</p>}
             <Line type="search" label={l("tools")} value={filter} change={search} />
             {candidates
               .filter((t) => t.name.toLowerCase().includes(filter.toLowerCase()))

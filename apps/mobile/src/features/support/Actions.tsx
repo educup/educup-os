@@ -29,8 +29,22 @@ import type { Details, Lookup, Resource, Target } from "@agenteschat/client/lib/
 import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { Button } from "@/ui";
+import { confirmAction } from "../settings/parts";
 import { useNow } from "../shared/hooks";
-import { Body, Check, Field, join, Named, Notice, Pick, Stack, useAction, useLabels } from "./common";
+import {
+  Body,
+  Check,
+  Field,
+  join,
+  More,
+  Named,
+  Notice,
+  Pick,
+  Stack,
+  useAction,
+  useLabels,
+  useStepBack,
+} from "./common";
 
 export function Actions({ item, control, disabled }: { item: OpenCase; control: ReviewControl; disabled: boolean }) {
   const { l, label } = useLabels();
@@ -156,6 +170,7 @@ function Edit({
             />
           ) : person ? (
             <Button
+              wrap
               variant="secondary"
               label={join(person, l("remove"))}
               onPress={() => {
@@ -307,6 +322,8 @@ function Edit({
         />
       ) : null}
       <Button
+        wide
+        wrap
         label={l("review")}
         variant="primary"
         disabled={disabled || busy || control.busy || !canReview(kind, a, now, type) || (kind === "merge" && !checked)}
@@ -330,14 +347,7 @@ function Compare({ queue, target }: { queue: Queue; target: Target }) {
         .map((v) => (
           <Body key={v.type + v.id}>{join(v.author, time(v.at), v.redacted ? l("redacted") : v.body || v.type)}</Body>
         ))}
-      {h.hasNextPage ? (
-        <Button
-          variant="secondary"
-          label={l("more")}
-          loading={h.isFetchingNextPage}
-          onPress={() => void h.fetchNextPage()}
-        />
-      ) : null}
+      {h.hasNextPage ? <More loading={h.isFetchingNextPage} load={() => h.fetchNextPage()} /> : null}
     </Stack>
   );
 }
@@ -365,7 +375,7 @@ function People({
               : ""}
       </Notice>
       {list.map((v) => (
-        <Button key={v.id} variant="secondary" label={personName(v)} onPress={() => pick(v)} />
+        <Button wrap key={v.id} variant="secondary" label={personName(v)} onPress={() => pick(v)} />
       ))}
     </>
   );
@@ -391,6 +401,7 @@ function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: 
           {(["cc", "bcc"] as const).flatMap((k) =>
             a[k].map((v) => (
               <Button
+                wrap
                 key={v.id}
                 variant="secondary"
                 label={join(l(k === "cc" ? "carbon" : "blind"), personName(v), l("remove"))}
@@ -417,6 +428,7 @@ function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: 
           </Notice>
           {list.map((p) => (
             <Button
+              wrap
               key={p.id}
               variant="secondary"
               label={personName(p)}
@@ -432,17 +444,31 @@ function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: 
     </>
   );
 }
-export function NewMessage({ queue, review }: { queue: Queue; review: ReviewControl }) {
+export function NewMessage({ queue, review, cancel }: { queue: Queue; review: ReviewControl; cancel: () => void }) {
   const { l } = useLabels();
   const { contact, choose, people, a, change, enabled, intent } = useNewMessage(queue);
   const { error, busy, run } = useAction();
+  const leave = (onConfirm: () => void) => {
+    if (!a.subject.trim() && !a.body.trim()) return onConfirm();
+    confirmAction({ title: l("discardMessage"), action: l("discard"), cancel: l("keepEditing"), onConfirm });
+  };
+  useStepBack(
+    () => {
+      if (review.writing) return;
+      if (review.batch || review.busy) return review.cancel();
+      leave(cancel);
+    },
+    (repeat) => {
+      if (!review.writing) leave(repeat);
+    },
+  );
   if (review.batch || review.busy) return null;
   return (
     <Stack>
       <Body>{join(l("actualSender"), queue.account.sender)}</Body>
       {contact ? (
         <>
-          <Button variant="secondary" label={join(personName(contact), l("remove"))} onPress={() => choose()} />
+          <Button wrap variant="secondary" label={join(personName(contact), l("remove"))} onPress={() => choose()} />
           <Addresses queue={queue} a={a} change={change} />
         </>
       ) : (
@@ -451,6 +477,8 @@ export function NewMessage({ queue, review }: { queue: Queue; review: ReviewCont
       <Field title={l("subject")} value={a.subject} change={(subject) => change({ subject })} limit={180} />
       <Field title={l("messageBody")} value={a.body} change={(body) => change({ body })} multi limit={25000} />
       <Button
+        wide
+        wrap
         variant="primary"
         label={l("review")}
         loading={busy}
@@ -463,6 +491,7 @@ export function NewMessage({ queue, review }: { queue: Queue; review: ReviewCont
           })
         }
       />
+      <Button centered wrap label={l("cancel")} variant="text" onPress={() => leave(cancel)} />
       <Notice>{error}</Notice>
     </Stack>
   );

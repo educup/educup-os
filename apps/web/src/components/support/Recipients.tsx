@@ -15,7 +15,7 @@ import type { Target } from "@agenteschat/client/lib/support-types";
 import { Button } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { useEffect, useRef } from "react";
-import { Alert, Bar, Choice, Line, Modal, useAction, useLabels } from "./common";
+import { Alert, Bar, Choice, Line, Modal, More, useAction, useLabels } from "./common";
 
 export function PersonPicker({
   people,
@@ -189,11 +189,7 @@ export function HistoryCheck({ queue, target }: { queue: Queue; target: Target }
             <div>{v.redacted ? l("redacted") : v.body || v.type}</div>
           </div>
         ))}
-      {h.hasNextPage && (
-        <Button loading={h.isFetchingNextPage} onClick={() => void h.fetchNextPage()}>
-          {l("more")}
-        </Button>
-      )}
+      {h.hasNextPage && <More loading={h.isFetchingNextPage} load={() => h.fetchNextPage()} />}
     </div>
   );
 }

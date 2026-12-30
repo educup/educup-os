@@ -1,8 +1,9 @@
 import { composeNew, dayBound, localDate, snoozeChoices } from "@agenteschat/client/lib/support-actions";
 import { type Queue, type ReviewControl, useBulkTags, useFilterChoices } from "@agenteschat/client/lib/support-desk";
 import { canLookBack } from "@agenteschat/client/lib/support-history";
+import { nextDeadline } from "@agenteschat/client/lib/support-presentation";
 import { useRoster } from "@agenteschat/client/lib/support-service";
-import { type Filters, states, type Target, type Workload } from "@agenteschat/client/lib/support-types";
+import { type Filters, states, type Target } from "@agenteschat/client/lib/support-types";
 import { localZone, slaStatus } from "@agenteschat/client/lib/support-words";
 import {
   Avatar,
@@ -18,7 +19,6 @@ import {
   useDelayed,
 } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
-import { useQuery } from "@tanstack/react-query";
 import { memo, type Ref, useEffect, useRef, useState } from "react";
 import { LoadingList } from "@/components/Loading";
 import { useDrawnInTurn } from "@/hooks/useDrawnInTurn";
@@ -32,15 +32,14 @@ import {
   Highlight,
   Line,
   Modal,
+  More,
   named,
   options,
-  Stack,
   useAction,
   useLabels,
 } from "./common";
 import { Older } from "./HistoryTools";
 import { NewConversation } from "./Recipients";
-import { Activity } from "./Service";
 
 import { viewIcons } from "./views";
 
@@ -71,166 +70,201 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
         </Button>
       }
     >
-      <Choice
-        label={l("teams")}
-        value={f.team ?? ""}
-        items={[choiceOf(l("all")), ...q.account.teams.map((t) => ({ value: "team:" + t.id, label: t.name ?? t.id }))]}
-        change={(v) => field("team", v)}
-      />
-      <Choice
-        label={l("members")}
-        value={f.admin ?? ""}
-        items={[choiceOf(l("all")), ...named(q.account.admins)]}
-        change={(v) => field("admin", v)}
-      />
-      <Choice
-        label={l("searchIn")}
-        value={f.in ?? ""}
-        items={[
-          choiceOf(l("all")),
-          ...c.scopes.map((value) => ({
-            value,
-            label: l(
-              value === "messages"
-                ? "transcript"
-                : value === "contacts"
-                  ? "contacts"
-                  : value === "metadata"
-                    ? "searchMeta"
-                    : "notes",
-            ),
-          })),
-        ]}
-        change={(v) => field("in", v)}
-      />
+      <div className="sd-filter-head">
+        <strong>{l("conversation")}</strong>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            q.update({}, true);
+            close();
+          }}
+        >
+          {l("reset")}
+        </Button>
+      </div>
       {c.choices.isPending && <small>{l("loading")}</small>}
       {c.choices.isError && <Alert value={message(c.choices.error)} />}
-      <Choice
-        label={l("channel")}
-        value={f.channel ?? ""}
-        items={[choiceOf(l("all")), ...named(c.channels)]}
-        change={(v) => field("channel", v)}
-      />
+      <div className="sd-pair">
+        <Choice
+          label={l("teams")}
+          value={f.team ?? ""}
+          items={[
+            choiceOf(l("all")),
+            ...q.account.teams.map((t) => ({ value: "team:" + t.id, label: t.name ?? t.id })),
+          ]}
+          change={(v) => field("team", v)}
+        />
+        <Choice
+          label={l("members")}
+          value={f.admin ?? ""}
+          items={[choiceOf(l("allMembers")), ...named(q.account.admins)]}
+          change={(v) => field("admin", v)}
+        />
+        <Choice
+          label={l("searchIn")}
+          value={f.in ?? ""}
+          items={[
+            choiceOf(l("searchEverywhere")),
+            ...c.scopes.map((value) => ({
+              value,
+              label: l(
+                value === "messages"
+                  ? "transcript"
+                  : value === "contacts"
+                    ? "contacts"
+                    : value === "metadata"
+                      ? "searchMeta"
+                      : "notes",
+              ),
+            })),
+          ]}
+          change={(v) => field("in", v)}
+        />
+        <Choice
+          label={l("channel")}
+          value={f.channel ?? ""}
+          items={[choiceOf(l("allChannels")), ...named(c.channels)]}
+          change={(v) => field("channel", v)}
+        />
+        <Choice
+          label={l("importance")}
+          value={f.priority ?? ""}
+          items={[choiceOf(l("all")), ...options(["urgent", "high", "medium", "low", "none"], l)]}
+          change={(v) => field("priority", v)}
+        />
+        <Choice
+          label={l("slaState")}
+          value={f.sla ?? ""}
+          items={[
+            choiceOf(l("allStates")),
+            ...["hit", "missed", "active", "overdue", "canceled"].map((value) => ({
+              value,
+              label: slaStatus(l, value),
+            })),
+          ]}
+          change={(v) => field("sla", v)}
+        />
+      </div>
       {f.view === "tickets" && (
         <Line label={l("ticketState")} value={f.ticketState ?? ""} change={(v) => field("ticketState", v)} />
       )}
-      {f.tag && (
-        <Button size="sm" onClick={() => field("tag", undefined)}>
-          {l("clearTags")} · {c.tags.find((t) => t.id === f.tag)?.name ?? f.tag}
-        </Button>
-      )}
-      <Line label={l("filterTag")} type="search" value={c.term} change={c.search} limit={240} />
-      <Choice
-        label={l("tagAdd")}
-        value=""
-        items={[choiceOf(l("select")), ...named(c.available)]}
-        disabled={c.selected.length >= 20}
-        change={(v) => {
-          if (v) next(c.addTag(v));
-        }}
-      />
-      {!!c.selected.length && (
-        <Bar>
-          {c.selected.map((id) => (
-            <Button key={id} size="sm" icon="close" onClick={() => next(c.removeTag(id))}>
-              {c.tags.find((t) => t.id === id)?.name ?? id}
-            </Button>
-          ))}
-        </Bar>
-      )}
-      {c.selected.length > 1 && (
-        <Check
-          title={l("matchAllTags")}
-          checked={f.matchTags === "all"}
-          change={(v) => field("matchTags", v ? "all" : undefined)}
+      <div className="sd-pair">
+        <Check title={l("unread")} checked={!!f.unread} change={(v) => field("unread", v)} />
+        <Check title={l("attachment")} checked={!!f.attachments} change={(v) => field("attachments", v)} />
+      </div>
+      <section className="sd-filter-group">
+        <strong>{l("date")}</strong>
+        <Choice
+          label={l("filterDate")}
+          value={f.dateField ?? "activity"}
+          items={options(["activity", "start", "lastReply", "lastCustomer"], l)}
+          change={(v) => field("dateField", v === "activity" ? undefined : v)}
         />
-      )}
-      {c.conditions.map(({ field, equals }) => (
-        <Button variant="ghost" size="sm" icon="close" key={field} onClick={() => next(c.dropField(field))}>
-          {field}
-          {equals !== undefined ? " = " + equals : ""}
-        </Button>
-      ))}
-      <Choice
-        label={l("filterField")}
-        value={f.field ?? ""}
-        items={[choiceOf(l("all")), ...named(c.fields)]}
-        change={(v) => next({ field: v || undefined, equals: undefined })}
-      />
-      {f.field && (
-        <Line label={l("exactValue")} value={f.equals ?? ""} change={(v) => field("equals", v)} limit={2000} />
-      )}
-      {f.field && c.conditions.length < 7 && c.fields.length > 1 && (
-        <Button size="sm" variant="ghost" onClick={() => next(c.holdField())}>
-          {l("anotherField")}
-        </Button>
-      )}
-      <Choice
-        label={l("sortAttribute")}
-        value={f.orderByField ?? ""}
-        items={[choiceOf(l("none")), ...named(c.attributes)]}
-        change={(v) => field("orderByField", v)}
-      />
-      <Choice
-        label={l("filterDate")}
-        value={f.dateField ?? "activity"}
-        items={options(["activity", "start", "lastReply", "lastCustomer"], l)}
-        change={(v) => field("dateField", v === "activity" ? undefined : v)}
-      />
-      <small>{l("formatLocal")}</small>
-      <Choice
-        label={l("columnAdd")}
-        value=""
-        disabled={columns.length >= 12}
-        items={[choiceOf(l("select")), ...named(c.attributes.filter((a) => !columns.includes(a.id)))]}
-        change={(v) => {
-          if (v) columnsOf([...columns, v]);
-        }}
-      />
-      {!!columns.length && (
-        <Bar>
-          {columns.map((key) => (
-            <Button size="sm" icon="close" key={key} onClick={() => columnsOf(columns.filter((v) => v !== key))}>
-              {key}
-            </Button>
+        <div className="sd-pair">
+          {(["after", "before"] as const).map((key) => (
+            <Line
+              key={key}
+              label={l(key === "after" ? "from" : "until")}
+              type="date"
+              value={f[key] ? localDate(Date.parse(f[key])).slice(0, 10) : ""}
+              change={(v) => field(key, dayBound(v, key === "before"))}
+            />
           ))}
-        </Bar>
-      )}
-      <Choice
-        label={l("importance")}
-        value={f.priority ?? ""}
-        items={[choiceOf(l("all")), ...options(["urgent", "high", "medium", "low", "none"], l)]}
-        change={(v) => field("priority", v)}
-      />
-      <Choice
-        label={l("slaState")}
-        value={f.sla ?? ""}
-        items={[
-          choiceOf(l("all")),
-          ...["hit", "missed", "active", "overdue", "canceled"].map((value) => ({ value, label: slaStatus(l, value) })),
-        ]}
-        change={(v) => field("sla", v)}
-      />
-      {(["after", "before"] as const).map((key) => (
-        <Line
-          key={key}
-          label={l(key === "after" ? "from" : "until")}
-          type="date"
-          value={f[key] ? localDate(Date.parse(f[key])).slice(0, 10) : ""}
-          change={(v) => field(key, dayBound(v, key === "before"))}
-        />
-      ))}
-      {invalid && <Alert value={l("invalidDateRange")} />}
-      <Check title={l("unread")} checked={!!f.unread} change={(v) => field("unread", v)} />
-      <Check title={l("attachment")} checked={!!f.attachments} change={(v) => field("attachments", v)} />
-      <Button
-        onClick={() => {
-          q.update({}, true);
-          close();
-        }}
-      >
-        {l("reset")}
-      </Button>
+        </div>
+        {invalid && <Alert value={l("invalidDateRange")} />}
+        <small>{l("formatLocal")}</small>
+      </section>
+      <section className="sd-filter-group">
+        <strong>{l("tags")}</strong>
+        {f.tag && (
+          <Button size="sm" onClick={() => field("tag", undefined)}>
+            {l("clearTags")} · {c.tags.find((t) => t.id === f.tag)?.name ?? f.tag}
+          </Button>
+        )}
+        <div className="sd-pair">
+          <Line label={l("filterTag")} type="search" value={c.term} change={c.search} limit={240} />
+          <Choice
+            label={l("tagAdd")}
+            value=""
+            items={[choiceOf(l("select")), ...named(c.available)]}
+            disabled={c.selected.length >= 20}
+            change={(v) => {
+              if (v) next(c.addTag(v));
+            }}
+          />
+        </div>
+        {!!c.selected.length && (
+          <Bar>
+            {c.selected.map((id) => (
+              <Button key={id} size="sm" icon="close" onClick={() => next(c.removeTag(id))}>
+                {c.tags.find((t) => t.id === id)?.name ?? id}
+              </Button>
+            ))}
+          </Bar>
+        )}
+        {c.selected.length > 1 && (
+          <Check
+            title={l("matchAllTags")}
+            checked={f.matchTags === "all"}
+            change={(v) => field("matchTags", v ? "all" : undefined)}
+          />
+        )}
+      </section>
+      <section className="sd-filter-group">
+        <strong>{l("attributes")}</strong>
+        {c.conditions.map(({ field, equals }) => (
+          <Button variant="ghost" size="sm" icon="close" key={field} onClick={() => next(c.dropField(field))}>
+            {field}
+            {equals !== undefined ? " = " + equals : ""}
+          </Button>
+        ))}
+        <div className="sd-pair">
+          <Choice
+            label={l("filterField")}
+            value={f.field ?? ""}
+            items={[choiceOf(l("noAttributeFilter")), ...named(c.fields)]}
+            change={(v) => next({ field: v || undefined, equals: undefined })}
+          />
+          {f.field && (
+            <Line label={l("exactValue")} value={f.equals ?? ""} change={(v) => field("equals", v)} limit={2000} />
+          )}
+        </div>
+        {f.field && c.conditions.length < 7 && c.fields.length > 1 && (
+          <Button size="sm" variant="ghost" onClick={() => next(c.holdField())}>
+            {l("anotherField")}
+          </Button>
+        )}
+      </section>
+      <section className="sd-filter-group">
+        <strong>{l("layout")}</strong>
+        <div className="sd-pair">
+          <Choice
+            label={l("sortAttribute")}
+            value={f.orderByField ?? ""}
+            items={[choiceOf(l("none")), ...named(c.attributes)]}
+            change={(v) => field("orderByField", v)}
+          />
+          <Choice
+            label={l("columnAdd")}
+            value=""
+            disabled={columns.length >= 12}
+            items={[choiceOf(l("select")), ...named(c.attributes.filter((a) => !columns.includes(a.id)))]}
+            change={(v) => {
+              if (v) columnsOf([...columns, v]);
+            }}
+          />
+        </div>
+        {!!columns.length && (
+          <Bar>
+            {columns.map((key) => (
+              <Button size="sm" icon="close" key={key} onClick={() => columnsOf(columns.filter((v) => v !== key))}>
+                {key}
+              </Button>
+            ))}
+          </Bar>
+        )}
+      </section>
     </Modal>
   );
 }
@@ -265,7 +299,8 @@ const CaseRow = memo(function CaseRow({
   const { l, time, shortTime, show } = useLabels();
   const name = row.customer || row.ticket?.category || row.title || row.channel || key;
   const priority = row.priority === "urgent" || row.priority === "high";
-  const metadata = priority || row.ai || row.attachments || row.ticket || showState || row.slaDueAt;
+  const deadline = nextDeadline(row);
+  const metadata = priority || row.ai || row.attachments || row.ticket || showState || deadline;
   const summary = row.title && row.title !== name && row.title !== row.preview ? row.title : row.preview;
   if (table) {
     return (
@@ -384,9 +419,9 @@ const CaseRow = memo(function CaseRow({
                 {operator || l("unassigned")}
                 {row.ticket ? " · " + row.ticket.state : showState ? " · " + show(row.state) : ""}
               </span>
-              {row.slaDueAt && (
-                <span className="sd-clamp sd-warning" title={l("sla") + " · " + time(row.slaDueAt)}>
-                  {Date.parse(row.slaDueAt) < now ? l("overdue") : shortTime(Date.parse(row.slaDueAt) / 1000)}
+              {deadline && (
+                <span className="sd-clamp sd-warning" title={l(deadline.label) + " · " + time(deadline.value)}>
+                  {deadline.at <= now ? l("overdue") : shortTime(deadline.at / 1000)}
                 </span>
               )}
             </span>
@@ -558,7 +593,7 @@ export function Cases({
           : account.admins.find((a) => a.id === row.admin)?.name
       }
       showState={f.state === "all"}
-      now={row.slaDueAt ? now : 0}
+      now={row.slaDueAt || row.resolutionDueAt ? now : 0}
       open={open}
       toggle={q.toggle}
     />
@@ -807,11 +842,7 @@ export function Cases({
         ) : (
           rows
         )}
-        {query.hasNextPage && (
-          <Button loading={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-            {l("more")}
-          </Button>
-        )}
+        {query.hasNextPage && <More loading={query.isFetchingNextPage} load={() => query.fetchNextPage()} />}
       </section>
       <div className="sd-queue-footer">
         <Segmented
@@ -855,45 +886,5 @@ export function Cases({
       </div>
       {filters && <FilterPanel queue={q} close={() => display(false)} />}
     </>
-  );
-}
-export function Performance({ queue: q }: { queue: Queue }) {
-  const { l, time, message } = useLabels();
-  const data = useQuery({
-    queryKey: [...q.identity, "workload"],
-    enabled: hasRight(q.account.policy, "teamReports"),
-    queryFn: ({ signal }) => q.api.get<Workload>("workload", undefined, signal),
-    retry: false,
-    gcTime: 0,
-  });
-  return (
-    <Stack>
-      {q.account.service && <Activity q={q} />}
-      {hasRight(q.account.policy, "teamReports") && (
-        <>
-          {q.account.service && <strong>{l("providerActivity")}</strong>}
-          <small>
-            {l("latest")} · {time(data.data?.asOf)}
-          </small>
-          {data.isError && <Alert value={message(data.error)} />}
-          {data.isPending ? <LoadingList /> : !data.data?.rows.length && <p>{l("empty")}</p>}
-          {data.data?.rows.map((r) => (
-            <div key={r.team + ":" + r.admin} className="sd-card">
-              <strong>
-                {q.account.teams.find((t) => "team:" + t.id === r.team)?.name ?? r.team} ·{" "}
-                {q.account.admins.find((a) => a.id === r.admin)?.name ?? l("unassigned")}
-              </strong>
-              <p>
-                {l("active")} {r.active} / {r.count} · {l("overdue")} {r.overdue}
-              </p>
-              <p>
-                {l("medianReply")} {r.medianReply == null ? l("noTime") : Math.round(r.medianReply) + " s"} ·{" "}
-                {l("medianClose")} {r.medianClose == null ? l("noTime") : Math.round(r.medianClose) + " s"}
-              </p>
-            </div>
-          ))}
-        </>
-      )}
-    </Stack>
   );
 }

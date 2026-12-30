@@ -180,7 +180,10 @@ export async function mappedPanelInput(deps: SupportDeps, s: Target, ctx: Frame,
   const values: Partial<Record<(typeof requested)[number], string | null>> = { [result.kind]: result.externalId };
   if (requested.some((k) => k === "contact" || k === "external" || k === "email")) {
     const key = ids[0];
-    if (!key || ids.length !== 1) throw new ValidationError("No unique contact is linked to this case.");
+    if (!key || ids.length !== 1)
+      throw new ValidationError("No unique contact is linked to this case.", "invalid_request", {
+        issue: ids.length > 1 ? "panelMultiple" : "panelNoContact",
+      });
     values.contact = key;
     if (requested.includes("external") || requested.includes("email")) {
       const raw = await api("/contacts/" + targetId(key), { signal });
@@ -193,7 +196,10 @@ export async function mappedPanelInput(deps: SupportDeps, s: Target, ctx: Frame,
   const args: Record<string, string> = {};
   for (const [k, source] of Object.entries(ctx.tool.input)) {
     const value = values[source];
-    if (!value) throw new ValidationError("No match for the approved field.");
+    if (!value?.trim())
+      throw new ValidationError("No match for the approved field.", "invalid_request", {
+        issue: source === "external" ? "panelNoId" : source === "email" ? "panelNoEmail" : "panelNoContact",
+      });
     args[k] = value;
   }
   await revalidate(deps.db, s, ctx);
@@ -285,6 +291,9 @@ export async function readPanel(
     const response = await session.callTool(ctx.tool.name, input, panelMeta(deps, s, ctx, input));
     signal?.throwIfAborted();
     await revalidate(deps.db, s, ctx);
+    // Never forward arbitrary remote errors or reveal whether a particular person exists.
+    if (response.isError)
+      throw new ValidationError("Panel read unavailable.", "invalid_request", { issue: "panelDeclined" });
     const result = projectPanel(display(ctx), response);
     if (JSON.stringify(result).length > 262144) throw missing();
     await recordAudit(deps.db, {

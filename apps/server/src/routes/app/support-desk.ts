@@ -164,6 +164,7 @@ export function supportDeskRoutes(deps: AppDeps) {
   app.get("/:connectionId/detail", async (c) =>
     c.json(await desk.readDetail(api, item(c), Number(c.req.query("page") ?? 1), c.req.raw.signal)),
   );
+  app.get("/:connectionId/activity", async (c) => c.json(await desk.readActivity(api, item(c), c.req.raw.signal)));
   app.get("/:connectionId/contact", async (c) =>
     c.json(await desk.contactDetails(api, item(c), desk.parse(token, c.req.query("contact")), c.req.raw.signal)),
   );
