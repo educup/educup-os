@@ -4,6 +4,9 @@ import { z } from "zod";
 import { ConflictError, ForbiddenError } from "../errors";
 import { type Action, command, grantFor, type Intent, normalizedIntent, providerAction } from "./actions";
 import { validateCatalog } from "./catalog";
+import { isContactAction, isManaged, managedKinds } from "./managed-actions";
+import { observeManaged } from "./managed-observe";
+import { managedReview } from "./managed-review";
 import { caseId, caseParts, itemPath, type Subject, stamp, subject } from "./normalize";
 import { resolveAudience, sourceRecipients } from "./people";
 import {
@@ -55,6 +58,7 @@ const receipt = (r: Receipt) => ({
 });
 const op = (s: Actor, id: string) => and(scoped(operations, s), eq(operations.id, id));
 const contactGrant = (a: Action) =>
+  isContactAction(a) ||
   a.kind === "contact" ||
   a.kind === "contactTag" ||
   a.kind === "outbound" ||
@@ -159,6 +163,8 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
     await refreshRecord(deps, entry, item.kind, raw, true);
     throw stale();
   }
+  const requestPreview = isManaged(a) ? providerAction(input, item, me.id, dir, settings) : null;
+  const managed = isManaged(a) ? await managedReview(deps, s, api, current, item, raw, a) : null;
   const recipients = await resolveAudience(deps, s, api, current, item, a);
   let related: unknown = null;
   let destination: string | null = null;
@@ -238,7 +244,7 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
       related = [old.updated_at, old.name, old.email, old.phone, old.custom_attributes];
     }
   }
-  const request = providerAction(input, item, me.id, dir, settings, recipients);
+  const request = requestPreview ?? providerAction(input, item, me.id, dir, settings, recipients);
   const fingerprint = digest(s, input, me.id);
   const predecessor = await lastWrite(deps.db, target);
   const binding = hash(
@@ -253,6 +259,7 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
       type,
       stamp(item),
       related,
+      managed?.digest,
       priorTarget,
       headers,
       recipients,
@@ -292,6 +299,7 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
       recipients,
       headers,
       mergeTarget,
+      impact: managed?.impact,
       customerFields: schema?.fields.filter((v) => v.visible).map((v) => v.name) ?? [],
       ticketType: schema && "name" in schema ? schema.name : null,
       stateLabel:
@@ -401,6 +409,7 @@ export function sameConversion(original: Subject, ticket: Subject, updated: unkn
 async function observe(deps: SupportDeps, p: Awaited<ReturnType<typeof prepare>>, input: Intent, result: unknown) {
   const a = input.action;
   const id = keyOf(object(result).id);
+  if (isManaged(a)) return observeManaged(deps, p, a, result);
   if (a.kind === "contactTag") {
     const tags = await tagsOf(p.api, a.contact);
     const value = object(await p.api("/contacts/" + a.contact));
@@ -520,7 +529,15 @@ async function prior(deps: SupportDeps, s: Actor, input: Intent) {
     .from(cases)
     .where(and(scoped(cases, s), eq(cases.externalId, input.externalId)));
   if (!now) throw missing();
-  await authorizeCase(deps.db, { ...s, externalId: input.externalId, version: now.version }, grantFor(input.action));
+  const { policy } = await authorizeCase(
+    deps.db,
+    { ...s, externalId: input.externalId, version: now.version },
+    grantFor(input.action),
+  );
+  if (isManaged(input.action)) {
+    allowed(policy, input.action, input.bulk);
+    if (!mayOperate(policy, input.action.kind, input.externalId.startsWith("ticket:"))) throw new ForbiddenError();
+  }
   return receipt(r);
 }
 export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown, confirmation: string) {
@@ -561,6 +578,11 @@ export async function executeOperation(deps: SupportDeps, s: Actor, raw: unknown
           scoped(operations, s),
           or(
             inArray(operations.externalId, covered),
+            // Account changes may refer to the same contact or ticket type
+            // from different conversations. Only one may be in flight.
+            isManaged(input.action)
+              ? and(inArray(operations.action, managedKinds), eq(operations.state, "sending"))
+              : undefined,
             and(eq(operations.action, "merge"), inArray(operations.providerId, covered)),
           ),
           inArray(operations.action, providerActions),
@@ -683,7 +705,7 @@ export async function operationHistory(deps: SupportDeps, s: Target) {
  * changes only the receipt. There is no automatic re-send, including after a restart. */
 export async function reconcileOperation(deps: SupportDeps, s: Target, id: string, confirmed: boolean) {
   return deps.db.transaction(async (tx) => {
-    await authorizeCase(tx, s);
+    const { policy } = await authorizeCase(tx, s);
     const [existing] = await tx
       .select()
       .from(operations)
@@ -691,6 +713,11 @@ export async function reconcileOperation(deps: SupportDeps, s: Target, id: strin
       .for("update");
     if (!existing) throw stale();
     if (existing.userId !== s.userId) throw new ForbiddenError();
+    if (
+      managedKinds.some((kind) => kind === existing.action) &&
+      !mayOperate(policy, existing.action, s.externalId.startsWith("ticket:"))
+    )
+      throw new ForbiddenError();
     if (confirmed && existing.action === "merge" && existing.providerId) {
       const [to] = await tx
         .select()

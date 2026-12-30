@@ -25,6 +25,7 @@ import {
   usePeople,
   useTemplates,
 } from "@agenteschat/client/lib/support-desk";
+import { managedGroups } from "@agenteschat/client/lib/support-managed";
 import type { Details, Escalation, Links, Lookup, Resource, ResourceKind } from "@agenteschat/client/lib/support-types";
 import { Button } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
@@ -46,6 +47,7 @@ import {
   useLabels,
   Values,
 } from "./common";
+import { ManagedDialog } from "./Managed";
 import { AddressEditor, HistoryCheck, PersonPicker } from "./Recipients";
 
 function useResources(item: OpenCase, source: ResourceKind, query = "", enabled = true) {
@@ -221,6 +223,8 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
   const { account } = item.queue;
   const { busy, run, error } = useAction();
   const choices = allowedActions(account, data);
+  const [manage, openTools] = useState(false);
+  const canManage = managedGroups(account, data).length > 0;
   const [kind, select] = useState<Kind | undefined>(snooze && choices.includes("snooze") ? "snooze" : choices[0]);
   const now = useNow(60_000);
   const [a, update] = useState(() => actionForm(data));
@@ -251,6 +255,17 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
     await review.prepare([item.query], action);
     close();
   };
+  if (manage && canManage)
+    return (
+      <ManagedDialog
+        item={item}
+        data={data}
+        close={close}
+        back={() => openTools(false)}
+        review={review}
+        disabled={disabled}
+      />
+    );
   return (
     <Modal
       title={l("actions")}
@@ -273,6 +288,11 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
           <Button onClick={link}>{l("escalate")}</Button>
         )}
         <Button onClick={article}>{l("articles")}</Button>
+        {canManage && (
+          <Button onClick={() => openTools(true)} disabled={disabled}>
+            {l("supervisorTools")}
+          </Button>
+        )}
         <External url={data.url}>{l("openExternal")}</External>
       </Bar>
       {kind ? (

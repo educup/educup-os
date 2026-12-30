@@ -173,7 +173,7 @@ export function supportDeskRoutes(deps: AppDeps) {
       await desk.resources(
         api,
         item(c),
-        desk.parse(z.enum(["articles", "macros", "tags", "types", "attributes"]), c.req.query("source")),
+        desk.parse(z.enum(["articles", "macros", "tags", "types", "attributes", "companies"]), c.req.query("source")),
         c.req.query("query") ?? "",
         c.req.raw.signal,
         c.req.query("after"),

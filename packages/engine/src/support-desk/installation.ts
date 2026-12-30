@@ -549,6 +549,8 @@ export async function listAccounts(deps: SupportDeps, s: Member) {
       dataFields: policy?.grants.includes("contacts") && settings.includeContacts ? settings.fields : [],
       historyDays: settings.historyDays,
       canWrite: !!access && !!sender && settings.writes,
+      includeTickets: !!policy?.grants.includes("tickets") && settings.includeTickets,
+      includeContacts: !!policy?.grants.includes("contacts") && settings.includeContacts,
       conversationActionsOnly: settings.conversationActionsOnly,
       sender: sender?.name ?? sender?.id ?? null,
       shared,

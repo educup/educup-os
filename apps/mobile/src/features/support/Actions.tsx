@@ -25,6 +25,7 @@ import {
   useNewMessage,
   usePeople,
 } from "@agenteschat/client/lib/support-desk";
+import { managedGroups } from "@agenteschat/client/lib/support-managed";
 import type { Details, Lookup, Resource, Target } from "@agenteschat/client/lib/support-types";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
@@ -45,17 +46,26 @@ import {
   useLabels,
   useStepBack,
 } from "./common";
+import { Supervisor } from "./Managed";
 
 export function Actions({ item, control, disabled }: { item: OpenCase; control: ReviewControl; disabled: boolean }) {
   const { l, label } = useLabels();
   const d = item.details;
   const [choice, choose] = useState<Kind>();
+  const [manage, open] = useState(false);
   if (!d) return null;
   const list = allowedActions(item.queue.account, d);
   const kind = choice && list.includes(choice) ? choice : list[0];
-  if (!kind) return <Notice>{l("readOnly")}</Notice>;
+  const canManage = managedGroups(item.queue.account, d).length > 0;
+  if (manage && canManage)
+    return <Supervisor item={item} control={control} data={d} back={() => open(false)} disabled={disabled} />;
+  const entry = canManage ? (
+    <Button wrap variant="text" label={l("supervisorTools")} disabled={disabled} onPress={() => open(true)} />
+  ) : null;
+  if (!kind) return entry ?? <Notice>{l("readOnly")}</Notice>;
   return (
     <Stack>
+      {entry}
       <Pick
         title={l("actions")}
         values={list}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ForbiddenError, ValidationError } from "../errors";
+import { managedCommands, managedMutation } from "./managed-actions";
 import { caseParts, type Subject } from "./normalize";
 import type { Audience } from "./people";
 import { type Grant, id, parse, type Settings, short } from "./policy";
@@ -44,6 +45,7 @@ const text = z
   .refine((v) => !/\{\{[^{}]*\}\}/.test(v), "Resolve the template fields before review.");
 const delivery = { body: text, attachments: z.array(file).max(6).default([]) };
 export const command = z.discriminatedUnion("kind", [
+  ...managedCommands,
   z
     .object({
       kind: z.literal("reply"),
@@ -115,9 +117,19 @@ export const grantFor = (a: Action): Grant => {
     case "note":
     case "outbound":
       return a.kind;
+    case "redact":
+    case "contactMerge":
+    case "contactBlock":
+    case "companyCreate":
+    case "companyEdit":
+    case "companyLink":
     case "attributes":
     case "contact":
       return "edit";
+    case "typeCreate":
+    case "typeEdit":
+    case "fieldCreate":
+    case "fieldEdit":
     case "create":
     case "convert":
     case "changeType":
@@ -155,6 +167,8 @@ export function providerAction(
   const path = "/" + kind + "s/" + id;
   if (kind !== item.kind || item.externalId !== id || (ticket && !settings.includeTickets)) invalid();
   if (input.bulk && !["close", "open", "snooze", "assign", "tag"].includes(a.kind)) invalid();
+  const managed = managedMutation(a, item, settings);
+  if (managed) return managed;
   if (ticket && !["note", "reply", "ticket", "tag", "contactTag", "contact", "changeType"].includes(a.kind)) invalid();
   const admin = { admin_id: sender };
   switch (a.kind) {
@@ -310,6 +324,8 @@ export function providerAction(
       const url = `/tickets/${a.id}/linked_conversations`;
       return a.remove ? { path: url + "/" + id, method: "DELETE" } : { path: url, body: { conversation_id: id } };
     }
+    default:
+      return invalid();
   }
 }
 export const normalizedIntent = (v: unknown) => parse(intent, v);

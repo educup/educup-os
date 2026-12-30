@@ -1,9 +1,11 @@
 import { reviewLabels } from "@agenteschat/client/lib/support-actions";
 import type { Outcome, ReviewControl } from "@agenteschat/client/lib/support-desk";
+import { impactView, reviewProblem } from "@agenteschat/client/lib/support-managed";
 import type { FileToSend, Review } from "@agenteschat/client/lib/support-types";
 import { Button } from "@agenteschat/ui";
 import { useRef, useState } from "react";
 import { Bar, Check, identified, Modal, Stack, useLabels, Values } from "./common";
+import { Impact } from "./Managed";
 
 function Change({ entry: r }: { entry: Review }) {
   const { l, show, time } = useLabels();
@@ -88,7 +90,7 @@ function Change({ entry: r }: { entry: Review }) {
           {l("until")} · {time(until)}
         </span>
       )}
-      <Values values={params} />
+      {r.impact ? <Impact entry={r} /> : <Values values={params} />}
       {!!fields && <Values values={fields as Record<string, unknown>} />}
     </div>
   );
@@ -110,12 +112,15 @@ export function OperationReview({
   const quantity = ready.length > 1 || batch?.errors.length ? " · " + ready.length : "";
   const first = ready[0]?.review;
   const [option, select] = useState<{ id: string; on: boolean }>();
+  const [accepted, accept] = useState<string>();
+  const impact = first && impactView(first, l);
+  const needsCheck = !!impact?.caution && accepted !== first?.id;
   const offer =
     allowNext && ready.length === 1 && first && (first.action.kind === "close" || first.action.kind === "snooze");
   const advance = !!(first && offer && (option?.id === first.id ? option.on : first.action.kind === "snooze"));
   const action = first?.audience === "customer" ? "sendReply" : first?.audience === "intercom" ? "sendNote" : "confirm";
   const commit = async () => {
-    if (guard.current || !batch) return;
+    if (guard.current || !batch || needsCheck) return;
     guard.current = true;
     try {
       const results = await c.confirm();
@@ -149,8 +154,12 @@ export function OperationReview({
         close={c.cancel}
         actions={
           first ? (
-            <Button variant={first.audience === "customer" ? "primary" : "default"} onClick={() => void commit()}>
-              {l(action) + quantity}
+            <Button
+              disabled={needsCheck}
+              variant={impact?.caution ? "danger" : first.audience === "customer" || impact ? "primary" : "default"}
+              onClick={() => void commit()}
+            >
+              {l(impact?.button ?? action) + quantity}
             </Button>
           ) : undefined
         }
@@ -158,12 +167,19 @@ export function OperationReview({
         {ready.map(({ review }) => (
           <Change key={review.id} entry={review} />
         ))}
+        {first && impact?.caution && (
+          <Check
+            title={l("managedCheck")}
+            checked={!needsCheck}
+            change={(value) => accept(value ? first.id : undefined)}
+          />
+        )}
         {first && offer && (
           <Check title={l("nextAfterChange")} checked={advance} change={(on) => select({ id: first.id, on })} />
         )}
         {batch.errors.map((r) => (
           <p key={r.externalId} className="sd-warning">
-            {r.externalId} · {l(r.code === "recipientOptOut" ? "recipientOptOut" : "blocked")}
+            {r.externalId} · {l(reviewProblem(r.code))}
           </p>
         ))}
       </Modal>

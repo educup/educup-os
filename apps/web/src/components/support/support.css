@@ -1376,6 +1376,41 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   overflow-wrap: anywhere;
 }
 /* A dialog is portaled outside the desk and can be narrower than its page. */
+.sd-tool-group,
+.sd-impact {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.sd-tool-group > strong,
+.sd-impact section > strong {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.sd-tool-group .sd-tool-row {
+  justify-content: space-between;
+  text-align: start;
+  white-space: normal;
+  width: 100%;
+  height: auto;
+  min-height: var(--control-h-lg);
+  padding: var(--space-2);
+}
+.sd-tool-row > span {
+  flex: 1;
+  min-width: 0;
+}
+.sd-original {
+  padding: var(--space-3);
+  margin: 0;
+  border-radius: var(--radius-btn);
+  background: var(--surface);
+  max-height: 30dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .sd-policy {
   container: sd-policy / inline-size;
 }

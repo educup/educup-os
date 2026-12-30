@@ -1,4 +1,4 @@
-import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
+import { defaultSupervisorRights, operatorRights } from "@agenteschat/ui/support-access";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useApi } from "../api/context";
@@ -110,7 +110,7 @@ export function useSettings(desk: Desk, account: Account) {
     if (role === "supervisor") grants.push("bulk");
     map({
       deskRole: role,
-      rights: role === "supervisor" ? [...deskRights] : [...operatorRights],
+      rights: role === "supervisor" ? [...operatorRights, ...defaultSupervisorRights] : [...operatorRights],
       grants,
       panelActions: mapping.panelActions ?? false,
     });

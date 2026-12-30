@@ -123,6 +123,8 @@ export type Account = {
   service?: Service;
   personal: boolean;
   canWrite: boolean;
+  includeTickets?: boolean;
+  includeContacts?: boolean;
   conversationActionsOnly?: boolean;
   dataFields?: DataField[];
   historyDays?: number;
@@ -308,6 +310,7 @@ export type Workload = {
   }[];
 };
 export type Part = {
+  page?: number;
   change?: ActivityChange;
   tags?: Entity[];
   id: string;
@@ -363,6 +366,14 @@ export type FileToSend = { name: string; type: string; data: string };
 export type Action = { kind: string; [k: string]: unknown };
 export type Intent = Target & { id: string; bulk: boolean; action: Action };
 export type Review = Intent & {
+  impact?: {
+    subject: string;
+    destination?: string;
+    at?: number | null;
+    excerpt?: string;
+    moves?: { conversations?: number; tickets?: number; calls?: number; notes?: number; tags?: number };
+    before?: Fields;
+  };
   recipients?: { to: Person[]; cc: Person[]; bcc: Person[] };
   headers?: Headers;
   mergeTarget?: {
@@ -412,11 +423,16 @@ export type Contact = {
     location?: Fields;
     attributes?: Fields;
   }>;
-  companies?: Lookup<Entity[]> | null;
+  companies?: Lookup<Company[]> | null;
   segments: Lookup<Entity[]> | null;
   notes: Lookup<{ id: string; body: string; at: number }[]> | null;
 };
+export type Company = Entity & {website?: string; industry?: string; size?: number};
 export type AttributeField = {
+  id?:string;
+  system?:boolean;
+  requiredByCustomer?:boolean;
+  description?:string;
   name: string;
   required?: boolean;
   type?: string;
@@ -438,7 +454,7 @@ export type Resource = Entity &
     values?: string[];
     supported?: boolean;
   };
-export type ResourceKind = "articles" | "tags" | "macros" | "types" | "attributes";
+export type ResourceKind = "articles" | "tags" | "macros" | "types" | "attributes" | "companies";
 export const tasks = ["summarize", "investigate", "draft", "improve", "translate", "suggest", "mention"] as const;
 export type Task = (typeof tasks)[number];
 export type Answer = {

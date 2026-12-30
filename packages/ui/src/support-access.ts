@@ -21,12 +21,29 @@ export const operatorRights = [
   "escalateCase",
   "olderHistory",
 ] as const;
-export const supervisorRights = ["bulkEdit", "mergeCases", "downloadCases", "teamReports", "manageMacros"] as const;
+// These operations can affect other conversations or the entire Intercom account.
+// Require a separate, explicit choice even when assigning the supervisor profile.
+export const managedRights = [
+  "redactMessages",
+  "mergeContacts",
+  "blockContacts",
+  "manageCompanies",
+  "manageTicketTypes",
+] as const;
+export const defaultSupervisorRights = [
+  "bulkEdit",
+  "mergeCases",
+  "downloadCases",
+  "teamReports",
+  "manageMacros",
+] as const;
+export const supervisorRights = [...defaultSupervisorRights, ...managedRights] as const;
 export const deskRights = [...operatorRights, ...supervisorRights] as const;
 export type DeskRight = (typeof deskRights)[number];
 export type SupportProfile = { deskRole?: "operator" | "supervisor"; rights?: readonly DeskRight[] };
 
 const additions = new Set<DeskRight>([
+  ...managedRights,
   "tagContacts",
   "mergeCases",
   "downloadCases",
@@ -50,6 +67,21 @@ export function hasRight(policy: SupportProfile | undefined, right: DeskRight) {
 
 export function mayOperate(policy: SupportProfile | undefined, action: string, ticket: boolean) {
   switch (action) {
+    case "redact":
+      return !ticket && hasRight(policy, "redactMessages");
+    case "contactMerge":
+      return hasRight(policy, "mergeContacts");
+    case "contactBlock":
+      return hasRight(policy, "blockContacts");
+    case "companyCreate":
+    case "companyEdit":
+    case "companyLink":
+      return hasRight(policy, "manageCompanies");
+    case "typeCreate":
+    case "typeEdit":
+    case "fieldCreate":
+    case "fieldEdit":
+      return hasRight(policy, "manageTicketTypes");
     case "contactTag":
       return hasRight(policy, "tagContacts");
     case "tag":

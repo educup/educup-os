@@ -285,7 +285,11 @@ export function useCase(queue: Queue, target: Target) {
   }, [api, identity, query, details, queue.account.policy, enabled, blocked]);
   const parts = useMemo(() => {
     if (!timeline) return [];
-    return Array.from(new Map(timeline.pages.flatMap((p) => p.parts).map((part) => [part.id, part])).values());
+    return Array.from(
+      new Map(
+        timeline.pages.flatMap(p=>p.parts).map(part=>[(part.type==="source"?"source:":"part:")+part.id,part]),
+      ).values(),
+    );
   }, [timeline]);
   const collaboration = details && !work.isError ? work.data : undefined;
   const latest = collaboration?.pages[0];
@@ -409,6 +413,7 @@ export function usePeople(queue: Queue, enabled = true) {
     items: active && !data.isError ? (data.data ?? []) : [],
     pending: text.trim().length >= 2 && (term !== text.trim() || data.isFetching),
     error: active ? data.error : null,
+    retry: () => data.refetch(),
   };
 }
 export function useFacets(queue: Queue, enabled = true) {
@@ -596,8 +601,11 @@ export async function reviewBatch(
       } catch (e) {
         signal?.throwIfAborted();
         const code =
-          e instanceof ApiError && e.code === "invalid_request" && e.params?.issue === "recipientOptOut"
-            ? "recipientOptOut"
+          e instanceof ApiError &&
+          e.code === "invalid_request" &&
+          typeof e.params?.issue === "string" &&
+          ["recipientOptOut", "mergeUser", "mergeRefused", "companyExists"].includes(e.params.issue)
+            ? e.params.issue
             : errorCode(e);
         slots[index] = { externalId: target.externalId, state: "blocked", code };
       }

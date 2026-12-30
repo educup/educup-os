@@ -1,9 +1,11 @@
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "@agenteschat/db";
+import { hasRight } from "@agenteschat/ui/support-access";
 import type { RelatedChange } from "@agenteschat/ui/support-activity";
 import { z } from "zod";
 import { explainActivity } from "./activity";
 import { conversationFields, ticketType } from "./catalog";
 import { expandMacro, macroPage } from "./macros";
+import { companyDetails } from "./managed-review";
 import {
   type Contact,
   caseParts,
@@ -137,7 +139,11 @@ export async function readDetail(deps: SupportDeps, s: Target, page: number, sig
   );
   const { settings, policy, installation: entry } = access;
   const current = page === 1 ? result.initial : null;
-  const history: Part[] = current ? [current, ...pageInfo.parts] : pageInfo.parts;
+  const history: (Part & { page?: number })[] = current
+    ? [current, ...pageInfo.parts]
+    : page > 1
+      ? pageInfo.parts.map((p) => ({ ...p, page }))
+      : pageInfo.parts;
   const zone = parse(region, entry.region);
   const base = origin(zone, true) + "/a/inbox/" + entry.appId + "/inbox/all/";
   const names =
@@ -234,7 +240,7 @@ async function optional<T>(fn: () => Promise<T>) {
   }
 }
 export async function contactDetails(deps: SupportDeps, s: Target, id: string, signal?: AbortSignal) {
-  const { settings, installation: entry } = await authorizeCase(deps.db, s, "contacts");
+  const { settings, installation: entry, policy } = await authorizeCase(deps.db, s, "contacts");
   if (!settings.includeContacts) throw missing();
   const { api, result } = await activeSubject(deps, s, 1, signal);
   if (!result.contacts.includes(id)) throw missing();
@@ -256,12 +262,12 @@ export async function contactDetails(deps: SupportDeps, s: Target, id: string, s
           (await extras(path + "/" + kind)).slice(0, 50).flatMap((v) => {
             const id = keyOf(v.id);
             const name = word(v.name);
-            return id && name ? [{ id, name }] : [];
+            const fields = kind === "companies" && hasRight(policy, "manageCompanies") ? companyDetails(v) : {};
+            return id && name ? [{ id, name, ...fields }] : [];
           }),
         )
       : null;
-  // Contact annotations have their own permission. Only look up the associated
-  // organizations on an authorized contact read and keep only their names.
+  // Company editors can see the editable fields. A reader sees only names.
   const [segments, companies, notes] = await Promise.all([
     options("segments"),
     options("companies"),
@@ -282,7 +288,7 @@ export async function contactDetails(deps: SupportDeps, s: Target, id: string, s
 export async function resources(
   deps: SupportDeps,
   s: Target,
-  source: "articles" | "macros" | "tags" | "types" | "attributes",
+  source: "articles" | "macros" | "tags" | "types" | "attributes" | "companies",
   query: string,
   signal?: AbortSignal,
   after = "",
@@ -299,8 +305,43 @@ export async function resources(
   const teams = (admin?.team_ids ?? []).filter((id) => policy.queueIds.includes("team:" + id));
   let next: string | null = null;
   const output = await optional(async () => {
+    if (source === "companies") {
+      if (
+        !access.settings.includeContacts ||
+        !access.settings.fields.includes("companies") ||
+        !access.settings.writes ||
+        access.settings.conversationActionsOnly ||
+        !policy.grants.includes("contacts") ||
+        !policy.grants.includes("edit") ||
+        !hasRight(policy, "manageCompanies")
+      )
+        throw missing();
+      const term = query.trim();
+      if (term.length < 2 || term.length > 128) return [];
+      // Company search excludes unattached companies. Exact external ID lookup
+      // also finds a newly created company before the first contact is attached.
+      const matches = object(
+        await api("/companies/search", {
+          signal,
+          body: { query: { field: "name", operator: "~", value: term }, pagination: { per_page: 20 } },
+        }),
+      );
+      const rows = list(matches.data ?? matches.companies).slice(0, 20);
+      if (/^[a-zA-Z0-9_-]+$/.test(term)) {
+        try {
+          const exact = object(await api("/companies?company_id=" + encodeURIComponent(term), { signal }));
+          if (exact.company_id === term && !rows.some((c) => c.id === exact.id)) rows.unshift(exact);
+        } catch (e) {
+          if (!(e instanceof ProviderError && e.status === 404)) throw e;
+        }
+      }
+      return rows.flatMap((row) => {
+        const id = keyOf(row.id);
+        return id && word(row.name) ? [{ id, name: word(row.name), description: word(row.company_id) }] : [];
+      });
+    }
     if (source === "attributes")
-      return (await conversationFields(api, teams, signal)).map((v) => ({ id: v.name, ...v }));
+      return (await conversationFields(api, teams, signal)).map((v) => ({ ...v, id: v.name }));
     if (source === "macros") {
       // Workspace templates are scoped to the active team queue. Intercom macros
       // are still fetched through the sender's provider permissions.

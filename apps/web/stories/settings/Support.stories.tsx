@@ -25,6 +25,7 @@ const meta = {
         "components/support/Dashboard.tsx",
         "components/support/Recipients.tsx",
         "components/support/Review.tsx",
+        "components/support/Managed.tsx",
         "components/support/HistoryTools.tsx",
         "components/support/Queue.tsx",
       ],
