@@ -13,7 +13,7 @@ import {
   scoped,
   stale,
 } from "./policy";
-import { caseJoin } from "./queue";
+import { caseJoin, pastDeadline } from "./queue";
 
 // Local service and CSAT totals refer to conversations updated during the
 // period. Only confirmed operations have a verifiable individual author.
@@ -65,12 +65,12 @@ export async function serviceReport(deps: SupportDeps, s: Actor, value: unknown,
           >`percentile_cont(0.5) within group (order by (${clock}->>'accrued')::float8) filter(where ${clock}->>'phase'='resolved')`,
           resolved: sql<number>`count(*) filter(where ${clock}->>'phase'='resolved')::int`,
           onTarget: sql<number>`count(*) filter(where ${clock}->>'phase'='resolved' and (${clock}->>'accrued')::bigint<=${settings.service.resolution * 60_000})::int`,
-          overdue: sql<number>`count(*) filter(where ${cases.slaDueAt}<=now() or ${cases.resolutionDueAt}<=now())::int`,
+          overdue: sql<number>`count(*) filter(where ${pastDeadline})::int`,
         })
         .from(cases)
         .innerJoin(records, caseJoin)
         .where(and(visible, eq(records.kind, "conversation"), gte(cases.updatedAt, since)))
     : [];
   if ((await authorizeSupport(deps.db, s)).installation.revision !== installation.revision) throw stale();
-  return { rows, totals, since, asOf: installation.lastSuccess };
+  return { rows, totals, since, until: now, asOf: installation.lastSuccess };
 }

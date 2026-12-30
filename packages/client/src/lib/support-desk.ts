@@ -6,6 +6,7 @@ import { ApiError } from "../api/http";
 import { newClientId } from "../api/queries";
 import { errorCode, sendRetries, sendWaits } from "./errors";
 import { actionForm, canReview, type FormChange, operation } from "./support-actions";
+import { linkedActivityTarget } from "./support-activity";
 import { accessKey, deskKeys, recentView, reconcileViews, reflectRead, trimViews } from "./support-cache";
 import {
   type Account,
@@ -76,13 +77,17 @@ export function useDesk(orgId: string, userId: string, preferred?: string) {
 export type Desk = ReturnType<typeof useDesk>;
 // Older clients saved the default section order on every unrelated width
 // change. Keep custom orders, including an explicit return to the old order.
-const legacySections = ["contact", "panels", "details", "related", "links", "history"];
+const legacyOrders = [
+  ["contact", "panels", "details", "related", "links", "history"],
+  ["links", "related", "details", "contact", "panels", "history"],
+];
 function savedLayout(rows?: Preference[]) {
   const data = rows?.find((p) => p.kind === "preferences")?.data ?? defaultLayout;
   if (
     data.sectionsEdited ||
-    data.sections.length !== legacySections.length ||
-    !data.sections.every((key, index) => key === legacySections[index])
+    !legacyOrders.some(
+      (order) => data.sections.length === order.length && data.sections.every((key, index) => key === order[index]),
+    )
   )
     return data;
   return { ...data, sections: defaultLayout.sections };
@@ -273,6 +278,11 @@ export function useCase(queue: Queue, target: Target) {
   }, [blocked, qc, identity, query]);
   const timeline = blocked ? undefined : history.data;
   const details = timeline?.pages[0]?.details;
+  const activitySource = useMemo(() => {
+    const other = details && linkedActivityTarget(details);
+    if (!other || !queue.account.policy?.grants.includes("tickets") || !enabled || blocked) return;
+    return { api, target: other, key: [...identity, query, "activity", other] };
+  }, [api, identity, query, details, queue.account.policy, enabled, blocked]);
   const parts = useMemo(() => {
     if (!timeline) return [];
     return Array.from(new Map(timeline.pages.flatMap((p) => p.parts).map((part) => [part.id, part])).values());
@@ -313,9 +323,32 @@ export function useCase(queue: Queue, target: Target) {
     ((grant !== "reply" && grant !== "note") || mayOperate(queue.account.policy, grant, details?.kind === "ticket")) &&
     !(restricted && (grant === "note" || grant === "reply" || grant === "triage"));
   const newer = !!listed && listed.version !== version;
-  return { api, query, history, details, parts, work, latest, chat, record, queue, permitted, blocked, newer };
+  return {
+    api,
+    query,
+    history,
+    details,
+    parts,
+    activitySource,
+    work,
+    latest,
+    chat,
+    record,
+    queue,
+    permitted,
+    blocked,
+    newer,
+  };
 }
 export type OpenCase = ReturnType<typeof useCase>;
+
+// Changing the target remounts the case. Only a refresh of the same version
+// needs to revalidate its active queries and any dependent panels.
+export async function refreshCurrentCase(item: OpenCase, next?: Target) {
+  if (!next || next.externalId !== item.query.externalId || next.version !== item.query.version) return false;
+  const [history, work] = await Promise.all([item.history.refetch(), item.work.refetch()]);
+  return history.isSuccess && work.isSuccess;
+}
 /** Per-person, per-case queries are ephemeral. Never reuse panel data between accounts or versions. */
 export function useCaseRead<T>(item: OpenCase, path: string, params: Query = {}, enabled = true) {
   const { api, query, queue } = item;

@@ -1,15 +1,29 @@
 import { useTeam } from "@agenteschat/client";
+import {
+  type ActivitySource,
+  describeActivity,
+  needsLinkedActivity,
+  useLinkedActivity,
+} from "@agenteschat/client/lib/support-activity";
 import { useAssistance } from "@agenteschat/client/lib/support-assistance";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
 import {
   type OpenCase,
   type Queue,
+  refreshCurrentCase,
   successor,
   unresolvedFields,
   useCase,
   useReview,
 } from "@agenteschat/client/lib/support-desk";
-import { isBot, isCustomer, messageKind, sender, timelineRows } from "@agenteschat/client/lib/support-presentation";
+import {
+  isBot,
+  isCustomer,
+  messageKind,
+  nextDeadline,
+  sender,
+  timelineRows,
+} from "@agenteschat/client/lib/support-presentation";
 import {
   type FileToSend,
   type Mode,
@@ -30,6 +44,7 @@ import {
   Input,
   MenuCheckboxItem,
   MenuItem,
+  MenuSeparator,
   MoreMenu,
   Textarea,
   useDelayed,
@@ -60,6 +75,7 @@ import {
   identified,
   Line,
   Modal,
+  More,
   Options,
   Stack,
   useAction,
@@ -201,13 +217,23 @@ function History({
       const shift = row.top - viewport.getBoundingClientRect().top - Math.max(reading.offset, 1 - row.height);
       if (Math.abs(shift) >= 1) viewport.scrollTop += shift;
     };
+    // Opening a change is a deliberate move away from the bottom. Keep its
+    // heading visible as the disclosure and any linked details settle.
+    const anchor = (e: MouseEvent) => {
+      const row = e.target instanceof Element && e.target.closest(".sd-activity-group > summary, .sd-change > summary");
+      if (!row || !messages.contains(row)) return;
+      const offset = row.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+      reading = { row, offset: Math.max(0, Math.min(offset, viewport.clientHeight / 3)) };
+    };
     follow();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(follow);
     observer.observe(viewport);
     observer.observe(messages);
+    messages.addEventListener("click", anchor, true);
     viewport.addEventListener("scroll", track, { passive: true });
     return () => {
+      messages.removeEventListener("click", anchor, true);
       viewport.removeEventListener("scroll", track);
       observer.disconnect();
     };
@@ -246,11 +272,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const help = useAssistance(item, composer, newer || failed, locale);
   const { open: openForm, prepared: suggestion } = help;
   const loadingDraft = useDelayed(item.work.isPending);
-  const retry = async () => {
-    const next = await refresh();
-    if (next?.externalId === target.externalId && next.version === target.version)
-      await Promise.all([history.refetch(), item.work.refetch()]);
-  };
+  const retry = async () => refreshCurrentCase(item, await refresh());
   const { mode, draft } = composer;
   const review = useReview(
     q.api,
@@ -421,6 +443,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
         </Button>
       </section>
     );
+  const deadline = nextDeadline(d);
   return (
     <>
       <section className="sd-room" aria-label={l("conversation")}>
@@ -439,6 +462,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               <MenuItem icon="book" onSelect={() => display("articles")}>
                 {l("articles")}
               </MenuItem>
+              <MenuSeparator />
               <MenuCheckboxItem
                 checked={q.layout.events !== false}
                 disabled={busy}
@@ -453,7 +477,10 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               >
                 {l("collapseBots")}
               </MenuCheckboxItem>
-              <MenuItem onSelect={() => display("help")}>{l("help")}</MenuItem>
+              <MenuSeparator />
+              <MenuItem icon="keyboard" onSelect={() => display("help")}>
+                {l("help")}
+              </MenuItem>
             </MoreMenu>
             {canTriage && d.state === "open" && (
               <Button
@@ -506,9 +533,9 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             <span className="sd-clamp sd-team">
               {account.teams.find((t) => "team:" + t.id === d.team)?.name ?? (d.team === "unassigned" ? "" : d.team)}
             </span>
-            {d.slaDueAt && (
-              <span className="sd-clamp sd-warning sd-due" title={l("sla") + " · " + time(d.slaDueAt)}>
-                {Date.parse(d.slaDueAt) < now ? l("overdue") : l("sla")} · {shortTime(Date.parse(d.slaDueAt) / 1000)}
+            {deadline && (
+              <span className="sd-clamp sd-warning sd-due" title={l(deadline.label) + " · " + time(deadline.value)}>
+                {deadline.at <= now ? l("overdue") : l(deadline.label)} · {shortTime(deadline.at / 1000)}
               </span>
             )}
             <span className="sd-tools-right">
@@ -584,15 +611,14 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             <>
               <Transcript
                 parts={item.parts}
+                source={item.activitySource}
                 events={q.layout.events}
                 collapseBots={q.layout.collapseBots}
                 term={q.filters.query}
                 translate={help.active ? translatePart : undefined}
               />
               {history.hasNextPage && (
-                <Button onClick={() => void history.fetchNextPage()} loading={history.isFetchingNextPage}>
-                  {l("more")}
-                </Button>
+                <More loading={history.isFetchingNextPage} load={() => history.fetchNextPage()} />
               )}
               {!item.parts.length && <p>{l("empty")}</p>}
             </>
@@ -820,6 +846,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               <Assistant key={visit} help={help} apply={applyReply} refresh={() => void run(retry)} />
             ) : (
               <CaseDetails
+                refreshCase={retry}
                 item={item}
                 details={d}
                 triage={canTriage ? review : undefined}
@@ -921,22 +948,53 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
     </>
   );
 }
-function Activity({ part }: { part: Part }) {
-  const { show, time } = useLabels();
-  return (
-    <div className="sd-activity">
-      {part.author && <strong>{part.author}</strong>}
-      <span>{show(part.type)}</span>
+function Activity({ part, changes }: { part: Part; changes?: ReturnType<typeof useLinkedActivity> }) {
+  const { l, time } = useLabels();
+  const [open, expand] = useState(false);
+  const { label, summary, facts } = describeActivity(l, time, part, changes?.(part));
+  const line = (
+    <span className="sd-activity">
+      {part.author && <strong dir="auto">{part.author}</strong>}
+      <span dir="auto">{label}</span>
+      {summary && (
+        <span className="sd-change-brief" dir="auto">
+          {summary}
+        </span>
+      )}
       <time title={localZone + " · " + part.id}>{time(part.at)}</time>
-    </div>
+    </span>
+  );
+  if (!facts.length) return line;
+  return (
+    <Disclosure className="sd-change" summary={line} onOpenChange={expand}>
+      {open && (
+        <dl className="sd-change-values">
+          {facts.map((fact) => (
+            <div key={fact.label}>
+              <dt>{fact.label}</dt>
+              <dd dir="auto">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </Disclosure>
   );
 }
-function ActivityGroup({ events }: { events: Part[] }) {
+type EventBlock = { events: Part[]; source?: ActivitySource };
+function ActivityRows({ events, source }: EventBlock) {
+  if (needsLinkedActivity(events, source)) return <LinkedRows events={events} source={source} />;
+  return events.map((part) => <Activity key={part.id} part={part} />);
+}
+function LinkedRows({ events, source }: Required<EventBlock>) {
+  const changes = useLinkedActivity(source);
+  return events.map((part) => <Activity key={part.id} part={part} changes={changes} />);
+}
+function ActivityGroup({ events, source }: EventBlock) {
   const { l, time } = useLabels();
   const [expanded, expand] = useState(false);
   const first = events[0];
   if (!first) return null;
-  if (events.length === 1) return <Activity part={first} />;
+  if (events.length === 1) return <ActivityRows events={events} source={source} />;
   return (
     <Disclosure
       className="sd-activity-group"
@@ -947,18 +1005,24 @@ function ActivityGroup({ events }: { events: Part[] }) {
       }
       onOpenChange={expand}
     >
-      {expanded && events.map((part) => <Activity key={part.id} part={part} />)}
+      {expanded && (
+        <div className="sd-activity-list">
+          <ActivityRows events={events} source={source} />
+        </div>
+      )}
     </Disclosure>
   );
 }
 const Transcript = memo(function Transcript({
   parts,
+  source,
   events,
   collapseBots,
   term,
   translate,
 }: {
   parts: Part[];
+  source?: ActivitySource;
   events?: boolean;
   collapseBots?: boolean;
   term?: string;
@@ -967,7 +1031,7 @@ const Transcript = memo(function Transcript({
   const { l, time } = useLabels();
   const rows = useMemo(() => timelineRows(parts, events), [parts, events]);
   return rows.map((row) => {
-    if (row.events) return <ActivityGroup key={"activity:" + row.events[0]?.id} events={row.events} />;
+    if (row.events) return <ActivityGroup key={"activity:" + row.events[0]?.id} events={row.events} source={source} />;
     const p = row.part;
     const message = (
       <div key={p.id} className="sd-message-row">
@@ -1125,9 +1189,7 @@ function Discussion({ item, composer }: { item: OpenCase; composer: Composer }) 
     <Stack>
       <strong>{l("chatInfo")}</strong>
       {item.work.hasNextPage && (
-        <Button size="sm" onClick={() => void item.work.fetchNextPage()}>
-          {l("older")}
-        </Button>
+        <More loading={item.work.isFetchingNextPage} load={() => item.work.fetchNextPage()} older />
       )}
       {messages}
     </Stack>

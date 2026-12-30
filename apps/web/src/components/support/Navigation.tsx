@@ -1,7 +1,7 @@
 import { newClientId } from "@agenteschat/client";
 import type { Queue } from "@agenteschat/client/lib/support-desk";
 import type { Filters, Preference, Sidebar } from "@agenteschat/client/lib/support-types";
-import { Button, Disclosure, Icon, Menu, MenuItem } from "@agenteschat/ui";
+import { Button, Disclosure, Icon, Menu, MenuItem, MenuSeparator } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { Alert, Bar, Check, Choice, Line, Modal, OrderRow, useAction, useLabels } from "./common";
@@ -325,10 +325,15 @@ export function Navigation({
           <MenuItem icon="sidebar" onSelect={() => open("sidebar")}>
             {l("editSidebar")}
           </MenuItem>
-          <MenuItem onSelect={() => open("help")}>{l("help")}</MenuItem>
-          <MenuItem onSelect={() => open("changeShortcuts")}>{l("changeShortcuts")}</MenuItem>
           <MenuItem icon="plus" onSelect={() => choose(null)}>
             {l("saveView")}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem icon="keyboard" onSelect={() => open("help")}>
+            {l("help")}
+          </MenuItem>
+          <MenuItem icon="sliders" onSelect={() => open("changeShortcuts")}>
+            {l("changeShortcuts")}
           </MenuItem>
         </Menu>
       </div>

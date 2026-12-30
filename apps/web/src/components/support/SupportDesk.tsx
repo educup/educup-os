@@ -16,9 +16,10 @@ import {
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { Alert, Bar, Modal, named, Stack, useLabels } from "./common";
+import { Dashboard } from "./Dashboard";
 import { Navigation } from "./Navigation";
 import { PanelGrip } from "./PanelGrip";
-import { Cases, Performance } from "./Queue";
+import { Cases } from "./Queue";
 import { OperationReview } from "./Review";
 import { CaseRoom, LoadingRoom } from "./Room";
 import { commandFor } from "./shortcuts";
@@ -355,11 +356,7 @@ function Workspace({ account, desk, go, search }: RouteProps & { account: Accoun
           />
         </Modal>
       )}
-      {dialog === "report" && (
-        <Modal title={l("workload")} close={() => show(undefined)}>
-          <Performance queue={q} />
-        </Modal>
-      )}
+      {dialog === "report" && <Dashboard queue={q} close={() => show(undefined)} />}
       {!q.failed && <OperationReview control={bulk} finished={() => void q.query.refetch()} />}
     </>
   );

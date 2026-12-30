@@ -1,3 +1,4 @@
+import type { ActivityChange } from "@agenteschat/ui/support-activity";
 import { ValidationError } from "../errors";
 import { hash, type Settings } from "./policy";
 import { epoch, flat, keyOf, list, object, publicUrl, targetId, word } from "./provider";
@@ -50,7 +51,7 @@ export function part(row: Record<string, unknown>, root = false) {
 }
 export const isInternalPart = (p: Part) =>
   p.type === "note" || p.type.endsWith("_note") || p.type.startsWith("internal_");
-export type Part = ReturnType<typeof part>;
+export type Part = ReturnType<typeof part> & { change?: ActivityChange };
 export function conversationPage(data: unknown, requested: number) {
   const body = object(data);
   const block = object(body.conversation_parts);

@@ -1,4 +1,5 @@
 import type { SupportProfile } from "@agenteschat/ui/support-access";
+import type { ActivityChange } from "@agenteschat/ui/support-activity";
 export type Entity = { id: string; name: string };
 export type Named = { id: string; name?: string | null };
 export const grants = [
@@ -59,6 +60,7 @@ export type Roster = { profile: Availability; people: Operator[] };
 export type ServiceReport = {
   asOf: string | null;
   since: string;
+  until?: string;
   rows: { id: string; replies: number; closed: number; outbound: number; notes: number }[];
   totals?: {
     cases: number;
@@ -225,7 +227,7 @@ export const defaultLayout: Layout = {
   nav: true,
   details: true,
   columns: [188, 308, 292],
-  sections: ["links", "related", "details", "contact", "panels", "history"],
+  sections: ["panels", "links", "related", "details", "contact", "history"],
   hidden: [],
 };
 export type Preference = { key: string; owner: string; shared: boolean } & (
@@ -299,12 +301,14 @@ export type Workload = {
     count: number;
     active: number;
     waiting: number;
+    unowned?: number;
     overdue: number;
     medianReply: number | null;
     medianClose: number | null;
   }[];
 };
 export type Part = {
+  change?: ActivityChange;
   tags?: Entity[];
   id: string;
   type: string;

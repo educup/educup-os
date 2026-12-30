@@ -22,6 +22,7 @@ const meta = {
         "components/support/Panels.tsx",
         "components/support/ShortcutSettings.tsx",
         "components/support/Service.tsx",
+        "components/support/Dashboard.tsx",
         "components/support/Recipients.tsx",
         "components/support/Review.tsx",
         "components/support/HistoryTools.tsx",
@@ -115,6 +116,23 @@ export const Inbox: StoryObj = screen(desk, {
     });
   },
 });
+export const MoreConversations: StoryObj = screen(desk, {
+  state,
+  prepare(api) {
+    const f = teamInbox(api);
+    f.paging.size = 4;
+  },
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const more = await within(canvasElement).findByRole("button", { name: l("more") });
+    await waitFor(() => {
+      const box = more.getBoundingClientRect();
+      const list = more.closest(".sd-cases")?.getBoundingClientRect();
+      if (!list || !box.width || Math.abs(box.left + box.width / 2 - list.left - list.width / 2) > 2)
+        throw Error("Pagination must stay centered within the case list");
+    });
+  },
+});
 export const Table: StoryObj = screen(desk, {
   state,
   prepare: teamInbox,
@@ -146,9 +164,21 @@ function openQueueMenu(menu: "state" | "order"): NonNullable<StoryObj["play"]> {
   };
 }
 export const StatusFilter: StoryObj = screen(desk, { state, prepare: teamInbox, play: openQueueMenu("state") });
+export const Filters: StoryObj = screen(desk, {
+  state,
+  prepare: teamInbox,
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: l("filters") }));
+    const dialog = await within(document.body).findByRole("dialog", { name: l("filters") });
+    await within(dialog).findByRole("combobox", { name: l("filterField") });
+  },
+});
 export const ConversationOrder: StoryObj = screen(desk, { state, prepare: teamInbox, play: openQueueMenu("order") });
 
-function manage(action: "editSidebar" | "changeShortcuts" | "help" | "manageSidebar"): NonNullable<StoryObj["play"]> {
+function manage(
+  action: "editSidebar" | "changeShortcuts" | "help" | "manageSidebar" | "saveView",
+): NonNullable<StoryObj["play"]> {
   return async ({ canvasElement, globals }) => {
     const page = within(document.body);
     const l = supportText(resolveLocale(globals.locale ?? "en"));
@@ -168,6 +198,7 @@ function manage(action: "editSidebar" | "changeShortcuts" | "help" | "manageSide
   };
 }
 export const ManageSidebar: StoryObj = screen(desk, { state, prepare: teamInbox, play: manage("manageSidebar") });
+export const SaveView: StoryObj = screen(desk, { state, prepare: teamInbox, play: manage("saveView") });
 export const Shortcuts: StoryObj = screen(desk, { state, prepare: teamInbox, play: manage("help") });
 export const ChangeShortcuts: StoryObj = screen(desk, { state, prepare: teamInbox, play: manage("changeShortcuts") });
 export const Sidebar: StoryObj = screen(desk, {
@@ -208,8 +239,24 @@ function caseContext(api: ApiClient, html?: string) {
       type: "sent",
       body: "I have your message. A member of our team will be with you shortly.",
     },
-    { ...bot, id: "status", type: "ticket_state_updated_by_admin" },
-    { ...bot, id: "subject", type: "conversation_attribute_updated_by_admin" },
+    {
+      ...bot,
+      id: "status",
+      type: "ticket_state_updated_by_admin",
+      change: { kind: "ticketStatus", before: "submitted", after: "in_progress" },
+    },
+    {
+      ...bot,
+      id: "subject",
+      type: "conversation_attribute_updated_by_admin",
+      change: { kind: "field", field: "Issue type", before: "Enrollment", after: "Certificate request" },
+    },
+    {
+      ...bot,
+      id: "tags",
+      type: "conversation_tags_updated",
+      change: { kind: "tags", added: ["Certificate", "Courses"], removed: ["General"] },
+    },
   );
   const updatedAt = new Date().toISOString();
   fake.related.push(
@@ -253,7 +300,7 @@ function caseContext(api: ApiClient, html?: string) {
   }));
   const panel = fake.panels[0];
   if (panel) {
-    panel.name = "Student details";
+    panel.name = "Ficha del estudiante";
     panel.tools.push({
       name: "request_copy",
       mode: "review",
@@ -263,6 +310,17 @@ function caseContext(api: ApiClient, html?: string) {
     });
   }
 }
+export const ChangeDetails: StoryObj = screen(selected, {
+  state,
+  prepare: caseContext,
+  async play({ canvasElement, globals }) {
+    const page = within(canvasElement);
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    await userEvent.click(await page.findByText(l("providerActivity") + " · 3"));
+    await userEvent.click(await page.findByText("Issue type"));
+    await page.findByText(l("changeBefore"));
+  },
+});
 export const CaseContext: StoryObj = screen(selected, {
   state,
   prepare: caseContext,
@@ -292,8 +350,8 @@ export const DesktopPanel: StoryObj = screen(selected, {
     }
     await page.findByText("Drawing from life · Paid");
     await page.findByRole("button", { name: "Request a new certificate" });
-    if (page.queryByTitle("Student details")) throw Error("The desktop app must use native panel controls");
-    page.getByText("Student details").scrollIntoView({ block: "start" });
+    if (page.queryByTitle(l("studentProfile"))) throw Error("The desktop app must use native panel controls");
+    page.getByText(l("studentProfile")).scrollIntoView({ block: "start" });
   },
 });
 export const Conversation: StoryObj = screen(selected, {
@@ -350,6 +408,26 @@ export const ConversationOptions: StoryObj = screen(selected, {
     await page.findByRole("menuitemcheckbox", { name: l("showEvents") });
   },
 });
+function caseDialog(action: "snooze" | "actions" | "escalate" | "articles" | "macros"): StoryObj {
+  return screen(selected, {
+    state,
+    prepare: teamInbox,
+    async play({ canvasElement, globals }) {
+      const l = supportText(resolveLocale(globals.locale ?? "en"));
+      const page = within(document.body);
+      const direct = action === "snooze" || action === "macros";
+      await userEvent.click(await within(canvasElement).findByRole("button", { name: l(direct ? action : "actions") }));
+      if (!direct) await userEvent.click(await page.findByRole("menuitem", { name: l(action) }));
+      await page.findByRole("dialog", { name: l(action === "snooze" ? "actions" : action) });
+    },
+  });
+}
+export const ConversationActions = caseDialog("actions");
+export const Escalate = caseDialog("escalate");
+export const Snooze = caseDialog("snooze");
+export const HelpArticles = caseDialog("articles");
+export const Macros = caseDialog("macros");
+
 export const ReadOnly: StoryObj = screen(selected, {
   state,
   prepare(api) {
@@ -360,6 +438,19 @@ export const ReadOnly: StoryObj = screen(selected, {
   },
 });
 export const Access: StoryObj = screen(desk + "?settings=1", { prepare: sampleSupport });
+function setting(tab: "interfaces" | "health"): StoryObj {
+  return {
+    ...Access,
+    async play({ globals }) {
+      const l = supportText(resolveLocale(globals.locale ?? "en"));
+      const page = within(document.body);
+      await userEvent.click(await page.findByRole("button", { name: l(tab) }));
+      await page.findByRole("button", { name: l(tab), pressed: true });
+    },
+  };
+}
+export const PanelsAndTools = setting("interfaces");
+export const Health = setting("health");
 
 export const ReviewAccess: StoryObj = {
   ...Access,
@@ -408,6 +499,38 @@ export const PanelUnavailable: StoryObj = screen(selected, {
     f.panel(async () => {
       throw Error("Unavailable");
     });
+  },
+});
+export const AmbiguousContact: StoryObj = screen(selected, {
+  state,
+  prepare(api) {
+    const f = teamInbox(api);
+    f.contacts.push("55");
+    f.panel(async () => {
+      throw Error("No contact should be queried");
+    });
+    const p = f.panels[0];
+    if (!p?.tools[0]) throw Error();
+    p.name = "Ficha del estudiante";
+    p.tools[0].fields = ["email", "external"];
+  },
+});
+export const Dashboard: StoryObj = screen(desk, {
+  state,
+  prepare(api) {
+    teamInbox(api).enableReports();
+  },
+  async play({ canvasElement, globals }) {
+    const l = supportText(resolveLocale(globals.locale ?? "en"));
+    const page = within(document.body);
+    const trigger = await waitFor(() => {
+      const el = canvasElement.querySelector<HTMLButtonElement>(".sd-queue-title");
+      if (!el) throw Error("Missing inbox switcher");
+      return el;
+    });
+    if (!canvasElement.querySelector(".sd-nav")?.getClientRects().length) await userEvent.click(trigger);
+    await userEvent.click(await page.findByRole("button", { name: l("dashboard") }));
+    await page.findByRole("table", { name: l("members") });
   },
 });
 

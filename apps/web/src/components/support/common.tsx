@@ -57,6 +57,19 @@ export function Alert({ value }: { value?: string }) {
 export function Bar({ children }: { children: ReactNode }) {
   return <div className="sd-bar">{children}</div>;
 }
+export function More({ load, loading, older = false }: { load: () => unknown; loading: boolean; older?: boolean }) {
+  const { l } = useLabels();
+  const { run, busy, error } = useAction();
+  const next = () => void run(async () => load());
+  return (
+    <div className="sd-load-more">
+      <Button size="sm" onClick={next} loading={loading || busy} aria-busy={loading || busy}>
+        {l(older ? "older" : "more")}
+      </Button>
+      <Alert value={error} />
+    </div>
+  );
+}
 export function Stack({ children }: { children: ReactNode }) {
   return <div className="sd-stack">{children}</div>;
 }
@@ -177,28 +190,36 @@ export function Options({
   change: (v: string[]) => void;
 }) {
   const [filter, search] = useState("");
+  const [limit, setLimit] = useState(100);
   const { l } = useLabels();
-  const match = filter.trim().toLocaleLowerCase();
+  const match = items.length > 8 ? filter.trim().toLocaleLowerCase() : "";
+  const matches = match ? items.filter((i) => i.label.toLocaleLowerCase().includes(match)) : items;
   return (
     <div className="sd-stack">
       {items.length > 8 ? (
-        <Line type="search" label={label} value={filter} change={search} />
+        <Line
+          type="search"
+          label={label}
+          value={filter}
+          change={(v) => {
+            search(v);
+            setLimit(100);
+          }}
+        />
       ) : (
         <strong>{label}</strong>
       )}
       <div className="sd-list">
-        {items
-          .filter((i) => !match || i.label.toLocaleLowerCase().includes(match))
-          .slice(0, 100)
-          .map((i) => (
-            <Check
-              title={i.label}
-              key={i.value}
-              checked={value.includes(i.value)}
-              change={(next) => change(next ? [...value, i.value] : value.filter((id) => id !== i.value))}
-            />
-          ))}
-        {!items.length && <small>{l("empty")}</small>}
+        {matches.slice(0, limit).map((i) => (
+          <Check
+            title={i.label}
+            key={i.value}
+            checked={value.includes(i.value)}
+            change={(next) => change(next ? [...value, i.value] : value.filter((id) => id !== i.value))}
+          />
+        ))}
+        {!matches.length && <small role="status">{l(match ? "noOptions" : "empty")}</small>}
+        {matches.length > limit && <More loading={false} load={() => setLimit((v) => v + 100)} />}
       </div>
     </div>
   );
@@ -213,6 +234,7 @@ export function Modal({
   close,
   actions,
   small = false,
+  wide = false,
   description,
 }: {
   title: string;
@@ -220,6 +242,7 @@ export function Modal({
   close: () => void;
   actions?: ReactNode;
   small?: boolean;
+  wide?: boolean;
   description?: string;
 }) {
   const { l } = useLabels();
@@ -227,7 +250,7 @@ export function Modal({
     <Dialog
       open
       title={title}
-      size={small ? "sm" : "lg"}
+      size={small ? "sm" : wide ? "lg" : "md"}
       description={description}
       closeLabel={l("dismiss")}
       onOpenChange={(next) => {
@@ -235,7 +258,7 @@ export function Modal({
       }}
     >
       <DialogBody>
-        <div className="sd-stack">{children}</div>
+        <div className="sd-stack sd-modal">{children}</div>
       </DialogBody>
       <DialogFooter>
         <Button onClick={close}>{l(actions ? "cancel" : "back")}</Button>
@@ -249,6 +272,7 @@ export function Values({ values }: { values: Record<string, unknown> }) {
   const pairs = Object.entries(values).filter(
     ([, v]) => v !== undefined && v !== null && v !== "" && typeof v !== "object",
   );
+  if (!pairs.length) return null;
   return (
     <dl className="sd-values">
       {pairs.map(([key, value]) => (

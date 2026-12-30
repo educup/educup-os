@@ -1,8 +1,22 @@
-import type { Details, Part } from "./support-types";
+import type { Details, Part, Summary } from "./support-types";
 import { human, type TextFor } from "./support-words";
 
 export const isCustomer = (p: Part) => ["user", "lead", "contact"].includes(p.role);
 export const isBot = (p: Part) => p.role === "bot" || (p.ai && !isCustomer(p));
+
+/** Match the first active clock used by the queue order and overdue filter. */
+export function nextDeadline({
+  state,
+  slaDueAt,
+  resolutionDueAt,
+}: Pick<Summary, "state" | "slaDueAt" | "resolutionDueAt">) {
+  if (state !== "open") return;
+  const reply = slaDueAt ? Date.parse(slaDueAt) : NaN;
+  const resolve = resolutionDueAt ? Date.parse(resolutionDueAt) : NaN;
+  if (resolutionDueAt && Number.isFinite(resolve) && (!Number.isFinite(reply) || resolve < reply))
+    return { label: "resolutionDue", at: resolve, value: resolutionDueAt } as const;
+  if (slaDueAt && Number.isFinite(reply)) return { label: "sla", at: reply, value: slaDueAt } as const;
+}
 
 /** A bot can both send a reply and emit routing events in the same second.
  * Classify by content first. Never fold notes, attachments or a redaction into activity. */
@@ -63,6 +77,25 @@ export function relatedInfo(l: TextFor, r: Related) {
   };
 }
 
+// Translate recognized default display names only. Leave custom names and the
+// underlying identifiers, reviewed arguments and provider labels untouched.
+export function panelTitle(l: TextFor, name: string) {
+  switch (name.trim()) {
+    case "Ficha del estudiante":
+    case "Student profile":
+    case "Ficha do estudante":
+      return l("studentProfile");
+    case "Reenvío de certificado":
+    case "Solicitar reenvío de certificado":
+      return l("panelCertificate");
+    case "Restauración de acceso":
+    case "Solicitar restauración de acceso":
+      return l("panelAccess");
+    default:
+      return name;
+  }
+}
+
 /** Render only projected scalar fields. Identifiers and date-only values are
  * literal text. Only explicit instants with a time zone get a local timestamp. */
 export function panelFields(data: Record<string, unknown>, l: TextFor, time: (instant: string) => string) {
@@ -72,6 +105,15 @@ export function panelFields(data: Record<string, unknown>, l: TextFor, time: (in
     const raw = human(l, key).replace(/([a-z])([A-Z])/g, "$1 $2");
     const label = raw.charAt(0).toUpperCase() + raw.slice(1);
     const text = typeof value === "boolean" ? l(value ? "yes" : "no") : String(value);
+    // Only the profile's standard empty states are UI copy. Names, course
+    // titles and free-form strings retain the service's exact wording.
+    if (key === "requests" && text === "Sin solicitudes registradas")
+      return [{ key, label, value: l("panelNoRequests") }];
+    if (
+      ["licenses", "access", "subscriptions", "payments", "certificates", "progress"].includes(key) &&
+      text === "Sin registros"
+    )
+      return [{ key, label, value: l("panelNoRecords") }];
     const instant =
       /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(text) && Number.isFinite(Date.parse(text));
     return [{ key, label, value: instant ? time(text) : text }];

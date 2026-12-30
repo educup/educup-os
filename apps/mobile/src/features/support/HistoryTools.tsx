@@ -10,7 +10,7 @@ import {
 import type { Part } from "@agenteschat/client/lib/support-types";
 import { Fragment, useState } from "react";
 import { Button } from "@/ui";
-import { Body, External, Field, join, Notice, Pick, Stack, useAction, useLabels } from "./common";
+import { Body, External, Field, join, More, Notice, Pick, Stack, useAction, useLabels } from "./common";
 
 function Parts({ parts }: { parts: Part[] }) {
   const { l, time } = useLabels();
@@ -32,7 +32,7 @@ export function Older({ queue }: { queue: Queue }) {
       <Body>{join(l("recentDays"), queue.account.historyDays, l("archiveScope"))}</Body>
       {h.item ? (
         <>
-          <Button variant="text" label={l("back")} onPress={() => h.select(undefined)} />
+          <Button wrap variant="text" label={l("back")} onPress={() => h.select(undefined)} />
           <Body>{h.item.title}</Body>
           <External url={h.item.url} />
           <Parts parts={h.parts} />
@@ -49,6 +49,7 @@ export function Older({ queue }: { queue: Queue }) {
           />
           {h.rows.map((v) => (
             <Button
+              wrap
               key={v.externalId}
               variant="text"
               label={join(v.title, time(v.updated))}
@@ -60,7 +61,7 @@ export function Older({ queue }: { queue: Queue }) {
       )}
       {h.loading ? <Body>{l("loading")}</Body> : null}
       {h.error ? <Notice>{message(h.error)}</Notice> : null}
-      {h.more ? <Button variant="secondary" label={l("more")} loading={h.loading} onPress={h.more} /> : null}
+      {h.more ? <More loading={h.loading} load={h.more} /> : null}
     </Stack>
   );
 }
@@ -116,7 +117,7 @@ export function HistoryTools({ item }: { item: OpenCase }) {
               {t.partial ? <Body>{l("partialExport")}</Body> : null}
             </Fragment>
           ))}
-          {q.more ? <Button variant="secondary" label={l("more")} onPress={q.more} loading={q.loading} /> : null}
+          {q.more ? <More loading={q.loading} load={q.more} /> : null}
         </>
       ) : null}
       {show === "export" ? (

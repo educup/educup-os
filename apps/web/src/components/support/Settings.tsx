@@ -1,4 +1,5 @@
 import type { Desk } from "@agenteschat/client/lib/support-desk";
+import { panelTitle } from "@agenteschat/client/lib/support-presentation";
 import {
   type Admin,
   draftSummary,
@@ -274,6 +275,7 @@ function Manage({ account, desk, select }: { account: Account } & Props) {
           )}
           {preview && (
             <Modal
+              wide
               title={l("preview")}
               close={clear}
               actions={
@@ -449,7 +451,10 @@ function Access({ admin: a }: { admin: Admin }) {
       />
       <Options
         label={l("panels")}
-        items={named(catalog.data?.installed.filter((v) => v.enabled) ?? [])}
+        items={named(catalog.data?.installed.filter((v) => v.enabled) ?? []).map((p) => ({
+          ...p,
+          label: panelTitle(l, p.label),
+        }))}
         value={settings.panels}
         change={(panels) => change({ panels })}
       />

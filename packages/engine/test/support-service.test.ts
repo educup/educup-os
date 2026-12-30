@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
 import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
-import { currentCase, searchQueue } from "../src/support-desk/queue";
+import { currentCase, searchQueue, workload } from "../src/support-desk/queue";
 import { serviceReport } from "../src/support-desk/reports";
 import { assignOwner, distribute, distributeWork, setAvailability, teamService } from "../src/support-desk/service";
 import { sweepSupportDeadlines } from "../src/support-inbox";
@@ -77,6 +77,26 @@ test("automatic work is local, respects capacity, presence, grace and case acces
       resolved: 0,
     });
     expect((await serviceReport(deps, second, 30, now)).totals).toBeUndefined();
+    await expect(workload(deps, second)).rejects.toThrow();
+    const { rows } = await workload(deps, actor);
+    expect(rows.reduce((n, r) => n + r.active, 0)).toBe(3);
+    expect(rows.reduce((n, r) => n + r.unowned, 0)).toBe(1);
+    expect(rows.reduce((n, r) => n + r.waiting, 0)).toBe(3);
+    // A conversation can miss both targets. It should appear once, and
+    // deadlines from the other, closed conversations should never count.
+    const due = new Date(now.getTime() - 10 * minute);
+    const cases = schema.supportConversations;
+    await f.db.update(cases).set({ slaDueAt: null, resolutionDueAt: due }).where(eq(cases.orgId, actor.orgId));
+    const overdue = async () => (await workload(deps, actor)).rows.reduce((n, r) => n + r.overdue, 0);
+    const filtered = async () => (await searchQueue(deps, actor, { state: "all", sla: "overdue" })).items;
+    expect(await overdue()).toBe(3);
+    expect(await filtered()).toHaveLength(3);
+    expect((await serviceReport(deps, actor, 30, now)).totals?.overdue).toBe(3);
+    await f.db.update(cases).set({ slaDueAt: due }).where(eq(cases.orgId, actor.orgId));
+    expect(await overdue()).toBe(3);
+    expect(await filtered()).toHaveLength(3);
+    expect((await serviceReport(deps, actor, 30, now)).totals?.overdue).toBe(3);
+    expect((await serviceReport(deps, actor, 7, now)).until).toEqual(now);
     await expect(serviceReport(deps, outsider, 30, now)).rejects.toThrow();
     await expect(serviceReport(deps, actor, 365, now)).rejects.toThrow();
     expect(remote.writes).toHaveLength(0);

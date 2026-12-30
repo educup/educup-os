@@ -1,8 +1,38 @@
 import { expect, test } from "bun:test";
+import { ApiError } from "@agenteschat/client";
 import { caseId, inboxId, sampleSupport } from "../../../web/test/fakes/support";
-import { on, press, pressable, pull, show, tell, type } from "../render";
+import { on, press, pressable, pull, show, swipeBack, tell, type } from "../render";
 
 const { SupportScreen } = await import("../../src/features/support/SupportScreen");
+test("an operator can read a change at a glance and expand its full values on a phone", async () => {
+  const after = "We need the course completion date before this request can proceed.";
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      const fake = sampleSupport(api);
+      fake.parts.push({
+        id: "21",
+        type: "conversation_attribute_updated_by_admin",
+        role: "admin",
+        authorId: "5",
+        author: "Sam",
+        at: 1710286200,
+        ai: false,
+        changed: null,
+        redacted: false,
+        body: "",
+        attachments: [],
+        translations: {},
+        change: { kind: "field", field: "Next step", before: "Verify receipt", after },
+      });
+    },
+  });
+  expect(on().getByText(/Verify receipt → We need the course/)).toBeTruthy();
+  expect(on().queryByText(after)).toBeNull();
+  await press(/Sam · Next step/);
+  expect(on().getByText(after)).toBeTruthy();
+  expect(on().getByText("Before")).toBeTruthy();
+});
+
 test("a phone identifies replies, folds routing activity and opens the selected case's data in Details", async () => {
   let fake!: ReturnType<typeof sampleSupport>;
   await show(<SupportScreen account={inboxId} externalId={caseId} />, {
@@ -62,6 +92,19 @@ test("a phone identifies replies, folds routing activity and opens the selected 
   expect(fake.calls.some((c) => c.path === "panels/review")).toBe(false);
 });
 
+test("the mobile case identifies an overdue resolution even when there is no reply deadline", async () => {
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      const row = sampleSupport(api).rows[0];
+      if (!row) throw Error("Missing conversation");
+      row.resolutionDueAt = "2024-03-12T21:30:00Z";
+      row.waiting = null;
+    },
+  });
+  expect(on().getByText(/Overdue · Resolution due ·/)).toBeTruthy();
+  expect(on().queryByText(/Reply deadline/)).toBeNull();
+});
+
 async function start(direct = true) {
   const calls: ReturnType<typeof sampleSupport>["calls"][] = [];
   await show(<SupportScreen account={inboxId} externalId={direct ? caseId : undefined} />, {
@@ -72,13 +115,46 @@ async function start(direct = true) {
   if (!calls[0]) throw Error("Missing support fixture");
   return calls[0];
 }
+test("with large type on a small phone, back leaves a picker or review before leaving a case", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    width: 320,
+    height: 568,
+    fontScale: 2.3,
+    server(api) {
+      fake = sampleSupport(api);
+    },
+  });
+  await type("Reply", "This is still a draft.");
+  await press("Destination");
+  expect(pressable(/^Internal note, Internal to Intercom/)).toBeTruthy();
+  await swipeBack();
+  expect(on().getByDisplayValue("This is still a draft.")).toBeTruthy();
+  await press("Review · Reply");
+  expect(pressable(/^Send to customer/)).toBeTruthy();
+  await swipeBack();
+  expect(pressable(/^Send to customer/)).toBeFalsy();
+  expect(on().getByDisplayValue("This is still a draft.")).toBeTruthy();
+  await press("Details");
+  await swipeBack();
+  expect(pressable("Review · Reply")).toBeTruthy();
+  await press("Details");
+  await press("Back");
+  expect(pressable("Review · Reply")).toBeTruthy();
+  expect(pressable("Back")).toBeTruthy();
+  await swipeBack();
+  expect(pressable(/^Filters · Open/)).toBeTruthy();
+  expect(pressable("Back")).toBeFalsy();
+  expect(fake.calls.some((v) => v.path === "execute")).toBe(false);
+});
 test("a phone reply is reviewed against the exact account before reaching the customer", async () => {
   const calls = await start();
   await type("Reply", "A copy is in your receipts.");
   await press("Review · Reply");
   expect(on().getByText("A copy is in your receipts.")).toBeTruthy();
+  expect(on().getByText("Mira (ID 6)")).toBeTruthy();
   expect(calls.some((v) => v.path === "execute")).toBe(false);
-  await press(/^Send to customer/);
+  await press("Send to customer");
   expect(calls.filter((v) => v.path === "execute").map((v) => v.connection)).toEqual([inboxId]);
 });
 test("the phone review identifies the selected customer and keeps the draft on cancel", async () => {
@@ -100,10 +176,11 @@ test("the phone review identifies the selected customer and keeps the draft on c
   await press(/Lea Santos/);
   await type("Reply", "Here is how to download a certificate.");
   await press("Review · Reply");
-  expect(on().getByText(/Recipients · Customer · Lea Santos/)).toBeTruthy();
+  expect(on().getByText("Recipients")).toBeTruthy();
+  expect(on().getByText(/Customer · Lea Santos/)).toBeTruthy();
   expect(on().getByText(/455 · Download a certificate · School/)).toBeTruthy();
   expect(on().queryByText(/options · \[\]/)).toBeNull();
-  expect(on().queryByText(/Recipients · Customer · Jas/)).toBeNull();
+  expect(on().queryByText(/Customer · Jas/)).toBeNull();
   await press("Cancel");
   expect(on().getByDisplayValue("Here is how to download a certificate.")).toBeTruthy();
   expect(server.calls.some((v) => v.path === "execute")).toBe(false);
@@ -112,7 +189,7 @@ test("a phone note names its internal audience and excludes the customer from it
   const calls = await start();
   await type("Reply", "Not part of this note");
   await press("Destination");
-  await press("Internal note");
+  await press(/^Internal note,/);
   expect(on().queryByDisplayValue("Not part of this note")).toBeNull();
   await type("Internal note", "Check in the billing panel.");
   await press("Review · Internal note");
@@ -127,7 +204,7 @@ test("phone navigation keeps a pending reply away from team chat and other cases
   await press(/Missing course receipt/);
   await type("Reply", "First case only");
   await press("Destination");
-  await press("Team chat");
+  await press(/^Team chat,/);
   await type("Team chat", "Check the purchase first");
   await press("Post in team chat");
   await press("Reply in thread");
@@ -151,7 +228,7 @@ test("phone navigation keeps a pending reply away from team chat and other cases
   expect(pressable("Post in team chat")).toBeTruthy();
   expect(on().queryByDisplayValue("First case only")).toBeNull();
   await press("Destination");
-  await press("Reply");
+  await press(/^Reply,/);
   expect(on().getByDisplayValue("First case only")).toBeTruthy();
   expect(calls.some((v) => v.path === "execute")).toBe(false);
 });
@@ -189,6 +266,7 @@ test("a phone admin reviews a conversation-only policy and 300 attempts without 
       settings.autoDraftFor = f.account.policy.userId;
     },
   });
+  await press("School");
   await press("Support settings");
   await press(/Limit changes to individual conversations/);
   await press(/Support settings/);
@@ -219,9 +297,9 @@ test("a phone operator can discuss a read-only customer ticket only with the tea
   });
   expect(pressable(/Review · Reply/)).toBeFalsy();
   await press("Destination");
-  expect(pressable("Internal note")).toBeFalsy();
-  expect(pressable("Reply")).toBeFalsy();
-  await press("Team chat");
+  expect(pressable(/^Internal note/)).toBeFalsy();
+  expect(pressable(/^Reply/)).toBeFalsy();
+  await press(/^Team chat,/);
   await type("Team chat", "Check the student's receipt.");
   expect(pressable("Post in team chat")).toBeTruthy();
 });
@@ -311,6 +389,7 @@ test("a phone operator sets availability and gets a personal report without a te
       f.enableRouting();
     },
   });
+  await press("School");
   await press("My availability");
   await press("Save");
   expect(f.calls.some((v) => v.path === "availability")).toBe(true);
@@ -319,6 +398,118 @@ test("a phone operator sets availability and gets a personal report without a te
   expect(f.calls.some((v) => v.path === "workload" || v.path === "execute")).toBe(false);
 });
 
+test("the mobile profile explains multiple linked contacts in the UI language and does not request data", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      fake.panel(async () => {
+        throw Error("Must not request an ambiguous match");
+      });
+      fake.contacts.push("77");
+      const panel = fake.panels[0];
+      if (!panel?.tools[0]) throw Error();
+      panel.name = "Ficha del estudiante";
+      panel.tools[0].fields = ["email", "external"];
+    },
+  });
+  await press("Details");
+  expect(await on().findByText("Student profile")).toBeTruthy();
+  expect(on().getByText(/Several contacts are linked/)).toBeTruthy();
+  expect(fake.calls.some((c) => c.path === "panels/open")).toBe(false);
+});
+
+test("the phone explains a missing student ID and a timeout and can retry without a provider action", async () => {
+  let reads = 0;
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      fake.panel(async () => {
+        reads++;
+        if (reads === 1) throw new ApiError(400, "invalid_request", "internal diagnostic", { issue: "panelNoId" });
+        if (reads === 2) throw new ApiError(504, "timeout", "internal diagnostic");
+        return { entry: "receipt_summary", input: {}, result: { content: "", data: { student: "Sam" } } };
+      });
+      const panel = fake.panels[0];
+      if (!panel?.tools[0]) throw Error();
+      panel.name = "Ficha del estudiante";
+      panel.tools[0].fields = ["external"];
+    },
+  });
+  await press("Details");
+  expect(await on().findByText(/contact has no external ID/)).toBeTruthy();
+  expect(on().queryByText(/internal diagnostic/)).toBeNull();
+  await press("Try again");
+  expect(await on().findByText(/service took too long/)).toBeTruthy();
+  await press("Try again");
+  expect(await on().findByText("Sam")).toBeTruthy();
+  expect(on().queryByText(/service took too long/)).toBeNull();
+  expect(reads).toBe(3);
+  expect(fake.calls.some((c) => c.path === "panels/review" || c.path === "execute")).toBe(false);
+});
+
+test("load more on a phone keeps the first page and removes a finished control", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      fake.paging.size = 1;
+    },
+  });
+  await press("Load more");
+  expect(fake.calls.filter((c) => c.path === "queue")).toHaveLength(2);
+  expect(on().queryByText("Load more")).toBeNull();
+  expect(on().getByText(/Reset my progress/)).toBeTruthy();
+  expect(on().getByText(/Missing course receipt/)).toBeTruthy();
+});
+
+test("a phone supervisor can check the live load, choose a report period and expand a teammate", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      fake.enableReports();
+    },
+  });
+  expect(fake.dayRequests).toEqual([]);
+  await press("Dashboard");
+  expect(on().getByText("Inbox now")).toBeTruthy();
+  expect(on().getByText("63")).toBeTruthy();
+  expect(on().getByText("76%")).toBeTruthy();
+  await press("Mary QA");
+  expect(on().getByText(/Replies 12/)).toBeTruthy();
+  await press("7 days");
+  expect(fake.dayRequests).toEqual([30, 7]);
+  expect(fake.calls.filter((c) => c.path === "workload")).toHaveLength(1);
+});
+
+test("a phone back gesture or explicit cancellation protects an unsent new message", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      fake.enableRouting();
+      Object.assign(fake.account.policy ?? {}, { rights: ["startConversation"] });
+    },
+  });
+  await press("New conversation");
+  await swipeBack();
+  await press("New conversation");
+  await type("Subject", "Still editing");
+  await swipeBack();
+  await press("Keep editing");
+  expect(on().getByDisplayValue("Still editing")).toBeTruthy();
+  await press("Back");
+  await press("Keep editing");
+  expect(on().getByDisplayValue("Still editing")).toBeTruthy();
+  expect(on().getByRole("button", { name: "Back" })).toBeTruthy();
+  await press("Cancel");
+  await press("Discard");
+  await press("New conversation");
+  expect(on().queryByDisplayValue("Still editing")).toBeNull();
+  expect(fake.calls.some((v) => v.path === "execute")).toBe(false);
+});
 test("phone new message keeps its intended customer and content after backing out of a review", async () => {
   let f!: ReturnType<typeof sampleSupport>;
   await show(<SupportScreen account={inboxId} />, {
@@ -335,7 +526,7 @@ test("phone new message keeps its intended customer and content after backing ou
   await type("Message", "Updated class times");
   await press("Review");
   expect(on().getByText("Review changes")).toBeTruthy();
-  await press("Cancel");
+  await swipeBack();
   expect(on().getByDisplayValue("Updated class times")).toBeTruthy();
   expect(on().getByDisplayValue("About class")).toBeTruthy();
   expect(f.calls.some((v) => v.path === "execute")).toBe(false);
@@ -344,6 +535,33 @@ test("phone new message keeps its intended customer and content after backing ou
   expect(f.calls.filter((v) => v.path === "execute")).toHaveLength(1);
   expect(on().queryByDisplayValue("Updated class times")).toBeNull();
 });
+test("a long list of teammates opens a searchable picker without applying filters until confirmed", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      fake.account.admins = Array.from({ length: 19 }, (_, i) => ({ id: String(i + 1), name: "Teammate " + (i + 1) }));
+    },
+  });
+  const pages = () => fake.calls.filter((c) => c.path === "queue");
+  await press(/^Filters/);
+  await press(/^Teammates/);
+  await type("Search", "Teammate 19");
+  expect(on().queryByText("Teammate 12")).toBeNull();
+  await press("Teammate 19");
+  expect(pages()).toHaveLength(1);
+  await press("Apply");
+  expect(pages().at(-1)?.json).toMatchObject({ admin: "19" });
+  await press(/^Filters/);
+  await press(/^Teammates/);
+  await press("All");
+  expect(pressable(/^Teammates.*All/)).toBeTruthy();
+  await press("Apply");
+  await press(/^Filters/);
+  expect(pressable(/^Teammates.*All/)).toBeTruthy();
+  expect(pages()).toHaveLength(2);
+});
+
 test("mobile filters validate calendar dates locally and apply one queue request for the whole edit", async () => {
   const calls = await start(false);
   const pages = () => calls.filter((c) => c.path === "queue");
@@ -482,7 +700,7 @@ test("phone AI offers examples in the editable fields and keeps long pasted ques
 test("phone AI keeps internal notes and private questions out of the public reply", async () => {
   const calls = await start();
   await press("Destination");
-  await press("Internal note");
+  await press(/^Internal note,/);
   await type("Internal note", "Private work");
   await press("AI help");
   await press("Summarize the case");

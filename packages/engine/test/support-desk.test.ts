@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { and, eq, schema } from "@agenteschat/db";
 import { localWork, preferenceList, savePreference, updateWork } from "../src/support-desk/collaboration";
-import { contactDetails, readDetail, resources } from "../src/support-desk/detail";
+import { activeSubject, contactDetails, readActivity, readDetail, resources } from "../src/support-desk/detail";
 import { applyPolicy, connectPersonal, listAccounts, removeAccount } from "../src/support-desk/installation";
 import {
   executeOperation,
@@ -12,6 +12,96 @@ import {
 import { currentCase, markRead, searchQueue, workload } from "../src/support-desk/queue";
 import { health, recover, runSupportSync } from "../src/support-desk/sync";
 import { supportFixture } from "./support-desk.fixture";
+
+test("a visible event explains only its recorded delta and a linked case has its own live authorization", async () => {
+  const { deps, actor, outsider, remote, activate, sync, close } = await supportFixture();
+  try {
+    const at = Math.floor(Date.now() / 1000) - 600;
+    const field = {
+      created_at: at,
+      part_type: "conversation_attribute_updated_by_admin",
+      event_details: {
+        attribute: { name: "Topic" },
+        value: { name: "Delivery", previous: null },
+        confidential: "omit",
+      },
+    };
+    const status = { id: "41", created_at: at, part_type: "ticket_state_updated_by_admin" };
+    remote.parts.push(
+      { ...field, id: "31" },
+      { ...field, id: "32", redacted: true },
+      { ...field, id: "33", body: "A customer message" },
+      {
+        id: "34",
+        created_at: at,
+        part_type: "conversation_tags_updated",
+        event_details: { tags_added: ["Blue", "Green", "Blue"], tags_removed: ["Red"] },
+      },
+      { id: "35", created_at: at, part_type: "default_assignment", assigned_to: { type: "admin", id: "6" } },
+      { id: "36", created_at: at, part_type: "assignment", assigned_to: { type: "team", id: "2" } },
+      {
+        id: "37",
+        created_at: at,
+        part_type: "priority_changed",
+        event_details: { previous_priority: "not_priority", current_priority: "priority" },
+      },
+      { ...status, state: "closed" },
+    );
+    const ticket = remote.tickets[0];
+    if (!ticket) throw Error("Missing ticket");
+    Object.assign(ticket.ticket_parts, {
+      ticket_parts: [
+        { ...status, previous_ticket_state: "submitted", ticket_state: "resolved" },
+        { ...status, id: "42", ticket_state: "hidden", redacted: true },
+        {
+          id: "43",
+          created_at: at,
+          part_type: "ticket_attribute_updated_by_admin",
+          updated_attribute_data: { attribute: { label: "Attempts" }, value: { label: 0, previous: false } },
+        },
+      ],
+    });
+    await activate();
+    await sync();
+    await sync();
+    const conversation = { ...actor, externalId: "101", version: 1 };
+    const target = { ...actor, externalId: "ticket:101", version: 1 };
+    const { parts } = await readDetail(deps, conversation, 1);
+    const change = (id: string) => parts.find((p) => p.id === id)?.change;
+    expect(change("31")).toEqual({ kind: "field", field: "Topic", before: null, after: "Delivery" });
+    expect(change("32")).toBeUndefined();
+    expect(change("33")).toBeUndefined();
+    expect(change("34")).toEqual({ kind: "tags", added: ["Blue", "Green"], removed: ["Red"] });
+    expect(change("35")).toMatchObject({ kind: "assignee", name: "Operator" });
+    expect(change("36")).toMatchObject({ kind: "assignee", target: "team", name: undefined });
+    expect(change("37")).toEqual({ kind: "priority", before: "not_priority", after: "priority" });
+    expect(change("41")).toBeUndefined();
+    expect(JSON.stringify(parts)).not.toContain("omit");
+    expect((await activeSubject(deps, conversation)).pageInfo.parts.some((p) => p.change)).toBe(false);
+    const peer = await readDetail(deps, target, 1);
+    expect(peer.parts.find((p) => p.id === "43")?.change).toEqual({
+      kind: "field",
+      field: "Attempts",
+      before: false,
+      after: 0,
+    });
+    expect(await readActivity(deps, target)).toEqual([
+      {
+        id: "41",
+        type: status.part_type,
+        at,
+        change: { kind: "ticketStatus", before: "submitted", after: "resolved" },
+      },
+    ]);
+    expect((await readActivity(deps, conversation)).map((e) => e.id)).toEqual(["34"]);
+    await expect(readActivity(deps, { ...target, userId: outsider.userId })).rejects.toThrow();
+    await expect(readActivity(deps, { ...target, version: 1000 })).rejects.toThrow();
+    ticket.team_assignee_id = 2;
+    await expect(readActivity(deps, target)).rejects.toThrow();
+  } finally {
+    await close();
+  }
+});
 
 test("related records require a visible Intercom link or authorized contact history, never just a common tag", async () => {
   const { deps, actor, remote, activate, sync, close } = await supportFixture();

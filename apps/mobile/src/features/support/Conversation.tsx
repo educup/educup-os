@@ -1,9 +1,16 @@
 import { useTeam } from "@agenteschat/client";
+import {
+  type ActivitySource,
+  describeActivity,
+  needsLinkedActivity,
+  useLinkedActivity,
+} from "@agenteschat/client/lib/support-activity";
 import { useAssistance } from "@agenteschat/client/lib/support-assistance";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
 import {
   type OpenCase,
   type Queue,
+  refreshCurrentCase,
   successor,
   unresolvedFields,
   useCase,
@@ -11,12 +18,12 @@ import {
   useReview,
   useTemplates,
 } from "@agenteschat/client/lib/support-desk";
-import { isBot, messageKind, sender, timelineRows } from "@agenteschat/client/lib/support-presentation";
+import { isBot, messageKind, nextDeadline, sender, timelineRows } from "@agenteschat/client/lib/support-presentation";
 import { modes, type Part, type Target } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { Fragment, memo, useCallback, useMemo, useState } from "react";
-import { View } from "react-native";
-import { Button, Filters, GroupedList, GroupedRow, IconButton, Locked, SkeletonList, Text, useTheme } from "@/ui";
+import { useWindowDimensions, View } from "react-native";
+import { Button, GroupedList, GroupedRow, IconButton, Locked, SkeletonList, Text, useFontScale, useTheme } from "@/ui";
 import { LabeledInput } from "@/ui/LabeledInput";
 import { SPACE } from "@/ui/rhythm";
 import { SettingsPage } from "../settings/parts";
@@ -24,7 +31,22 @@ import { useNow } from "../shared/hooks";
 import { Actions } from "./Actions";
 import { Assistant } from "./Assistant";
 import { Context } from "./Context";
-import { Body, External, Facts, Field, Heading, join, Notice, Pick, Stack, useAction, useLabels } from "./common";
+import {
+  Body,
+  External,
+  Facts,
+  Field,
+  FilterBar,
+  Heading,
+  join,
+  More,
+  Notice,
+  Pick,
+  Stack,
+  useAction,
+  useLabels,
+  useStepBack,
+} from "./common";
 import { Review } from "./Review";
 
 type Props = {
@@ -38,8 +60,54 @@ type Props = {
 const tabs = ["conversation", "details", "assistant", "actions", "macros", "articles"] as const;
 type Tab = (typeof tabs)[number];
 
-function Activity({ events, now }: { events: Part[]; now: number }) {
-  const { l, label, shortTime } = useLabels();
+type ActivityProps = { events: Part[]; now: number; source?: ActivitySource };
+function EventRow({ part, now, changes }: { part: Part; now: number; changes?: ReturnType<typeof useLinkedActivity> }) {
+  const { l, time, shortTime } = useLabels();
+  const [open, expand] = useState(false);
+  const { label, summary, facts } = describeActivity(l, time, part, changes?.(part));
+  const title = join(part.author, label);
+  const at = shortTime(part.at, now);
+  if (!facts.length)
+    return (
+      <Text variant="caption" tone="muted">
+        {join(title, summary, at)}
+      </Text>
+    );
+  return (
+    <View>
+      <GroupedRow
+        label={title}
+        labelLines={0}
+        subLines={0}
+        sub={join(summary, at)}
+        chevron={!open}
+        onPress={() => expand(!open)}
+      />
+      {open ? (
+        <View style={{ paddingHorizontal: SPACE[4], paddingBottom: SPACE[3], gap: SPACE[2] }}>
+          {facts.map((fact) => (
+            <View key={fact.label}>
+              <Text variant="caption" tone="muted">
+                {fact.label}
+              </Text>
+              <Text selectable>{fact.value}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+function EventRows({ events, now, source }: ActivityProps) {
+  if (needsLinkedActivity(events, source)) return <LinkedRows events={events} now={now} source={source} />;
+  return events.map((p) => <EventRow part={p} key={p.id} now={now} />);
+}
+function LinkedRows({ events, now, source }: Required<ActivityProps>) {
+  const changes = useLinkedActivity(source);
+  return events.map((p) => <EventRow part={p} key={p.id} changes={changes} now={now} />);
+}
+function Activity({ events, now, source }: ActivityProps) {
+  const { l, shortTime } = useLabels();
   const [expanded, expand] = useState(false);
   const first = events[0];
   if (!first) return null;
@@ -47,23 +115,15 @@ function Activity({ events, now }: { events: Part[]; now: number }) {
     <View style={{ gap: SPACE[1] }}>
       {events.length > 1 ? (
         <Button
+          size="sm"
+          wrap
           variant="text"
-          label={join(
-            l("providerActivity"),
-            events.length,
-            shortTime(first.at, now),
-            l(expanded ? "collapse" : "expand"),
-          )}
+          expanded={expanded}
+          label={join(l("providerActivity"), events.length, shortTime(first.at, now))}
           onPress={() => expand(!expanded)}
         />
       ) : null}
-      {expanded || events.length === 1
-        ? events.map((p) => (
-            <Text key={p.id} variant="caption" tone="muted">
-              {join(p.author, label(p.type), shortTime(p.at, now))}
-            </Text>
-          ))
-        : null}
+      {expanded || events.length === 1 ? <EventRows events={events} now={now} source={source} /> : null}
     </View>
   );
 }
@@ -104,6 +164,7 @@ function HistoryMessage({
         <View style={{ flexShrink: 1 }}>
           {fold ? (
             <Button
+              wrap
               variant="text"
               label={join(author, l("botMessage"), at, l(expanded ? "collapse" : "expand"))}
               onPress={() => expand(!expanded)}
@@ -144,12 +205,14 @@ function HistoryMessage({
 // Draft keystrokes do not change the timeline.
 const HistoryParts = memo(function HistoryParts({
   parts,
+  source,
   now,
   events,
   collapseBots,
   translate,
 }: {
   parts: Part[];
+  source?: ActivitySource;
   now: number;
   events?: boolean;
   collapseBots?: boolean;
@@ -158,7 +221,7 @@ const HistoryParts = memo(function HistoryParts({
   const rows = useMemo(() => timelineRows(parts, events), [parts, events]);
   return rows.map((row) =>
     row.events ? (
-      <Activity key={"activity:" + row.events[0]?.id} events={row.events} now={now} />
+      <Activity key={"activity:" + row.events[0]?.id} events={row.events} now={now} source={source} />
     ) : (
       <HistoryMessage key={row.part.id} part={row.part} now={now} collapse={collapseBots} translate={translate} />
     ),
@@ -221,6 +284,26 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const people = useTeam(q.orgId).data?.people;
   const names = useMemo(() => new Map(people?.map((p) => [p.id, p.name])), [people]);
   const gate = item.permitted;
+  const { height, width } = useWindowDimensions();
+  const scale = useFontScale();
+  // Keep the entire editor reachable when the keyboard and the dock would cover the conversation.
+  const inline = height / scale < 560;
+  const stacked = width / scale < 295;
+  const audience = (kind: Composer["mode"]) =>
+    join(
+      kind !== "chat" && !account.canWrite && l("readOnly"),
+      l(kind === "reply" ? "replyInfo" : kind === "note" ? "noteInfo" : "chatInfo"),
+      kind !== "chat" && account.sender,
+    );
+  useStepBack(() => {
+    if (review.writing || c.busy) return;
+    if (asking) setAsking(false);
+    else if (selecting) choose(false);
+    else if (suggestion) suggest("");
+    else if (review.batch || review.busy) review.cancel();
+    else if (tab !== "conversation") show("conversation");
+    else close();
+  });
   const availableTabs = tabs.filter((v) => v !== "assistant" || help.allowed);
   const favorite = !!item.latest?.own.some((a) => a.kind === "favorite");
   const unresolved = mode !== "chat" && unresolvedFields(draft.text);
@@ -236,13 +319,8 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
     !review.busy &&
     (mode === "chat" || account.canWrite) &&
     !(mode === "reply" && d.ticket && d.ticket.category !== "Customer");
-  const get = (id: string) =>
-    void run(async () => {
-      const next = await follow(id);
-      // A new case or version has its own queries. Don't ask for the old one after switching.
-      if (next.externalId === target.externalId && next.version === target.version)
-        await Promise.all([history.refetch(), item.work.refetch()]);
-    });
+  const refresh = async (id: string) => refreshCurrentCase(item, await follow(id));
+  const get = (id: string) => void run(() => refresh(id));
   const submit = () =>
     void run(async () => {
       if (mode === "chat") return c.sendChat();
@@ -261,22 +339,27 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
       return (
         <Stack>
           <Heading word="destination" />
-          {modes
-            .filter((m) => gate(m))
-            .map((m) => (
-              <Button
-                key={m}
-                label={l(m)}
-                variant={m === mode ? "secondary" : "text"}
-                onPress={() => {
-                  review.cancel();
-                  c.switchTo(m);
-                  files(false);
-                  choose(false);
-                }}
-              />
-            ))}
-          <Button label={l("cancel")} variant="text" onPress={() => choose(false)} />
+          <GroupedList>
+            {modes
+              .filter((m) => gate(m))
+              .map((m) => (
+                <GroupedRow
+                  key={m}
+                  label={l(m)}
+                  labelLines={0}
+                  sub={audience(m)}
+                  subLines={0}
+                  checked={m === mode}
+                  onPress={() => {
+                    review.cancel();
+                    c.switchTo(m);
+                    files(false);
+                    choose(false);
+                  }}
+                />
+              ))}
+          </GroupedList>
+          <Button centered wrap label={l("cancel")} variant="text" onPress={() => choose(false)} />
         </Stack>
       );
     if (suggestion)
@@ -285,6 +368,8 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           <Heading word="preview" />
           <Body>{suggestion}</Body>
           <Button
+            wide
+            wrap
             variant="primary"
             label={l("replaceReply")}
             disabled={outdated || !gate("reply")}
@@ -294,10 +379,11 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
               show("conversation");
             }}
           />
-          <Button variant="text" label={l("cancel")} onPress={() => suggest("")} />
+          <Button wrap variant="text" label={l("cancel")} onPress={() => suggest("")} />
         </Stack>
       );
-    const overdue = !!d.slaDueAt && Date.parse(d.slaDueAt) < now;
+    const deadline = nextDeadline(d);
+    const overdue = !!deadline && deadline.at <= now;
     return (
       <Stack>
         <View style={{ gap: SPACE[1] }}>
@@ -307,20 +393,20 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
               d.ticket?.category,
               d.ticket?.number,
               d.ticket?.state,
-              d.channel,
+              d.channel === "chat" ? l("messenger") : d.channel,
               account.admins.find((a) => a.id === d.admin)?.name ?? l("unassigned"),
               d.priority && d.priority !== "none" && label(d.priority),
             )}
           </Text>
-          {d.sla || d.slaDueAt ? (
+          {d.sla || deadline ? (
             <Text variant="caption" tone={overdue ? "danger" : "muted"}>
-              {d.slaDueAt
-                ? join(l(overdue ? "overdue" : "sla"), time(d.slaDueAt))
+              {deadline
+                ? join(overdue && l("overdue"), l(deadline.label), time(deadline.value))
                 : join(l("slaState"), d.sla && slaStatus(l, d.sla))}
             </Text>
           ) : null}
         </View>
-        <Filters
+        <FilterBar
           items={availableTabs.map((key) => ({ key, label: l(key === "assistant" ? "aiHelp" : key) }))}
           value={tab}
           onChange={(key) => {
@@ -330,7 +416,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           }}
         />
         {tab === "details" ? (
-          <Context item={item} open={get} />
+          <Context item={item} open={get} refreshCase={() => refresh(target.externalId)} />
         ) : tab === "actions" ? (
           <Actions item={item} control={review} disabled={outdated} />
         ) : tab === "macros" || tab === "articles" ? (
@@ -338,15 +424,11 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
         ) : (
           <>
             {history.hasNextPage ? (
-              <Button
-                label={l("older")}
-                variant="text"
-                disabled={history.isFetchingNextPage}
-                onPress={() => void history.fetchNextPage()}
-              />
+              <More loading={history.isFetchingNextPage} load={() => history.fetchNextPage()} older />
             ) : null}
             <HistoryParts
               parts={item.parts}
+              source={item.activitySource}
               now={now}
               events={q.layout.events}
               collapseBots={q.layout.collapseBots}
@@ -362,7 +444,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
             {mode === "chat" && gate("chat") ? (
               <Stack>
                 {item.work.hasNextPage ? (
-                  <Button variant="text" label={l("older")} onPress={() => void item.work.fetchNextPage()} />
+                  <More loading={item.work.isFetchingNextPage} load={() => item.work.fetchNextPage()} older />
                 ) : null}
                 <ChatParts chat={item.chat} names={names} parent={c.parent} replyTo={c.replyTo} />
                 <MentionList item={item} composer={c} />
@@ -372,6 +454,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
               <>
                 {mode !== "chat" && (
                   <Button
+                    wrap
                     size="sm"
                     variant="text"
                     icon="file"
@@ -379,6 +462,16 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
                     onPress={() => files(!attachments)}
                   />
                 )}
+                {mode === "reply" && item.queue.layout.signature ? (
+                  <Button
+                    wrap
+                    variant="text"
+                    size="sm"
+                    label={l("addSignature")}
+                    disabled={!c.enabled}
+                    onPress={() => c.edit([draft.text, item.queue.layout.signature].filter(Boolean).join("\n"))}
+                  />
+                ) : null}
                 {attachments && mode !== "chat" && <Files c={c} />}
                 {attachments && mode === "reply" && (
                   <Field
@@ -423,51 +516,61 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const available = modes.find(gate);
   const dock =
     active && available ? (
-      <View style={{ gap: 4 }}>
-        {help.undo ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE[1] }}>
-            <Text style={{ flex: 1 }} variant="caption" accessibilityLiveRegion="polite">
-              {l("aiInEditor")}
-            </Text>
-            <Button variant="text" icon="undo" size="sm" label={l("aiUndo")} onPress={help.undo} />
-          </View>
-        ) : help.prepared && mode === "reply" ? (
+      <View style={{ gap: SPACE[1] }}>
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "center",
+            columnGap: SPACE[2],
+          }}
+        >
           <Button
             size="sm"
-            icon="sparkle"
-            label={l("draftReady")}
-            wrap
             variant="text"
-            onPress={() => {
-              help.preview();
-              setAsking(true);
-            }}
+            wrap
+            label={l("destination")}
+            expanded={selecting}
+            onPress={() => choose(true)}
           />
+          {help.undo ? (
+            <Button variant="text" wrap size="sm" label={l("aiUndo")} onPress={help.undo} />
+          ) : help.prepared && mode === "reply" ? (
+            <Button
+              size="sm"
+              label={l("draftReady")}
+              wrap
+              variant="secondary"
+              onPress={() => {
+                help.preview();
+                setAsking(true);
+              }}
+            />
+          ) : null}
+        </View>
+        {help.undo ? (
+          <Text variant="caption" accessibilityLiveRegion="polite">
+            {l("aiInEditor")}
+          </Text>
         ) : null}
         {gate(mode) && (
           <Locked
             when={!c.enabled}
             style={{
-              padding: 4,
-              borderRadius: 12,
-              backgroundColor: mode === "note" ? colors.warnSoft : mode === "chat" ? colors.bubble : colors.raised,
+              gap: SPACE[1],
+              ...(mode === "reply"
+                ? {}
+                : {
+                    padding: SPACE[2],
+                    borderRadius: SPACE[3],
+                    backgroundColor: mode === "note" ? colors.warnSoft : colors.bubble,
+                  }),
             }}
           >
             <Text variant="caption" tone="muted">
-              {join(
-                mode !== "chat" && !account.canWrite && l("readOnly"),
-                l(mode === "reply" ? "replyInfo" : mode === "note" ? "noteInfo" : "chatInfo"),
-                mode !== "chat" && account.sender,
-              )}
+              {audience(mode)}
             </Text>
-            {mode === "reply" && item.queue.layout.signature ? (
-              <Button
-                variant="text"
-                size="sm"
-                label={l("addSignature")}
-                onPress={() => c.edit([draft.text, item.queue.layout.signature].filter(Boolean).join("\n"))}
-              />
-            ) : null}
             {unresolved ? <Notice>{l("unresolvedFields")}</Notice> : null}
             <LabeledInput
               compact
@@ -482,23 +585,13 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
             />
           </Locked>
         )}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: SPACE[4] }}>
-          <View style={{ flex: 1 }}>
-            <Button size="sm" variant="text" wrap label={l("destination")} onPress={() => choose(true)} />
-          </View>
+        <View style={{ flexDirection: stacked ? "column" : "row", alignItems: "stretch", gap: SPACE[2] }}>
           {help.allowed && mode === "reply" && help.canReply ? (
-            <View style={{ maxWidth: "40%" }}>
-              <Button
-                variant="text"
-                size="sm"
-                icon="sparkle"
-                wrap
-                label={l("aiCompose")}
-                onPress={() => setAsking(true)}
-              />
+            <View style={stacked ? undefined : { flex: 1 }}>
+              <Button wide variant="secondary" size="sm" wrap label={l("aiCompose")} onPress={() => setAsking(true)} />
             </View>
           ) : null}
-          <View style={{ flex: 2 }}>
+          <View style={stacked ? undefined : { flex: 1 }}>
             {gate(mode) ? (
               <Button
                 size="sm"
@@ -528,17 +621,18 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
     <SettingsPage
       title={d?.title || l("conversation")}
       keyboard
-      bottom={dock}
+      bottom={inline ? undefined : dock}
       onRefresh={() => Promise.all([q.refresh(), item.history.refetch()]).then(() => {})}
     >
       <Stack>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: SPACE[1] }}>
           <View style={{ flex: 1 }}>
-            <Button size="sm" icon="left" label={l("inbox")} variant="text" onPress={close} />
+            <Button wrap size="sm" icon="left" label={l("inbox")} variant="text" onPress={close} />
           </View>
           {active ? (
             <View style={{ flex: 1, flexDirection: "row", justifyContent: "flex-end" }}>
               <Button
+                wrap
                 size="sm"
                 icon="star"
                 label={l("favorite")}
@@ -558,12 +652,19 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
         </View>
         {outdated ? <Notice>{l(failed ? "stale" : "newer")}</Notice> : null}
         {outdated || !d ? (
-          <Button variant="secondary" disabled={busy} label={l("refreshCase")} onPress={() => get(target.externalId)} />
+          <Button
+            wrap
+            variant="secondary"
+            disabled={busy}
+            label={l("refreshCase")}
+            onPress={() => get(target.externalId)}
+          />
         ) : null}
         {justReplied && !outdated && gate("triage") && account.canWrite && d?.kind === "conversation" ? (
           <Notice>{join(l("replyRecorded"), l("noDeliveryClaim"))}</Notice>
         ) : null}
         {main()}
+        {inline ? dock : null}
         {help.allowed && (
           <Assistant
             help={help}
@@ -630,6 +731,7 @@ function Files({ c }: { c: Composer }) {
     <Stack>
       {files.map((f) => (
         <Button
+          wrap
           key={f.name + f.data.length}
           label={join(l("remove"), f.name)}
           variant="text"
@@ -638,6 +740,7 @@ function Files({ c }: { c: Composer }) {
         />
       ))}
       <Button
+        wrap
         label={l("attach")}
         loading={busy}
         disabled={files.length >= 6}
@@ -723,7 +826,7 @@ function Library({
             </>
           ) : null}
           {t.allowed ? (
-            <Button size="sm" variant="text" label={l("manageMacros")} onPress={() => t.toggle(!t.open)} />
+            <Button wrap size="sm" variant="text" label={l("manageMacros")} onPress={() => t.toggle(!t.open)} />
           ) : null}
           {t.allowed && t.open ? (
             <>
@@ -738,6 +841,8 @@ function Library({
               <Field title={l("name")} value={t.name} change={t.rename} limit={180} />
               <Field title={l("message")} value={t.body} change={t.edit} multi limit={12000} />
               <Button
+                wide
+                wrap
                 variant="primary"
                 label={l("save")}
                 disabled={!t.body.trim() || !t.name.trim()}
@@ -751,6 +856,7 @@ function Library({
               />
               {t.key ? (
                 <Button
+                  wrap
                   variant="secondary"
                   label={l("remove")}
                   disabled={busy}
@@ -780,20 +886,13 @@ function Library({
             <Notice>{v.body || v.description}</Notice>
             {v.url ? <External url={v.url} /> : null}
             {v.body || v.url ? (
-              <Button variant="secondary" label={l("preview")} onPress={() => offer(v.body || v.url || "")} />
+              <Button wrap variant="secondary" label={l("preview")} onPress={() => offer(v.body || v.url || "")} />
             ) : null}
           </Fragment>
         ))
       )}
       {state === "ready" && !items.length ? <Notice>{l("noResults")}</Notice> : null}
-      {data.hasNextPage ? (
-        <Button
-          variant="secondary"
-          label={l("more")}
-          loading={data.isFetchingNextPage}
-          onPress={() => void data.fetchNextPage()}
-        />
-      ) : null}
+      {data.hasNextPage ? <More loading={data.isFetchingNextPage} load={() => data.fetchNextPage()} /> : null}
     </Stack>
   );
 }

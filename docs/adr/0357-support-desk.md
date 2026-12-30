@@ -14,6 +14,12 @@ Keep reply, provider note and local team chat separate from the first keystroke.
 
 Personal data leaves the workspace only through configured integrations and explicit features. Details, alerts and panel subjects each have a separate projection. A private escalation is an intentional copy of reviewed text. Only the managed forum link participates in automatic close and reopen. Links to existing resources retain the destination's own permissions.
 
+### Addendum of 2026-12-30. Intercom activity
+
+Project recorded changes only when reading visible events for an authorized operator. Keep historical field values out of stored summaries, version hashes, search, transcripts and assistant inputs. Use known event shapes and bounded values. Leave an incomplete event incomplete when the provider omits its values. Do not reconstruct it from the current state of a field.
+
+Intercom can return the ticket transition on a ticket and the tag changes on its conversation. Only look up a missing transition or tag change when the operator expands the activity and a linked counterpart exists. Recheck the target's case access and version independently, return only the relevant changes, then match the event identifier, kind and timestamp. A failed lookup leaves the original case readable. Reading the counterpart this way leaves the operator's read state unchanged.
+
 ## Consequences
 
 The projection may lag behind the provider. Surface freshness and support a manual refresh. Keep provider-only actions in Intercom when the API, plan or account lacks the capability. Use synthetic exercises first and check actual sender identity in the target sandbox. A generic integration does not authorize importing production history.

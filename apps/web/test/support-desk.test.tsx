@@ -27,6 +27,20 @@ async function start(suffix = "", language: "en" | "es" = "en") {
   await showIn(app.services, language);
   return { fake, app };
 }
+test("a resolution deadline remains visible after the team has replied", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const row = fake.rows[0];
+  if (!row) throw Error("Missing conversation");
+  row.resolutionDueAt = "2024-03-12T21:30:00Z";
+  row.waiting = null;
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId + "&case=" + caseId, { api });
+  await showIn(app.services, "en");
+  const room = await screen().findByRole("region", { name: "Conversation" });
+  expect(within(room).getByTitle(/^Resolution due · /).textContent).toContain("Overdue");
+  expect(within(room).queryByTitle(/^Reply deadline · /)).toBeNull();
+});
+
 test("direct case opens the correct inbox and keeps the three drafts separate until explicit review", async () => {
   const { fake } = await start("?account=" + inboxId + "&case=" + caseId);
   const desk = screen();
@@ -48,9 +62,10 @@ test("direct case opens the correct inbox and keeps the three drafts separate un
   await button("Review · Reply");
   const review = within(await desk.findByRole("dialog"));
   expect(review.getByText("For the customer")).toBeTruthy();
+  expect(review.getByText("Mira (ID 6)")).toBeTruthy();
   expect(review.queryByText(/Private note|Check locally/)).toBeNull();
   expect(fake.calls.filter((c) => c.path === "execute")).toHaveLength(0);
-  await button(/Send to customer/, review);
+  await button("Send to customer", review);
   expect(fake.calls.filter((c) => c.path === "execute")).toHaveLength(1);
   expect(desk.queryByRole("dialog")).toBeNull();
   expect(JSON.stringify(fake.calls.filter((c) => c.path === "execute"))).not.toContain("Check locally");
@@ -96,6 +111,19 @@ test("settings renders operator permissions and waits for an explicit preview be
   await button("Apply", preview);
   expect(fake.calls.filter((c) => c.connection === "apply")).toHaveLength(1);
 });
+test("an empty interface catalog explains which connection is missing and can be refreshed", async () => {
+  const { fake } = await start("?settings=1");
+  await button("Interfaces");
+  const desk = screen();
+  const panel = within(await desk.findByRole("region", { name: "Add interface" }));
+  expect(panel.getByText(/connect a shared MCP server/)).toBeTruthy();
+  expect(desk.queryByText(/Connect an Intercom workspace to start/)).toBeNull();
+  const reads = () => fake.calls.filter((c) => c.path === "interfaces").length;
+  const before = reads();
+  await button("Refresh", panel);
+  await waitFor(() => expect(reads()).toBe(before + 1));
+  expect(fake.calls.some((c) => c.connection === "apply")).toBe(false);
+});
 test("an admin previews a higher automatic limit and conversation-only changes before saving", async () => {
   const api = createFakeApi();
   const fake = sampleSupport(api);
@@ -122,6 +150,28 @@ test("an admin previews a higher automatic limit and conversation-only changes b
     settings: { writes: true, conversationActionsOnly: true, draftDailyLimit: 300 },
   });
   await button("Cancel", preview);
+  expect(fake.calls.some((c) => c.connection === "apply")).toBe(false);
+});
+
+test("access lists have no unreachable options after the first hundred and search all inboxes", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const dir = fake.account.admin?.dir;
+  if (!dir) throw Error("Missing directory");
+  dir.teams = Array.from({ length: 104 }, (_, i) => ({ id: String(i + 1), name: "Sample team " + (i + 1) }));
+  const app = await renderApp("/org/" + ORG_ID + "/support?settings=1", { api });
+  await showIn(app.services, "en");
+  const desk = screen();
+  await button("Access");
+  const field = await desk.findByRole("searchbox", { name: "Inboxes" });
+  expect(desk.queryByText("Sample team 104")).toBeNull();
+  await button("Load more");
+  expect(desk.getByText("Sample team 104")).toBeTruthy();
+  await edit(field, "unknown team");
+  expect(desk.getByText("No matching options")).toBeTruthy();
+  await edit(field, "TEAM 104");
+  expect(desk.getByText("Sample team 104")).toBeTruthy();
+  expect(desk.queryByText("Sample team 103")).toBeNull();
   expect(fake.calls.some((c) => c.connection === "apply")).toBe(false);
 });
 
@@ -208,20 +258,104 @@ test("a manual panel reads only on expansion and formats approved values with a 
   expect(fake.calls.some((v) => v.path === "panels/review")).toBe(false);
 });
 
-test("an automatic contact panel explains an ambiguous match without opening a student record", async () => {
+test("the profile only opens after refreshing an ambiguous conversation with one verified contact", async () => {
   const api = createFakeApi();
   const fake = sampleSupport(api);
   fake.contacts.push("88");
-  fake.panel(async () => {
-    throw Error("No contact should be queried");
-  });
+  fake.panel(async () => ({
+    entry: "receipt_summary",
+    input: {},
+    result: { content: "", data: { student: "Sal Lee" } },
+  }));
   const entry = fake.panels[0]?.tools[0];
   if (!entry) throw Error("Missing entry");
   entry.fields = ["external"];
   const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
   await showIn(app.services, "es");
-  expect(await screen().findByText("Esta ficha requiere un único contacto vinculado.")).toBeTruthy();
+  expect(await screen().findByText(/Este caso tiene varios contactos/)).toBeTruthy();
+  expect(screen().getByRole("button", { name: "Actualizar conversación" })).toBeTruthy();
   expect(fake.calls.some((c) => c.path === "panels/open")).toBe(false);
+  const row = fake.rows.find((v) => v.externalId === caseId);
+  if (!row) throw Error("No case");
+  fake.contacts.splice(1);
+  row.version++;
+  await button("Actualizar conversación");
+  expect(await screen().findByText("Sal Lee")).toBeTruthy();
+  expect(screen().queryByText(/Este caso tiene varios contactos/)).toBeNull();
+  expect(fake.calls.filter((c) => c.path === "panels/open")).toHaveLength(1);
+  expect(fake.calls.some((c) => c.path === "panels/review")).toBe(false);
+});
+
+test("a slow student profile leaves the editor usable, times out and discards a late response after retry", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const first = Promise.withResolvers<void>();
+  let count = 0;
+  fake.panel(async () => {
+    const late = ++count === 1;
+    if (late) await first.promise;
+    return {
+      entry: "receipt_summary",
+      input: {},
+      result: { content: "", data: { student: late ? "Old result" : "New result" } },
+    };
+  });
+  const callbacks = new Map<number, () => void>();
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = ((fn: () => void, ms?: number, ...args: unknown[]) => {
+    if (ms === 3500 || ms === 35000) callbacks.set(ms, fn);
+    return real(fn, ms, ...args);
+  }) as typeof setTimeout;
+  try {
+    const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+    await showIn(app.services, "en");
+    await waitFor(() => expect(count).toBe(1));
+    await act(async () => callbacks.get(3500)?.());
+    expect(screen().getByText(/Still waiting for the service/)).toBeTruthy();
+    await edit(screen().getByRole("textbox", { name: "Reply" }), "Please wait a moment");
+    await act(async () => callbacks.get(35000)?.());
+    expect(screen().getByText(/service took too long/)).toBeTruthy();
+    await button("Try again");
+    expect(await screen().findByText("New result")).toBeTruthy();
+    await act(async () => first.resolve());
+    expect(screen().queryByText("Old result")).toBeNull();
+    expect(screen().getByDisplayValue("Please wait a moment")).toBeTruthy();
+    expect(count).toBe(2);
+  } finally {
+    globalThis.setTimeout = real;
+    first.resolve();
+  }
+});
+
+test("the student profile follows the UI language and stays usable during an independent request history failure", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.panelActivity.error = new ApiError(503, "temporary", "private diagnostic");
+  let reads = 0;
+  fake.panel(async () => {
+    if (++reads === 1) throw new ApiError(400, "invalid_request", "private diagnostic", { issue: "panelNoEmail" });
+    return { entry: "receipt_summary", input: {}, result: { content: "", data: { student: "Lee" } } };
+  });
+  const panel = fake.panels[0];
+  if (!panel) throw Error();
+  panel.name = "Ficha del estudiante";
+  panel.tools.push({ name: "resend", label: "Solicitar reenvío de certificado", mode: "review", fields: [] });
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const issue = await s.findByText(/The contact has no email address/);
+  expect(s.getByText("Student profile")).toBeTruthy();
+  expect(s.getByText("Could not load pending requests.")).toBeTruthy();
+  expect(s.queryByText(/private diagnostic/)).toBeNull();
+  const section = issue.closest("section");
+  if (!section) throw Error();
+  await button("Try again", within(section));
+  expect(await s.findByText("Lee")).toBeTruthy();
+  expect(s.getByRole("button", { name: "Request certificate resend" })).toBeTruthy();
+  await showIn(app.services, "es");
+  expect(await s.findByText("Ficha del estudiante")).toBeTruthy();
+  expect(reads).toBe(2);
+  expect(fake.calls.some((v) => v.path === "panels/review")).toBe(false);
 });
 
 test("a failed automatic read can retry without opening a review or resending case data on each keystroke", async () => {
@@ -375,6 +509,37 @@ test("the name of a service policy is separate from its status and a missing loc
   expect(policy.nextElementSibling?.textContent).toBe("Classroom");
   expect(view.getByText("Estado del SLA").nextElementSibling?.textContent).toBe("Activo");
   expect(view.queryByText("Plazo de respuesta")).toBeNull();
+});
+
+test("load more works during a background refresh and ignores a double click", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.paging.size = 1;
+  const ready = Promise.withResolvers<void>();
+  const request = api.supportDesk;
+  let queues = 0;
+  api.supportDesk = async (...args) => {
+    if (args[1][1] === "queue" && ++queues === 2) await ready.promise;
+    return request(...args);
+  };
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId, { api });
+  await showIn(app.services, "en");
+  const more = await screen().findByRole("button", { name: "Load more" });
+  try {
+    void app.services.queryClient.invalidateQueries({ predicate: (q) => q.queryKey[5] === "queue" });
+    await waitFor(() => expect(queues).toBe(2));
+    await act(async () => {
+      fireEvent.click(more);
+      fireEvent.click(more);
+    });
+    expect(await screen().findByRole("button", { name: /Reset my progress/ })).toBeTruthy();
+    expect(queues).toBe(3);
+    expect(screen().queryByRole("button", { name: "Load more" })).toBeNull();
+    expect(fake.calls.some((c) => c.path === "detail")).toBe(false);
+  } finally {
+    await act(async () => ready.resolve());
+  }
+  expect(screen().getByRole("button", { name: /Reset my progress/ })).toBeTruthy();
 });
 
 test("a slow queue and timeline have separate loading states and recent cases reuse the exact version", async () => {
@@ -604,6 +769,21 @@ test("drag uses the visible split and keeps a second resize while the first save
   expect(fake.calls.filter((call) => call.path === "detail")).toHaveLength(1);
 });
 
+test("Spanish filters describe which options are included before a choice is made", async () => {
+  await start("", "es");
+  await button("Filtros");
+  const dialog = within(await screen().findByRole("dialog", { name: "Filtros" }));
+  for (const [name, expected] of [
+    ["Bandejas de equipo", "Todas"],
+    ["Compañeros", "Todos"],
+    ["Canal", "Todos los canales"],
+    ["Buscar en", "Todo"],
+    ["Estado del SLA", "Todos los estados"],
+    ["Filtrar por atributo", "Sin filtro"],
+  ] as const)
+    expect(dialog.getByRole("combobox", { name }).textContent).toContain(expected);
+});
+
 test("filters apply several attributes together and stop an inverted local date range", async () => {
   const { fake } = await start();
   const requests = () => fake.calls.filter((call) => call.path === "queue");
@@ -635,6 +815,23 @@ test("filters apply several attributes together and stop an inverted local date 
     before: new Date("2026-12-11T23:59:59.999").toISOString(),
   });
 });
+test("paging in the queue preserves the previous results, stops at the last page and never fetches a case", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.paging.size = 1;
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId, { api });
+  await showIn(app.services, "en");
+  const list = screen();
+  const more = await list.findByRole("button", { name: "Load more" });
+  expect(list.queryByRole("button", { name: /Reset my progress/ })).toBeNull();
+  await click(more);
+  expect(await list.findByRole("button", { name: /Reset my progress/ })).toBeTruthy();
+  expect(list.getByRole("button", { name: /Missing course receipt/ })).toBeTruthy();
+  expect(list.queryByRole("button", { name: "Load more" })).toBeNull();
+  expect(fake.calls.filter((c) => c.path === "queue")).toHaveLength(2);
+  expect(fake.calls.some((c) => c.path === "detail")).toBe(false);
+});
+
 test("search and the table use the same queue and returning from a row restores the table", async () => {
   const { fake } = await start();
   const s = screen();
@@ -829,6 +1026,60 @@ const incoming = {
   attachments: [],
   translations: {},
 };
+
+test("activity shows the field and tag delta, fetching a missing ticket status only for matching, visible events", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const p = { ...incoming, role: "admin", author: "Mira", body: "" };
+  const type = "ticket_state_updated_by_admin";
+  const long = "Waiting for the student's enrollment to be verified by the academic department.";
+  fake.parts.push(
+    {
+      ...p,
+      id: "a",
+      type: "conversation_attribute_updated_by_admin",
+      change: { kind: "field", field: "Next step", before: "Check ID", after: long },
+    },
+    {
+      ...p,
+      id: "b",
+      type: "conversation_tags_updated",
+      change: { kind: "tags", added: ["Blue", "Gold"], removed: ["Red"] },
+    },
+    { ...p, id: "c", type },
+    { ...p, id: "d", type },
+  );
+  fake.related.push({
+    externalId: "ticket:" + caseId,
+    linked: true,
+    kind: "ticket",
+    state: "submitted",
+    title: "Enrollment",
+    version: 3,
+  });
+  fake.changes.push(
+    { id: "c", at: p.at, type, change: { kind: "ticketStatus", before: "submitted", after: "resolved" } },
+    { id: "d", at: p.at - 1, type, change: { kind: "ticketStatus", before: "unknown", after: "incorrect" } },
+  );
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const room = within(await screen().findByRole("region", { name: "Conversation" }));
+  const events = await room.findByText(/Activity in Intercom · 4/);
+  const requests = () => fake.calls.filter((c) => c.path === "activity");
+  expect(requests()).toHaveLength(0);
+  await click(events);
+  expect(await room.findByText("Submitted → Resolved")).toBeTruthy();
+  expect(requests()).toHaveLength(1);
+  expect(room.queryByText(/incorrect/)).toBeNull();
+  expect(room.getByText(/Added · Blue \+1 · Removed · Red/)).toBeTruthy();
+  expect(room.queryByText(long)).toBeNull();
+  await click(room.getByText("Next step"));
+  expect(await room.findByText(long)).toBeTruthy();
+  expect(room.getByText("Before")).toBeTruthy();
+  expect(room.getByText("After")).toBeTruthy();
+  await click(room.getByText("Ticket status updated"));
+  expect(await room.findByText("Intercom did not include the values in this event.")).toBeTruthy();
+});
 
 test("automated replies name the sender and stay visible between groups of Intercom activity", async () => {
   const api = createFakeApi();
@@ -1103,7 +1354,7 @@ test("old width saves inherit the updated details order but keep hidden fields a
       columns: old.columns,
       hidden: old.hidden,
       sectionsEdited: true,
-      sections: ["links", "related", "details", "history", "panels", "contact"],
+      sections: ["panels", "links", "related", "details", "history", "contact"],
     },
   });
 });
@@ -1150,6 +1401,66 @@ test("a scoped operator gets neither supervisor reports nor a send review for an
   expect(s.queryByText("Replace the remaining template fields")).toBeNull();
   expect(s.getByRole("button", { name: "Review · Reply" }).hasAttribute("disabled")).toBe(false);
   expect(f.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
+});
+
+test("dashboard separates live load from period targets, can sort people and keeps the provider breakdown optional", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.enableReports();
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId, { api });
+  await showIn(app.services, "en");
+  expect(fake.dayRequests).toEqual([]);
+  await button("Dashboard");
+  const dash = within(await screen().findByRole("dialog", { name: "Dashboard" }));
+  const now = within(await dash.findByRole("region", { name: "Inbox now" }));
+  for (const n of ["63", "36", "7", "26"]) expect(await now.findByText(n)).toBeTruthy();
+  expect(await dash.findByText("14.3 min")).toBeTruthy();
+  expect(dash.getByText("29 / 38")).toBeTruthy();
+  expect(dash.getByText("76%")).toBeTruthy();
+  expect(dash.getAllByRole("meter")).toHaveLength(3);
+  const team = within(dash.getByRole("table", { name: "Teammates" }));
+  expect(team.getAllByRole("row")[1]?.textContent).toContain("Ana QA");
+  await button("Replies", team);
+  expect(team.getAllByRole("row")[1]?.textContent).toContain("Mary QA");
+  expect(team.getByTitle("Not available").textContent).toBe("—");
+  expect(dash.queryByRole("table", { name: "Breakdown by Intercom inbox" })).toBeNull();
+  await click(dash.getByText(/Breakdown by Intercom inbox/));
+  expect(await dash.findByText("827")).toBeTruthy();
+  await click(dash.getByRole("radio", { name: "7 days" }));
+  expect(fake.dayRequests).toEqual([30, 7]);
+  expect(fake.calls.filter((c) => c.path === "workload")).toHaveLength(1);
+  await click(dash.getByRole("radio", { name: "30 days" }));
+  expect(fake.dayRequests).toEqual([30, 7]);
+});
+
+test("a period without measurable responses is never shown as zero compliance or an attributed failure", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  fake.enableReports();
+  fake.report.rows = [];
+  fake.report.totals = {
+    cases: 8,
+    replies: 0,
+    timely: 0,
+    first: null,
+    resolution: null,
+    resolved: 0,
+    onTarget: 0,
+    overdue: 0,
+    rating: null,
+    positive: 0,
+    stars: 0,
+  };
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId, { api });
+  await showIn(app.services, "en");
+  await button("Dashboard");
+  const dash = within(await screen().findByRole("dialog", { name: "Dashboard" }));
+  expect(await dash.findByText(/No actions were confirmed here/)).toBeTruthy();
+  expect(dash.queryByText("0%")).toBeNull();
+  expect(dash.queryAllByRole("meter")).toHaveLength(0);
+  expect(dash.getAllByText("No measurements").length).toBeGreaterThan(2);
+  await click(dash.getByRole("radio", { name: "90 days" }));
+  expect(fake.dayRequests).toEqual([30, 90]);
 });
 
 test("shared sender operators can set their availability and read only their own activity", async () => {

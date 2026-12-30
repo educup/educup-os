@@ -1,6 +1,5 @@
 import type { OpenCase, Queue } from "@agenteschat/client/lib/support-desk";
 import {
-  activity,
   daysOfWeek,
   defaults,
   flip,
@@ -8,14 +7,11 @@ import {
   modes,
   office,
   ownerName,
-  periods,
   shiftModes,
   statusName,
   targets,
-  totals,
   useAssignment,
   useAvailability,
-  useReports,
   useRoster,
   useSchedule,
   validSchedule,
@@ -23,7 +19,7 @@ import {
 import type { Availability, Schedule, Service } from "@agenteschat/client/lib/support-types";
 import { useState } from "react";
 import { Button, GroupedList, GroupedRow } from "@/ui";
-import { Body, Check, Facts, Field, Heading, join, Named, Notice, Pick, Stack, useAction, useLabels } from "./common";
+import { Check, Facts, Field, join, Named, Notice, Pick, Stack, useAction, useLabels } from "./common";
 
 function Hours({ value: s, change }: { value: Schedule; change: (s: Schedule) => void }) {
   const { l, language } = useLabels();
@@ -103,6 +99,8 @@ function Profile({
         </>
       )}
       <Button
+        wide
+        wrap
         variant="primary"
         label={l("save")}
         loading={busy}
@@ -118,29 +116,28 @@ function Profile({
     </Stack>
   );
 }
-export function ServiceMenu({ q }: { q: Queue }) {
+export function ServiceMenu({ q, close }: { q: Queue; close: () => void }) {
   const { l, message } = useLabels();
   const { people, roster, me, update } = useRoster(q);
   const [edit, show] = useState(false);
-  const [stats, report] = useState(false);
   return (
     <Stack>
       <GroupedList>
-        <GroupedRow
-          label={l("myAvailability")}
-          sub={me && join(statusName(l, me), me.load != null && me.load + " / " + q.account.service?.capacity)}
-          chevron
-          disabled={people.isPending}
-          onPress={() => {
-            if (!roster) void people.refetch();
-            show(!edit);
-          }}
-        />
-        <GroupedRow label={l("dashboard")} chevron onPress={() => report(!stats)} />
+        {q.account.service && (
+          <GroupedRow
+            label={l("myAvailability")}
+            sub={me && join(statusName(l, me), me.load != null && me.load + " / " + q.account.service?.capacity)}
+            chevron
+            disabled={people.isPending}
+            onPress={() => {
+              if (!roster) void people.refetch();
+              show(!edit);
+            }}
+          />
+        )}
       </GroupedList>
       {people.isError && <Notice>{message(people.error)}</Notice>}
-      {edit && roster && <Profile initial={roster.profile} save={update} close={() => show(false)} />}
-      {stats && <Activity q={q} />}
+      {edit && roster && <Profile initial={roster.profile} save={update} close={close} />}
     </Stack>
   );
 }
@@ -175,6 +172,8 @@ export function Ownership({ item, open }: { item: OpenCase; open: (id: string) =
         <>
           <Notice>{l("localOnly")}</Notice>
           <Button
+            wide
+            wrap
             variant="primary"
             label={l("assign")}
             loading={busy}
@@ -183,44 +182,13 @@ export function Ownership({ item, open }: { item: OpenCase; open: (id: string) =
         </>
       )}
       <Notice>{error}</Notice>
-      {d.slaDueAt && (
+      {(d.slaDueAt || d.resolutionDueAt) && (
         <Facts
           values={{
-            [d.phase === "first" ? "firstDue" : "nextDue"]: time(d.slaDueAt),
-            resolutionDue: time(d.resolutionDueAt),
+            [d.phase === "first" ? "firstDue" : "nextDue"]: d.slaDueAt && time(d.slaDueAt),
+            resolutionDue: d.resolutionDueAt && time(d.resolutionDueAt),
           }}
         />
-      )}
-    </Stack>
-  );
-}
-function Activity({ q }: { q: Queue }) {
-  const { days, set, query, report, agents } = useReports(q);
-  const { l, message, time } = useLabels();
-  return (
-    <Stack>
-      <Pick title={l("calendarDays")} value={days} change={set} values={periods} />
-      {query.isError && <Notice>{message(query.error)}</Notice>}
-      {query.isPending && <Body>{l("loading")}</Body>}
-      {report && (
-        <>
-          <Notice>{join(l("since"), time(report.since))}</Notice>
-          {report.totals && (
-            <>
-              <Heading word="teamActivity" />
-              <Facts values={totals(report.totals)} />
-              <Notice>{l("activityScope")}</Notice>
-            </>
-          )}
-          <Heading word={report.totals ? "members" : "myActivity"} />
-          <Notice>{l("confirmedWork")}</Notice>
-          {agents.map((p) => (
-            <Stack key={p.id}>
-              <Body>{ownerName(l, p)}</Body>
-              <Facts values={activity(p)} />
-            </Stack>
-          ))}
-        </>
       )}
     </Stack>
   );

@@ -1,8 +1,14 @@
 import { newClientId, useTeam } from "@agenteschat/client";
 import { usePanelAdvice } from "@agenteschat/client/lib/support-assistance";
 import type { OpenCase } from "@agenteschat/client/lib/support-desk";
-import { type Decisions, useDecisions, useFrame } from "@agenteschat/client/lib/support-panels";
-import { panelFields } from "@agenteschat/client/lib/support-presentation";
+import {
+  type Decisions,
+  panelFailure,
+  refreshCaseFor,
+  useDecisions,
+  useFrame,
+} from "@agenteschat/client/lib/support-panels";
+import { panelFields, panelTitle } from "@agenteschat/client/lib/support-presentation";
 import type { Frame, Placement } from "@agenteschat/client/lib/support-types";
 import { Button, Disclosure } from "@agenteschat/ui";
 import { lazy, Suspense, useId, useMemo } from "react";
@@ -12,35 +18,47 @@ import { useTheme } from "@/lib/theme";
 import { Alert, Bar, Check, Line, Modal, Stack, useAction, useLabels, Values } from "./common";
 
 const App = lazy(() => import("../SupportPanel").then((m) => ({ default: m.SupportPanel })));
-export function Panels({ item }: { item: OpenCase }) {
-  const { l, message, show } = useLabels();
+type PanelProps = { item: OpenCase; refreshCase: () => Promise<boolean> };
+export function Panels({ item, refreshCase }: PanelProps) {
+  const { l, show } = useLabels();
   const { error, busy, run } = useAction();
-  const decisions = useDecisions(item);
+  const decisions = useDecisions(item, refreshCase);
   const { current, state, placements, pending } = decisions;
   const people = useTeam(item.queue.orgId).data?.people;
   const who = (id: string) => people?.find((p) => p.id === id)?.name ?? id;
-  const refresh = () => void Promise.all([placements.refetch(), pending.refetch()]);
+  const problem = panelFailure(placements.error ?? pending.error);
   if (placements.isPending)
     return (
       <div role="status" aria-label={l("panels")}>
         <LoadingLine width="65%" />
       </div>
     );
-  if (placements.isError || pending.isError)
+  const denied = pending.isError && refreshCaseFor(panelFailure(pending.error));
+  if (placements.isError || denied)
     return (
-      <Stack>
-        <Alert value={message(placements.error ?? pending.error)} />
-        <Button size="sm" onClick={refresh}>
-          {l("retry")}
+      <section className="sd-block sd-panel-content">
+        <strong>{l("panels")}</strong>
+        <Alert value={error || l(problem)} />
+        <Button size="sm" loading={busy} onClick={() => void run(() => decisions.reload(problem))}>
+          {l(refreshCaseFor(problem) ? "refreshCase" : "retry")}
         </Button>
-      </Stack>
+      </section>
     );
   return (
     <>
       {placements.data.map((p) => (
         <Panel item={item} key={p.id + ":" + p.revision} placement={p} decisions={decisions} />
       ))}
-      {!!pending.data?.length && (
+      {!placements.data.length && <small className="sd-block">{l("panelMissing")}</small>}
+      {pending.isError && (
+        <Bar>
+          <small role="alert">{l("panelPendingFailed")}</small>
+          <Button size="sm" variant="link" onClick={() => void pending.refetch()}>
+            {l("retry")}
+          </Button>
+        </Bar>
+      )}
+      {!pending.isError && !!pending.data?.length && (
         <Bar>
           <strong>
             {l("pending")} · {pending.data.length}
@@ -56,11 +74,12 @@ export function Panels({ item }: { item: OpenCase }) {
           />
         </Bar>
       )}
-      {pending.data?.map((r) => (
-        <Button key={r.id} disabled={busy} onClick={() => void run(() => decisions.open(r))}>
-          {r.name} · {r.label ?? r.tool} · {who(r.userId)} · {show(r.state)}
-        </Button>
-      ))}
+      {!pending.isError &&
+        pending.data?.map((r) => (
+          <Button key={r.id} disabled={busy} onClick={() => void run(() => decisions.open(r))}>
+            {panelTitle(l, r.name)} · {panelTitle(l, r.label ?? show(r.tool))} · {who(r.userId)} · {show(r.state)}
+          </Button>
+        ))}
       {current && (
         <Modal
           title={l("reviewChanges")}
@@ -81,7 +100,7 @@ export function Panels({ item }: { item: OpenCase }) {
           }
         >
           <strong>
-            {current.name} · {current.value.label || show(current.value.tool)}
+            {panelTitle(l, current.name)} · {panelTitle(l, current.value.label || show(current.value.tool))}
           </strong>
           <span>
             {l("destination")} · {current.value.destination}
@@ -124,7 +143,7 @@ function PanelData({ result }: { result: Frame["result"] }) {
   );
 }
 
-function Panel({ placement: p, item, decisions }: { placement: Placement; item: OpenCase; decisions: Decisions }) {
+function Panel({ placement: p, item, decisions }: { item: OpenCase; placement: Placement; decisions: Decisions }) {
   const { l, locale, show } = useLabels();
   const view = useFrame(item, p);
   const { frame } = view;
@@ -140,7 +159,8 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
   );
   const session = useMemo(() => (frame ? newClientId() : ""), [frame]);
   const contentId = useId();
-  const loading = view.open && !view.unlinked && !view.error && !frame;
+  const title = panelTitle(l, p.name);
+  const loading = view.open && !view.issue && !frame;
   const actions = p.tools.filter((t) => t.mode === "review");
   const review = (name: string, proposal?: string) => void run(() => decisions.review(p, name, proposal));
   const reset = () => {
@@ -152,13 +172,13 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
     view.renew();
     void decisions.pending.refetch();
   };
-  const refreshTitle = l("refresh") + " · " + p.name;
+  const refreshTitle = l("refresh") + " · " + title;
   return (
     <section className="sd-block">
       <div className="sd-panel-header">
         <Disclosure
           className="sd-panel-heading"
-          summary={<strong>{p.name}</strong>}
+          summary={<strong>{title}</strong>}
           open={view.open}
           controls={contentId}
           onOpenChange={() => {
@@ -166,7 +186,7 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
             view.toggle();
           }}
         />
-        {view.open && !view.unlinked && (
+        {view.open && !view.issue && (
           <Button
             variant="ghost"
             icon="refresh"
@@ -181,17 +201,30 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
       </div>
       <div id={contentId} hidden={!view.open} aria-busy={loading}>
         {view.open &&
-          (view.unlinked ? (
-            <small>{l("panelContact")}</small>
-          ) : view.error ? (
-            <Bar>
-              <span role="alert" className="sd-warning">
-                {l("panelLoadFailed")}
-              </span>
-              <Button variant="link" onClick={refresh}>
-                {l("retry")}
-              </Button>
-            </Bar>
+          (view.issue ? (
+            <div className="sd-panel-content sd-panel-issue">
+              <span role="status">{l(view.issue)}</span>
+              <Bar>
+                <Button
+                  size="sm"
+                  icon="refresh"
+                  disabled={busy || item.history.isFetching}
+                  loading={busy}
+                  onClick={() => {
+                    const issue = view.issue;
+                    if (!issue || !refreshCaseFor(issue)) return refresh();
+                    void run(async () => {
+                      if (await decisions.reload(issue)) {
+                        reset();
+                        view.renew();
+                      }
+                    });
+                  }}
+                >
+                  {l(refreshCaseFor(view.issue) ? "refreshCase" : "retry")}
+                </Button>
+              </Bar>
+            </div>
           ) : frame && initial ? (
             <div className="sd-panel-content">
               {html && (
@@ -199,7 +232,7 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
                   <Suspense fallback={<PanelData result={frame.result} />}>
                     <App
                       sessionId={session}
-                      title={p.name}
+                      title={title}
                       html={html}
                       display={{ theme: resolved === "dark" ? "dark" : "light", locale }}
                       read={view.readTool}
@@ -218,7 +251,7 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
               )}
               {!!actions.length && <small className="sd-panel-review">{l("approvalRequired")}</small>}
               {actions.map((t) => {
-                const name = t.label || show(t.name);
+                const name = panelTitle(l, t.label || show(t.name));
                 return (
                   <Stack key={t.name}>
                     <Bar>
@@ -295,7 +328,8 @@ function Panel({ placement: p, item, decisions }: { placement: Placement; item: 
               })}
             </div>
           ) : (
-            <div role="status" className="sd-panel-content" aria-label={l("loading") + " · " + p.name}>
+            <div role="status" className="sd-panel-content" aria-label={l("loading") + " · " + title}>
+              <small>{l(view.slow ? "panelSlow" : "loading")}</small>
               <LoadingLine width="55%" />
               <LoadingLine width="90%" />
               <LoadingLine width="70%" />

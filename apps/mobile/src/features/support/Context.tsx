@@ -1,8 +1,14 @@
 import { type Destination, destinations, escalation, refs } from "@agenteschat/client/lib/support-actions";
 import { usePanelAdvice } from "@agenteschat/client/lib/support-assistance";
 import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk";
-import { type Decisions, useDecisions, useFrame } from "@agenteschat/client/lib/support-panels";
-import { panelFields, relatedGroups, relatedInfo } from "@agenteschat/client/lib/support-presentation";
+import {
+  type Decisions,
+  panelFailure,
+  refreshCaseFor,
+  useDecisions,
+  useFrame,
+} from "@agenteschat/client/lib/support-panels";
+import { panelFields, panelTitle, relatedGroups, relatedInfo } from "@agenteschat/client/lib/support-presentation";
 import type {
   Contact,
   Details,
@@ -34,7 +40,7 @@ import {
 import { HistoryTools } from "./HistoryTools";
 import { Ownership } from "./Service";
 
-export function Context({ item, open }: { item: OpenCase; open: (id: string) => void }) {
+export function Context({ item, open, refreshCase }: PanelProps & { open: (id: string) => void }) {
   const { l, time } = useLabels();
   const data = item.details;
   if (!data) return null;
@@ -43,29 +49,24 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
   return (
     <Stack>
       {account.service && data.kind === "conversation" && <Ownership item={item} open={open} />}
-      <HistoryTools item={item} />
-      <External url={data.url} />
-      <Body>
-        {join(
-          account.admins.find((a) => a.id === data.admin)?.name ?? l("unassigned"),
-          account.teams.find((t) => "team:" + t.id === data.team)?.name,
-          data.slaName && l("slaPolicy") + " · " + data.slaName,
-          data.sla && l("slaState") + " · " + slaStatus(l, data.sla),
-          data.slaDueAt && l("sla") + " · " + time(data.slaDueAt),
-        )}
-      </Body>
-      <Facts
+      {grants.includes("panels") && account.panels.length > 0 ? <Panels item={item} refreshCase={refreshCase} /> : null}
+      <Heading word="conversationAttributes" />
+      <Properties
         values={{
-          channel: data.channel,
+          assignee: account.admins.find((a) => a.id === data.admin)?.name ?? l("unassigned"),
+          teamInbox: account.teams.find((t) => "team:" + t.id === data.team)?.name,
+          slaPolicy: data.slaName,
+          slaState: data.sla && slaStatus(l, data.sla),
+          sla: data.slaDueAt && time(data.slaDueAt),
+          channel: data.channel === "chat" ? l("messenger") : data.channel,
           emailHeaders: data.recipients?.map((h) => h.type.toUpperCase() + " " + h.email).join(", ") || undefined,
           originChannel: data.originChannel !== data.channel ? data.originChannel : undefined,
           rating: data.rating,
+          tagThread: data.tags.map((t) => t.name).join(" · "),
         }}
       />
-      <Body>{data.tags.map((t) => t.name).join(", ")}</Body>
-      <Facts values={data.attributes} />
+      <Properties values={data.attributes} />
       {grants.includes("contacts") ? data.contacts.map((id) => <Customer key={id} item={item} id={id} />) : null}
-      {grants.includes("panels") && account.panels.length > 0 ? <Panels item={item} /> : null}
       {relatedGroups(data.related)
         .filter((group) => group.cases.length)
         .map((group) => (
@@ -75,6 +76,8 @@ export function Context({ item, open }: { item: OpenCase; open: (id: string) => 
           </Fragment>
         ))}
       <References item={item} canShare={hasRight(account.policy, "escalateCase") && grants.includes("share")} />
+      <HistoryTools item={item} />
+      <External url={data.url} />
       <History item={item} />
     </Stack>
   );
@@ -83,24 +86,51 @@ function RelatedList({ cases, open }: { cases: Details["related"]; open: (id: st
   const { l, shortTime } = useLabels();
   const [count, show] = useState(4);
   return (
+    <>
+      <GroupedList>
+        {cases.slice(0, count).map((r) => {
+          const info = relatedInfo(l, r);
+          return (
+            <GroupedRow
+              key={r.externalId}
+              label={info.title}
+              labelLines={0}
+              sub={join(info.subtitle, r.updatedAt && shortTime(r.updatedAt))}
+              subLines={0}
+              chevron
+              onPress={() => open(r.externalId)}
+            />
+          );
+        })}
+      </GroupedList>
+      {cases.length > count ? (
+        <Button
+          centered
+          wrap
+          variant="secondary"
+          label={join(l("showMoreCases"), cases.length - count)}
+          onPress={() => show(count + 8)}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function Properties({ values }: { values: Record<string, unknown> }) {
+  const { l, label } = useLabels();
+  const fields = Object.entries(values).filter(([, v]) => v != null && v !== "" && typeof v !== "object");
+  if (!fields.length) return null;
+  return (
     <GroupedList>
-      {cases.slice(0, count).map((r) => {
-        const info = relatedInfo(l, r);
-        return (
-          <GroupedRow
-            key={r.externalId}
-            label={info.title}
-            labelLines={0}
-            sub={join(info.subtitle, r.updatedAt && shortTime(r.updatedAt))}
-            subLines={0}
-            chevron
-            onPress={() => open(r.externalId)}
-          />
-        );
-      })}
-      {cases.length > count && (
-        <GroupedRow label={join(l("showMoreCases"), cases.length - count)} onPress={() => show(count + 8)} />
-      )}
+      {fields.map(([key, v]) => (
+        <GroupedRow
+          key={key}
+          label={label(key)}
+          labelLines={0}
+          sub={typeof v === "boolean" ? l(v ? "yes" : "no") : String(v)}
+          subLines={0}
+        />
+      ))}
     </GroupedList>
   );
 }
@@ -109,20 +139,37 @@ function Customer({ item, id }: { item: OpenCase; id: string }) {
   const { data, error } = useCaseRead<Contact>(item, "contact", { contact: id });
   if (error) return <Notice>{message(error)}</Notice>;
   if (!data) return <SkeletonList />;
+  const person = data.card.state === "ready" ? data.card.value : null;
+  const notes = data.notes?.state === "ready" ? data.notes.value : [];
   return (
     <Stack>
       <Heading word="contact" />
-      {data.card.state === "ready" ? <Facts values={data.card.value} /> : <Notice>{label(data.card.state)}</Notice>}
-      {data.card.state === "ready" && (
-        <Facts values={{ tagContact: data.card.value.tags?.map((t) => t.name).join(" · ") }} />
+      {person ? (
+        <>
+          <Properties
+            values={{
+              name: person.name,
+              email: person.email,
+              phone: person.phone,
+              externalId: person.external,
+              intercomContact: person.externalId,
+              tagContact: person.tags.map((t) => t.name).join(" · "),
+              companies:
+                data.companies?.state === "ready" ? data.companies.value.map((v) => v.name).join(" · ") : undefined,
+              segments:
+                data.segments?.state === "ready" ? data.segments.value.map((v) => v.name).join(" · ") : undefined,
+            }}
+          />
+          {person.location && <Properties values={person.location} />}
+          {person.attributes && <Properties values={person.attributes} />}
+        </>
+      ) : (
+        <Notice>{label(data.card.state)}</Notice>
       )}
-      {data.companies?.state === "ready" && (
-        <Facts values={{ companies: data.companies.value.map((v) => v.name).join(" · ") }} />
-      )}
-      {data.segments?.state === "ready" ? <Body>{data.segments.value.map((v) => v.name).join(", ")}</Body> : null}
-      {data.notes?.state === "ready"
-        ? data.notes.value.map((v) => <Body key={v.id}>{join(time(v.at), v.body)}</Body>)
-        : null}
+      {notes.length ? <Heading word="contactNotes" /> : null}
+      {notes.map((v) => (
+        <Body key={v.id}>{join(time(v.at), v.body)}</Body>
+      ))}
     </Stack>
   );
 }
@@ -146,7 +193,7 @@ function History({ item }: { item: OpenCase }) {
         <Fragment key={r.id}>
           <Body>{join(label(r.action), label(r.state), r.senderId, time(r.updatedAt), r.providerId || r.reason)}</Body>
           {r.state === "uncertain" && r.actor === item.queue.userId ? (
-            <Button label={l("verify")} variant="secondary" onPress={() => choose(r)} />
+            <Button wrap label={l("verify")} variant="secondary" onPress={() => choose(r)} />
           ) : null}
         </Fragment>
       ))}
@@ -154,9 +201,9 @@ function History({ item }: { item: OpenCase }) {
         <>
           <External url={item.details?.url ?? ""} />
           <Body>{join(selected.id, label(selected.action), time(selected.updatedAt))}</Body>
-          <Button variant="secondary" label={l("observed")} disabled={busy} onPress={() => reconcile(true)} />
-          <Button variant="secondary" label={l("absent")} disabled={busy} onPress={() => reconcile(false)} />
-          <Button label={l("cancel")} variant="text" onPress={() => choose(undefined)} />
+          <Button wrap variant="secondary" label={l("observed")} disabled={busy} onPress={() => reconcile(true)} />
+          <Button wrap variant="secondary" label={l("absent")} disabled={busy} onPress={() => reconcile(false)} />
+          <Button wrap label={l("cancel")} variant="text" onPress={() => choose(undefined)} />
         </>
       ) : null}
       <Notice>{error}</Notice>
@@ -274,20 +321,24 @@ function References({ item, canShare }: { item: OpenCase; canShare: boolean }) {
     </Stack>
   );
 }
-function Panels({ item }: { item: OpenCase }) {
-  const { l, label, message, time } = useLabels();
-  const control = useDecisions(item);
+type PanelProps = { item: OpenCase; refreshCase: () => Promise<boolean> };
+function Panels({ item, refreshCase }: PanelProps) {
+  const { l, label, time } = useLabels();
+  const control = useDecisions(item, refreshCase);
   const { placements, pending, current, state } = control;
   const { busy, error, run } = useAction();
   if (placements.isPending) return <SkeletonList />;
-  if (placements.isError || pending.isError)
+  const problem = panelFailure(placements.error ?? pending.error);
+  if (placements.isError || (pending.isError && refreshCaseFor(panelFailure(pending.error))))
     return (
       <Stack>
-        <Notice>{message(placements.error ?? pending.error)}</Notice>
+        <Heading word="panels" />
+        <Notice>{error || l(problem)}</Notice>
         <Button
-          label={l("retry")}
-          variant="text"
-          onPress={() => void Promise.all([placements.refetch(), pending.refetch()])}
+          label={l(refreshCaseFor(problem) ? "refreshCase" : "retry")}
+          loading={busy}
+          variant="secondary"
+          onPress={() => void run(() => control.reload(problem))}
         />
       </Stack>
     );
@@ -296,24 +347,39 @@ function Panels({ item }: { item: OpenCase }) {
       {placements.data.map((p) => (
         <Panel key={p.id + ":" + p.revision} item={item} placement={p} control={control} />
       ))}
-      {pending.data?.length ? <Heading word="pending" /> : null}
-      {pending.data?.map((r) => (
-        <Button
-          key={r.id}
-          disabled={busy}
-          variant="secondary"
-          label={join(r.name, r.label ?? r.tool, label(r.state), time(r.expiresAt))}
-          onPress={() => void run(() => control.open(r))}
-        />
-      ))}
+      {!placements.data.length ? <Notice>{l("panelMissing")}</Notice> : null}
+      {pending.isError ? (
+        <>
+          <Notice>{l("panelPendingFailed")}</Notice>
+          <Button wrap label={l("retry")} variant="text" onPress={() => void pending.refetch()} />
+        </>
+      ) : pending.data?.length ? (
+        <Heading word="pending" />
+      ) : null}
+      {!pending.isError &&
+        pending.data?.map((r) => (
+          <Button
+            wrap
+            key={r.id}
+            disabled={busy}
+            variant="secondary"
+            label={join(
+              panelTitle(l, r.name),
+              panelTitle(l, r.label ?? label(r.tool)),
+              label(r.state),
+              time(r.expiresAt),
+            )}
+            onPress={() => void run(() => control.open(r))}
+          />
+        ))}
       {current ? (
         <>
           <Heading word="reviewPanel" />
           <Body>
             {join(
-              current.name,
+              panelTitle(l, current.name),
               current.value.destination,
-              current.value.label || label(current.value.tool),
+              panelTitle(l, current.value.label || label(current.value.tool)),
               current.value.operatorId ?? item.queue.userId,
               current.value.assistantId && l("aiRecommended"),
               new Date(current.value.expiresAt).toLocaleString(),
@@ -330,7 +396,7 @@ function Panels({ item }: { item: OpenCase }) {
               onPress={() => void run(() => control.submit(step))}
             />
           ))}
-          <Button variant="text" label={l("dismiss")} onPress={control.pause} />
+          <Button wrap variant="text" label={l("dismiss")} onPress={control.pause} />
         </>
       ) : null}
       <Notice>{error || label(state)}</Notice>
@@ -356,10 +422,10 @@ function PanelData({ result }: { result: Frame["result"] }) {
 }
 function Panel({ item, placement: p, control }: { item: OpenCase; placement: Placement; control: Decisions }) {
   const { l, language, label } = useLabels();
-  const { open, toggle, frame, renew, error, unlinked } = useFrame(item, p);
+  const { open, toggle, frame, renew, issue, slow } = useFrame(item, p);
   const host = useAction();
   const advice = usePanelAdvice(item, p.id, language);
-  const loading = open && !frame && !error;
+  const loading = open && !frame && !issue;
   const actions = p.tools.filter((t) => t.mode === "review");
   const reset = () => {
     advice.reset();
@@ -375,11 +441,11 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
     <Stack>
       <GroupedList>
         <GroupedRow
-          label={p.name}
+          label={panelTitle(l, p.name)}
           labelLines={0}
           sub={l(open ? "collapse" : "expand")}
           action={
-            open && !unlinked ? { label: l("refresh"), onPress: refresh, disabled: loading || host.busy } : undefined
+            open && !issue ? { label: l("refresh"), onPress: refresh, disabled: loading || host.busy } : undefined
           }
           onPress={() => {
             reset();
@@ -389,16 +455,31 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
       </GroupedList>
       {open ? (
         <>
-          {unlinked ? (
-            <Notice>{l("panelContact")}</Notice>
-          ) : error ? (
-            <Notice>{l("panelLoadFailed")}</Notice>
+          {issue ? (
+            <>
+              <Notice>{l(issue)}</Notice>
+              <Button
+                variant="secondary"
+                label={l(refreshCaseFor(issue) ? "refreshCase" : "retry")}
+                disabled={host.busy || item.history.isFetching}
+                loading={host.busy}
+                onPress={() => {
+                  if (!refreshCaseFor(issue)) return refresh();
+                  void host.run(async () => {
+                    if (await control.reload(issue)) {
+                      reset();
+                      renew();
+                    }
+                  });
+                }}
+              />
+            </>
           ) : frame ? (
             <>
               <PanelData result={frame.result} />
               {actions.length ? <Notice>{l("approvalRequired")}</Notice> : null}
               {actions.map((t) => {
-                const name = t.label || label(t.name);
+                const name = panelTitle(l, t.label || label(t.name));
                 return (
                   <Fragment key={t.name}>
                     <Button
@@ -449,6 +530,8 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
                             />
                             {advice.failed ? <Notice>{l("aiFailed")}</Notice> : null}
                             <Button
+                              wide
+                              wrap
                               label={l(advice.failed ? "retry" : "aiAsk")}
                               variant="primary"
                               icon="sparkle"
@@ -469,7 +552,10 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
               })}
             </>
           ) : (
-            <SkeletonList />
+            <>
+              <Body>{l(slow ? "panelSlow" : "loading")}</Body>
+              <SkeletonList />
+            </>
           )}
           <Notice>{host.error}</Notice>
         </>

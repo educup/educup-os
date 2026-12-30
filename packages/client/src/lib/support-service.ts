@@ -2,16 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { recentView } from "./support-cache";
 import type { OpenCase, Queue } from "./support-desk";
-import type {
-  Availability,
-  Operator,
-  Roster,
-  Schedule,
-  Service,
-  ServiceReport,
-  Summary,
-  Target,
-} from "./support-types";
+import type { Availability, Operator, Roster, Schedule, Service, Summary, Target } from "./support-types";
 import type { TextFor } from "./support-words";
 
 export const defaults: Service = { automatic: true, first: 15, next: 30, resolution: 1440, capacity: 10 };
@@ -171,49 +162,4 @@ export function useAssignment(item: OpenCase) {
     actual !== next &&
     (next ? options.eligible.some((v) => v.id === next) : options.transfer);
   return { ...options, actual, next, select, change, canSave, people };
-}
-export function useReports(q: Queue) {
-  const [days, set] = useState("30");
-  const query = useQuery({
-    ...recentView,
-    queryKey: [...q.identity, "reports", days],
-    enabled: q.enabled && !q.denied && !!q.account.service,
-    queryFn: ({ signal }) => q.api.get<ServiceReport>("reports", { days }, signal),
-  });
-  const { roster } = useRoster(q);
-  const report = query.isError ? undefined : query.data;
-  return {
-    days,
-    set,
-    query,
-    report,
-    agents:
-      roster?.people
-        .map((p) => ({ ...p, activity: report?.rows.find((r) => r.id === p.id) }))
-        .filter((p) => report?.totals || p.id === q.userId) ?? [],
-  };
-}
-export const periods = ["7", "30", "90"];
-const ratio = (x: number, y: number) => (y ? `${Math.round((100 * x) / y)}% (${x}/${y})` : "—");
-const duration = (v: number | null) => (v == null ? "—" : Math.round(v / 6000) / 10 + " min");
-export function totals(t: NonNullable<ServiceReport["totals"]>) {
-  return {
-    serviceCases: t.cases,
-    firstMedian: duration(t.first),
-    replyTargetMet: ratio(t.timely, t.replies),
-    resolutionMedian: duration(t.resolution),
-    resolutionTargetMet: ratio(t.onTarget, t.resolved),
-    overdue: t.overdue,
-    rating: t.rating == null ? "—" : t.rating.toFixed(1) + " / 5",
-    ratedPositive: ratio(t.positive, t.stars),
-  };
-}
-export function activity(p: ReturnType<typeof useReports>["agents"][number]) {
-  return {
-    activeWork: p.load,
-    serviceReplies: p.activity?.replies ?? 0,
-    notes: p.activity?.notes ?? 0,
-    serviceClosed: p.activity?.closed ?? 0,
-    outbound: p.activity?.outbound ?? 0,
-  };
 }

@@ -39,6 +39,7 @@ import {
   External,
   Line,
   Modal,
+  More,
   named,
   options,
   useAction,
@@ -185,11 +186,7 @@ export function Library({
           </Button>
         </div>
       ))}
-      {data.hasNextPage && (
-        <Button loading={data.isFetchingNextPage} onClick={() => void data.fetchNextPage()}>
-          {l("more")}
-        </Button>
-      )}
+      {data.hasNextPage && <More loading={data.isFetchingNextPage} load={() => data.fetchNextPage()} />}
     </Modal>
   );
 }
@@ -279,7 +276,7 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
         <small>{l("readOnly")}</small>
       )}
       {kind === "assign" && (
-        <>
+        <div className="sd-pair">
           <Choice
             label={l("assign")}
             value={a.type}
@@ -300,7 +297,7 @@ export function ActionDialog({ item, data, close, review, snooze, link, article,
                 : [{ value: "0", label: l("unassigned") }, ...named(account.admins)]),
             ]}
           />
-        </>
+        </div>
       )}
       {kind === "priority" && (
         <Choice

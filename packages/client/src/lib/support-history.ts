@@ -71,7 +71,7 @@ export function useArchive(queue: Queue) {
     parts: active && !page.isError ? (page.data?.pages.flatMap((p) => p.parts) ?? []) : [],
     loading: request.isFetching,
     error: request.error,
-    more: request.hasNextPage ? () => void request.fetchNextPage() : undefined,
+    more: request.hasNextPage ? () => request.fetchNextPage() : undefined,
   };
 }
 export function canReadSide(item: OpenCase) {
@@ -93,7 +93,7 @@ export function useSideThreads(item: OpenCase, show: boolean) {
     error: q.error,
     unavailable: q.data?.pages.some((p) => !p.available),
     threads: active && !q.isError ? (q.data?.pages.flatMap((p) => p.threads) ?? []) : [],
-    more: q.hasNextPage ? () => void q.fetchNextPage() : undefined,
+    more: q.hasNextPage ? () => q.fetchNextPage() : undefined,
   };
 }
 export const canExport = (item: OpenCase) =>

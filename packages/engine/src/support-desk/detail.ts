@@ -1,5 +1,7 @@
 import { and, desc, eq, inArray, isNull, ne, or, sql } from "@agenteschat/db";
+import type { RelatedChange } from "@agenteschat/ui/support-activity";
 import { z } from "zod";
+import { explainActivity } from "./activity";
 import { conversationFields, ticketType } from "./catalog";
 import { expandMacro, macroPage } from "./macros";
 import {
@@ -9,6 +11,7 @@ import {
   conversationPage,
   isInternalPart,
   itemPath,
+  type Part,
   type Subject,
   subject,
 } from "./normalize";
@@ -38,7 +41,7 @@ export async function workspaceApi(deps: SupportDeps, s: Actor, zone: string) {
   const credential = await readCredential(deps, s, "workspace");
   return intercom(deps, parse(region, zone), credential.token);
 }
-export async function activeSubject(deps: SupportDeps, s: Target, page = 1, signal?: AbortSignal) {
+export async function activeSubject(deps: SupportDeps, s: Target, page = 1, signal?: AbortSignal, activity = false) {
   const access = await authorizeCase(deps.db, s);
   const { item, installation: entry, settings, policy } = access;
   const { kind, id } = caseParts(s.externalId);
@@ -61,7 +64,19 @@ export async function activeSubject(deps: SupportDeps, s: Target, page = 1, sign
     kind === "ticket"
       ? { parts: result.ticket?.parts ?? [], next: null, count: result.ticket?.parts.length ?? 0 }
       : conversationPage(raw, page);
-  return { access, api, result, pageInfo, recipients: sourceRecipients(raw, access) };
+  const parts: Part[] = activity
+    ? explainActivity(pageInfo.parts, raw, kind === "ticket", entry.directory, policy.queueIds)
+    : pageInfo.parts;
+  return { access, api, result, pageInfo: { ...pageInfo, parts }, recipients: sourceRecipients(raw, access) };
+}
+
+/** An originating conversation can omit a ticket status, and the ticket can omit a
+ * tag delta. Independently authorize the other case and return only those events. */
+export async function readActivity(deps: SupportDeps, s: Target, signal?: AbortSignal): Promise<RelatedChange[]> {
+  const { pageInfo } = await activeSubject(deps, s, 1, signal, true);
+  return pageInfo.parts.flatMap(({ id, at, type, change }) =>
+    at && (change?.kind === "tags" || change?.kind === "ticketStatus") ? [{ id, at, type, change }] : [],
+  );
 }
 
 async function relatedCases(
@@ -118,10 +133,11 @@ export async function readDetail(deps: SupportDeps, s: Target, page: number, sig
     s,
     parse(z.number().int().min(1).max(100000), page),
     signal,
+    true,
   );
   const { settings, policy, installation: entry } = access;
   const current = page === 1 ? result.initial : null;
-  const history = current ? [current, ...pageInfo.parts] : pageInfo.parts;
+  const history: Part[] = current ? [current, ...pageInfo.parts] : pageInfo.parts;
   const zone = parse(region, entry.region);
   const base = origin(zone, true) + "/a/inbox/" + entry.appId + "/inbox/all/";
   const names =
