@@ -2,6 +2,17 @@ import { dateFormat } from "./format";
 
 // Loaded with Support on web, desktop and phones.
 const words = {
+  aiStyle: [
+    "Match the tone of an earlier reply",
+    "Usar el tono de una respuesta anterior",
+    "Usar o tom de uma resposta anterior",
+  ],
+  aiNoStyle: ["No example", "Sin ejemplo", "Sem exemplo"],
+  aiStyleHint: [
+    "This team reply is already in the conversation. AI will use it as a writing example. Check the facts before sending.",
+    "Esta respuesta del equipo ya está en la conversación. La IA la usará como ejemplo de redacción. Revisa los datos antes de enviar.",
+    "Esta resposta da equipe já está na conversa. A IA vai usá-la como exemplo de escrita. Confira os dados antes de enviar.",
+  ],
   copyAsEmail: ["Use text in a new email", "Usar texto en un correo nuevo", "Usar texto em um novo e-mail"],
   copiedEmail: [
     "Only this message’s text was copied. Choose a recipient, add a subject and remove private details before sending. Attachments and other messages stay here.",

@@ -132,6 +132,26 @@ function Write({ help: h }: { help: Assistance }) {
       {form.action === "draft" ? (
         <Check title={l("aiContext")} value={form.include} change={(include) => h.update({ include })} />
       ) : null}
+      {h.examples.length ? (
+        <>
+          <Pick
+            title={l("aiStyle")}
+            values={["-", ...h.examples.map((p) => "ex:" + p.id)]}
+            value={h.example ? "ex:" + h.example.id : "-"}
+            change={(v) => h.update({ example: v === "-" ? undefined : v.slice(3) })}
+            display={(v) => {
+              const p = h.examples.find((p) => "ex:" + p.id === v);
+              return p ? join(p.author, p.body.replace(/\s+/g, " ").slice(0, 72)) : l("aiNoStyle");
+            }}
+          />
+          {h.example ? (
+            <>
+              <Notice>{l("aiStyleHint")}</Notice>
+              <Body>{h.example.body}</Body>
+            </>
+          ) : null}
+        </>
+      ) : null}
       <Notice>{l(form.include ? "aiSource" : "aiOnlyText")}</Notice>
       <Button
         wide

@@ -169,6 +169,30 @@ function Write({ help: h }: { help: Assistance }) {
       {form.action === "draft" && (
         <Check title={l("aiContext")} checked={form.include} change={(include) => h.update({ include })} />
       )}
+      {!!h.examples.length && (
+        <>
+          <Choice
+            label={l("aiStyle")}
+            items={[
+              { value: "-", label: l("aiNoStyle") },
+              ...h.examples.map((p) => ({
+                value: "ex:" + p.id,
+                label: [p.author, p.body.replace(/\s+/g, " ").slice(0, 72)].filter(Boolean).join(" · "),
+              })),
+            ]}
+            value={h.example ? "ex:" + h.example.id : "-"}
+            change={(v) => h.update({ example: v === "-" ? undefined : v.slice(3) })}
+          />
+          {h.example && (
+            <div className="sd-ai-block">
+              <small>{l("aiStyleHint")}</small>
+              <Disclosure summary={l("preview")}>
+                <p className="sd-copy">{h.example.body}</p>
+              </Disclosure>
+            </div>
+          )}
+        </>
+      )}
       <small>{l(form.include ? "aiSource" : "aiOnlyText")}</small>
       <Button variant="primary" icon="sparkle" block wrap disabled={!canAsk(input)} onClick={() => void h.run(input)}>
         {l(translate ? "translate" : form.action === "draft" ? "aiDraft" : "improve")}

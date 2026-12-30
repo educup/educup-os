@@ -196,6 +196,7 @@ export type Question = {
   text: string;
   language: string;
   shareContext: boolean;
+  example?: string;
   rewrite?: "shorter" | "warmer" | "formal";
   panel?: { id: string; tool: string };
 };

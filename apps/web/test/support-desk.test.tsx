@@ -1790,6 +1790,35 @@ test("keyboard access moves focus into help and a private shortcut cannot review
   expect(fake.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
 });
 
+test("the operator can opt into a human tone example without copying the example into their guidance", async () => {
+  const api = createFakeApi();
+  const f = sampleSupport(api);
+  f.parts.push(
+    { ...incoming, id: "question", body: "How do I start?" },
+    { ...incoming, role: "admin", author: "Team", id: "approved", body: "We can work through it together." },
+    { ...incoming, role: "admin", type: "note", id: "internal", body: "Escalate privately" },
+    { ...incoming, role: "bot", ai: true, id: "automation", body: "Bot greeting" },
+  );
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  await s.findByRole("textbox", { name: "Reply" });
+  await button("Write with AI");
+  const panel = within(s.getByRole("region", { name: "AI help" }));
+  await button("Add instructions", panel);
+  await click(panel.getByRole("combobox", { name: "Match the tone of an earlier reply" }));
+  expect(s.queryByRole("option", { name: /Escalate privately|Bot greeting/ })).toBeNull();
+  await click(await s.findByRole("option", { name: /We can work/ }));
+  expect(panel.getByText(/already in the conversation/)).toBeTruthy();
+  await button("Suggest a reply", panel);
+  expect(f.calls.find((c) => c.path === "assistant")?.json).toMatchObject({
+    task: "draft",
+    shareContext: true,
+    example: "approved",
+    text: "",
+  });
+  expect(f.calls.some((c) => c.path === "execute")).toBe(false);
+});
 test("a draft started from the private summary uses the case and keeps the summary out of the reply", async () => {
   const { fake } = await start(target);
   const draft = (await screen().findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;

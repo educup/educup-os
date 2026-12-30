@@ -1,5 +1,26 @@
 /** Plain text is canonical. Only explicit, non-overlapping ranges can carry presentation.
  * Use UTF-16 offsets, as reported by textareas and native input selections. */
+export function teamExample(p: {
+  type: string;
+  role: string;
+  redacted: boolean;
+  body: string;
+  ai: boolean;
+  delivery?: string;
+  authorId: string | null;
+}) {
+  return (
+    p.role === "admin" &&
+    !!p.authorId &&
+    !p.ai &&
+    !p.redacted &&
+    ["comment", "reply", "message"].includes(p.type) &&
+    !!p.body.trim() &&
+    p.body.length <= 6000 &&
+    !["failed", "bounced"].includes(p.delivery ?? "")
+  );
+}
+
 export const styles = ["bold", "italic", "link"] as const;
 export type Range = { start: number; end: number };
 export type Mark = Range & { style: (typeof styles)[number] };
