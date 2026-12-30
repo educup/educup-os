@@ -356,6 +356,8 @@ const words = {
   keepEditing: ["Keep editing", "Seguir editando", "Continuar editando"],
   dismiss: ["Dismiss", "Descartar", "Dispensar"],
   review: ["Review", "Revisar", "Revisar"],
+  reviewReply: ["Review reply", "Revisar respuesta", "Revisar resposta"],
+  reviewNote: ["Review note", "Revisar nota interna", "Revisar nota interna"],
   verify: ["Check in Intercom", "Comprobar en Intercom", "Verificar no Intercom"],
   remove: ["Remove", "Quitar", "Remover"],
   none: ["None", "Ninguno", "Nenhum"],

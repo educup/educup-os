@@ -304,7 +304,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const scale = useFontScale();
   // Keep the entire editor reachable when the keyboard and the dock would cover the conversation.
   const inline = height / scale < 560;
-  const stacked = width / scale < 295;
+  const stacked = width / scale < 340;
   const audience = (kind: Composer["mode"]) =>
     join(
       kind !== "chat" && !account.canWrite && l("readOnly"),
@@ -628,7 +628,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
                 size="sm"
                 wide
                 wrap
-                label={mode === "chat" ? l("sendChat") : join(l("review"), l(mode))}
+                label={l(mode === "chat" ? "sendChat" : mode === "note" ? "reviewNote" : "reviewReply")}
                 disabled={!canSend}
                 loading={busy || c.busy || item.work.isPending}
                 variant="primary"

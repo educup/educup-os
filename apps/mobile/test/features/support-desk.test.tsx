@@ -180,17 +180,17 @@ test("with large type on a small phone, back leaves a picker or review before le
   expect(pressable(/^Internal note, Internal to Intercom/)).toBeTruthy();
   await swipeBack();
   expect(on().getByDisplayValue("This is still a draft.")).toBeTruthy();
-  await press("Review · Reply");
+  await press("Review reply");
   expect(pressable(/^Send to customer/)).toBeTruthy();
   await swipeBack();
   expect(pressable(/^Send to customer/)).toBeFalsy();
   expect(on().getByDisplayValue("This is still a draft.")).toBeTruthy();
   await press("Details");
   await swipeBack();
-  expect(pressable("Review · Reply")).toBeTruthy();
+  expect(pressable("Review reply")).toBeTruthy();
   await press("Details");
   await press("Back");
-  expect(pressable("Review · Reply")).toBeTruthy();
+  expect(pressable("Review reply")).toBeTruthy();
   expect(pressable("Back")).toBeTruthy();
   await swipeBack();
   expect(pressable(/^Filters · Open/)).toBeTruthy();
@@ -200,7 +200,7 @@ test("with large type on a small phone, back leaves a picker or review before le
 test("a phone reply is reviewed against the exact account before reaching the customer", async () => {
   const calls = await start();
   await type("Reply", "A copy is in your receipts.");
-  await press("Review · Reply");
+  await press("Review reply");
   expect(on().getByText("A copy is in your receipts.")).toBeTruthy();
   expect(on().getByText("Mira (ID 6)")).toBeTruthy();
   expect(calls.some((v) => v.path === "execute")).toBe(false);
@@ -225,7 +225,7 @@ test("the phone review identifies the selected customer and keeps the draft on c
   });
   await press(/Lea Santos/);
   await type("Reply", "Here is how to download a certificate.");
-  await press("Review · Reply");
+  await press("Review reply");
   expect(on().getByText("Recipients")).toBeTruthy();
   expect(on().getByText(/Customer · Lea Santos/)).toBeTruthy();
   expect(on().getByText(/455 · Download a certificate · School/)).toBeTruthy();
@@ -242,7 +242,7 @@ test("a phone note names its internal audience and excludes the customer from it
   await press(/^Internal note,/);
   expect(on().queryByDisplayValue("Not part of this note")).toBeNull();
   await type("Internal note", "Check in the billing panel.");
-  await press("Review · Internal note");
+  await press("Review note");
   expect(on().getByText("Internal to Intercom teammates")).toBeTruthy();
   expect(on().queryByText(/Recipients|Jas|Not part of this note/)).toBeNull();
   expect(pressable(/^Add internal note/)).toBeTruthy();
@@ -291,7 +291,7 @@ test("a newer case cancels a phone review without sending or losing the pending 
     },
   });
   await type("Reply", "Save this until I review the latest note.");
-  await press("Review · Reply");
+  await press("Review reply");
   expect(pressable(/^Send to customer/)).toBeTruthy();
   const row = server.rows.findIndex((r) => r.externalId === caseId);
   const original = server.rows[row];
@@ -345,7 +345,7 @@ test("a phone operator can discuss a read-only customer ticket only with the tea
       row.ticket = { number: "123", category: "Customer", type: "Help", state: "Open" };
     },
   });
-  expect(pressable(/Review · Reply/)).toBeFalsy();
+  expect(pressable(/Review reply/)).toBeFalsy();
   await press("Destination");
   expect(pressable(/^Internal note/)).toBeFalsy();
   expect(pressable(/^Reply/)).toBeFalsy();
@@ -411,12 +411,12 @@ test("a phone opens the history immediately and lets the operator type only afte
     },
   });
   expect(on().getAllByText(/Missing course receipt/).length).toBeGreaterThan(0);
-  expect(pressable("Review · Reply")).toBeFalsy();
+  expect(pressable("Review reply")).toBeFalsy();
   await expect(type("Reply", "Premature edit")).rejects.toThrow("the field named Reply is off");
   await tell(() => pending.resolve());
   expect(on().getByDisplayValue("Saved on another device")).toBeTruthy();
   await type("Reply", "Updated after opening");
-  expect(pressable("Review · Reply")).toBeTruthy();
+  expect(pressable("Review reply")).toBeTruthy();
   expect(f.calls.some((v) => v.path === "review" || v.path === "execute")).toBe(false);
 });
 
@@ -426,7 +426,7 @@ test("the phone blocks unresolved placeholders without changing internal chat", 
   expect(on().getByText("Replace the remaining template fields")).toBeTruthy();
   await type("Reply", "Hello there");
   expect(on().queryByText("Replace the remaining template fields")).toBeNull();
-  await press("Review · Reply");
+  await press("Review reply");
   expect(calls.filter((c) => c.path === "review")).toHaveLength(1);
   expect(calls.some((c) => c.path === "execute")).toBe(false);
 });
@@ -650,7 +650,7 @@ test("a case opened on a phone without AI permission keeps the reply available a
     },
   });
   await type("Reply", "Manual reply");
-  expect(pressable("Review · Reply")).toBeTruthy();
+  expect(pressable("Review reply")).toBeTruthy();
   for (const name of ["AI help", "Write with AI", "Review AI draft", "Translate"]) {
     expect(pressable(name)).toBeFalsy();
   }
