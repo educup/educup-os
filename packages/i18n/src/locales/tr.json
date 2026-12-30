@@ -2546,9 +2546,9 @@
     "phoneText": "Bildirimler cebinizde, her yerden yanıt vermek için.",
     "notes": "Sürüm notları",
     "highlights": {
-      "apps": "Uygulamayı önizleyin, maliyeti kontrol edin ve kurum içi yayın sürecini takip edin.",
-      "support": "Intercom’daki değişiklikleri ve Destek panosunda ekibin iş yükünü inceleyin.",
-      "navigation": "Destek ve Uygulamalar, Gelen Kutusu’nun yanındadır. Kenar çubuğunda bu öğeleri taşıyabilir veya gizleyebilirsiniz.",
+      "taskProjects": "Paylaşılan bir ajanın hangi GitHub depolarında görevleri yönetebileceğini seçin.",
+      "taskActions": "Her proje için görev atama veya kapatma gibi belirli işlemlere izin verin.",
+      "incidents": "Uyarı dizisinde T3 Code’dan olayı incelemesini veya çözüldü olarak işaretlemesini isteyin.",
       "serverVersion": "Sunucu sürümü",
       "desktopNotes": "Masaüstü sürüm notları · {{version}}"
     },

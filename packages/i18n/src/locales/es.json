@@ -2717,9 +2717,9 @@
     "scan": "Escanea para abrir la guía en tu teléfono",
     "notes": "Notas de la versión",
     "highlights": {
-      "apps": "Prueba una app, revisa el coste y sigue los pasos para publicarla en tu espacio.",
-      "support": "Consulta los cambios de Intercom y la carga de trabajo del equipo en el panel de Soporte.",
-      "navigation": "Soporte y Apps aparecen junto a la bandeja de entrada. Puedes moverlos u ocultarlos en la barra lateral.",
+      "taskProjects": "Elige en qué repositorios de GitHub puede gestionar tareas un agente compartido.",
+      "taskActions": "Autoriza acciones por proyecto, como asignar o cerrar tareas.",
+      "incidents": "En el hilo de la alerta, pide a T3 Code que revise el incidente o lo marque como resuelto.",
       "serverVersion": "Versión del servidor",
       "desktopNotes": "Notas de escritorio · {{version}}"
     }

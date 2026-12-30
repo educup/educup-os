@@ -6192,14 +6192,14 @@
   "appsDownload.notes": {
     "value": "Release notes"
   },
-  "appsDownload.highlights.apps": {
-    "value": "Preview an app, review its cost and follow it through internal publication."
+  "appsDownload.highlights.taskProjects": {
+    "value": "Choose where a shared agent can manage tasks on GitHub."
   },
-  "appsDownload.highlights.support": {
-    "value": "See what changed in Intercom and check the team's workload in the Support dashboard."
+  "appsDownload.highlights.taskActions": {
+    "value": "Allow specific actions, such as assigning or closing tasks, for each project."
   },
-  "appsDownload.highlights.navigation": {
-    "value": "Find Support and Apps next to Inbox. Move or hide them in the sidebar."
+  "appsDownload.highlights.incidents": {
+    "value": "Ask T3 Code in the alert thread to review an incident or mark it as resolved."
   },
   "appsDownload.highlights.serverVersion": {
     "value": "Server version"

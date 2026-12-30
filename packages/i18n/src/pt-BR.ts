@@ -3242,10 +3242,9 @@ export const ptBR = {
     scan: "Leia para abrir o guia no celular",
     notes: "Notas da versão",
     highlights: {
-      apps: "Confira a prévia e o custo do app e acompanhe a publicação interna.",
-      support: "Confira as mudanças no Intercom e a carga de trabalho da equipe no painel de Suporte.",
-      navigation:
-        "Suporte e Apps ficam ao lado da Caixa de entrada. Você pode mover ou ocultar os dois na barra lateral.",
+      taskProjects: "Escolha em quais repositórios do GitHub um agente compartilhado pode gerenciar tarefas.",
+      taskActions: "Autorize ações específicas em cada projeto, como atribuir ou fechar tarefas.",
+      incidents: "No tópico do alerta, peça ao T3 Code para revisar o incidente ou marcá-lo como resolvido.",
       serverVersion: "Versão do servidor",
       desktopNotes: "Notas do aplicativo para computador · {{version}}",
     },

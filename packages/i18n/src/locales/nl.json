@@ -2547,9 +2547,9 @@
     "phoneText": "Meldingen op zak, om overal te antwoorden.",
     "notes": "Versie-informatie",
     "highlights": {
-      "apps": "Bekijk een voorbeeld van een app, controleer de kosten en volg de interne publicatie.",
-      "support": "Bekijk wijzigingen in Intercom en controleer de werkdruk van het team op het supportdashboard.",
-      "navigation": "Ondersteuning en Apps staan naast je inbox. Je kunt ze in de zijbalk verplaatsen of verbergen.",
+      "taskProjects": "Kies in welke GitHub-repository’s een gedeelde agent taken mag beheren.",
+      "taskActions": "Sta per project specifieke acties toe, zoals taken toewijzen of sluiten.",
+      "incidents": "Vraag T3 Code in de thread van de melding om het incident te controleren of als opgelost te markeren.",
       "serverVersion": "Serverversie",
       "desktopNotes": "Versie-informatie voor de desktopapp · {{version}}"
     },

@@ -2632,9 +2632,9 @@
     "phoneText": "Le notifiche in tasca, per rispondere da ovunque.",
     "notes": "Note di rilascio",
     "highlights": {
-      "apps": "Apri l’anteprima di un’app, controlla i costi e segui la pubblicazione interna.",
-      "support": "Controlla le modifiche in Intercom e il carico di lavoro del team nella dashboard di Assistenza.",
-      "navigation": "Supporto e App sono accanto alla posta in arrivo. Puoi spostarli o nasconderli nella barra laterale.",
+      "taskProjects": "Scegli in quali repository GitHub un agente condiviso può gestire le attività.",
+      "taskActions": "Autorizza azioni specifiche per ogni progetto, come assegnare o chiudere attività.",
+      "incidents": "Nella discussione dell’avviso, chiedi a T3 Code di esaminare l’incidente o di segnarlo come risolto.",
       "serverVersion": "Versione del server",
       "desktopNotes": "Note di rilascio per desktop · {{version}}"
     },

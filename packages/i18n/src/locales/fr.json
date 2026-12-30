@@ -2633,9 +2633,9 @@
     "phoneText": "Les notifications dans la poche, pour répondre de partout.",
     "notes": "Notes de version",
     "highlights": {
-      "apps": "Prévisualisez une app, vérifiez son coût et suivez sa publication en interne.",
-      "support": "Consultez les changements dans Intercom et la charge de travail de l’équipe dans le tableau de bord du support.",
-      "navigation": "Assistance et Apps sont près de la boîte de réception. Vous pouvez les déplacer ou les masquer dans la barre latérale.",
+      "taskProjects": "Choisissez les dépôts GitHub où un agent partagé peut gérer les tâches.",
+      "taskActions": "Autorisez certaines actions par projet, comme attribuer ou clôturer des tâches.",
+      "incidents": "Dans le fil de l’alerte, demandez à T3 Code d’examiner l’incident ou de le marquer comme résolu.",
       "serverVersion": "Version du serveur",
       "desktopNotes": "Notes de version de l’application de bureau · {{version}}"
     },

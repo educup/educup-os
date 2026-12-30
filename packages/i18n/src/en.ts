@@ -3425,9 +3425,9 @@ export const en = {
     scan: "Scan to open this guide on your phone",
     notes: "Release notes",
     highlights: {
-      apps: "Preview an app, review its cost and follow it through internal publication.",
-      support: "See what changed in Intercom and check the team's workload in the Support dashboard.",
-      navigation: "Find Support and Apps next to Inbox. Move or hide them in the sidebar.",
+      taskProjects: "Choose where a shared agent can manage tasks on GitHub.",
+      taskActions: "Allow specific actions, such as assigning or closing tasks, for each project.",
+      incidents: "Ask T3 Code in the alert thread to review an incident or mark it as resolved.",
       serverVersion: "Server version",
       desktopNotes: "Desktop release notes · {{version}}",
     },
