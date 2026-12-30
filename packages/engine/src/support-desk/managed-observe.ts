@@ -4,14 +4,15 @@ import { companyIds, redactionTarget, typeFields } from "./managed-review";
 import { itemPath, type Subject, subject } from "./normalize";
 import { type Installation, type SupportDeps, scoped, stale, work } from "./policy";
 import { committed, type Effects, project, refreshRecord, tombstone, verifyJob } from "./projection";
-import { type Api, keyOf, object } from "./provider";
+import { type Api, keyOf, object, word } from "./provider";
 import { forgetTranscript } from "./transcript";
+import { plain } from "./writing";
 
-type Context = { entry: Installation; api: Api; item: Subject };
+type Context = { entry: Installation; api: Api; item: Subject; me: { id: string } };
 type Result = { providerId: string | null; verified: boolean };
 export async function observeManaged(
   deps: SupportDeps,
-  { entry, api, item }: Context,
+  { entry, api, item, me }: Context,
   a: Managed,
   received: unknown,
 ): Promise<Result> {
@@ -45,10 +46,55 @@ export async function observeManaged(
       await committed(deps, entry, effects);
       return { providerId: a.id, verified: true };
     }
+    case "contactCreate":
+    case "contactRestore": {
+      if (!id || (a.kind === "contactRestore" && (a.contact !== id || result.archived !== false))) return unknown;
+      const found = object(await api("/contacts/" + id));
+      if (keyOf(found.id) !== id || found.archived === true || found.blocked === true) return unknown;
+      if (
+        a.kind === "contactCreate" &&
+        (found.name !== a.name ||
+          word(found.email, 320).toLowerCase() !== a.email.toLowerCase() ||
+          found.role !== a.role ||
+          (a.phone && found.phone !== a.phone))
+      )
+        return unknown;
+      await refreshRecord(deps, entry, "contact", found, false);
+      return { providerId: id, verified: true };
+    }
+    case "contactNote":
+    case "companyNote": {
+      if (!id) return unknown;
+      const note = object(await api("/notes/" + id));
+      const linked =
+        a.kind === "contactNote"
+          ? keyOf(object(note.contact).id) === a.contact
+          : keyOf(object(note.company).id) === a.id;
+      return {
+        providerId: id,
+        verified:
+          keyOf(note.id) === id &&
+          linked &&
+          keyOf(object(note.author).id) === me.id &&
+          plain(word(note.body, 75000)) === a.body,
+      };
+    }
+    case "companyDelete":
+      // Intercom acknowledges the deletion request before removing the record.
+      return { providerId: id, verified: id === a.id && result.deleted === true };
+    case "contactArchive":
+    case "contactDelete":
     case "contactBlock":
     case "contactMerge": {
       const merge = a.kind === "contactMerge";
-      if (merge ? id !== a.into : id !== a.contact || result.blocked !== true) return unknown;
+      if (
+        merge
+          ? id !== a.into
+          : id !== a.contact ||
+            result[a.kind === "contactBlock" ? "blocked" : a.kind === "contactArchive" ? "archived" : "deleted"] !==
+              true
+      )
+        return unknown;
       if (merge) {
         const destination = await api("/contacts/" + a.into);
         if (keyOf(object(destination).id) !== a.into || object(destination).role !== "user") throw stale();

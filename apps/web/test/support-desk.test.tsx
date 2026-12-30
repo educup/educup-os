@@ -995,6 +995,35 @@ test("searching the archive keeps filters local until submit and a new search cl
   expect(d.getByText(/Enter up to 8/)).toBeTruthy();
   expect(calls()).toHaveLength(1);
 });
+test("permanent deletion is isolated from profile edits, requires the exact ID and remains reviewable", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error();
+  fake.account.policy.deskRole = "supervisor";
+  fake.account.policy.rights = ["deleteContacts"];
+  fake.account.includeContacts = true;
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const room = within(await s.findByRole("region", { name: "Conversation" }));
+  await act(async () => fireEvent.keyDown(await room.findByRole("button", { name: "Actions" }), { key: "ArrowDown" }));
+  await click(await s.findByRole("menuitem", { name: "Actions" }));
+  await button("Supervisor tools");
+  expect(s.queryByText("Block contact")).toBeNull();
+  expect(s.queryByText("Request company deletion")).toBeNull();
+  await button("Delete contact");
+  const d = within(await s.findByRole("dialog"));
+  const match = d.getByLabelText("Type the displayed ID to confirm");
+  await edit(match, "999");
+  expect(d.getByRole("button", { name: "Review" }).hasAttribute("disabled")).toBe(true);
+  await edit(match, "99");
+  expect(d.getByRole("button", { name: "Review" }).hasAttribute("disabled")).toBe(false);
+  await button("Review", d);
+  const r = within(await s.findByRole("dialog"));
+  expect(r.getByRole("button", { name: "Delete contact" }).hasAttribute("disabled")).toBe(true);
+  await button("Cancel", r);
+  expect(fake.calls.some((v) => v.path === "execute")).toBe(false);
+});
 test("supervision actions require the specific grant and explicit acknowledgement, cancellation never executes", async () => {
   const api = createFakeApi();
   const fake = sampleSupport(api);

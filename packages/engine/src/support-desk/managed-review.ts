@@ -1,8 +1,9 @@
+import { and, desc, eq, inArray } from "@agenteschat/db";
 import { ForbiddenError, ValidationError } from "../errors";
 import type { Managed } from "./managed-actions";
 import { contact, conversationPage, isInternalPart, itemPath, type Subject, subject } from "./normalize";
 import { findPeople } from "./people";
-import { type Actor, authorizeCase, hash, missing, type SupportDeps, stale } from "./policy";
+import { type Actor, authorizeCase, hash, missing, operations, type SupportDeps, scoped, stale } from "./policy";
 import { type Api, keyOf, list, object, ProviderError, word } from "./provider";
 
 type Access = Awaited<ReturnType<typeof authorizeCase>>;
@@ -26,6 +27,35 @@ async function resource(api: Api, path: string, id: string) {
   const row = object(await api(path + id));
   if (keyOf(row.id) !== id || row.archived === true || row.blocked === true) throw stale();
   return row;
+}
+// A 404 alone cannot tell an archived contact from a missing or deleted contact.
+// Restore only an archive the same case recorded, while the link is still current.
+export async function localArchives(deps: SupportDeps, s: Actor, caseId: string, ids: string[]) {
+  if (!ids.length) return [];
+  const rows = await deps.db
+    .select({
+      contact: operations.providerId,
+      action: operations.action,
+      at: operations.createdAt,
+      caseId: operations.externalId,
+      id: operations.id,
+      state: operations.state,
+    })
+    .from(operations)
+    .where(
+      and(
+        scoped(operations, s),
+        inArray(operations.providerId, ids),
+        inArray(operations.action, ["contactArchive", "contactRestore", "contactDelete", "contactBlock"]),
+      ),
+    )
+    .orderBy(desc(operations.createdAt), desc(operations.id));
+  return ids.flatMap((id) => {
+    const last = rows.find((row) => row.contact === id);
+    return last?.caseId === caseId && last.action === "contactArchive" && last.state === "done"
+      ? [{ contact: id, receipt: last.id }]
+      : [];
+  });
 }
 export async function companyIds(api: Api, contact: string) {
   const raw = object(await api("/contacts/" + contact + "/companies"));
@@ -115,11 +145,32 @@ export async function managedReview(
       p.attachments.map(({ url: _, ...v }) => v),
     ]);
   }
+  if (a.kind === "contactCreate") {
+    const found = object(
+      await api("/contacts/search", {
+        body: { query: { field: "email", operator: "=", value: a.email }, pagination: { per_page: 1 } },
+      }),
+    );
+    if (!Array.isArray(found.data) || found.total_count !== 0 || found.data.length)
+      throw new ValidationError("Check for an existing contact.", "invalid_request", { issue: "contactExists" });
+    return plan({ subject: a.name, destination: a.email }, [a.role, a.phone]);
+  }
+  if (a.kind === "contactRestore") {
+    const [proof] = await localArchives(deps, s, access.item.externalId, [a.contact]);
+    if (!proof) throw missing();
+    return plan({ subject: a.contact }, proof.receipt);
+  }
   if ("contact" in a) {
     const person = await resource(api, "/contacts/", a.contact);
     const from = labelOf(person, access);
     const personStamp = [from, person.role, person.updated_at];
-    if (a.kind === "contactBlock") return plan({ subject: from }, personStamp);
+    if (
+      a.kind === "contactBlock" ||
+      a.kind === "contactArchive" ||
+      a.kind === "contactDelete" ||
+      a.kind === "contactNote"
+    )
+      return plan({ subject: from }, personStamp);
     if (a.kind === "contactMerge") {
       // Never use an arbitrary ID as the destination. Re-read a permitted
       // conversation and both contacts on review and again on confirmation.
@@ -164,11 +215,15 @@ export async function managedReview(
       return plan({ subject: a.name }, personStamp);
     }
     const linked = await companyIds(api, a.contact);
-    if (linked.includes(a.id) !== (a.kind === "companyEdit" || a.remove)) throw stale();
+    if (linked.includes(a.id) !== (a.kind !== "companyLink" || a.remove)) throw stale();
     const co = await resource(api, "/companies/", a.id);
     if (!word(co.name)) throw missing();
     return plan(
-      { subject: word(co.name), destination: from, before: a.kind === "companyEdit" ? companyDetails(co) : undefined },
+      {
+        subject: word(co.name),
+        destination: from,
+        before: a.kind === "companyEdit" || a.kind === "companyDelete" ? companyDetails(co) : undefined,
+      },
       [personStamp, co.updated_at, companyDetails(co)],
     );
   }

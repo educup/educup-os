@@ -5,7 +5,7 @@ import { z } from "zod";
 import { explainActivity } from "./activity";
 import { conversationFields, ticketType } from "./catalog";
 import { expandMacro, macroPage } from "./macros";
-import { companyDetails } from "./managed-review";
+import { companyDetails, localArchives } from "./managed-review";
 import {
   type Contact,
   caseParts,
@@ -202,6 +202,14 @@ export async function readDetail(deps: SupportDeps, s: Target, page: number, sig
           tags: result.tags,
           people: names,
           contacts: settings.includeContacts && policy.grants.includes("contacts") ? result.contacts : [],
+          ...(settings.includeContacts &&
+          hasRight(policy, "archiveContacts") &&
+          policy.grants.includes("edit") &&
+          policy.grants.includes("contacts")
+            ? {
+                archivedContacts: (await localArchives(deps, s, s.externalId, result.contacts)).map((v) => v.contact),
+              }
+            : {}),
           ticket: result.ticket ? { ...result.ticket, parts: undefined } : null,
           url: base + result.kind + "/" + result.externalId,
           related: await relatedCases(

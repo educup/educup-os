@@ -27,6 +27,11 @@ export const managedRights = [
   "redactMessages",
   "mergeContacts",
   "blockContacts",
+  "createContacts",
+  "archiveContacts",
+  "deleteContacts",
+  "deleteCompanies",
+  "writeProfileNotes",
   "manageCompanies",
   "manageTicketTypes",
 ] as const;
@@ -71,6 +76,18 @@ export function mayOperate(policy: SupportProfile | undefined, action: string, t
       return !ticket && hasRight(policy, "redactMessages");
     case "contactMerge":
       return hasRight(policy, "mergeContacts");
+    case "contactCreate":
+      return hasRight(policy, "createContacts");
+    case "contactArchive":
+    case "contactRestore":
+      return hasRight(policy, "archiveContacts");
+    case "contactDelete":
+      return hasRight(policy, "deleteContacts");
+    case "companyDelete":
+      return hasRight(policy, "deleteCompanies");
+    case "contactNote":
+    case "companyNote":
+      return hasRight(policy, "writeProfileNotes");
     case "contactBlock":
       return hasRight(policy, "blockContacts");
     case "companyCreate":

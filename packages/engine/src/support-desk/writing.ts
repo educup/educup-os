@@ -35,3 +35,12 @@ export function formatted(text: string, marks?: Mark[]) {
     })
     .join("");
 }
+
+export const plain = (v: string) =>
+  v
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<[^>]{1,256}>/g, "")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&")
+    .trim();

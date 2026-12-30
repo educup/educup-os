@@ -342,6 +342,7 @@ export type Person = Entity & { email?: string; tags?: Entity[] };
 export type Candidate = Person & Target;
 export type Headers = { type: string; email: string }[];
 export type Details = Summary & {
+  archivedContacts?: string[];
   attributes: Fields;
   tags: Entity[];
   contacts: string[];

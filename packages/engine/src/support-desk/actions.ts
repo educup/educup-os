@@ -128,6 +128,13 @@ export const grantFor = (a: Action): Grant => {
       return a.kind;
     case "redact":
     case "contactMerge":
+    case "contactCreate":
+    case "contactArchive":
+    case "contactRestore":
+    case "contactDelete":
+    case "companyDelete":
+    case "contactNote":
+    case "companyNote":
     case "contactBlock":
     case "companyCreate":
     case "companyEdit":
@@ -174,7 +181,7 @@ export function providerAction(
   const path = "/" + kind + "s/" + id;
   if (kind !== item.kind || item.externalId !== id || (ticket && !settings.includeTickets)) invalid();
   if (input.bulk && !["close", "open", "snooze", "assign", "tag"].includes(a.kind)) invalid();
-  const managed = managedMutation(a, item, settings);
+  const managed = managedMutation(a, item, settings, sender);
   if (managed) return managed;
   if (ticket && !["note", "reply", "ticket", "tag", "contactTag", "contact", "changeType"].includes(a.kind)) invalid();
   const admin = { admin_id: sender };

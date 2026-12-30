@@ -6,6 +6,13 @@ import type { Account, Action, Contact, Details, Lookup, Part, Resource, Review 
 import type { TextFor, Word } from "./support-words";
 
 const commands = {
+  contactCreate: "contactNewHint",
+  contactArchive: "contactArchiveHint",
+  contactRestore: "contactRestoreHint",
+  contactDelete: "contactDeleteHint",
+  companyDelete: "companyDeleteHint",
+  companyNote: "profileNoteHint",
+  contactNote: "profileNoteHint",
   redact: "redactHint",
   contactMerge: "contactMergeHint",
   contactBlock: "contactBlockHint",
@@ -29,6 +36,15 @@ export function managedGroups(account: Account, d: Details) {
     if (isSchema(k)) return !!account.includeTickets && p.grants.includes("tickets");
     if (!p.grants.includes("edit")) return false;
     if (k === "redact") return !ticket;
+    if (k === "contactRestore" && !d.archivedContacts?.length) return false;
+    if (k === "contactCreate")
+      return !!account.includeContacts && p.grants.includes("contacts") && !!account.dataFields?.includes("email");
+    if (
+      (k === "contactNote" || k === "companyNote") &&
+      (!p.grants.includes("note") || !account.dataFields?.includes("notes"))
+    )
+      return false;
+    if (k === "contactArchive" && d.contacts.every((id) => d.archivedContacts?.includes(id))) return false;
     return (
       !!account.includeContacts &&
       p.grants.includes("contacts") &&
@@ -38,8 +54,19 @@ export function managedGroups(account: Account, d: Details) {
   };
   return (
     [
-      ["contacts", ["contactMerge", "contactBlock"]],
-      ["companies", ["companyLink", "companyCreate", "companyEdit"]],
+      [
+        "contacts",
+        [
+          "contactCreate",
+          "contactNote",
+          "contactMerge",
+          "contactArchive",
+          "contactRestore",
+          "contactBlock",
+          "contactDelete",
+        ],
+      ],
+      ["companies", ["companyLink", "companyCreate", "companyEdit", "companyNote", "companyDelete"]],
       ["managedTicket", ["typeCreate", "typeEdit", "fieldCreate", "fieldEdit"]],
       ["messageBody", ["redact"]],
     ] as const
@@ -88,6 +115,10 @@ const blank = () => ({
   website: "",
   industry: "",
   key: "",
+  check: "",
+  email: "",
+  phone: "",
+  role: "lead",
   archive: false,
   visible: false,
   required: false,
@@ -104,7 +135,11 @@ export function useManagedEditor(
 ) {
   const [a, set] = useState(blank);
   const edit = (patch: Partial<typeof a>) => set((old) => ({ ...old, ...patch }));
-  const [contact, changeContact] = useState(d.contacts[0] ?? "");
+  const linkedContacts = contactOptions(d).filter((p) =>
+    kind === "contactRestore" ? d.archivedContacts?.includes(p.id) : !d.archivedContacts?.includes(p.id),
+  );
+  const [selectedContact, changeContact] = useState(linkedContacts[0]?.id ?? "");
+  const contact = linkedContacts.find((v) => v.id === selectedContact)?.id ?? "";
   const [term, search] = useState("");
   const [remove, unlink] = useState(false);
   const [scoped, query] = useState("");
@@ -117,7 +152,8 @@ export function useManagedEditor(
     return () => clearTimeout(t);
   }, [term, companyQuery]);
   const lookupCompany = companyQuery && term.trim().length >= 2 && scoped === term.trim();
-  const linked = kind === "companyEdit" || (kind === "companyLink" && remove);
+  const linked =
+    kind === "companyEdit" || kind === "companyNote" || kind === "companyDelete" || (kind === "companyLink" && remove);
   const details = useCaseRead<Contact>(item, "contact", { contact }, linked && !!contact);
   const existing = details.data?.companies;
   const companies = existing?.state === "ready" ? existing.value : [];
@@ -162,7 +198,12 @@ export function useManagedEditor(
     ((useTypes || lookupCompany) &&
       (resources.isError || (!resources.isPending && resources.data?.state !== "ready"))) ||
     (kind === "contactMerge" && !!people.error);
-  if (category || kind === "contactBlock" || kind === "contactMerge") {
+  const matchesId = (id: string) => {
+    controls.push({ kind: "copy", title: "managedId", value: id });
+    text("deletionMatch", a.check, (check) => edit({ check }), 128);
+    return id.length > 0 && id === a.check.trim();
+  };
+  if (category || (kind.startsWith("contact") && kind !== "contactCreate")) {
     pick(
       kind === "contactMerge" ? "mergeFrom" : "contact",
       contact,
@@ -171,7 +212,7 @@ export function useManagedEditor(
         reset();
         people.set("");
       },
-      contactOptions(d),
+      linkedContacts,
     );
   }
   if (kind === "redact") {
@@ -196,8 +237,23 @@ export function useManagedEditor(
       controls.push({ kind: "copy", title: "messageBody", value: p.body });
       action = removeMessage(p);
     } else hint = messages.length ? "redactPick" : "empty";
-  } else if (kind === "contactBlock") {
-    if (contact) action = { kind, contact };
+  } else if (kind === "contactCreate") {
+    pick("contactRole", a.role, (role) => edit({ role }), titles({ lead: "contactLead", user: "contactUser" }));
+    text("name", a.name, (name) => edit({ name }));
+    text("email", a.email, (email) => edit({ email }), 320);
+    if (item.queue.account.dataFields?.includes("phone")) text("phone", a.phone, (phone) => edit({ phone }));
+    if (a.name.trim() && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email.trim()))
+      action = { kind, role: a.role, name: a.name.trim(), email: a.email.trim(), phone: a.phone.trim() || undefined };
+  } else if (kind === "contactNote") {
+    text("note", a.description, (description) => edit({ description }), 8000, true);
+    if (contact && a.description.trim()) action = { kind, contact, body: a.description.trim() };
+  } else if (
+    kind === "contactBlock" ||
+    kind === "contactArchive" ||
+    kind === "contactRestore" ||
+    kind === "contactDelete"
+  ) {
+    if (contact && (kind !== "contactDelete" || matchesId(contact))) action = { kind, contact };
   } else if (kind === "contactMerge") {
     text("mergeFind", people.text, (v) => {
       people.set(v);
@@ -256,6 +312,11 @@ export function useManagedEditor(
     const selected = options.some((v) => v.id === a.id);
     if (kind === "companyLink") {
       if (contact && selected) action = { kind, contact, id: a.id, remove };
+    } else if (kind === "companyDelete") {
+      if (contact && selected && matchesId(a.id)) action = { kind, contact, id: a.id };
+    } else if (kind === "companyNote") {
+      if (selected) text("note", a.description, (description) => edit({ description }), 8000, true);
+      if (contact && selected && a.description.trim()) action = { kind, contact, id: a.id, body: a.description.trim() };
     } else if (kind === "companyCreate" || selected) {
       text("name", a.name, (name) => edit({ name }));
       text("companyIndustry", a.industry, (industry) => edit({ industry }));
@@ -371,6 +432,7 @@ export function reviewProblem(code?: string): Word {
     case "recipientOptOut":
     case "mergeUser":
     case "mergeRefused":
+    case "contactExists":
     case "companyExists":
       return code;
     default:
@@ -385,25 +447,32 @@ export function impactView(r: Review, l: TextFor) {
   const button: Word = kind === "companyLink" ? (a.remove ? "companyLeave" : "companyJoin") : kind;
   const caution =
     kind === "contactMerge" ||
+    kind === "companyDelete" ||
+    kind === "contactDelete" ||
+    kind === "contactArchive" ||
     kind === "contactBlock" ||
     kind === "redact" ||
     a.archive === true ||
     button === "companyLeave";
   const display = (key: string, v: unknown) =>
-    typeof v === "boolean"
-      ? l(v ? "yes" : "no")
-      : Array.isArray(v)
-        ? v.join(", ")
-        : key === "category"
-          ? optionLabel(categories, String(v), l)
-          : key === "dataType"
-            ? optionLabel(formats, String(v), l)
-            : String(v);
+    key === "role"
+      ? l(v === "user" ? "contactUser" : "contactLead")
+      : typeof v === "boolean"
+        ? l(v ? "yes" : "no")
+        : Array.isArray(v)
+          ? v.join(", ")
+          : key === "category"
+            ? optionLabel(categories, String(v), l)
+            : key === "dataType"
+              ? optionLabel(formats, String(v), l)
+              : String(v);
   const rows = (pairs: Record<string, unknown>, map: Record<string, Word>) =>
     Object.entries(map).flatMap(([k, v]) =>
       pairs[k] !== undefined && pairs[k] !== "" ? [{ label: l(v), value: display(k, pairs[k]) }] : [],
     );
   const labels = {
+    role: "contactRole",
+    phone: "phone",
     name: "name",
     description: "description",
     required: "schemaRequired",

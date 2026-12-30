@@ -260,6 +260,30 @@ test("a phone can search history without a query, validate the range and hide un
   });
   expect(on().getByText(/No cases match/)).toBeTruthy();
 });
+test("a profile note on a phone has a distinct audience and cannot trigger delivery", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      if (!f.account.policy) throw Error();
+      f.account.policy.deskRole = "supervisor";
+      f.account.policy.rights = ["writeProfileNotes"];
+      f.account.includeContacts = true;
+      f.account.dataFields = ["notes"];
+    },
+  });
+  await press("Actions");
+  await press("Supervisor tools");
+  expect(pressable("Delete contact")).toBeNull();
+  expect(pressable("Add a company note")).toBeNull();
+  await press("Add a contact note");
+  await type("Internal note", "Internal profile detail");
+  await press("Review");
+  expect(on().getByText("Internal profile detail")).toBeTruthy();
+  expect(pressable("Send to customer")).toBeNull();
+  await press("Cancel");
+  expect(f.calls.some((v) => v.path === "execute")).toBe(false);
+});
 test("phone supervisor checks the impact first and can leave without blocking the contact", async () => {
   let fake!: ReturnType<typeof sampleSupport>;
   await show(<SupportScreen account={inboxId} externalId={caseId} />, {

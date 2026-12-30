@@ -2,6 +2,74 @@ import { dateFormat } from "./format";
 
 // Loaded with Support on web, desktop and phones.
 const words = {
+  createContacts: ["Create contacts", "Crear contactos", "Criar contatos"],
+  archiveContacts: ["Archive and restore contacts", "Archivar y recuperar contactos", "Arquivar e restaurar contatos"],
+  deleteContacts: [
+    "Delete contacts permanently",
+    "Eliminar contactos permanentemente",
+    "Excluir contatos permanentemente",
+  ],
+  deleteCompanies: [
+    "Delete companies permanently",
+    "Eliminar empresas permanentemente",
+    "Excluir empresas permanentemente",
+  ],
+  writeProfileNotes: [
+    "Add contact and company notes",
+    "Añadir notas a contactos y empresas",
+    "Adicionar notas a contatos e empresas",
+  ],
+  contactCreate: ["Create a contact", "Crear un contacto", "Criar um contato"],
+  contactArchive: ["Archive contact", "Archivar contacto", "Arquivar contato"],
+  contactRestore: ["Restore archived contact", "Recuperar contacto archivado", "Restaurar contato arquivado"],
+  contactDelete: ["Delete contact", "Eliminar contacto", "Excluir contato"],
+  companyDelete: ["Request company deletion", "Solicitar eliminación de la empresa", "Solicitar exclusão da empresa"],
+  contactNote: ["Add a contact note", "Añadir nota al contacto", "Adicionar nota ao contato"],
+  companyNote: ["Add a company note", "Añadir nota a la empresa", "Adicionar nota à empresa"],
+  contactRole: ["Contact type", "Tipo de contacto", "Tipo de contato"],
+  contactLead: ["Lead", "Cliente potencial", "Cliente em potencial"],
+  contactUser: ["User", "Usuario", "Usuário"],
+  contactExists: [
+    "Check the email address. A contact may already exist in Intercom.",
+    "Revisa el correo. Es posible que el contacto ya exista en Intercom.",
+    "Confira o e-mail. O contato pode já existir no Intercom.",
+  ],
+  contactNewHint: [
+    "Creates a separate profile in Intercom. It will not be added to this conversation or receive a message.",
+    "Crea una ficha independiente en Intercom. El contacto no se añadirá a esta conversación ni recibirá un mensaje.",
+    "Cria um perfil separado no Intercom. O contato não será adicionado a esta conversa nem receberá uma mensagem.",
+  ],
+  contactArchiveHint: [
+    "This removes the contact from active contacts across Intercom. The profile can be restored.",
+    "El contacto saldrá de la lista de contactos activos de Intercom. Podrás recuperar su ficha.",
+    "O contato sairá da lista de contatos ativos no Intercom. Você pode restaurar o perfil.",
+  ],
+  contactRestoreHint: [
+    "Restore the profile archived from this case. Check the contact ID before confirming.",
+    "Recupera la ficha archivada desde este caso. Comprueba el ID del contacto antes de confirmar.",
+    "Restaure o perfil arquivado neste caso. Confira o ID do contato antes de confirmar.",
+  ],
+  contactDeleteHint: [
+    "Permanently deletes this contact in Intercom. To keep the profile for later, archive it instead.",
+    "Elimina este contacto de Intercom de forma permanente. Para conservar la ficha, puedes archivarla.",
+    "Exclui este contato do Intercom permanentemente. Para manter o perfil, você pode arquivá-lo.",
+  ],
+  companyDeleteHint: [
+    "Permanent across Intercom. Contacts will be detached. Notes, tags and external references will be lost. Confirmation records the request. Deletion finishes in the background.",
+    "Afecta a toda la cuenta de Intercom. Se desvincularán los contactos y se perderán las notas, etiquetas y referencias externas. La solicitud es irreversible. Intercom termina la eliminación en segundo plano.",
+    "Afeta toda a conta do Intercom. Os contatos serão desvinculados e notas, etiquetas e referências externas serão perdidas. A solicitação é irreversível. O Intercom conclui a exclusão em segundo plano.",
+  ],
+  profileNoteHint: [
+    "People who can view notes on this profile in Intercom may read this. No message goes to the customer.",
+    "Podrá leerla quien tenga acceso a las notas de esta ficha en Intercom. El cliente no recibirá ningún mensaje.",
+    "Quem tiver acesso às notas deste perfil no Intercom poderá ler o texto. O cliente não receberá uma mensagem.",
+  ],
+  deletionMatch: [
+    "Type the displayed ID to confirm",
+    "Escribe el ID que aparece para confirmar",
+    "Digite o ID exibido para confirmar",
+  ],
+  managedId: ["Intercom ID", "ID de Intercom", "ID do Intercom"],
   panelFind: ["Find a field or value", "Buscar un campo o un dato", "Buscar um campo ou valor"],
   panelNotFound: ["No matching fields", "Ningún campo coincide", "Nenhum campo correspondente"],
   panelLookups: ["More information", "Más información", "Mais informações"],

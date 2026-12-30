@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Action, Mutation } from "./actions";
 import type { Subject } from "./normalize";
 import { id, missing, type Settings, short } from "./policy";
+import { escaped } from "./writing";
 
 // High-impact actions are deliberately single-resource. The API never accepts a raw
 // provider URL or a payload assembled by a client, including during reconciliation.
@@ -34,6 +35,21 @@ export const managedCommands = [
       page: z.number().int().min(1).max(100000),
     })
     .strict(),
+  z
+    .object({
+      kind: z.literal("contactCreate"),
+      name,
+      email: z.email().max(320),
+      role: z.enum(["lead", "user"]),
+      phone: short.optional(),
+    })
+    .strict(),
+  z.object({ kind: z.literal("contactArchive"), contact: id }).strict(),
+  z.object({ kind: z.literal("contactRestore"), contact: id }).strict(),
+  z.object({ kind: z.literal("contactDelete"), contact: id }).strict(),
+  z.object({ kind: z.literal("companyDelete"), contact: id, id }).strict(),
+  z.object({ kind: z.literal("contactNote"), contact: id, body: z.string().trim().min(1).max(8000) }).strict(),
+  z.object({ kind: z.literal("companyNote"), contact: id, id, body: z.string().trim().min(1).max(8000) }).strict(),
   z.object({ kind: z.literal("contactMerge"), contact: id, into: id }).strict(),
   z.object({ kind: z.literal("contactBlock"), contact: id }).strict(),
   z.object({ kind: z.literal("companyCreate"), key: id, ...company }).strict(),
@@ -69,10 +85,10 @@ export function isManaged(a: Action): a is Managed {
   return kinds.has(a.kind);
 }
 export function isContactAction(a: Action) {
-  return isManaged(a) && "contact" in a;
+  return isManaged(a) && ("contact" in a || a.kind === "contactCreate");
 }
 
-export function managedMutation(a: Action, item: Subject, settings: Settings): Mutation | null {
+export function managedMutation(a: Action, item: Subject, settings: Settings, sender: string): Mutation | null {
   if (!isManaged(a)) return null;
   if ("contact" in a && (!settings.includeContacts || !item.contacts.includes(a.contact))) throw missing();
   if (a.kind.startsWith("company") && !settings.fields.includes("companies")) throw missing();
@@ -86,6 +102,31 @@ export function managedMutation(a: Action, item: Subject, settings: Settings): M
           ? { type: "source", conversation_id: item.externalId, source_id: a.id }
           : { type: "conversation_part", conversation_id: item.externalId, conversation_part_id: a.id },
       };
+    case "contactCreate":
+      if (
+        !settings.includeContacts ||
+        !settings.fields.includes("email") ||
+        (a.phone && !settings.fields.includes("phone"))
+      )
+        throw missing();
+      return { path: "/contacts", body: { role: a.role, email: a.email, name: a.name, phone: a.phone } };
+    case "contactNote":
+    case "companyNote":
+      if (!settings.fields.includes("notes")) throw missing();
+      return {
+        path: (a.kind === "contactNote" ? "/contacts/" + a.contact : "/companies/" + a.id) + "/notes",
+        body: { admin_id: sender, body: escaped(a.body) },
+      };
+    case "contactArchive":
+    case "contactRestore":
+      return {
+        path: "/contacts/" + a.contact + (a.kind === "contactArchive" ? "/archive" : "/unarchive"),
+        method: "POST",
+      };
+    case "contactDelete":
+      return { path: "/contacts/" + a.contact, method: "DELETE" };
+    case "companyDelete":
+      return { path: "/companies/" + a.id, method: "DELETE" };
     case "contactBlock":
       return { path: "/contacts/" + a.contact + "/block", method: "POST" };
     case "contactMerge":

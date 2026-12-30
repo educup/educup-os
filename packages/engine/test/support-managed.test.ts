@@ -191,6 +191,96 @@ test("a block affects only the selected contact. A changed identity or a revoked
   }
 });
 
+test("profile lifecycle and notes require independent grants, linked targets and verified provider acknowledgments", async () => {
+  const f = await supportFixture();
+  const { deps, actor, second, remote } = f;
+  try {
+    giveRights(f);
+    await start(f);
+    const company = { id: "biz", name: "Example", company_id: "example-key", updated_at: 16 };
+    let archived = false,
+      created = false,
+      linked = true;
+    const note: Record<string, unknown> = {};
+    const writes: string[] = [];
+    const lead = { ...remote.customer, id: "73", email: "lee@example.org", role: "lead", name: "Lee" };
+    intercept(f, (path, method, body) => {
+      if (path === "/contacts/search")
+        return Response.json({ data: created ? [lead] : [], total_count: created ? 1 : 0 });
+      if (path === "/contacts" && method === "POST") {
+        expect(body).toEqual({ name: "Lee", role: "lead", email: lead.email });
+        created = true;
+        writes.push("contact");
+        return Response.json(lead);
+      }
+      if (path === "/contacts/73") return Response.json(lead);
+      if (path === "/contacts/42/companies") return Response.json({ data: linked ? [company] : [] });
+      if (path === "/companies/biz") {
+        if (method === "DELETE") {
+          writes.push("deleteCompany");
+          linked = false;
+          return Response.json({ id: "biz", deleted: true });
+        }
+        return Response.json(company);
+      }
+      if (path === "/contacts/42/notes" || path === "/companies/biz/notes") {
+        expect(method).toBe("POST");
+        expect(body.body).toBe("&lt;b&gt;reviewed&lt;/b&gt;");
+        const human = path.startsWith("/contacts");
+        const id = human ? "11" : "12";
+        Object.assign(note, {
+          id,
+          author: { id: "5" },
+          body: "<p>" + body.body + "</p>",
+          company: human ? null : { id: "biz" },
+          contact: human ? { id: "42" } : null,
+        });
+        writes.push("note" + id);
+        return Response.json(note);
+      }
+      if (path === "/notes/11" || path === "/notes/12") return Response.json(note);
+      if (path === "/contacts/42/archive" || path === "/contacts/42/unarchive") {
+        expect(method).toBe("POST");
+        archived = !archived;
+        writes.push(archived ? "archive" : "restore");
+        return Response.json({ id: "42", archived });
+      }
+      if (path === "/contacts/42" && method === "DELETE") {
+        writes.push("delete");
+        return Response.json({ id: "42", deleted: true });
+      }
+    });
+    const run = async (action: object) => {
+      const req = intent(action);
+      await expect(reviewOperation(deps, second, req)).rejects.toThrow();
+      const review = await reviewOperation(deps, actor, req);
+      expect((await executeOperation(deps, actor, req, review.confirmation)).state).toBe("done");
+      expect((await executeOperation(deps, actor, req, review.confirmation)).state).toBe("done");
+    };
+    const entry = { kind: "contactCreate", role: "lead", name: "Lee", email: lead.email };
+    await expect(reviewOperation(deps, actor, intent({ ...entry, phone: "123" }))).rejects.toThrow();
+    await run(entry);
+    await expect(reviewOperation(deps, actor, intent(entry))).rejects.toThrow();
+    const body = "<b>reviewed</b>";
+    await run({ kind: "contactNote", contact: "42", body });
+    await run({ kind: "companyNote", id: "biz", contact: "42", body });
+    await run({ kind: "companyDelete", id: "biz", contact: "42" });
+    await expect(
+      reviewOperation(deps, actor, intent({ kind: "companyNote", id: "biz", contact: "42", body })),
+    ).rejects.toThrow();
+    const restore = { kind: "contactRestore", contact: "42" };
+    await expect(reviewOperation(deps, actor, intent(restore))).rejects.toThrow();
+    await run({ kind: "contactArchive", contact: "42" });
+    const target = { ...actor, externalId: "101", version: 1 };
+    expect((await readDetail(deps, target, 1)).details?.archivedContacts).toEqual(["42"]);
+    await run(restore);
+    await expect(reviewOperation(deps, actor, intent(restore))).rejects.toThrow();
+    await run({ kind: "contactDelete", contact: "42" });
+    expect(writes).toEqual(["contact", "note11", "note12", "deleteCompany", "archive", "restore", "delete"]);
+  } finally {
+    await f.close();
+  }
+});
 test("company controls check contact membership, existing keys, name changes and the relationship after each edit", async () => {
   const f = await supportFixture();
   const { deps, actor, second } = f;

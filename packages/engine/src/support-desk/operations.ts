@@ -44,7 +44,7 @@ import {
   ProviderError,
   word,
 } from "./provider";
-import { formatted } from "./writing";
+import { formatted, plain } from "./writing";
 
 type Receipt = typeof operations.$inferSelect;
 const receipt = (r: Receipt) => ({
@@ -69,6 +69,8 @@ const seen = (s: Actor, input: Intent) => ({ ...s, externalId: input.externalId,
 const digest = (s: Actor, input: Intent, identity: string) =>
   hash(JSON.stringify([s.orgId, s.connectionId, input.externalId, input.version, input.action, input.bulk, identity]));
 function allowed(policy: { grants: readonly string[] }, a: Action, bulk: boolean) {
+  if ((a.kind === "contactNote" || a.kind === "companyNote") && !policy.grants.includes("note"))
+    throw new ForbiddenError();
   if ((bulk && !policy.grants.includes("bulk")) || (contactGrant(a) && !policy.grants.includes("contacts")))
     throw new ForbiddenError();
 }
@@ -271,7 +273,11 @@ async function prepare(deps: SupportDeps, s: Actor, input: Intent) {
   const after = await authorizeCase(deps.db, target, grantFor(a));
   if (after.installation.revision !== entry.revision) throw stale();
   const audience =
-    a.kind === "reply" || a.kind === "outbound" ? "customer" : a.kind === "note" ? "intercom" : "workflow";
+    a.kind === "reply" || a.kind === "outbound"
+      ? "customer"
+      : a.kind === "note" || a.kind === "contactNote" || a.kind === "companyNote"
+        ? "intercom"
+        : "workflow";
   return {
     entry,
     request,
@@ -329,14 +335,6 @@ export function partAck(result: unknown, me: string, a: Action) {
     ...list(object(r.conversation_parts).conversation_parts),
     r,
   ];
-  const plain = (v: string) =>
-    v
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<[^>]{1,256}>/g, "")
-      .replaceAll("&lt;", "<")
-      .replaceAll("&gt;", ">")
-      .replaceAll("&amp;", "&")
-      .trim();
   const rich = a.kind === "note" && a.marks?.length ? formatted(a.body, a.marks) : undefined;
   return candidates.reverse().find((item) => {
     const author = object(item.author);

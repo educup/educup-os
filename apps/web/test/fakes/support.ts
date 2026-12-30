@@ -368,7 +368,9 @@ export function sampleSupport(api: ApiClient) {
           kind === "reply" || kind === "outbound" ? "customer" : kind === "note" ? "intercom" : "workflow";
         return as({
           ...value,
-          ...(kind === "contactBlock" ? { impact: { subject: "Jas Student · 99" } } : {}),
+          ...(kind === "contactBlock" || kind === "contactDelete" || kind === "contactNote"
+            ? { impact: { subject: "Jas Student · 99" } }
+            : {}),
           workspace: inbox.label,
           sender: inbox.sender,
           senderId: operator.id,
