@@ -5,14 +5,15 @@ import {
   type Stat,
   sortPeople,
   useDashboard,
+  useTeamSnapshot,
 } from "@agenteschat/client/lib/support-dashboard";
 import type { Queue } from "@agenteschat/client/lib/support-desk";
 import { statusName } from "@agenteschat/client/lib/support-service";
 import { useState } from "react";
 import { Platform, useWindowDimensions, View } from "react-native";
-import { Button, GroupedList, GroupedRow, Segmented, SkeletonList, Text, useFontScale } from "@/ui";
+import { Button, GroupedList, GroupedRow, Segmented, SkeletonList, Text, useFontScale, useTheme } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
-import { Heading, join, Notice, Stack, useLabels } from "./common";
+import { Heading, join, Notice, Pick, Stack, useLabels } from "./common";
 
 function Metrics({ items }: { items: Stat[] }) {
   const { l } = useLabels();
@@ -94,6 +95,132 @@ function People({ data: d }: { data: DashboardData }) {
   );
 }
 
+function Distribution({ data: b }: { data: NonNullable<DashboardData["breakdown"]> }) {
+  const { l } = useLabels();
+  const { colors } = useTheme();
+  const [open, toggle] = useState(false);
+  return (
+    <Stack>
+      <GroupedList>
+        <GroupedRow label={l("deskAnalysis")} labelLines={0} expanded={open} onPress={() => toggle(!open)} />
+      </GroupedList>
+      {open ? (
+        <Stack>
+          <Pick
+            title={l("deskTrendName")}
+            value={b.key}
+            change={b.setKey}
+            values={b.menu.map((v) => v.key)}
+            display={(key) => b.menu.find((v) => v.key === key)?.label ?? ""}
+          />
+          <Notice>{b.hint}</Notice>
+          {b.total ? (
+            b.rows.map((v) => (
+              <View
+                key={v.name}
+                accessible
+                accessibilityLabel={join(v.name, v.value, v.percent)}
+                style={{ gap: SPACE[1], paddingHorizontal: SPACE[3] }}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: SPACE[1],
+                  }}
+                >
+                  <Text variant="footnote" tone="muted">
+                    {v.name}
+                  </Text>
+                  <Text variant="small">{join(v.value, v.percent)}</Text>
+                </View>
+                <View
+                  style={{ height: SPACE[1], backgroundColor: colors.line, borderRadius: SPACE[1], overflow: "hidden" }}
+                >
+                  <View style={{ height: "100%", width: `${(100 * v.count) / v.max}%`, backgroundColor: colors.ink }} />
+                </View>
+              </View>
+            ))
+          ) : (
+            <Notice>{l("deskTrendEmpty")}</Notice>
+          )}
+        </Stack>
+      ) : null}
+    </Stack>
+  );
+}
+function Monitor({ q }: { q: Queue }) {
+  const { l, time, message } = useLabels();
+  const { id, choose, options, toggle, open, rows, snapshot, query } = useTeamSnapshot(q);
+  if (!id) return null;
+  return (
+    <View style={{ paddingTop: SPACE[3], gap: SPACE[3] }}>
+      <GroupedList>
+        <GroupedRow
+          label={l("deskMonitor")}
+          labelLines={0}
+          expanded={open}
+          sub={open ? l("deskMonitorHelp") : undefined}
+          subLines={0}
+          onPress={() => toggle(!open)}
+        />
+      </GroupedList>
+      {open ? (
+        <Stack>
+          {options.length > 1 ? (
+            <Pick
+              title={l("teamInbox")}
+              values={options.map((v) => v.id)}
+              value={id}
+              change={choose}
+              display={(key) => options.find((v) => v.id === key)?.name ?? key}
+            />
+          ) : null}
+          {query.isError ? (
+            <>
+              <Notice>{message(query.error)}</Notice>
+              <Button wrap variant="text" label={l("retry")} onPress={() => void query.refetch()} />
+            </>
+          ) : !snapshot ? (
+            <SkeletonList />
+          ) : !snapshot.available ? (
+            <Notice>{l("deskNoMonitor")}</Notice>
+          ) : (
+            <GroupedList>
+              <GroupedRow
+                label={options.find((v) => v.id === id)?.name ?? l("teamInbox")}
+                labelLines={0}
+                sub={time(snapshot.asOf)}
+                subLines={0}
+                action={{ label: l("refresh"), onPress: () => void query.refetch(), disabled: query.isFetching }}
+              />
+              {rows.length ? (
+                rows.map((row) => (
+                  <GroupedRow
+                    key={row.admin}
+                    label={row.name}
+                    labelLines={0}
+                    subLines={0}
+                    sub={join(
+                      l("openMany") + " " + row.open,
+                      l("deskIdle") + " " + row.idle,
+                      l("snoozedMany") + " " + row.snoozed,
+                    )}
+                  />
+                ))
+              ) : (
+                <GroupedRow label={l("deskMonitorEmpty")} labelLines={0} />
+              )}
+            </GroupedList>
+          )}
+        </Stack>
+      ) : null}
+    </View>
+  );
+}
+
 export function Dashboard({ queue: q }: { queue: Queue }) {
   const { l, language, message, time } = useLabels();
   const d = useDashboard(q, language, l);
@@ -153,6 +280,7 @@ export function Dashboard({ queue: q }: { queue: Queue }) {
                   </GroupedList>
                   <Notice>{l("deskCoverage")}</Notice>
                 </View>
+                {d.breakdown ? <Distribution data={d.breakdown} /> : null}
               </>
             ) : d.numbers ? (
               <Notice>{l("deskNoCases")}</Notice>
@@ -161,6 +289,7 @@ export function Dashboard({ queue: q }: { queue: Queue }) {
           {d.report ? <People data={d} /> : null}
         </>
       ) : null}
+      {d.team ? <Monitor q={q} /> : null}
       {d.groups.length ? (
         <View style={{ paddingTop: SPACE[3] }}>
           <GroupedList>

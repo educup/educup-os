@@ -37,8 +37,12 @@ function fields(raw: unknown, teams?: string[]) {
       (type === "list" && values.length > 0);
     return [
       {
+        id: keyOf(v.id) ?? undefined,
         name,
         type,
+        description: word(v.description, 1000),
+        system: v.default === true || name.startsWith("_default_"),
+        requiredByCustomer: v.required_to_create_for_contacts === true,
         required: v.required_to_create === true || v.required === true,
         visible: v.visible_to_contacts === true,
         values,
@@ -55,6 +59,7 @@ export function ticketType(v: Record<string, unknown>) {
   return {
     id,
     name: word(v.name),
+    description: word(v.description, 1000),
     category: word(v.category),
     fields: fields(definitions.data ?? definitions.ticket_type_attributes ?? v.ticket_type_attributes),
     states: list(statuses.data ?? statuses.ticket_states ?? v.ticket_states).flatMap((t) => {

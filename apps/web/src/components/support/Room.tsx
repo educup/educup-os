@@ -9,11 +9,13 @@ import { useAssistance } from "@agenteschat/client/lib/support-assistance";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
 import {
   type OpenCase,
+  publicText,
   type Queue,
   refreshCurrentCase,
   successor,
   unresolvedFields,
   useCase,
+  useMessageCopy,
   useReview,
 } from "@agenteschat/client/lib/support-desk";
 import {
@@ -34,6 +36,7 @@ import {
   type Target,
 } from "@agenteschat/client/lib/support-types";
 import { localZone } from "@agenteschat/client/lib/support-words";
+import { useWriting } from "@agenteschat/client/lib/support-writing";
 import {
   Avatar,
   Button,
@@ -82,9 +85,21 @@ import {
   useLabels,
 } from "./common";
 import { CaseDetails, Inspector } from "./Details";
+import { NewConversation } from "./Recipients";
 import { OperationReview } from "./Review";
 
+function EmailFromText({ queue, text, close }: { queue: Queue; text: string; close: () => void }) {
+  const review = useReview(queue.api, "email-copy");
+  return (
+    <>
+      <NewConversation queue={queue} copiedText={text} close={close} review={review} />
+      <OperationReview control={review} finished={() => void queue.query.refetch()} />
+    </>
+  );
+}
+
 import { binding, commandFor, shortcuts } from "./shortcuts";
+import { FormatToggle, Formatting } from "./Writing";
 
 type Command = (typeof shortcuts)[number][0];
 type DialogName = "actions" | "snooze" | "macros" | "articles" | "help" | "links";
@@ -267,6 +282,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const [visit, enterHelp] = useState(0);
   const { run, error, busy } = useAction();
   const { account } = q;
+  const copy = useMessageCopy(item, newer || item.history.isError || q.failed || item.work.isError);
   const { history, details: d } = item;
   const failed = history.isError || q.failed || item.work.isError;
   const help = useAssistance(item, composer, newer || failed, locale);
@@ -274,6 +290,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
   const loadingDraft = useDelayed(item.work.isPending);
   const retry = async () => refreshCurrentCase(item, await refresh());
   const { mode, draft } = composer;
+  const writing = useWriting(draft, composer.write, mode === "note");
   const review = useReview(
     q.api,
     JSON.stringify([target.externalId, target.version, account.revision, mode, failed, newer]),
@@ -615,6 +632,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                 events={q.layout.events}
                 collapseBots={q.layout.collapseBots}
                 term={q.filters.query}
+                copy={copy.pick}
                 translate={help.active ? translatePart : undefined}
               />
               {history.hasNextPage && (
@@ -726,13 +744,16 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                 maxLength={25000}
                 disabled={!composer.enabled || !permitted(mode)}
                 rows={expanded ? 8 : 2}
+                onSelect={({ currentTarget: n }) => writing.select({ start: n.selectionStart, end: n.selectionEnd })}
                 onChange={(e) => composer.edit(e.target.value)}
                 onFocus={() => composer.presence(mode)}
                 onBlur={() => composer.presence("view")}
               />
+              {mode !== "chat" && composer.enabled && <Formatting w={writing} value={draft} />}
               {mode === "chat" && <TeamMentions item={item} composer={composer} />}
               <div className="sd-bar sd-send">
                 <div className="sd-send-tools">
+                  {mode !== "chat" && <FormatToggle w={writing} disabled={!composer.enabled} />}
                   {mode !== "chat" && <Attachments composer={composer} />}
                   {mode !== "chat" && (
                     <Button
@@ -849,6 +870,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
                 refreshCase={retry}
                 item={item}
                 details={d}
+                review={!failed && !newer ? review : undefined}
                 triage={canTriage ? review : undefined}
                 open={open}
                 escalate={() => display("links")}
@@ -924,6 +946,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
           <div className="sd-copy">{text}</div>
         </Modal>
       )}
+      {copy.text && <EmailFromText queue={q} text={copy.text} close={copy.close} />}
       <OperationReview
         control={review}
         allowNext={!!after}
@@ -934,8 +957,9 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
               typeof r.action.body === "string" &&
               outcomes.some((o) => o.receipt?.id === r.id && o.state === "done")
             )
-              shelf.delivered(target, r.action.kind, r.action.body);
+              shelf.delivered(target, r.action.kind, r.action.body, r.action.marks);
           if (outcomes.length === 1 && outcomes[0]?.state === "done") {
+            item.afterChange(choices[0]?.action.kind);
             toast.show(l(choices[0]?.action.kind === "reply" ? "replyRecorded" : "done"));
             q.setReplied(choices[0]?.action.kind === "reply" ? target : undefined);
             if (advance && after) {
@@ -1020,6 +1044,7 @@ const Transcript = memo(function Transcript({
   collapseBots,
   term,
   translate,
+  copy,
 }: {
   parts: Part[];
   source?: ActivitySource;
@@ -1027,6 +1052,7 @@ const Transcript = memo(function Transcript({
   collapseBots?: boolean;
   term?: string;
   translate?: (body: string) => void;
+  copy?: (p: Part) => void;
 }) {
   const { l, time } = useLabels();
   const rows = useMemo(() => timelineRows(parts, events), [parts, events]);
@@ -1035,7 +1061,7 @@ const Transcript = memo(function Transcript({
     const p = row.part;
     const message = (
       <div key={p.id} className="sd-message-row">
-        <Message part={p} term={term} translate={translate} />
+        <Message part={p} term={term} translate={translate} copy={copy} />
       </div>
     );
     return collapseBots && !p.redacted && isBot(p) && messageKind(p) === "staff" ? (
@@ -1051,11 +1077,13 @@ const Transcript = memo(function Transcript({
 const Message = memo(function Message({
   part: p,
   translate,
+  copy,
   term,
 }: {
   term?: string;
   part: Part;
   translate?: (body: string) => void;
+  copy?: (p: Part) => void;
 }) {
   const { l, time, show } = useLabels();
   const [load, see] = useState<string>();
@@ -1111,17 +1139,31 @@ const Message = memo(function Message({
               {key} · {value}
             </p>
           ))}
-          {translate && p.body && (
-            <Button
-              className="sd-translate"
-              size="sm"
-              variant="ghost"
-              iconOnly
-              icon="globe"
-              title={l("translate")}
-              aria-label={l("translate")}
-              onClick={() => translate(p.body)}
-            />
+          {((translate && p.body) || (copy && publicText(p))) && (
+            <div className="sd-translate">
+              {translate && p.body && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  icon="globe"
+                  title={l("translate")}
+                  aria-label={l("translate")}
+                  onClick={() => translate(p.body)}
+                />
+              )}
+              {copy && publicText(p) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  icon="mail"
+                  aria-label={l("copyAsEmail")}
+                  title={l("copyAsEmail")}
+                  onClick={() => copy(p)}
+                />
+              )}
+            </div>
           )}
         </>
       )}

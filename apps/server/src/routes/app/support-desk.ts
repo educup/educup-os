@@ -135,6 +135,7 @@ export function supportDeskRoutes(deps: AppDeps) {
   app.post("/:connectionId/archive", async (c) =>
     c.json(await desk.archive(api, actor(c), await input(c), c.req.raw.signal)),
   );
+  app.get("/:connectionId/handling", async (c) => c.json(await desk.caseHandling(api, item(c), c.req.raw.signal)));
   app.get("/:connectionId/side-threads", async (c) =>
     c.json(await desk.sideThreads(api, item(c), Number(c.req.query("page") ?? 1), c.req.raw.signal)),
   );
@@ -149,6 +150,9 @@ export function supportDeskRoutes(deps: AppDeps) {
   app.post("/:connectionId/people", async (c) => c.json(await desk.findPeople(api, actor(c), await input(c))));
   app.get("/:connectionId/facets", async (c) =>
     c.json(await desk.facets(api, actor(c), c.req.query("kind") === "ticket")),
+  );
+  app.get("/:connectionId/team-metrics", async (c) =>
+    c.json(await desk.liveTeamMetrics(api, actor(c), c.req.query("team"), c.req.raw.signal)),
   );
   app.get("/:connectionId/reports", async (c) =>
     c.json(await desk.serviceReport(api, actor(c), Number(c.req.query("days") ?? 30))),
@@ -166,14 +170,25 @@ export function supportDeskRoutes(deps: AppDeps) {
   );
   app.get("/:connectionId/activity", async (c) => c.json(await desk.readActivity(api, item(c), c.req.raw.signal)));
   app.get("/:connectionId/contact", async (c) =>
-    c.json(await desk.contactDetails(api, item(c), desk.parse(token, c.req.query("contact")), c.req.raw.signal)),
+    c.json(
+      await desk.contactDetails(
+        api,
+        item(c),
+        desk.parse(token, c.req.query("contact")),
+        c.req.raw.signal,
+        c.req.query("summary") === "1",
+      ),
+    ),
+  );
+  app.get("/:connectionId/profile-activity", async (c) =>
+    c.json(await desk.profileActivity(api, item(c), c.req.query(), c.req.raw.signal)),
   );
   app.get("/:connectionId/resources", async (c) =>
     c.json(
       await desk.resources(
         api,
         item(c),
-        desk.parse(z.enum(["articles", "macros", "tags", "types", "attributes"]), c.req.query("source")),
+        desk.parse(z.enum(["articles", "macros", "tags", "types", "attributes", "companies"]), c.req.query("source")),
         c.req.query("query") ?? "",
         c.req.raw.signal,
         c.req.query("after"),

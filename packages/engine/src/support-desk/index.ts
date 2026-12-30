@@ -4,7 +4,7 @@ export { localWork, preferenceList, savePreference, updateWork } from "./collabo
 export { contactDetails, readActivity, readDetail, resources } from "./detail";
 export { runSupportDraft } from "./drafts";
 export { escalate, reviewEscalation, workLinks } from "./escalation";
-export { archive, exportHistory, sideThreads } from "./history";
+export { archive, caseHandling, exportHistory, sideThreads } from "./history";
 export {
   applyPolicy,
   configureAccount,
@@ -31,8 +31,9 @@ export {
   type SupportDeps,
   type Target,
 } from "./policy";
+export { profileActivity } from "./profile-activity";
 export { ProviderError } from "./provider";
 export { currentCase, facets, markRead, searchQueue, workload } from "./queue";
-export { serviceReport } from "./reports";
+export { liveTeamMetrics, serviceReport } from "./reports";
 export { assignOwner, distributeWork, setAvailability, teamService } from "./service";
 export { acceptIntercom, expireSupport, health, recover, runSupportSync } from "./sync";

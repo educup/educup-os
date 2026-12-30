@@ -235,6 +235,134 @@ test("the phone review identifies the selected customer and keeps the draft on c
   expect(on().getByDisplayValue("Here is how to download a certificate.")).toBeTruthy();
   expect(server.calls.some((v) => v.path === "execute")).toBe(false);
 });
+test("a phone can search history without a query, validate the range and hide unauthorized email filters", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      if (!fake.account.policy) throw Error();
+      fake.account.policy.deskRole = "operator";
+      fake.account.policy.rights = ["olderHistory"];
+      fake.account.historyDays = 90;
+    },
+  });
+  await press("Search older history");
+  await press("Filters");
+  expect(on().queryByText("Exact email of the original sender")).toBeNull();
+  expect(on().getByText("All dates")).toBeTruthy();
+  await type(/From.*YYYY-MM-DD/, "2025-02-29");
+  expect(on().getByText(/Check the dates/)).toBeTruthy();
+  await type(/From.*YYYY-MM-DD/, "2025-02-28");
+  expect(on().getByText("Custom dates")).toBeTruthy();
+  expect(fake.calls.some((c) => c.path === "archive")).toBe(false);
+  await press("Search Intercom");
+  expect(fake.calls.find((c) => c.path === "archive")?.json).toMatchObject({
+    from: new Date("2025-02-28T00:00:00").toISOString(),
+    term: "",
+  });
+  expect(on().getByText(/No cases match/)).toBeTruthy();
+});
+test("a phone requests team time only when expanded and keeps ongoing intervals out of the total", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      if (!f.account.policy) throw Error();
+      f.account.policy.deskRole = "supervisor";
+      f.account.policy.rights = ["teamReports"];
+    },
+  });
+  await press("Details");
+  expect(f.calls.some((c) => c.path === "handling")).toBe(false);
+  await press("Active time by team");
+  expect(on().getByText(/Total for completed periods.*8 min/)).toBeTruthy();
+  expect(on().getByText(/Help.*In progress/)).toBeTruthy();
+  await press("Active time by team");
+  expect(on().queryByText(/Total for completed periods/)).toBeNull();
+});
+test("phone profile activity loads only on request and does not offer deletion to a note writer", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      if (!f.account.policy) throw Error();
+      f.account.policy.deskRole = "supervisor";
+      f.account.policy.rights = ["writeProfileNotes"];
+      f.account.includeContacts = true;
+      f.account.dataFields = ["notes"];
+    },
+  });
+  await press("Details");
+  expect(f.calls.some((v) => v.path === "profile-activity")).toBe(false);
+  await press("Contact notes");
+  expect(on().getByText("Call in the afternoon")).toBeTruthy();
+  expect(pressable("Review deletion")).toBeNull();
+  await press("Show older entries");
+  expect(on().getByText("Earlier note")).toBeTruthy();
+  await press("Contact notes");
+  expect(on().queryByText("Earlier note")).toBeNull();
+});
+test("a profile note on a phone has a distinct audience and cannot trigger delivery", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      if (!f.account.policy) throw Error();
+      f.account.policy.deskRole = "supervisor";
+      f.account.policy.rights = ["writeProfileNotes"];
+      f.account.includeContacts = true;
+      f.account.dataFields = ["notes"];
+    },
+  });
+  await press("Actions");
+  await press("Supervisor tools");
+  expect(pressable("Delete contact")).toBeNull();
+  expect(pressable("Add a company note")).toBeNull();
+  await press("Add a contact note");
+  await type("Internal note", "Internal profile detail");
+  await press("Review");
+  expect(on().getByText("Internal profile detail")).toBeTruthy();
+  expect(pressable("Send to customer")).toBeNull();
+  await press("Cancel");
+  expect(f.calls.some((v) => v.path === "execute")).toBe(false);
+});
+test("phone supervisor checks the impact first and can leave without blocking the contact", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      if (!fake.account.policy) throw Error("Missing policy");
+      fake.account.policy.deskRole = "supervisor";
+      fake.account.policy.rights = ["blockContacts"];
+      fake.account.includeContacts = true;
+    },
+  });
+  await press("Actions");
+  await press("Supervisor tools");
+  expect(pressable("Remove message content")).toBeNull();
+  expect(pressable("All actions")).toBeTruthy();
+  await press("Block contact");
+  expect(pressable("Choose another action")).toBeTruthy();
+  await press("Review");
+  expect(on().getByText("Jas Student · 99")).toBeTruthy();
+  const submit = () => on().getByRole("button", { name: "Block contact" });
+  expect(submit().getAttribute("aria-disabled")).toBe("true");
+  await press(/checked the affected records/);
+  expect(submit().getAttribute("aria-disabled")).not.toBe("true");
+  await press("Cancel");
+  expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
+});
+test("a phone formats a line as plain text without changing the action or sending", async () => {
+  const calls = await start();
+  await type("Reply", "My first point");
+  await press("Formatting");
+  expect(pressable("Bold")).toBeNull();
+  await press("Bulleted list");
+  expect(on().getAllByText("• My first point").length).toBeGreaterThan(0);
+  await swipeBack();
+  expect(on().getByDisplayValue("• My first point")).toBeTruthy();
+  expect(calls.some((c) => c.path === "execute")).toBe(false);
+});
 test("a phone note names its internal audience and excludes the customer from its review", async () => {
   const calls = await start();
   await type("Reply", "Not part of this note");
@@ -305,6 +433,31 @@ test("a newer case cancels a phone review without sending or losing the pending 
   expect(server.calls.some((v) => v.path === "execute")).toBe(false);
 });
 
+test("sensitive permissions stay collapsed on phone and can be removed without revoking team access", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      if (!f.account.policy) throw Error("Missing policy");
+      f.account.policy.deskRole = "supervisor";
+      f.account.policy.rights = ["teamReports", "deleteContacts"];
+    },
+  });
+  await press("School");
+  await press("Support settings");
+  await press(/Support settings/);
+  await press("Access");
+  expect(pressable("Delete contacts permanently")).toBeNull();
+  await press(/Sensitive actions · 1\//);
+  expect(on().getByText(/Select only what this supervisor needs/)).toBeTruthy();
+  await press("Delete contacts permanently");
+  await press(/Sensitive actions · 0\//);
+  await press("Preview");
+  expect(f.calls.find((v) => v.connection === "preview")?.json).toMatchObject({
+    settings: { mappings: [{ rights: ["teamReports"] }] },
+  });
+  expect(f.calls.some((v) => v.connection === "apply")).toBe(false);
+});
 test("a phone admin reviews a conversation-only policy and 300 attempts without applying it", async () => {
   let f!: ReturnType<typeof sampleSupport>;
   await show(<SupportScreen account={inboxId} />, {
@@ -448,6 +601,46 @@ test("a phone operator sets availability and gets a personal report without a te
   expect(f.calls.some((v) => v.path === "workload" || v.path === "execute")).toBe(false);
 });
 
+test("a phone opens only an explicitly chosen extra read without executing the HTML", async () => {
+  let reads = 0;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      const f = sampleSupport(api);
+      f.panel(async () => ({
+        entry: "receipt_summary",
+        input: {},
+        html: "<b>Not native</b>",
+        result: {
+          content: "",
+          data:
+            ++reads === 1
+              ? {
+                  student: "Ali",
+                  payments: "Matrícula",
+                  certificates: "Wait",
+                  progress: 0,
+                  access: false,
+                  licenses: "Active",
+                }
+              : { lesson: "Cell biology" },
+        },
+      }));
+      f.panels[0]?.tools.push({ name: "list_lessons", mode: "read", label: "More lessons", fields: ["contact"] });
+    },
+  });
+  await press("Details");
+  expect(await on().findByText("Ali")).toBeTruthy();
+  await type("Find a field or value", "matricula");
+  expect(on().getByText("Matrícula")).toBeTruthy();
+  expect(on().queryByText("Ali")).toBeNull();
+  expect(reads).toBe(1);
+  await press("More lessons");
+  expect(await on().findByText("Cell biology")).toBeTruthy();
+  expect(on().queryByText(/Not native/)).toBeNull();
+  await press("Close details");
+  expect(on().queryByText("Cell biology")).toBeNull();
+  expect(reads).toBe(2);
+});
 test("the mobile profile explains multiple linked contacts in the UI language and does not request data", async () => {
   let fake!: ReturnType<typeof sampleSupport>;
   await show(<SupportScreen account={inboxId} externalId={caseId} />, {
@@ -534,6 +727,12 @@ test("a phone supervisor can check the live load, choose a report period and exp
   await press("Mary QA");
   expect(pressable(/Mary QA/)?.getAttribute("aria-expanded")).toBe("true");
   expect(on().getByText(/Replies 12/)).toBeTruthy();
+  expect(fake.calls.some((c) => c.path === "team-metrics")).toBe(false);
+  await press("Explore the period");
+  expect(on().getByText(/Each conversation appears once/)).toBeTruthy();
+  await press("Live activity in Intercom");
+  expect(on().getByText(/Idle 3/)).toBeTruthy();
+  expect(fake.calls.filter((c) => c.path === "team-metrics")).toHaveLength(1);
   await press("7 days");
   expect(fake.dayRequests).toEqual([30, 7]);
   expect(fake.calls.filter((c) => c.path === "workload")).toHaveLength(1);
@@ -564,6 +763,26 @@ test("a phone back gesture or explicit cancellation protects an unsent new messa
   await press("New conversation");
   expect(on().queryByDisplayValue("Still editing")).toBeNull();
   expect(fake.calls.some((v) => v.path === "execute")).toBe(false);
+});
+test("phone makes a separate email with just the selected text and no implicit deliveries", async () => {
+  let f!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      f = sampleSupport(api);
+      f.enableRouting();
+      Object.assign(f.account.policy ?? {}, { rights: ["startConversation", "startEmail"] });
+      f.account.dataFields = ["email"];
+    },
+  });
+  await press("Use text in a new email");
+  expect(on().getByDisplayValue("Where can I find a copy?")).toBeTruthy();
+  await type("Find by name or email", "Jas");
+  await press(await on().findByText(/Jas Student/));
+  await type("Subject", "Example");
+  await press("Review");
+  await press("Cancel");
+  expect(on().getByDisplayValue("Example")).toBeTruthy();
+  expect(f.calls.some((c) => c.path === "execute")).toBe(false);
 });
 test("phone new message keeps its intended customer and content after backing out of a review", async () => {
   let f!: ReturnType<typeof sampleSupport>;

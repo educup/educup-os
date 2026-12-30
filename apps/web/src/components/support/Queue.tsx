@@ -4,7 +4,7 @@ import { canLookBack } from "@agenteschat/client/lib/support-history";
 import { nextDeadline } from "@agenteschat/client/lib/support-presentation";
 import { useRoster } from "@agenteschat/client/lib/support-service";
 import { type Filters, states, type Target } from "@agenteschat/client/lib/support-types";
-import { localZone, slaStatus } from "@agenteschat/client/lib/support-words";
+import { localZone, responseFilters, slaStatus } from "@agenteschat/client/lib/support-words";
 import {
   Avatar,
   Button,
@@ -145,6 +145,16 @@ function FilterPanel({ queue: q, close }: { queue: Queue; close: () => void }) {
           ]}
           change={(v) => field("sla", v)}
         />
+        {f.view !== "tickets" &&
+          responseFilters(l).map((c) => (
+            <Choice
+              key={c.key}
+              label={c.title}
+              value={f[c.key] ?? ""}
+              items={c.items}
+              change={(value) => field(c.key, value)}
+            />
+          ))}
       </div>
       {f.view === "tickets" && (
         <Line label={l("ticketState")} value={f.ticketState ?? ""} change={(v) => field("ticketState", v)} />
@@ -678,7 +688,7 @@ export function Cases({
             {l("olderHistory")} · {q.account.historyDays}+
           </Button>
         )}
-        {older && canLookBack(q) && <Older queue={q} close={() => look(false)} />}
+        {older && canLookBack(q) && <Older queue={q} now={now} close={() => look(false)} />}
         <div className="sd-sort">
           {f.view !== "tickets" && (
             <QueueMenu<Filters["state"]>

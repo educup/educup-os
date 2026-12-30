@@ -111,6 +111,7 @@ export function sampleSupport(api: ApiClient) {
   const related: Details["related"] = [];
   const changes: RelatedChange[] = [];
   const contacts = ["99"];
+  let profileNoteDeleted = false;
   const contact = {
     name: "Jas Student",
     externalId: "99",
@@ -197,7 +198,17 @@ export function sampleSupport(api: ApiClient) {
         );
       }
       case "archive":
-        return as({ state: "ready", value: [] });
+        return as(
+          (json as { operation: string }).operation === "find" ? { items: [], next: null } : { parts: [], next: null },
+        );
+      case "handling":
+        return as({
+          available: true,
+          periods: [
+            { team: "team:4", start: (now - 350) * 1000, end: null },
+            { team: "team:4", start: (now - 2800) * 1000, end: (now - 2320) * 1000 },
+          ],
+        });
       case "side-threads":
         return as({ state: "ready", value: [] });
       case "preferences": {
@@ -257,6 +268,9 @@ export function sampleSupport(api: ApiClient) {
           attributes: { subject: "Education" },
           tags: [{ id: "1", name: "Class" }],
           contacts,
+          people: contacts.includes(contact.externalId)
+            ? [{ id: contact.externalId, name: contact.name, email: contact.email, tags: contact.tags }]
+            : [],
           url: "https://app.intercom.com/conversation/" + id,
           related: id === caseId ? related : [],
           history: [],
@@ -290,14 +304,20 @@ export function sampleSupport(api: ApiClient) {
         const current = workById.get(id) ?? { own: [], chat: [], before: null };
         workById.set(id, current);
         if (!json) return as({ ...current });
-        const action = json as { kind: string; mode: string; text: string; id: string };
+        const action = json as {
+          kind: string;
+          mode: string;
+          text: string;
+          marks?: Work["own"][number]["data"]["marks"];
+          id: string;
+        };
         if (action.kind === "draft") {
           const revision = crypto.randomUUID();
           current.own = current.own.filter((v) => !(v.kind === "draft" && v.key === action.mode));
           current.own.push({
             kind: "draft",
             key: action.mode,
-            data: { text: action.text, revision, version: r.version },
+            data: { text: action.text, marks: action.marks, revision, version: r.version },
             actor: ADA_ID,
             at: new Date(now * 1000).toISOString(),
           });
@@ -327,9 +347,34 @@ export function sampleSupport(api: ApiClient) {
             : { id: "4", name: "Greeting", body: "Thank you for asking!" };
         return as({ state: "ready", value: entry.name.toLowerCase().includes(query.toLowerCase()) ? [entry] : [] });
       }
+      case "profile-activity":
+        if (profileNoteDeleted && options?.query?.kind !== "merges") return as({ items: [], next: null });
+        return as(
+          options?.query?.kind === "merges"
+            ? { items: [{ id: "412", role: "lead", at: 1748880000 }], next: null }
+            : options?.query?.after
+              ? { items: [{ id: "43", author: "Ken", body: "Earlier note", at: 1748808300 }], next: null }
+              : {
+                  items: [
+                    {
+                      id: "44",
+                      author: "Kai",
+                      body: options?.query?.company ? "Authorized school contact" : "Call in the afternoon",
+                      at: 1748880000,
+                    },
+                  ],
+                  next: "2",
+                },
+        );
       case "contact":
         return as({
-          card: { state: "ready", value: contact },
+          card: {
+            state: "ready",
+            value: { ...contact, canSeeMerges: account.policy?.rights?.includes("mergeContacts") },
+          },
+          companies: account.dataFields?.includes("companies")
+            ? { state: "ready", value: [{ id: "academy", name: "Academy" }] }
+            : null,
           segments: null,
           notes: null,
         });
@@ -360,6 +405,11 @@ export function sampleSupport(api: ApiClient) {
           kind === "reply" || kind === "outbound" ? "customer" : kind === "note" ? "intercom" : "workflow";
         return as({
           ...value,
+          ...(kind === "profileNoteDelete"
+            ? { impact: { subject: contact.name, excerpt: "Call in the afternoon", at: 1748880000 } }
+            : kind === "contactBlock" || kind === "contactDelete" || kind === "contactNote"
+              ? { impact: { subject: contact.name + " · " + contact.externalId } }
+              : {}),
           workspace: inbox.label,
           sender: inbox.sender,
           senderId: operator.id,
@@ -374,6 +424,7 @@ export function sampleSupport(api: ApiClient) {
       case "execute": {
         const { request, confirmation } = json as { request: Intent; confirmation: string };
         if (confirmation !== "approval") throw Error("Not reviewed");
+        if (request.action.kind === "profileNoteDelete" && request.action.id === "44") profileNoteDeleted = true;
         return as({ state: "done", externalId: request.externalId, id: request.id, action: request.action.kind });
       }
       case "health":
@@ -418,6 +469,8 @@ export function sampleSupport(api: ApiClient) {
           until: new Date(until).toISOString(),
         });
       }
+      case "team-metrics":
+        return as({ available: true, asOf: account.lastSuccess, rows: [{ admin: "6", open: 9, idle: 3, snoozed: 2 }] });
       case "workload":
         return as({ ...workload, asOf: account.lastSuccess });
       default:
@@ -472,6 +525,16 @@ export function sampleSupport(api: ApiClient) {
         rating: 3,
         positive: 17,
         stars: 37,
+      };
+      report.insights = {
+        scores: [10, 7, 5, 3, 12],
+        chat: 625,
+        email: 246,
+        activity: [100, 153, 147, 125, 238, 164].map((count, i) => ({
+          start: new Date((now - 86400 * 5 * (6 - i)) * 1000).toISOString(),
+          end: new Date((now - 86400 * 5 * (5 - i)) * 1000).toISOString(),
+          count,
+        })),
       };
       report.rows.push({ id: "peer", replies: 12, closed: 5, outbound: 0, notes: 4 });
       workload.rows.push(

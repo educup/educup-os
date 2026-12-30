@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { newClientId } from "../api/queries";
 import type { DeskApi, OpenCase } from "./support-desk";
 import { type FileToSend, type Mode, modes, type Target, type Work } from "./support-types";
+import { deliveryMarks, rebaseMarks, type Written } from "./support-writing";
 
-export type Draft = {
-  text: string;
+export type Draft = Written & {
   revision: string | null;
   dirty: boolean;
   conflict: boolean;
@@ -14,6 +14,7 @@ export type Draft = {
 };
 const empty = (): Draft => ({
   text: "",
+  marks: [],
   revision: null,
   dirty: false,
   conflict: false,
@@ -68,10 +69,19 @@ export class DraftShelf {
     for (const mode of modes) {
       const entry = this.entry(s.externalId, mode);
       const server = work.own.find((e) => e.kind === "draft" && e.key === mode);
-      const remote = { ...empty(), text: server?.data.text ?? "", revision: server?.data.revision ?? null };
+      const remote = {
+        ...empty(),
+        text: server?.data.text ?? "",
+        marks: mode === "note" ? (server?.data.marks ?? []) : [],
+        revision: server?.data.revision ?? null,
+      };
       if (entry.active || remote.revision === entry.value.revision) continue;
       entry.remote = remote;
-      if (entry.value.dirty && remote.text !== entry.value.text) entry.value.conflict = true;
+      if (
+        entry.value.dirty &&
+        (remote.text !== entry.value.text || JSON.stringify(remote.marks) !== JSON.stringify(entry.value.marks))
+      )
+        entry.value.conflict = true;
       else entry.value = { ...remote, attachments: entry.value.attachments, options: entry.value.options };
     }
     this.notify();
@@ -86,9 +96,13 @@ export class DraftShelf {
     this.notify();
     if (keep) void this.flush(s, mode);
   }
-  edit(s: Target, mode: Mode, patch: Partial<Pick<Draft, "text" | "options" | "attachments">>) {
+  edit(s: Target, mode: Mode, patch: Partial<Pick<Draft, "text" | "marks" | "options" | "attachments">>) {
     const entry = this.entry(s.externalId, mode);
-    entry.value = { ...entry.value, ...patch, dirty: true, failed: false };
+    const marks =
+      mode !== "note"
+        ? []
+        : (patch.marks ?? (patch.text === undefined ? entry.value.marks : rebaseMarks(entry.value, patch.text)));
+    entry.value = { ...entry.value, ...patch, marks, dirty: true, failed: false };
     if (mode === "chat") entry.chatId = undefined;
     clearTimeout(entry.timer);
     entry.timer = setTimeout(() => void this.flush(s, mode), 450);
@@ -107,11 +121,22 @@ export class DraftShelf {
     const save = this.api
       .post<SaveResult>(
         "work",
-        { kind: "draft", mode, text: local.text, previous: local.revision },
+        {
+          kind: "draft",
+          mode,
+          text: local.text,
+          ...(local.marks.length ? { marks: local.marks } : {}),
+          previous: local.revision,
+        },
         { externalId: s.externalId, version: s.version },
       )
       .then(({ revision }) => {
-        entry.value = { ...entry.value, revision, dirty: entry.value.text !== local.text, failed: false };
+        entry.value = {
+          ...entry.value,
+          revision,
+          dirty: entry.value.text !== local.text || JSON.stringify(entry.value.marks) !== JSON.stringify(local.marks),
+          failed: false,
+        };
         return true;
       })
       .catch(() => {
@@ -145,9 +170,13 @@ export class DraftShelf {
     }
     return true;
   }
-  delivered(s: Target, mode: Mode, body: string) {
+  delivered(s: Target, mode: Mode, body: string, marks?: Written["marks"]) {
     const entry = this.entry(s.externalId, mode);
-    if (body.trim() !== entry.value.text.trim()) return;
+    if (
+      body.trim() !== entry.value.text.trim() ||
+      JSON.stringify(marks ?? []) !== JSON.stringify(deliveryMarks(entry.value).marks ?? [])
+    )
+      return;
     clearTimeout(entry.timer);
     entry.value = empty();
     this.notify();
@@ -225,7 +254,12 @@ export function useComposer(item: OpenCase, shelf: DraftShelf) {
       kind: mode,
       body: draft.text,
       attachments: draft.attachments,
-      ...(mode === "reply" ? { options: draft.options } : {}),
+      ...(mode === "reply"
+        ? { options: draft.options }
+        : {
+            ...deliveryMarks(draft),
+            ...(draft.marks.length ? { draftRevision: shelf.read(query.externalId, mode).revision ?? undefined } : {}),
+          }),
     };
   };
   return {
@@ -233,6 +267,7 @@ export function useComposer(item: OpenCase, shelf: DraftShelf) {
     draft,
     reply: shelf.read(query.externalId, "reply"),
     edit,
+    write: (change: Written) => shelf.edit(query, mode, change),
     switchTo,
     copyToReply,
     review,

@@ -1,9 +1,12 @@
 import { reviewLabels } from "@agenteschat/client/lib/support-actions";
 import type { Outcome, ReviewControl } from "@agenteschat/client/lib/support-desk";
+import { impactView, reviewProblem } from "@agenteschat/client/lib/support-managed";
 import type { Review as Entry, FileToSend } from "@agenteschat/client/lib/support-types";
 import { Fragment, useState } from "react";
 import { Button, GroupedField, GroupedList, Text } from "@/ui";
 import { Body, Check, Facts, Heading, join, Notice, Stack, useAction, useLabels } from "./common";
+import { Impact } from "./Managed";
+import { StyledText } from "./Writing";
 
 export function Review({
   control: c,
@@ -19,6 +22,9 @@ export function Review({
   const reviews = c.batch?.reviews.map((v) => v.review) ?? [];
   const first = reviews[0];
   const [option, select] = useState<{ id: string; on: boolean }>();
+  const [accepted, accept] = useState<string>();
+  const impact = first && impactView(first, l);
+  const needsCheck = !!impact?.caution && accepted !== first?.id;
   const offer =
     allowNext && reviews.length === 1 && first && (first.action.kind === "close" || first.action.kind === "snooze");
   const advance = !!(first && offer && (option?.id === first.id ? option.on : first.action.kind === "snooze"));
@@ -29,7 +35,7 @@ export function Review({
           <Heading word="reviewChanges" />
           {reviews.map((r) => {
             const { to, cc, bcc } = reviewLabels(r);
-            const { kind, body, attachments, until, options, ...attrs } = r.action;
+            const { kind, body, marks, draftRevision: _revision, attachments, until, options, ...attrs } = r.action;
             return (
               <Fragment key={r.id}>
                 <Body>
@@ -42,7 +48,10 @@ export function Review({
                   )}
                 </Body>
                 <GroupedList>
-                  <GroupedField label={l("actualSender")} stacked>
+                  <GroupedField
+                    label={l(r.impact && r.audience === "workflow" ? "managedIdentity" : "actualSender")}
+                    stacked
+                  >
                     <Text selectable>{join(r.sender + " (ID " + r.senderId + ")", r.shared && l("sharedSender"))}</Text>
                   </GroupedField>
                   {r.audience === "customer" ? (
@@ -82,7 +91,7 @@ export function Review({
                 {typeof body === "string" && body ? (
                   <GroupedList>
                     <GroupedField label={l("messageBody")} stacked>
-                      <Text selectable>{body}</Text>
+                      <StyledText text={body} marks={marks} />
                     </GroupedField>
                   </GroupedList>
                 ) : null}
@@ -95,10 +104,13 @@ export function Review({
                   : null}
                 {typeof until === "number" ? <Body>{join(l("until"), time(until))}</Body> : null}
                 {Array.isArray(options) && options.length ? <Body>{join(l("quick"), options.join(" · "))}</Body> : null}
-                <Facts values={attrs} />
+                {r.impact ? <Impact entry={r} /> : <Facts values={attrs} />}
               </Fragment>
             );
           })}
+          {first && impact?.caution ? (
+            <Check title={l("managedCheck")} value={!needsCheck} change={(v) => accept(v ? first.id : undefined)} />
+          ) : null}
           {first && offer && (
             <Check title={l("nextAfterChange")} value={advance} change={(on) => select({ id: first.id, on })} />
           )}
@@ -106,14 +118,23 @@ export function Review({
             <Button
               wide
               wrap
-              variant="primary"
-              disabled={c.busy || busy}
+              variant={impact?.caution ? "text" : "primary"}
+              danger={impact?.caution}
+              disabled={c.busy || busy || needsCheck}
               label={join(
-                l(first.audience === "customer" ? "sendReply" : first.audience === "intercom" ? "sendNote" : "confirm"),
+                l(
+                  impact?.button ??
+                    (first.audience === "customer"
+                      ? "sendReply"
+                      : first.audience === "intercom"
+                        ? "sendNote"
+                        : "confirm"),
+                ),
                 (reviews.length > 1 || !!c.batch?.errors.length) && reviews.length,
               )}
               onPress={() =>
                 void run(async () => {
+                  if (needsCheck) return;
                   const done = await c.confirm();
                   if (done) finished(done, reviews, advance);
                 })
@@ -129,7 +150,13 @@ export function Review({
       ) : null}
       {(c.batch?.errors ?? c.results).map((v) => (
         <Notice key={v.externalId}>
-          {join(v.externalId, label(v.state), v.code && label(v.code), v.receipt?.providerId, v.receipt?.reason)}
+          {join(
+            v.externalId,
+            v.state === "blocked" ? l(reviewProblem(v.code)) : label(v.state),
+            v.state !== "blocked" && v.code && label(v.code),
+            v.receipt?.providerId,
+            v.receipt?.reason,
+          )}
         </Notice>
       ))}
       <Notice>{error}</Notice>

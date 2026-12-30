@@ -5,7 +5,7 @@ import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { newClientId } from "../api/queries";
 import { errorCode, sendRetries, sendWaits } from "./errors";
-import { actionForm, canReview, type FormChange, operation } from "./support-actions";
+import { actionForm, canReview, composeNew, type FormChange, operation } from "./support-actions";
 import { linkedActivityTarget } from "./support-activity";
 import { accessKey, deskKeys, recentView, reconcileViews, reflectRead, trimViews } from "./support-cache";
 import {
@@ -25,6 +25,7 @@ import {
   type Lookup,
   type Mode,
   type Page,
+  type Part,
   type Preference,
   type Receipt,
   type Resource,
@@ -285,7 +286,13 @@ export function useCase(queue: Queue, target: Target) {
   }, [api, identity, query, details, queue.account.policy, enabled, blocked]);
   const parts = useMemo(() => {
     if (!timeline) return [];
-    return Array.from(new Map(timeline.pages.flatMap((p) => p.parts).map((part) => [part.id, part])).values());
+    return Array.from(
+      new Map(
+        timeline.pages
+          .flatMap((p) => p.parts)
+          .map((part) => [(part.type === "source" ? "source:" : "part:") + part.id, part]),
+      ).values(),
+    );
   }, [timeline]);
   const collaboration = details && !work.isError ? work.data : undefined;
   const latest = collaboration?.pages[0];
@@ -322,10 +329,26 @@ export function useCase(queue: Queue, target: Target) {
     !!queue.account.policy?.grants.includes(grant) &&
     ((grant !== "reply" && grant !== "note") || mayOperate(queue.account.policy, grant, details?.kind === "ticket")) &&
     !(restricted && (grant === "note" || grant === "reply" || grant === "triage"));
+  // Profile writes do not necessarily advance the conversation version.
+  // Clear removed content immediately, and refresh only the affected case.
+  function afterChange(kind?: string) {
+    if (!kind) return;
+    const scope = [...identity, externalId, version];
+    const profile = kind === "profileNoteDelete" || kind.startsWith("contact") || kind.startsWith("company");
+    const note = kind === "contactNote" || kind === "companyNote" || kind === "profileNoteDelete";
+    if (profile) {
+      void qc.resetQueries({ queryKey: [...scope, "profile-activity"] });
+      if (!note) void qc.invalidateQueries({ queryKey: [...scope, "contact"] });
+    }
+    if (kind === "redact") void qc.resetQueries({ queryKey: [...key, "timeline"] });
+    else if (profile && !note) void qc.invalidateQueries({ queryKey: [...key, "timeline"] });
+    if (profile || kind === "redact") void qc.invalidateQueries({ queryKey: [...scope, "history"] });
+  }
   const newer = !!listed && listed.version !== version;
   return {
     api,
     query,
+    afterChange,
     history,
     details,
     parts,
@@ -371,22 +394,76 @@ export function useComparedHistory(queue: Queue, target: Target) {
     getNextPageParam: (p) => p.next ?? undefined,
   });
 }
-export function useNewMessage(queue: Queue) {
+
+import { deliveryMarks, rebaseMarks, type Written } from "./support-writing";
+// Only allow ordinary public text. Keep the source in the current case and never
+// prefill the address book, other participants, subject, attachments or activity.
+export const publicText = (p: Part) =>
+  !p.redacted &&
+  !!p.body.trim() &&
+  p.body.length <= 25000 &&
+  ["source", "message", "reply", "comment", "sent"].includes(p.type) &&
+  ["user", "contact", "lead", "admin", "bot"].includes(p.role) &&
+  !["failed", "bounced"].includes(p.delivery ?? "");
+export function useMessageCopy(item: OpenCase, outdated: boolean) {
+  const { account } = item.queue;
+  const [part, select] = useState<Part>();
+  const allowed =
+    !outdated &&
+    !item.newer &&
+    !item.blocked &&
+    item.details?.kind === "conversation" &&
+    composeNew(account) &&
+    hasRight(account.policy, "startEmail") &&
+    account.includeContacts !== false &&
+    (account.dataFields?.includes("email") ?? true);
+  const text =
+    allowed &&
+    part &&
+    publicText(part) &&
+    item.parts.some((p) => p.id === part.id && p.type === part.type && p.body === part.body && publicText(p))
+      ? part.body
+      : undefined;
+  useEffect(() => {
+    if (part && !text) select(undefined);
+  }, [part, text]);
+  return { pick: allowed ? select : undefined, text, close: () => select(undefined) };
+}
+export function useNewMessage(queue: Queue, copiedText?: string) {
   const [contact, pick] = useState<Candidate>();
-  const [a, set] = useState(() => actionForm({ priority: null, ticket: null, contacts: [] }));
-  const change: FormChange = (patch) => set((prev) => ({ ...prev, ...patch }));
-  const choose = (v?: Candidate) => {
-    pick(v);
-    change({ contact: v?.id ?? "", cc: [], bcc: [], ...(!v?.email ? { channel: "in_app" as const } : {}) });
+  const [a, set] = useState(() => ({
+    ...actionForm({ priority: null, ticket: null, contacts: [] }),
+    ...(copiedText ? { body: copiedText, channel: "email" } : {}),
+  }));
+  const [marks, mark] = useState<Written["marks"]>([]);
+  const change: FormChange = (patch) => {
+    if (patch.body !== undefined) mark(rebaseMarks({ text: a.body, marks }, patch.body));
+    set((prev) => ({ ...prev, ...patch }));
   };
+  const choose = (v?: Candidate) => {
+    if (copiedText && v && !v.email) return;
+    pick(v);
+    change({
+      contact: v?.id ?? "",
+      cc: [],
+      bcc: [],
+      ...(copiedText ? { channel: "email" } : !v?.email ? { channel: "in_app" as const } : {}),
+    });
+  };
+  const people = usePeople(queue, !contact);
   return {
     contact,
     choose,
     a,
     change,
-    enabled: canReview("outbound", a, 0),
-    intent: () => operation("outbound", a),
-    people: usePeople(queue, !contact),
+    enabled: canReview("outbound", a, 0) && (!copiedText || (!!contact?.email && a.channel === "email")),
+    marks,
+    write: (w: Written) => {
+      mark(w.marks);
+      set((prev) => ({ ...prev, body: w.text }));
+    },
+    intent: () => ({ ...operation("outbound", a), ...deliveryMarks({ text: a.body, marks }) }),
+    people: copiedText ? { ...people, items: people.items.filter((v) => !!v.email) } : people,
   };
 }
 export function usePeople(queue: Queue, enabled = true) {
@@ -409,6 +486,7 @@ export function usePeople(queue: Queue, enabled = true) {
     items: active && !data.isError ? (data.data ?? []) : [],
     pending: text.trim().length >= 2 && (term !== text.trim() || data.isFetching),
     error: active ? data.error : null,
+    retry: () => data.refetch(),
   };
 }
 export function useFacets(queue: Queue, enabled = true) {
@@ -596,8 +674,11 @@ export async function reviewBatch(
       } catch (e) {
         signal?.throwIfAborted();
         const code =
-          e instanceof ApiError && e.code === "invalid_request" && e.params?.issue === "recipientOptOut"
-            ? "recipientOptOut"
+          e instanceof ApiError &&
+          e.code === "invalid_request" &&
+          typeof e.params?.issue === "string" &&
+          ["recipientOptOut", "mergeUser", "mergeRefused", "companyExists"].includes(e.params.issue)
+            ? e.params.issue
             : errorCode(e);
         slots[index] = { externalId: target.externalId, state: "blocked", code };
       }

@@ -42,9 +42,9 @@ export function AboutSection() {
       <Card>
         <Disclosure summary={t("appsDownload.notes")}>
           <ul className="about-highlights">
-            <li>{t("appsDownload.highlights.taskProjects")}</li>
-            <li>{t("appsDownload.highlights.taskActions")}</li>
-            <li>{t("appsDownload.highlights.incidents")}</li>
+            <li>{t("appsDownload.highlights.caseSearch")}</li>
+            <li>{t("appsDownload.highlights.caseWriting")}</li>
+            <li>{t("appsDownload.highlights.caseActivity")}</li>
           </ul>
         </Disclosure>
       </Card>

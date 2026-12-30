@@ -2632,9 +2632,9 @@
     "phoneText": "Le notifiche in tasca, per rispondere da ovunque.",
     "notes": "Note di rilascio",
     "highlights": {
-      "taskProjects": "Scegli in quali repository GitHub un agente condiviso può gestire le attività.",
-      "taskActions": "Autorizza azioni specifiche per ogni progetto, come assegnare o chiudere attività.",
-      "incidents": "Nella discussione dell’avviso, chiedi a T3 Code di esaminare l’incidente o di segnarlo come risolto.",
+      "caseSearch": "Trova i casi precedenti di Intercom per data, canale o parola chiave.",
+      "caseWriting": "Formatta una bozza o riutilizza il testo di un messaggio in una nuova email. Rileggila prima di inviarla.",
+      "caseActivity": "Consulta l’attività dell’assistenza per canale, valutazione e team.",
       "serverVersion": "Versione del server",
       "desktopNotes": "Note di rilascio per desktop · {{version}}"
     },

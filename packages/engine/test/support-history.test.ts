@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
 import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
-import { archive, exportHistory, sideThreads } from "../src/support-desk/history";
+import { archive, caseHandling, exportHistory, sideThreads } from "../src/support-desk/history";
 import { supportFixture } from "./support-desk.fixture";
 
 async function setup() {
@@ -79,6 +79,115 @@ test("older cases are read live, filtered by queue and never copied into the wor
     await expect(archive(deps, me, { ...load, externalId: "812" })).rejects.toThrow();
     await expect(archive(deps, me, { ...load, updated: old - 3 })).rejects.toThrow();
     expect((await f.db.select().from(schema.supportConversations)).some((v) => v.externalId === "811")).toBe(false);
+  } finally {
+    await close();
+  }
+});
+test("archive criteria match all opening words and apply date, conversation and ticket filters without leaking across queues", async () => {
+  const { me, deps, remote, policy, activate, close } = await setup();
+  try {
+    const original = deps.http;
+    if (!original) throw Error();
+    const searches: { query: { operator: string; value: unknown[] }; pagination: { starting_after?: string } }[] = [];
+    deps.http = (async (url, init) => {
+      if (String(url).includes("/search")) searches.push(JSON.parse(String(init?.body)));
+      return original(url, init);
+    }) as typeof fetch;
+    const from = "2025-04-03T00:00:00.000Z",
+      until = "2025-04-05T23:59:59.999Z";
+    const t = Date.parse(from) / 1000;
+    const [first, second] = remote.conversations;
+    if (!first || !second) throw Error();
+    Object.assign(first, { updated_at: t, id: "801", open: true });
+    Object.assign(second, { updated_at: t, id: "802", open: true });
+    const find = {
+      operation: "find",
+      kind: "conversation",
+      term: "school   refund",
+      priority: "high",
+      channel: "email",
+      email: "case@example.com",
+      open: true,
+      from,
+      until,
+      after: "p2",
+    };
+    const result = await archive(deps, me, find);
+    expect(result.items?.map((i) => i.externalId)).toEqual(["801"]);
+    expect(searches[0]?.pagination.starting_after).toBe("p2");
+    expect(searches[0]?.query.value).toEqual([
+      { field: "updated_at", operator: "<", value: Date.parse(until.slice(0, 10) + "T00:00:00Z") / 1000 + 86400 },
+      { field: "updated_at", operator: ">", value: t - 1 },
+      { field: "open", operator: "=", value: true },
+      { field: "source.author.email", operator: "=", value: "case@example.com" },
+      { field: "source.type", operator: "=", value: "email" },
+      { field: "priority", operator: "=", value: "high" },
+      ...["school", "refund"].map((value) => ({
+        operator: "OR",
+        value: [
+          { field: "source.subject", operator: "~", value },
+          { field: "source.body", operator: "=", value },
+        ],
+      })),
+    ]);
+    const base = { operation: "find", kind: "ticket" };
+    await archive(deps, me, { ...base, category: "task", open: false });
+    expect(searches[1]?.query.value).toContainEqual({ field: "category", operator: "=", value: "task" });
+    expect(searches[1]?.query.value).toContainEqual({ field: "open", operator: "=", value: false });
+    await archive(deps, me, { ...base, term: "793" });
+    expect(searches[2]?.query.value).toContainEqual({ field: "id", operator: "=", value: "793" });
+    for (const invalid of [
+      base,
+      { ...base, channel: "email" },
+      { ...find, until: "2025-04-01T00:00:00.000Z" },
+      { ...find, term: "1 2 3 4 5 6 7 8 9" },
+    ])
+      await expect(archive(deps, me, invalid)).rejects.toThrow();
+    expect(searches).toHaveLength(3);
+    policy.settings.fields = policy.settings.fields.filter((v) => v !== "email");
+    await activate();
+    const n = searches.length;
+    await expect(archive(deps, me, find)).rejects.toThrow();
+    expect(searches).toHaveLength(n);
+  } finally {
+    await close();
+  }
+});
+test("active time is only visible to supervisors for their own teams and closed intervals cannot have negative duration", async () => {
+  const { deps, me, other, close } = await setup();
+  try {
+    const original = deps.http;
+    if (!original) throw Error();
+    let state = "ok",
+      reads = 0;
+    const start = "2026-01-09T09:00:00Z",
+      end = "2026-01-09T09:03:08Z";
+    deps.http = (async (url, init) => {
+      if (!String(url).endsWith("/conversations/101/team_handling_segments")) return original(url, init);
+      reads++;
+      if (state === "unavailable") return new Response(null, { status: 403 });
+      return Response.json({
+        team_handling_segments: [
+          { team: { id: "1", name: "not a label" }, started_at: start, ended_at: end },
+          { team: { id: "2" }, started_at: start, ended_at: end },
+          { team: null, started_at: start, ended_at: end },
+          { team: { id: 1 }, started_at: "2026-01-09T12:45:00+03:00", ended_at: state === "ok" ? null : start },
+        ],
+      });
+    }) as typeof fetch;
+    await expect(caseHandling(deps, other)).rejects.toThrow();
+    expect(reads).toBe(0);
+    expect(await caseHandling(deps, me)).toEqual({
+      available: true,
+      periods: [
+        { team: "team:1", start: Date.parse("2026-01-09T09:45:00Z"), end: null },
+        { team: "team:1", start: Date.parse(start), end: Date.parse(end) },
+      ],
+    });
+    state = "changed";
+    await expect(caseHandling(deps, me)).rejects.toThrow();
+    state = "unavailable";
+    expect(await caseHandling(deps, me)).toEqual({ available: false, periods: [] });
   } finally {
     await close();
   }

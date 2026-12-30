@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
 import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
 import { currentCase, searchQueue, workload } from "../src/support-desk/queue";
-import { serviceReport } from "../src/support-desk/reports";
+import { liveTeamMetrics, serviceReport } from "../src/support-desk/reports";
 import { assignOwner, distribute, distributeWork, setAvailability, teamService } from "../src/support-desk/service";
 import { sweepSupportDeadlines } from "../src/support-inbox";
 import { supportFixture } from "./support-desk.fixture";
@@ -50,6 +50,52 @@ async function setup(capacity = 2, add = 0) {
   const mine = (s: typeof actor) => searchQueue(f.deps, s, { view: "mine" });
   return { ...f, now, show, mine, at, actor, second };
 }
+test("each visible conversation belongs to one activity band and one channel, only supervisors have the breakdown", async () => {
+  const { actor, second, now, deps, close } = await setup();
+  try {
+    for (const days of [7, 30, 90]) {
+      const { insights, totals, since } = await serviceReport(deps, actor, days, now);
+      if (!insights || !totals) throw Error("Expected a breakdown");
+      expect(totals.cases).toBeGreaterThan(0);
+      expect(insights.activity.reduce((n, item) => n + item.count, 0)).toEqual(totals.cases);
+      expect(insights.activity[0]?.start).toEqual(since.toISOString());
+      expect(insights.activity.at(-1)?.end).toEqual(now.toISOString());
+      expect(insights.scores).toHaveLength(5);
+      expect(insights.scores.reduce((n, v) => n + v, 0)).toEqual(totals.stars);
+      expect(insights.chat + insights.email).toBeLessThanOrEqual(totals.cases);
+    }
+    expect((await serviceReport(deps, second, 7, now)).insights).toBeUndefined();
+  } finally {
+    await close();
+  }
+});
+test("live counters are opt-in per Intercom team, filter the response and do not conflate unavailable metrics with zero", async () => {
+  const { actor, second, deps, close } = await setup();
+  try {
+    const requests: string[] = [];
+    let status = 200;
+    deps.http = (async (url) => {
+      requests.push(String(url));
+      return Response.json(
+        { data: [{ admin_id: "5", open: 3, idle: 1, snoozed: 2, private: "omit this" }] },
+        { status },
+      );
+    }) as typeof fetch;
+    await expect(liveTeamMetrics(deps, actor, "2")).rejects.toThrow();
+    await expect(liveTeamMetrics(deps, second, "1")).rejects.toThrow();
+    await expect(liveTeamMetrics(deps, actor, "")).rejects.toThrow();
+    expect(requests).toHaveLength(0);
+    const result = await liveTeamMetrics(deps, actor, "1");
+    expect(requests).toEqual(["https://api.intercom.io/teams/1/metrics"]);
+    expect(result.rows).toEqual([{ admin: "5", open: 3, idle: 1, snoozed: 2 }]);
+    status = 403;
+    expect(await liveTeamMetrics(deps, actor, "1")).toEqual({ available: false });
+    status = 429;
+    await expect(liveTeamMetrics(deps, actor, "1")).rejects.toThrow();
+  } finally {
+    await close();
+  }
+});
 test("automatic work is local, respects capacity, presence, grace and case access and is stable with two workers", async () => {
   const { actor, second, outsider, mine, now, show, remote, deps, f, close } = await setup(1, 2);
   try {

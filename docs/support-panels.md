@@ -62,7 +62,7 @@ Review history distinguishes the initiating human and optional assistant, the re
 
 ### Rendering and recovery
 
-The panel title is the expand control. Refresh reads the same case again. For a panel that requires a contact, first link a single contact in Intercom. An authorized read can display the approved fields without starting an AI session. Actions that need approval stay separate from that read.
+The panel title is the expand control. Refresh reads the same case again. For a panel that requires a contact, first link a single contact in Intercom. An authorized read can display the approved fields without starting an AI session. Actions that need approval stay separate from that read. A panel with at least six projected fields offers a local search over their labels and values. Other approved read tools appear as optional lookups. Each runs on demand, keeps its own result apart from the main view and uses the same contact restrictions. Closing the panel or switching cases clears the lookup.
 
 Browser views live in a fresh opaque, script-only frame with a restrictive page policy. A view that cannot initialize yields the text fallback. Approved structured data is available outside the frame. In native desktop and mobile clients the renderer is deliberately limited to approved values and host controls. No arbitrary HTML receives native APIs. Switch cases and accounts during a slow read to confirm the previous view cannot return data to the new one.
 

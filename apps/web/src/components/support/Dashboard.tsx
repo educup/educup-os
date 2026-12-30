@@ -6,13 +6,14 @@ import {
   type Stat,
   sortPeople,
   useDashboard,
+  useTeamSnapshot,
 } from "@agenteschat/client/lib/support-dashboard";
 import type { Queue } from "@agenteschat/client/lib/support-desk";
 import { statusName } from "@agenteschat/client/lib/support-service";
 import { Button, Dialog, DialogBody, Disclosure, Icon, Meter, Segmented } from "@agenteschat/ui";
 import { useState } from "react";
 import { LoadingLine } from "@/components/Loading";
-import { Alert, Bar, useLabels } from "./common";
+import { Alert, Bar, Choice, named, useLabels } from "./common";
 
 function Stats({ items, compact = false }: { items: Stat[]; compact?: boolean }) {
   const { l } = useLabels();
@@ -130,6 +131,120 @@ function Operators({ data: d }: { data: DashboardData }) {
       </div>
       <small>{l(d.confirmed ? "deskSource" : "deskNoActions")}</small>
     </section>
+  );
+}
+
+function Distribution({ data: b }: { data: NonNullable<DashboardData["breakdown"]> }) {
+  const { l } = useLabels();
+  const [open, toggle] = useState(false);
+  return (
+    <Disclosure className="sd-explore" summary={l("deskAnalysis")} onOpenChange={toggle}>
+      {open && (
+        <section className="sd-dash-section" aria-label={l("deskAnalysis")}>
+          <Choice
+            label={l("deskTrendName")}
+            value={b.key}
+            change={b.setKey}
+            items={b.menu.map((v) => ({ value: v.key, label: v.label }))}
+          />
+          <small>{b.hint}</small>
+          {b.total ? (
+            <div className="sd-dash-section">
+              {b.rows.map((v) => (
+                <div className="sd-distribution" key={v.name}>
+                  <span>{v.name}</span>
+                  <Meter size="sm" label={v.name} value={v.count} max={v.max} />
+                  <strong>
+                    {v.value} <small>{v.percent}</small>
+                  </strong>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <small>{l("deskTrendEmpty")}</small>
+          )}
+        </section>
+      )}
+    </Disclosure>
+  );
+}
+function Monitor({ queue }: { queue: Queue }) {
+  const { l, time } = useLabels();
+  const { id, choose, options, toggle, open, rows, snapshot, query } = useTeamSnapshot(queue);
+  if (!id) return null;
+  return (
+    <Disclosure className="sd-provider-breakdown" summary={l("deskMonitor")} onOpenChange={toggle}>
+      {open && (
+        <section className="sd-dash-section" aria-label={l("deskMonitor")}>
+          <small>{l("deskMonitorHelp")}</small>
+          <div className="sd-dash-head">
+            {options.length > 1 ? (
+              <Choice label={l("teamInbox")} items={named(options)} value={id} change={choose} />
+            ) : (
+              <strong>{options[0]?.name}</strong>
+            )}
+            {snapshot?.available && (
+              <Bar>
+                <small>{time(snapshot.asOf)}</small>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="refresh"
+                  loading={query.isFetching}
+                  onClick={() => void query.refetch()}
+                >
+                  {l("refresh")}
+                </Button>
+              </Bar>
+            )}
+          </div>
+          {query.isError ? (
+            <Problem error={query.error} retry={() => void query.refetch()} />
+          ) : !snapshot ? (
+            <Waiting />
+          ) : !snapshot.available ? (
+            <small role="status">{l("deskNoMonitor")}</small>
+          ) : !rows.length ? (
+            <small>{l("deskMonitorEmpty")}</small>
+          ) : (
+            <div className="sd-dash-table">
+              <table aria-label={l("deskMonitor")}>
+                <thead>
+                  <tr>
+                    {(["assignee", "openMany", "deskIdle", "snoozedMany"] as const).map((k) => (
+                      <th key={k} scope="col">
+                        {l(k)}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.admin}>
+                      <th scope="row" dir="auto">
+                        {row.name}
+                      </th>
+                      {(
+                        [
+                          ["openMany", row.open],
+                          ["deskIdle", row.idle],
+                          ["snoozedMany", row.snoozed],
+                        ] as const
+                      ).map(([label, n]) => (
+                        <td key={label}>
+                          <span className="sd-narrow-label">{l(label)}</span>
+                          {n}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+    </Disclosure>
   );
 }
 
@@ -270,6 +385,7 @@ export function Dashboard({ queue, close }: { queue: Queue; close: () => void })
                     <Stats items={d.numbers.metrics} />
                     <Targets data={d.numbers} />
                     <small>{l("deskCoverage")}</small>
+                    {d.breakdown && <Distribution data={d.breakdown} />}
                   </>
                 ) : (
                   <small>{l("deskNoCases")}</small>
@@ -279,6 +395,7 @@ export function Dashboard({ queue, close }: { queue: Queue; close: () => void })
           )}
           {d.report && <Operators data={d} />}
           <Breakdown data={d} />
+          {d.team && <Monitor queue={queue} />}
         </div>
       </DialogBody>
     </Dialog>

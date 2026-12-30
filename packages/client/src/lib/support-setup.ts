@@ -1,4 +1,4 @@
-import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
+import { type DeskRight, defaultSupervisorRights, managedRights, operatorRights } from "@agenteschat/ui/support-access";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useApi } from "../api/context";
@@ -19,6 +19,28 @@ import type {
   ToolSpec,
 } from "./support-types";
 import type { TextFor } from "./support-words";
+
+// Keep account-wide effects out of the default profile and preserve choices in
+// the other sections when changing a single permission.
+export function permissionSections(m: Mapping) {
+  if (!m.deskRole) return [];
+  const section = (label: "deskRights" | "teamRights" | "managedPermissions", keys: readonly DeskRight[]) => {
+    const selected = keys.filter((k) => m.rights?.includes(k));
+    return {
+      label,
+      keys,
+      selected,
+      update: (next: readonly string[]) => [
+        ...(m.rights ?? []).filter((r) => !keys.includes(r)),
+        ...keys.filter((r) => next.includes(r)),
+      ],
+    };
+  };
+  const daily = section("deskRights", operatorRights);
+  return m.deskRole === "supervisor"
+    ? [daily, section("teamRights", defaultSupervisorRights), section("managedPermissions", managedRights)]
+    : [daily];
+}
 
 const ephemeral = { gcTime: 0, retry: false } as const;
 const panelAccess = (settings: Settings, m: Mapping) =>
@@ -92,6 +114,7 @@ export function useSettings(desk: Desk, account: Account) {
     });
   };
   const chooseProfile = (role: "operator" | "supervisor") => {
+    if (role === mapping.deskRole) return;
     const base = mapping.grants.filter((g) => g !== "bulk");
     const grants: Mapping["grants"] = [
       ...new Set<Mapping["grants"][number]>([
@@ -110,7 +133,7 @@ export function useSettings(desk: Desk, account: Account) {
     if (role === "supervisor") grants.push("bulk");
     map({
       deskRole: role,
-      rights: role === "supervisor" ? [...deskRights] : [...operatorRights],
+      rights: role === "supervisor" ? [...operatorRights, ...defaultSupervisorRights] : [...operatorRights],
       grants,
       panelActions: mapping.panelActions ?? false,
     });

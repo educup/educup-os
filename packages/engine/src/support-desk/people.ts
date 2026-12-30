@@ -61,7 +61,10 @@ export async function findPeople(deps: SupportDeps, s: Actor, input: unknown) {
     input,
   );
   const { installation, policy, settings } = await authorizeSupport(deps.db, s, "contacts");
-  if (!settings.includeContacts || (!hasRight(policy, "participants") && !hasRight(policy, "startConversation")))
+  if (
+    !settings.includeContacts ||
+    (!hasRight(policy, "participants") && !hasRight(policy, "startConversation") && !hasRight(policy, "mergeContacts"))
+  )
     throw new ForbiddenError();
   if (!q.id && q.text.length < 2) return [];
   const match = q.text.toLowerCase();

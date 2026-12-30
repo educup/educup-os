@@ -1,5 +1,6 @@
 import { LOCALES, registryLocale } from "@agenteschat/i18n/locale";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { teamExample } from "@agenteschat/ui/support-writing";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/http";
 import type { Composer } from "./support-composer";
 import type { OpenCase } from "./support-desk";
@@ -45,11 +46,22 @@ export function assistanceRequest(
   language: string,
   context: boolean,
   rewrite?: Question["rewrite"],
+  example?: string,
 ): Request {
   const task = action === "translateReply" ? "translate" : action;
   const shareContext = task !== "improve" && task !== "translate" && context;
   const to = language === "customer" ? matchCustomer : language === "original" ? matchText : language.trim();
-  return { action, question: { task, text: text.trim(), language: to, shareContext, ...(rewrite ? { rewrite } : {}) } };
+  return {
+    action,
+    question: {
+      task,
+      text: text.trim(),
+      language: to,
+      shareContext,
+      ...(example && task === "draft" && shareContext ? { example } : {}),
+      ...(rewrite ? { rewrite } : {}),
+    },
+  };
 }
 export function canAsk({ question: q }: Request) {
   return (
@@ -97,6 +109,7 @@ type Form = {
   custom: string;
   include: boolean;
   rewrite?: Question["rewrite"];
+  example?: string;
 };
 function failureMessage(error?: unknown) {
   if (error instanceof ApiError) {
@@ -124,6 +137,12 @@ export function useAssistance(item: OpenCase, composer: Composer, outdated: bool
   const [form, edit] = useState<Form>();
   const update = (patch: Partial<Omit<Form, "action" | "originalReply">>) =>
     edit((before) => before && { ...before, ...patch });
+  const suggestStyle = active && form?.action === "draft" && form.include;
+  const examples = useMemo(
+    () => (suggestStyle ? item.parts.filter(teamExample).slice(-10).reverse() : []),
+    [suggestStyle, item.parts],
+  );
+  const example = examples.find((p) => p.id === form?.example);
   const input =
     form &&
     assistanceRequest(
@@ -136,6 +155,7 @@ export function useAssistance(item: OpenCase, composer: Composer, outdated: bool
           : form.language,
       form.include,
       form.rewrite,
+      example?.id,
     );
   const [question, write] = useState("");
   const [context, share] = useState(true);
@@ -279,6 +299,8 @@ export function useAssistance(item: OpenCase, composer: Composer, outdated: bool
     prepared,
     preview,
     form,
+    example,
+    examples,
     input,
     update,
     open,

@@ -25,15 +25,19 @@ import {
   useNewMessage,
   usePeople,
 } from "@agenteschat/client/lib/support-desk";
+import { managedGroups } from "@agenteschat/client/lib/support-managed";
 import type { Details, Lookup, Resource, Target } from "@agenteschat/client/lib/support-types";
+import { useWriting } from "@agenteschat/client/lib/support-writing";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { useState } from "react";
 import { Button } from "@/ui";
+import { LabeledInput } from "@/ui/LabeledInput";
 import { confirmAction } from "../settings/parts";
 import { useNow } from "../shared/hooks";
 import {
   Body,
   Check,
+  External,
   Field,
   join,
   More,
@@ -45,17 +49,40 @@ import {
   useLabels,
   useStepBack,
 } from "./common";
+import { Supervisor } from "./Managed";
+import { Formatting } from "./Writing";
 
 export function Actions({ item, control, disabled }: { item: OpenCase; control: ReviewControl; disabled: boolean }) {
   const { l, label } = useLabels();
   const d = item.details;
   const [choice, choose] = useState<Kind>();
+  const [manage, open] = useState(false);
   if (!d) return null;
   const list = allowedActions(item.queue.account, d);
   const kind = choice && list.includes(choice) ? choice : list[0];
-  if (!kind) return <Notice>{l("readOnly")}</Notice>;
+  const canManage = managedGroups(item.queue.account, d).length > 0;
+  if (manage && canManage)
+    return <Supervisor item={item} control={control} data={d} back={() => open(false)} disabled={disabled} />;
+  const entry = canManage ? (
+    <Button wrap variant="text" label={l("supervisorTools")} disabled={disabled} onPress={() => open(true)} />
+  ) : null;
+  const handoff =
+    d.kind === "conversation" ? (
+      <>
+        <Notice>{l("providerExtras")}</Notice>
+        <External url={d.url} name={l("openExternal")} />
+      </>
+    ) : null;
+  if (!kind)
+    return (
+      <Stack>
+        {entry ?? <Notice>{l("readOnly")}</Notice>}
+        {handoff}
+      </Stack>
+    );
   return (
     <Stack>
+      {entry}
       <Pick
         title={l("actions")}
         values={list}
@@ -64,6 +91,7 @@ export function Actions({ item, control, disabled }: { item: OpenCase; control: 
         change={choose}
       />
       <Edit key={kind} item={item} control={control} kind={kind} data={d} disabled={disabled} />
+      {handoff}
     </Stack>
   );
 }
@@ -380,7 +408,17 @@ function People({
     </>
   );
 }
-function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: FormChange }) {
+function Addresses({
+  queue,
+  a,
+  change,
+  emailOnly,
+}: {
+  queue: Queue;
+  a: ActionForm;
+  change: FormChange;
+  emailOnly?: boolean;
+}) {
   const { l, message } = useLabels();
   const copies = a.channel === "email" && hasRight(queue.account.policy, "copies");
   const people = usePeople(queue, copies);
@@ -389,13 +427,15 @@ function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: 
   const list = recipientChoices(a, people.items);
   return (
     <>
-      <Pick
-        title={l("channel")}
-        values={email ? ["email", "in_app"] : ["in_app"]}
-        value={a.channel}
-        display={(v) => (v === "email" ? l("email") : "Messenger")}
-        change={(channel) => change({ channel, cc: [], bcc: [] })}
-      />
+      {!emailOnly && (
+        <Pick
+          title={l("channel")}
+          values={email ? ["email", "in_app"] : ["in_app"]}
+          value={a.channel}
+          display={(v) => (v === "email" ? l("email") : "Messenger")}
+          change={(channel) => change({ channel, cc: [], bcc: [] })}
+        />
+      )}
       {copies ? (
         <>
           {(["cc", "bcc"] as const).flatMap((k) =>
@@ -444,9 +484,21 @@ function Addresses({ queue, a, change }: { queue: Queue; a: ActionForm; change: 
     </>
   );
 }
-export function NewMessage({ queue, review, cancel }: { queue: Queue; review: ReviewControl; cancel: () => void }) {
+export function NewMessage({
+  queue,
+  review,
+  cancel,
+  copiedText,
+}: {
+  queue: Queue;
+  review: ReviewControl;
+  cancel: () => void;
+  copiedText?: string;
+}) {
   const { l } = useLabels();
-  const { contact, choose, people, a, change, enabled, intent } = useNewMessage(queue);
+  const { contact, choose, people, a, change, enabled, intent, marks, write } = useNewMessage(queue, copiedText);
+  const value = { text: a.body, marks };
+  const writing = useWriting(value, write, true);
   const { error, busy, run } = useAction();
   const leave = (onConfirm: () => void) => {
     if (!a.subject.trim() && !a.body.trim()) return onConfirm();
@@ -455,6 +507,7 @@ export function NewMessage({ queue, review, cancel }: { queue: Queue; review: Re
   useStepBack(
     () => {
       if (review.writing) return;
+      if (writing.open) return writing.toggle(false);
       if (review.batch || review.busy) return review.cancel();
       leave(cancel);
     },
@@ -465,17 +518,26 @@ export function NewMessage({ queue, review, cancel }: { queue: Queue; review: Re
   if (review.batch || review.busy) return null;
   return (
     <Stack>
+      {copiedText ? <Notice>{l("copiedEmail")}</Notice> : null}
       <Body>{join(l("actualSender"), queue.account.sender)}</Body>
       {contact ? (
         <>
           <Button wrap variant="secondary" label={join(personName(contact), l("remove"))} onPress={() => choose()} />
-          <Addresses queue={queue} a={a} change={change} />
+          <Addresses queue={queue} a={a} change={change} emailOnly={!!copiedText} />
         </>
       ) : (
         <People people={people} pick={choose} />
       )}
       <Field title={l("subject")} value={a.subject} change={(subject) => change({ subject })} limit={180} />
-      <Field title={l("messageBody")} value={a.body} change={(body) => change({ body })} multi limit={25000} />
+      <LabeledInput
+        label={l("messageBody")}
+        value={a.body}
+        onChangeText={(body) => change({ body })}
+        onSelectRange={writing.select}
+        multiline
+        maxLength={25000}
+      />
+      <Formatting w={writing} value={value} />
       <Button
         wide
         wrap

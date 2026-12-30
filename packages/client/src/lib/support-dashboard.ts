@@ -5,7 +5,7 @@ import { dateFormat, numberFormat } from "./format";
 import { recentView } from "./support-cache";
 import type { Queue } from "./support-desk";
 import { useRoster } from "./support-service";
-import type { Operator, ServiceReport, Workload } from "./support-types";
+import type { Operator, ServiceReport, TeamMetrics, Workload } from "./support-types";
 import type { TextFor, Word } from "./support-words";
 
 export const periods = ["7", "30", "90"];
@@ -97,6 +97,76 @@ export function liveStats(rows: Workload["rows"], internal: boolean, locale: str
   ];
 }
 
+export function usePeriodBreakdown(report: ServiceReport | undefined, locale: string, l: TextFor) {
+  const [key, setKey] = useState("deskTraffic");
+  const modes = ["deskTraffic", "deskChannels", "deskDist"] as const;
+  const menu = modes.map((k) => ({ key: k, label: l(k) }));
+  const data = report?.insights;
+  if (!data || !report?.totals?.cases) return;
+  const { cases, stars } = report.totals;
+  const day = dateFormat(locale, { month: "short", day: "numeric" });
+  const at = dateFormat(locale, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const n = numberFormat(locale);
+  const p = numberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
+  const channels = [
+    { name: l("email"), count: data.email },
+    { name: l("messenger"), count: data.chat },
+    { name: l("deskOther"), count: Math.max(0, cases - data.chat - data.email) },
+  ];
+  const series =
+    key === "deskDist"
+      ? data.scores.map((count, i) => ({ name: 5 - i + " / 5", count }))
+      : key === "deskChannels"
+        ? channels.sort((a, b) => b.count - a.count)
+        : data.activity.map(({ start, end, count }) => {
+            const span = Date.parse(end) - Date.parse(start);
+            const f = span <= 86400000 ? at : day;
+            return { name: f.format(new Date(start)) + " – " + f.format(new Date(end)), count };
+          });
+  const total = key === "deskDist" ? stars : cases;
+  const max = key === "deskTraffic" ? Math.max(1, ...series.map((v) => v.count)) : Math.max(1, total);
+  return {
+    key,
+    menu,
+    setKey,
+    total,
+    hint: l(key === "deskDist" ? "deskTrendRating" : key === "deskChannels" ? "deskTrendChannel" : "deskTrendHint"),
+    rows: series.map(({ name, count }) => ({
+      name,
+      count,
+      max,
+      percent: total ? p.format(count / total) : "—",
+      value: n.format(count),
+    })),
+  };
+}
+export function useTeamSnapshot(q: Queue) {
+  const team = q.account.policy?.deskRole === "supervisor" && hasRight(q.account.policy, "teamReports");
+  const options = team ? q.account.teams.filter((t) => q.account.policy?.queueIds.includes("team:" + t.id)) : [];
+  const [open, toggle] = useState(false);
+  const [chosen, choose] = useState("");
+  const id = options.find((v) => v.id === chosen)?.id ?? options[0]?.id;
+  const active = !!id && open && q.enabled && !q.denied && team;
+  const query = useQuery({
+    ...recentView,
+    queryKey: [...q.identity, "team-metrics", id],
+    queryFn: ({ signal }) => q.api.get<TeamMetrics>("team-metrics", { team: id }, signal),
+    enabled: active,
+    staleTime: 60000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const snapshot = active && !query.isError ? query.data : undefined;
+  const names = new Map(q.account.admins.map((p) => [p.id, p.name]));
+  const rows = snapshot?.available
+    ? snapshot.rows
+        .map((r) => ({ ...r, name: names.get(r.admin) || r.admin }))
+        .sort((a, b) => b.open - a.open || b.idle - a.idle)
+    : [];
+  return { open, toggle, id, options, choose, rows, query, snapshot };
+}
+
 export function useDashboard(q: Queue, locale: string, l: TextFor) {
   const [days, setDays] = useState("30");
   const service = !!q.account.service;
@@ -158,11 +228,13 @@ export function useDashboard(q: Queue, locale: string, l: TextFor) {
     (report.until
       ? fmt.format(new Date(report.since)) + " – " + fmt.format(new Date(report.until))
       : l("since") + " · " + fmt.format(new Date(report.since)));
+  const breakdown = usePeriodBreakdown(team ? report : undefined, locale, l);
   const handles = [...(team ? [live] : []), ...(service ? [query, people] : [])];
   const refresh = () => {
     if (enabled) for (const h of handles) if (!h.isFetching) void h.refetch();
   };
   return {
+    breakdown,
     days,
     setDays,
     service,

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { schema } from "@agenteschat/db";
 import { deskRights, operatorRights } from "@agenteschat/ui/support-access";
 import { ticketType } from "../src/support-desk/catalog";
+import { localWork, updateWork } from "../src/support-desk/collaboration";
 import { contactDetails, readDetail, resources } from "../src/support-desk/detail";
 import { subject } from "../src/support-desk/normalize";
 import { executeOperation, partAck, reviewOperation, sameConversion } from "../src/support-desk/operations";
@@ -44,6 +45,42 @@ async function setup() {
   return { ...f, main, friend, duplicate, input, send };
 }
 
+test("formatting is explicit, escaped and bound to the reviewed note or outbound email", async () => {
+  const { actor, deps, remote, input, close, send } = await setup();
+  try {
+    const b = "Hello & <example>\nhttps://example.org/page";
+    const marks = [
+      { start: 0, end: 5, style: "bold" },
+      { start: b.indexOf("https:"), end: b.length, style: "link" },
+    ];
+    const typed = { kind: "note", body: b, marks };
+    const target = { ...actor, ...(await currentCase(deps, actor, "101")) };
+    const save = await updateWork(deps, target, { kind: "draft", mode: "note", text: b, marks, previous: null });
+    expect((await localWork(deps, target)).own.find((v) => v.key === "note")?.data).toMatchObject({ text: b, marks });
+    for (const action of [
+      { ...typed, kind: "reply" },
+      { ...typed, marks: [{ start: 0, end: 5, style: "link" }] },
+      { ...typed, marks: [...marks, marks[0]] },
+      { ...typed, marks: [{ start: 0, end: 1000, style: "italic" }] },
+    ])
+      await expect(reviewOperation(deps, actor, await input(action))).rejects.toThrow();
+    const request = await input(typed);
+    const ready = await reviewOperation(deps, actor, request);
+    await expect(
+      executeOperation(deps, actor, { ...request, action: { ...typed, marks: [] } }, ready.confirmation),
+    ).rejects.toThrow();
+    expect(remote.writes).toHaveLength(0);
+    await send({ ...typed, draftRevision: save.revision });
+    const rendered =
+      '<b>Hello</b> &amp; &lt;example&gt;<br><a href="https://example.org/page">https://example.org/page</a>';
+    expect(remote.writes.at(-1)?.body).toMatchObject({ body: rendered, message_type: "note" });
+    remote.options.linkMessage = true;
+    await send({ kind: "outbound", channel: "email", subject: "A follow-up", contact: "42", body: b, marks });
+    expect(remote.writes.at(-1)?.body).toMatchObject({ body: rendered, message_type: "email" });
+  } finally {
+    await close();
+  }
+});
 test("review binds current channel, email headers and verified copy contacts before a single human send", async () => {
   const { actor, second, main, input, remote, deps, close } = await setup();
   try {

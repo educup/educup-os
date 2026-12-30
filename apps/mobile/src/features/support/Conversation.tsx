@@ -9,18 +9,21 @@ import { useAssistance } from "@agenteschat/client/lib/support-assistance";
 import { type Composer, type DraftShelf, useComposer } from "@agenteschat/client/lib/support-composer";
 import {
   type OpenCase,
+  publicText,
   type Queue,
   refreshCurrentCase,
   successor,
   unresolvedFields,
   useCase,
   useLibrary,
+  useMessageCopy,
   useReview,
   useTemplates,
 } from "@agenteschat/client/lib/support-desk";
 import { isBot, messageKind, nextDeadline, sender, timelineRows } from "@agenteschat/client/lib/support-presentation";
 import { modes, type Part, type Target } from "@agenteschat/client/lib/support-types";
 import { slaStatus } from "@agenteschat/client/lib/support-words";
+import { useWriting } from "@agenteschat/client/lib/support-writing";
 import { Fragment, memo, useCallback, useMemo, useState } from "react";
 import { Keyboard, useWindowDimensions, View } from "react-native";
 import {
@@ -39,7 +42,7 @@ import { LabeledInput } from "@/ui/LabeledInput";
 import { SPACE } from "@/ui/rhythm";
 import { SettingsPage } from "../settings/parts";
 import { useNow } from "../shared/hooks";
-import { Actions } from "./Actions";
+import { Actions, NewMessage } from "./Actions";
 import { Assistant } from "./Assistant";
 import { Context } from "./Context";
 import {
@@ -59,6 +62,7 @@ import {
   useStepBack,
 } from "./common";
 import { Review } from "./Review";
+import { Formatting } from "./Writing";
 
 type Props = {
   queue: Queue;
@@ -68,7 +72,7 @@ type Props = {
   close: () => void;
   follow: (id: string) => Promise<Target>;
 };
-const tabs = ["conversation", "details", "assistant", "actions", "macros", "articles"] as const;
+const tabs = ["conversation", "details", "actions", "macros", "articles"] as const;
 type Tab = (typeof tabs)[number];
 
 type ActivityProps = { events: Part[]; now: number; source?: ActivitySource };
@@ -144,11 +148,13 @@ function HistoryMessage({
   now,
   collapse,
   translate,
+  copy,
 }: {
   part: Part;
   now: number;
   collapse?: boolean;
   translate?: (body: string) => void;
+  copy?: (p: Part) => void;
 }) {
   const { colors } = useTheme();
   const { l, label, shortTime } = useLabels();
@@ -191,6 +197,9 @@ function HistoryMessage({
             </Text>
           )}
         </View>
+        {copy && publicText(p) && (!fold || expanded) ? (
+          <IconButton small icon="mail" label={l("copyAsEmail")} onPress={() => copy(p)} />
+        ) : null}
         {translate && !p.redacted && p.body && (!fold || expanded) ? (
           <IconButton small icon="globe" label={l("translate")} onPress={() => translate(p.body)} />
         ) : null}
@@ -221,6 +230,7 @@ const HistoryParts = memo(function HistoryParts({
   events,
   collapseBots,
   translate,
+  copy,
 }: {
   parts: Part[];
   source?: ActivitySource;
@@ -228,13 +238,21 @@ const HistoryParts = memo(function HistoryParts({
   events?: boolean;
   collapseBots?: boolean;
   translate?: (body: string) => void;
+  copy?: (p: Part) => void;
 }) {
   const rows = useMemo(() => timelineRows(parts, events), [parts, events]);
   return rows.map((row) =>
     row.events ? (
       <Activity key={"activity:" + row.events[0]?.id} events={row.events} now={now} source={source} />
     ) : (
-      <HistoryMessage key={row.part.id} part={row.part} now={now} collapse={collapseBots} translate={translate} />
+      <HistoryMessage
+        key={row.part.id}
+        part={row.part}
+        now={now}
+        collapse={collapseBots}
+        translate={translate}
+        copy={copy}
+      />
     ),
   );
 });
@@ -259,6 +277,25 @@ const ChatParts = memo(function ChatParts({
   ));
 });
 
+function EmailFromText({ queue, text, close }: { queue: Props["queue"]; text: string; close: () => void }) {
+  const { l } = useLabels();
+  const review = useReview(queue.api, "email-copy");
+  return (
+    <SettingsPage title={l("copyAsEmail")} keyboard toolbar>
+      <Stack>
+        <NewMessage queue={queue} copiedText={text} cancel={close} review={review} />
+        <Review
+          control={review}
+          finished={(results) => {
+            if (results[0]?.state === "done") close();
+            void queue.query.refetch();
+          }}
+        />
+      </Stack>
+    </SettingsPage>
+  );
+}
+
 export function Conversation({ queue: q, target, shelf, outdated: changed, close, follow }: Props) {
   const { l, time, label, message, language } = useLabels();
   const now = useNow(60_000);
@@ -267,6 +304,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
   const outdated = changed || failed;
   const c = useComposer(item, shelf);
   const { account } = q;
+  const copy = useMessageCopy(item, outdated);
   const { details: d, history } = item;
   const after = successor(q.rows, target);
   const justReplied =
@@ -275,6 +313,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
     d?.state === "open" &&
     !d.waiting;
   const { draft, mode } = c;
+  const writing = useWriting(draft, c.write, mode === "note", 16000);
   const { busy, run, error } = useAction();
   const [tab, show] = useState<Tab>("conversation");
   const [suggestion, suggest] = useState("");
@@ -306,16 +345,20 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
       l(kind === "reply" ? "replyInfo" : kind === "note" ? "noteInfo" : "chatInfo"),
       kind !== "chat" && account.sender,
     );
-  useStepBack(() => {
-    if (review.writing || c.busy) return;
-    if (asking) setAsking(false);
-    else if (selecting) choose(false);
-    else if (suggestion) suggest("");
-    else if (review.batch || review.busy) review.cancel();
-    else if (tab !== "conversation") show("conversation");
-    else close();
-  });
-  const availableTabs = tabs.filter((v) => v !== "assistant" || help.allowed);
+  useStepBack(
+    () => {
+      if (review.writing || c.busy) return;
+      if (writing.open) writing.toggle(false);
+      else if (asking) setAsking(false);
+      else if (selecting) choose(false);
+      else if (suggestion) suggest("");
+      else if (review.batch || review.busy) review.cancel();
+      else if (tab !== "conversation") show("conversation");
+      else close();
+    },
+    undefined,
+    !copy.text,
+  );
   const favorite = !!item.latest?.own.some((a) => a.kind === "favorite");
   const unresolved = mode !== "chat" && unresolvedFields(draft.text);
   const canSend =
@@ -433,16 +476,20 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           ) : null}
         </View>
         <FilterBar
-          items={availableTabs.map((key) => ({ key, label: l(key === "assistant" ? "aiHelp" : key) }))}
+          items={tabs.map((key) => ({ key, label: l(key) }))}
           value={tab}
           onChange={(key) => {
-            const next = availableTabs.find((v) => v === key);
-            if (next === "assistant") setAsking(true);
-            else if (next) show(next);
+            const next = tabs.find((v) => v === key);
+            if (next) show(next);
           }}
         />
         {tab === "details" ? (
-          <Context item={item} open={get} refreshCase={() => refresh(target.externalId)} />
+          <Context
+            item={item}
+            review={!outdated ? review : undefined}
+            open={get}
+            refreshCase={() => refresh(target.externalId)}
+          />
         ) : tab === "actions" ? (
           <Actions item={item} control={review} disabled={outdated} />
         ) : tab === "macros" || tab === "articles" ? (
@@ -458,6 +505,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
               now={now}
               events={q.layout.events}
               collapseBots={q.layout.collapseBots}
+              copy={copy.pick}
               translate={help.active ? translate : undefined}
             />
             {item.latest?.own
@@ -560,6 +608,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
             expanded={selecting}
             onPress={() => choose(true)}
           />
+          {mode !== "chat" && gate(mode) ? <Formatting w={writing} value={draft} disabled={!c.enabled} /> : null}
           {help.undo ? (
             <Button variant="text" wrap size="sm" label={l("aiUndo")} onPress={help.undo} />
           ) : help.prepared && mode === "reply" ? (
@@ -602,6 +651,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
               compact
               label={l(mode)}
               value={draft.text}
+              onSelectRange={writing.select}
               onChangeText={(value) => {
                 c.edit(value);
                 if (!draft.text) c.presence(mode);
@@ -643,6 +693,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
         </View>
       </View>
     ) : undefined;
+  if (copy.text) return <EmailFromText queue={q} text={copy.text} close={copy.close} />;
   return (
     <SettingsPage
       title={d?.title || l("conversation")}
@@ -655,6 +706,16 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
           <View style={{ flex: 1 }}>
             <Button wrap size="sm" icon="left" label={l("inbox")} variant="text" onPress={close} />
           </View>
+          {help.allowed && d && !selecting && !review.busy && !review.batch && !suggestion ? (
+            <Button
+              wrap
+              size="sm"
+              variant="secondary"
+              label={l("aiHelp")}
+              disabled={outdated}
+              onPress={() => setAsking(true)}
+            />
+          ) : null}
           {active ? (
             <View style={{ flex: 1, flexDirection: "row", justifyContent: "flex-end" }}>
               <Button
@@ -722,8 +783,9 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
                 (action.kind === "reply" || action.kind === "note") &&
                 typeof action.body === "string"
               )
-                shelf.delivered(target, action.kind, action.body);
+                shelf.delivered(target, action.kind, action.body, action.marks);
               if (result?.state === "done") {
+                item.afterChange(action?.kind);
                 q.setReplied(action?.kind === "reply" ? target : undefined);
                 get(advance && after ? after.externalId : target.externalId);
               } else void item.work.refetch();

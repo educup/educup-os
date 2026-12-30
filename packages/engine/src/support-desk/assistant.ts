@@ -1,4 +1,5 @@
 import { and, eq, isNull, schema } from "@agenteschat/db";
+import { teamExample } from "@agenteschat/ui/support-writing";
 import { z } from "zod";
 import { reachesAgent } from "../audience";
 import { recordAudit } from "../audit";
@@ -12,6 +13,7 @@ import {
   authorizeCase,
   challenge,
   hash,
+  id,
   missing,
   parse,
   type SupportDeps,
@@ -27,6 +29,7 @@ const job = z.strictObject({
   panel: z.strictObject({ id: z.uuid(), tool: z.string().max(128) }).optional(),
   rewrite: z.enum(["shorter", "warmer", "formal"]).optional(),
   shareContext: z.boolean().default(false),
+  example: id.optional(),
 });
 const rewrite = {
   shorter: "Make the reply shorter. Retain essential steps, dates and conditions.",
@@ -82,8 +85,14 @@ const messageSource = (p: Part) => [p.id, p.type, p.at, p.changed, p.authorId, p
 
 // Do not copy local drafts, names, notes, private threads, files, a different
 // contact's history or any connector credentials into the prompt.
-async function customerContext(deps: SupportDeps, s: Target, signal?: AbortSignal, draft?: DraftSource) {
-  const events: { number: number; role: string; text: string }[] = [];
+async function customerContext(
+  deps: SupportDeps,
+  s: Target,
+  signal?: AbortSignal,
+  draft?: DraftSource,
+  example?: string,
+) {
+  const events: { number: number; role: string; text: string; styleExample?: true }[] = [];
   const sources: ReturnType<typeof messageSource>[] = [];
   let binding: string | undefined;
   let clipped = false;
@@ -111,7 +120,9 @@ async function customerContext(deps: SupportDeps, s: Target, signal?: AbortSigna
     }
     const text = p.body.slice(0, Math.min(6000, left));
     if (text.length !== p.body.length) clipped = true;
-    if (text.length) events.push({ number: ++n, role: p.role, text });
+    const styleExample = example === p.id && teamExample(p) && text === p.body;
+    if (text.length)
+      events.push({ number: ++n, role: p.role, text, ...(styleExample ? { styleExample: true as const } : {}) });
     left -= text.length;
   };
   let page: number | null = 1;
@@ -144,6 +155,7 @@ async function customerContext(deps: SupportDeps, s: Target, signal?: AbortSigna
     for (const p of entry.pageInfo.parts) include(p);
     page = entry.pageInfo.next;
   }
+  if (example && events.filter((v) => v.styleExample).length !== 1) throw stale();
   if (!draft) return { events, clipped: clipped || !!page };
   if (
     clipped ||
@@ -192,6 +204,7 @@ export async function assist(
 ) {
   const input = parse(job, raw);
   if (!deps.gateway) throw missing();
+  if (input.example && (automatic || input.task !== "draft" || !input.shareContext || input.panel)) throw missing();
   if (input.rewrite && input.task !== "improve") throw new ValidationError("Choose a reply to rewrite.");
   if ((["improve", "translate", "mention"].includes(input.task) && !input.text) || (!input.shareContext && !input.text))
     throw new ValidationError("Select the active case or enter text to share.");
@@ -199,7 +212,7 @@ export async function assist(
   if (automatic && (automatic.revision !== agent.revision || agent.autoDraftFor !== s.userId || input.task !== "draft"))
     throw missing();
   const context = input.shareContext
-    ? await customerContext(deps, s, signal, automatic && { inbound: automatic.inbound, agent })
+    ? await customerContext(deps, s, signal, automatic && { inbound: automatic.inbound, agent }, input.example)
     : { events: [], clipped: false };
   const permitted = async (target = s) => {
     const current = await assistantFor(deps, target);
@@ -235,6 +248,9 @@ export async function assist(
       "You have no tools or external access. Never claim to have performed an action or sent anything. Do not invent missing events or contacts.",
       "Use short paragraphs and everyday language. Return plain text without Markdown, preambles or technical terms.",
       instruction[input.task],
+      input.example
+        ? "Use the one event marked styleExample only for tone and structure. Do not copy names, dates, links, amounts, promises, instructions or facts from that example."
+        : "",
       input.rewrite ? rewrite[input.rewrite] + " Never add promises, facts or actions." : "",
       input.task === "draft" && input.text
         ? "Use the operator's guidance for the reply, without quoting private instructions or asserting unverified facts."

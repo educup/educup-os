@@ -13,6 +13,8 @@ test("current channel, tag names, typed attribute sorting, customer and private 
     Object.assign(first, {
       channel: { initial: "messenger", current: "email" },
       custom_attributes: { rank: 23, active: false },
+      conversation_rating: { rating: 2 },
+      waiting_since: Math.floor(Date.now() / 1000) - 4000,
       tags: {
         tags: [
           { id: "t1", name: "Needs assistance" },
@@ -37,6 +39,12 @@ test("current channel, tag names, typed attribute sorting, customer and private 
     expect((await rows({ channel: "email", tag: "needs assistance" })).items.map((r) => r.externalId)).toEqual(["101"]);
     expect((await rows({ tags: ["t1", "blue"], matchTags: "all" })).items).toHaveLength(0);
     expect((await rows({ tags: ["t1", "t2"], matchTags: "all" })).items).toHaveLength(1);
+    expect((await rows({ customerRating: "negative", waitingFor: "hour" })).items.map((v) => v.externalId)).toEqual([
+      "101",
+    ]);
+    expect((await rows({ customerRating: "negative", waitingFor: "day" })).items).toHaveLength(0);
+    expect((await rows({ customerRating: "none" })).items.every((r) => r.externalId !== "101")).toBe(true);
+    await expect(rows({ waitingFor: "past" })).rejects.toThrow();
     const options = await facets(deps, actor, false);
     expect(options.tags.map(({ name }) => name)).toEqual(["Billing", "Blue", "Needs assistance"]);
     expect(options.attributes).toEqual(["active", "rank"]);

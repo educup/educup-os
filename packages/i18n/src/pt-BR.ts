@@ -3242,9 +3242,9 @@ export const ptBR = {
     scan: "Leia para abrir o guia no celular",
     notes: "Notas da versão",
     highlights: {
-      taskProjects: "Escolha em quais repositórios do GitHub um agente compartilhado pode gerenciar tarefas.",
-      taskActions: "Autorize ações específicas em cada projeto, como atribuir ou fechar tarefas.",
-      incidents: "No tópico do alerta, peça ao T3 Code para revisar o incidente ou marcá-lo como resolvido.",
+      caseSearch: "Encontre casos anteriores do Intercom por data, canal ou palavras-chave.",
+      caseWriting: "Formate um rascunho ou use o texto de uma mensagem em um novo e-mail. Revise antes de enviar.",
+      caseActivity: "Veja a atividade do suporte por canal, avaliação e equipe.",
       serverVersion: "Versão do servidor",
       desktopNotes: "Notas do aplicativo para computador · {{version}}",
     },

@@ -1,14 +1,16 @@
 import { type Destination, destinations, escalation, refs } from "@agenteschat/client/lib/support-actions";
 import { usePanelAdvice } from "@agenteschat/client/lib/support-assistance";
-import { type OpenCase, useCaseRead } from "@agenteschat/client/lib/support-desk";
+import { type OpenCase, type ReviewControl, useCaseRead } from "@agenteschat/client/lib/support-desk";
 import {
   type Decisions,
+  type PanelLookups,
   panelFailure,
   refreshCaseFor,
   useDecisions,
   useFrame,
+  usePanelFields,
 } from "@agenteschat/client/lib/support-panels";
-import { panelFields, panelTitle, relatedGroups, relatedInfo } from "@agenteschat/client/lib/support-presentation";
+import { panelTitle, relatedGroups, relatedInfo } from "@agenteschat/client/lib/support-presentation";
 import type {
   Contact,
   Details,
@@ -21,7 +23,7 @@ import type {
 import { slaStatus } from "@agenteschat/client/lib/support-words";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { Fragment, useState } from "react";
-import { Button, GroupedList, GroupedRow, SkeletonList } from "@/ui";
+import { Button, GroupedList, GroupedRow, SearchField, SkeletonList } from "@/ui";
 import {
   Body,
   Check,
@@ -38,9 +40,15 @@ import {
   useLabels,
 } from "./common";
 import { HistoryTools } from "./HistoryTools";
+import { ProfileActivity } from "./ProfileActivity";
 import { Ownership } from "./Service";
 
-export function Context({ item, open, refreshCase }: PanelProps & { open: (id: string) => void }) {
+export function Context({
+  item,
+  open,
+  refreshCase,
+  review,
+}: PanelProps & { open: (id: string) => void; review?: ReviewControl }) {
   const { l, time } = useLabels();
   const data = item.details;
   if (!data) return null;
@@ -66,7 +74,9 @@ export function Context({ item, open, refreshCase }: PanelProps & { open: (id: s
         }}
       />
       <Properties values={data.attributes} />
-      {grants.includes("contacts") ? data.contacts.map((id) => <Customer key={id} item={item} id={id} />) : null}
+      {grants.includes("contacts")
+        ? data.contacts.map((id) => <Customer key={id} item={item} id={id} review={review} />)
+        : null}
       {relatedGroups(data.related)
         .filter((group) => group.cases.length)
         .map((group) => (
@@ -134,13 +144,12 @@ function Properties({ values }: { values: Record<string, unknown> }) {
     </GroupedList>
   );
 }
-function Customer({ item, id }: { item: OpenCase; id: string }) {
-  const { label, message, time } = useLabels();
-  const { data, error } = useCaseRead<Contact>(item, "contact", { contact: id });
+function Customer({ item, id, review }: { item: OpenCase; id: string; review?: ReviewControl }) {
+  const { label, message } = useLabels();
+  const { data, error } = useCaseRead<Contact>(item, "contact", { contact: id, summary: 1 });
   if (error) return <Notice>{message(error)}</Notice>;
   if (!data) return <SkeletonList />;
   const person = data.card.state === "ready" ? data.card.value : null;
-  const notes = data.notes?.state === "ready" ? data.notes.value : [];
   return (
     <Stack>
       <Heading word="contact" />
@@ -166,10 +175,7 @@ function Customer({ item, id }: { item: OpenCase; id: string }) {
       ) : (
         <Notice>{label(data.card.state)}</Notice>
       )}
-      {notes.length ? <Heading word="contactNotes" /> : null}
-      {notes.map((v) => (
-        <Body key={v.id}>{join(time(v.at), v.body)}</Body>
-      ))}
+      {person ? <ProfileActivity item={item} data={data} id={id} review={review} /> : null}
     </Stack>
   );
 }
@@ -405,11 +411,21 @@ function Panels({ item, refreshCase }: PanelProps) {
 }
 function PanelData({ result }: { result: Frame["result"] }) {
   const { l, time } = useLabels();
-  const fields = panelFields(result.data, l, time);
-  if (!result.content && !fields.length) return <Notice>{l("panelEmpty")}</Notice>;
+  const { fields, text, update, search, empty } = usePanelFields(result, l, time);
+  if (empty) return <Notice>{l("panelEmpty")}</Notice>;
   return (
     <>
       {result.content ? <Body>{result.content}</Body> : null}
+      {search ? (
+        <SearchField
+          placeholder={l("panelFind")}
+          accessibilityLabel={l("panelFind")}
+          value={text}
+          onChangeText={update}
+          maxLength={140}
+        />
+      ) : null}
+      {search && !fields.length ? <Notice>{l("panelNotFound")}</Notice> : null}
       {fields.length ? (
         <GroupedList>
           {fields.map(({ key, label, value }) => (
@@ -420,9 +436,43 @@ function PanelData({ result }: { result: Frame["result"] }) {
     </>
   );
 }
+function OtherData({ extra: x }: { extra: PanelLookups }) {
+  const { l, label } = useLabels();
+  if (!x.tools.length) return null;
+  return (
+    <Stack>
+      <Heading word="panelLookups" />
+      {x.tools.map((t) => (
+        <Button
+          wrap
+          size="sm"
+          key={t.name}
+          variant={x.current === t ? "primary" : "secondary"}
+          label={panelTitle(l, t.label || label(t.name))}
+          onPress={() => x.lookup(x.current === t ? undefined : t.name)}
+        />
+      ))}
+      {x.current ? (
+        <>
+          {x.issue ? (
+            <>
+              <Notice>{l(x.issue)}</Notice>
+              <Button wrap size="sm" variant="secondary" label={l("retry")} onPress={() => x.lookup(x.current?.name)} />
+            </>
+          ) : x.result ? (
+            <PanelData result={x.result} />
+          ) : (
+            <SkeletonList rows={2} />
+          )}
+          <Button wrap centered variant="text" label={l("panelDismiss")} onPress={() => x.lookup()} />
+        </>
+      ) : null}
+    </Stack>
+  );
+}
 function Panel({ item, placement: p, control }: { item: OpenCase; placement: Placement; control: Decisions }) {
   const { l, language, label } = useLabels();
-  const { open, toggle, frame, renew, issue, slow } = useFrame(item, p);
+  const { open, toggle, frame, renew, issue, slow, extra } = useFrame(item, p);
   const host = useAction();
   const advice = usePanelAdvice(item, p.id, language);
   const loading = open && !frame && !issue;
@@ -477,6 +527,7 @@ function Panel({ item, placement: p, control }: { item: OpenCase; placement: Pla
           ) : frame ? (
             <>
               <PanelData result={frame.result} />
+              <OtherData extra={extra} />
               {actions.length ? <Notice>{l("approvalRequired")}</Notice> : null}
               {actions.map((t) => {
                 const name = panelTitle(l, t.label || label(t.name));

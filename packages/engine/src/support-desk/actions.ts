@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { ForbiddenError, ValidationError } from "../errors";
+import { managedCommands, managedMutation } from "./managed-actions";
 import { caseParts, type Subject } from "./normalize";
 import type { Audience } from "./people";
 import { type Grant, id, parse, type Settings, short } from "./policy";
 import type { Call, Directory } from "./provider";
+import { escaped, formatted, marksSchema } from "./writing";
 
 const fields = z
   .record(
@@ -44,6 +46,7 @@ const text = z
   .refine((v) => !/\{\{[^{}]*\}\}/.test(v), "Resolve the template fields before review.");
 const delivery = { body: text, attachments: z.array(file).max(6).default([]) };
 export const command = z.discriminatedUnion("kind", [
+  ...managedCommands,
   z
     .object({
       kind: z.literal("reply"),
@@ -51,13 +54,21 @@ export const command = z.discriminatedUnion("kind", [
       options: z.array(z.string().trim().min(1).max(80)).max(5).default([]),
     })
     .strict(),
-  z.object({ kind: z.literal("note"), ...delivery }).strict(),
+  z
+    .object({
+      kind: z.literal("note"),
+      ...delivery,
+      marks: marksSchema,
+      draftRevision: z.string().min(1).max(128).optional(),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal("outbound"),
       channel: z.enum(["in_app", "email"]),
       body: text,
       subject: short,
+      marks: marksSchema,
       contact: id,
       cc: z.array(id).max(5).default([]),
       bcc: z.array(id).max(5).default([]),
@@ -115,9 +126,27 @@ export const grantFor = (a: Action): Grant => {
     case "note":
     case "outbound":
       return a.kind;
+    case "redact":
+    case "contactMerge":
+    case "contactCreate":
+    case "contactArchive":
+    case "contactRestore":
+    case "contactDelete":
+    case "companyDelete":
+    case "profileNoteDelete":
+    case "contactNote":
+    case "companyNote":
+    case "contactBlock":
+    case "companyCreate":
+    case "companyEdit":
+    case "companyLink":
     case "attributes":
     case "contact":
       return "edit";
+    case "typeCreate":
+    case "typeEdit":
+    case "fieldCreate":
+    case "fieldEdit":
     case "create":
     case "convert":
     case "changeType":
@@ -129,8 +158,6 @@ export const grantFor = (a: Action): Grant => {
   }
 };
 export type Mutation = Call & { path: string };
-const escaped = (s: string) =>
-  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\n", "<br>");
 function invalid(): never {
   throw new ValidationError("This action is unavailable for the current case.");
 }
@@ -155,6 +182,8 @@ export function providerAction(
   const path = "/" + kind + "s/" + id;
   if (kind !== item.kind || item.externalId !== id || (ticket && !settings.includeTickets)) invalid();
   if (input.bulk && !["close", "open", "snooze", "assign", "tag"].includes(a.kind)) invalid();
+  const managed = managedMutation(a, item, settings, sender);
+  if (managed) return managed;
   if (ticket && !["note", "reply", "ticket", "tag", "contactTag", "contact", "changeType"].includes(a.kind)) invalid();
   const admin = { admin_id: sender };
   switch (a.kind) {
@@ -170,7 +199,7 @@ export function providerAction(
           ...admin,
           type: "admin",
           message_type: quick ? "quick_reply" : a.kind === "reply" ? "comment" : "note",
-          body: escaped(a.body),
+          body: a.kind === "note" ? formatted(a.body, a.marks) : escaped(a.body),
           ...(files.length ? { attachment_files: files } : {}),
           ...(quick ? { reply_options: a.options.map((text, i) => ({ text, uuid: `${input.id}-${i}` })) } : {}),
           ...(ticket ? { cross_post: false } : {}),
@@ -193,7 +222,7 @@ export function providerAction(
         path: "/messages",
         body: {
           message_type: a.channel,
-          body: escaped(a.body),
+          body: formatted(a.body, a.marks),
           subject: a.subject,
           from: { type: "admin", id: sender },
           to: address(recipients.to[0]),
@@ -310,6 +339,8 @@ export function providerAction(
       const url = `/tickets/${a.id}/linked_conversations`;
       return a.remove ? { path: url + "/" + id, method: "DELETE" } : { path: url, body: { conversation_id: id } };
     }
+    default:
+      return invalid();
   }
 }
 export const normalizedIntent = (v: unknown) => parse(intent, v);

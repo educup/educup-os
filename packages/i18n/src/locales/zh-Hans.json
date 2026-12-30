@@ -2462,9 +2462,9 @@
     "phoneText": "通知随身带，随时随地都能回复。",
     "notes": "更新说明",
     "highlights": {
-      "taskProjects": "选择允许共享智能体管理任务的 GitHub 仓库。",
-      "taskActions": "为各个项目分别授权，例如允许分配或关闭任务。",
-      "incidents": "在告警会话串中，请 T3 Code 查看事件或将其标记为已解决。",
+      "caseSearch": "按日期、渠道或关键词查找 Intercom 中的历史工单。",
+      "caseWriting": "设置草稿格式，或将一条消息的正文用于新邮件。发送前请检查内容。",
+      "caseActivity": "按渠道、评分和团队查看客服工作情况。",
       "serverVersion": "服务器版本",
       "desktopNotes": "桌面版更新说明 · {{version}}"
     },

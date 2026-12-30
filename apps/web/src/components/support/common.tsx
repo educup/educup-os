@@ -159,12 +159,14 @@ export function Line({
   change,
   lines = 0,
   type = "text",
+  placeholder,
   limit = 6000,
 }: {
   label: string;
   value: string;
   change: (v: string) => void;
   lines?: number;
+  placeholder?: string;
   type?: "text" | "search" | "date" | "time" | "number" | "datetime-local";
   limit?: number;
 }) {
@@ -173,13 +175,20 @@ export function Line({
       {lines ? (
         <Textarea value={value} rows={lines} maxLength={limit} onChange={(e) => change(e.target.value)} />
       ) : (
-        <Input type={type} value={value} maxLength={limit} onChange={(e) => change(e.target.value)} />
+        <Input
+          type={type}
+          placeholder={placeholder}
+          value={value}
+          maxLength={limit}
+          onChange={(e) => change(e.target.value)}
+        />
       )}
     </Field>
   );
 }
 export function Options({
   label,
+  permissions = false,
   value,
   items,
   change,
@@ -187,29 +196,32 @@ export function Options({
   label: string;
   value: string[];
   items: Option[];
+  permissions?: boolean;
   change: (v: string[]) => void;
 }) {
   const [filter, search] = useState("");
   const [limit, setLimit] = useState(100);
   const { l } = useLabels();
-  const match = items.length > 8 ? filter.trim().toLocaleLowerCase() : "";
+  const searchable = items.length > (permissions ? 12 : 8);
+  const match = searchable ? filter.trim().toLocaleLowerCase() : "";
   const matches = match ? items.filter((i) => i.label.toLocaleLowerCase().includes(match)) : items;
   return (
     <div className="sd-stack">
-      {items.length > 8 ? (
+      {searchable ? (
         <Line
           type="search"
-          label={label}
+          placeholder={l("filterOptions")}
+          label={permissions ? l("filterRights") : label}
           value={filter}
           change={(v) => {
             search(v);
             setLimit(100);
           }}
         />
-      ) : (
+      ) : permissions ? null : (
         <strong>{label}</strong>
       )}
-      <div className="sd-list">
+      <fieldset className={permissions ? "sd-list sd-permissions" : "sd-list"} aria-label={label}>
         {matches.slice(0, limit).map((i) => (
           <Check
             title={i.label}
@@ -220,7 +232,7 @@ export function Options({
         ))}
         {!matches.length && <small role="status">{l(match ? "noOptions" : "empty")}</small>}
         {matches.length > limit && <More loading={false} load={() => setLimit((v) => v + 100)} />}
-      </div>
+      </fieldset>
     </div>
   );
 }

@@ -122,6 +122,28 @@ test("case shortcuts respect editing and composition and workflow actions are re
   expect(fake.calls.filter((c) => c.path === "review")).toHaveLength(1);
   expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
 });
+test("supervisors grant a sensitive right separately and keep their existing team and conversation permissions", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error("Missing policy");
+  fake.account.policy.deskRole = "supervisor";
+  fake.account.policy.rights = ["teamReports", "tagCases"];
+  const app = await renderApp("/org/" + ORG_ID + "/support?settings=1", { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  await button("Access");
+  await click(await s.findByText(/^Sensitive actions · 0\//));
+  expect(await s.findByText(/Select only what this supervisor needs/)).toBeTruthy();
+  expect(s.getByRole("group", { name: "Sensitive actions" })).toBeTruthy();
+  expect(s.queryByRole("searchbox", { name: "Sensitive actions" })).toBeNull();
+  await click(await s.findByRole("checkbox", { name: "Create contacts" }));
+  expect(s.getByText(/^Sensitive actions · 1\//)).toBeTruthy();
+  await button("Preview");
+  expect(fake.calls.find((v) => v.connection === "preview")?.json).toMatchObject({
+    settings: { mappings: [{ rights: ["teamReports", "tagCases", "createContacts"] }] },
+  });
+  expect(fake.calls.some((v) => v.connection === "apply")).toBe(false);
+});
 test("settings renders operator permissions and waits for an explicit preview before changes", async () => {
   const { fake } = await start("?settings=1");
   const s = screen();
@@ -358,6 +380,55 @@ test("a slow student profile leaves the editor usable, times out and discards a 
   }
 });
 
+test("approved fields filter locally and a dismissed additional read cannot replace the student profile", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  const late = Promise.withResolvers<void>();
+  let reads = 0;
+  fake.panel(async () => {
+    if (++reads === 2) {
+      await late.promise;
+      return { entry: "receipt_summary", input: {}, result: { content: "Old group", data: {} } };
+    }
+    return {
+      entry: "receipt_summary",
+      input: {},
+      result: {
+        content: "",
+        data:
+          reads === 1
+            ? {
+                student: "Ana",
+                payments: "Matrícula",
+                licenses: "Pending",
+                access: false,
+                certificates: "None",
+                progress: 0,
+              }
+            : { course: "Biology" },
+      },
+    };
+  });
+  fake.panels[0]?.tools.push({ name: "extra_courses", mode: "read", label: "Other courses", fields: ["contact"] });
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const filter = await s.findByRole("searchbox", { name: "Find a field or value" });
+  await edit(filter, "matricula");
+  expect(s.getByText("Matrícula")).toBeTruthy();
+  expect(s.queryByText("Ana")).toBeNull();
+  expect(reads).toBe(1);
+  await edit(filter, "");
+  await button("Other courses");
+  await waitFor(() => expect(reads).toBe(2));
+  await button("Close details");
+  await act(async () => late.resolve());
+  expect(s.queryByText("Old group")).toBeNull();
+  await button("Other courses");
+  expect(await s.findByText("Biology")).toBeTruthy();
+  expect(s.getByText("Ana")).toBeTruthy();
+  expect(fake.calls.filter((c) => c.path === "execute")).toHaveLength(0);
+});
 test("the student profile follows the UI language and stays usable during an independent request history failure", async () => {
   const api = createFakeApi();
   const fake = sampleSupport(api);
@@ -452,6 +523,33 @@ test("desktop uses approved data and drops late responses from another account e
   }
 });
 
+test("note formatting previews the selected words, stays internal and survives a cancelled review", async () => {
+  const { fake } = await start(target);
+  const d = screen();
+  await d.findByRole("textbox", { name: "Reply" });
+  await button("Internal note");
+  const input = (await d.findByRole("textbox", { name: "Internal note" })) as HTMLTextAreaElement;
+  await edit(input, "Just for our team");
+  await button("Formatting");
+  await act(async () => {
+    input.focus();
+    input.setSelectionRange(5, 8);
+    fireEvent.select(input);
+  });
+  await button("Bold");
+  expect(document.querySelector(".sd-format-preview [data-emphasis='bold']")?.textContent).toBe("for");
+  await button("Review · Internal note");
+  const dialog = await d.findByRole("dialog");
+  expect(dialog.querySelector("[data-emphasis='bold']")?.textContent).toBe("for");
+  expect(fake.calls.find((v) => v.path === "review")?.json).toMatchObject({
+    action: { kind: "note", body: "Just for our team", marks: [{ start: 5, end: 8, style: "bold" }] },
+  });
+  expect(dialog.textContent).not.toContain("draftRevision");
+  await button("Cancel", within(dialog));
+  await button("Reply");
+  expect(d.getByRole("textbox", { name: "Reply" }).textContent).toBe("");
+  expect(d.queryByRole("button", { name: "Bold" })).toBeNull();
+});
 test("note audience follows the case through refresh and keyboard navigation, with a separate review", async () => {
   const { app, fake } = await start(target);
   const desk = screen();
@@ -889,6 +987,139 @@ test("search and the table use the same queue and returning from a row restores 
   expect(s.queryByRole("table", { name: "Conversations" })).toBeNull();
 });
 
+test("searching the archive keeps filters local until submit and a new search clears old criteria", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error();
+  fake.account.policy.deskRole = "operator";
+  fake.account.policy.rights = ["olderHistory"];
+  fake.account.historyDays = 90;
+  fake.account.dataFields = ["email"];
+  fake.account.includeTickets = true;
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  await button("Search conversations and contacts");
+  await button(/Search older history/);
+  const d = within(await s.findByRole("dialog", { name: "Search older history" }));
+  const calls = () => fake.calls.filter((c) => c.path === "archive");
+  await button("Filters", d);
+  const dates = () => d.getByRole("combobox", { name: "Last update" });
+  await click(dates());
+  await click(await s.findByRole("option", { name: "Last calendar year" }));
+  expect(dates().textContent).toContain("Last calendar year");
+  expect((d.getByLabelText("From") as HTMLInputElement).value).toMatch(/^\d{4}-01-01$/);
+  expect((d.getByLabelText("Until") as HTMLInputElement).value).toMatch(/^\d{4}-12-31$/);
+  await click(dates());
+  await click(await s.findByRole("option", { name: "All dates" }));
+  expect((d.getByLabelText("From") as HTMLInputElement).value).toBe("");
+  expect((d.getByLabelText("Until") as HTMLInputElement).value).toBe("");
+  await edit(d.getByLabelText("Exact email of the original sender"), "user@example.org");
+  expect(calls()).toHaveLength(0);
+  await button("Search Intercom", d);
+  expect(calls()).toHaveLength(1);
+  expect(calls()[0]?.json).toMatchObject({ kind: "conversation", email: "user@example.org", term: "" });
+  expect(await d.findByText(/No cases match/)).toBeTruthy();
+  await button(/Filters/, d);
+  await button("Clear filters", d);
+  expect(d.getByRole("button", { name: "Search Intercom" }).hasAttribute("disabled")).toBe(true);
+  await edit(d.getByRole("searchbox"), "ten words are way too many to look for here");
+  expect(d.getByText(/Enter up to 8/)).toBeTruthy();
+  expect(calls()).toHaveLength(1);
+});
+test("linked notes load on request, page independently and review deletion without affecting the reply", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error();
+  fake.account.policy.deskRole = "supervisor";
+  fake.account.policy.rights = ["deleteProfileNotes"];
+  fake.account.includeContacts = true;
+  fake.account.dataFields = ["notes"];
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const notes = await s.findByText("Contact notes");
+  expect(fake.calls.some((v) => v.path === "profile-activity")).toBe(false);
+  await click(notes);
+  expect(await s.findByText("Call in the afternoon")).toBeTruthy();
+  await button("Show older entries");
+  expect(await s.findByText("Earlier note")).toBeTruthy();
+  expect(s.getByText("Call in the afternoon")).toBeTruthy();
+  await click(s.getByRole("button", { name: /Review deletion.*Kai/ }));
+  const d = within(await s.findByRole("dialog"));
+  expect(d.getByText(/permanently removes the note/)).toBeTruthy();
+  expect(d.getByRole("button", { name: "Delete profile note" }).hasAttribute("disabled")).toBe(true);
+  await click(d.getByRole("button", { name: "Cancel" }));
+  expect(fake.calls.some((v) => v.path === "execute")).toBe(false);
+  await click(s.getByRole("button", { name: /Review deletion.*Kai/ }));
+  const again = within(await s.findByRole("dialog"));
+  await click(again.getByRole("checkbox"));
+  await click(again.getByRole("button", { name: "Delete profile note" }));
+  await waitFor(() => expect(fake.calls.filter((v) => v.path === "execute")).toHaveLength(1));
+  await waitFor(() => expect(s.getByText("No notes on this profile yet.")).toBeTruthy());
+  expect(s.queryByText("Call in the afternoon")).toBeNull();
+});
+test("permanent deletion is isolated from profile edits, requires the exact ID and remains reviewable", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error();
+  fake.account.policy.deskRole = "supervisor";
+  fake.account.policy.rights = ["deleteContacts"];
+  fake.account.includeContacts = true;
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const room = within(await s.findByRole("region", { name: "Conversation" }));
+  await act(async () => fireEvent.keyDown(await room.findByRole("button", { name: "Actions" }), { key: "ArrowDown" }));
+  await click(await s.findByRole("menuitem", { name: "Actions" }));
+  await button("Supervisor tools");
+  expect(s.queryByText("Block contact")).toBeNull();
+  expect(s.queryByText("Request company deletion")).toBeNull();
+  await button("Delete contact");
+  const d = within(await s.findByRole("dialog"));
+  const match = d.getByLabelText("Type the displayed ID to confirm");
+  await edit(match, "999");
+  expect(d.getByRole("button", { name: "Review" }).hasAttribute("disabled")).toBe(true);
+  await edit(match, "99");
+  expect(d.getByRole("button", { name: "Review" }).hasAttribute("disabled")).toBe(false);
+  await button("Review", d);
+  const r = within(await s.findByRole("dialog"));
+  expect(r.getByRole("button", { name: "Delete contact" }).hasAttribute("disabled")).toBe(true);
+  await button("Cancel", r);
+  expect(fake.calls.some((v) => v.path === "execute")).toBe(false);
+});
+test("supervision actions require the specific grant and explicit acknowledgement, cancellation never executes", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error("Missing policy");
+  fake.account.policy.deskRole = "supervisor";
+  fake.account.policy.rights = ["blockContacts"];
+  fake.account.includeContacts = true;
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const room = within(await s.findByRole("region", { name: "Conversation" }));
+  await act(async () => fireEvent.keyDown(await room.findByRole("button", { name: "Actions" }), { key: "ArrowDown" }));
+  await click(await s.findByRole("menuitem", { name: "Actions" }));
+  await button("Supervisor tools");
+  expect(s.queryByText("Merge contacts")).toBeNull();
+  expect(s.queryByText("Remove message content")).toBeNull();
+  await button("Block contact");
+  await button("Review");
+  const d = within(await s.findByRole("dialog"));
+  expect(d.getByText("Jas Student · 99")).toBeTruthy();
+  const submit = d.getByRole("button", { name: "Block contact" });
+  expect(submit.hasAttribute("disabled")).toBe(true);
+  await click(d.getByText(/checked the affected records/));
+  expect(submit.hasAttribute("disabled")).toBe(false);
+  expect(fake.calls.find((c) => c.path === "review")?.json).toMatchObject({
+    externalId: caseId,
+    action: { kind: "contactBlock", contact: "99" },
+  });
+  await button("Cancel", d);
+  expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
+});
+
 test("the details assignee picker only prepares a review and cancel keeps the original assignee", async () => {
   const { fake } = await start(target);
   const s = screen();
@@ -1112,6 +1343,39 @@ test("activity shows the field and tag delta, fetching a missing ticket status o
   expect(await room.findByText("Intercom did not include the values in this event.")).toBeTruthy();
 });
 
+test("email from text starts with no recipients or other conversation data and keeps changes through review", async () => {
+  const api = createFakeApi();
+  const f = sampleSupport(api);
+  f.enableRouting();
+  Object.assign(f.account.policy ?? {}, { rights: ["startConversation", "startEmail", "copies"] });
+  f.account.dataFields = ["email"];
+  f.parts.push(
+    { ...incoming, id: "cust", body: "Public question" },
+    { ...incoming, role: "admin", id: "note", type: "note", body: "Internal only" },
+    { ...incoming, id: "hidden", redacted: true, body: "Private" },
+    { ...incoming, id: "unknown", type: "internal_notice", body: "Keep this private" },
+  );
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const room = within(await s.findByRole("region", { name: "Conversation" }));
+  await button("Use text in a new email", room);
+  const editor = within(await s.findByRole("dialog"));
+  expect(editor.getByDisplayValue("Public question")).toBeTruthy();
+  expect(editor.queryByText("Internal only")).toBeNull();
+  expect((editor.getByLabelText("Subject") as HTMLInputElement).value).toBe("");
+  expect(editor.getByRole("button", { name: "Review" }).hasAttribute("disabled")).toBe(true);
+  await edit(editor.getByLabelText("Find by name or email"), "Jas");
+  await button(/Jas Student/, editor);
+  await edit(editor.getByLabelText("Subject"), "Enquiry");
+  await edit(editor.getByLabelText("Message"), "A public question");
+  await button("Review", editor);
+  const review = within(await s.findByRole("dialog"));
+  expect(review.getByText(/A public question/)).toBeTruthy();
+  await button("Cancel", review);
+  expect(within(await s.findByRole("dialog")).getByDisplayValue("A public question")).toBeTruthy();
+  expect(f.calls.some((c) => c.path === "execute")).toBe(false);
+});
 test("automated replies name the sender and stay visible between groups of Intercom activity", async () => {
   const api = createFakeApi();
   const fake = sampleSupport(api);
@@ -1457,6 +1721,19 @@ test("dashboard separates live load from period targets, can sort people and kee
   expect(dash.queryByRole("table", { name: "Breakdown by Intercom inbox" })).toBeNull();
   await click(dash.getByText(/Breakdown by Intercom inbox/));
   expect(await dash.findByText("827")).toBeTruthy();
+  expect(fake.calls.some((c) => c.path === "team-metrics")).toBe(false);
+  await click(dash.getByText("Explore the period"));
+  const distribution = within(await dash.findByRole("region", { name: "Explore the period" }));
+  expect(distribution.getAllByRole("meter")).toHaveLength(6);
+  const toggle = distribution.getByRole("combobox", { name: "Breakdown" });
+  await act(async () => fireEvent.keyDown(toggle, { key: "ArrowDown" }));
+  await click(await screen().findByRole("option", { name: "Ratings" }));
+  expect(distribution.getAllByRole("meter")).toHaveLength(5);
+  await click(dash.getByText("Live activity in Intercom"));
+  const live = within(await dash.findByRole("table", { name: "Live activity in Intercom" }));
+  expect(live.getByText("Mira")).toBeTruthy();
+  expect(live.getByText("9")).toBeTruthy();
+  expect(fake.calls.filter((c) => c.path === "team-metrics")).toHaveLength(1);
   await click(dash.getByRole("radio", { name: "7 days" }));
   expect(fake.dayRequests).toEqual([30, 7]);
   expect(fake.calls.filter((c) => c.path === "workload")).toHaveLength(1);
@@ -1563,6 +1840,23 @@ test("closing a case opens the displayed successor only after explicit opt-in an
   ).toBeTruthy();
 });
 
+test("only opening the active time report asks for team periods and includes just the finished time", async () => {
+  const api = createFakeApi();
+  const f = sampleSupport(api);
+  if (!f.account.policy) throw Error();
+  f.account.policy.deskRole = "supervisor";
+  f.account.policy.rights = ["teamReports"];
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId + "&case=" + caseId, { api });
+  await showIn(app.services, "en");
+  const name = "Active time by team";
+  const open = await screen().findByRole("button", { name });
+  expect(f.calls.some((v) => v.path === "handling")).toBe(false);
+  await click(open);
+  const d = within(await screen().findByRole("dialog", { name }));
+  expect(await d.findByText("In progress")).toBeTruthy();
+  expect(d.getByText("Total for completed periods").parentElement?.textContent).toContain("8 min");
+  expect(f.calls.filter((v) => v.path === "handling")).toHaveLength(1);
+});
 test("a supervisor can pick service time and reconsider without exporting a conversation", async () => {
   const api = createFakeApi();
   const f = sampleSupport(api);
@@ -1655,6 +1949,35 @@ test("keyboard access moves focus into help and a private shortcut cannot review
   expect(fake.calls.some((c) => c.path === "review" || c.path === "execute")).toBe(false);
 });
 
+test("the operator can opt into a human tone example without copying the example into their guidance", async () => {
+  const api = createFakeApi();
+  const f = sampleSupport(api);
+  f.parts.push(
+    { ...incoming, id: "question", body: "How do I start?" },
+    { ...incoming, role: "admin", author: "Team", id: "approved", body: "We can work through it together." },
+    { ...incoming, role: "admin", type: "note", id: "internal", body: "Escalate privately" },
+    { ...incoming, role: "bot", ai: true, id: "automation", body: "Bot greeting" },
+  );
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  await s.findByRole("textbox", { name: "Reply" });
+  await button("Write with AI");
+  const panel = within(s.getByRole("region", { name: "AI help" }));
+  await button("Add instructions", panel);
+  await click(panel.getByRole("combobox", { name: "Match the tone of an earlier reply" }));
+  expect(s.queryByRole("option", { name: /Escalate privately|Bot greeting/ })).toBeNull();
+  await click(await s.findByRole("option", { name: /We can work/ }));
+  expect(panel.getByText(/already in the conversation/)).toBeTruthy();
+  await button("Suggest a reply", panel);
+  expect(f.calls.find((c) => c.path === "assistant")?.json).toMatchObject({
+    task: "draft",
+    shareContext: true,
+    example: "approved",
+    text: "",
+  });
+  expect(f.calls.some((c) => c.path === "execute")).toBe(false);
+});
 test("a draft started from the private summary uses the case and keeps the summary out of the reply", async () => {
   const { fake } = await start(target);
   const draft = (await screen().findByRole("textbox", { name: "Reply" })) as HTMLTextAreaElement;

@@ -18,7 +18,7 @@ import {
   stale,
   type Target,
 } from "./policy";
-import { keyOf, list, object, origin, ProviderError, word } from "./provider";
+import { external, keyOf, list, object, origin, ProviderError, word } from "./provider";
 
 const limit = 20;
 const pageNumber = z.number().int().min(1).max(100000);
@@ -27,10 +27,28 @@ const archiveRequest = z.discriminatedUnion("operation", [
     .object({
       operation: z.literal("find"),
       kind: z.enum(["ticket", "conversation"]),
-      term: z.string().trim().min(2).max(180),
+      term: z.string().trim().max(180).default(""),
+      from: z.iso.datetime().optional(),
+      until: z.iso.datetime().optional(),
+      open: z.boolean().optional(),
+      email: z.email().max(320).optional(),
+      channel: z
+        .enum(["email", "conversation", "facebook", "instagram", "phone_call", "whatsapp", "push", "sms", "twitter"])
+        .optional(),
+      category: z.enum(["request", "task", "tracker"]).optional(),
+      priority: z.enum(["none", "low", "medium", "high", "urgent"]).optional(),
       after: z.string().min(1).max(4096).optional(),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (v) =>
+        (!v.term || v.term.length >= 2 || /^\d$/.test(v.term)) &&
+        (v.kind === "ticket"
+          ? !v.email && !v.channel && !v.priority
+          : !v.category && v.term.split(/\s+/).length <= 8) &&
+        (!v.from || !v.until || Date.parse(v.from) <= Date.parse(v.until)) &&
+        !!(v.term || v.from || v.until || v.email || v.channel || v.category || v.priority || v.open !== undefined),
+    ),
   z
     .object({
       operation: z.literal("history"),
@@ -69,21 +87,48 @@ export async function archive(deps: SupportDeps, s: Actor, input: unknown, signa
   }
   const root = kind + "s";
   const { term, after } = request;
-  const filter =
-    kind === "ticket"
-      ? ["title", "description"].map((field) => ({ field, operator: "~", value: term }))
-      : [
-          { field: "source.subject", operator: "~", value: term },
-          { field: "source.body", operator: "=", value: term.split(/\s+/)[0] },
-        ];
-  const criterion = /^\d+$/.test(term)
-    ? { field: "id", operator: "=", value: term }
-    : { operator: "OR", value: filter };
+  if (
+    request.email &&
+    (!settings.includeContacts || !settings.fields.includes("email") || !policy.grants.includes("contacts"))
+  )
+    throw new ForbiddenError();
+  const from = request.from ? Math.floor(Date.parse(request.from) / 1000) : undefined;
+  const through = request.until ? Math.floor(Date.parse(request.until) / 1000) : undefined;
+  const end = Math.min(cutoff, through === undefined ? cutoff : through + 1);
+  if (from !== undefined && from >= end) return { items: [], next: null };
+  type Condition = { field: string; operator: string; value: boolean | number | string };
+  const criteria: (Condition | { operator: "OR"; value: Condition[] })[] = [
+    { field: "updated_at", operator: "<", value: end },
+  ];
+  if (from !== undefined) criteria.push({ field: "updated_at", operator: ">", value: from - 1 });
+  if (request.open !== undefined) criteria.push({ field: "open", operator: "=", value: request.open });
+  if (request.email) criteria.push({ field: "source.author.email", operator: "=", value: request.email });
+  if (request.channel) criteria.push({ field: "source.type", operator: "=", value: request.channel });
+  if (request.priority) criteria.push({ field: "priority", operator: "=", value: request.priority });
+  if (request.category) criteria.push({ field: "category", operator: "=", value: request.category });
+  if (/^\d+$/.test(term)) criteria.push({ field: "id", operator: "=", value: term });
+  else if (term && kind === "ticket")
+    criteria.push({
+      operator: "OR",
+      value: ["title", "description"].map((field) => ({ field, operator: "~", value: term })),
+    });
+  else if (term) {
+    // The provider indexes each word in source.body separately. Keep every word,
+    // with a subject alternative. Two levels, at most 14 filters in the outer AND.
+    for (const token of new Set(term.split(/\s+/)))
+      criteria.push({
+        operator: "OR",
+        value: [
+          { field: "source.subject", operator: "~", value: token },
+          { field: "source.body", operator: "=", value: token },
+        ],
+      });
+  }
   const raw = object(
     await api("/" + root + "/search", {
       signal,
       body: {
-        query: { operator: "AND", value: [{ field: "updated_at", operator: "<", value: cutoff }, criterion] },
+        query: { operator: "AND", value: criteria },
         pagination: { per_page: limit, ...(after ? { starting_after: after } : {}) },
       },
     }),
@@ -96,7 +141,13 @@ export async function archive(deps: SupportDeps, s: Actor, input: unknown, signa
     .slice(0, limit)
     .flatMap((row) => {
       const result = subject(kind, row);
-      if (!allowed(result)) return [];
+      if (
+        !allowed(result) ||
+        result.updated >= end ||
+        (from !== undefined && result.updated < from) ||
+        (request.open !== undefined && result.open !== request.open)
+      )
+        return [];
       return [
         {
           externalId: caseId(result),
@@ -110,6 +161,57 @@ export async function archive(deps: SupportDeps, s: Actor, input: unknown, signa
     });
   await validate();
   return { items, next: cursor || null };
+}
+
+// Intercom reports the team for each stretch of active handling, never an
+// individual operator. A case may previously have belonged to a restricted team.
+const intervalStamp = z.iso.datetime({ offset: true });
+const handling = z.object({
+  team_handling_segments: z.array(
+    z.object({
+      team: z.object({ id: external }).nullable(),
+      started_at: intervalStamp,
+      ended_at: intervalStamp.nullable(),
+    }),
+  ),
+});
+
+export async function caseHandling(deps: SupportDeps, s: Target, signal?: AbortSignal) {
+  const ensure = async () => {
+    const access = await authorizeCase(deps.db, s);
+    if (
+      s.externalId.startsWith("ticket:") ||
+      access.policy.deskRole !== "supervisor" ||
+      !hasRight(access.policy, "teamReports")
+    )
+      throw new ForbiddenError();
+    return access;
+  };
+  const before = await ensure();
+  const { api, result, access } = await activeSubject(deps, s, 1, signal);
+  if (access.installation.revision !== before.installation.revision) throw stale();
+  let raw: unknown;
+  try {
+    raw = await api("/conversations/" + result.externalId + "/team_handling_segments", { signal });
+  } catch (err) {
+    if (!(err instanceof ProviderError) || ![403, 404].includes(err.status)) throw err;
+    return { available: false, periods: [] };
+  }
+  const current = await ensure();
+  if (current.installation.revision !== before.installation.revision) throw stale();
+  const parsed = handling.safeParse(raw);
+  if (!parsed.success) throw new ProviderError(502);
+  const allowed = new Set(current.policy.queueIds);
+  const periods = parsed.data.team_handling_segments.flatMap((v) => {
+    const team = v.team ? "team:" + v.team.id : "unassigned";
+    if (!allowed.has(team)) return [];
+    const start = Date.parse(v.started_at),
+      end = v.ended_at === null ? null : Date.parse(v.ended_at);
+    if (!Number.isFinite(start) || (end !== null && (!Number.isFinite(end) || end < start)))
+      throw new ProviderError(502);
+    return [{ team, start, end }];
+  });
+  return { available: true, periods: periods.sort((a, b) => b.start - a.start) };
 }
 
 export async function sideThreads(deps: SupportDeps, s: Target, page: number, signal?: AbortSignal) {

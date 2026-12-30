@@ -1,5 +1,6 @@
 import { and, desc, eq, gt, inArray, or, sql } from "@agenteschat/db";
 import { hasRight } from "@agenteschat/ui/support-access";
+import { marksValid } from "@agenteschat/ui/support-writing";
 import { z } from "zod";
 import { ConflictError } from "../errors";
 import { notify } from "../notifications";
@@ -22,6 +23,7 @@ import {
 } from "./policy";
 import { committed } from "./projection";
 import { filters } from "./queue";
+import { marksSchema } from "./writing";
 
 const mode = z.enum(["reply", "note", "chat"]);
 // Personal presentation only. Folder members are references to views already
@@ -114,8 +116,15 @@ const local = z.discriminatedUnion("kind", [
 ]);
 const effect = z.discriminatedUnion("kind", [
   z
-    .object({ kind: z.literal("draft"), mode, text: z.string().max(25000), previous: z.string().max(128).nullable() })
-    .strict(),
+    .object({
+      kind: z.literal("draft"),
+      mode,
+      text: z.string().max(25000),
+      marks: marksSchema,
+      previous: z.string().max(128).nullable(),
+    })
+    .strict()
+    .refine((d) => !d.marks?.length || (d.mode === "note" && marksValid(d.text, d.marks))),
   z.object({ kind: z.literal("favorite"), active: z.boolean() }).strict(),
   z
     .object({
@@ -292,7 +301,7 @@ export async function updateWork(deps: SupportDeps, s: Target, input: unknown) {
         : a.kind === "presence"
           ? { mode: a.mode }
           : a.kind === "draft"
-            ? { text: a.text, revision, version: s.version }
+            ? { text: a.text, revision, version: s.version, ...(a.marks?.length ? { marks: a.marks } : {}) }
             : { active: true };
     if (a.kind === "chat") {
       if (previous) {

@@ -12,10 +12,12 @@ import {
   usePeople,
 } from "@agenteschat/client/lib/support-desk";
 import type { Target } from "@agenteschat/client/lib/support-types";
-import { Button } from "@agenteschat/ui";
+import { useWriting } from "@agenteschat/client/lib/support-writing";
+import { Button, Field, Textarea } from "@agenteschat/ui";
 import { hasRight } from "@agenteschat/ui/support-access";
 import { useEffect, useRef } from "react";
 import { Alert, Bar, Choice, Line, Modal, More, useAction, useLabels } from "./common";
+import { FormatToggle, Formatting } from "./Writing";
 
 export function PersonPicker({
   people,
@@ -46,7 +48,17 @@ export function PersonPicker({
     </>
   );
 }
-export function AddressEditor({ queue, a, change }: { queue: Queue; a: ActionForm; change: FormChange }) {
+export function AddressEditor({
+  queue,
+  a,
+  change,
+  emailOnly,
+}: {
+  queue: Queue;
+  a: ActionForm;
+  change: FormChange;
+  emailOnly?: boolean;
+}) {
   const { l, message } = useLabels();
   const copies = a.channel === "email" && hasRight(queue.account.policy, "copies");
   const people = usePeople(queue, copies);
@@ -54,12 +66,14 @@ export function AddressEditor({ queue, a, change }: { queue: Queue; a: ActionFor
   const email = hasRight(queue.account.policy, "startEmail") && (queue.account.dataFields?.includes("email") ?? true);
   return (
     <>
-      <Choice
-        label={l("channel")}
-        value={a.channel}
-        change={(channel) => change({ channel, cc: [], bcc: [] })}
-        items={[{ value: "in_app", label: "Messenger" }, ...(email ? [{ value: "email", label: l("email") }] : [])]}
-      />
+      {!emailOnly && (
+        <Choice
+          label={l("channel")}
+          value={a.channel}
+          change={(channel) => change({ channel, cc: [], bcc: [] })}
+          items={[{ value: "in_app", label: "Messenger" }, ...(email ? [{ value: "email", label: l("email") }] : [])]}
+        />
+      )}
       {copies && (
         <>
           {(["cc", "bcc"] as const).map((mode) => (
@@ -108,9 +122,21 @@ export function AddressEditor({ queue, a, change }: { queue: Queue; a: ActionFor
     </>
   );
 }
-export function NewConversation({ queue, review, close }: { queue: Queue; review: ReviewControl; close: () => void }) {
+export function NewConversation({
+  queue,
+  review,
+  close,
+  copiedText,
+}: {
+  queue: Queue;
+  review: ReviewControl;
+  close: () => void;
+  copiedText?: string;
+}) {
   const { l } = useLabels();
-  const { contact, choose, people, a, change, enabled, intent } = useNewMessage(queue);
+  const { contact, choose, people, a, change, enabled, intent, marks, write } = useNewMessage(queue, copiedText);
+  const value = { text: a.body, marks };
+  const writing = useWriting(value, write, true);
   const { error, busy, run } = useAction();
   const reviewing = useRef(false);
   const sent = reviewing.current && review.results.some((r) => r.state === "done" && r.receipt?.action === "outbound");
@@ -120,7 +146,7 @@ export function NewConversation({ queue, review, close }: { queue: Queue; review
   if (review.batch || review.busy || sent) return null;
   return (
     <Modal
-      title={l("newConversation")}
+      title={l(copiedText ? "copyAsEmail" : "newConversation")}
       close={close}
       actions={
         <Button
@@ -146,6 +172,7 @@ export function NewConversation({ queue, review, close }: { queue: Queue; review
         </Button>
       }
     >
+      {copiedText && <small>{l("copiedEmail")}</small>}
       <small>
         {l("actualSender")} · {queue.account.sender}
       </small>
@@ -157,13 +184,25 @@ export function NewConversation({ queue, review, close }: { queue: Queue; review
               {l("remove")}
             </Button>
           </Bar>
-          <AddressEditor queue={queue} a={a} change={change} />
+          <AddressEditor queue={queue} a={a} change={change} emailOnly={!!copiedText} />
         </>
       ) : (
         <PersonPicker select={choose} people={people} />
       )}
       <Line label={l("subject")} value={a.subject} change={(subject) => change({ subject })} limit={180} />
-      <Line label={l("messageBody")} value={a.body} change={(body) => change({ body })} limit={25000} lines={7} />
+      <Field label={l("messageBody")}>
+        <Textarea
+          rows={7}
+          value={a.body}
+          maxLength={25000}
+          onChange={(e) => change({ body: e.target.value })}
+          onSelect={({ currentTarget: n }) => writing.select({ start: n.selectionStart, end: n.selectionEnd })}
+        />
+      </Field>
+      <Bar>
+        <FormatToggle w={writing} />
+      </Bar>
+      <Formatting w={writing} value={value} />
       {reviewing.current && review.results.some((v) => v.state === "uncertain") && <Alert value={l("uncertain")} />}
       <Alert value={error} />
     </Modal>

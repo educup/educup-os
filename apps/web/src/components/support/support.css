@@ -995,6 +995,8 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 }
 .sd-message .sd-translate {
   position: absolute;
+  display: flex;
+  flex-direction: column;
   inset-block-start: var(--space-1);
   inset-inline-start: calc(100% + var(--space-1));
 }
@@ -1043,6 +1045,37 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   box-shadow: var(--e2);
   border-radius: var(--radius-lg);
   background: var(--surface-raised);
+}
+.sd-format {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.sd-format small {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+}
+.sd-format .sd-bar {
+  gap: var(--space-1);
+}
+.sd-format .sd-bar > button {
+  min-width: var(--control-h);
+}
+.sd-format-preview {
+  padding: var(--space-2);
+  background: var(--surface);
+  border-radius: var(--radius-btn);
+  max-height: 24dvh;
+  overflow: auto;
+}
+:is(.sd-format, .sd-copy) [data-emphasis="bold"] {
+  font-weight: 700;
+}
+:is(.sd-format, .sd-copy) [data-emphasis="italic"] {
+  font-style: italic;
+}
+.sd-copy [data-emphasis="link"] {
+  text-decoration: underline;
 }
 .sd-mode {
   overflow-wrap: break-word;
@@ -1376,6 +1409,83 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   overflow-wrap: anywhere;
 }
 /* A dialog is portaled outside the desk and can be narrower than its page. */
+.sd-tool-group,
+.sd-impact {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.sd-tool-group > strong,
+.sd-impact section > strong {
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+.sd-tool-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-1) var(--space-2);
+}
+.sd-tool-options .sd-tool-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  border-radius: var(--radius-btn);
+  min-width: 0;
+  text-align: start;
+  white-space: normal;
+  width: 100%;
+  height: auto;
+  min-height: var(--control-h-lg);
+  padding: var(--space-2);
+}
+.sd-tool-row:hover {
+  background: var(--side-hover);
+}
+.sd-tool-row > svg {
+  color: var(--ink-muted);
+  translate: 0 calc(-1 * var(--cap-mid));
+}
+.sd-tool-row[data-destructive="true"] {
+  color: var(--danger);
+}
+.sd-tool-row > span {
+  flex: 1;
+  min-width: 0;
+}
+.sd-time-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.sd-time-entry {
+  display: grid;
+  gap: var(--space-1);
+}
+.sd-archive-title {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.sd-archive-title small {
+  color: var(--ink-muted);
+  font-weight: normal;
+}
+.sd-original {
+  padding: var(--space-3);
+  margin: 0;
+  border-radius: var(--radius-btn);
+  background: var(--surface);
+  max-height: 30dvh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .sd-policy {
   container: sd-policy / inline-size;
 }
@@ -1387,6 +1497,8 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 }
 .sd-list {
   display: grid;
+  border: 0;
+  margin-block: 0;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   max-height: 32vh;
   gap: var(--space-1) var(--space-4);
@@ -1405,6 +1517,11 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
   flex-direction: row-reverse;
   gap: var(--space-2);
   min-height: var(--control-h-sm);
+}
+/* The enclosing permission section already scrolls with settings. Keep the last choice visible. */
+.sd-permissions {
+  max-height: none;
+  overflow: visible;
 }
 .sd-list > .sd-load-more {
   grid-column: 1 / -1;
@@ -1826,6 +1943,32 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 }
 .sd-narrow-label {
   display: none;
+}
+.sd-distribution {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 2fr) minmax(9ch, auto);
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.sd-distribution strong {
+  text-align: end;
+}
+.sd-distribution strong small {
+  display: inline-block;
+  font-weight: normal;
+}
+@container (max-width: 520px) {
+  .sd-distribution {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1);
+  }
+  .sd-distribution > :nth-child(2) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 .sd-provider-breakdown .sd-dash-table th:first-child {
   width: 25%;
