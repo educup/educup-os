@@ -785,6 +785,7 @@ export function Conversation({ queue: q, target, shelf, outdated: changed, close
               )
                 shelf.delivered(target, action.kind, action.body, action.marks);
               if (result?.state === "done") {
+                item.afterChange(action?.kind);
                 q.setReplied(action?.kind === "reply" ? target : undefined);
                 get(advance && after ? after.externalId : target.externalId);
               } else void item.work.refetch();

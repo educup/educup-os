@@ -959,6 +959,7 @@ export function CaseRoom({ queue: q, target, shelf, newer, refresh, open, find, 
             )
               shelf.delivered(target, r.action.kind, r.action.body, r.action.marks);
           if (outcomes.length === 1 && outcomes[0]?.state === "done") {
+            item.afterChange(choices[0]?.action.kind);
             toast.show(l(choices[0]?.action.kind === "reply" ? "replyRecorded" : "done"));
             q.setReplied(choices[0]?.action.kind === "reply" ? target : undefined);
             if (advance && after) {

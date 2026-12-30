@@ -329,10 +329,26 @@ export function useCase(queue: Queue, target: Target) {
     !!queue.account.policy?.grants.includes(grant) &&
     ((grant !== "reply" && grant !== "note") || mayOperate(queue.account.policy, grant, details?.kind === "ticket")) &&
     !(restricted && (grant === "note" || grant === "reply" || grant === "triage"));
+  // Profile writes do not necessarily advance the conversation version.
+  // Clear removed content immediately, and refresh only the affected case.
+  function afterChange(kind?: string) {
+    if (!kind) return;
+    const scope = [...identity, externalId, version];
+    const profile = kind === "profileNoteDelete" || kind.startsWith("contact") || kind.startsWith("company");
+    const note = kind === "contactNote" || kind === "companyNote" || kind === "profileNoteDelete";
+    if (profile) {
+      void qc.resetQueries({ queryKey: [...scope, "profile-activity"] });
+      if (!note) void qc.invalidateQueries({ queryKey: [...scope, "contact"] });
+    }
+    if (kind === "redact") void qc.resetQueries({ queryKey: [...key, "timeline"] });
+    else if (profile && !note) void qc.invalidateQueries({ queryKey: [...key, "timeline"] });
+    if (profile || kind === "redact") void qc.invalidateQueries({ queryKey: [...scope, "history"] });
+  }
   const newer = !!listed && listed.version !== version;
   return {
     api,
     query,
+    afterChange,
     history,
     details,
     parts,

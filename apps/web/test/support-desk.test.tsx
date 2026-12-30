@@ -1051,6 +1051,13 @@ test("linked notes load on request, page independently and review deletion witho
   expect(d.getByRole("button", { name: "Delete profile note" }).hasAttribute("disabled")).toBe(true);
   await click(d.getByRole("button", { name: "Cancel" }));
   expect(fake.calls.some((v) => v.path === "execute")).toBe(false);
+  await click(s.getByRole("button", { name: /Review deletion.*Kai/ }));
+  const again = within(await s.findByRole("dialog"));
+  await click(again.getByRole("checkbox"));
+  await click(again.getByRole("button", { name: "Delete profile note" }));
+  await waitFor(() => expect(fake.calls.filter((v) => v.path === "execute")).toHaveLength(1));
+  await waitFor(() => expect(s.getByText("No notes on this profile yet.")).toBeTruthy());
+  expect(s.queryByText("Call in the afternoon")).toBeNull();
 });
 test("permanent deletion is isolated from profile edits, requires the exact ID and remains reviewable", async () => {
   const api = createFakeApi();

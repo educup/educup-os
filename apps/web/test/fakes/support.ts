@@ -111,6 +111,7 @@ export function sampleSupport(api: ApiClient) {
   const related: Details["related"] = [];
   const changes: RelatedChange[] = [];
   const contacts = ["99"];
+  let profileNoteDeleted = false;
   const contact = {
     name: "Jas Student",
     externalId: "99",
@@ -347,6 +348,7 @@ export function sampleSupport(api: ApiClient) {
         return as({ state: "ready", value: entry.name.toLowerCase().includes(query.toLowerCase()) ? [entry] : [] });
       }
       case "profile-activity":
+        if (profileNoteDeleted && options?.query?.kind !== "merges") return as({ items: [], next: null });
         return as(
           options?.query?.kind === "merges"
             ? { items: [{ id: "412", role: "lead", at: 1748880000 }], next: null }
@@ -422,6 +424,7 @@ export function sampleSupport(api: ApiClient) {
       case "execute": {
         const { request, confirmation } = json as { request: Intent; confirmation: string };
         if (confirmation !== "approval") throw Error("Not reviewed");
+        if (request.action.kind === "profileNoteDelete" && request.action.id === "44") profileNoteDeleted = true;
         return as({ state: "done", externalId: request.externalId, id: request.id, action: request.action.kind });
       }
       case "health":
