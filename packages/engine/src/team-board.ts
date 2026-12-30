@@ -52,6 +52,54 @@ export interface TeamBoard {
   audience: string[];
 }
 
+/** The GitHub connector has no task, requester, or merge base with which to enforce delegation.
+ * A paused board still owns its repositories. Never fall back to another credential for these writes. */
+export async function requiresTeamBoardWrite(
+  db: Executor,
+  orgId: string,
+  scope: string,
+  input: Record<string, unknown>,
+  repositories: string[] | null,
+) {
+  if (scope !== "issues.write" && scope !== "projects.write") return false;
+  const installations = schema.githubAppInstallations;
+  const boards = await db
+    .select({ settings: configs.settings, owner: installations.accountLogin })
+    .from(configs)
+    .leftJoin(
+      installations,
+      and(eq(installations.orgId, configs.orgId), sql`${installations.installationId}::text = ${configs.connectionId}`),
+    )
+    .where(and(eq(configs.orgId, orgId), eq(configs.provider, TEAM_BOARD)));
+  if (!boards.length) return false;
+  if (scope === "issues.write") {
+    if (!repositories?.length) return true;
+    const names = new Set(repositories.map((name) => name.toLowerCase()));
+    return boards.some((b) =>
+      (b.settings as TeamBoardSettings).repositories.some((r) => names.has(r.name.toLowerCase())),
+    );
+  }
+  // projects_write addresses an existing board by owner + project_number. Ignore unverified
+  // aliases and don't let an extra node id replace either part of the provider's actual address.
+  const { project_number: project, owner } = input;
+  if (input.method === "create_project" && project === undefined) return false;
+  if (
+    input.project_id !== undefined ||
+    input.projectId !== undefined ||
+    input.projectNumber !== undefined ||
+    typeof owner !== "string" ||
+    !/^[-\w]+$/.test(owner) ||
+    !Number.isSafeInteger(project) ||
+    Number(project) < 1
+  )
+    return true;
+  return boards.some(
+    (b) =>
+      (b.settings as TeamBoardSettings).number === project &&
+      (!b.owner || b.owner.toLowerCase() === owner.toLowerCase()),
+  );
+}
+
 /** The people a board is shared with now: who holds one of its roles, and the ones it names. */
 export async function teamAudience(db: Executor, orgId: string, { roleIds, userIds }: TeamBoardSettings["audience"]) {
   const members = schema.organizationMembers;
@@ -73,27 +121,64 @@ export async function teamAudience(db: Executor, orgId: string, { roleIds, userI
   return rows.map((r) => r.id).sort();
 }
 
+/** Check every non-admin reader against all boards in one membership lookup. Do not use the
+ * audience cached on a task: someone might have lost a role since the previous sync. */
+export async function boardsMissingReaders(
+  db: Executor,
+  orgId: string,
+  boards: readonly Pick<typeof configs.$inferSelect, "projectId" | "settings">[],
+  readers: string[],
+) {
+  const hidden = new Set<string>();
+  if (!boards.length || !readers.length) return hidden;
+  const members = schema.organizationMembers;
+  const held = schema.organizationMemberRoles;
+  const rows = await db
+    .select({ userId: members.userId, roleId: held.roleId })
+    .from(members)
+    .leftJoin(held, and(eq(held.orgId, members.orgId), eq(held.userId, members.userId)))
+    .where(and(eq(members.orgId, orgId), inArray(members.userId, readers)));
+  const roles = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const ids = roles.get(row.userId) ?? new Set<string>();
+    if (row.roleId) ids.add(row.roleId);
+    roles.set(row.userId, ids);
+  }
+  for (const board of boards) {
+    const { userIds, roleIds } = (board.settings as TeamBoardSettings).audience;
+    const named = new Set(userIds);
+    const allIncluded = readers.every((id) => {
+      const ids = roles.get(id);
+      return ids && (named.has(id) || roleIds.some((role) => ids.has(role)));
+    });
+    if (!allIncluded) hidden.add(board.projectId);
+  }
+  return hidden;
+}
+
 /** The projects this person doesn't see: shared from GitHub with other people. An administrator sees every one. */
 export async function hiddenBoards(db: Executor, membership: Membership, orgId: string, userId: string) {
-  const hidden = new Set<string>();
-  if (can(membership, "administrator")) return hidden;
+  if (can(membership, "administrator")) return new Set<string>();
   const boards = await db
     .select({ projectId: configs.projectId, settings: configs.settings })
     .from(configs)
     .where(and(eq(configs.orgId, orgId), eq(configs.provider, TEAM_BOARD)));
-  for (const b of boards)
-    if (!(await teamAudience(db, orgId, (b.settings as TeamBoardSettings).audience)).includes(userId))
-      hidden.add(b.projectId);
-  return hidden;
+  return boardsMissingReaders(db, orgId, boards, [userId]);
 }
 
 /** The board a Tasks project is connected to, active or paused, or null. */
-export async function teamBoardOf(db: Executor, orgId: string, projectId: string | null): Promise<TeamBoard | null> {
+export async function teamBoardOf(
+  db: Executor,
+  orgId: string,
+  projectId: string | null,
+  lock = false,
+): Promise<TeamBoard | null> {
   if (!projectId) return null;
-  const [row] = await db
+  const query = db
     .select()
     .from(configs)
     .where(and(eq(configs.orgId, orgId), eq(configs.provider, TEAM_BOARD), eq(configs.projectId, projectId)));
+  const [row] = await (lock ? query.for("no key update") : query);
   if (!row) return null;
   const settings = row.settings as TeamBoardSettings;
   return {
@@ -153,6 +238,8 @@ export interface PublishRequest {
   repository: string;
   /** When GitHub was asked to create the issue: an answer that never came is looked for from here on. */
   since?: string;
+  /** Provider number paired with the node in the same response, for resuming after an interrupted attachment. */
+  issueNumber?: number;
   /** Whoever made the task chose no sprint: its issue doesn't join the current one. */
   unplanned?: boolean;
 }

@@ -11,6 +11,7 @@ import { consultationOrigin } from "./consultations";
 import { NotFoundError } from "./errors";
 import { cutText } from "./format";
 import { agentPrivateBoard, PrivateReplyRequired } from "./git/github-private-sync";
+import { type GithubSync, githubSyncByTask } from "./github-task-matches";
 import { boardColumns, type IssueColumnView } from "./issue-columns";
 import { projectByName } from "./issue-projects";
 import { sprintByName } from "./issue-sprints";
@@ -45,6 +46,8 @@ import { isRightHand, rightHandAway, rightHandReader } from "./right-hand";
 import { replyThreadOf } from "./runs";
 import { type Audience, audienceOfConversation } from "./task-access";
 import { ensureTaskConversation } from "./task-conversation";
+import { teamBoardOf } from "./team-board";
+import { boardDenied, hiddenAgentBoards } from "./team-board-delegation";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
 import { RESTRICTED_HERE, sendHeldToDm } from "./wiki-dm";
@@ -147,11 +150,15 @@ const newProjectField = {
 const projectOf = (input: Record<string, unknown>) => str(input.project).trim();
 
 /** The project a write names: undefined when it says nothing, null for "none", else its id (made when asked). */
+async function projectForRun(deps: IssueDeps, ctx: ToolContext, name: string, mode: "list" | "new" | "task" = "list") {
+  return projectByName(deps, ctx.orgId, name, mode, await hiddenAgentBoards(deps.db, ctx.orgId, ctx));
+}
+
 async function chosenProject(deps: IssueDeps, ctx: ToolContext, input: Record<string, unknown>) {
   const name = projectOf(input);
   if (!name) return undefined;
   if (name.toLowerCase() === "none") return null;
-  return (await projectByName(deps, ctx.orgId, name, input.new_project === true ? "new" : "task")).id;
+  return (await projectForRun(deps, ctx, name, input.new_project === true ? "new" : "task")).id;
 }
 
 const sprintField = (what: string) => ({
@@ -174,9 +181,19 @@ async function chosenSprint(
 }
 const sprintLine = (s: NonNullable<IssueView["sprint"]>) => `sprint ${s.name} (${s.days} days from ${s.startDate})`;
 
-/** One issue's line with its assignees' names, and its address in the app. */
-const lineOf = async (deps: IssueDeps, ctx: ToolContext, i: IssueView) =>
-  `${line(i, await assigneeNames(deps, ctx, [i]), await boardColumns(deps.db, ctx.orgId))}\nLink: ${appPageLink(ctx.orgId, `/issues/${i.number}`)}`;
+/** Local success isn't a receipt from GitHub. Never encourage a second publication on an uncertain result. */
+function syncNote(status?: GithubSync) {
+  if (!status) return "";
+  if (status.state === "active") return " [GitHub: synced]";
+  if (status.state === "pending") return " [Saved in Tasks. GitHub sync pending. Do not create it again.]";
+  return ` [Saved in Tasks. GitHub sync: ${status.state}. Check the task before retrying. Do not publish separately.]`;
+}
+
+/** Only for a task already visible to the caller. */
+async function lineOf(deps: IssueDeps, ctx: ToolContext, i: IssueView) {
+  const sync = i.project ? (await githubSyncByTask(deps.db, ctx.orgId, [i.id])).get(i.id) : undefined;
+  return `${line(i, await assigneeNames(deps, ctx, [i]), await boardColumns(deps.db, ctx.orgId))}${syncNote(sync)}\nLink: ${appPageLink(ctx.orgId, `/issues/${i.number}`)}`;
+}
 
 /**
  * An issue just given to other agents (`added`): the assignment wakes nobody (only `askAgentToImplement` starts an
@@ -615,7 +632,9 @@ const fileTitles = (i: IssueView, ids: string[], nameable: boolean) =>
   nameable ? i.artifacts.filter((f) => ids.includes(f.id)).map((f) => f.title) : [];
 
 /** What the agent tells the person after making a task: they change it on the task, in one click. */
-function whoSees(i: IssueView, nameable: boolean) {
+function whoSees(i: IssueView, nameable: boolean, board = false) {
+  if (board)
+    return "The project's people and administrators can see this task. Its issue is shared with readers of the private repository.";
   const { mode, channelId, userIds } = i.audience;
   const who =
     mode === "everyone"
@@ -628,11 +647,12 @@ function whoSees(i: IssueView, nameable: boolean) {
 }
 
 /** The open task with this title that the agent may see and name here, if any. */
-async function openTwin(deps: IssueDeps, ctx: ToolContext, reader: string | null, title: string) {
+async function openTwin(deps: IssueDeps, ctx: ToolContext, reader: string | null, title: string, boardId?: string) {
   const same = await listIssues(deps.db, reader ? { type: "person", userId: reader } : actorOf(ctx), ctx.orgId, {
     openTitle: title,
   });
-  for (const task of same) if (await nameableIn(deps.db, ctx.channelId, task)) return task;
+  for (const task of same)
+    if ((!boardId || task.project?.id === boardId) && (await nameableIn(deps.db, ctx.channelId, task))) return task;
   return null;
 }
 
@@ -710,7 +730,7 @@ export function createIssueToolSource(
           if (input.private_github_project !== undefined) {
             try {
               if (!github) throw Error();
-              const project = await projectByName(deps, ctx.orgId, str(input.private_github_project), "list");
+              const project = await projectForRun(deps, ctx, str(input.private_github_project));
               const result = await agentPrivateBoard(github, ctx, project.id);
               return { content: untrustedBlock("github", JSON.stringify(result)) };
             } catch (error) {
@@ -737,11 +757,7 @@ export function createIssueToolSource(
           const reader = await rightHandReader(ctx);
           const named = projectOf(input);
           const projectId =
-            named.toLowerCase() === "none"
-              ? "none"
-              : named
-                ? (await projectByName(deps, ctx.orgId, named, "list")).id
-                : undefined;
+            named.toLowerCase() === "none" ? "none" : named ? (await projectForRun(deps, ctx, named)).id : undefined;
           const { list, total, more } = await pageOfIssues(
             deps.db,
             reader ? { type: "person", userId: reader } : actorOf(ctx),
@@ -773,9 +789,14 @@ export function createIssueToolSource(
           if (list.length === 0) return { content: total ? `No more issues: ${total} in all.` : "No issues." };
           const next = offset + list.length;
           const all = `${more ? "at least " : ""}${total}`;
+          const sync = await githubSyncByTask(
+            deps.db,
+            ctx.orgId,
+            list.filter((i) => i.project).map((i) => i.id),
+          );
           return {
             content: [
-              ...list.map((i) => line(i, names, columns)),
+              ...list.map((i) => line(i, names, columns) + syncNote(sync.get(i.id))),
               next < total || more
                 ? `Shown: ${offset + 1} to ${next} of ${all}. ${next < total ? `The rest: offset ${next}, or narrow down` : "Narrow down"} with status, column, project or query.`
                 : "",
@@ -792,7 +813,7 @@ export function createIssueToolSource(
     {
       name: "create_issue",
       description:
-        "Create a task on this workspace's board: task, tarefa or backlog mean this board, never GitHub or another tool unless the person names it (criar tarefa no backlog). It takes a title, a description and acceptance criteria (a checklist), and optionally a priority, labels, a project, assignees and a due date. No permission needed: when work should be tracked, create it; the person sees it with Undo.",
+        "Create a task in this workspace. For a shared project connected to GitHub, use project and optionally github_repository. Only act for an authorized requester. Specify a sprint to plan it. Check the reported sync state and never duplicate the task on GitHub.",
       scope: "issues:write",
       inputSchema: {
         type: "object",
@@ -805,6 +826,13 @@ export function createIssueToolSource(
               "Local project name for private GitHub issues. Writes go directly to GitHub, require two-way sync and explicit destination or expected title.",
           },
           private_repository: { type: "string", maxLength: 256 },
+          github_repository: {
+            type: "string",
+            minLength: 3,
+            maxLength: 256,
+            description:
+              "Existing private owner/name on the shared project. Defaults to its configured repository. Never used with private_github_project.",
+          },
           title: { type: "string", minLength: 1, maxLength: 300 },
           column: columnField,
           description: { type: "string", maxLength: 50000 },
@@ -835,9 +863,10 @@ export function createIssueToolSource(
         try {
           if (await rightHandAway(ctx)) return ONLY_IN_DM;
           if (input.private_github_project !== undefined) {
+            if (input.github_repository !== undefined || projectOf(input)) boardDenied();
             try {
               if (!github) throw Error();
-              const project = await projectByName(deps, ctx.orgId, str(input.private_github_project), "list");
+              const project = await projectForRun(deps, ctx, str(input.private_github_project));
               const result = await agentPrivateBoard(github, ctx, project.id, {
                 kind: "create",
                 repository: str(input.private_repository),
@@ -859,8 +888,26 @@ export function createIssueToolSource(
             const refused = await rightHandTaskRefusal(deps, ctx, reader, assignees ?? [], input.visible_to);
             if (refused) return { content: refused, isError: true };
           }
+          if (input.github_repository !== undefined && input.new_project === true) boardDenied();
+          const projectId = await chosenProject(deps, ctx, input);
+          const board = await teamBoardOf(deps.db, ctx.orgId, projectId ?? null);
+          let githubRepository: { id: string } | undefined;
+          if (input.github_repository !== undefined) {
+            const name = str(input.github_repository).trim().toLowerCase();
+            const matches = board?.settings.repositories.filter((r) => r.private && r.name.toLowerCase() === name);
+            if (matches?.length !== 1 || !matches[0]) boardDenied();
+            githubRepository = { id: matches[0].id };
+          }
+          if (
+            board &&
+            (input.visible_to !== undefined ||
+              givenFiles(input)?.length ||
+              input.github_url ||
+              input.private_repository)
+          )
+            boardDenied();
           if (input.duplicate !== true) {
-            const twin = await openTwin(deps, ctx, reader, str(input.title));
+            const twin = await openTwin(deps, ctx, reader, str(input.title), board?.projectId);
             if (twin)
               return {
                 content: `Not created: an open task already has this title.\n${await lineOf(deps, ctx, twin)}\nUpdate it with update_issue or comment_issue; if this is separate work, create it with duplicate: true.`,
@@ -869,7 +916,6 @@ export function createIssueToolSource(
           }
           const audience = await chosenAudience(ctx, input.visible_to);
           const columnId = await chosenColumn(deps, ctx, input);
-          const projectId = await chosenProject(deps, ctx, input);
           const sprintId = await chosenSprint(deps, ctx, input, projectId ?? null);
           const afterIssueId = await afterFrom(deps, ctx, input);
           // Into this conversation, whose readers a task made here has. One whose audience was chosen (the people
@@ -886,7 +932,7 @@ export function createIssueToolSource(
             deps,
             ctx,
             { channelId: ctx.channelId, threadId: replyThreadOf(ctx) },
-            givenFiles(input) ?? (await requestFiles(ctx)),
+            board ? [] : (givenFiles(input) ?? (await requestFiles(ctx))),
             readers ? (id) => readsAsIs(deps, ctx.orgId, id, readers, ctx.channelId) : undefined,
           );
           const i = await actWithUndo(
@@ -900,6 +946,7 @@ export function createIssueToolSource(
                 priority: (input.priority as IssuePriority | undefined) ?? undefined,
                 labels: Array.isArray(input.labels) ? input.labels.map(String) : undefined,
                 ...(projectId ? { projectId } : {}),
+                ...(githubRepository ? { githubRepository } : {}),
                 ...(sprintId !== undefined ? { sprintId } : {}),
                 ...(assignees !== undefined ? { assignees } : {}),
                 ...(str(input.due_date) ? { dueDate: str(input.due_date) } : {}),
@@ -935,7 +982,7 @@ export function createIssueToolSource(
                 )
               : null;
           return {
-            content: `Created ${await lineOf(deps, ctx, i)}\n${whoSees(i, nameable)}${filesNote(i, files)}${
+            content: `Created ${await lineOf(deps, ctx, i)}\n${whoSees(i, nameable, !!board)}${filesNote(i, files)}${
               handed instanceof Error
                 ? `\nIts agent couldn't start on it: ${handed.message} Don't make it again: tell them why; they can start it from the task.`
                 : handed
@@ -1021,7 +1068,7 @@ export function createIssueToolSource(
           if (input.private_github_project !== undefined) {
             try {
               if (!github) throw Error();
-              const project = await projectByName(deps, ctx.orgId, str(input.private_github_project), "list");
+              const project = await projectForRun(deps, ctx, str(input.private_github_project));
               if (input.private_issue_state && input.title) throw Error();
               const result = await agentPrivateBoard(
                 github,
@@ -1074,6 +1121,11 @@ export function createIssueToolSource(
           const afterIssueId = await afterFrom(deps, ctx, input);
           let before: Record<string, unknown> = {};
           const asked = givenFiles(input) ?? [];
+          if (
+            asked.length &&
+            (await teamBoardOf(deps.db, ctx.orgId, (await find(deps, ctx, str(input.issue))).project?.id ?? null))
+          )
+            boardDenied();
           const files = asked.length
             ? await bringToTask(deps, ctx, (await find(deps, ctx, str(input.issue))).id, asked)
             : { brought: [], refused: [] };

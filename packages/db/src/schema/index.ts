@@ -49,6 +49,7 @@ export * from "./support-desk";
 export * from "./support-inbox";
 export * from "./surfaces";
 export * from "./team-actions";
+export * from "./team-board-policies";
 export * from "./telemetry";
 export * from "./tenancy";
 export * from "./vault";

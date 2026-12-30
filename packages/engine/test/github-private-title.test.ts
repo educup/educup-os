@@ -8,7 +8,7 @@ async function disconnect(deps: Parameters<typeof managePrivateSync>[0], ctx: Pa
 
 import { expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
-import { schema } from "@agenteschat/db";
+import { eq, schema } from "@agenteschat/db";
 import {
   authorizeGitHubPreview,
   beginGitHubPreview,
@@ -506,6 +506,24 @@ test("agent access follows the run owner, project mode and current repository ac
     expect(writes).toHaveLength(3);
     await agentPrivateBoard(deps, ctx, projectId, { kind: "state", id: "I", before: "Reviewed", state: "CLOSED" });
     expect(writes).toHaveLength(4);
+    const sharedId = crypto.randomUUID();
+    await f.db.insert(schema.issueProjects).values({ orgId: c.orgId, id: sharedId, name: "Shared" });
+    await f.db.insert(schema.projectIntegrations).values({
+      orgId: c.orgId,
+      provider: "github-team",
+      projectId: sharedId,
+      connectionId: input.installation,
+      remoteProject: "Team",
+      mode: "two-way",
+      state: "active",
+      settings: { number: 4, repositories: [{ name: "educup/repo", id: "R", private: true }] },
+    });
+    await expect(agentPrivateBoard(deps, ctx, projectId, create)).rejects.toThrow();
+    await expect(
+      agentPrivateBoard(deps, ctx, projectId, { ...change, before: "Reviewed", title: "Unapproved" }),
+    ).rejects.toThrow();
+    expect(writes).toHaveLength(4);
+    await f.db.delete(schema.issueProjects).where(eq(schema.issueProjects.id, sharedId));
     const other = await addMember(f.db, f.org.id, "member", "No access");
     await f.db.update(schema.agents).set({ ownerUserId: other.id });
     await expect(agentPrivateBoard(deps, ctx, projectId)).rejects.toThrow();

@@ -20,6 +20,8 @@ export const projectIntegrations = pgTable(
     mode: text().notNull(),
     state: text().notNull().default("paused"),
     version: integer().notNull().default(1),
+    /** This connection and no later one: connecting again makes another, so a form opened before it saves nothing. */
+    generation: uuid().notNull().defaultRandom(),
     settings: jsonb().notNull(),
     cursor: text(),
     lease: uuid(),

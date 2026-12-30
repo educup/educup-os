@@ -324,4 +324,5 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0364](0364-support-conversation-controls.md) | Limit provider changes and preserve reviewed draft spending |
 | [0365](0365-support-view-reuse.md) | Reuse recent support queues and conversations in memory |
 | [0366](0366-support-operations.md) | Scope support actions and search to the current operator |
+| [0367](0367-delegated-team-board-tasks.md) | Delegate changes on a shared GitHub board to an agent |
 | [0368](0368-incidents-for-t3-code.md) | Let T3 Code read and resolve incidents on the existing MCP |

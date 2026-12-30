@@ -297,6 +297,8 @@ export const RESET_ERASES = [
   "project_item_links",
   "task_external_comments",
   "task_external_links",
+  "team_board_agent_policies",
+  "agent_task_delegations",
   "project_integrations",
   "github_project_creations",
   "issue_projects",

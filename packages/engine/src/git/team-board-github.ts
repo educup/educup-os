@@ -15,6 +15,11 @@ const ITEM = `id isArchived project{id}
   labels(first:50){pageInfo{hasNextPage} nodes{name}} assignees(first:20){pageInfo{hasNextPage} nodes{id login}}}}`;
 
 export const teamBoardQueries = {
+  Target: `query TeamTarget($owner:String!,$number:Int!,$repository:ID!,$assignees:[ID!]!){
+    organization(login:$owner){projectV2(number:$number){id public}}
+    node(id:$repository){... on Repository{id nameWithOwner isPrivate}}
+    nodes(ids:$assignees){... on User{id login}}
+  }`,
   // The search is GitHub's own filter for a project's cards: a board of hundreds of finished ones costs one page.
   Open: `query TeamOpen($owner:String!,$number:Int!,$cursor:String,$filter:String!){organization(login:$owner){projectV2(number:$number){id items(first:50,after:$cursor,query:$filter){pageInfo{hasNextPage endCursor} nodes{${ITEM}}}}}}`,
   Items: `query TeamItems($ids:[ID!]!){nodes(ids:$ids){... on ProjectV2Item{${ITEM}}}}`,
@@ -196,6 +201,32 @@ export function teamGithub(db: Database, access: GitHubAppAccess, who: Identity)
   };
 
   return {
+    /** The repository may have been renamed, transferred or made public since the board was connected. */
+    async verifyTarget(
+      number: number,
+      projectId: string,
+      repo: { id: string; name: string },
+      assignees: Map<string, string>,
+    ) {
+      const data = await call<{
+        organization?: { projectV2?: { id: string; public: boolean } | null } | null;
+        node?: { id: string; nameWithOwner: string; isPrivate: boolean } | null;
+        nodes?: ({ id: string; login: string } | null)[];
+      }>(teamBoardQueries.Target, { number, repository: repo.id, assignees: [...assignees.keys()] }, READ);
+      const project = data.organization?.projectV2;
+      if (
+        project?.id !== projectId ||
+        project.public !== false ||
+        data.node?.id !== repo.id ||
+        data.node.nameWithOwner !== repo.name ||
+        data.node.isPrivate !== true
+      )
+        throw new IssueRefused(403);
+      // REST takes a login. A rename can leave the old one in the hands of a different person.
+      for (const [id, login] of assignees) {
+        if (!data.nodes?.some((node) => node?.id === id && node.login === login)) throw new IssueRefused(422);
+      }
+    },
     /** A page of the project's cards that match GitHub's own filter. */
     async find(filter: string, number: number, remoteProject: string, cursor?: string) {
       const data = await call<{

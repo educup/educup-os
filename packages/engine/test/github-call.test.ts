@@ -18,7 +18,12 @@ import { fakeGithubMcp } from "./fake-mcp";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
-afterEach(() => f?.close());
+let cleanup: (() => Promise<void>) | undefined;
+afterEach(async () => {
+  const close = cleanup;
+  cleanup = undefined;
+  await close?.();
+});
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const APP: GitHubAppConfig = {
@@ -70,6 +75,7 @@ function fakeRest(refuse?: string) {
 
 async function world(options: { account?: boolean; refuse?: string } = {}) {
   f = await setup();
+  cleanup = () => f.close();
   const mcp = fakeGithubMcp({ writes: true });
   const rest = fakeRest(options.refuse);
   const deps: ConnectorDeps = { db: f.db, keyWrappers: [f.keyWrapper], publicUrl: "https://chat.example.com" };
@@ -110,6 +116,59 @@ async function world(options: { account?: boolean; refuse?: string } = {}) {
 }
 
 describe("GitHub's tools act as the app where it is installed (ADR 0156)", () => {
+  test("the GitHub connector cannot bypass a shared task's authorization via the app or a linked account", async () => {
+    const w = await world({ account: true });
+    const projectId = crypto.randomUUID(),
+      orgId = f.org.id;
+    await f.db.insert(schema.issueProjects).values({ orgId, id: projectId, name: "Tasks" });
+    await f.db.insert(schema.projectIntegrations).values({
+      orgId,
+      projectId,
+      provider: "github-team",
+      connectionId: "1",
+      remoteProject: "PRJ",
+      mode: "two-way",
+      state: "paused",
+      settings: { number: 7, repositories: [{ name: "acme/board", id: "R", private: true }] },
+    });
+    const direct = await w.call("github_issue_write", {
+      owner: "ACME",
+      repo: "board",
+      method: "create",
+      title: "Keep private",
+    });
+    expect(direct.out.isError).toBe(true);
+    expect(direct.out.content).toContain("create_issue");
+    for (const target of [
+      { project_number: 7 },
+      { project_id: "PRJ" },
+      { project_id: "other", project_number: 7 },
+      { project_id: "other", item_id: 3 },
+      {},
+    ]) {
+      const project = await w.call("github_projects_write", { owner: "acme", method: "update_item", ...target });
+      expect(project.out.isError).toBe(true);
+    }
+    expect(w.mcp.calls).toHaveLength(0);
+    const other = await w.call("github_issue_write", {
+      owner: "acme",
+      repo: "elsewhere",
+      method: "create",
+      title: "Allowed",
+    });
+    expect(other.out.isError).not.toBe(true);
+    const read = await w.call("github_projects_list", { owner: "acme" });
+    expect(read.out.isError).not.toBe(true);
+    const otherProject = await w.call("github_projects_write", {
+      owner: "acme",
+      method: "update_project_item",
+      project_number: 8,
+      item_id: 123,
+    });
+    expect(otherProject.out.isError).not.toBe(true);
+    expect(w.mcp.calls.map((c) => c.tool)).toEqual(["issue_write", "projects_list", "projects_write"]);
+  });
+
   test("what the app's token may do, by the tool's scope: most first", () => {
     expect(appPermissionsFor("push_files", "repo.write")).toEqual([
       { contents: "write", workflows: "write" },

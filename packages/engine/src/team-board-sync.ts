@@ -1,5 +1,6 @@
 import type { PubSub } from "@agenteschat/adapters";
 import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { ForbiddenError } from "./errors";
 import { publishOrgEvent } from "./events";
 import type { GitHubAppAccess } from "./git/github-call";
 import { type BoardField, IssueRefused, type TeamGithub, teamGithub, type WrittenIssue } from "./git/team-board-github";
@@ -20,6 +21,12 @@ import {
 } from "./team-board";
 import { followComments, sendComments } from "./team-board-comments";
 import { deadlineField, planPriorities, priorityField } from "./team-board-connect";
+import {
+  holdingChange,
+  type PendingBoardChange,
+  pendingBoardChanges,
+  verifyBoardChange,
+} from "./team-board-delegation";
 import {
   assigneesToWrite,
   type BoardBase,
@@ -79,6 +86,7 @@ const PENDING = ["queued", "creating", "attach"];
 const FAILED = "failed";
 
 interface Pass {
+  delegation?: PendingBoardChange;
   deps: TeamBoardDeps;
   row: Row;
   s: TeamBoardSettings;
@@ -107,6 +115,46 @@ const scopeOf = (row: Row) => ({ orgId: row.orgId, provider: TEAM_BOARD, connect
 const bound = (row: Row, t: typeof links | typeof cards | typeof events) =>
   and(eq(t.orgId, row.orgId), eq(t.provider, TEAM_BOARD), eq(t.connectionId, row.connectionId));
 const itemKey = (resourceId: string) => `item:${resourceId}`;
+
+/** Only a pending delegation pays for the extra checks. A pass can outlive both the grant and the requester.
+ * Check each actual destination with GitHub, then the lease and both actors immediately before writing. */
+function forTask(pass: Pass, task: Task, repository: TeamRepository | undefined, pending?: PendingBoardChange): Pass {
+  if (!pending) return pass;
+  const { row, s, deps } = pass;
+  return {
+    ...pass,
+    delegation: pending,
+    held: async () => {
+      if (!repository?.private) throw new IssueRefused(403);
+      const assignees = new Map<string, string>();
+      for (const grant of pending.grants) {
+        for (const [personId, id] of Object.entries(grant.assignments)) {
+          const user = s.people[personId];
+          if (!user?.login || user.id !== id || pass.people.get(id) !== personId) throw new IssueRefused(422);
+          assignees.set(id, user.login);
+        }
+      }
+      await pass.gh.verifyTarget(s.number, row.remoteProject, repository, assignees);
+      await pass.held();
+      try {
+        await verifyBoardChange(deps.db, row, task, repository, pending);
+      } catch (error) {
+        if (error instanceof ForbiddenError) throw new IssueRefused(403);
+        throw error;
+      }
+    },
+  };
+}
+
+/** Never consume a concurrent edit. A conflict keeps its original authority until resolved. */
+async function finishDelegation(pass: Pass, taskId: string, pending: PendingBoardChange | undefined, failed = false) {
+  if (!pending) return;
+  const { deps, row } = pass;
+  const filter = holdingChange(row, taskId, pending);
+  if (failed) await deps.db.update(events).set({ checkpoint: FAILED }).where(filter);
+  else await deps.db.delete(events).where(filter);
+  pass.changed.add(taskId);
+}
 
 /** One pass of each board that is due, at most `limit` at a time: a lease keeps two servers off the same board. */
 export async function runTeamBoards(deps: TeamBoardDeps, limit = 4) {
@@ -427,22 +475,52 @@ async function reconcile(pass: Pass, page: BoardIssue[], importing: boolean) {
     db,
     linked.flatMap((l) => (l.task ? [l.task.id] : [])),
   );
+  const pending = await pendingBoardChanges(
+    db,
+    row,
+    linked.flatMap((l) => (l.task ? [l.task.id] : [])),
+  );
+  // A partially attached issue can already be in GitHub's open-items query. Only its
+  // publication may consume the grant until it has finished applying the requested fields.
+  const attaching = new Set(
+    pending.size
+      ? (
+          await db
+            .select({ key: events.delivery })
+            .from(events)
+            .where(
+              and(
+                bound(row, events),
+                inArray(events.delivery, [...pending.keys()].map(issueRequestKey)),
+                sql`${events.checkpoint} is distinct from 'done'`,
+              ),
+            )
+        ).map((e) => e.key)
+      : [],
+  );
   for (const [at, issue] of found.entries()) {
     const at0 = byIssue.get(issue.id);
+    if (at0?.task && attaching.has(issueRequestKey(at0.task.id))) continue;
     // Deleted here, its card is still remembered: an issue doesn't bring its task back.
     if (!at0 && (met.has(issue.id) || !importing || issue.archived)) continue;
     // Moved to another project, or shared wider by hand: no longer this board's.
     if (at0 && (at0.task?.projectId !== row.projectId || !at0.task.restricted || at0.task.channelId)) continue;
     await pass.held();
     try {
-      if (at0?.task) await reconcileOne(pass, issue, at0.link, at0.task, assignees.get(at0.task.id) ?? []);
-      else await importIssue(pass, issue, at);
+      if (at0?.task) {
+        const task = at0.task;
+        const grant = pending.get(task.id);
+        const scoped = forTask(pass, task, pass.repositories.get(issue.repository.id), grant);
+        const agreed = await reconcileOne(scoped, issue, at0.link, task, assignees.get(task.id) ?? []);
+        if (agreed) await finishDelegation(pass, task.id, grant);
+      } else await importIssue(pass, issue, at);
       const task = at0?.task?.id ?? pass.followed.issues.get(issue.id);
       if (task) await followComments(pass, issue, task);
       await settled(pass, issue.id);
     } catch (error) {
       if (!(error instanceof IssueRefused)) throw error;
       pass.counts.failed++;
+      if (at0?.task) await finishDelegation(pass, at0.task.id, pending.get(at0.task.id), true);
       await failed(pass, itemKey(issue.id), issue.id);
     }
   }
@@ -520,6 +598,27 @@ async function reconcileOne(pass: Pass, issue: BoardIssue, link: Link, task: Tas
   const local = valuesOfTask(taskValues(pass, task, assignees), s, people, from);
   // A column deleted here since: its cards are wherever the board put them, never moved back.
   const remote = remoteValues(pass, issue, from);
+  if (pass.delegation) {
+    // A truncated or temporarily unavailable field cannot be acknowledged. Otherwise its later
+    // publication would run as the connection owner after the delegation was already consumed.
+    await pass.held();
+    for (const { changes } of pass.delegation.grants) {
+      const keys = Object.keys(changes);
+      if (
+        (changes.column &&
+          (!local.column || !remote.column || !(local.column === s.status.notPlanned || optionOf(s, local.column)))) ||
+        (changes.sprint && (local.sprint === undefined || remote.sprint === undefined)) ||
+        (changes.assignees &&
+          (!remote.people || from.unassignable?.some((id) => assignees.some((a) => a.id === id)))) ||
+        (changes.labels && !remote.labels) ||
+        ((changes.description || changes.criteria || keys.some((k) => k.startsWith("criterion:"))) &&
+          remote.description === undefined) ||
+        ((changes.fields || changes.priority || changes.dueDate || keys.some((k) => k.startsWith("field:"))) &&
+          !remote.fields)
+      )
+        throw new IssueRefused(422);
+    }
+  }
   const plan = mergeValues(from, local, remote, (c) => c === s.status.notPlanned || !!optionOf(s, c));
   let next: BoardBase = plan.agreed;
   if (Object.keys(plan.outbound).length) {
@@ -532,13 +631,14 @@ async function reconcileOne(pass: Pass, issue: BoardIssue, link: Link, task: Tas
     pass.counts.updated++;
   }
   const inbound = Object.keys(plan.inbound).length > 0;
-  if (!inbound && JSON.stringify(next) === JSON.stringify(base)) return;
+  if (!inbound && JSON.stringify(next) === JSON.stringify(base)) return !next.descriptionConflict;
   const saved = await applyInbound(pass, issue, link, task, plan.inbound, next, assignees);
   if (!!base.descriptionConflict !== !!next.descriptionConflict) pass.changed.add(task.id);
   if (inbound && saved) {
     pass.changed.add(task.id);
     pass.counts.updated++;
   }
+  return !next.descriptionConflict;
 }
 
 /** Sends one issue's changes: its own fields in a single request, then the project's. Answers who can't be assigned. */
@@ -568,6 +668,7 @@ async function write(pass: Pass, issue: BoardIssue, out: Partial<BoardValues>, l
     await pass.held();
     const saved = await sendChange(pass, issue, change);
     if (change.assignees) refused = notAssigned(pass, out.people ?? [], saved);
+    if (pass.delegation && refused.length) throw new IssueRefused(422);
   }
   const option = out.column && out.column !== s.status.notPlanned ? optionOf(s, out.column) : undefined;
   if (option) {
@@ -583,13 +684,15 @@ async function write(pass: Pass, issue: BoardIssue, out: Partial<BoardValues>, l
 
 /** The card's own fields, its due date and what it is a sub-issue of. */
 async function writeFields(
-  { gh, row, followed }: Pass,
+  pass: Pass,
   itemId: string,
   issueId: string,
   fields: Record<string, string>,
   parent: string | null,
 ) {
+  const { gh, row, followed } = pass;
   for (const [key, value] of Object.entries(fields)) {
+    if (pass.delegation) await pass.held();
     if (key === PARENT) {
       await gh.setParent(issueId, value || null, parent);
       continue;
@@ -607,17 +710,20 @@ async function writeFields(
   }
 }
 
-const writeSprint = ({ gh, row }: Pass, itemId: string, fieldId: string, iterationId: string) =>
-  iterationId
+async function writeSprint(pass: Pass, itemId: string, fieldId: string, iterationId: string) {
+  const { gh, row } = pass;
+  if (pass.delegation) await pass.held();
+  return iterationId
     ? gh.setField(row.remoteProject, itemId, fieldId, { iterationId })
     : gh.clearField(row.remoteProject, itemId, fieldId);
+}
 
 /** An assignee without access to the repository can make GitHub refuse the whole change: the rest still goes. */
 async function sendChange(pass: Pass, issue: BoardIssue, change: Parameters<TeamGithub["update"]>[2]) {
   try {
     return await pass.gh.update(issue.repository.name, issue.number, change);
   } catch (error) {
-    if (!(error instanceof IssueRefused) || error.status !== 422 || !change.assignees) throw error;
+    if (pass.delegation || !(error instanceof IssueRefused) || error.status !== 422 || !change.assignees) throw error;
     const now = new Set(issue.assignees?.map((a) => a.login));
     return pass.gh.update(issue.repository.name, issue.number, {
       ...change,
@@ -834,13 +940,22 @@ async function makeRequestedIssues(pass: Pass) {
       continue;
     }
     await pass.held();
+    const request = event.conflict as PublishRequest;
+    // Read all local values before checking the delegation. A new assignment made after
+    // this point must wait for the next pass, under its own grant.
+    const assignees = (await assigneesOf(deps.db, [task.id])).get(task.id) ?? [];
+    const pending = (await pendingBoardChanges(deps.db, row, [taskId])).get(taskId);
+    const scoped = forTask(pass, task, pass.repositories.get(request.repository), pending);
     try {
-      await makeIssue(pass, task, event.conflict as PublishRequest, where);
+      const confirmed = await makeIssue(scoped, task, request, where, assignees);
+      if (!confirmed && pending) pass.counts.failed++;
+      await finishDelegation(pass, taskId, pending, !confirmed);
       pass.counts.published++;
       pass.changed.add(task.id);
     } catch (error) {
       if (!(error instanceof IssueRefused)) throw error;
       pass.counts.failed++;
+      await finishDelegation(pass, taskId, pending, true);
       await deps.db
         .update(events)
         .set({
@@ -853,12 +968,19 @@ async function makeRequestedIssues(pass: Pass) {
   }
 }
 
-async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event: ReturnType<typeof and>) {
+async function makeIssue(
+  pass: Pass,
+  task: Task,
+  request: PublishRequest,
+  event: ReturnType<typeof and>,
+  assignees: Assignee[],
+) {
   const { deps, row, s, people, gh } = pass;
   const { db } = deps;
   const { orgId, remoteProject } = row;
   const repository = pass.repositories.get(request.repository);
   if (!repository) throw new IssueRefused(404);
+  if (pass.delegation) await pass.held();
   // Made before the project's own scale was known here: the option its priority reads as.
   const scale = [...pass.fields.values()].find((f) => f.kind === "priority");
   const option = scale && task.createdAt < scale.createdAt && optionOfLevel(scale, task.priority);
@@ -869,24 +991,33 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
       .set({ fieldValues: task.fieldValues })
       .where(and(eq(issues.orgId, orgId), eq(issues.id, task.id)));
   }
-  const assignees = (await assigneesOf(db, [task.id])).get(task.id) ?? [];
   const values = valuesOfTask(taskValues(pass, task, assignees), s, people);
+  if (pass.delegation) {
+    if (task.sprintId && !values.sprint) throw new IssueRefused(422);
+    if (
+      pass.delegation.grants.some((g) => g.changes.column) &&
+      (!values.column || !(values.column === s.status.notPlanned || optionOf(s, values.column)))
+    )
+      throw new IssueRefused(422);
+  }
   const [prior] = await db
     .select()
     .from(links)
     .where(and(bound(row, links), eq(links.taskId, task.id)));
   let issueId = prior?.resourceId;
+  let issueNumber = request.issueNumber;
   let base = (prior?.base ?? {}) as BoardBase;
   if (!issueId) {
     if (task.githubUrl) throw new IssueRefused(422);
     const logins = assigneesToWrite(values.people ?? [], [], s, people);
     const body = issueBody(values.description ?? "", values.criteria ?? "[]");
     // Asked before and never answered: the issue may exist. Look for it before asking for a second one.
-    let made = request.since
-      ? (await gh.mine(repository.name, request.since)).find(
+    const matches = request.since
+      ? (await gh.mine(repository.name, request.since)).filter(
           (i) => i.title === values.title && (i.body ?? "").trim() === body.trim(),
         )
-      : undefined;
+      : [];
+    let made = matches[0];
     if (made) {
       const [other] = await db
         .select({ id: links.taskId })
@@ -895,17 +1026,21 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
       if (other) made = undefined;
     }
     if (!made) {
+      // No second create on an unknown result. A later pass can recover the unique matching issue.
+      if (pass.delegation && request.since) throw new IssueRefused(409);
+      if (pass.delegation) await pass.held();
       await db
         .update(events)
         .set({ checkpoint: "creating", conflict: { ...request, since: new Date().toISOString() } })
         .where(event);
       const issue = { title: values.title, body, labels: values.labels };
       made = await gh.create(repository.name, { ...issue, assignees: logins }).catch((error) => {
-        if (error instanceof IssueRefused && error.status === 422 && logins.length)
+        if (!pass.delegation && error instanceof IssueRefused && error.status === 422 && logins.length)
           return gh.create(repository.name, issue);
         throw error;
       });
     }
+    if (pass.delegation && matches.length > 1) throw new IssueRefused(409);
     const { node_id, html_url } = made;
     const refused = notAssigned(pass, values.people ?? [], made);
     base = {
@@ -914,9 +1049,10 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
       criteria: values.criteria,
       labels: values.labels,
       people: (values.people ?? []).filter((id) => !refused.includes(id)),
-      ...(refused.length ? { unassignable: refused } : {}),
+      ...(refused.length && !pass.delegation ? { unassignable: refused } : {}),
     };
     issueId = node_id;
+    issueNumber = made.number;
     await db.transaction(async (tx) => {
       await tx.insert(links).values({
         ...scopeOf(row),
@@ -933,19 +1069,36 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
         .update(issues)
         .set({ githubUrl: html_url })
         .where(and(eq(issues.orgId, orgId), eq(issues.id, task.id)));
-      await tx.update(events).set({ checkpoint: "attach", resourceId: node_id }).where(event);
+      await tx
+        .update(events)
+        .set({ checkpoint: "attach", resourceId: node_id, conflict: { ...request, issueNumber } })
+        .where(event);
     });
   }
+  if (pass.delegation) await pass.held();
   const itemId = await gh.attach(remoteProject, issueId);
   await rememberCard(db, row, itemId, issueId, remoteProject);
   // "Item added" workflows set a status of their own first.
   await settle(pass);
   const status = optionOf(s, values.column ?? "");
-  if (status) await gh.setField(remoteProject, itemId, s.status.id, { singleSelectOptionId: status });
+  if (pass.delegation && finished(task.status)) {
+    if (!issueNumber || !Number.isSafeInteger(issueNumber) || issueNumber <= 0) throw new IssueRefused(422);
+    await pass.held();
+    await gh.update(repository.name, issueNumber, {
+      state: "closed",
+      state_reason: task.status === "done" ? "completed" : "not_planned",
+    });
+    await settle(pass);
+  }
+  if (status) {
+    if (pass.delegation) await pass.held();
+    await gh.setField(remoteProject, itemId, s.status.id, { singleSelectOptionId: status });
+  }
   const { [PARENT]: parent, ...others } = values.fields ?? {};
   const own = Object.fromEntries(Object.entries(others).filter(([, value]) => value));
   await writeFields(pass, itemId, issueId, own, null);
   if (parent) {
+    if (pass.delegation) await pass.held();
     // Refused (too deep a tree): the issue is made all the same, and the next pass says so on the task.
     const under = await gh.setParent(issueId, parent, null).then(
       () => true,
@@ -982,4 +1135,13 @@ async function makeIssue(pass: Pass, task: Task, request: PublishRequest, event:
     })
     .where(and(bound(row, links), eq(links.resourceId, issueId)));
   await db.update(events).set({ checkpoint: "done", retryAt: null }).where(event);
+  // GitHub can silently drop an assignee. The title or body may also have changed here
+  // while attachment was interrupted. Reconcile them under the original authorization.
+  return (
+    base.title === values.title &&
+    base.description === values.description &&
+    base.criteria === values.criteria &&
+    JSON.stringify(base.labels ?? []) === JSON.stringify(values.labels ?? []) &&
+    JSON.stringify(base.people ?? []) === JSON.stringify(values.people ?? [])
+  );
 }

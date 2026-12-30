@@ -731,6 +731,10 @@ const APP_ONLY: Record<string, string> = {
   "POST /machines/:machineId/runner-update": "Only a signed-in person manages installation of runner software",
   "POST /issue-projects/:projectId/github-team":
     "Sharing a GitHub project and its repositories is the signed-in administrator's",
+  "PUT /agents/:agentId/task-delegation":
+    "Letting an agent change tasks shared from GitHub is the signed-in administrator's, never an agent's or an app's",
+  "PUT /issue-projects/:projectId/github-team/agents":
+    "Which agents write to a shared GitHub project, and where, is the signed-in administrator's",
   "POST /issue-projects/:projectId/github-board": "Private board configuration and reads require the signed-in viewer",
   "POST /issue-projects/:projectId/github-private": "viewer-only private GitHub Projects view with individual consent",
   "POST /issue-projects/:projectId/github-create": "A person confirms the GitHub organization, title and visibility",

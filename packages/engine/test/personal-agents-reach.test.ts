@@ -683,7 +683,13 @@ describe("review fixes (ADR 0283 phase 2)", () => {
     });
     const general = agentActor(await runOf(w.dot.id, w.bruno.id, f.general.id, "@dot o orçamento?"));
     const alone = agentActor(await runOf(w.dot.id, w.bruno.id, w.withDot.id, "o orçamento?"));
-    const scopeOf = (id: string) => ({ channelId: w.finance.id, restricted: false, audienceUserIds: [], id });
+    const scopeOf = (id: string) => ({
+      channelId: w.finance.id,
+      projectId: null,
+      restricted: false,
+      audienceUserIds: [],
+      id,
+    });
     // By id: Bruno himself reads it, but #general's readers don't.
     expect(await canSee(f.db, general, f.org.id, scopeOf(task.id))).toBe(false);
     expect(await canSee(f.db, alone, f.org.id, scopeOf(task.id))).toBe(true);
@@ -694,6 +700,7 @@ describe("review fixes (ADR 0283 phase 2)", () => {
         restricted: true,
         audienceUserIds: [w.carla.id],
         id: hers.id,
+        projectId: null,
       }),
     ).toBe(false);
     // In a list.

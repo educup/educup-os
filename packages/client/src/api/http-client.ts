@@ -1288,6 +1288,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       list: async (orgId) => (await request<{ agents: Agent[] }>(`${org(orgId)}/agents?personal=1`)).agents,
       planUsage: (orgId, agentId) => request<AgentPlanUsage>(`${org(orgId)}/agents/${enc(agentId)}/usage`),
       performance: (orgId, agentId) => request<AgentPerformance>(`${org(orgId)}/agents/${enc(agentId)}/performance`),
+      taskDelegation: (orgId, agentId) => request(`${org(orgId)}/agents/${enc(agentId)}/task-delegation`),
+      setTaskDelegation: (orgId, agentId, json) =>
+        request(`${org(orgId)}/agents/${enc(agentId)}/task-delegation`, { method: "PUT", json }),
       team: (orgId) => request<Team>(`${org(orgId)}/team`),
       setLines: (orgId, changes) =>
         request<{ previous: AgentLineChange[] }>(`${org(orgId)}/agent-lines`, { method: "PUT", json: { changes } }),
@@ -2456,6 +2459,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-private-title`, { json }),
       teamBoard: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-team`, { json }),
+      taskAgents: (orgId, projectId) => request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-team/agents`),
+      setTaskAgent: (orgId, projectId, json) =>
+        request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-team/agents`, { method: "PUT", json }),
       privateBoard: (orgId, projectId, json) =>
         request(`${org(orgId)}/issue-projects/${enc(projectId)}/github-board`, { json }),
       privateProject: (orgId, projectId, json) =>

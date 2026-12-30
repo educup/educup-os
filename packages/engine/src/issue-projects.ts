@@ -6,6 +6,7 @@ import { announceIssueViews, releaseProjectViews } from "./issue-views";
 import { can, requireActiveMembership } from "./organizations";
 import { ROLE_COLORS } from "./permissions";
 import { taskSeenSql } from "./task-access";
+import { hiddenBoards } from "./team-board";
 
 const { issueProjects, issues } = schema;
 
@@ -84,9 +85,10 @@ export async function listIssueProjects(
   userId: string,
   orgId: string,
 ): Promise<{ projects: IssueProjectView[]; unfiled: number }> {
-  await requireActiveMembership(db, userId, orgId);
-  const [rows, counts] = await Promise.all([
+  const membership = await requireActiveMembership(db, userId, orgId);
+  const [rows, hidden, counts] = await Promise.all([
     projectRows(db, orgId),
+    hiddenBoards(db, membership, orgId, userId),
     db
       .select({ projectId: issues.projectId, open: sql<number>`count(*)::int` })
       .from(issues)
@@ -101,7 +103,7 @@ export async function listIssueProjects(
   ]);
   const open = new Map(counts.map((c) => [c.projectId, c.open]));
   return {
-    projects: rows.map((p) => ({ ...projectRef(p), open: open.get(p.id) ?? 0 })),
+    projects: rows.filter((p) => !hidden.has(p.id)).map((p) => ({ ...projectRef(p), open: open.get(p.id) ?? 0 })),
     unfiled: open.get(null) ?? 0,
   };
 }
@@ -223,9 +225,11 @@ export async function projectByName(
   orgId: string,
   name: string,
   mode: "task" | "new" | "list" = "task",
+  hidden: ReadonlySet<string> = new Set(),
 ) {
   const wanted = cleanName(name);
   const [found] = await deps.db.select().from(issueProjects).where(byName(orgId, wanted));
+  if (found && hidden.has(found.id)) throw new NotFoundError("Project not found");
   if (found?.archivedAt && mode !== "list") {
     throw new ValidationError(
       `The project "${found.name}" is archived and takes no new task. A person brings it back from its board.`,
@@ -238,7 +242,9 @@ export async function projectByName(
     await announce(deps, orgId);
     return row;
   }
-  const names = (await projectRows(deps.db, orgId)).filter((p) => !p.archivedAt).map((p) => `"${p.name}"`);
+  const names = (await projectRows(deps.db, orgId))
+    .filter((p) => !p.archivedAt && !hidden.has(p.id))
+    .map((p) => `"${p.name}"`);
   const message = names.length
     ? `There is no project named "${wanted}". The projects are: ${names.join(", ")}. Use one of them, or set new_project only when the person asked for a new project.`
     : `There is no project named "${wanted}", and no projects yet. Set new_project only when the person asked for a new project.`;

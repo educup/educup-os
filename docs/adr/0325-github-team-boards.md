@@ -30,7 +30,7 @@ Each status has a column of its own, made on connecting when there is none of it
 
 ## 5. Writing
 
-The connection writes as the installed app: a standing consent, unlike the confirmed personal writes of ADR 0323. Only people write. An agent given one of these tasks works on it and answers in its conversation, but can't change what GitHub would receive. A new task becomes an issue in the project's own repository, always a private one, or in the one picked. A public one asks first, and the server refuses it without that yes.
+The connection writes as the installed app under standing consent. By default only people can change what GitHub receives. [ADR 0367](0367-delegated-team-board-tasks.md) allows a person to ask a shared agent to make selected changes in approved private repositories. Each write checks the person, the agent and the project. Assigning work to an agent alone grants no such access. A new task becomes an issue in the project's own private repository or in the one picked. Publishing to a public repository requires a person's explicit confirmation.
 
 Creating an issue is recorded before GitHub is asked. When the answer never comes, the next pass looks for the app's issue with that title and body before making one, so a lost answer never makes two.
 

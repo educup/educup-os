@@ -88,6 +88,12 @@ export const keys = {
   githubAccess: (orgId: string) => ["org", orgId, "github-access"] as const,
   agentRepos: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "repositories"] as const,
   agentMergeRepos: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "merge-repositories"] as const,
+  taskDelegation: (orgId: string, userId: string, agentId: string) =>
+    ["org", orgId, "task-delegation", userId, agentId] as const,
+  /** Every connected project's agent permissions, as one administrator reads them. */
+  taskAgentsOf: (orgId: string, userId: string) => ["org", orgId, "task-agents", userId] as const,
+  taskAgents: (orgId: string, userId: string, projectId: string) =>
+    ["org", orgId, "task-agents", userId, projectId] as const,
   customServers: (orgId: string) => ["org", orgId, "custom-servers"] as const,
   ownOAuthClient: (orgId: string, serverUrl: string) => ["org", orgId, "own-oauth-client", serverUrl] as const,
   scopes: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "scopes"] as const,

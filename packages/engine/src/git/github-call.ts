@@ -6,6 +6,7 @@ import {
   GITHUB_APP_AUTH,
 } from "../connectors/connections";
 import { place } from "../places";
+import { requiresTeamBoardWrite } from "../team-board";
 import {
   type AppPermissions,
   type AppTokenMiss,
@@ -150,6 +151,12 @@ export async function githubCallAuth(
   connection: ConnectorConnection,
   call: { tool: string; scope: string; input: Record<string, unknown> },
 ): Promise<GitHubCallAuth> {
+  if (await requiresTeamBoardWrite(ctx.db, ctx.orgId, call.scope, call.input, reposOfGithubCall(call.input))) {
+    return {
+      refused:
+        "This shared project uses Tasks. Use create_issue with project and github_repository, or update_issue on the existing task. Check its sync state before retrying.",
+    };
+  }
   // What the agent writes on its code session's repository goes as the person who asked, by the account they
   // connected as their own (ADR 0215 §13): a pull request, a comment, an API commit. Reads, merges and anything on
   // another repository go as the workspace, below; so does this one when their token doesn't answer.

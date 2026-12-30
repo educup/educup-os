@@ -23,7 +23,15 @@ export const adminChannelSql = (orgId: unknown, userId: unknown) =>
 export function taskSeenSql(alias: string, userId: SQL): SQL {
   const t = sql.raw(alias);
   return sql`(${maySql(sql`${t}.org_id`, userId, "administrator")}
-    or (${t}.restricted and ${userId} = any(${t}.audience_user_ids))
+    or (${t}.restricted and ${userId} = any(${t}.audience_user_ids)
+      -- A role revocation takes effect before the next pass refreshes the cached audience.
+      and (${t}.project_id is null or not exists (
+        select 1 from ${schema.projectIntegrations} task_board
+        where task_board.org_id = ${t}.org_id and task_board.project_id = ${t}.project_id and task_board.provider = 'github-team'
+          and not coalesce(jsonb_exists(task_board.settings->'audience'->'userIds', ${userId}::text),false)
+          and not exists (select 1 from ${schema.organizationMemberRoles} task_role
+            where task_role.org_id = task_board.org_id and task_role.user_id = ${userId}
+              and jsonb_exists(task_board.settings->'audience'->'roleIds', task_role.role_id::text)))))
     or (not ${t}.restricted and (${t}.channel_id is null
       or exists (select 1 from ${channelMembers} tm where tm.channel_id = ${t}.channel_id and tm.user_id = ${userId})
       or exists (select 1 from ${channels} tc where tc.id = ${t}.channel_id and tc.visibility = 'public'
