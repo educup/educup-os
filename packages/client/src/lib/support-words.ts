@@ -2,6 +2,55 @@ import { dateFormat } from "./format";
 
 // Loaded with Support on web, desktop and phones.
 const words = {
+  archiveTerms: [
+    "ID or words from the subject or opening message",
+    "ID o palabras del asunto o del primer mensaje",
+    "ID ou palavras do assunto ou da primeira mensagem",
+  ],
+  archiveTicketTerms: ["ID, title or description", "ID, título o descripción", "ID, título ou descrição"],
+  archiveTickets: [
+    "Search older tickets by title, description or ID. Dates refer to the last update.",
+    "Busca tickets anteriores por título, descripción o ID. Las fechas corresponden a la última actualización.",
+    "Pesquise tickets anteriores por título, descrição ou ID. As datas são da última atualização.",
+  ],
+  archiveWords: [
+    "Enter up to 8 words. Every word must appear in the subject or the first message.",
+    "Escribe hasta 8 palabras. Todas deben aparecer en el asunto o en el primer mensaje.",
+    "Digite até 8 palavras. Todas devem estar no assunto ou na primeira mensagem.",
+  ],
+  archiveEmail: [
+    "Exact email of the original sender",
+    "Correo exacto del remitente inicial",
+    "E-mail exato do remetente original",
+  ],
+  archiveMailHelp: [
+    "Enter a complete email address or leave the field blank.",
+    "Escribe el correo completo o deja el campo vacío.",
+    "Digite o e-mail completo ou deixe em branco.",
+  ],
+  archiveDates: ["Last updated between", "Última actualización entre", "Última atualização entre"],
+  archiveSearchIn: ["Search in", "Buscar en", "Pesquisar em"],
+  archiveSource: ["Source channel", "Canal de origen", "Canal de origem"],
+  archivePhone: ["Phone call", "Llamada telefónica", "Ligação"],
+  archivePriority: ["Priority level", "Nivel de prioridad", "Nível de prioridade"],
+  archiveMore: [
+    "No matches on this page. Continue to the next page to check older results.",
+    "Sin coincidencias en esta página. Continúa a la siguiente para consultar resultados anteriores.",
+    "Nenhum resultado nesta página. Continue na próxima para ver resultados anteriores.",
+  ],
+  archiveGuide: [
+    "Search by ID or enter up to 8 words from the subject or first message. You can also search by filters alone.",
+    "Busca por ID o por hasta 8 palabras del asunto o del primer mensaje. También puedes buscar solo con filtros.",
+    "Pesquise por ID ou até 8 palavras do assunto ou da primeira mensagem. Também é possível usar só os filtros.",
+  ],
+  archiveRefresh: [
+    "Apply the changes to update the results.",
+    "Aplica los cambios para actualizar los resultados.",
+    "Aplique as alterações para atualizar os resultados.",
+  ],
+  archiveReset: ["Clear filters", "Quitar filtros", "Limpar filtros"],
+  archiveGroup: ["Ticket category", "Categoría de ticket", "Categoria do ticket"],
+  archiveResults: ["Search results", "Resultados de búsqueda", "Resultados da pesquisa"],
   manageIntercom: ["Manage in Intercom", "Gestionar en Intercom", "Gerenciar no Intercom"],
   supervisorTools: ["Supervisor tools", "Herramientas de supervisión", "Ferramentas de supervisão"],
   chooseManaged: [

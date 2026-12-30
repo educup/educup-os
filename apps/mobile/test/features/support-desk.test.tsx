@@ -235,6 +235,55 @@ test("the phone review identifies the selected customer and keeps the draft on c
   expect(on().getByDisplayValue("Here is how to download a certificate.")).toBeTruthy();
   expect(server.calls.some((v) => v.path === "execute")).toBe(false);
 });
+test("a phone can search history without a query, validate the range and hide unauthorized email filters", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      if (!fake.account.policy) throw Error();
+      fake.account.policy.deskRole = "operator";
+      fake.account.policy.rights = ["olderHistory"];
+      fake.account.historyDays = 90;
+    },
+  });
+  await press("Search older history");
+  await press("Filters");
+  expect(on().queryByText("Exact email of the original sender")).toBeNull();
+  await type(/From.*YYYY-MM-DD/, "2025-02-29");
+  expect(on().getByText(/Check the dates/)).toBeTruthy();
+  await type(/From.*YYYY-MM-DD/, "2025-02-28");
+  expect(fake.calls.some((c) => c.path === "archive")).toBe(false);
+  await press("Search Intercom");
+  expect(fake.calls.find((c) => c.path === "archive")?.json).toMatchObject({
+    from: new Date("2025-02-28T00:00:00").toISOString(),
+    term: "",
+  });
+  expect(on().getByText(/No cases match/)).toBeTruthy();
+});
+test("phone supervisor checks the impact first and can leave without blocking the contact", async () => {
+  let fake!: ReturnType<typeof sampleSupport>;
+  await show(<SupportScreen account={inboxId} externalId={caseId} />, {
+    server(api) {
+      fake = sampleSupport(api);
+      if (!fake.account.policy) throw Error("Missing policy");
+      fake.account.policy.deskRole = "supervisor";
+      fake.account.policy.rights = ["blockContacts"];
+      fake.account.includeContacts = true;
+    },
+  });
+  await press("Actions");
+  await press("Supervisor tools");
+  expect(pressable("Remove message content")).toBeNull();
+  await press("Block contact");
+  await press("Review");
+  expect(on().getByText("Jas Student · 99")).toBeTruthy();
+  const submit = () => on().getByRole("button", { name: "Block contact" });
+  expect(submit().getAttribute("aria-disabled")).toBe("true");
+  await press(/checked the affected records/);
+  expect(submit().getAttribute("aria-disabled")).not.toBe("true");
+  await press("Cancel");
+  expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
+});
 test("a phone note names its internal audience and excludes the customer from its review", async () => {
   const calls = await start();
   await type("Reply", "Not part of this note");

@@ -83,6 +83,76 @@ test("older cases are read live, filtered by queue and never copied into the wor
     await close();
   }
 });
+test("archive criteria match all opening words and apply date, conversation and ticket filters without leaking across queues", async () => {
+  const { me, deps, remote, policy, activate, close } = await setup();
+  try {
+    const original = deps.http;
+    if (!original) throw Error();
+    const searches: { query: { operator: string; value: unknown[] }; pagination: { starting_after?: string } }[] = [];
+    deps.http = (async (url, init) => {
+      if (String(url).includes("/search")) searches.push(JSON.parse(String(init?.body)));
+      return original(url, init);
+    }) as typeof fetch;
+    const from = "2025-04-03T00:00:00.000Z",
+      until = "2025-04-05T23:59:59.999Z";
+    const t = Date.parse(from) / 1000;
+    const [first, second] = remote.conversations;
+    if (!first || !second) throw Error();
+    Object.assign(first, { updated_at: t, id: "801", open: true });
+    Object.assign(second, { updated_at: t, id: "802", open: true });
+    const find = {
+      operation: "find",
+      kind: "conversation",
+      term: "school   refund",
+      priority: "high",
+      channel: "email",
+      email: "case@example.com",
+      open: true,
+      from,
+      until,
+      after: "p2",
+    };
+    const result = await archive(deps, me, find);
+    expect(result.items?.map((i) => i.externalId)).toEqual(["801"]);
+    expect(searches[0]?.pagination.starting_after).toBe("p2");
+    expect(searches[0]?.query.value).toEqual([
+      { field: "updated_at", operator: "<", value: Date.parse(until.slice(0, 10) + "T00:00:00Z") / 1000 + 86400 },
+      { field: "updated_at", operator: ">", value: t - 1 },
+      { field: "open", operator: "=", value: true },
+      { field: "source.author.email", operator: "=", value: "case@example.com" },
+      { field: "source.type", operator: "=", value: "email" },
+      { field: "priority", operator: "=", value: "high" },
+      ...["school", "refund"].map((value) => ({
+        operator: "OR",
+        value: [
+          { field: "source.subject", operator: "~", value },
+          { field: "source.body", operator: "=", value },
+        ],
+      })),
+    ]);
+    const base = { operation: "find", kind: "ticket" };
+    await archive(deps, me, { ...base, category: "task", open: false });
+    expect(searches[1]?.query.value).toContainEqual({ field: "category", operator: "=", value: "task" });
+    expect(searches[1]?.query.value).toContainEqual({ field: "open", operator: "=", value: false });
+    await archive(deps, me, { ...base, term: "793" });
+    expect(searches[2]?.query.value).toContainEqual({ field: "id", operator: "=", value: "793" });
+    for (const invalid of [
+      base,
+      { ...base, channel: "email" },
+      { ...find, until: "2025-04-01T00:00:00.000Z" },
+      { ...find, term: "1 2 3 4 5 6 7 8 9" },
+    ])
+      await expect(archive(deps, me, invalid)).rejects.toThrow();
+    expect(searches).toHaveLength(3);
+    policy.settings.fields = policy.settings.fields.filter((v) => v !== "email");
+    await activate();
+    const n = searches.length;
+    await expect(archive(deps, me, find)).rejects.toThrow();
+    expect(searches).toHaveLength(n);
+  } finally {
+    await close();
+  }
+});
 test("side threads stay separate from public message history", async () => {
   const { deps, me, close } = await setup();
   try {

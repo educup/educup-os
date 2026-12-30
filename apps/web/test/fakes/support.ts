@@ -197,7 +197,9 @@ export function sampleSupport(api: ApiClient) {
         );
       }
       case "archive":
-        return as({ state: "ready", value: [] });
+        return as(
+          (json as { operation: string }).operation === "find" ? { items: [], next: null } : { parts: [], next: null },
+        );
       case "side-threads":
         return as({ state: "ready", value: [] });
       case "preferences": {
@@ -360,6 +362,7 @@ export function sampleSupport(api: ApiClient) {
           kind === "reply" || kind === "outbound" ? "customer" : kind === "note" ? "intercom" : "workflow";
         return as({
           ...value,
+          ...(kind === "contactBlock" ? { impact: { subject: "Jas Student · 99" } } : {}),
           workspace: inbox.label,
           sender: inbox.sender,
           senderId: operator.id,

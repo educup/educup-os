@@ -29,13 +29,13 @@ function Parts({ parts }: { parts: Part[] }) {
   );
 }
 export function Older({ queue, close }: { queue: Queue; close: () => void }) {
-  const { l, time, message } = useLabels();
-  const h = useArchive(queue);
+  const { l, time, message, show } = useLabels();
+  const h = useArchive(queue, l);
+  const selector = (opt: (typeof h.choices)[number]) => (
+    <Choice key={opt.title} label={opt.title} value={opt.value} change={opt.change} items={opt.items} />
+  );
   return (
     <Modal title={l("olderHistory")} close={close}>
-      <small>
-        {l("recentDays")} · {queue.account.historyDays} · {l("archiveScope")}
-      </small>
       {h.item ? (
         <>
           <Bar>
@@ -43,20 +43,91 @@ export function Older({ queue, close }: { queue: Queue; close: () => void }) {
             <External url={h.item.url}>{l("openExternal")}</External>
           </Bar>
           <strong>{h.item.title}</strong>
+          <small>
+            {show(h.item.state)} · {time(h.item.updated)}
+          </small>
           <Parts parts={h.parts} />
         </>
       ) : (
         <>
-          <Line label={l("searchArchive")} type="search" value={h.text} change={h.edit} limit={180} />
-          <Button loading={h.loading} disabled={h.text.trim().length < 2} onClick={h.run}>
-            {l("searchArchive")}
-          </Button>
-          {h.rows.map((v) => (
-            <Button key={v.externalId} variant="ghost" onClick={() => h.select(v)}>
-              {v.title} · {time(v.updated)}
-            </Button>
-          ))}
-          {!h.rows.length && h.term && !h.error && !h.loading && <small>{l("noResults")}</small>}
+          <form
+            className="sd-stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              h.run();
+            }}
+          >
+            <small>
+              {l("recentDays")} · {queue.account.historyDays} ·{" "}
+              {l(h.kind === "ticket" ? "archiveTickets" : "archiveGuide")}
+            </small>
+            {h.source && selector(h.source)}
+            <Line
+              label={l(h.kind === "ticket" ? "archiveTicketTerms" : "archiveTerms")}
+              type="search"
+              value={h.text}
+              change={h.edit}
+              limit={180}
+            />
+            {h.expanded && (
+              <div className="sd-stack">
+                <strong>{l("archiveDates")}</strong>
+                <div className="sd-pair">
+                  {(["from", "until"] as const).map((day) => (
+                    <Line key={day} type="date" label={l(day)} value={h.values[day]} change={(v) => h.change(day, v)} />
+                  ))}
+                  {h.choices.map(selector)}
+                  {h.mail && (
+                    <Line
+                      label={l("archiveEmail")}
+                      value={h.values.email}
+                      change={(v) => h.change("email", v)}
+                      limit={320}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+            <Alert value={h.problem ? l(h.problem) : undefined} />
+            <Bar>
+              <Button type="button" icon="filter" aria-expanded={h.expanded} onClick={() => h.toggle(!h.expanded)}>
+                {h.filterLabel}
+              </Button>
+              {h.expanded && (
+                <Button type="button" variant="ghost" onClick={h.reset}>
+                  {l("archiveReset")}
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                type="submit"
+                loading={h.loading && !h.rows.length}
+                disabled={!h.valid || h.loading}
+              >
+                {l("searchArchive")}
+              </Button>
+            </Bar>
+          </form>
+          {h.changed && <small role="status">{l("archiveRefresh")}</small>}
+          {h.rows.length > 0 && (
+            <section aria-label={l("archiveResults")} className="sd-tool-group">
+              {h.rows.map((v) => (
+                <Button key={v.externalId} variant="ghost" className="sd-tool-row" onClick={() => h.select(v)}>
+                  <span className="sd-archive-title">
+                    <strong>{v.title || v.externalId}</strong>
+                    <small>
+                      {[show(v.state), v.channel === "chat" ? l("messenger") : v.channel, time(v.updated)]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  </span>
+                </Button>
+              ))}
+            </section>
+          )}
+          {!h.rows.length && h.term && !h.error && !h.loading && (
+            <small role="status">{l(h.more ? "archiveMore" : "noResults")}</small>
+          )}
         </>
       )}
       {h.loading && <small>{l("loading")}</small>}

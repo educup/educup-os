@@ -27,10 +27,28 @@ const archiveRequest = z.discriminatedUnion("operation", [
     .object({
       operation: z.literal("find"),
       kind: z.enum(["ticket", "conversation"]),
-      term: z.string().trim().min(2).max(180),
+      term: z.string().trim().max(180).default(""),
+      from: z.iso.datetime().optional(),
+      until: z.iso.datetime().optional(),
+      open: z.boolean().optional(),
+      email: z.email().max(320).optional(),
+      channel: z
+        .enum(["email", "conversation", "facebook", "instagram", "phone_call", "whatsapp", "push", "sms", "twitter"])
+        .optional(),
+      category: z.enum(["request", "task", "tracker"]).optional(),
+      priority: z.enum(["none", "low", "medium", "high", "urgent"]).optional(),
       after: z.string().min(1).max(4096).optional(),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (v) =>
+        (!v.term || v.term.length >= 2 || /^\d$/.test(v.term)) &&
+        (v.kind === "ticket"
+          ? !v.email && !v.channel && !v.priority
+          : !v.category && v.term.split(/\s+/).length <= 8) &&
+        (!v.from || !v.until || Date.parse(v.from) <= Date.parse(v.until)) &&
+        !!(v.term || v.from || v.until || v.email || v.channel || v.category || v.priority || v.open !== undefined),
+    ),
   z
     .object({
       operation: z.literal("history"),
@@ -69,21 +87,48 @@ export async function archive(deps: SupportDeps, s: Actor, input: unknown, signa
   }
   const root = kind + "s";
   const { term, after } = request;
-  const filter =
-    kind === "ticket"
-      ? ["title", "description"].map((field) => ({ field, operator: "~", value: term }))
-      : [
-          { field: "source.subject", operator: "~", value: term },
-          { field: "source.body", operator: "=", value: term.split(/\s+/)[0] },
-        ];
-  const criterion = /^\d+$/.test(term)
-    ? { field: "id", operator: "=", value: term }
-    : { operator: "OR", value: filter };
+  if (
+    request.email &&
+    (!settings.includeContacts || !settings.fields.includes("email") || !policy.grants.includes("contacts"))
+  )
+    throw new ForbiddenError();
+  const from = request.from ? Math.floor(Date.parse(request.from) / 1000) : undefined;
+  const through = request.until ? Math.floor(Date.parse(request.until) / 1000) : undefined;
+  const end = Math.min(cutoff, through === undefined ? cutoff : through + 1);
+  if (from !== undefined && from >= end) return { items: [], next: null };
+  type Condition = { field: string; operator: string; value: boolean | number | string };
+  const criteria: (Condition | { operator: "OR"; value: Condition[] })[] = [
+    { field: "updated_at", operator: "<", value: end },
+  ];
+  if (from !== undefined) criteria.push({ field: "updated_at", operator: ">", value: from - 1 });
+  if (request.open !== undefined) criteria.push({ field: "open", operator: "=", value: request.open });
+  if (request.email) criteria.push({ field: "source.author.email", operator: "=", value: request.email });
+  if (request.channel) criteria.push({ field: "source.type", operator: "=", value: request.channel });
+  if (request.priority) criteria.push({ field: "priority", operator: "=", value: request.priority });
+  if (request.category) criteria.push({ field: "category", operator: "=", value: request.category });
+  if (/^\d+$/.test(term)) criteria.push({ field: "id", operator: "=", value: term });
+  else if (term && kind === "ticket")
+    criteria.push({
+      operator: "OR",
+      value: ["title", "description"].map((field) => ({ field, operator: "~", value: term })),
+    });
+  else if (term) {
+    // The provider indexes each word in source.body separately. Keep every word,
+    // with a subject alternative. Two levels, at most 14 filters in the outer AND.
+    for (const token of new Set(term.split(/\s+/)))
+      criteria.push({
+        operator: "OR",
+        value: [
+          { field: "source.subject", operator: "~", value: token },
+          { field: "source.body", operator: "=", value: token },
+        ],
+      });
+  }
   const raw = object(
     await api("/" + root + "/search", {
       signal,
       body: {
-        query: { operator: "AND", value: [{ field: "updated_at", operator: "<", value: cutoff }, criterion] },
+        query: { operator: "AND", value: criteria },
         pagination: { per_page: limit, ...(after ? { starting_after: after } : {}) },
       },
     }),
@@ -96,7 +141,13 @@ export async function archive(deps: SupportDeps, s: Actor, input: unknown, signa
     .slice(0, limit)
     .flatMap((row) => {
       const result = subject(kind, row);
-      if (!allowed(result)) return [];
+      if (
+        !allowed(result) ||
+        result.updated >= end ||
+        (from !== undefined && result.updated < from) ||
+        (request.open !== undefined && result.open !== request.open)
+      )
+        return [];
       return [
         {
           externalId: caseId(result),

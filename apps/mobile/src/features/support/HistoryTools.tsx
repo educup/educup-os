@@ -9,7 +9,7 @@ import {
 } from "@agenteschat/client/lib/support-history";
 import type { Part } from "@agenteschat/client/lib/support-types";
 import { Fragment, useState } from "react";
-import { Button } from "@/ui";
+import { Button, GroupedList, GroupedRow } from "@/ui";
 import { Body, External, Field, join, More, Notice, Pick, Stack, useAction, useLabels } from "./common";
 
 function Parts({ parts }: { parts: Part[] }) {
@@ -25,38 +25,98 @@ function Parts({ parts }: { parts: Part[] }) {
   );
 }
 export function Older({ queue }: { queue: Queue }) {
-  const { l, time, message } = useLabels();
-  const h = useArchive(queue);
+  const { l, time, message, label } = useLabels();
+  const h = useArchive(queue, l);
+  const selector = (opt: (typeof h.choices)[number]) => (
+    <Pick
+      key={opt.title}
+      title={opt.title}
+      values={opt.items.map((c) => c.value)}
+      value={opt.value}
+      change={opt.change}
+      display={(key) => opt.items.find((c) => key === c.value)?.label ?? l("all")}
+    />
+  );
   return (
     <Stack>
-      <Body>{join(l("recentDays"), queue.account.historyDays, l("archiveScope"))}</Body>
       {h.item ? (
         <>
           <Button wrap variant="text" label={l("back")} onPress={() => h.select(undefined)} />
           <Body>{h.item.title}</Body>
+          <Notice>{join(label(h.item.state), time(h.item.updated))}</Notice>
           <External url={h.item.url} />
           <Parts parts={h.parts} />
         </>
       ) : (
         <>
-          <Field title={l("searchArchive")} value={h.text} change={h.edit} limit={180} />
+          <Body>
+            {join(
+              l("recentDays"),
+              queue.account.historyDays,
+              l(h.kind === "ticket" ? "archiveTickets" : "archiveGuide"),
+            )}
+          </Body>
+          {h.source ? selector(h.source) : null}
+          <Field
+            title={l(h.kind === "ticket" ? "archiveTicketTerms" : "archiveTerms")}
+            value={h.text}
+            change={h.edit}
+            limit={180}
+          />
+          <Button variant="text" wrap label={h.filterLabel} onPress={() => h.toggle(!h.expanded)} />
+          {h.expanded ? (
+            <Stack>
+              <Body>{l("archiveDates")}</Body>
+              {(["from", "until"] as const).map((day) => (
+                <Field
+                  key={day}
+                  title={join(l(day), "YYYY-MM-DD")}
+                  value={h.values[day]}
+                  change={(v) => h.change(day, v)}
+                  limit={10}
+                />
+              ))}
+              {h.choices.map(selector)}
+              {h.mail ? (
+                <Field
+                  title={l("archiveEmail")}
+                  value={h.values.email}
+                  change={(v) => h.change("email", v)}
+                  limit={320}
+                />
+              ) : null}
+              <Button variant="text" wrap label={l("archiveReset")} onPress={h.reset} />
+            </Stack>
+          ) : null}
+          {h.problem ? <Notice>{l(h.problem)}</Notice> : null}
           <Button
-            variant="secondary"
+            variant="primary"
+            wrap
+            wide
             label={l("searchArchive")}
-            loading={h.loading}
-            disabled={h.text.trim().length < 2}
+            loading={h.loading && !h.rows.length}
+            disabled={!h.valid || h.loading}
             onPress={h.run}
           />
-          {h.rows.map((v) => (
-            <Button
-              wrap
-              key={v.externalId}
-              variant="text"
-              label={join(v.title, time(v.updated))}
-              onPress={() => h.select(v)}
-            />
-          ))}
-          {!h.rows.length && h.term && !h.error && !h.loading ? <Body>{l("noResults")}</Body> : null}
+          {h.changed ? <Body>{l("archiveRefresh")}</Body> : null}
+          {h.rows.length ? (
+            <GroupedList>
+              {h.rows.map((v) => (
+                <GroupedRow
+                  key={v.externalId}
+                  label={v.title || v.externalId}
+                  labelLines={2}
+                  sub={join(label(v.state), v.channel === "chat" ? l("messenger") : v.channel, time(v.updated))}
+                  subLines={0}
+                  chevron
+                  onPress={() => h.select(v)}
+                />
+              ))}
+            </GroupedList>
+          ) : null}
+          {!h.rows.length && h.term && !h.error && !h.loading ? (
+            <Body>{l(h.more ? "archiveMore" : "noResults")}</Body>
+          ) : null}
         </>
       )}
       {h.loading ? <Body>{l("loading")}</Body> : null}

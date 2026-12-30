@@ -1385,7 +1385,7 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 }
 .sd-tool-group > strong,
 .sd-impact section > strong {
-  color: var(--muted);
+  color: var(--ink-muted);
   font-size: var(--text-sm);
 }
 .sd-tool-group .sd-tool-row {
@@ -1400,6 +1400,16 @@ html .sd-nav-link:focus-visible:not([data-pointed]) {
 .sd-tool-row > span {
   flex: 1;
   min-width: 0;
+}
+.sd-archive-title {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+.sd-archive-title small {
+  color: var(--ink-muted);
+  font-weight: normal;
 }
 .sd-original {
   padding: var(--space-3);

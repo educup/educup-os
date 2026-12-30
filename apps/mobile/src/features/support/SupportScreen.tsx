@@ -342,6 +342,9 @@ function Inbox({
               onPress={() => openSheet("filters")}
             />
           </View>
+          {canLookBack(q) && !query.trim() ? (
+            <IconButton icon="clock" label={l("olderHistory")} onPress={() => openSheet("olderHistory")} />
+          ) : null}
           {bulk && f.view !== "tickets" ? (
             <Button
               size="sm"

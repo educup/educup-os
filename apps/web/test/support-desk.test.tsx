@@ -889,6 +889,68 @@ test("search and the table use the same queue and returning from a row restores 
   expect(s.queryByRole("table", { name: "Conversations" })).toBeNull();
 });
 
+test("searching the archive keeps filters local until submit and a new search clears old criteria", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error();
+  fake.account.policy.deskRole = "operator";
+  fake.account.policy.rights = ["olderHistory"];
+  fake.account.historyDays = 90;
+  fake.account.dataFields = ["email"];
+  fake.account.includeTickets = true;
+  const app = await renderApp("/org/" + ORG_ID + "/support?account=" + inboxId, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  await button("Search conversations and contacts");
+  await button(/Search older history/);
+  const d = within(await s.findByRole("dialog", { name: "Search older history" }));
+  const calls = () => fake.calls.filter((c) => c.path === "archive");
+  await button("Filters", d);
+  await edit(d.getByLabelText("Exact email of the original sender"), "user@example.org");
+  expect(calls()).toHaveLength(0);
+  await button("Search Intercom", d);
+  expect(calls()).toHaveLength(1);
+  expect(calls()[0]?.json).toMatchObject({ kind: "conversation", email: "user@example.org", term: "" });
+  expect(await d.findByText(/No cases match/)).toBeTruthy();
+  await button(/Filters/, d);
+  await button("Clear filters", d);
+  expect(d.getByRole("button", { name: "Search Intercom" }).hasAttribute("disabled")).toBe(true);
+  await edit(d.getByRole("searchbox"), "ten words are way too many to look for here");
+  expect(d.getByText(/Enter up to 8/)).toBeTruthy();
+  expect(calls()).toHaveLength(1);
+});
+test("supervision actions require the specific grant and explicit acknowledgement, cancellation never executes", async () => {
+  const api = createFakeApi();
+  const fake = sampleSupport(api);
+  if (!fake.account.policy) throw Error("Missing policy");
+  fake.account.policy.deskRole = "supervisor";
+  fake.account.policy.rights = ["blockContacts"];
+  fake.account.includeContacts = true;
+  const app = await renderApp("/org/" + ORG_ID + "/support" + target, { api });
+  await showIn(app.services, "en");
+  const s = screen();
+  const room = within(await s.findByRole("region", { name: "Conversation" }));
+  await act(async () => fireEvent.keyDown(await room.findByRole("button", { name: "Actions" }), { key: "ArrowDown" }));
+  await click(await s.findByRole("menuitem", { name: "Actions" }));
+  await button("Supervisor tools");
+  expect(s.queryByText("Merge contacts")).toBeNull();
+  expect(s.queryByText("Remove message content")).toBeNull();
+  await button("Block contact");
+  await button("Review");
+  const d = within(await s.findByRole("dialog"));
+  expect(d.getByText("Jas Student · 99")).toBeTruthy();
+  const submit = d.getByRole("button", { name: "Block contact" });
+  expect(submit.hasAttribute("disabled")).toBe(true);
+  await click(d.getByText(/checked the affected records/));
+  expect(submit.hasAttribute("disabled")).toBe(false);
+  expect(fake.calls.find((c) => c.path === "review")?.json).toMatchObject({
+    externalId: caseId,
+    action: { kind: "contactBlock", contact: "99" },
+  });
+  await button("Cancel", d);
+  expect(fake.calls.some((c) => c.path === "execute")).toBe(false);
+});
+
 test("the details assignee picker only prepares a review and cancel keeps the original assignee", async () => {
   const { fake } = await start(target);
   const s = screen();

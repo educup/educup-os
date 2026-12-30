@@ -1,7 +1,7 @@
 import type { ApiClient } from "@agenteschat/client";
 import { supportText } from "@agenteschat/client/lib/support-words";
 import { resolveLocale } from "@agenteschat/i18n/locale";
-import { operatorRights } from "@agenteschat/ui/support-access";
+import { managedRights, operatorRights } from "@agenteschat/ui/support-access";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, waitFor, within } from "storybook/test";
 import { caseId, inboxId, sampleSupport } from "../../test/fakes/support";
@@ -424,6 +424,34 @@ function caseDialog(action: "snooze" | "actions" | "escalate" | "articles" | "ma
   });
 }
 export const ConversationActions = caseDialog("actions");
+function supervisorStory(review: boolean): StoryObj {
+  return screen(selected, {
+    state,
+    prepare(api) {
+      const { account } = teamInbox(api);
+      if (!account.policy) throw Error("No policy");
+      account.policy.deskRole = "supervisor";
+      account.policy.rights = [...operatorRights, ...managedRights];
+      account.includeTickets = account.includeContacts = true;
+      account.dataFields = ["companies"];
+    },
+    async play({ canvasElement, globals }) {
+      const l = supportText(resolveLocale(globals.locale ?? "en"));
+      const page = within(document.body);
+      await userEvent.click(await within(canvasElement).findByRole("button", { name: l("actions") }));
+      await userEvent.click(await page.findByRole("menuitem", { name: l("actions") }));
+      await userEvent.click(await page.findByRole("button", { name: l("supervisorTools") }));
+      await page.findByRole("dialog", { name: l("supervisorTools") });
+      if (review) {
+        await userEvent.click(await page.findByRole("button", { name: l("contactBlock") }));
+        await userEvent.click(await page.findByRole("button", { name: l("review") }));
+        await page.findByText(l("managedCheck"));
+      }
+    },
+  });
+}
+export const SupervisorTools = supervisorStory(false);
+export const ImpactReview = supervisorStory(true);
 export const Escalate = caseDialog("escalate");
 export const Snooze = caseDialog("snooze");
 export const HelpArticles = caseDialog("articles");
