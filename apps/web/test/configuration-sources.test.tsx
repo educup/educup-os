@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, jest, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -305,6 +305,74 @@ test("a plan with problems says why it cannot be approved", async () => {
   expect(dialog().getByRole<HTMLButtonElement>("button", { name: "Approve plan" }).disabled).toBe(true);
   expect(dialog().getByText(/Rename the source items/)).toBeTruthy();
   expect(dialog().getByRole<HTMLButtonElement>("button", { name: "Discard plan" }).disabled).toBe(false);
+});
+
+// Let the deadlines pass without a click or a refresh. The usual press waits on real timers.
+const pressWithClock = (name: string | RegExp) =>
+  act(async () => void fireEvent.click(dialog().getByRole("button", { name })));
+const advanceTo = (at: number) => act(() => void jest.advanceTimersByTime(at - Date.now()));
+
+test("successive plan and credential deadlines update the overview without fetching the source again", async () => {
+  const first = Date.now() + 60_000;
+  const second = first + 1_000;
+  const fake = configurationLibrary(ADA_ID, {
+    status: {
+      pending: [{ id: "plan", reviewRequired: true, expiresAt: new Date(first).toISOString() }],
+      credential: { scopes: ["read"], expiresAt: new Date(second).toISOString() },
+    },
+  });
+  await open(fake.configuration);
+  jest.useFakeTimers();
+  try {
+    await pressWithClock(/^Product team skills/);
+    const reads = fake.calls.length;
+    expect(dialog().getByRole("button", { name: /^Review changes/ })).toBeTruthy();
+    expect(dialog().queryByText("Expired")).toBeNull();
+    await advanceTo(first);
+    expect(dialog().getByText("Expired")).toBeTruthy();
+    expect(dialog().queryByText(/This credential expired/)).toBeNull();
+    await advanceTo(second);
+    expect(dialog().getByText(/This credential expired/)).toBeTruthy();
+    expect(fake.calls).toHaveLength(reads);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("an approval question closes and the plan cannot be approved once it expires", async () => {
+  const end = Date.now() + 60_000;
+  const calls = await library({ review: { expiresAt: new Date(end).toISOString() } });
+  jest.useFakeTimers();
+  try {
+    await pressWithClock(/^Review changes/);
+    await pressWithClock("Approve plan");
+    expect(dialog().getByText(/sha256:/)).toBeTruthy();
+    await advanceTo(end);
+    expect(dialog().getByText(/This plan expired/)).toBeTruthy();
+    expect(dialog().getByRole<HTMLButtonElement>("button", { name: "Approve plan" }).disabled).toBe(true);
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("a credential expiring in Settings leaves an unsaved name alone", async () => {
+  const end = Date.now() + 60_000;
+  const calls = await library({ status: { credential: { scopes: ["read"], expiresAt: new Date(end).toISOString() } } });
+  jest.useFakeTimers();
+  try {
+    await pressWithClock("Settings");
+    const name = () => dialog().getByLabelText<HTMLInputElement>("Source name");
+    await act(async () => void fireEvent.change(name(), { target: { value: "Revised name" } }));
+    const reads = calls.length;
+    await advanceTo(end);
+    expect(dialog().getByText(/This credential expired/)).toBeTruthy();
+    expect(name().value).toBe("Revised name");
+    expect(dialog().getByRole<HTMLButtonElement>("button", { name: "Save changes" }).disabled).toBe(false);
+    expect(calls).toHaveLength(reads);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("an invalid skill name explains the format, both in review and before a copy is sent", async () => {

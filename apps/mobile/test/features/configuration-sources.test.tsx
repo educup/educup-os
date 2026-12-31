@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, setSystemTime, test } from "bun:test";
 import { useState } from "react";
 import { configurationLibrary, type LibraryLook, MANY_RESOURCES } from "../../../web/test/fakes/configuration-library";
 import { ADA_ID, field, phone, press, pressable, show, swipeBack, tell, type, words } from "../render";
@@ -55,6 +55,22 @@ test("a plan is approved by its exact digest only after the system's question", 
     planId: "plan",
     manifestDigest: `sha256:${"4f".repeat(32)}`,
   });
+});
+
+test("confirming an old system question cannot approve a plan that expired in the meantime", async () => {
+  const end = Date.now() + 60_000;
+  const { calls } = await open({ review: { expiresAt: new Date(end).toISOString() } });
+  await press(/^Product team skills/);
+  await press(/^Review changes/);
+  await press("Approve plan");
+  try {
+    setSystemTime(end);
+    await press("Approve plan");
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+    expect(words()).toContain("This plan expired");
+  } finally {
+    setSystemTime();
+  }
 });
 
 test("a credential reaches the clipboard, and leaving without it asks", async () => {

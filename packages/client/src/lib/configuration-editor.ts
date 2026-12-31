@@ -1,5 +1,5 @@
 import { type DiffLine, diffLines } from "@agenteschat/ui/diff";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useApi } from "../api/context";
 import { useChannels } from "../api/queries";
 import { type SourceWord, sourceError, sourceText } from "./configuration-words";
@@ -145,6 +145,7 @@ export type SourceAlert = {
   action: string;
   cancel: string;
   danger: boolean;
+  expiresAt?: string;
   run: () => void;
 };
 type Option = { key: string; label: string };
@@ -331,6 +332,40 @@ const contentOf = (d: (Item & Detail) | undefined) =>
       ? pretty(d.spec)
       : (d.files?.find((f) => f.path === (d.kind === "skill" ? "SKILL.md" : "INSTRUCTIONS.md"))?.content ?? "");
 
+/** The last deadline that has passed on this page. A single timer wakes at the next one,
+ * even if several plans and a credential are visible. No polling or reloading an unsaved form. */
+function useExpiredThrough(expiresAt?: string, pending?: Status["pending"]) {
+  const clock = useMemo(() => {
+    const ends = pending?.map((plan) => Date.parse(plan.expiresAt)) ?? [];
+    if (expiresAt) ends.push(Date.parse(expiresAt));
+    const deadlines = ends.filter(Number.isFinite).sort((a, b) => a - b);
+    const read = () => {
+      const now = Date.now();
+      return deadlines.findLast((end) => end <= now) ?? -Infinity;
+    };
+    const subscribe = (changed: () => void) => {
+      let timer: ReturnType<typeof setTimeout>;
+      const wait = () => {
+        const now = Date.now();
+        const next = deadlines.find((end) => end > now);
+        if (next === undefined) return;
+        // A credential can outlast the longest timeout. Recheck also covers early or delayed timers.
+        timer = setTimeout(
+          () => {
+            wait();
+            changed();
+          },
+          Math.min(next - now, 2_147_483_647),
+        );
+      };
+      wait();
+      return () => clearTimeout(timer);
+    };
+    return { read, subscribe };
+  }, [expiresAt, pending]);
+  return useSyncExternalStore(clock.subscribe, clock.read, clock.read);
+}
+
 // The owner screens share all state transitions. There are no background reads of a skill's files,
 // speculative starts of local commands or persisted query-cache entries for credential responses.
 export function useConfigurationEditor(options: Options) {
@@ -453,6 +488,14 @@ export function useConfigurationEditor(options: Options) {
   const busy = !!doing;
 
   const inSettings = loc.part === "settings" && plain;
+  const inOverview = plain && (loc.part ?? "overview") === "overview" && !disconnected;
+  const expiredThrough = useExpiredThrough(
+    inOverview || inSettings ? s?.credential?.expiresAt : view?.review?.expiresAt,
+    inOverview ? s?.pending : undefined,
+  );
+  useEffect(() => {
+    if (!busy && alert?.expiresAt && Date.parse(alert.expiresAt) <= expiredThrough) setAlert(undefined);
+  }, [alert, busy, expiredThrough]);
   const settingsChanged =
     inSettings && settled && !!s && (s.name !== draft.trim() || stable(s.policy) !== stable(sharing));
   const prefsChanged = !!loc.agent && !!view?.binding && stable(view.binding.preferences) !== stable(prefs);
@@ -614,7 +657,7 @@ export function useConfigurationEditor(options: Options) {
       options.say(t(done));
     });
   const stamp = (iso: string) => new Date(iso).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" });
-  const past = (iso: string) => Date.parse(iso) <= Date.now();
+  const past = (iso: string) => Date.parse(iso) <= expiredThrough;
   const show = (v: SourceWord) => t(v);
   const line = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 
@@ -643,10 +686,23 @@ export function useConfigurationEditor(options: Options) {
       title: string,
       message: string,
       run: () => void,
-      { danger = true, detail }: { danger?: boolean; detail?: string } = {},
+      { danger = true, detail, expiresAt }: { danger?: boolean; detail?: string; expiresAt?: string } = {},
     ) =>
     () =>
-      setAlert({ title, message, detail, action: title, cancel: t("cancel"), run, danger });
+      setAlert({
+        title,
+        message,
+        detail,
+        action: title,
+        cancel: t("cancel"),
+        danger,
+        expiresAt,
+        run: () => {
+          // A native system question can still be on screen after the plan expired.
+          if (expiresAt && Date.parse(expiresAt) <= Date.now()) setAlert(undefined);
+          else run();
+        },
+      });
   const note = (label: string, tone?: "warn" | "danger", then?: SourceAction): SourceControl => ({
     type: "note",
     label,
@@ -1047,7 +1103,7 @@ export function useConfigurationEditor(options: Options) {
     );
     const mayApprove = !p.approved && p.requiredApprovals.length > 0;
     footer = {
-      note: mayApprove && blocked ? t("approveBlocked") : undefined,
+      note: mayApprove && blocked && !late ? t("approveBlocked") : undefined,
       actions: mayApprove
         ? [
             decline,
@@ -1061,7 +1117,7 @@ export function useConfigurationEditor(options: Options) {
                     to: overview,
                     done: "approvedDone",
                   }),
-                { danger: false, detail: p.revision + "\n" + p.manifestDigest },
+                { danger: false, detail: p.revision + "\n" + p.manifestDigest, expiresAt: p.expiresAt },
               ),
               blocked,
             ),
@@ -1777,7 +1833,6 @@ export function useConfigurationEditor(options: Options) {
       actions: [primary(t("save"), savePrefs, !valid || !dirty)],
     };
   } else {
-    const now = Date.now();
     const pending = disconnected ? [] : s.pending;
     const expired = s.credential?.expiresAt && past(s.credential.expiresAt);
     if (!disconnected && !s.enabled)
@@ -1806,16 +1861,15 @@ export function useConfigurationEditor(options: Options) {
             type: "open",
             label: t("review"),
             hint: line(t("expires"), stamp(plan.expiresAt)),
-            state:
-              Date.parse(plan.expiresAt) <= now
-                ? { label: t("expiredState"), tone: "danger", icon: "clock" }
-                : plan.approved
-                  ? { label: t("approvedState"), tone: "done", icon: "check" }
-                  : plan.conflicts
-                    ? { label: t("nameProblems"), tone: "danger", icon: "alert" }
-                    : plan.reviewRequired
-                      ? { label: t("requiredApprovals"), tone: "waiting", icon: "alert" }
-                      : undefined,
+            state: past(plan.expiresAt)
+              ? { label: t("expiredState"), tone: "danger", icon: "clock" }
+              : plan.approved
+                ? { label: t("approvedState"), tone: "done", icon: "check" }
+                : plan.conflicts
+                  ? { label: t("nameProblems"), tone: "danger", icon: "alert" }
+                  : plan.reviewRequired
+                    ? { label: t("requiredApprovals"), tone: "waiting", icon: "alert" }
+                    : undefined,
             press: () => deeper({ id, review: plan.id }),
           }),
         ),
