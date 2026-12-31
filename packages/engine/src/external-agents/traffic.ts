@@ -18,6 +18,7 @@ import { enqueue } from "../outbox";
 import { admitHeld } from "../personal-agents/admit";
 import { standingRefusal } from "../standing";
 import { approvalSchema, type Proposal, prepareApproval } from "./approvals";
+import { inboundConsent } from "./consultation-source";
 import type { ExternalAgentPrincipal } from "./principal";
 import { externalReadable, externalReadsSql, personalInvocationSql, recheckExternalContext } from "./reach";
 import { afterExternalPost } from "./working";
@@ -516,12 +517,21 @@ export async function postAsExternalAgent(
       if (current.channelId !== conversationId || current.threadId !== threadId || !current.invited)
         throw new ForbiddenError();
     }
-    if (answering)
-      await tx
-        .select({ id: schema.agentConsultations.id })
+    if (answering) {
+      const [locked] = await tx
+        .select()
         .from(schema.agentConsultations)
         .where(eq(schema.agentConsultations.id, answering.id))
         .for("update");
+      if (!locked) throw new ForbiddenError();
+      const consent = await inboundConsent(tx, locked);
+      if (
+        consent === "revoked" ||
+        (consent === "current" &&
+          (input.replyTo !== locked.messageId || locked.status !== "open" || locked.expiresAt.getTime() <= Date.now()))
+      )
+        throw new ForbiddenError();
+    }
     if (input.approval && (!input.replyTo || answering)) throw new ForbiddenError();
     const proposal =
       input.approval && input.replyTo

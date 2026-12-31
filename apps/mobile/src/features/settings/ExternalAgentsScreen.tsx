@@ -19,6 +19,7 @@ import { openPage } from "../ai/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { agentLook } from "../shared/logic";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
+import { AgentConsultationsSheet } from "./AgentConsultationsSheet";
 import { CommandBlock, chooseAction, confirmAction, SettingsPage } from "./parts";
 import { QuotaSection } from "./QuotaSection";
 
@@ -38,6 +39,7 @@ export function ExternalAgentsScreen() {
   const [shown, setShown] = useState<{ name: string; token: string; secret?: boolean } | null>(null);
   const [tested, setTested] = useState<{ name: string; results: ExternalTestWakeResult[] } | null>(null);
   const [quotaOf, setQuotaOf] = useState<ExternalAgent | null>(null);
+  const [consulting, setConsulting] = useState<ExternalAgent | null>(null);
   const title = t("settings.section.external");
   const onWeb = () => openPage(externalAgentsSettingsUrl(serverUrl(), orgId));
   if (!list.data) {
@@ -57,6 +59,7 @@ export function ExternalAgentsScreen() {
       x.agent.name,
       [
         { label: t("mobile.agentHubMobile.tools"), onPress: () => openPolicy(x.agent.id) },
+        { label: t("externalAgents.consultations.action"), onPress: () => setConsulting(x) },
         { label: t("externalAgents.webhook"), onPress: onWeb },
         { label: t("quota.action"), onPress: () => setQuotaOf(x) },
         ...(can(x).includes("testWake")
@@ -222,6 +225,13 @@ export function ExternalAgentsScreen() {
           </>
         )}
       </Loaded>
+      {consulting ? (
+        <AgentConsultationsSheet
+          key={consulting.agent.id}
+          agent={consulting.agent}
+          onClose={() => setConsulting(null)}
+        />
+      ) : null}
     </SettingsPage>
   );
 }

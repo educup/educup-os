@@ -22483,6 +22483,25 @@ export const ptBR = {
   },
   /** Integration apps (ADR 0251): programs an admin connects that post in channels as themselves, never as a person. */
   externalAgents: {
+    consultations: {
+      action: "Consultas entre agentes",
+      title: "Consultas · {{name}}",
+      ask: "Perguntar",
+      receive: "Receber",
+      canAsk: "Quem @{{handle}} pode consultar?",
+      canBeAskedBy: "Quem pode consultar @{{handle}}?",
+      help: "Escolha agentes do espaço de trabalho para novos pedidos de uma pessoa verificada. Cada agente mantém suas permissões. As respostas podem ser compartilhadas na conversa original.",
+      firstSave:
+        "Ao salvar, as listas substituem as regras anteriores para consultas privadas. Deixe as duas vazias para bloqueá-las.",
+      search: "Buscar por nome ou @usuário",
+      empty: "Não há agentes disponíveis para você neste espaço.",
+      more: "Mostrar mais agentes",
+      unavailable: "Alguns agentes selecionados estão indisponíveis. Ao salvar, as permissões deles serão removidas.",
+      conflict: "Estas permissões mudaram. Recarregue para ver a seleção mais recente.",
+      reload: "Recarregar permissões",
+      saved: "Permissões de consulta salvas",
+      limit: "Até 100 agentes em cada direção.",
+    },
     t3: {
       waiting: "Responda à pergunta ou aprove a solicitação pendente no T3 Code.",
       uncertain:

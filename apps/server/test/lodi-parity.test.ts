@@ -149,6 +149,8 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /tokens": SECRET,
   "DELETE /tokens/:grantId": PROVES_WHO,
   "POST /external-agents/:agentId/t3": PROVIDER_PAGE,
+  "PUT /external-agents/:agentId/consultations":
+    "a person chooses which agents may consult each other. Lodi can be a participant in that decision (ADR 0370)",
   "POST /external-agents/:agentId/token": SECRET,
   "POST /external-agents/:agentId/quota/reset": QUOTA_RESET,
   "DELETE /external-agents/:agentId/token": PROVES_WHO,

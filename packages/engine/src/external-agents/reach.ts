@@ -6,6 +6,7 @@ import { channelMaySql } from "../permissions";
 import { visibleMessageSql } from "../personal-agents/activity";
 import { filesAdmissible, heldMessageSql } from "../personal-agents/admit";
 import { anchorReadersSql, personalReachSql } from "../personal-agents/reach";
+import { peerCopyReadableSql } from "./consultation-source";
 import { attachedFileSql } from "./context-files";
 
 const { messages, channelMembers } = schema;
@@ -39,7 +40,10 @@ export const originReadableSql = (agentId: SQL, origin: { orgId: SQL; channelId:
  * is readable only while `originReadableSql` holds for every one. One marked as a consultation without sources is
  * never read (fail closed). Any other message: true.
  */
-export const consultationMessageReadableSql = (agentId: SQL, message: { orgId: SQL; meta: SQL }): SQL<boolean> => {
+export const consultationMessageReadableSql = (
+  agentId: SQL,
+  message: { id: SQL; orgId: SQL; meta: SQL },
+): SQL<boolean> => {
   const allReadable = (origins: SQL) => sql`not exists (select 1 from jsonb_array_elements(${origins}) xo
       where not ${originReadableSql(agentId, {
         orgId: message.orgId,
@@ -49,7 +53,9 @@ export const consultationMessageReadableSql = (agentId: SQL, message: { orgId: S
   return sql<boolean>`((not (${message.meta} ? 'consultation') or (
       jsonb_typeof(${message.meta} -> 'consultation' -> 'origins') = 'array'
       and jsonb_array_length(${message.meta} -> 'consultation' -> 'origins') > 0
-      and ${allReadable(sql`${message.meta} -> 'consultation' -> 'origins'`)}))
+      and case when ${message.meta}->'consultation' ? 'grant'
+        then ${peerCopyReadableSql(agentId, message.orgId, message.id, message.meta)}
+        else ${allReadable(sql`${message.meta} -> 'consultation' -> 'origins'`)} end))
     and (not (${message.meta} ? 'noticeOrigins') or (jsonb_typeof(${message.meta} -> 'noticeOrigins') = 'array'
       and ${allReadable(sql`${message.meta} -> 'noticeOrigins'`)})))`;
 };
@@ -78,6 +84,7 @@ export const externalReadable = (agentId: string, requester: string | null = nul
       ? undefined
       : sql`${messages.authorAgentId} = ${agentId}::uuid and ${messages.meta}->'approval'->>'requester_id' = ${requester}`,
     consultationMessageReadableSql(sql`${agentId}::uuid`, {
+      id: sql`${messages.id}`,
       orgId: sql`${messages.orgId}`,
       meta: sql`${messages.meta}`,
     }),

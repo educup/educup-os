@@ -19,10 +19,10 @@ async function setup(externalFetch?: typeof fetch) {
   });
   const admin = browser(t);
   await signUp(admin, "owner@example.com");
-  const { orgId } = await seedOrg(admin);
+  const { orgId, agentId: workspaceAgentId } = await seedOrg(admin);
   const bia = await joinByInvitation(t, admin, orgId, "bia@example.com");
   const caio = await joinByInvitation(t, admin, orgId, "caio@example.com");
-  return { admin, bia, caio, orgId };
+  return { admin, bia, caio, orgId, workspaceAgentId };
 }
 
 const makeOne = async (b: ReturnType<typeof browser>, orgId: string, body: Record<string, unknown>) =>
@@ -78,7 +78,7 @@ async function consent(b: ReturnType<typeof browser>) {
 
 describe("Settings › External agents, for a member's own", () => {
   test("any member makes one for themselves, and only they see and manage it", async () => {
-    const { admin, bia, caio, orgId } = await setup();
+    const { admin, bia, caio, orgId, workspaceAgentId } = await setup();
     // Without `scope` it is the workspace's: still for who manages agents.
     expect((await makeOne(bia, orgId, { name: "Grok", handle: "grok" })).status).toBe(403);
     const res = await makeOne(bia, orgId, { name: "Dot", handle: "dot", scope: "personal" });
@@ -95,8 +95,16 @@ describe("Settings › External agents, for a member's own", () => {
     expect(await listOf(bia)).toEqual([id]);
     expect(await listOf(caio)).not.toContain(id);
     expect(await listOf(admin)).not.toContain(id);
+    const consultations = `/api/app/organizations/${orgId}/external-agents/${id}/consultations`;
+    const choices = { canAsk: [workspaceAgentId], canBeAskedBy: [] };
+    const saved = await bia(consultations, { method: "PUT", json: { ...choices, revision: null } });
+    expect(saved.status).toBe(200);
+    const { revision } = (await saved.json()) as { revision: string };
     for (const other of [admin, caio]) {
       expect((await other(`/api/app/organizations/${orgId}/external-agents/${id}`)).status).toBe(403);
+      expect((await other(consultations)).status).toBe(403);
+      const clear = await other(consultations, { method: "PUT", json: { revision, canAsk: [], canBeAskedBy: [] } });
+      expect(clear.status).toBe(403);
       expect((await other(`/api/app/organizations/${orgId}/external-agents/${id}/token`, { json: {} })).status).toBe(
         403,
       );
@@ -106,6 +114,7 @@ describe("Settings › External agents, for a member's own", () => {
         (await other(`/api/app/organizations/${orgId}/external-agents/${id}/quota/reset`, { json: {} })).status,
       ).toBe(403);
     }
+    expect(await (await bia(consultations)).json()).toMatchObject({ ...choices, revision });
     expect((await bia(`/api/app/organizations/${orgId}/external-agents/${id}/quota`)).status).toBe(200);
     expect((await bia(`/api/app/organizations/${orgId}/external-agents/${id}/quota/reset`, { json: {} })).status).toBe(
       200,

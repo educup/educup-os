@@ -73,7 +73,7 @@ export async function registeredPersonalSurfaces(): Promise<RegisteredSurface[]>
     ];
     const b = browser(t);
     await signUp(b, "inventory@example.test");
-    const { orgId, channelId } = await seedOrg(b);
+    const { orgId, channelId, agentId } = await seedOrg(b);
     const person = await connectApp(t, b, orgId, {
       name: "Privacy inventory",
       scope: "read write manage",
@@ -120,6 +120,12 @@ export async function registeredPersonalSurfaces(): Promise<RegisteredSurface[]>
         json: { baseRevision: 0, preferences: {} },
       });
       if (!binding.ok) throw new Error("Inventory agent: " + binding.status);
+      // The three consultation tools appear only with an outgoing contact (ADR 0370).
+      const policy = await b(`${org}/external-agents/${externalAgent.agent.id}/consultations`, {
+        method: "PUT",
+        json: { revision: null, canAsk: [agentId], canBeAskedBy: [] },
+      });
+      if (!policy.ok) throw new Error(`Inventory consultations: ${policy.status}`);
       toolLists.push(registeredTools(t, token, "external-agent"));
     }
 

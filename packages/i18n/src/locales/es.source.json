@@ -71288,6 +71288,54 @@
   "devices.browser.load": {
     "value": "Click Load unpacked and select the folder you extracted."
   },
+  "externalAgents.consultations.action": {
+    "value": "Agent consultations"
+  },
+  "externalAgents.consultations.title": {
+    "value": "Consultations · {{name}}"
+  },
+  "externalAgents.consultations.ask": {
+    "value": "Ask"
+  },
+  "externalAgents.consultations.receive": {
+    "value": "Receive"
+  },
+  "externalAgents.consultations.canAsk": {
+    "value": "Who can @{{handle}} ask?"
+  },
+  "externalAgents.consultations.canBeAskedBy": {
+    "value": "Who can ask @{{handle}}?"
+  },
+  "externalAgents.consultations.help": {
+    "value": "Choose workspace agents for new requests from a verified person. Each agent keeps its own permissions. Replies can be shared in the original conversation."
+  },
+  "externalAgents.consultations.firstSave": {
+    "value": "Saving replaces the previous rules for private consultations. Leave both lists empty to block them."
+  },
+  "externalAgents.consultations.search": {
+    "value": "Search by name or @handle"
+  },
+  "externalAgents.consultations.empty": {
+    "value": "No workspace agents are available to you."
+  },
+  "externalAgents.consultations.more": {
+    "value": "Show more agents"
+  },
+  "externalAgents.consultations.unavailable": {
+    "value": "Some previously selected agents are unavailable. Saving will remove them from these permissions."
+  },
+  "externalAgents.consultations.conflict": {
+    "value": "These permissions changed elsewhere. Reload to see the latest choices."
+  },
+  "externalAgents.consultations.reload": {
+    "value": "Reload permissions"
+  },
+  "externalAgents.consultations.saved": {
+    "value": "Consultation permissions saved"
+  },
+  "externalAgents.consultations.limit": {
+    "value": "Up to 100 agents in each direction."
+  },
   "externalAgents.t3.waiting": {
     "value": "Answer the pending question or approval in T3 Code."
   },

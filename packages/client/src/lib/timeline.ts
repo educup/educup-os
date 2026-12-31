@@ -1,5 +1,6 @@
 import type { Approval, Message, ReplyRef } from "../api/types";
 import type { LiveRun } from "../realtime/streams";
+import { callMeetingOf } from "./call-card";
 import { choiceAnsweredBelow } from "./choices";
 import { messageMediaOf } from "./media";
 import { wordsGone } from "./message-changes";
@@ -103,8 +104,26 @@ export function withLocalCopies(
 ): Message[] {
   const written = new Set(read.map((m) => m.clientId));
   const readIds = new Set(read.map((m) => m.id));
-  const deleted = new Map((before ?? []).filter((m) => m.deletedAt).map((m) => [m.id, m]));
-  if (deleted.size) read = read.map((m) => deleted.get(m.id) ?? m);
+  const live = new Map(
+    (before ?? []).filter((m) => m.deletedAt || (m.meta?.callMeeting && !savedCopies.has(m))).map((m) => [m.id, m]),
+  );
+  if (live.size) {
+    read = read.map((m) => {
+      const held = live.get(m.id);
+      if (held?.deletedAt) return held;
+      if (!held || held === m || m.deleted || m.deletedAt) return m;
+      // On reconnect the meeting refresh and the page arrive independently. Keep only the newer card.
+      const current = callMeetingOf(held.meta);
+      const incoming = callMeetingOf(m.meta);
+      return current &&
+        incoming &&
+        current.meetingId === incoming.meetingId &&
+        current.callId === incoming.callId &&
+        Date.parse(current.stateAt) > Date.parse(incoming.stateAt)
+        ? { ...m, meta: { ...m.meta, callMeeting: current } }
+        : m;
+    });
+  }
   const had = new Set((start ?? []).map((m) => m.id));
   const kept = (before ?? []).filter((m) =>
     m.local

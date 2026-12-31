@@ -23250,6 +23250,24 @@ export const en = {
   },
   /** External agents (ADR 0281): agents whose brain lives outside agentes.chat, connected through `/mcp` as themselves. */
   externalAgents: {
+    consultations: {
+      action: "Agent consultations",
+      title: "Consultations · {{name}}",
+      ask: "Ask",
+      receive: "Receive",
+      canAsk: "Who can @{{handle}} ask?",
+      canBeAskedBy: "Who can ask @{{handle}}?",
+      help: "Choose workspace agents for new requests from a verified person. Each agent keeps its own permissions. Replies can be shared in the original conversation.",
+      firstSave: "Saving replaces the previous rules for private consultations. Leave both lists empty to block them.",
+      search: "Search by name or @handle",
+      empty: "No workspace agents are available to you.",
+      more: "Show more agents",
+      unavailable: "Some previously selected agents are unavailable. Saving will remove them from these permissions.",
+      conflict: "These permissions changed elsewhere. Reload to see the latest choices.",
+      reload: "Reload permissions",
+      saved: "Consultation permissions saved",
+      limit: "Up to 100 agents in each direction.",
+    },
     t3: {
       waiting: "Answer the pending question or approval in T3 Code.",
       uncertain:

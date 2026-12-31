@@ -362,6 +362,14 @@ async function walkRoot(
         ? { kind: "person", personId: m.authorUserId, at }
         : { kind: "person", personId: m.authorUserId, relayed: true, at };
     }
+    // A question from an external connection can carry a person's request only while
+    // the server's original proof holds. The downstream path must not outlive a revocation
+    // through the root cache. Its ordinary human source can still be cached as usual.
+    if ((m.meta.consultation as { externalRequest?: unknown } | undefined)?.externalRequest) {
+      walked.length = 0;
+      const { currentExternalRequest } = await import("./external-agents/consultation-source");
+      if (!m.agentRunId || !(await currentExternalRequest(db, orgId, m.agentRunId, m.meta.consultation))) return null;
+    }
     // A plain reminder is routine output sent without a backing agent run.
     if (m.meta.reminder === true && m.meta.routine && !m.agentRunId)
       return { kind: "routine_report", backgroundRunId: null };

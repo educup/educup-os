@@ -6,6 +6,7 @@ import {
   disconnectExternalConnection,
   EXTERNAL_LIMITS,
   externalAgentQuota,
+  externalConsultationPolicy,
   ForbiddenError,
   finishT3,
   getExternalAgent,
@@ -17,6 +18,7 @@ import {
   rotateExternalToken,
   rotateExternalWebhookSecret,
   sendTestWake,
+  setExternalConsultationPolicy,
   t3Action,
   updateExternalWebhook,
   ValidationError,
@@ -198,6 +200,54 @@ export function externalAgentRoutes(deps: AppDeps) {
   const AgentParams = OrgParams.extend({ agentId: z.uuid() });
   const tags = ["External agents"];
   const mcpUrl = appsUrls(deps.config.PUBLIC_URL).resource;
+
+  const consultationPath = "/organizations/{orgId}/external-agents/{agentId}/consultations";
+  const selection = z
+    .object({
+      revision: z.uuid().nullable(),
+      canAsk: z.array(z.uuid()).max(100),
+      canBeAskedBy: z.array(z.uuid()).max(100),
+    })
+    .strict();
+  const policy = selection.extend({
+    peers: z.array(z.object({ id: z.uuid(), name: z.string(), handle: z.string() })),
+    unavailable: z.boolean(),
+  });
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: consultationPath,
+      tags,
+      security,
+      summary: "Workspace agents available for private consultations in each direction",
+      request: { params: AgentParams },
+      responses: { 200: json(policy), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      c.header("Cache-Control", "no-store");
+      return c.json(await externalConsultationPolicy(d.db, c.get("user").id, orgId, agentId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: consultationPath,
+      tags,
+      security,
+      summary: "Choose who can start private consultations on a person's request",
+      request: { params: AgentParams, body: body(selection) },
+      responses: { 200: json(policy), ...errors },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      c.header("Cache-Control", "no-store");
+      return c.json(
+        await setExternalConsultationPolicy(d.db, c.get("user").id, orgId, agentId, c.req.valid("json")),
+        200,
+      );
+    },
+  );
 
   const path = "/organizations/{orgId}/external-agents/{agentId}/t3";
   app.openapi(

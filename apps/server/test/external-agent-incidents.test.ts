@@ -346,10 +346,7 @@ test("an ordinary message is no incident, and another workspace's agent reaches 
   expect((await x.board(id)).forum.status).toBe("open");
 }, 30000);
 
-test("a read-only connection reads incidents and can't resolve them", async () => {
-  const x = await setup();
-  const id = await x.signal("cpu");
-  const ref = await x.ask(x.b, id);
+async function connectAsAgent(x: Awaited<ReturnType<typeof setup>>, access: "read" | "manage") {
   const reg = await registerClient(t, { client_name: "Reader", redirect_uris: [LOOPBACK] });
   const client_id = ((await reg.json()) as { client_id: string }).client_id;
   const { verifier, challenge } = pkce();
@@ -363,7 +360,7 @@ test("a read-only connection reads incidents and can't resolve them", async () =
     resource: `${ORIGIN}/mcp`,
   });
   const decided = await x.b(`/api/app/authorize/${requestIdOf(location)}/agent`, {
-    json: { orgId: x.orgId, access: "read", agentId: x.agentId },
+    json: { orgId: x.orgId, access, agentId: x.agentId },
   });
   const code = new URL(((await decided.json()) as { redirectTo: string }).redirectTo).searchParams.get("code") ?? "";
   const { json } = await token(t, {
@@ -373,7 +370,14 @@ test("a read-only connection reads incidents and can't resolve them", async () =
     client_id,
     redirect_uri: LOOPBACK,
   });
-  const bearer = String(json.access_token);
+  return String(json.access_token);
+}
+
+test("a read-only connection reads incidents and can't resolve them", async () => {
+  const x = await setup();
+  const id = await x.signal("cpu");
+  const ref = await x.ask(x.b, id);
+  const bearer = await connectAsAgent(x, "read");
   // Not matched yet with the bridge: it reads nothing.
   expect((await call(bearer, "get_incident", ref)).isError).toBe(true);
   const { connection_code } = (await call(bearer, "get_identity")).data;
@@ -453,4 +457,107 @@ test("an incident its app must confirm stays unresolved, and is asked of the app
   expect(jobs).toHaveLength(1);
   expect(jobs[0]?.payload).toMatchObject({ postId: id, actorId: x.owner });
   expect(await x.audits()).toMatchObject([{ action: "external_agent.incident_requested", outcome: "pending" }]);
+}, 30000);
+
+// The incident fixture supplies an authenticated bridge, two people, and both allowed and denied channels.
+for (const scope of ["personal", "workspace"] as const) {
+  test(`${scope} T3 uses the same MCP to ask an allowed agent without accepting caller-supplied identity`, async () => {
+    const x = await setup(scope);
+    const url = `${x.org}/external-agents/${x.agentId}/consultations`;
+    expect([403, 404]).toContain((await x.other(url)).status);
+    const initial = await x.b(url);
+    expect(initial.status).toBe(200);
+    const config = (await initial.json()) as { peers: { id: string; handle: string }[]; revision: string | null };
+    const agent = config.peers.find((p) => p.handle === "dev");
+    if (!agent) throw new Error("No available workspace agent");
+    expect(config).toMatchObject({ canAsk: [], canBeAskedBy: [], revision: null });
+    expect(config.peers.some((p) => p.id === x.agentId)).toBe(false);
+    const json = { revision: config.revision, canAsk: [agent.id], canBeAskedBy: [] };
+    expect([403, 404]).toContain((await x.other(url, { method: "PUT", json })).status);
+    expect((await x.b(url, { method: "PUT", json: { ...json, canAsk: [x.agentId] } })).status).toBe(400);
+    expect(await toolNames(x.made.token)).not.toContain("ask_agent");
+    const saved = await x.b(url, { method: "PUT", json });
+    expect(saved.status).toBe(200);
+    const { revision } = (await saved.json()) as { revision: string };
+    expect((await x.b(url, { method: "PUT", json })).status).toBe(409);
+    const tools = await toolNames(x.made.token);
+    for (const name of ["list_agent_contacts", "ask_agent", "get_agent_reply"]) expect(tools).toContain(name);
+    const original = await x.ask(x.b, undefined, x.general, "@helper check with dev");
+    const list = await x.as("list_agent_contacts", original);
+    expect(list.data.contacts).toContainEqual({ name: "Dev", handle: "dev" });
+    const ask = { ...original, agent: "dev", question: "Is staging ready?", idempotency_key: "ask-once" };
+    expect((await x.as("ask_agent", { ...ask, user_id: x.casey })).isError).toBe(true);
+    expect((await x.as("ask_agent", { ...ask, agent: "helper" })).isError).toBe(true);
+    const sent = await x.as("ask_agent", ask);
+    expect(sent.data).toMatchObject({ duplicate: false });
+    const again = await x.as("ask_agent", ask);
+    expect(again.data).toEqual({ ...sent.data, duplicate: true });
+    const check = { ...original, consultation_id: sent.data.consultation_id };
+    await t.drain();
+    expect((await x.as("get_agent_reply", check)).data).toMatchObject({
+      status: "answered",
+      untrusted_answer: "A model answered.",
+    });
+    const other = await x.ask(x.b, undefined, x.general, "@helper another request");
+    expect((await x.as("get_agent_reply", { ...check, ...other })).isError).toBe(true);
+    expect((await x.b(url, { method: "PUT", json: { revision, canAsk: [], canBeAskedBy: [agent.id] } })).status).toBe(
+      200,
+    );
+    expect(await toolNames(x.made.token)).not.toContain("ask_agent");
+    expect((await x.as("ask_agent", { ...ask, ...other })).isError).toBe(true);
+  }, 30000);
+}
+
+test("a personal bridge must verify its chosen OAuth connection to consult and loses pending work on unlink", async () => {
+  const x = await setup("personal");
+  const url = `${x.org}/external-agents/${x.agentId}`;
+  const conf = (await (await x.b(`${url}/consultations`)).json()) as { peers: { id: string; handle: string }[] };
+  const peer = conf.peers.find((p) => p.handle === "dev");
+  if (!peer) throw new Error("Expected a workspace peer");
+  expect(
+    (
+      await x.b(`${url}/consultations`, {
+        method: "PUT",
+        json: { revision: null, canAsk: [peer.id], canBeAskedBy: [] },
+      })
+    ).status,
+  ).toBe(200);
+  const bearer = await connectAsAgent(x, "manage");
+  const ask = async (key: string) => {
+    const original = await x.ask(x.b, undefined, x.general, "@helper ask dev");
+    return { ...original, agent: "dev", question: "What is the version?", idempotency_key: key };
+  };
+  const old = await ask("first");
+  expect((await call(bearer, "ask_agent", old)).isError).toBe(true);
+  const { connection_code } = (await call(bearer, "get_identity")).data;
+  const select = (code: string | null) => x.b(`${url}/t3`, { json: { action: "reverse_oauth", code } });
+  expect((await select(connection_code)).status).toBe(200);
+  expect((await call(bearer, "get_identity")).data.capabilities).toMatchObject({ agent_consultations: true });
+  const q = await ask("second");
+  const sent = await call(bearer, "ask_agent", q);
+  expect(sent.data, sent.text).toMatchObject({ duplicate: false });
+  await t.drain();
+  const ref = { request_message_id: q.request_message_id, consultation_id: sent.data.consultation_id };
+  expect((await call(bearer, "get_agent_reply", ref)).data).toMatchObject({
+    status: "answered",
+    untrusted_answer: "A model answered.",
+  });
+  const queued = await ask("third");
+  const pending = await call(bearer, "ask_agent", queued);
+  expect(pending.data, pending.text).toMatchObject({ duplicate: false });
+  expect((await select(null)).status).toBe(200);
+  await t.drain();
+  expect(
+    (
+      await call(bearer, "get_agent_reply", {
+        request_message_id: queued.request_message_id,
+        consultation_id: pending.data.consultation_id,
+      })
+    ).isError,
+  ).toBe(true);
+  const [row] = await t.db
+    .select()
+    .from(schema.agentConsultations)
+    .where(eq(schema.agentConsultations.id, pending.data.consultation_id));
+  expect(row?.status).not.toBe("answered");
 }, 30000);

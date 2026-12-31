@@ -11,7 +11,7 @@ const meta = {
   parameters: {
     covers: {
       route: "/org/$orgId/settings/$section",
-      files: ["components/ExternalAgents.tsx", "components/QuotaDialog.tsx"],
+      files: ["components/ExternalAgents.tsx", "components/QuotaDialog.tsx", "components/AgentConsultationsDialog.tsx"],
     },
   },
 } satisfies Meta;
@@ -21,6 +21,20 @@ const path = `/org/${ORG_ID}/settings/external`;
 
 /** Settings › External agents with none yet: where they connect, and the first one to add. */
 export const Empty: StoryObj = settingsScreen(path);
+
+/** First save with one outgoing contact selected and incoming consultations still off. */
+export const Consultations: StoryObj = settingsScreen(path, {
+  prepare: async (api) => {
+    await api.externalAgents.create(ORG_ID, { name: "Helper", handle: "helper", scope: "personal" });
+  },
+  play: async () => {
+    await openMenu("Actions for Helper");
+    await press("Agent consultations", "menuitem");
+    const dialog = within(await dialogOpen());
+    await userEvent.click(await dialog.findByRole("checkbox", { name: /Dev/ }));
+    await dialog.findByRole("checkbox", { name: /Dev/, checked: true });
+  },
+});
 
 /** One external agent with its webhook: its line says how it connects and how it is woken. */
 export const WithAgent: StoryObj = {

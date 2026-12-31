@@ -40,6 +40,8 @@ const behaviors: Record<string, Behavior> = {
       [`POST ${externalRoutes}`]: "assertMayCreatePersonalAgent",
       [`GET ${externalRoutes}`]: "managesExternalAgent",
       [`GET ${externalRoutes}/{agentId}`]: "managedExternalAgent",
+      [`GET ${externalRoutes}/{agentId}/consultations`]: "managedExternalAgent",
+      [`PUT ${externalRoutes}/{agentId}/consultations`]: "managedExternalAgent",
       [`GET ${externalRoutes}/{agentId}/quota`]: "managedExternalAgent",
       [`POST ${externalRoutes}/{agentId}/quota/reset`]: "managedExternalAgent",
       [`POST ${externalRoutes}/{agentId}/token`]: "managedExternalAgent",
@@ -47,6 +49,13 @@ const behaviors: Record<string, Behavior> = {
       [`PUT ${externalRoutes}/{agentId}/webhook`]: "managedExternalAgent",
       [`DELETE ${externalRoutes}/{agentId}/connections/{grantId}`]: "managedExternalAgent",
     }),
+  },
+  "external-consultation-request": {
+    file: "apps/server/test/external-agent-incidents.test.ts",
+    title: "personal T3 uses the same MCP to ask an allowed agent without accepting caller-supplied identity",
+    covers: ({ surface, entry }) =>
+      surface === "mcp" && /^external-agent\.(list_agent_contacts|ask_agent|get_agent_reply)$/.test(entry),
+    boundary: () => "allowedContacts",
   },
   "personal-external-consent": {
     file: externalServer,

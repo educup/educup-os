@@ -2786,6 +2786,11 @@ async function executeRunInner(
   // before it starts anything.
   // A billing hold keeps a person's message for after the plan: the agent's card says so, and it can be answered then.
   // Background work and an agent's call have nobody's message to keep: they end saying why.
+  const privateRequest = (claimedTrigger?.meta.consultation as { externalRequest?: unknown } | undefined)
+    ?.externalRequest;
+  const requestWithdrawn = async () =>
+    Boolean(privateRequest) && (await runAuthority(db, run, claimedTrigger ?? undefined)).kind !== "person";
+  if (await requestWithdrawn()) return fail("consultation_revoked");
   const refusal = await standingRefusal(db, run.orgId, run.agentId);
   // An admin paused every agent (`agents-pause.ts`): what was under way waits for Resume. What a person writes meanwhile
   // is answered at once, as on a hold, and they send it again after: nothing of theirs waits without a word.
@@ -7927,6 +7932,7 @@ async function executeRunInner(
         return fail("sender_left");
       }
       // A person moved the email it works on to Spam: before its first turn, so a run that waited never reads it.
+      if (await requestWithdrawn()) return fail("consultation_revoked");
       const behindIt = await authority();
       if (mailFed(behindIt) && (await mailSetAside(db, run, behindIt.mail))) {
         await unreadUnanswered(db, run);

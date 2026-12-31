@@ -2156,6 +2156,15 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       simulate: (o, a, json) => request(`${hubPath(o, a)}/simulate`, { json }),
     },
     externalAgents: {
+      consultations: (orgId, agentId) =>
+        request<import("./client").ExternalConsultations>(
+          `${org(orgId)}/external-agents/${enc(agentId)}/consultations`,
+        ),
+      setConsultations: (orgId, agentId, json) =>
+        request<import("./client").ExternalConsultations>(
+          `${org(orgId)}/external-agents/${enc(agentId)}/consultations`,
+          { method: "PUT", json },
+        ),
       createT3: async (orgId, json) => {
         const made = await request<ExternalAgentWithToken | ExternalAgent>(`${org(orgId)}/external-agents/t3`, {
           json: { ...json, issueToken: true },

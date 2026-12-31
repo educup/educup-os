@@ -519,6 +519,7 @@ async function readableWakes(db: Executor, where: SQL) {
         sql`(${externalReadsSql(sql`${externalAgentWakes.agentId}`, sql`${externalAgentWakes.channelId}`)} or ${personalInvocationSql(sql`${externalAgentWakes.agentId}`)})`,
         // Another agent's question or note: only while the conversation it came from still allows it (ADR 0283 §13).
         consultationMessageReadableSql(sql`${externalAgentWakes.agentId}`, {
+          id: sql`${messages.id}`,
           orgId: sql`${messages.orgId}`,
           meta: sql`${messages.meta}`,
         }),
