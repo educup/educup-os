@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { ApiClient, Approval, Message, ThreadInfo, ThreadPage, WaitingList, WorkView } from "../src/index";
 import {
+  type CallMeetingCard,
+  cacheCallMeeting,
   cacheContinued,
   cacheDeletedMessage,
   cachedThreadInfo,
@@ -728,6 +730,51 @@ test("a reply reads a channel's archived threads again only when they may hold i
   expect(readAgain({ threads: [{ id: "t2" }], nextCursor: "more" })).toBe(true);
   // Out of date already: it stays so.
   expect(readAgain({ threads: [{ id: "t2" }], nextCursor: null }, true)).toBe(true);
+});
+
+test("reconnecting keeps a meeting's end when an older page arrives after the card refresh", async () => {
+  const qc = new QueryClient();
+  const key = keys.messages("o1", "c1");
+  const joinedAt = "2026-10-16T04:24:00.000Z";
+  const endedAt = "2026-10-16T04:36:00.000Z";
+  const joined: CallMeetingCard = {
+    v: 1,
+    meetingId: "meet",
+    callId: "call",
+    agentId: "a1",
+    byUserId: "u1",
+    platform: "meet",
+    state: "in",
+    startedAt: joinedAt,
+    stateAt: joinedAt,
+    joinedAt,
+    endedAt: null,
+    againUntil: null,
+    reason: null,
+    shown: { kind: "screen", id: "screen" },
+  };
+  const ended: CallMeetingCard = {
+    ...joined,
+    state: "ended",
+    reason: "meeting_ended",
+    stateAt: endedAt,
+    endedAt,
+    shown: null,
+  };
+  const message = msg({ meta: { callMeeting: joined } });
+  qc.setQueryData(key, [message]);
+  const page = Promise.withResolvers<Message[]>();
+  const api = { chat: { messages: () => page.promise } } as unknown as ApiClient;
+  const refresh = qc.fetchQuery({ ...messagesQuery(api, "o1", "c1"), staleTime: 0 });
+  cacheCallMeeting(qc, "o1", { channelId: "c1", messageId: message.id, meeting: ended });
+  page.resolve([{ ...message, pinned: true }]);
+  expect(await refresh).toMatchObject([{ pinned: true, meta: { callMeeting: ended } }]);
+  // A different meeting or a removed card cannot inherit this one's state.
+  const reload = (next: Message) => withLocalCopies([next], qc.getQueryData(key), () => false)[0];
+  const other = msg({ meta: { callMeeting: { ...joined, meetingId: "another", callId: "new-call" } } });
+  expect(reload(other)).toEqual(other);
+  expect(reload(msg({ deleted: true }))?.meta).toEqual({});
+  qc.clear();
 });
 
 test("reading a conversation again (after a reconnect) keeps my messages still sending or waiting to go out, not one the server refused", async () => {
