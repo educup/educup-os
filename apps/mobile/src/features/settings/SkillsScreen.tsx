@@ -139,6 +139,10 @@ function useSkillScopes(orgId: string) {
  */
 export function SkillsScreen({ configurationAgent }: { configurationAgent?: string } = {}) {
   const [showSources, setShowSources] = useState(!!configurationAgent);
+  // A link can change just the parameters of the Skills screen already on top.
+  useEffect(() => {
+    if (configurationAgent) setShowSources(true);
+  }, [configurationAgent]);
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const admin = can(org, "manage_agents");
@@ -176,7 +180,7 @@ export function SkillsScreen({ configurationAgent }: { configurationAgent?: stri
   if (showSources)
     return (
       <ConfigurationScreen
-        close={() => (configurationAgent ? goBack() : setShowSources(false))}
+        {...(configurationAgent ? {} : { close: () => setShowSources(false) })}
         agentId={configurationAgent}
         scope={admin && scope === "team" && !configurationAgent ? "workspace" : "personal"}
       />
@@ -217,6 +221,7 @@ export function SkillsScreen({ configurationAgent }: { configurationAgent?: stri
           />
         </View>
       ) : null}
+      <Gap />
       <GroupedList>
         <GroupedRow label={t("skills.configurationSources")} icon="book" chevron onPress={() => setShowSources(true)} />
       </GroupedList>

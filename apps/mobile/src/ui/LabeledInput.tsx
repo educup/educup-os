@@ -1,4 +1,4 @@
-import { TextInput } from "react-native";
+import { TextInput, type TextInputProps } from "react-native";
 import { GroupedField, GroupedList } from "./Grouped";
 import { useFieldText } from "./Text";
 import { useTheme } from "./theme";
@@ -8,6 +8,7 @@ export function LabeledInput({
   onChangeText,
   onSelectRange,
   multiline,
+  inputMode,
   maxLength,
   compact = false,
 }: {
@@ -16,6 +17,7 @@ export function LabeledInput({
   onChangeText: (v: string) => void;
   onSelectRange?: (v: { start: number; end: number }) => void;
   multiline: boolean;
+  inputMode?: TextInputProps["inputMode"];
   maxLength?: number;
   compact?: boolean;
 }) {
@@ -34,6 +36,7 @@ export function LabeledInput({
           onChangeText={onChangeText}
           onSelectionChange={onSelectRange ? ({ nativeEvent }) => onSelectRange(nativeEvent.selection) : undefined}
           multiline={multiline}
+          inputMode={inputMode}
           style={[
             font,
             { color: colors.ink, minHeight: multiline && !compact ? 96 : 44, ...(compact ? { maxHeight: 96 } : {}) },

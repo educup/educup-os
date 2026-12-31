@@ -424,6 +424,7 @@ export function confirmAction({
   cancel,
   destructive = true,
   onConfirm,
+  onCancel,
 }: {
   title: string;
   text?: string | undefined;
@@ -431,9 +432,10 @@ export function confirmAction({
   cancel: string;
   destructive?: boolean;
   onConfirm: () => void;
+  onCancel?: () => void;
 }) {
   Alert.alert(title, text, [
-    { text: cancel, style: "cancel" },
+    { text: cancel, style: "cancel", onPress: onCancel },
     { text: action, style: destructive ? "destructive" : "default", onPress: onConfirm },
   ]);
 }

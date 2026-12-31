@@ -629,6 +629,7 @@
   {"screen":"agent:skills","path":["agentPage.tabs.skills"],"page":"agent"},
   {"screen":"agent:skills","path":["agentPage.tabs.skills"],"page":"agent","card":"skills.agentTab.title","hint":"skills.agentTab.sub"},
   {"screen":"agent:skills","path":["agentPage.tabs.skills"],"page":"agent","card":"skills.agentTab.title","title":"skills.page.teach"},
+  {"screen":"agent:skills","path":["agentPage.tabs.skills"],"page":"agent","card":"skills.configurationSources"},
   {"screen":"agent:skills","path":["agentPage.tabs.skills"],"page":"agent","card":"skills.agentTab.title","title":"skills.agentTab.learns","hint":"skills.agentTab.learnsHelp"},
   {"screen":"agent:memory","path":["agentPage.tabs.memory"],"page":"agent"},
   {"screen":"agent:memory","path":["agentPage.tabs.memory"],"page":"agent","card":"agentPage.memory.notebook.title"},

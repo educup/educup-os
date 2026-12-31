@@ -4631,6 +4631,16 @@ html .ac-dialog__navitem:focus-visible:not([data-pointed]) {
     grid-template-columns: calc(var(--dialog-sidebar) - var(--dialog-pad)) minmax(0, 1fr);
     column-gap: var(--dialog-pad);
   }
+  /* After a way back the name starts later: its column gives that room up, so the page's heading keeps its edge. */
+  .ac-dialog__lead:has(> .ac-btn--icon:only-child) + .ac-actline > .ac-dialog__section-titles {
+    grid-template-columns: calc(
+        var(--dialog-sidebar) -
+        var(--dialog-pad) -
+        (16px + var(--control-h-sm)) /
+        2 -
+        var(--space-3)
+      ) minmax(0, 1fr);
+  }
   .ac-dialog__page-title {
     display: block;
   }

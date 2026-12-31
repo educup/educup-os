@@ -1,33 +1,117 @@
-.cfg-view,
-.cfg-rows,
-.cfg-action,
-.cfg-code,
-.cfg-info {
+/* Configuration sources: one page of a source at a time, under the kit's dialog. Rows are the kit's own. What is here
+   lays out a source's facts, what is copied from it and its files. */
+.cfg-page {
   min-width: 0;
-  display: grid;
-  gap: var(--space-3);
   overflow-wrap: anywhere;
 }
-.cfg-view {
-  gap: var(--form-gap);
+/* Where the pages' list is a strip, its open tab names a page, but not one opened from it. */
+.cfg-heading {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-base);
 }
-.cfg-nav {
+@media (min-width: 641px) {
+  .cfg-heading {
+    display: none;
+  }
+}
+/* Sections keep the kit's own room between them. */
+.cfg-view {
+  min-width: 0;
+}
+.cfg-rows {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.cfg-line {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
-.cfg-info,
-.cfg-code,
-.cfg-action {
-  gap: var(--space-1);
+.cfg-rows > .cfg-line:has(> :only-child) {
+  justify-content: center;
 }
-.cfg-info-hint,
-.cfg-action > span,
-.cfg-code > span {
+/* Search keeps more room. A filter that moves underneath gets the whole line, including its count. */
+.cfg-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cfg-filters > div {
+  min-width: 0;
+  flex: 1 1 11rem;
+}
+.cfg-filters > div:first-child {
+  flex: 2 1 15rem;
+}
+.cfg-end {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.cfg-note {
+  margin: 0;
   color: var(--ink-muted);
   font-size: var(--text-sm);
 }
-.cfg-code pre {
+/* As many columns as fit, each fact's name over its value: five facts are two short lines, not five rows. */
+.cfg-facts {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--cfg-fact, 8rem), 1fr));
+  gap: var(--space-4) var(--space-6);
+}
+.cfg-facts > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: var(--space-1);
+}
+.cfg-facts dt,
+.cfg-label {
+  color: var(--ink-muted);
+  font-size: var(--text-sm);
+}
+.cfg-facts dd {
+  margin: 0;
+}
+.cfg-block {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.cfg-copy {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  background: var(--surface-sunken);
+  border-radius: var(--radius-md);
+}
+.cfg-copy > code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.cfg-copy > code,
+.cfg-code,
+.cfg-editor {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  font-size: var(--text-sm);
+}
+.cfg-copy > button {
+  flex: none;
+}
+pre.cfg-code {
   margin: 0;
   padding: var(--space-3);
   max-height: 32vh;
@@ -35,19 +119,37 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
-  font-family: var(--font-mono);
-  font-variant-ligatures: none;
-  font-size: var(--text-sm);
   background: var(--surface-sunken);
   color: var(--ink);
   border-radius: var(--radius-md);
 }
-.cfg-action {
-  justify-items: start;
+.cfg-state--danger {
+  color: var(--danger);
 }
-.cfg-notice {
+/* What the page's actions say stands under the page, never under the list of pages beside it: the kit gives that list's
+   width only while it is beside the page. */
+.cfg-foot {
+  padding-inline-start: calc(var(--dialog-sidebar, 0px) + var(--dialog-pad));
+}
+/* The footer keeps a retry in sight even when a long page has been scrolled to its end. */
+.cfg-messages {
+  flex: 1 1 100%;
   min-width: 0;
-  flex: 1 1 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
   overflow-wrap: anywhere;
-  font-size: var(--text-sm);
+}
+/* The frame holds its height while the body scrolls. A shorter page (or its skeleton) keeps the tabs in reach
+   at the same place. The dialog's own maximum leaves room for the window controls and the phone's safe area. */
+.cfg-source {
+  height: 100dvh;
+}
+@media (min-width: 641px) {
+  .cfg-facts {
+    --cfg-fact: 11rem;
+  }
+  .cfg-source {
+    height: min(90dvh, 44rem);
+  }
 }
