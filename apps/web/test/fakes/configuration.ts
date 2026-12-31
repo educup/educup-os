@@ -1,5 +1,8 @@
 import type { ApiClient } from "@agenteschat/client";
-export function fakeConfiguration(agentId: string) {
+
+type Ask = { segments: readonly string[]; method: string; query: Record<string, unknown>; body: unknown };
+/** `over` answers before the made-up library does: a promise that never comes, an error, or other data. */
+export function fakeConfiguration(agentId: string, over?: (ask: Ask) => unknown) {
   const calls: { segments: readonly string[]; method: string; body: unknown }[] = [];
   const source = {
     id: "31c1c737-6b56-48cc-b9ae-b81d670bb09a",
@@ -31,6 +34,8 @@ export function fakeConfiguration(agentId: string) {
   const configuration: ApiClient["configuration"] = async (_org, segments, o) => {
     const method = o?.method ?? "GET";
     calls.push({ segments, method, body: o?.json });
+    const own = over?.({ segments, method, query: o?.query ?? {}, body: o?.json });
+    if (own !== undefined) return (await own) as never;
     const [id, action, more] = segments;
     function response() {
       if (!id) return { sources: [source], available: true, canManageWorkspace: true };

@@ -289,6 +289,13 @@ export const Sections: Story = {
 export const SectionsWithHeading: Story = {
   args: { ...Sections.args, sectionTitle: "General" },
 };
+/** Opened from a list: the way back before the name, the page's heading still over its content. */
+export const SectionsWithBack: Story = {
+  args: {
+    ...SectionsWithHeading.args,
+    leading: <Button variant="ghost" size="sm" iconOnly icon="chevronLeft" aria-label="Back" onClick={fn()} />,
+  },
+};
 /** A search on top of the sections (the app store's): beside the page on a wide screen, over the sections on a phone. */
 export const SectionsWithSearch: Story = {
   name: "Sections with a search",
