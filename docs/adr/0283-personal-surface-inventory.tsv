@@ -1472,17 +1472,20 @@ event-type	wiki.page.updated	not-personal-reachable	source:643d54371042	Protocol
 mcp	draft.drafts_open	personal-safe	guard:invokePrivateDraft	The draft belongs to the token holder and is scoped by workspace and project on every call.
 mcp	draft.drafts_restore	personal-safe	guard:invokePrivateDraft	The draft belongs to the token holder and is scoped by workspace and project on every call.
 mcp	draft.drafts_save	personal-safe	guard:invokePrivateDraft	The draft belongs to the token holder and is scoped by workspace and project on every call.
+mcp	external-agent.ask_agent	personal-safe	test:external-consultation-request	A verified delivery binds each question to the original person, request and permitted contact. The caller cannot supply a person ID or grant itself access.
 mcp	external-agent.claim_approval	personal-safe	guard:claimApproval	The source must be a readable human message with current membership and permissions.
 mcp	external-agent.download_attachment	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
+mcp	external-agent.get_agent_reply	personal-safe	test:external-consultation-request	Only the same connection and request can retrieve the answer while the contact and original audience remain authorized.
 mcp	external-agent.get_agent_guidance	personal-safe	guard:readReleasedConfiguration	Only guidance and files released for this agent and its current private invocation can be read.
 mcp	external-agent.get_attachment_link	personal-safe	guard:externalContextSql	Runs the same pinned read as download_attachment, then returns a ten-minute signed link naming ids only; the bytes are served by the link route after the read runs again.
 mcp	external-agent.finish_approval	personal-safe	guard:finishApproval	Only the claiming agent can record the result.
 mcp	external-agent.get_attachment	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_channel_info	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
-mcp	external-agent.get_identity	not-personal-reachable	source:e83497093d4c	Returns the credential’s own agent identity, capabilities and last-posted time. T3 verifies its own token or the exact OAuth family selected by the bridge owner. Follow-up capability requires a verified personal binding with write scope. Incident capabilities report the calling credential’s scopes, not an incident or its audience.
+mcp	external-agent.get_identity	not-personal-reachable	source:3ad70d0d001a	Returns the credential’s own agent identity, capabilities and last-posted time. T3 verifies its own token or the exact OAuth family selected by the bridge owner. Follow-up capability requires a verified personal binding with write scope. Incident capabilities report the calling credential’s scopes, not an incident or its audience. The consultation flag reports whether this connection can ask, without naming contacts or returning a person's request.
 mcp	external-agent.get_invocation_context	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_message	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.get_request_access	personal-safe	guard:getRequestAccess	The source must be a readable human message with current membership and permissions.
+mcp	external-agent.list_agent_contacts	personal-safe	test:external-consultation-request	A verified request exposes only names and handles of contacts allowed for both the external agent and the original person.
 mcp	external-agent.list_attachments	personal-safe	guard:externalContextSql	Revalidates the exact invocation and each source before returning visible context.
 mcp	external-agent.list_channels	personal-safe	guard:externalChannels	assertExternalMayWork and externalChannels require membership. Personal T3 lists only explicit standing reach and the owner DM after connection verification.
 mcp	external-agent.list_skills	personal-safe	guard:readReleasedConfiguration	Only guidance and files released for this agent and its current private invocation can be read.
@@ -2056,6 +2059,7 @@ route	GET /api/app/organizations/{orgId}/export	personal-safe	test:export-and-se
 route	GET /api/app/organizations/{orgId}/export/zip	not-personal-reachable	source:640a725624be	The workspace export excludes personal agents, personal skills and private channels from its queries.
 route	GET /api/app/organizations/{orgId}/external-agents	personal-safe	test:personal-external-settings	Personal external agents (ADR 0283 §10): only the owner (workspace ones: who manages agents) makes, sees or changes one's token, webhook and connections; admins and other members get none of it.
 route	GET /api/app/organizations/{orgId}/external-agents/{agentId}	personal-safe	test:personal-external-settings	Personal external agents (ADR 0283 §10): only the owner (workspace ones: who manages agents) makes, sees or changes one's token, webhook and connections; admins and other members get none of it.
+route	GET /api/app/organizations/{orgId}/external-agents/{agentId}/consultations	personal-safe	test:personal-external-settings	Only the owner can see a personal agent’s consultation lists. The editor filters out unavailable workspace agents.
 route	GET /api/app/organizations/{orgId}/external-agents/{agentId}/quota	personal-safe	test:personal-external-settings	Personal external agents (ADR 0283 §10): only the owner (workspace ones: who manages agents) sees or resets one's usage limits; admins and other members get none of it.
 route	GET /api/app/organizations/{orgId}/external-agents/{agentId}/t3/callback	personal-safe	guard:managedExternalAgent	OAuth completion checks the agent owner and one-time state.
 route	GET /api/app/organizations/{orgId}/first-agents	personal-safe	guard:getMembership	getMembership is called on this path.
@@ -2945,6 +2949,7 @@ route	PUT /api/app/organizations/{orgId}/dashboards/{dashboardId}/share	personal
 route	PUT /api/app/organizations/{orgId}/dashboards/home-choice	personal-safe	guard:getMembership	getMembership is called on this path.
 route	PUT /api/app/organizations/{orgId}/devices/computers/{machineId}/wifi-iphones/{serial}	personal-safe	guard:getMembership	getMembership is called on this path.
 route	PUT /api/app/organizations/{orgId}/devices/help	personal-safe	guard:getMembership	getMembership is called on this path.
+route	PUT /api/app/organizations/{orgId}/external-agents/{agentId}/consultations	personal-safe	test:personal-external-settings	Only the owner can change a personal agent’s consultation lists. Neither a workspace admin nor another member can replace them with a current revision.
 route	PUT /api/app/organizations/{orgId}/external-agents/{agentId}/webhook	personal-safe	test:personal-external-settings	Personal external agents (ADR 0283 §10): only the owner (workspace ones: who manages agents) makes, sees or changes one's token, webhook and connections; admins and other members get none of it.
 route	PUT /api/app/organizations/{orgId}/first-delivery	personal-safe	guard:ownsAgentSql	ownsAgentSql is called on this path.
 route	PUT /api/app/organizations/{orgId}/issues/{issueId}/audience	personal-safe	guard:getMembership	getMembership is called on this path.

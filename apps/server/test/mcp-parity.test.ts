@@ -574,6 +574,7 @@ const APP_ONLY: Record<string, string> = {
   "POST /external-agents": APPS_AND_TOKENS,
   "POST /external-agents/t3": APPS_AND_TOKENS,
   "POST /external-agents/:agentId/t3": APPS_AND_TOKENS,
+  "PUT /external-agents/:agentId/consultations": APPS_AND_TOKENS,
   "DELETE /external-agents/:agentId/connections/:grantId": APPS_AND_TOKENS,
   "POST /external-agents/:agentId/token": APPS_AND_TOKENS,
   "DELETE /external-agents/:agentId/token": APPS_AND_TOKENS,
