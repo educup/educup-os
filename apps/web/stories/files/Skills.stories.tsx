@@ -264,6 +264,32 @@ export const ConfigurationServer: StoryObj = sources([TEAM, "Agents", /^Ada/, /^
   page().findByText("Connection"),
 );
 export const ConfigurationHistory: StoryObj = sources([TEAM, "History"], {}, () => page().findByText("Revision 11"));
+/** A refresh can fail while the last successful history and the way to retry stay in view. */
+export const ConfigurationRefreshFailed: StoryObj = {
+  ...screen(skills, {
+    prepare: (api) => {
+      let loaded = false;
+      api.configuration = configurationLibrary(ADA_ID, {
+        fails: (key) => {
+          if (key !== "GET history") return false;
+          if (loaded) return true;
+          loaded = true;
+          return false;
+        },
+      }).configuration;
+    },
+    play: async () => {
+      await press("Configuration sources");
+      await dialogOpen();
+      await press(TEAM);
+      await press("History");
+      await page().findByText("Revision 11");
+      await press("Refresh");
+      await page().findByRole("button", { name: "Try again" });
+    },
+  }),
+  tags: ["narrow"],
+};
 export const ConfigurationSettings: StoryObj = sources([TEAM, "Settings"], {}, () =>
   page().findByText("Sharing limit"),
 );

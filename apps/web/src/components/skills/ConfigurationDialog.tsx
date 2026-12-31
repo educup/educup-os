@@ -202,16 +202,9 @@ function Control({ row, submit }: { row: SourceControl; submit?: () => void }) {
     }
     case "diff":
       return (
-        <div className="cfg-block">
+        <div className="skill-diff">
           <span className="cfg-label">{row.label}</span>
-          <Diff
-            code
-            className="cfg-diff"
-            lines={row.lines}
-            addedLabel={row.added}
-            removedLabel={row.removed}
-            aria-label={row.label}
-          />
+          <Diff code lines={row.lines} addedLabel={row.added} removedLabel={row.removed} aria-label={row.label} />
         </div>
       );
     case "check":
@@ -452,23 +445,23 @@ export default function ConfigurationDialog({ agentId, onClose }: { agentId?: st
         ) : (
           <DialogBody>{page}</DialogBody>
         )}
-        {(m.problem || m.notice) && (
-          <div className="cfg-messages">
-            {m.problem && (
-              <Notice
-                tone="danger"
-                icon="alert"
-                action={m.problem.action && <Action action={m.problem.action} small />}
-              >
-                {m.problem.text}
-              </Notice>
+        {(m.footer || m.problem || m.notice) && (
+          <DialogFooter note={m.footer?.note} className="cfg-foot">
+            {(m.problem || m.notice) && (
+              <div className="cfg-messages">
+                {m.problem && (
+                  <Notice
+                    tone="danger"
+                    icon="alert"
+                    action={m.problem.action && <Action action={m.problem.action} small />}
+                  >
+                    {m.problem.text}
+                  </Notice>
+                )}
+                {m.notice && <Notice icon="info">{m.notice}</Notice>}
+              </div>
             )}
-            {m.notice && <Notice icon="info">{m.notice}</Notice>}
-          </div>
-        )}
-        {m.footer && (
-          <DialogFooter note={m.footer.note} className="cfg-foot">
-            {m.footer.actions.map((action) => (
+            {m.footer?.actions.map((action) => (
               <Action key={action.label} action={action} />
             ))}
           </DialogFooter>
