@@ -19,6 +19,7 @@ import {
   DialogSections,
   Diff,
   Disclosure,
+  diffLines,
   EmptyState,
   Field,
   Icon,
@@ -204,7 +205,13 @@ function Control({ row, submit }: { row: SourceControl; submit?: () => void }) {
       return (
         <div className="skill-diff">
           <span className="cfg-label">{row.label}</span>
-          <Diff code lines={row.lines} addedLabel={row.added} removedLabel={row.removed} aria-label={row.label} />
+          <Diff
+            code
+            lines={diffLines(row.before, row.after)}
+            addedLabel={row.added}
+            removedLabel={row.removed}
+            aria-label={row.label}
+          />
         </div>
       );
     case "check":

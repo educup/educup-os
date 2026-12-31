@@ -1,4 +1,3 @@
-import { type DiffLine, diffLines } from "@agenteschat/ui/diff";
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useApi } from "../api/context";
 import { useChannels } from "../api/queries";
@@ -196,7 +195,7 @@ export type SourceControl =
   | { type: "note"; label: string; tone?: "warn" | "danger"; action?: SourceAction }
   | { type: "empty"; label: string; hint?: string; action?: SourceAction }
   | { type: "code"; label: string; value: string; folded?: boolean }
-  | { type: "diff"; label: string; lines: DiffLine[]; added: string; removed: string }
+  | { type: "diff"; label: string; before: string[]; after: string[]; added: string; removed: string }
   | { type: "check"; label: string; hint?: string; value: boolean; change: (on: boolean) => void }
   | {
       type: "field";
@@ -826,7 +825,7 @@ export function useConfigurationEditor(options: Options) {
       const from = a === undefined ? [] : a.split("\n");
       const to = b === undefined ? [] : b.split("\n");
       if (from.length * to.length <= DIFF_PAIRS)
-        rows.push({ type: "diff", label, lines: diffLines(from, to), added: t("added"), removed: t("removed") });
+        rows.push({ type: "diff", label, before: from, after: to, added: t("added"), removed: t("removed") });
       else rows.push(code(line(label, t("current")), a ?? ""), code(line(label, t("updates")), b ?? ""));
     };
     for (const path of new Set([...was.keys(), ...will.keys()])) add(path, was.get(path), will.get(path));

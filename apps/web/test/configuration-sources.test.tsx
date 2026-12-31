@@ -52,8 +52,9 @@ test("owners compare the proposed and active versions before approving the exact
   const calls = await start("en");
   await press(/^Review changes/);
   await press(/^careers/);
-  expect(await dialog().findByText("Start with a question.")).toBeTruthy();
-  expect(await dialog().findByText("Start with an example.")).toBeTruthy();
+  const change = await dialog().findByRole("group", { name: "SKILL.md" });
+  expect(change.textContent).toMatch(/Removed\s*Start with a question\./);
+  expect(change.textContent).toMatch(/Added\s*Start with an example\./);
   await press("Back");
   await press("Approve plan");
   expect(calls.every((c) => c.method === "GET")).toBe(true);

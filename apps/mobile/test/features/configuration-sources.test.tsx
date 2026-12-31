@@ -48,6 +48,10 @@ test("a plan is approved by its exact digest only after the system's question", 
   const { calls } = await open();
   await press(/^Product team skills/);
   await press(/^Review changes/);
+  await press(/^code-review/);
+  expect(words()).toContain("− Look for bugs.");
+  expect(words()).toContain("+ Look for bugs and missing tests.");
+  await swipeBack();
   await press("Approve plan");
   expect(calls.every((c) => c.method === "GET")).toBe(true);
   await press("Approve plan");

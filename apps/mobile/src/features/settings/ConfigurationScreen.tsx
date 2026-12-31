@@ -9,6 +9,7 @@ import {
 } from "@agenteschat/client/lib/configuration-editor";
 import { sourceText } from "@agenteschat/client/lib/configuration-words";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { diffLines } from "@agenteschat/ui/diff";
 import { cloneElement, Fragment, type ReactElement, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -326,7 +327,7 @@ function Alone({ row }: { row: SourceControl }) {
       return (
         <>
           <GroupedHeader>{row.label}</GroupedHeader>
-          <DiffView lines={row.lines} />
+          <DiffView lines={diffLines(row.before, row.after)} />
         </>
       );
     default:
