@@ -3,6 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
+import { ApiError } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import {
   createFakeApi,
@@ -470,4 +471,75 @@ test("T3 Code starts with a personal agent and opens connection settings", async
   expect(copied.pop()).toMatch(/^agx_/);
   expect(dialog().queryByRole("button", { name: "Copiar token" })).toBeNull();
   expect(document.body.textContent).not.toContain("agx_");
+});
+
+test("the two private consultation lists stay independent and are saved together", async () => {
+  const api = createFakeApi(seedState());
+  const made = await api.externalAgents.create(ORG_ID, { name: "Helper", handle: "helper", scope: "personal" });
+  const agentId = made.externalAgent.agent.id;
+  await renderApp(`/org/${ORG_ID}/settings/external`, { api });
+  await settle(6);
+  const more = section().getByRole("button", { name: "Ações de Helper" });
+  await act(async () => fireEvent.keyDown(more, { key: "Enter" }));
+  await settle(2);
+  await click(screen().getByRole("menuitem", { name: "Consultas entre agentes" }));
+  expect(dialog().getByText("Quem @helper pode consultar?")).toBeTruthy();
+  const box = (name: RegExp) => dialog().getByRole("checkbox", { name });
+  expect(dialog().getByText(/substituem as regras anteriores/)).toBeTruthy();
+  expect(dialog().getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(false);
+  await click(box(/Dev/));
+  await click(dialog().getByRole("radio", { name: /Receber/ }));
+  expect(dialog().getByText("Quem pode consultar @helper?")).toBeTruthy();
+  expect(box(/Dev/).getAttribute("aria-checked")).toBe("false");
+  await click(box(/Operations/));
+  await click(dialog().getByRole("radio", { name: /Perguntar/ }));
+  expect(box(/Dev/).getAttribute("aria-checked")).toBe("true");
+  expect(box(/Operations/).getAttribute("aria-checked")).toBe("false");
+  await click(dialog().getByRole("button", { name: "Salvar" }));
+  expect(await api.externalAgents.consultations(ORG_ID, agentId)).toMatchObject({
+    canAsk: ["agent-dev"],
+    canBeAskedBy: ["agent-ops"],
+  });
+  expect(screen().queryByRole("dialog")).toBeNull();
+});
+
+test("private consultation lists filter a second page and reload after another manager saves", async () => {
+  const api = createFakeApi(seedState());
+  await api.externalAgents.create(ORG_ID, { name: "Helper", handle: "helper", scope: "personal" });
+  let changed = false;
+  const peers = Array.from({ length: 15 }, (_, i) => ({ id: `a-${i}`, handle: `handle-${i}`, name: `Peer ${i}` }));
+  api.externalAgents.consultations = async () => ({
+    revision: changed ? "new" : null,
+    unavailable: false,
+    peers,
+    canAsk: changed ? ["a-1"] : [],
+    canBeAskedBy: [],
+  });
+  api.externalAgents.setConsultations = async () => {
+    changed = true;
+    throw new ApiError(409, "conflict", "Changed");
+  };
+  await renderApp(`/org/${ORG_ID}/settings/external`, { api });
+  await settle(6);
+  await act(async () =>
+    fireEvent.keyDown(section().getByRole("button", { name: "Ações de Helper" }), { key: "Enter" }),
+  );
+  await settle(2);
+  await click(screen().getByRole("menuitem", { name: "Consultas entre agentes" }));
+  expect(dialog().getAllByRole("checkbox")).toHaveLength(12);
+  await click(dialog().getByRole("button", { name: "Mostrar mais agentes" }));
+  expect(dialog().getAllByRole("checkbox")).toHaveLength(15);
+  await act(async () => fireEvent.change(dialog().getByRole("searchbox"), { target: { value: "@HANDLE-14" } }));
+  expect(dialog().getAllByRole("checkbox")).toHaveLength(1);
+  await click(dialog().getByRole("checkbox", { name: /Peer 14/ }));
+  await click(dialog().getByRole("button", { name: "Salvar" }));
+  expect(dialog().getByText(/Estas permissões mudaram/)).toBeTruthy();
+  await click(dialog().getByRole("button", { name: "Recarregar permissões" }));
+  await act(async () => fireEvent.change(dialog().getByRole("searchbox"), { target: { value: "" } }));
+  expect(
+    dialog()
+      .getByRole("checkbox", { name: /Peer 1 @handle-1$/ })
+      .getAttribute("aria-checked"),
+  ).toBe("true");
+  expect(dialog().getByRole("button", { name: "Salvar" }).hasAttribute("disabled")).toBe(true);
 });

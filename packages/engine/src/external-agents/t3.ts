@@ -9,6 +9,7 @@ import { ForbiddenError, ValidationError } from "../errors";
 import { callbackFetch } from "../net-guard";
 import { can, getMembership } from "../organizations";
 import { standingRefusal } from "../standing";
+import { inboundConsent } from "./consultation-source";
 import {
   clearExternalToken,
   type ExternalDeps,
@@ -104,6 +105,53 @@ export async function activeT3Wake(db: Database, p: ExternalAgentPrincipal) {
 const { t3Bindings: b, externalAgents, agents, channelMembers: members, messages } = schema;
 export type Binding = typeof b.$inferSelect;
 type Wake = typeof schema.externalAgentWakes.$inferSelect;
+
+/** A private question goes to the worker only. Never use it as a human invocation for reverse MCP tools. */
+export async function currentT3Work(db: Database, r: Binding, wake: Wake) {
+  if (wake.reason !== "consultation" && wake.reason !== "note") return currentT3Source(db, r, wake);
+  const { orgId, agentId, owner } = r;
+  if (wake.cancelledAt || (await standingRefusal(db, orgId, agentId, { fresh: true }))) return null;
+  const { agentConsultations: c, externalAgentWakes: w } = schema;
+  const [row] = await db
+    .select({ agent: agents, question: c })
+    .from(c)
+    .innerJoin(agents, and(eq(agents.id, c.targetAgentId), eq(agents.orgId, c.orgId)))
+    .innerJoin(b, and(bindingWhere(r), eq(b.activeWake, wake.id)))
+    .innerJoin(
+      w,
+      and(
+        eq(w.id, wake.id),
+        eq(w.agentId, c.targetAgentId),
+        eq(w.orgId, c.orgId),
+        eq(w.messageId, c.messageId),
+        isNull(w.cancelledAt),
+      ),
+    )
+    .where(
+      and(
+        eq(c.orgId, orgId),
+        eq(c.targetAgentId, agentId),
+        eq(c.channelId, wake.channelId),
+        eq(c.messageId, wake.messageId),
+        eq(c.status, "open"),
+        gt(c.expiresAt, new Date()),
+      ),
+    );
+  if (!row?.question.forUserId || !r.allowedUsers.includes(row.question.forUserId)) return null;
+  const manager = await getMembership(db, owner, orgId, { fresh: true });
+  if (
+    !manager ||
+    !managesExternalAgent(row.agent, owner, manager) ||
+    !(await getMembership(db, row.question.forUserId, orgId, { fresh: true }))
+  )
+    return null;
+  if ((await inboundConsent(db, row.question)) !== "current") return null;
+  const event = await wakeById(db, wake.id);
+  if (event?.view.consultation?.id !== row.question.id || event.view.author.id !== row.question.askerAgentId)
+    return null;
+  return { agent: row.agent, view: event.view, question: row.question };
+}
+
 export async function currentT3Source(db: Database, r: Binding, wake: Wake, followUp = false) {
   const { orgId, agentId, owner } = r;
   const view = (await wakeById(db, wake.id))?.view;
@@ -117,6 +165,7 @@ export async function currentT3Source(db: Database, r: Binding, wake: Wake, foll
       agent: agents,
       workspace: schema.organizations.name,
       token: sql<boolean>`${schema.externalAgents.tokenHash} is not null`,
+      canAsk: sql<boolean>`coalesce(jsonb_array_length(${schema.externalAgents.consultationPolicy}->'canAsk'), 0)>0`,
       body: messages.body,
       mentions: messages.mentionedAgentIds,
     })

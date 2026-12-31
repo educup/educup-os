@@ -59,6 +59,7 @@ import { useOrg } from "@/components/org-context";
 import { useTimeWords } from "@/hooks/useAgo";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useToast } from "@/lib/toast";
+import { AgentConsultationsDialog } from "./AgentConsultationsDialog";
 import { manifestUrl } from "./agent-hub/policy";
 import { QuotaDialog } from "./QuotaDialog";
 import { T3SettingsDialog } from "./T3SettingsDialog";
@@ -127,6 +128,7 @@ export function ExternalAgentsSection({
   const [shown, setShown] = useState<Shown[]>([]);
   const [tested, setTested] = useState<Tested | null>(null);
   const [quotaOf, setQuotaOf] = useState<ExternalAgent | null>(null);
+  const [consulting, setConsulting] = useState<ExternalAgent | null>(null);
   const agents = (list.data?.externalAgents ?? []).filter((x) => !agentId || x.agent.id === agentId);
   const show = (out: ExternalAgentWithToken) => {
     const name = out.externalAgent.agent.name;
@@ -234,10 +236,18 @@ export function ExternalAgentsSection({
                     onConfirm={setConfirm}
                     onTest={() => sendTest(x)}
                     onQuota={() => setQuotaOf(x)}
+                    onConsultations={() => setConsulting(x)}
                   />
                   <div className="ac-mediarow__body">
                     <span className="small muted">{facts(x)}</span>
                     <T3Destination x={x} open={() => setT3(x)} />
+                    {agentId && (
+                      <div className="app-row__destination">
+                        <Button size="sm" icon="agent" onClick={() => setConsulting(x)}>
+                          {t("externalAgents.consultations.action")}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -326,6 +336,13 @@ export function ExternalAgentsSection({
       />
       {shown[0] && <ShownOnce key={shown[0].value} shown={shown[0]} onClose={() => setShown(shown.slice(1))} />}
       {tested && <TestedDialog tested={tested} onClose={() => setTested(null)} />}
+      {consulting && (
+        <AgentConsultationsDialog
+          key={consulting.agent.id}
+          agent={consulting.agent}
+          onClose={() => setConsulting(null)}
+        />
+      )}
       {quotaOf && (
         <QuotaDialog
           kind="externalAgent"
@@ -340,12 +357,14 @@ export function ExternalAgentsSection({
 
 function RowMenu({
   x,
+  onConsultations,
   onWebhook,
   onConfirm,
   onTest,
   onQuota,
 }: {
   x: ExternalAgent;
+  onConsultations: () => void;
   onWebhook: () => void;
   onConfirm: (c: Confirm) => void;
   onTest: () => void;
@@ -356,6 +375,9 @@ function RowMenu({
   return (
     <span className="ac-mediarow__end">
       <MoreMenu label={t("externalAgents.actions", { name: x.agent.name })}>
+        <MenuItem icon="agent" onSelect={onConsultations}>
+          {t("externalAgents.consultations.action")}
+        </MenuItem>
         <MenuItem icon="link" onSelect={onWebhook}>
           {t("externalAgents.webhook")}
         </MenuItem>

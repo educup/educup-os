@@ -4096,6 +4096,13 @@
       "when": 1798608136525,
       "tag": "0589_agent_task_delegation",
       "breakpoints": true
+    },
+    {
+      "idx": 590,
+      "version": "7",
+      "when": 1798685814132,
+      "tag": "0590_external_consultation_policy",
+      "breakpoints": true
     }
   ]
 }

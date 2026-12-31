@@ -15,6 +15,7 @@ export interface ExternalAgentPrincipal {
   kind: "external_agent";
   /** Discovery hint only. Every call checks enrollment again. */
   configurationEnabled?: boolean;
+  consultationsEnabled?: boolean;
   hubEnabled?: boolean;
   t3?: boolean;
   orgId: string;
@@ -66,6 +67,7 @@ async function principalOf(
     .select({
       name: organizations.name,
       configurationEnabled: sql<boolean>`exists(select 1 from configuration_bindings b inner join configuration_sources s on b.source_id=s.id where b.agent_id=${agent.id}::uuid and b.org_id=${agent.orgId}::uuid and s.enabled and s.disconnected_at is null)`,
+      consultationsEnabled: sql<boolean>`jsonb_array_length(${externalAgents.consultationPolicy}->'canAsk')>0`,
       hubEnabled: schema.agentHubInstallations.enabled,
       template: externalAgents.template,
       binding: schema.t3Bindings.agentId,
@@ -97,6 +99,7 @@ async function principalOf(
       ? { configurationEnabled: true }
       : {}),
     ...(org?.hubEnabled ? { hubEnabled: true } : {}),
+    ...(org?.consultationsEnabled ? { consultationsEnabled: true } : {}),
     agentId: agent.id,
     name: agent.name,
     handle: agent.handle,

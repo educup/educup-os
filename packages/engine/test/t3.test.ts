@@ -5,10 +5,12 @@ import {
   configureT3,
   createExternalAgent,
   deliverT3,
+  drainOutbox,
   finishT3,
   openDm,
   postPersonMessage,
   recordWakes,
+  setExternalConsultationPolicy,
   T3_JOB,
   t3Origin,
 } from "../src";
@@ -43,9 +45,9 @@ const answer = {
   creationSource: "provider",
   textTruncated: false,
 };
-async function fixture(scope: "personal" | "workspace", token = false) {
+async function fixture(scope: "personal" | "workspace", token = false, options: Parameters<typeof setup>[0] = {}) {
   const target = scope === "personal" ? { ...thread, title: "Orchestrator", pinned: true } : thread;
-  f = await setup();
+  f = await setup(options);
   const { db, pubsub } = f,
     orgId = f.org.id,
     owner = f.owner.id;
@@ -746,3 +748,74 @@ test("personal T3 delegates can revisit a dispatched request and report once aft
   await expect(contextRead(x.d, p, "get_invocation_context", ref)).rejects.toThrow();
   await expect(replyFromT3(x.d, p, args)).rejects.toThrow();
 });
+
+for (const outcome of ["deliver", "revoke", "new_reader", "edit"] as const) {
+  test(`private T3 consultation from a workspace agent · ${outcome}`, async () => {
+    const x = await fixture("personal", true, {
+      askAgent: true,
+      reply: (req) => {
+        if (JSON.stringify(req.messages.at(-1)?.content).includes("ask sample"))
+          return {
+            chunks: [],
+            toolUses: [{ name: "ask_agent", input: { agent: "@sample", question: "Is staging ready?" } }],
+          };
+        return { chunks: ["Done."] };
+      },
+    });
+    const { db, owner, org, agent, general } = f;
+    await setPersonalAgentReach({ db }, owner.id, org.id, x.agentId, {
+      channels: { mode: "all" },
+      dms: { mode: "mention_only" },
+    });
+    const saved = await setExternalConsultationPolicy(db, owner.id, org.id, x.agentId, {
+      revision: null,
+      canAsk: [],
+      canBeAskedBy: [agent.id],
+    });
+    await db.update(schema.channels).set({ visibility: "private" }).where(eq(schema.channels.id, general.id));
+    await db
+      .delete(schema.channelMembers)
+      .where(and(eq(schema.channelMembers.channelId, general.id), eq(schema.channelMembers.userId, x.other.id)));
+    if (outcome === "deliver")
+      await db.insert(schema.channelMembers).values({ channelId: general.id, orgId: org.id, userId: x.other.id });
+    const request = await postPersonMessage(x.d, owner.id, org.id, general.id, {
+      body: "@dev ask sample, keep original details here",
+    });
+    const drain = () => drainOutbox(db, { ...f.handlers, [T3_JOB]: async () => {} });
+    await drain();
+    const rows = () => db.select().from(schema.agentConsultations);
+    const [question] = await rows();
+    expect(question).toMatchObject({ targetAgentId: x.agentId, forUserId: owner.id, status: "open" });
+    await x.tick();
+    const calls = x.calls.filter((c) => c.name === "t3_thread_send");
+    expect(calls).toHaveLength(1);
+    const sent = String(calls[0]?.args.message);
+    expect(sent).toContain("Is staging ready?");
+    expect(sent).not.toContain("original details");
+    expect(sent).not.toContain("get_invocation_context");
+    const p = await authenticateExternalAgent(db, `Bearer ${x.token}`);
+    if (!p) throw new Error("Missing agent");
+    await recordT3Identity(db, p);
+    expect(await activeT3Wake(db, p)).toBeNull();
+    if (outcome === "revoke")
+      await setExternalConsultationPolicy(db, owner.id, org.id, x.agentId, {
+        revision: saved.revision,
+        canAsk: [],
+        canBeAskedBy: [],
+      });
+    if (outcome === "new_reader")
+      await db.insert(schema.channelMembers).values({ channelId: general.id, orgId: org.id, userId: x.other.id });
+    if (outcome === "edit")
+      await db.update(schema.messages).set({ editedAt: new Date() }).where(eq(schema.messages.id, request.id));
+    await x.tick();
+    await drain();
+    const posted = (await x.replies()).filter((m) => m.meta.external);
+    if (outcome === "deliver") {
+      expect(posted).toHaveLength(1);
+      expect((await rows())[0]).toMatchObject({ status: "answered", answer: answer.text });
+    } else {
+      expect(posted).toHaveLength(0);
+      expect((await rows())[0]?.answer).toBeNull();
+    }
+  });
+}

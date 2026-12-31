@@ -70,10 +70,13 @@ import {
   wakeExternalInThread,
   wakeJsonSchema,
 } from "../src";
+import { runAuthorityById } from "../src/authority";
 import { CONFIDENTIAL_KEEP_DAYS } from "../src/confidential";
 import { pruneConfidential } from "../src/confidential-prune";
 import type { ConsultationOrigin } from "../src/consultation-origins";
 import { lockAudience } from "../src/consultation-origins";
+import { externalConsultationPolicy, setExternalConsultationPolicy } from "../src/external-agents/consultation-policy";
+import { askWorkspaceAgent, getAgentReply, listAgentContacts } from "../src/external-agents/consultations";
 import { externalAccessMode, rememberExternalContext } from "../src/external-agents/reach";
 import { enqueueRunJob } from "../src/mission-runs";
 import type { OutboxJob } from "../src/outbox";
@@ -3423,3 +3426,341 @@ describe("a personal external agent's answer once the asker's readers changed (A
     expect(JSON.stringify(seen)).not.toContain("Dot says: it is 42");
   });
 });
+
+describe("verified agent consultations", () => {
+  test("the external caller can ask once, for the original person only, and fetch just that answer", async () => {
+    f = await setup({ askAgent: true, reply: devAsks });
+    const { agentId, principal } = await personalExternal(f.owner.id);
+    const { db, org, agent, owner } = f;
+    const policy = await externalConsultationPolicy(db, owner.id, org.id, agentId);
+    expect(policy.canAsk).toEqual([]);
+    expect(policy.canBeAskedBy).toEqual([]);
+    expect(policy.peers.map((p) => p.id)).toContain(agent.id);
+    const saved = await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+      revision: null,
+      canAsk: [agent.id],
+      canBeAskedBy: [],
+    });
+    const original = await post(owner.id, "@dot please check with the team");
+    await drainOutbox(db, f.handlers);
+    const [event] = (await readInbox(db, org.id, agentId, {})).items;
+    if (!event) throw new Error("Expected a wake");
+    const ref = { wake_id: event.wake_id, request_message_id: original.id };
+    expect((await listAgentContacts(db, principal, ref)).contacts).toEqual([
+      { handle: agent.handle, name: agent.name },
+    ]);
+    const ask = { ...ref, agent: "@dev", question: "Is the schedule ready?", idempotency_key: "schedule-1" };
+    await expect(askWorkspaceAgent(traffic(), { ...principal, scopes: ["read"] }, ask)).rejects.toThrow();
+    await expect(askWorkspaceAgent(traffic(), principal, { ...ask, wake_id: original.id })).rejects.toThrow();
+    const pair = await Promise.all([
+      askWorkspaceAgent(traffic(), principal, ask),
+      askWorkspaceAgent(traffic(), principal, ask),
+    ]);
+    const sent = pair.find((result) => !result.duplicate);
+    if (!sent) throw new Error("Neither request created the consultation");
+    expect(pair.find((result) => result.duplicate)).toEqual({ ...sent, duplicate: true });
+    await expect(askWorkspaceAgent(traffic(), principal, { ...ask, question: "Another question" })).rejects.toThrow();
+    const [row] = await consultations();
+    if (!row?.targetRunId) throw new Error("Missing run");
+    expect(await runAuthorityById(db, org.id, row.targetRunId)).toMatchObject({ kind: "person", personId: owner.id });
+    expect(row.forUserId).toBe(owner.id);
+    const status = { ...ref, consultation_id: sent.consultation_id };
+    expect(await getAgentReply(db, principal, status)).toEqual({ status: "open" });
+    await drainOutbox(db, f.handlers);
+    expect(await getAgentReply(db, principal, status)).toEqual({ status: "answered", untrusted_answer: "ok" });
+    expect(await consultations()).toHaveLength(1);
+    await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+      revision: saved.revision,
+      canAsk: [],
+      canBeAskedBy: [],
+    });
+    await expect(getAgentReply(db, principal, status)).rejects.toThrow();
+  });
+
+  test("a trusted workspace agent can ask from an allowed channel without giving away channel history", async () => {
+    f = await setup({ askAgent: true, reply: devAsks });
+    const { agentId, principal } = await personalExternal(f.owner.id);
+    const { db, org, owner, agent, general } = f;
+    await setPersonalAgentReach({ db }, owner.id, org.id, agentId, {
+      channels: { mode: "all" },
+      dms: { mode: "mention_only" },
+    });
+    const saved = await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+      revision: null,
+      canAsk: [],
+      canBeAskedBy: [agent.id],
+    });
+    await post(owner.id, "@dev ask dot");
+    await drainOutbox(db, f.handlers);
+    const [row] = await consultations();
+    expect(row).toMatchObject({ status: "open", targetAgentId: agentId, forUserId: owner.id });
+    const inbox = async () => (await readInbox(db, org.id, agentId, {})).items;
+    expect((await inbox())[0]?.consultation?.id).toBe(row?.id);
+    await expect(readExternalConversation(db, principal, { channelId: general.id })).rejects.toThrow();
+    await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+      revision: saved.revision,
+      canAsk: [agent.id],
+      canBeAskedBy: [],
+    });
+    expect(await inbox()).toEqual([]);
+    await expect(
+      postAsExternalAgent(traffic(), principal, { replyTo: row?.messageId, text: "late answer" }),
+    ).rejects.toThrow();
+  });
+});
+
+describe("verified agent consultations · live checks", () => {
+  for (const change of ["policy", "audience", "source", "connection"] as const) {
+    test(`a queued native run loses authority when the ${change} changes`, async () => {
+      let nativeCalls = 0;
+      f = await setup({
+        askAgent: true,
+        reply: (req) => {
+          if (inAgentDm(req)) nativeCalls++;
+          return devAsks(req);
+        },
+      });
+      const { db, org, owner, agent } = f;
+      const { agentId, principal } = await personalExternal(owner.id);
+      const policy = await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+        revision: null,
+        canAsk: [agent.id],
+        canBeAskedBy: [],
+      });
+      const message = await post(owner.id, "@dot consult dev");
+      await drainOutbox(db, f.handlers);
+      const [event] = (await readInbox(db, org.id, agentId, {})).items;
+      if (!event) throw new Error("no request");
+      const ref = { request_message_id: message.id, wake_id: event.wake_id };
+      const result = await askWorkspaceAgent(traffic(), principal, {
+        ...ref,
+        agent: "dev",
+        question: "When is the demo?",
+        idempotency_key: "once",
+      });
+      const [row] = await consultations();
+      if (!row?.targetRunId) throw new Error("missing native run");
+      const authority = () => runAuthorityById(db, org.id, row.targetRunId as string);
+      expect((await authority()).personId).toBe(owner.id);
+      if (change === "policy")
+        await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+          revision: policy.revision,
+          canAsk: [],
+          canBeAskedBy: [],
+        });
+      if (change === "audience") await member("newcomer");
+      if (change === "source")
+        await reviseMessage(f, owner.id, org.id, message.id, {
+          version: message.createdAt,
+          body: "@dot never mind",
+          attachments: [],
+          notify: true,
+        });
+      if (change === "connection") await rotateExternalToken(deps(), owner.id, org.id, agentId);
+      expect((await authority()).personId).toBeNull();
+      await expect(getAgentReply(db, principal, { ...ref, consultation_id: result.consultation_id })).rejects.toThrow();
+      await drainOutbox(db, f.handlers);
+      expect(nativeCalls).toBe(0);
+    });
+  }
+
+  for (const kind of ["ask_agent", "tell_agent"] as const) {
+    test(`a non-T3 personal agent receives just the full private ${kind} copy and can answer it`, async () => {
+      const text = `${"Review this synthetic schedule. ".repeat(18)}Last day is Friday.`;
+      f = await setup({
+        askAgent: true,
+        reply: (req) => {
+          if (lastText(req).includes("contact dot"))
+            return {
+              chunks: [],
+              toolUses: [
+                {
+                  name: kind,
+                  input: { agent: "@dot", ...(kind === "ask_agent" ? { question: text } : { message: text }) },
+                },
+              ],
+            };
+          return { chunks: ["Done."] };
+        },
+      });
+      const { db, org, owner, agent, general } = f;
+      const { agentId, principal } = await personalExternal(owner.id);
+      await setPersonalAgentReach({ db }, owner.id, org.id, agentId, {
+        channels: { mode: "all" },
+        dms: { mode: "mention_only" },
+      });
+      await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+        revision: null,
+        canAsk: [],
+        canBeAskedBy: [agent.id],
+      });
+      await post(owner.id, "Keep this original conversation private.");
+      await post(owner.id, "@dev contact dot");
+      await drainOutbox(db, f.handlers);
+      const [row] = await consultations();
+      if (!row) throw new Error("no private question");
+      const [event] = (await readInbox(db, org.id, agentId, {})).items;
+      expect(event?.consultation?.id).toBe(row.id);
+      const copy = await readExternalThread(db, principal, { messageId: row.messageId });
+      expect(JSON.stringify(copy)).toContain("Last day is Friday.");
+      expect(JSON.stringify(copy)).not.toContain("Keep this original");
+      await expect(readExternalConversation(db, principal, { channelId: general.id })).rejects.toThrow();
+      await postAsExternalAgent(traffic(), principal, { replyTo: row.messageId, text: "Ready on Friday." });
+      await drainOutbox(db, f.handlers);
+      expect((await consultations())[0]).toMatchObject({ status: "answered", answer: "Ready on Friday." });
+    });
+  }
+});
+
+test("verified agent consultations · the workspace assistant needs its own audience but no channel seat in either direction", async () => {
+  f = await setup({ askAgent: true, reply: devAsks });
+  const { db, org, general } = f;
+  const owner = await member("reviewer");
+  const { ensureRightHand } = await import("../src/right-hand");
+  await ensureRightHand(db, org.id);
+  const [assistant] = await db
+    .update(schema.agents)
+    .set({ audienceMode: "people", audienceUserIds: [owner.id], consultable: false })
+    .where(and(eq(schema.agents.orgId, org.id), eq(schema.agents.builtin, "right_hand")))
+    .returning();
+  if (!assistant) throw new Error("No workspace assistant");
+  expect(
+    await db
+      .select()
+      .from(schema.channelMembers)
+      .where(and(eq(schema.channelMembers.channelId, general.id), eq(schema.channelMembers.agentId, assistant.id))),
+  ).toHaveLength(0);
+  const { agentId, principal } = await personalExternal(owner.id);
+  await setPersonalAgentReach({ db }, owner.id, org.id, agentId, {
+    channels: { mode: "all" },
+    dms: { mode: "mention_only" },
+  });
+  await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+    revision: null,
+    canAsk: [assistant.id],
+    canBeAskedBy: [assistant.id],
+  });
+  const request = await post(owner.id, "@dot consult the workspace assistant");
+  await drainOutbox(db, f.handlers);
+  const [event] = (await readInbox(db, org.id, agentId, {})).items;
+  const ref = { request_message_id: request.id, wake_id: event?.wake_id };
+  const sent = await askWorkspaceAgent(traffic(), principal, {
+    ...ref,
+    agent: assistant.handle,
+    question: "Can you review this?",
+    idempotency_key: "ask-workspace",
+  });
+  await drainOutbox(db, f.handlers);
+  expect(await getAgentReply(db, principal, { ...ref, consultation_id: sent.consultation_id })).toMatchObject({
+    status: "answered",
+    untrusted_answer: "ok",
+  });
+  await post(owner.id, `@${assistant.handle} ask dot`);
+  await drainOutbox(db, f.handlers);
+  const followup = (await consultations()).find((row) => row.targetAgentId === agentId);
+  expect(followup).toMatchObject({ askerAgentId: assistant.id, forUserId: owner.id, status: "open" });
+  await db.update(schema.agents).set({ audienceUserIds: [] }).where(eq(schema.agents.id, assistant.id));
+  expect((await readInbox(db, org.id, agentId, {})).items.some((item) => item.consultation?.id === followup?.id)).toBe(
+    false,
+  );
+  await expect(getAgentReply(db, principal, { ...ref, consultation_id: sent.consultation_id })).rejects.toThrow();
+});
+
+test("verified agent consultations · a channel seat cannot replace the missing direction or backdate a new grant", async () => {
+  f = await setup({ askAgent: true, reply: devAsks });
+  const { db, org, owner, agent } = f;
+  const { agentId, principal } = await workspaceExternal();
+  const old = await post(owner.id, "@grok can you check?");
+  await drainOutbox(db, f.handlers);
+  const [wake] = (await readInbox(db, org.id, agentId, {})).items;
+  const empty = await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+    revision: null,
+    canAsk: [],
+    canBeAskedBy: [],
+  });
+  expect(empty.revision).not.toBeNull();
+  const blocked = { revision: empty.revision, canAsk: [], canBeAskedBy: [] };
+  expect((await setExternalConsultationPolicy(db, owner.id, org.id, agentId, blocked)).revision).toBe(empty.revision);
+  await post(owner.id, "@dev ask grok while both lists are empty");
+  await drainOutbox(db, f.handlers);
+  expect(await consultations()).toHaveLength(0);
+  const policy = await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+    revision: empty.revision,
+    canAsk: [agent.id],
+    canBeAskedBy: [],
+  });
+  const ref = { request_message_id: old.id, wake_id: wake?.wake_id };
+  expect(await listAgentContacts(db, principal, ref)).toEqual({ contacts: [] });
+  await expect(
+    askWorkspaceAgent(traffic(), principal, { ...ref, agent: "dev", idempotency_key: "old", question: "Any news?" }),
+  ).rejects.toThrow();
+  await post(owner.id, "@dev ask grok");
+  await drainOutbox(db, f.handlers);
+  expect(await consultations()).toHaveLength(0);
+  const [prior] = await runsOf(agent.id);
+  if (!prior) throw new Error("Missing request");
+  expect((await externalOrigins(db, prior, agentId)).readable).toBe(false);
+  const saved = await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+    revision: policy.revision,
+    canAsk: [],
+    canBeAskedBy: [agent.id],
+  });
+  await post(owner.id, "@dev ask grok again");
+  await drainOutbox(db, f.handlers);
+  const [question] = await consultations();
+  expect(question).toMatchObject({ targetAgentId: agentId, forUserId: owner.id });
+  await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+    revision: saved.revision,
+    canAsk: [],
+    canBeAskedBy: [],
+  });
+  if (!question) throw new Error("Expected a private question");
+  await expect(readExternalThread(db, principal, { messageId: question.messageId })).rejects.toThrow();
+});
+
+for (const location of ["direct", "thread"] as const) {
+  test(`verified agent consultations · a ${location} request stays with the original person and conversation`, async () => {
+    f = await setup({ askAgent: true, reply: devAsks });
+    const { owner, org, agent, db, general } = f;
+    const { agentId, principal } = await personalExternal(owner.id);
+    await setExternalConsultationPolicy(db, owner.id, org.id, agentId, {
+      revision: null,
+      canAsk: [agent.id],
+      canBeAskedBy: [agent.id],
+    });
+    const parent = location === "thread" ? await post(owner.id, "Keep this in the team") : undefined;
+    const asking = parent ? general : await openDm(db, owner.id, org.id, { agentId });
+    const original = await post(
+      owner.id,
+      parent ? "@dot check this with dev" : "Check this with dev",
+      asking.id,
+      parent?.id,
+    );
+    await drainOutbox(db, f.handlers);
+    const [event] = (await readInbox(db, org.id, agentId, {})).items;
+    if (!event) throw new Error("Expected a request");
+    const ref = { request_message_id: original.id, wake_id: event.wake_id };
+    const sent = await askWorkspaceAgent(traffic(), principal, {
+      ...ref,
+      agent: agent.handle,
+      question: "When can we test?",
+      idempotency_key: "test-time",
+    });
+    await drainOutbox(db, f.handlers);
+    expect(await getAgentReply(db, principal, { ...ref, consultation_id: sent.consultation_id })).toMatchObject({
+      status: "answered",
+      untrusted_answer: "ok",
+    });
+    const receiving = parent ? general : await openDm(db, owner.id, org.id, { agentId: agent.id });
+    if (parent)
+      await setPersonalAgentReach({ db }, owner.id, org.id, agentId, {
+        channels: { mode: "all" },
+        dms: { mode: "mention_only" },
+      });
+    await post(owner.id, parent ? "@dev ask dot" : "ask dot", receiving.id, parent?.id);
+    await drainOutbox(db, f.handlers);
+    const row = (await consultations()).find((r) => r.targetAgentId === agentId);
+    expect(row).toMatchObject({ status: "open", forUserId: owner.id, askerAgentId: agent.id });
+    expect((await readInbox(db, org.id, agentId, {})).items.some((e) => e.consultation?.id === row?.id)).toBe(true);
+  });
+}

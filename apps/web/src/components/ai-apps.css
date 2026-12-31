@@ -124,6 +124,16 @@ html .apps-client:focus-visible:not([data-pointed]) {
   gap: var(--form-gap);
 }
 
+.agent-contact {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.agent-contact:focus-within,
+.agent-contact:hover {
+  background: var(--surface-sunken);
+}
+
 .external-agent-test-results {
   display: flex;
   flex-direction: column;

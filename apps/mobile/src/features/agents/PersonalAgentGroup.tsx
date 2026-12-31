@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedList, GroupedRow, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { AgentConsultationsRow } from "../settings/AgentConsultationsSheet";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { ConversationAccess } from "./ConversationAccess";
 import { openAgentDelete } from "./DeleteAgentScreen";
@@ -91,6 +92,7 @@ export function PersonalAgentGroup({ agent }: { agent: Agent }) {
         ) : null}
       </GroupedList>
       {own && <ConversationAccess agent={agent} />}
+      {own && agent.external && <AgentConsultationsRow agent={agent} />}
       {own && agent.external && <ExistingT3 id={agent.id} />}
       {own ? <GroupedFooter>{t("personalAgents.new.forMeHint")}</GroupedFooter> : null}
     </>

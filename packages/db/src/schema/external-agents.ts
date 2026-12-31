@@ -40,6 +40,13 @@ export const externalAgents = pgTable(
     /** The token's last four characters, to tell which one is in use. */
     tokenHint: text(),
     identityVerifiedAt: timestamp({ withTimezone: true }),
+    /** Private consultations with native workspace agents (ADR 0370). Never inferred from an agent's channel access. */
+    consultationPolicy: jsonb().$type<{
+      revision: string;
+      canAsk: string[];
+      canBeAskedBy: string[];
+      enabledAt: string;
+    }>(),
     tokenCreatedAt: timestamp({ withTimezone: true }),
     /** Where a wake is POSTed, authenticated as `webhook_auth` says. Null: no outgoing webhook. */
     webhookUrl: text(),

@@ -114,7 +114,26 @@ export function createFakeExternalAgents(
     };
     return fresh;
   };
+  const consultations = new Map<string, import("@agenteschat/client").ExternalConsultations>();
   fake.client = {
+    consultations: async (_org, id) =>
+      consultations.get(id) ?? {
+        peers: [
+          { name: "Dev", handle: "dev", id: "agent-dev" },
+          { name: "Operations", handle: "ops", id: "agent-ops" },
+        ],
+        canAsk: [],
+        canBeAskedBy: [],
+        unavailable: false,
+        revision: null,
+      },
+    setConsultations: async (org, id, input) => {
+      log("externalAgents.setConsultations", id, input);
+      if (fake.gate) await fake.gate;
+      const next = { ...(await fake.client.consultations(org, id)), ...input, revision: crypto.randomUUID() };
+      consultations.set(id, next);
+      return next;
+    },
     createT3: async (orgId, input) => fake.client.create(orgId, input),
     t3: async () => ({ state: "disconnected" }),
     list: async (orgId) => {

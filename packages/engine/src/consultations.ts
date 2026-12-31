@@ -50,6 +50,7 @@ import { INBOX_JOB, startOrJoinRun } from "./dispatch";
 import { isAgentOnlyDm, openAgentDm, openPersonAgentDm, personAgentDmKey } from "./dms";
 import { ForbiddenError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
+import { audienceDigest, consultationGrant, inboundConsent } from "./external-agents/consultation-source";
 import { originReadableSql } from "./external-agents/reach";
 import { cutMarked, cutText } from "./format";
 import { adminIds } from "./gateway";
@@ -353,11 +354,24 @@ async function reachableAgent(ctx: ToolContext, input: unknown, ai?: AiCheck, pu
     .from(agentRuns)
     .where(and(eq(agentRuns.id, ctx.runId), eq(agentRuns.orgId, ctx.orgId)));
   if (!run) return { refused: refuse("Only a run can ask another agent.") };
-  // An external agent's words leave agentes.chat (ADR 0283 §13): only from a conversation it may read itself.
-  // Every question carries its sources (`runOrigins`), so the run that takes it absorbs them, whoever it asks.
   const found = target.external ? await externalOrigins(db, run, target.id) : null;
-  if (found && !found.readable) return { refused: refuse(externalOriginRefusal(handle)) };
-  return { target, handle, run, hop: run.hop, origins: found?.origins ?? (await runOrigins(db, run)) };
+  if (found && !found.readable) {
+    if (found.configured || isPersonalAgent(target))
+      return {
+        refused: refuse(
+          `@${handle} cannot take this request. Check the original conversation and External agents → Agent consultations. Start with a new direct request in an allowed conversation.`,
+        ),
+      };
+    return { refused: refuse(externalOriginRefusal(handle)) };
+  }
+  return {
+    target,
+    handle,
+    run,
+    hop: run.hop,
+    origins: found?.origins ?? (await runOrigins(db, run)),
+    grant: found?.grant,
+  };
 }
 
 export type { ConsultationOrigin } from "./consultation-origins";
@@ -397,16 +411,35 @@ export async function runOrigins(db: Executor, run: AgentRun): Promise<Consultat
   return merged.length > 0 ? merged : [{ unknown: true }];
 }
 
-/**
- * `runOrigins`, and whether the external agent `targetAgentId` may read every one of them now (`originReadableSql`; an
- * unknown one never): a question or note goes to it only then (ADR 0283 §13).
- */
+// An unconfigured connection keeps its existing membership-based delivery. Once
+// configured, an empty selection is an explicit refusal, even for a channel member.
+async function invitation(
+  db: Executor,
+  orgId: string,
+  runId: string,
+  external: string,
+  native: string,
+  origins: ConsultationOrigin[],
+) {
+  const [row] = await db
+    .select({ policy: schema.externalAgents.consultationPolicy })
+    .from(schema.externalAgents)
+    .where(and(eq(schema.externalAgents.orgId, orgId), eq(schema.externalAgents.agentId, external)));
+  if (!row) return null;
+  if (!row.policy) return undefined;
+  return consultationGrant(db, orgId, runId, external, native, "canBeAskedBy", origins);
+}
+
+/** Check every private copy, including a mention turned into a note. A scoped grant
+ * admits just this question. Older deliveries still require access to every origin. */
 export async function externalOrigins(
   db: Executor,
   run: AgentRun,
   targetAgentId: string,
-): Promise<{ origins: ConsultationOrigin[]; readable: boolean }> {
+): Promise<{ origins: ConsultationOrigin[]; readable: boolean; configured?: boolean; grant?: string }> {
   const origins = await runOrigins(db, run);
+  const grant = await invitation(db, run.orgId, run.id, targetAgentId, run.agentId, origins);
+  if (grant !== undefined) return { origins, configured: true, readable: !!grant, grant: grant ?? undefined };
   let readable = true;
   for (const origin of origins) {
     if (origin.unknown || !origin.channelId) {
@@ -451,7 +484,12 @@ const externalOriginRefusal = (handle: string) =>
  * `tell_agent`: work or news handed to another agent, tracked the same way (`createTellAgentTool`).
  */
 export function createAskAgentToolSource(
-  deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judge | null } = {},
+  deps: {
+    pubsub?: PubSub;
+    ai?: AiCheck;
+    judge?: Judge | null;
+    externalRequest?: { target: string; version: string; binding: string; key: string };
+  } = {},
 ): ToolSource {
   const tool: ToolDefinition = {
     name: ASK_AGENT_TOOL,
@@ -475,12 +513,14 @@ export function createAskAgentToolSource(
       const reached = await reachableAgent(ctx, input.agent, deps.ai, deps.pubsub);
       if (reached.refused) return reached.refused;
       const { target, handle } = reached;
+      const request = deps.externalRequest;
+      if (request && (target.external || request.target !== target.id)) return refuse("This agent is unavailable.");
       const toWorkspace = await heldToWorkspace(ctx, target, handle);
       if (toWorkspace) return toWorkspace;
       const between = await inAgentsDm(db, ctx);
       // The person already asked that agent here (the same message, or it is working in this thread):
       // no second request on their behalf (ADR 0034 addendum).
-      const same = await sameRequestRun(db, ctx, target.id);
+      const same = request || reached.grant ? null : await sameRequestRun(db, ctx, target.id);
       if (same) return same;
       // This run may itself answer a consultation: the chain goes on from there.
       const chain = [...(await chainOf(db, ctx)), ctx.agentId];
@@ -496,7 +536,7 @@ export function createAskAgentToolSource(
       const atLimit = await refusedAtLimit(db, reached.run, target.id);
       if (atLimit) return atLimit;
 
-      const waitId = `${ASYNC_WAIT}${Bun.randomUUIDv7()}`;
+      const waitId = `${ASYNC_WAIT}${request?.key ?? Bun.randomUUIDv7()}`;
       const consultationId = Bun.randomUUIDv7();
       const relays = await runReadOutsideById(db, ctx.orgId, ctx.runId);
       const forUserId = (await runAuthorityById(db, ctx.orgId, ctx.runId)).personId;
@@ -506,6 +546,17 @@ export function createAskAgentToolSource(
           await audienceFirst(tx, ctx.runId);
           // The consultation's row takes the audience lock (shared) as it is written: before the asking run's row (R9).
           await audienceShared(tx, ctx.orgId);
+          if (
+            target.external &&
+            reached.grant !== (await invitation(tx, ctx.orgId, ctx.runId, target.id, ctx.agentId, reached.origins))
+          )
+            throw new ForbiddenError();
+          if (
+            request &&
+            request.version !==
+              (await consultationGrant(tx, ctx.orgId, ctx.runId, ctx.agentId, target.id, "canAsk", reached.origins))
+          )
+            throw new ForbiddenError();
           const unheld = await unheldToWorkspace(tx, ctx.orgId, ctx.runId, target.scope === "personal");
           const channel = await openAgentDm(tx, ctx.orgId, ctx.agentId, target.id);
           const message = await insertMessage(tx, {
@@ -515,7 +566,16 @@ export function createAskAgentToolSource(
             body: question,
             // Its sources, for an external agent: every read of this copy checks them again (ADR 0283 §13).
             meta: {
-              consultation: { id: consultationId, origins: reached.origins },
+              consultation: {
+                id: consultationId,
+                origins: reached.origins,
+                ...(request
+                  ? { externalRequest: { source: ctx.agentId, target: target.id, binding: request.binding } }
+                  : {}),
+                ...(reached.grant
+                  ? { grant: reached.grant, readers: await audienceDigest(tx, ctx.orgId, reached.origins) }
+                  : {}),
+              },
               ...(relays ? { readOutside: true } : {}),
             },
             ...(unheld ? { unheld: { consultationId, targetAgentId: target.id } } : {}),
@@ -526,6 +586,8 @@ export function createAskAgentToolSource(
           // `personalConsultationSql`): the row first, then its run.
           const personalTarget = isPersonalAgent(target);
           const started = personalTarget ? null : await startOrJoinRun(tx, message, target.id, "dm", { park: 1 });
+          // Never mix two independent external requests in one native run, even for the same person.
+          if (request && started && "joined" in started) throw new ForbiddenError();
           const targetRunId = started ? ("created" in started ? started.created.id : started.joined) : null;
           const [inserted] = await tx
             .insert(agentConsultations)
@@ -689,6 +751,7 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
         deferStart: braked,
         headsUp,
         origins: reached.origins,
+        grant: reached.grant,
       }).catch((error: unknown) => {
         if (error instanceof ReachedBeforeWrite) return "reached" as const;
         throw error;
@@ -853,12 +916,13 @@ export async function sendNote(
     headsUp?: boolean;
     /** Where it comes from, for an external agent (`externalOrigins`, already checked by the caller). */
     origins?: ConsultationOrigin[];
+    grant?: string;
   },
 ) {
   const consultationId = Bun.randomUUIDv7();
-  // An external agent's note leaves agentes.chat (ADR 0283 §13): only from a conversation it may read itself.
-  // Every note carries its sources, whoever it goes to (the run that takes it absorbs them, `absorbOrigins`).
+  // The private copy carries the scope checked on the original run, even for a note from a mention.
   let origins = input.origins ?? null;
+  let grant = input.grant;
   const external = await isExternalAgent(db, input.orgId, input.targetAgentId);
   if (!origins) {
     const [run] = await db.select().from(agentRuns).where(eq(agentRuns.id, input.runId));
@@ -867,12 +931,18 @@ export async function sendNote(
       if (!found?.readable)
         throw new ForbiddenError("That agent can't read where this comes from", "external_agent.origin");
       origins = found.origins;
+      grant = found.grant;
     } else origins = run ? await runOrigins(db, run) : [{ unknown: true }];
   }
   return db.transaction(async (tx) => {
     await audienceFirst(tx, input.runId);
     // The consultation's row takes the audience lock (shared) as it is written: before the asking run's row (R9).
     await audienceShared(tx, input.orgId);
+    if (
+      external &&
+      grant !== (await invitation(tx, input.orgId, input.runId, input.targetAgentId, input.agentId, origins))
+    )
+      throw new ForbiddenError();
     const unheld = await unheldToWorkspace(
       tx,
       input.orgId,
@@ -895,7 +965,11 @@ export async function sendNote(
           ...(input.headsUp ? { headsUp: true } : {}),
         },
         // Its sources, on every copy, the one a run already at work takes too (ADR 0283 §13).
-        consultation: { id: consultationId, origins },
+        consultation: {
+          id: consultationId,
+          origins,
+          ...(grant ? { grant, readers: await audienceDigest(tx, input.orgId, origins) } : {}),
+        },
         ...(relays ? { readOutside: true } : {}),
       },
       ...(unheld ? { unheld: { consultationId, targetAgentId: input.targetAgentId } } : {}),
@@ -977,7 +1051,10 @@ export const PERSONAL_ANSWER_WITHHELD =
  */
 export async function personalAnswerRelays(
   tx: Executor,
-  row: Pick<AgentConsultationRow, "orgId" | "targetAgentId" | "targetRunId">,
+  row: Pick<
+    AgentConsultationRow,
+    "orgId" | "targetAgentId" | "targetRunId" | "messageId" | "askerAgentId" | "askerRunId"
+  >,
   asker: Pick<
     AgentRun,
     "id" | "orgId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread" | "background"
@@ -994,7 +1071,20 @@ export async function personalAnswerRelays(
   // widens it past its owner.
   const stored = row.targetRunId ? await storedAudience(tx, row.orgId, row.targetRunId) : null;
   const owner = personal?.owner ?? null;
-  const external = owner ? await isExternalAgent(tx, row.orgId, row.targetAgentId) : false;
+  const external = await isExternalAgent(tx, row.orgId, row.targetAgentId);
+  if (external) {
+    const consent = await inboundConsent(tx, row);
+    if (consent === "revoked") return false;
+    // A reply expressly requested for the original conversation is held to that exact audience.
+    // The owner's general answers and every previously held source retain their narrower limits.
+    if (consent === "current") {
+      const { noticeDestination } = await import("./run-resume");
+      if (asker.id !== row.askerRunId || (await noticeDestination(tx, asker, options)).channelId !== asker.channelId)
+        return false;
+      const readers = await audienceOfAnchors(tx, asker.orgId, [asker.channelId]);
+      return readers.length && (!stored || !audienceWidened(stored, readers)) ? readers : false;
+    }
+  }
   const kept = owner && external ? (stored ? stored.filter((id) => id === owner) : [owner]) : stored;
   if (!personal && !kept) return null;
   if (!kept || (personal && !personal.owner)) return false;

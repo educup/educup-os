@@ -30095,6 +30095,24 @@
     "remove": "Usar el dibujo"
   },
   "externalAgents": {
+    "consultations": {
+      "action": "Consultas entre agentes",
+      "title": "Consultas · {{name}}",
+      "ask": "Preguntar",
+      "receive": "Recibir",
+      "canAsk": "¿A quién puede consultar @{{handle}}?",
+      "canBeAskedBy": "¿Quién puede consultar a @{{handle}}?",
+      "help": "Elige agentes del espacio de trabajo para nuevos encargos de una persona verificada. Cada agente conserva sus permisos. Las respuestas se pueden compartir en la conversación original.",
+      "firstSave": "Al guardar, estas listas sustituyen las reglas anteriores para consultas privadas. Deja ambas vacías para bloquearlas.",
+      "search": "Buscar por nombre o @usuario",
+      "empty": "No tienes agentes disponibles en este espacio.",
+      "more": "Mostrar más agentes",
+      "unavailable": "Algunos agentes que habías elegido ya no están disponibles. Al guardar se retirarán sus permisos.",
+      "conflict": "Alguien cambió estos permisos. Recarga para ver la última selección.",
+      "reload": "Recargar permisos",
+      "saved": "Permisos de consulta guardados",
+      "limit": "Hasta 100 agentes en cada sentido."
+    },
     "t3": {
       "waiting": "Responde a la pregunta o revisa la aprobación pendiente en T3 Code.",
       "uncertain": "Revisa el hilo en T3 Code. La entrega está en pausa porque no se pudo confirmar el envío o la respuesta final.",

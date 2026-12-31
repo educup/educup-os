@@ -525,6 +525,17 @@ export interface OpenedWorkspace {
   me?: Me;
 }
 
+export interface ConsultationSelection {
+  revision: string | null;
+  canAsk: string[];
+  canBeAskedBy: string[];
+}
+
+export interface ExternalConsultations extends ConsultationSelection {
+  peers: { id: string; name: string; handle: string }[];
+  unavailable: boolean;
+}
+
 export interface T3Settings {
   oauthChoices?: { value: string; label: string }[];
   oauthCode?: string | null;
@@ -3565,6 +3576,8 @@ export interface ApiClient {
   dataSharing: import("./data-sharing").DataSharingApi;
   agentHub: import("./agent-hub").AgentHubApi;
   externalAgents: {
+    consultations(orgId: string, agentId: string): Promise<ExternalConsultations>;
+    setConsultations(orgId: string, agentId: string, input: ConsultationSelection): Promise<ExternalConsultations>;
     createT3(
       orgId: string,
       input: { name: string; handle: string; scope: "personal" | "workspace" },

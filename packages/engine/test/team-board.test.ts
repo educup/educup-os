@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
+import { createMemoryRateLimiter } from "@agenteschat/adapters";
 import { and, eq, schema, sql } from "@agenteschat/db";
+import { authenticateExternalAgent, createExternalAgent, drainOutbox, readInbox } from "../src";
 import { openPersonAgentDm } from "../src/dms";
+import { setExternalConsultationPolicy } from "../src/external-agents/consultation-policy";
+import { askWorkspaceAgent } from "../src/external-agents/consultations";
 import { authorizeGitHubPreview, beginGitHubPreview } from "../src/git/github-preview-grants";
 import { setAgentRepositories } from "../src/git/repos";
 import { githubSyncByTask } from "../src/github-task-matches";
@@ -1761,3 +1765,138 @@ describe("comments (ADR 0328)", () => {
     await expect(b.write("Private", "Hi", {})).rejects.toMatchObject({ code: "issue.comment_unavailable" });
   });
 });
+
+for (const route of ["direct", "assistant", "revoked", "public"] as const)
+  test(`a personal MCP consultation checks both grants and the readers of a private task · ${route}`, async () => {
+    const b = await delegatedBoard();
+    const { db, orgId, projectId, agentId, ana } = b;
+    const { pubsub } = f;
+    const visibility = route === "public" ? "public" : "private";
+    const viaAssistant = route === "assistant" || route === "revoked";
+    let contact = { id: agentId, handle: f.agent.handle };
+    if (viaAssistant) {
+      const { ensureRightHand } = await import("../src/right-hand");
+      await ensureRightHand(db, orgId);
+      const [assistant] = await db
+        .update(schema.agents)
+        .set({ audienceMode: "people", audienceUserIds: [ana], consultable: false })
+        .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.builtin, "right_hand")))
+        .returning();
+      if (!assistant) throw new Error("Missing workspace assistant");
+      contact = assistant;
+    }
+    await db.update(schema.channels).set({ visibility }).where(eq(schema.channels.id, f.general.id));
+    const external = await createExternalAgent(
+      { db, pubsub, keyWrappers: [f.keyWrapper], publicUrl: "https://chat.example.com" },
+      ana,
+      orgId,
+      { name: "Helper", handle: "helper", scope: "personal" },
+    );
+    const source = external.externalAgent.agent.id;
+    const principal = await authenticateExternalAgent(db, `Bearer ${external.token}`);
+    if (!principal) throw new Error("Missing agent");
+    const saved = await setExternalConsultationPolicy(db, ana, orgId, source, {
+      revision: null,
+      canAsk: [contact.id],
+      canBeAskedBy: [],
+    });
+    const original = await postPersonMessage({ db, pubsub }, ana, orgId, f.general.id, {
+      body: "@helper track the private release for the next sprint",
+    });
+    await drainOutbox(db, f.handlers);
+    const [event] = (await readInbox(db, orgId, source, {})).items;
+    if (!event) throw new Error("Missing delivery");
+    const sent = await askWorkspaceAgent({ db, pubsub, rateLimiter: createMemoryRateLimiter() }, principal, {
+      request_message_id: original.id,
+      wake_id: event.wake_id,
+      agent: contact.handle,
+      question: "Create the private release task, assign it to Ana and set sprint 4.",
+      idempotency_key: "one-task",
+    });
+    const [privateQuestion] = await db
+      .select()
+      .from(schema.agentConsultations)
+      .where(eq(schema.agentConsultations.id, sent.consultation_id));
+    if (!privateQuestion?.targetRunId) throw new Error("Missing native run");
+    async function start(id: string) {
+      const [run] = await db
+        .update(schema.agentRuns)
+        .set({ status: "running" })
+        .where(eq(schema.agentRuns.id, id))
+        .returning();
+      if (!run) throw new Error("Missing native run");
+      return run;
+    }
+    let run = await start(privateQuestion.targetRunId);
+    if (viaAssistant) {
+      // Only the assistant is on the external list. It uses its own agent tool to ask the project agent.
+      const { createAskAgentToolSource } = await import("../src/consultations");
+      const ctx = {
+        db,
+        orgId,
+        runId: run.id,
+        agentId: contact.id,
+        channelId: run.channelId,
+        threadRootId: run.threadRootId,
+        triggerMessageId: run.triggerMessageId,
+      };
+      const ask = (await createAskAgentToolSource().tools(ctx)).find((t) => t.name === "ask_agent");
+      if (!ask) throw new Error("Missing assistant tool");
+      const result = await ask.execute({ agent: f.agent.handle, question: privateQuestion.question }, ctx);
+      expect(result.isError, result.content).not.toBe(true);
+      const [next] = await db
+        .select()
+        .from(schema.agentConsultations)
+        .where(
+          and(eq(schema.agentConsultations.askerRunId, run.id), eq(schema.agentConsultations.targetAgentId, agentId)),
+        );
+      if (!next?.targetRunId) throw new Error("Missing project agent run");
+      run = await start(next.targetRunId);
+    }
+    expect(run.agentId).toBe(agentId);
+    const actor = {
+      type: "agent" as const,
+      agentId,
+      channelId: run.channelId,
+      runId: run.id,
+      triggerMessageId: run.triggerMessageId,
+    };
+    await b.pass();
+    const [project] = await listIssueSprints(db, ana, orgId);
+    const sprintId = project?.sprints.find((s) => s.name === "Sprint 4")?.id;
+    if (!sprintId) throw new Error("Missing sprint");
+    const make = () =>
+      createIssue(b.deps, actor, orgId, {
+        title: "Track release",
+        projectId,
+        sprintId,
+        assignees: [{ type: "person", id: ana }],
+      });
+    await b.switchAgent(true);
+    await expect(make()).rejects.toThrow();
+    await b.allow(["create", "assign", "sprint"]);
+    if (route === "revoked")
+      await setExternalConsultationPolicy(db, ana, orgId, source, {
+        revision: saved.revision,
+        canAsk: [],
+        canBeAskedBy: [],
+      });
+    if (visibility === "public" || route === "revoked") {
+      await expect(make()).rejects.toThrow();
+      expect(await b.audit()).toHaveLength(0);
+      expect(b.gh.issues).toHaveLength(0);
+      return;
+    }
+    const task = await make();
+    expect(await b.audit()).toMatchObject([
+      { actorId: agentId, onBehalfOfUserId: ana, runId: run.id, targetId: task.id },
+    ]);
+    await db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, run.id));
+    await b.pass();
+    expect(b.gh.issues).toMatchObject([{ repo: "acme/api", title: "Track release", assignees: ["ana-dev"] }]);
+    const [created] = b.gh.issues;
+    if (!created) throw new Error("Expected a GitHub issue");
+    expect(b.gh.cardOf(created)?.fields).toMatchObject({ "F-sprint": "soon" });
+    await b.pass();
+    expect(b.gh.issues).toHaveLength(1);
+  });
